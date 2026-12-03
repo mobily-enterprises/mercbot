@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from "vue";
 import { fileUrl } from "@/components/mercbot/filesApi.js";
-import { appGlyph } from "./appRuntime.js";
+import { appGlyph } from "./appGlyph.js";
 
 // An app's, a view's or a template's tile (D-141): a bot's picture of its own when it has one, else its set picture
 // drawn white on its colour. A picture of its own that couldn't load (`pictureFailed`) gives way to the set picture.

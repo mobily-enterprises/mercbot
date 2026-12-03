@@ -134,15 +134,26 @@ export function useChatMessages({ chats, currentChatId }) {
    * fetched and merged. A chat whose messages aren't loaded costs no read; its newest page is read when it's opened.
    * Messages shown before any read of the chat's own (the welcome chat's first ones) are merged with its newest page
    * instead. A changed message older than the loaded ones (a card answered further back) is left for its page to
-   * bring, rather than shown at the bottom.
+   * bring, rather than shown at the bottom. With `withChat`, the read brings the chat's row as the server answers it
+   * (chatsApi.get's `chat`), after its messages are merged, so news needs no read of the chat of its own; it resolves
+   * null when no read was made (its messages aren't loaded here) or the read had no cursor to read from. A catch-up
+   * waiting its turn is shared, and brings the row if any of those sharing it asked for it.
+   * @param {string} chatId
+   * @param {{ withChat?: boolean }} [options]
+   * @returns {Promise<object | null | undefined>}
    */
-  function catchUp(chatId) {
-    if (waiting.has(chatId)) return waiting.get(chatId);
-    const read = inTurn(chatId, async () => {
+  function catchUp(chatId, { withChat = false } = {}) {
+    if (waiting.has(chatId)) {
+      const queued = waiting.get(chatId);
+      queued.withChat ||= withChat;
+      return queued.read;
+    }
+    const queued = { withChat, read: null };
+    queued.read = inTurn(chatId, async () => {
       waiting.delete(chatId);
-      if (!messagesByChat.value[chatId]) return;
+      if (!messagesByChat.value[chatId]) return null;
       const last = cursors.get(chatId);
-      const { messages, cursor, more } = await chatsApi.messages(chatId, { since: last ?? null });
+      const { messages, cursor, more, chat = null } = await chatsApi.messages(chatId, { since: last ?? null, withChat: queued.withChat });
       if (last) {
         const oldest = olderByChat.value[chatId] ? Number(oldestLoaded(chatId)) : 0;
         appendMessages(chatId, messages.filter((message) => !(Number(message.id) < oldest)));
@@ -151,9 +162,10 @@ export function useChatMessages({ chats, currentChatId }) {
         setOlder(chatId, more);
       }
       cursors.set(chatId, cursor);
+      return chat;
     });
-    waiting.set(chatId, read);
-    return read;
+    waiting.set(chatId, queued);
+    return queued.read;
   }
 
   async function loadMessages(chatId) {

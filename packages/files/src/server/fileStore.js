@@ -150,6 +150,18 @@ async function entryAt(dirs, allowed, real, stat, { reading }) {
 }
 
 /**
+ * Whether a bot's whole output of a run (`<run>.log`, D-48) is kept, never reading it nor its folder's other outputs:
+ * the file here, else, with the bucket, one list of the bot's outputs there (settleRuns sends one as its run ends).
+ */
+async function outputKept({ runsRoot, bucket, available }, chatBotId, name) {
+  if (!/^\d+$/u.test(String(chatBotId)) || !/^\d+\.log$/u.test(String(name))) return false;
+  if (!await available()) return false;
+  if ((await fs.stat(path.join(runsRoot, String(chatBotId), name)).catch(() => null))?.isFile()) return true;
+  if (!bucket?.tree) return false;
+  return Boolean((await bucket.tree.children(`runs/${chatBotId}`).catch(() => null))?.includes(name));
+}
+
+/**
  * existingFile for many paths of one place at once (the files a command saved, D-90): where the home keeps its files
  * is asked once, and they're pulled again at most once, when one isn't here. Answers, in the paths' order,
  * `{ path, file }` (as existingFile answers) or `{ path, error }` (as existingFile throws).
@@ -374,12 +386,12 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
     await fs.rm(path.join(base, "homes", String(homeId)), { recursive: true, force: true });
   }
 
-  // A bot's whole command outputs in a chat (D-48), by its chat_bots id, on Mercbot's own shared volume, outside every
-  // chat's folders: the sandbox sees them read-only at /runs. `runsRoot` is where they all are.
+  // Bots' whole command outputs (D-48) by chat_bots id, on the shared volume outside every chat's folders: /runs, read-only.
   const runsRoot = path.join(base, "runs");
   const runsFolder = (chatBotId, how) => bucketFolder(`runs/${chatBotId}`, how);
   /** Sends a bot's command outputs in a chat written here to the bucket. */
   const settleRuns = (chatBotId) => pushFolder(`runs/${chatBotId}`);
+  const runOutputKept = (chatBotId, name) => outputKept({ runsRoot, bucket, available }, chatBotId, name);
 
   // A bot's own computer in a chat and a chat's own computer: their screenshots and saved browsers (D-50).
   const computers = createComputerFolders({ base, bucket, available, unavailable, bucketFolder, pushFolder });
@@ -788,6 +800,7 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
     widened,
     removeChatFolder,
     runsFolder,
+    runOutputKept,
     removeRunsFolder,
     runsRoot,
     settleRuns,

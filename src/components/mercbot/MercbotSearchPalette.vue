@@ -16,14 +16,16 @@ import { useReturnFocus } from "./useReturnFocus.js";
 // The search palette: the person's chats, then commands, before you type (hidden and archived chats left out); while
 // typing, chats, the home's bots and people, apps, hidden and archived chats, commands, routines, made files and
 // messages, matched loosely (letters in order), the earliest first letter ranking first, with contiguous runs in bold.
-// No motion, nothing remembered between openings.
+// No motion, nothing remembered between openings. It loads with its first opening (MercbotShell.vue): what was typed
+// meanwhile (`typed`, typeAhead.js) is its search as it shows, and Enter typed then runs its first result.
 const props = defineProps({
   chats: { type: Array, required: true },
   bots: { type: Array, default: () => [] },
   people: { type: Array, default: () => [] },
   me: { type: String, default: "" },
   settingsSections: { type: Array, default: () => [] },
-  theme: { type: String, default: "system" }
+  theme: { type: String, default: "system" },
+  typed: { type: Object, default: () => ({ text: "", enter: false }) }
 });
 const open = defineModel({ type: Boolean, default: false });
 useReturnFocus(open);
@@ -51,10 +53,16 @@ watch(open, async (value) => {
   active.value = 0;
   messages.value = [];
   await nextTick();
+  // Taken in the same turn as the focus, so no key falls between what was typed for it and its field.
+  query.value = props.typed.text;
   input.value?.focus();
   if (list.value) list.value.scrollTop = 0;
-  pluginsApi.list().then((result) => { apps.value = result.plugins; }).catch(() => { apps.value = []; });
-});
+  if (props.typed.enter) {
+    choose(entries.value[active.value]);
+    return;
+  }
+  pluginsApi.installed().then((result) => { apps.value = result.plugins; }).catch(() => { apps.value = []; });
+}, { immediate: true });
 
 // Routines and archived chats (from the first letter), and message text and made files (from the second), are searched
 // on the server, a moment after typing stops.
@@ -67,7 +75,8 @@ watch(query, (text) => {
   messages.value = [];
   files.value = [];
   searchProblem.value = "";
-  if (!text.trim()) {
+  // Nothing is searched for a palette that closed as it took its search (Enter typed while it loaded).
+  if (!text.trim() || !open.value) {
     searching.value = false;
     return;
   }

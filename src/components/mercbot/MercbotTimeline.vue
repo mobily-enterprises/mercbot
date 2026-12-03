@@ -1,5 +1,13 @@
+<script>
+// Each bot reply's HTML, kept while its message is (speed pass): the chats' store replaces a message that changes and
+// never edits one, so a message's text and mentions stay as they are for as long as it lives, and its Markdown is read
+// once however often the timeline is drawn again (each step of its bots' work, each message that arrives, the chat
+// opened again). Its mention chips take the theme's tone: drawn in the other theme, it's read again.
+const richHtml = new WeakMap();
+</script>
+
 <script setup>
-import { computed, ref } from "vue";
+import { computed, defineAsyncComponent, nextTick, ref, useId, watch } from "vue";
 import { useTheme } from "vuetify";
 import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotPluginLogo from "./MercbotPluginLogo.vue";
@@ -7,10 +15,8 @@ import MercbotHandoverCard from "./MercbotHandoverCard.vue";
 import MercbotRequestCard from "./MercbotRequestCard.vue";
 import MercbotDiscussionCard from "./MercbotDiscussionCard.vue";
 import MercbotTodoCard from "./MercbotTodoCard.vue";
-import MercbotFileViewer from "./MercbotFileViewer.vue";
 import MercbotPageCard from "./MercbotPageCard.vue";
 import MercbotViewCard from "@/components/apps/MercbotViewCard.vue";
-import MercbotViewViewer from "@/components/apps/MercbotViewViewer.vue";
 import MercbotVoiceMemo from "./MercbotVoiceMemo.vue";
 import MercbotDraftCard from "./MercbotDraftCard.vue";
 import MercbotAppDraftCard from "../apps/MercbotAppDraftCard.vue";
@@ -35,6 +41,10 @@ import { fileKind, fileUrl, formatSize } from "./filesApi.js";
 import { renderRichText } from "./richText.js";
 import { closestElement } from "@/browser.js";
 import { MENU_REACTIONS, MORE_REACTIONS, QUICK_REACTIONS, messageMenuItems, pictureMenuItems, plainText, savePictureAsFile } from "./messageMenus.js";
+
+// A file or a view open on its own loads as it first opens, not with the page (Speed pass).
+const MercbotFileViewer = defineAsyncComponent(() => import("./MercbotFileViewer.vue"));
+const MercbotViewViewer = defineAsyncComponent(() => import("@/components/apps/MercbotViewViewer.vue"));
 
 // A chat's timeline (D-112): its messages, the status line while its bots work, and each message's hover actions.
 const props = defineProps({
@@ -92,9 +102,15 @@ const escapeHtml = (text) => String(text).replace(/[&<>"']/gu, (char) => ({ "&":
 // reply never puts attributes or elements of its own into its markup. markdown-it escapes every "<" and ">" in text and
 // in attributes alike, so each "<…>" in its HTML is one of its tags.
 function richWithMentions(message) {
-  const html = renderRichText(message.body.text);
-  if (!html.includes("&lt;@")) return html;
-  return html.replace(/(<[^>]*>)|([^<]+)/gu, (_match, tag, text) => tag ?? withMentionChips(text, message.body.mentions || []));
+  const dark = theme.current.value.dark;
+  const kept = richHtml.get(message);
+  if (kept?.dark === dark) return kept.html;
+  const rendered = renderRichText(message.body.text);
+  const html = rendered.includes("&lt;@")
+    ? rendered.replace(/(<[^>]*>)|([^<]+)/gu, (_match, tag, text) => tag ?? withMentionChips(text, message.body.mentions || []))
+    : rendered;
+  richHtml.set(message, { dark, html });
+  return html;
 }
 
 function withMentionChips(text, mentions) {
@@ -136,6 +152,36 @@ function openMessageMenu(event, message) {
     message
   };
 }
+// A message's React and More: one menu of each for the whole timeline, opened at the button pressed, rather than two
+// menus made with every message (a page of a hundred made three hundred components for them, speed pass). Pressing
+// the button again closes it, and closing gives the focus back to the button when it was in the menu.
+const ACTION_MENU_ID = `mb-message-actions-${useId()}`;
+const actionMenu = ref({ open: false, kind: "", target: null, message: null });
+const actionOpen = (message, kind) => actionMenu.value.open && actionMenu.value.kind === kind && actionMenu.value.message === message;
+// Whether the menu was open at this button when it was pressed: the press closes it (the click outside it), and the
+// click that follows leaves it closed.
+let pressedOpen = false;
+function pressAction(event) {
+  pressedOpen = actionMenu.value.open && actionMenu.value.target === event.currentTarget;
+}
+function openAction(event, kind, message) {
+  const again = pressedOpen;
+  pressedOpen = false;
+  if (again) {
+    actionMenu.value = { ...actionMenu.value, open: false };
+    return;
+  }
+  actionMenu.value = { open: true, kind, target: event.currentTarget, message };
+}
+watch(() => actionMenu.value.open, (open) => {
+  const button = actionMenu.value.target;
+  if (open || !button?.isConnected) return;
+  nextTick(() => {
+    const focused = document.activeElement;
+    if (!focused || focused === document.body || closestElement(focused, ".v-overlay__content")) button.focus();
+  });
+});
+
 // Picking the reaction already chosen takes it off.
 function reactFromMenu(emoji) {
   const { message } = contextMenu.value;
@@ -457,58 +503,38 @@ const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
           </span>
         </div>
 
+        <!-- React and More open the timeline's one menu of each (actionMenu), at the button pressed. -->
         <div v-if="!message.pending && !message.failed" class="mb-actions">
-          <v-menu v-if="mayReact(message, me)" location="bottom" :offset="4" content-class="mb-popover mb-react-popover">
-            <template #activator="{ props: reactProps }">
-              <v-btn v-bind="reactProps" icon="$mood" size="22" variant="text" density="comfortable" class="mb-action" aria-label="React" />
-            </template>
-            <div class="mb-react">
-              <button
-                v-for="emoji in QUICK_REACTIONS"
-                :key="emoji"
-                type="button"
-                class="mb-react__emoji"
-                :class="{ 'mb-react__emoji--chosen': myReaction(message, me) === emoji }"
-                :aria-label="`React with ${emoji}`"
-                @click="emit('react', { message, emoji: myReaction(message, me) === emoji ? null : emoji })"
-              >
-                {{ emoji }}
-              </button>
-              <v-menu location="bottom" :offset="4" content-class="mb-popover mb-react-popover">
-                <template #activator="{ props: moreProps }">
-                  <button v-bind="moreProps" type="button" class="mb-react__emoji" aria-label="More reactions">
-                    <v-icon icon="$addReaction" size="18" />
-                  </button>
-                </template>
-                <div class="mb-react">
-                  <button
-                    v-for="emoji in MORE_REACTIONS"
-                    :key="emoji"
-                    type="button"
-                    class="mb-react__emoji"
-                    :aria-label="`React with ${emoji}`"
-                    @click="emit('react', { message, emoji })"
-                  >
-                    {{ emoji }}
-                  </button>
-                </div>
-              </v-menu>
-            </div>
-          </v-menu>
+          <v-btn
+            v-if="mayReact(message, me)"
+            icon="$mood"
+            size="22"
+            variant="text"
+            density="comfortable"
+            class="mb-action"
+            aria-label="React"
+            aria-haspopup="menu"
+            :aria-expanded="String(actionOpen(message, 'react'))"
+            :aria-controls="actionOpen(message, 'react') ? ACTION_MENU_ID : undefined"
+            @pointerdown="pressAction"
+            @click="openAction($event, 'react', message)"
+            @keydown.down.prevent="openAction($event, 'react', message)"
+          />
           <v-btn icon="$reply" size="22" variant="text" density="comfortable" class="mb-action" aria-label="Reply" @click="emit('reply', message)" />
-          <v-menu location="bottom" :offset="4" content-class="mb-popover">
-            <template #activator="{ props: moreProps }">
-              <v-btn v-bind="moreProps" icon="$moreHoriz" size="22" variant="text" density="comfortable" class="mb-action" aria-label="More" />
-            </template>
-            <v-list density="compact" class="py-1" width="200">
-              <v-list-item min-height="32" class="px-3" @click="emit('copy', { text: plainText(message), what: 'Message' })">
-                <span class="mb-menu-text">Copy</span>
-              </v-list-item>
-              <v-list-item min-height="32" class="px-3" @click="emit('copy', { text: `req_${message.id}`, what: 'Request ID' })">
-                <span class="mb-menu-text">Copy request ID</span>
-              </v-list-item>
-            </v-list>
-          </v-menu>
+          <v-btn
+            icon="$moreHoriz"
+            size="22"
+            variant="text"
+            density="comfortable"
+            class="mb-action"
+            aria-label="More"
+            aria-haspopup="menu"
+            :aria-expanded="String(actionOpen(message, 'more'))"
+            :aria-controls="actionOpen(message, 'more') ? ACTION_MENU_ID : undefined"
+            @pointerdown="pressAction"
+            @click="openAction($event, 'more', message)"
+            @keydown.down.prevent="openAction($event, 'more', message)"
+          />
         </div>
         <p v-if="message.failed" class="mb-message__failed">
           Not sent.
@@ -760,6 +786,54 @@ const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
       :chosen-reaction="contextMenu.message ? myReaction(contextMenu.message, me) : null"
       @react="reactFromMenu"
     />
+    <v-menu
+      v-model="actionMenu.open"
+      :target="actionMenu.target"
+      location="bottom"
+      :offset="4"
+      :content-class="actionMenu.kind === 'react' ? 'mb-popover mb-react-popover' : 'mb-popover'"
+    >
+      <div v-if="actionMenu.kind === 'react' && actionMenu.message" :id="ACTION_MENU_ID" class="mb-react">
+        <button
+          v-for="emoji in QUICK_REACTIONS"
+          :key="emoji"
+          type="button"
+          class="mb-react__emoji"
+          :class="{ 'mb-react__emoji--chosen': myReaction(actionMenu.message, me) === emoji }"
+          :aria-label="`React with ${emoji}`"
+          @click="emit('react', { message: actionMenu.message, emoji: myReaction(actionMenu.message, me) === emoji ? null : emoji })"
+        >
+          {{ emoji }}
+        </button>
+        <v-menu location="bottom" :offset="4" content-class="mb-popover mb-react-popover">
+          <template #activator="{ props: moreProps }">
+            <button v-bind="moreProps" type="button" class="mb-react__emoji" aria-label="More reactions">
+              <v-icon icon="$addReaction" size="18" />
+            </button>
+          </template>
+          <div class="mb-react">
+            <button
+              v-for="emoji in MORE_REACTIONS"
+              :key="emoji"
+              type="button"
+              class="mb-react__emoji"
+              :aria-label="`React with ${emoji}`"
+              @click="emit('react', { message: actionMenu.message, emoji })"
+            >
+              {{ emoji }}
+            </button>
+          </div>
+        </v-menu>
+      </div>
+      <v-list v-else-if="actionMenu.message" :id="ACTION_MENU_ID" density="compact" class="py-1" width="200">
+        <v-list-item min-height="32" class="px-3" @click="emit('copy', { text: plainText(actionMenu.message), what: 'Message' })">
+          <span class="mb-menu-text">Copy</span>
+        </v-list-item>
+        <v-list-item min-height="32" class="px-3" @click="emit('copy', { text: `req_${actionMenu.message.id}`, what: 'Request ID' })">
+          <span class="mb-menu-text">Copy request ID</span>
+        </v-list-item>
+      </v-list>
+    </v-menu>
     <MercbotLightbox
       v-if="lightbox"
       :src="lightbox.src"

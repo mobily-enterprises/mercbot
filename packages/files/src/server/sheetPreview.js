@@ -1,7 +1,7 @@
 import fs from "node:fs";
+import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 import { crc32, inflateRawSync } from "node:zlib";
 import { parse } from "csv-parse/sync";
-import readXlsxFile from "read-excel-file/node";
 import { FilesError } from "./fileStore.js";
 
 // A spreadsheet as the viewer shows it: a table per sheet, with readable columns, instead of a printout whose narrow
@@ -21,6 +21,10 @@ const tooBig = () => new FilesError(413, `This spreadsheet is too big to preview
 });
 // How much of a CSV is read for its preview: its start, to its last whole line, however big the file is.
 const CSV_BYTES = 8 * 1024 * 1024;
+// A spreadsheet bigger than this is read in a worker thread of its own, beside the server's own work: reading an 8 MB
+// .csv took the server's one thread half a second and a 3 MB .xlsx two (measured 3 Dec 2026), and every other request
+// waited for it. A smaller one is read here, as starting a worker costs more than it does.
+const BESIDE_BYTES = 256 * 1024;
 
 /** A CSV's start as text, to its last whole line within CSV_BYTES, and whether the file has more. */
 async function csvStart(real) {
@@ -179,7 +183,8 @@ function cellText(value) {
 function shown(name, data) {
   const rows = data.map((row) => row.map(cellText));
   while (rows.length && rows.at(-1).every((cell) => cell === "")) rows.pop();
-  const width = Math.max(0, ...rows.map((row) => row.findLastIndex((cell) => cell !== "") + 1));
+  // Widest of all its rows, counted one by one: a long sheet's rows passed as arguments at once are past what a call takes.
+  const width = rows.reduce((widest, row) => Math.max(widest, row.findLastIndex((cell) => cell !== "") + 1), 0);
   const more = rows.length > SHEET_LIMITS.rows || width > SHEET_LIMITS.columns;
   const columns = Math.min(width, SHEET_LIMITS.columns);
   return {
@@ -192,19 +197,53 @@ function shown(name, data) {
 /**
  * The sheets of an .xlsx or .csv file, each `{ name, rows, more }`, rows as text cells, header first. An .xlsx that
  * unpacks to more than SHEET_LIMITS.unpacked is refused (FilesError 413 `files_preview_too_big`); one that can't be read
- * throws a plain Error.
+ * throws a plain Error. One bigger than BESIDE_BYTES is read in a worker thread, so the server's own work goes on.
  * @param {string} real the file on disk
  * @param {string} ext its extension
  * @returns {Promise<{ sheets: Array<{ name: string, rows: string[][], more: boolean }>, more: boolean }>}
  */
 export async function sheetPreview(real, ext) {
+  const { size } = await fs.promises.stat(real);
+  return size > BESIDE_BYTES ? readBeside(real, ext) : readSheets(real, ext);
+}
+
+/** readSheets in a worker thread of this module's own, its refusal or failure as it would throw here. */
+function readBeside(real, ext) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL(import.meta.url), { workerData: { sheetPreview: { real, ext } } });
+    worker.once("message", (answer) => {
+      if (answer.ok) resolve(answer.preview);
+      else reject(answer.status ? new FilesError(answer.status, answer.message, { code: answer.code }) : new Error(answer.message));
+    });
+    worker.once("error", reject);
+    worker.once("exit", (code) => reject(new Error(`Reading the spreadsheet stopped (${code}).`)));
+  });
+}
+
+/** The sheets of an .xlsx or .csv file, read here (sheetPreview). */
+async function readSheets(real, ext) {
   if (ext === "csv") {
     const { text, more } = await csvStart(real);
     const rows = parse(text, { bom: true, relax_column_count: true, relax_quotes: true, skip_empty_lines: true });
     const sheet = shown("Sheet", rows);
     return { sheets: [{ ...sheet, more: sheet.more || more }], more: false };
   }
+  // Loaded at the first .xlsx read, not with every server's start.
+  const { default: readXlsxFile } = await import("read-excel-file/node");
   const sheets = await readXlsxFile(storedZip(await xlsxParts(real)));
   const first = sheets.slice(0, SHEET_LIMITS.sheets);
   return { sheets: first.map((sheet) => shown(sheet.sheet, sheet.data)), more: sheets.length > SHEET_LIMITS.sheets };
+}
+
+// A worker thread readBeside started: it reads the one spreadsheet it was given and answers.
+if (!isMainThread && workerData?.sheetPreview) {
+  const { real, ext } = workerData.sheetPreview;
+  readSheets(real, ext).then(
+    (preview) => parentPort.postMessage({ ok: true, preview }),
+    (error) => parentPort.postMessage({
+      ok: false,
+      message: String(error?.message ?? error),
+      ...(error instanceof FilesError ? { status: error.statusCode, code: error.code } : {})
+    })
+  );
 }

@@ -348,7 +348,8 @@ test("Skills opens Your apps and skills at Private skills, from its shortcut, th
     await close();
   };
   // One private skill, as a bot makes one, so Private skills lists it under its hint.
-  await page.route(`**/api${HOME}/plugins`, async (route) => {
+  // Connect apps' read of its list (`?state=1`), not the installed apps alone the palette reads (`?installed=1`).
+  await page.route((url) => url.pathname === `/api${HOME}/plugins` && url.searchParams.get("installed") !== "1", async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     const response = await route.fetch();
     const json = await response.json();

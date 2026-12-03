@@ -17,25 +17,24 @@ export function createRelatedRecords({ tableAs, canRead, read }) {
    */
   async function related(ctx, tableIdOrKey, id, { size = 10 } = {}) {
     const { table, tables } = await tableAs(ctx, tableIdOrKey);
-    const groups = [];
     // Only the tables they may read (D-138): a private table's records linking here stay out of sight.
-    for (const other of tables.filter((entry) => !entry.obsolete)) {
-      if (!(await canRead(ctx, other))) continue;
-      const links = other.fields.filter((field) => !field.obsolete && field.type === "link" && field.options?.target === table.id);
-      for (const field of links) {
-        const where = { plan: { kind: "compare", op: "=", field: { name: field.id }, value: "record" }, variables: { record: "string" }, values: { record: String(id) } };
-        const { records, total } = await read(ctx, other.id, { where, page: { size } });
-        if (!total) continue;
-        groups.push({
-          table: { id: other.id, key: other.key, label: other.label, titleFieldId: other.titleFieldId },
-          field: { id: field.id, key: field.key, label: field.label },
-          extension: field.options.unique === true,
-          total,
-          records
-        });
-      }
-    }
-    return groups;
+    const linking = tables.filter((entry) => !entry.obsolete && entry.fields.some((field) => !field.obsolete && field.type === "link" && field.options?.target === table.id));
+    const readable = (await Promise.all(linking.map(async (other) => ((await canRead(ctx, other)) ? other : null)))).filter(Boolean);
+    const links = readable.flatMap((other) => other.fields
+      .filter((field) => !field.obsolete && field.type === "link" && field.options?.target === table.id)
+      .map((field) => ({ other, field })));
+    // Each group's read, all started together: none waits for another.
+    const found = await Promise.all(links.map(({ other, field }) => {
+      const where = { plan: { kind: "compare", op: "=", field: { name: field.id }, value: "record" }, variables: { record: "string" }, values: { record: String(id) } };
+      return read(ctx, other.id, { where, page: { size } });
+    }));
+    return links.flatMap(({ other, field }, index) => (!found[index].total ? [] : [{
+      table: { id: other.id, key: other.key, label: other.label, titleFieldId: other.titleFieldId },
+      field: { id: field.id, key: field.key, label: field.label },
+      extension: field.options.unique === true,
+      total: found[index].total,
+      records: found[index].records
+    }]));
   }
 
   return Object.freeze({

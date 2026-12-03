@@ -32,6 +32,8 @@ const TEMPORARY = ".mbsync";
  * @property {(remotePath: string) => Promise<void>} remove removes a file (one already gone is fine)
  * @property {(remotePath: string) => Promise<void>} makeDir
  * @property {(remotePath: string) => Promise<void>} removeDir removes an empty folder (one already gone is fine)
+ * @property {(files: string[], dirs: string[]) => Promise<void>} [removeMany] removes files, then folders (deepest first),
+ *   in as few requests as it can (the files bucket: a request per 1,000), each one already gone fine
  */
 
 /** Runs `work` on each item, at most `limit` at once; answers the first error after all have run. */
@@ -264,9 +266,14 @@ export function createSyncedTree({ root, remote, now = Date.now, oneScope = fals
   function removeTree(prefix, { keepFolder = false } = {}) {
     return exclusive(prefix, async () => {
       const entries = (await remote.list(prefix)).filter((entry) => safe(entry.path) && inside(entry.path, prefix));
-      await eachAtMost(entries.filter((entry) => !entry.dir), TRANSFERS, (entry) => remote.remove(entry.path));
-      const dirs = entries.filter((each) => each.dir).sort((a, b) => depth(b.path) - depth(a.path));
-      for (const entry of dirs) await remote.removeDir(entry.path);
+      const files = entries.filter((entry) => !entry.dir).map((entry) => entry.path);
+      const dirs = entries.filter((each) => each.dir).map((entry) => entry.path).sort((a, b) => depth(b) - depth(a));
+      if (remote.removeMany) {
+        if (files.length || dirs.length) await remote.removeMany(files, dirs);
+      } else {
+        await eachAtMost(files, TRANSFERS, (file) => remote.remove(file));
+        for (const dir of dirs) await remote.removeDir(dir);
+      }
       for (const rel of [...known.keys()]) if (inside(rel, prefix)) known.delete(rel);
       if (!keepFolder) return fs.rm(local(prefix), { recursive: true, force: true });
       for (const name of await fs.readdir(local(prefix)).catch(() => [])) {

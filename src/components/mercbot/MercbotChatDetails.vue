@@ -105,7 +105,13 @@ async function loadRoutines() {
     emit("failure", error);
   }
 }
-watch(() => props.chat.id, loadRoutines, { immediate: true });
+// Read as the Chat tab, which shows them, first shows for a chat: not while Files or Computer shows (Speed pass).
+let routinesFor = null;
+watch(() => [props.chat.id, tab.value], ([chatId, shown]) => {
+  if (shown !== "details" || routinesFor === chatId) return;
+  routinesFor = chatId;
+  loadRoutines();
+}, { immediate: true });
 const botName = (botId) => props.chat.bots.find((bot) => String(bot.botId) === String(botId))?.name || "A bot";
 async function switchRoutine(routine) {
   try {

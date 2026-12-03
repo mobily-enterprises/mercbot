@@ -96,9 +96,16 @@ export function createSharedChatRepository({ conversations, chatPeople, chatBots
     return Number(count);
   }
 
+  /** Who is in one chat now, by user id in the order they joined, without their names: whom its news reaches (one read). */
+  async function peopleIds(chatId, options) {
+    const records = await chatPeople.queryAll({ filters: { conversationIds: [String(chatId)] }, sort: ["id"], fields: ["userId"] }, passedOn(options));
+    return records.map((record) => String(record.userId));
+  }
+
   return Object.freeze({
     tuckedAwayWith,
     aloneIn,
-    archivedCount
+    archivedCount,
+    peopleIds
   });
 }

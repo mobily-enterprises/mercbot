@@ -51,6 +51,72 @@ function documentHtml(text) {
 const SEVERAL_ACCOUNTS =
   "Start with one line naming each account you checked, by label and address. Then answer in one section per account, headed with its address. Say you changed nothing in any of them. Then check each label against what you saw: whose mail it is and what kind (work or personal). If a label doesn't fit, for example work on a personal mailbox, or one that seems to be someone else's, say so beside that account and make your last line the question whether to check only one of them from now on, instead of any other follow-up.";
 
+// Each tool's input, made once as the module loads: every turn offers the same schema, which the agent converts once.
+const GITHUB_SEARCH_INPUT = z.object({ query: z.string().min(2).max(300) });
+const GITHUB_ACTIVITY_INPUT = z.object({
+  acknowledgement: z
+    .string()
+    .min(2)
+    .max(160)
+    .optional()
+    .describe("One short status line posted at once, e.g. Checking your GitHub for this week."),
+  since: z.string().min(10).max(25).describe("Start date, e.g. 2026-10-20")
+});
+const GITHUB_READ_INPUT = z.object({ repo: z.string().min(3).max(140).describe("owner/name"), number: z.number().int().positive() });
+const GITHUB_COMMENT_INPUT = z.object({
+  repo: z.string().min(3).max(140),
+  number: z.number().int().positive(),
+  text: z.string().min(1).max(8000)
+});
+
+// The fields the connected-account tools share, made once as the module loads (their inputs are, below).
+const account = (what) => z.string().max(200).optional().describe(what);
+// A short status line the person sees at once, before a slow read or a change.
+const statusLine = z
+  .string()
+  .min(2)
+  .max(160)
+  .optional()
+  .describe("One short status line posted at once, e.g. Checking your calendars. or Adding it for Tuesday 3 Nov at 1pm Perth time.");
+const personAsked = z
+  .boolean()
+  .optional()
+  .describe(
+    'True only when the person\'s own message asked for exactly this, with its details (e.g. "invite ana@example.com", "take the ' +
+      "lunch off my calendar\"); false when it's your idea"
+  );
+
+const SEARCH_EMAIL_INPUT = z.object({
+  query: z.string().max(300).describe("e.g. from:airline newer_than:30d"),
+  account: account("One connected mailbox, by its address or label; leave out to search them all")
+});
+const READ_EMAIL_INPUT = z.object({
+  id: z.string().min(5).max(300),
+  whole: z.boolean().optional().describe("True to read the whole conversation"),
+  account: account("The mailbox's address from search_email; needed when several are connected")
+});
+const FIND_CONTACT_INPUT = z.object({ name: z.string().min(1).max(120), account: account("One connected account; leave out to search them all") });
+const LIST_DRIVE_FILES_INPUT = z.object({
+  acknowledgement: statusLine,
+  account: account("Which drive, by its address or label; leave out for the person's own"),
+  limit: z.number().int().min(1).max(10).optional().describe("Only when the person named a number; otherwise five")
+});
+const CREATE_DRIVE_DOCUMENT_INPUT = z.object({
+  acknowledgement: statusLine,
+  title: z.string().min(1).max(120).describe("The document's name, without an extension"),
+  content: z.string().min(1).max(20000).describe('The text: one line per paragraph, "- " for bullets, "# " for headings'),
+  account: account("Which drive, by its address or label; leave out for the person's own")
+});
+const BIN_DRIVE_FILE_INPUT = z.object({
+  acknowledgement: statusLine,
+  fileId: z.string().min(1).max(300),
+  account: account("Which drive it's in; leave out for the person's own")
+});
+const SAVE_TO_DRIVE_INPUT = z.object({
+  path: z.string().min(8).max(500),
+  account: account("Which connected drive, by its address or label; needed when several are connected")
+});
+
 /**
  * The person's connected accounts (D-31): mail, calendars and contacts in Google or Microsoft,
  * Google Drive or OneDrive for saving files, and GitHub. Several accounts of one kind are all
@@ -114,21 +180,6 @@ export function buildAccountTools({
     if (error instanceof ConnectedAppError) return { error: error.message };
     throw error;
   };
-  const account = (what) => z.string().max(200).optional().describe(what);
-  // A short status line the person sees at once, before a slow read or a change.
-  const statusLine = z
-    .string()
-    .min(2)
-    .max(160)
-    .optional()
-    .describe("One short status line posted at once, e.g. Checking your calendars. or Adding it for Tuesday 3 Nov at 1pm Perth time.");
-  const personAsked = z
-    .boolean()
-    .optional()
-    .describe(
-      'True only when the person\'s own message asked for exactly this, with its details (e.g. "invite ana@example.com", "take the ' +
-        "lunch off my calendar\"); false when it's your idea"
-    );
   /**
    * "My calendar" is the connected account whose address is the person's own sign-in;
    * with none of those, the bot asks instead of guessing.
@@ -203,10 +254,7 @@ export function buildAccountTools({
       id: "search_email",
       description:
         "Search the person's connected email (Gmail or Outlook; every connected mailbox unless you name one) with Gmail-style search words: from:, subject:, is:unread, newer_than:2d. Returns the newest 10 per mailbox with sender, subject, date and a snippet.",
-      inputSchema: z.object({
-        query: z.string().max(300).describe("e.g. from:airline newer_than:30d"),
-        account: account("One connected mailbox, by its address or label; leave out to search them all")
-      }),
+      inputSchema: SEARCH_EMAIL_INPUT,
       execute: (input, options) => searchEmail(input, options)
     })
   );
@@ -242,11 +290,7 @@ export function buildAccountTools({
       description:
         "Read one email from the person's connected mailbox, by the id search_email gave and the address of the mailbox it was in; " +
         "with whole, the whole conversation it belongs to, oldest first.",
-      inputSchema: z.object({
-        id: z.string().min(5).max(300),
-        whole: z.boolean().optional().describe("True to read the whole conversation"),
-        account: account("The mailbox's address from search_email; needed when several are connected")
-      }),
+      inputSchema: READ_EMAIL_INPUT,
       execute: (input, options) => readEmail(input, options)
     })
   );
@@ -273,7 +317,7 @@ export function buildAccountTools({
       id: "find_contact",
       description:
         "Look someone up in the person's connected contacts (Google Contacts or Outlook) by name, for their email address or phone number.",
-      inputSchema: z.object({ name: z.string().min(1).max(120), account: account("One connected account; leave out to search them all") }),
+      inputSchema: FIND_CONTACT_INPUT,
       execute: (input, options) => findContact(input, options)
     })
   );
@@ -318,11 +362,7 @@ export function buildAccountTools({
       description:
         "List the newest files in the person's own Google Drive or OneDrive: always call this to answer about their Drive or OneDrive files, never answer from memory. Five files, unless they name a bigger number. Leave account out for their own; " +
         "only name another drive when they do. The files are shown as a list under your message, so write one opening line with something useful about them and don't list them again.",
-      inputSchema: z.object({
-        acknowledgement: statusLine,
-        account: account("Which drive, by its address or label; leave out for the person's own"),
-        limit: z.number().int().min(1).max(10).optional().describe("Only when the person named a number; otherwise five")
-      }),
+      inputSchema: LIST_DRIVE_FILES_INPUT,
       execute: (input, options) => listDriveFiles(input, options)
     })
   );
@@ -362,12 +402,7 @@ export function buildAccountTools({
       id: "create_drive_document",
       description:
         "Make a private document in the person's own Google Drive or OneDrive, at its top level, when they ask for one. No approval needed. Afterwards say Done, with its name, what kind of document it is, where it was put and briefly what's in it; its link is shown under your message.",
-      inputSchema: z.object({
-        acknowledgement: statusLine,
-        title: z.string().min(1).max(120).describe("The document's name, without an extension"),
-        content: z.string().min(1).max(20000).describe('The text: one line per paragraph, "- " for bullets, "# " for headings'),
-        account: account("Which drive, by its address or label; leave out for the person's own")
-      }),
+      inputSchema: CREATE_DRIVE_DOCUMENT_INPUT,
       execute: (input, options) => createDriveDocument(input, options)
     })
   );
@@ -393,11 +428,7 @@ export function buildAccountTools({
       description:
         "Move one of the files in the person's Google Drive or OneDrive to the bin when they ask to delete it, by its id from list_drive_files or create_drive_document. It isn't deleted for good: say it's in the bin and can be restored for about 30 " +
         "days. Never delete permanently.",
-      inputSchema: z.object({
-        acknowledgement: statusLine,
-        fileId: z.string().min(1).max(300),
-        account: account("Which drive it's in; leave out for the person's own")
-      }),
+      inputSchema: BIN_DRIVE_FILE_INPUT,
       execute: (input, options) => binDriveFile(input, options)
     })
   );
@@ -424,10 +455,7 @@ export function buildAccountTools({
       id: "save_to_drive",
       description:
         "Put a copy of one of your files (/files/chat/…, /files/bot/… or /files/shared/…) in the person's connected Google Drive or OneDrive, in a Mercbot folder, and get its link.",
-      inputSchema: z.object({
-        path: z.string().min(8).max(500),
-        account: account("Which connected drive, by its address or label; needed when several are connected")
-      }),
+      inputSchema: SAVE_TO_DRIVE_INPUT,
       execute: (input, options) => saveToDrive(input, options)
     })
   );
@@ -470,7 +498,7 @@ export function buildAccountTools({
       id: "github_search",
       description:
         "Find issues and pull requests on the person's connected GitHub with GitHub's search words, e.g. is:pr is:open review-requested:<their login>, or repo:owner/name is:issue label:bug. Their login is the address of their GitHub account in the Current state note.",
-      inputSchema: z.object({ query: z.string().min(2).max(300) }),
+      inputSchema: GITHUB_SEARCH_INPUT,
       execute: (input, options) => githubSearch(input, options)
     })
   );
@@ -494,15 +522,7 @@ export function buildAccountTools({
       id: "github_activity",
       description:
         "Summarise the person's GitHub since a date: first what needs their attention (reviews asked of them, issues and pull requests assigned to them, mentions), then their activity: commits per repository with commit messages, releases, new repositories, pull requests. Reads only.",
-      inputSchema: z.object({
-        acknowledgement: z
-          .string()
-          .min(2)
-          .max(160)
-          .optional()
-          .describe("One short status line posted at once, e.g. Checking your GitHub for this week."),
-        since: z.string().min(10).max(25).describe("Start date, e.g. 2026-10-20")
-      }),
+      inputSchema: GITHUB_ACTIVITY_INPUT,
       execute: (input, options) => githubActivity(input, options)
     })
   );
@@ -524,7 +544,7 @@ export function buildAccountTools({
       id: "github_read",
       description:
         "Read one issue or pull request on GitHub: its text and latest comments, and for a pull request its reviews, whether it can merge, and its checks (test results).",
-      inputSchema: z.object({ repo: z.string().min(3).max(140).describe("owner/name"), number: z.number().int().positive() }),
+      inputSchema: GITHUB_READ_INPUT,
       execute: (input, options) => githubRead(input, options)
     })
   );
@@ -542,7 +562,7 @@ export function buildAccountTools({
       description:
         "Post a comment on a GitHub issue or pull request as the person. Only when they asked you to; it waits for their approval. " +
         "Coding work itself isn't done here.",
-      inputSchema: z.object({ repo: z.string().min(3).max(140), number: z.number().int().positive(), text: z.string().min(1).max(8000) }),
+      inputSchema: GITHUB_COMMENT_INPUT,
       execute: (input, options) => githubComment(input, options)
     })
   );

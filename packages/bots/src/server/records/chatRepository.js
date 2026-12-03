@@ -328,7 +328,6 @@ export function createChatRepository({ resources, systemContext, profiles, membe
   /** The people in one chat. */
   const people = async (chatId, options) => (await peopleOf([String(chatId)], options)).get(String(chatId)) ?? [];
 
-
   /**
    * The bots in some chats, in their order, by chat, as the page shows them (an archived one marked: it stays and
    * doesn't answer, D-108): two reads for them all.
@@ -366,8 +365,8 @@ export function createChatRepository({ resources, systemContext, profiles, membe
    * A page of the person's chats in the home, each with their place in it (`place`): what the chat list shows, read a
    * page of their places at a time (`after`: the page before's `next`, null after the last), newest chat first, an
    * order no chat moves in while a list is read page by page. Archived chats are left out in the query; `archived:
-   * "only"` lists them alone, hidden or not (with `q`, those whose title holds it; with `ids`, those of these chats).
-   * Hidden ones come with `hidden`. One read of the page's places and one of their chats.
+   * "only"` lists them alone, hidden or not (with `q`, those whose title holds it). With `ids`, either holds only these
+   * chats (a page re-reads just those a change touched). Hidden ones come with `hidden`. Two reads: places, chats.
    * @param {CallOptions} options
    * @param {{ hidden?: boolean, archived?: boolean | "only", after?: string | null, q?: string, ids?: string[] | null }} [only]
    * @returns {Promise<{ chats: object[], next: string | null }>}
@@ -376,7 +375,7 @@ export function createChatRepository({ resources, systemContext, profiles, membe
     const apart = archived === "only";
     const filters = { userId: personOf(options), inArchived: apart, ...(hidden || apart ? {} : { hidden: false }) };
     if (apart && String(q).trim()) filters.inTitled = String(q).trim();
-    if (apart && ids) filters.conversationIds = ids.filter(isId).map(String);
+    if (ids) filters.conversationIds = ids.filter(isId).map(String);
     const { records: places, page } = await chatPeople.query({
       filters,
       sort: ["-conversationId"],
@@ -783,6 +782,7 @@ export function createChatRepository({ resources, systemContext, profiles, membe
     managersIn,
     roleIn,
     people,
+    peopleIds: shared.peopleIds,
     peopleOf,
     bots: botsIn,
     botsOf,

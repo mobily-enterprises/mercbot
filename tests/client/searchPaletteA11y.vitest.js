@@ -10,7 +10,7 @@ import { theme } from "../../src/theme/index.js";
 // first row is the one Enter would open.
 vi.mock("../../src/components/mercbot/botsApi.js", () => ({ botsApi: { search: async () => ({}) } }));
 vi.mock("../../src/components/mercbot/chatsApi.js", () => ({ chatsApi: { archived: async () => ({ chats: [] }) } }));
-vi.mock("../../src/components/mercbot/pluginsApi.js", () => ({ pluginsApi: { list: async () => ({ plugins: [] }) } }));
+vi.mock("../../src/components/mercbot/pluginsApi.js", () => ({ pluginsApi: { installed: async () => ({ plugins: [] }) } }));
 const { default: MercbotSearchPalette } = await import("../../src/components/mercbot/MercbotSearchPalette.vue");
 
 const KITCHEN = { id: "4", title: "Kitchen", place: "rooms", people: [], bots: [], lastMessageAt: "2026-12-01T10:00:00.000Z" };

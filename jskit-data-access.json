@@ -41,6 +41,10 @@
       "rule": "no-transaction-reader"
     },
     {
+      "file": "packages/apps/src/server/manyRecords.js",
+      "rule": "no-transaction-reader"
+    },
+    {
       "file": "packages/apps/src/server/recordChecks.js",
       "rule": "no-transaction-reader"
     },

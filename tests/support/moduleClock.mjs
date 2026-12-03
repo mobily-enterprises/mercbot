@@ -13,7 +13,7 @@ const HELPER = import.meta.filename;
  * a wait the module asks for, set as the module calls it); with `dates`, the module's own Date.now() reads the moved
  * clock as well, from the real time when the clock was made.
  * @param {{ mock: { method: (object: object, name: string, implementation: Function) => unknown } }} context
- * @param {string} file
+ * @param {string | string[]} file one file, or several that share the clock (a server's background loops)
  * @param {{ within?: boolean, dates?: boolean }} [options]
  */
 export function moduleClock(context, file, { within = false, dates = false } = {}) {
@@ -33,10 +33,15 @@ export function moduleClock(context, file, { within = false, dates = false } = {
       Error.stackTraceLimit = limit;
     }
   };
-  // The module called it itself, not code it called into: the first frame.
-  const own = () => frames()[0]?.includes(file) ?? false;
+  // The module called it itself, not code it called into: the first frame. Several files share one clock as one module.
+  const files = [file].flat();
+  const inModule = (line) => files.some((name) => line.includes(name));
+  const own = () => {
+    const first = frames()[0];
+    return first ? inModule(first) : false;
+  };
   // A timer is the module's when it set it itself or, `within`, when it's set anywhere in a call the module made.
-  const ours = within ? () => frames(60).some((line) => line.includes(file)) : own;
+  const ours = within ? () => frames(60).some(inModule) : own;
 
   function hold(work, ms, args, repeats) {
     const delay = Math.max(1, Number(ms) || 0);

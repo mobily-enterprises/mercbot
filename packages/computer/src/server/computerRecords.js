@@ -65,13 +65,15 @@ export function createComputerRecords({ resources, system, homeOf }) {
     return record.value;
   }
 
-  /** This server is alive at its address: seen now, by the database's clock. */
+  /**
+   * This server is alive at its address: seen now, by the database's clock. One update of its row, since every server
+   * sends it every heartbeat whatever its work (D-15), and only for its first, which finds none, an insert.
+   */
   async function seen(serverId, url) {
     const options = system();
-    const changed = await mercbotServers.patchWhere({ id: serverId }, { url, seenAt: mercbotServers.raw("now()") }, { ...options, returning: "count" });
-    if (!changed) {
-      // The first heartbeat: the next one sets the database's own time.
-      await mercbotServers.createMany([{ id: serverId, url, seenAt: new Date().toISOString() }], { ...options, onConflict: { keys: ["id"], action: "ignore" } });
+    const changed = await mercbotServers.patch(serverId, { url, seenAt: mercbotServers.raw("now()") }, { ...options, missing: "skip", returning: "id" });
+    if (changed === null) {
+      await mercbotServers.createMany([{ id: serverId, url }], { ...options, onConflict: { keys: ["id"], action: "ignore" } });
     }
   }
 

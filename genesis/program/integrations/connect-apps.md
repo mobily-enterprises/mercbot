@@ -79,7 +79,13 @@ with the home's API credentials, such as Sedna, is used in any chat as the perso
 **Routes:**
 - `GET …/plugins`: the catalogue with each plugin's `installed` (on the home's list) and `canRemove`, and the home's
   accounts, each with `addedBy` (the adder's name, as chats name people), `addedByYou` and `canChange`. Private skills
-  and `managesHome` come with it.
+  and `managesHome` come with it. `?installed=1` answers the installed apps alone, without skills (the composer's @ and
+  the search palette). `?state=1`, on it and on every change below that answers the list, answers only the home's part
+  (`homePart`: the apps with something of the home's) and the catalogue's version, `catalogue`; the page reads the
+  catalogue itself once, from `GET /api/plugins/catalogue?v=<catalogue>` (public, kept by the browser until a release
+  names another), and puts the two together (`pluginsApi.js`): every other app is as the catalogue has it, not
+  installed, with no accounts, every action on and not wanted. Connect apps, the Apps modal and the connect page read
+  it so: about 2 KB an open and a change instead of the whole list's 281 KB.
 - `POST …/plugins/:pluginId/install` (**Add to this home**, **Add** in the catalogue): puts the app on the home's list
   (`home_plugins`, as added by the person; a second add finds the first) and makes no account, except for an app whose
   API credentials are the home's (its one home account, below). It never signs in: the client then opens the Add

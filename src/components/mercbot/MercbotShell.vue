@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from "vue";
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from "vue";
 import { loadBuilderBot } from "./builderBot.js";
 import { useRoute, useRouter } from "vue-router";
 import { useWebPlacementContext } from "@jskit-ai/shell-web/client/placement";
@@ -8,24 +8,12 @@ import { useShellWebErrorRuntime } from "@jskit-ai/shell-web/client/error";
 import MercbotChatPanel from "./MercbotChatPanel.vue";
 import { refusedWork, saidByServer } from "./accountApi.js";
 import extensions from "./extensions.js";
-import MercbotDetailsPanel from "./MercbotDetailsPanel.vue";
 import MercbotAppDock from "./MercbotAppDock.vue";
 import MercbotAppSwitcher from "./MercbotAppSwitcher.vue";
 import MercbotDrawer from "./MercbotDrawer.vue";
-import MercbotAppsModal from "./MercbotAppsModal.vue";
-import MercbotLiveView from "./MercbotLiveView.vue";
-import MercbotFileViewer from "./MercbotFileViewer.vue";
-import MercbotViewViewer from "@/components/apps/MercbotViewViewer.vue";
-import MercbotConnectExplainer from "./MercbotConnectExplainer.vue";
-import MercbotNewBotDialog from "./MercbotNewBotDialog.vue";
 import MercbotNewChat from "./MercbotNewChat.vue";
-import MercbotInviteDialog from "./MercbotInviteDialog.vue";
-import MercbotSearchPalette from "./MercbotSearchPalette.vue";
-import MercbotShortcutsDialog from "./MercbotShortcutsDialog.vue";
-import MercbotAboutDialog from "./MercbotAboutDialog.vue";
 import MercbotAppDevice from "./MercbotAppDevice.vue";
 import MercbotInstallSection from "./MercbotInstallSection.vue";
-import MercbotSettingsDialog from "./MercbotSettingsDialog.vue";
 import { EVERYONE_SECTIONS } from "./settingsSections.js";
 import MercbotSidebar from "./MercbotSidebar.vue";
 import { buildSidebarModel, railOrder, toChatRow, withFadedRoom } from "./chatDirectory.js";
@@ -57,6 +45,7 @@ import { useNewBot } from "./useNewBot.js";
 import { useOnboarding } from "./useOnboarding.js";
 import { useOpenPage } from "./useOpenPage.js";
 import { usePaletteRunner } from "./usePaletteRunner.js";
+import { useTypeAhead } from "./typeAhead.js";
 import { followUnlistedChat, useShellAddress } from "./useShellAddress.js";
 import { useShellDialogs } from "./useShellDialogs.js";
 import { useShellKeys } from "./useShellKeys.js";
@@ -74,6 +63,32 @@ const props = defineProps({
   // How many archived chats the person has: the list at open leaves them out (useArchivedChats).
   initialArchivedCount: { type: Number, default: 0 }
 });
+
+// The dialogs and viewers a person may never open in a visit load with their first opening, each in its own chunk, not
+// with the home's page (Speed pass): Settings, BotApp Center's Apps window, Add bots, the search palette, a chat's
+// computer, and a file or a view open on its own. A dialog with a v-model is mounted from its first opening on
+// (openedOnce), so it opens and closes as before after that. So do the details beside a chat (a member's card, Chat
+// details), closed until the person opens them (shellPreferences.detailsOpen), and the Invite, Shortcuts, About and
+// connect-explainer dialogs.
+const MercbotDetailsPanel = defineAsyncComponent(() => import("./MercbotDetailsPanel.vue"));
+const MercbotConnectExplainer = defineAsyncComponent(() => import("./MercbotConnectExplainer.vue"));
+const MercbotInviteDialog = defineAsyncComponent(() => import("./MercbotInviteDialog.vue"));
+const MercbotShortcutsDialog = defineAsyncComponent(() => import("./MercbotShortcutsDialog.vue"));
+const MercbotAboutDialog = defineAsyncComponent(() => import("./MercbotAboutDialog.vue"));
+const MercbotAppsModal = defineAsyncComponent(() => import("./MercbotAppsModal.vue"));
+const MercbotLiveView = defineAsyncComponent(() => import("./MercbotLiveView.vue"));
+const MercbotFileViewer = defineAsyncComponent(() => import("./MercbotFileViewer.vue"));
+const MercbotViewViewer = defineAsyncComponent(() => import("@/components/apps/MercbotViewViewer.vue"));
+const MercbotNewBotDialog = defineAsyncComponent(() => import("./MercbotNewBotDialog.vue"));
+const MercbotSearchPalette = defineAsyncComponent(() => import("./MercbotSearchPalette.vue"));
+const MercbotSettingsDialog = defineAsyncComponent(() => import("./MercbotSettingsDialog.vue"));
+
+/** True from the first time `open` is, on: a dialog loaded and mounted with its first opening, and kept after. */
+function openedOnce(open) {
+  const opened = ref(false);
+  watch(open, (value) => { if (value) opened.value = true; }, { immediate: true, flush: "sync" });
+  return opened;
+}
 
 const chats = ref(props.initialChats.map(toChatRow));
 const sections = ref(props.initialSections);
@@ -276,6 +291,16 @@ const { drafts, currentDraft } = useDrafts({
     archivedAmong: async (chatIds) => (await chatsApi.archived({ ids: chatIds })).chats.map((chat) => String(chat.id))
   }
 });
+// The drafts the sidebar shows: every chat's but the open one's, whose draft is in its message box and never on its row
+// (MercbotChatList previewText). The same object while only the open chat's draft changes, so typing a message doesn't
+// redraw the sidebar and its rows with each key.
+const sidebarDrafts = computed((before) => {
+  const open = currentChatId();
+  const others = Object.fromEntries(Object.entries(drafts.value).filter(([chatId]) => chatId !== open));
+  const same = before && Object.keys(before).length === Object.keys(others).length &&
+    Object.entries(others).every(([chatId, text]) => before[chatId] === text);
+  return same ? before : others;
+});
 const currentMessages = computed(() => (currentChat.value ? messagesByChat.value[currentChat.value.id] || [] : []));
 const botName = (botId) => team.botById(botId)?.name || "";
 const { openPage, showPage, closePage } = useOpenPage({ route, router, messages: currentMessages, botName, chatQuery, currentChatId });
@@ -439,6 +464,16 @@ watch(templateSlug, (slug) => {
   const { template: _shown, ...rest } = route.query;
   router.replace({ query: rest });
 }, { immediate: true });
+const settingsOpened = openedOnce(settingsOpen);
+const appsOpened = openedOnce(appsOpen);
+const paletteOpened = openedOnce(paletteOpen);
+// What's typed after Ctrl+K while the palette is still loading with its first opening is its search as it shows.
+const paletteTyped = useTypeAhead({ open: paletteOpen, inside: (event) => event.target instanceof Element && Boolean(event.target.closest(".mb-palette")) });
+const newBotOpened = openedOnce(newBotOpen);
+const shortcutsOpened = openedOnce(shortcutsOpen);
+const aboutOpened = openedOnce(aboutOpen);
+const inviteOpened = openedOnce(inviteOpen);
+const explainerOpened = openedOnce(explainerOpen);
 
 // The chat, for the parts a copy built on Mercbot adds beside the shell's dialogs, to a bot's card and to the timeline
 // (shellChat.js). A part's dialog keeps the keyboard shortcuts away while it's open, as the shell's own dialogs do.
@@ -622,7 +657,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
           :width="geometry.sidebarWidth"
           :hints="hints"
           :switch-highlight-id="switchHighlightId"
-          :drafts="drafts"
+          :drafts="sidebarDrafts"
           :moods="moodByChat"
           :hidden-expanded="shellPreferences.hiddenExpanded"
           :archived-expanded="shellPreferences.archivedExpanded"
@@ -767,7 +802,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
           />
         </div>
         <MercbotAppSwitcher
-          v-if="dock.state.apps.length"
+          v-if="dock.state.apps.length || dock.pressed.value"
           :apps="dock.state.apps"
           :active="dock.state.active"
           :beside="geometry.phone ? '' : dock.state.beside"
@@ -777,7 +812,10 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
           :computer="!geometry.phone"
           :receiving="barReceiving"
           :beside-width="dockShown && geometry.dockVisible ? geometry.dockWidth : 0"
+          :opening="dock.pressed.value"
           @show="$event ? dock.openApps.show($event) : dock.openApps.hide()"
+          @press="dock.press"
+          @let-go="dock.openApps.letGo"
           @close="dock.openApps.close"
           @hide="dock.openApps.hide()"
           @told="dock.openApps.at"
@@ -817,7 +855,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
       :file="{ path: foundFile.path, name: ['chart', 'picture'].includes(foundFile.kind) ? `${foundFile.name}.png` : foundFile.name }"
       @close="foundFile = null"
     />
-    <MercbotShortcutsDialog v-model="shortcutsOpen" />
+    <MercbotShortcutsDialog v-if="shortcutsOpened" v-model="shortcutsOpen" />
     <component
       :is="part.component"
       v-for="(part, at) in dialogParts"
@@ -827,6 +865,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
       @failure="reportFailure"
     />
     <MercbotSettingsDialog
+      v-if="settingsOpened"
       v-model="settingsOpen"
       v-model:section="settingsSection"
       :theme="themePreference" :display-name="displayName" :initials="initials"
@@ -839,9 +878,10 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
       @open-chat="settingsOpen = false; showChat(String($event))"
       @edit-routine="settingsOpen = false; editRoutine($event)"
     />
-    <MercbotAboutDialog v-model="aboutOpen" @failure="reportFailure('Couldn\'t copy to the clipboard.', $event)" />
+    <MercbotAboutDialog v-if="aboutOpened" v-model="aboutOpen" @failure="reportFailure('Couldn\'t copy to the clipboard.', $event)" />
     <MercbotAppDevice :new-chat="ACTIONS.newChat" :chats="chats" :me="me" :select-chat="selectChat" :open-chat-id="currentChatId" :attach="(shared) => chatPanel?.addShared(shared)" @failure="reportFailure($event?.said || 'That didn\'t work. Try again.', $event)" />
     <MercbotSearchPalette
+      v-if="paletteOpened"
       v-model="paletteOpen"
       :chats="chats.filter((chat) => !chat.visiting)"
       :bots="team.activeBots.value"
@@ -849,6 +889,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
       :me="me"
       :settings-sections="EVERYONE_SECTIONS"
       :theme="themePreference"
+      :typed="paletteTyped"
       @run="runPaletteEntry"
     />
     <MercbotNewChat
@@ -861,6 +902,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
       @start="startNewChat"
     />
     <MercbotInviteDialog
+      v-if="inviteOpened"
       v-model="inviteOpen"
       :chat="currentChat"
       :people="team.people.value || []"
@@ -870,6 +912,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
       @add="invite"
     />
     <MercbotNewBotDialog
+      v-if="newBotOpened"
       v-model="newBotOpen"
       :busy="creating"
       :error="createError"
@@ -880,8 +923,9 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
       @add-team="addTeam"
       @add-bots="addBots"
     />
-    <MercbotAppsModal v-model="appsOpen" :main-bot="team.mainBot.value" :skill-id="appsSkillId" :app-id="appsAppId" :start-page="appsPage" @failure="reportFailure('That didn\'t work. Try again.', $event)" />
+    <MercbotAppsModal v-if="appsOpened" v-model="appsOpen" :main-bot="team.mainBot.value" :skill-id="appsSkillId" :app-id="appsAppId" :start-page="appsPage" @failure="reportFailure('That didn\'t work. Try again.', $event)" />
     <MercbotConnectExplainer
+      v-if="explainerOpened"
       v-model="explainerOpen"
       :plugin="explainerPlugin"
       :bot-name="explainerBotName"

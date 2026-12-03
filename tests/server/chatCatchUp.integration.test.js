@@ -179,6 +179,21 @@ test("a message changed after the cursor comes back with the catch-up", async (c
   assert.equal(changed.body.text, "Changed since");
 });
 
+test("a catch-up asked for the chat's row brings it as the chat's own read does, after its new messages, and one not asked brings none", async (context) => {
+  const { knex, as, owner, service, bot } = await setup(context);
+  const row = await bot("Rower");
+  await fill(knex, inChat(row, owner), 5);
+  const { cursor } = await service.chat.messages(row.conversation_id, {}, as(owner));
+  const fresh = await say(knex, row, "Risotto tonight");
+  const caught = await service.chat.messages(row.conversation_id, { since: cursor, withChat: true }, as(owner));
+  const { chat } = await service.chats.get(row.conversation_id, as(owner));
+  assert.equal(caught.messages.at(-1).id, fresh, "the new message, last");
+  assert.deepEqual(caught.chat, chat, "the row as the chat route answers it");
+  assert.equal(caught.chat.latest.preview, "Risotto tonight", "its preview the new message");
+  const plain = await service.chat.messages(row.conversation_id, { since: caught.cursor }, as(owner));
+  assert.deepEqual(Object.keys(plain).sort(), ["cursor", "messages"], "a catch-up alone brings no row");
+});
+
 test("a message whose transaction commits after a later one's still arrives", async (context) => {
   const { knex, as, owner, service, bot } = await setup(context);
   const row = await bot("Latecomer");

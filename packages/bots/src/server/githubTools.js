@@ -2,6 +2,7 @@ import { createTool } from "@jskit-ai/agent/server";
 import { z } from "zod";
 import { connectedKey, sendOrSimulate } from "./connectedApps.js";
 import { CHANGES, READS, need } from "./githubActions.js";
+import { inputOnce } from "./toolInputs.js";
 
 // The rest of the person's GitHub (D-42), beyond searching issues, reading one, the
 // week's activity and commenting: repositories, branches, commits, files and runs; pull requests'
@@ -186,7 +187,7 @@ export function buildGithubTools({ appFor, attempt, attempted, removed, failed, 
     tools[name] = createTool(Object.freeze({
       id: toolId,
       description: DESCRIPTIONS[toolId],
-      inputSchema: inputFor(toolId, actions),
+      inputSchema: inputOnce(`${toolId}:${actions}`, [statusLine, personAsked], () => inputFor(toolId, actions)),
       execute: (input) => runGithubAction(toolId, input)
     }));
   }

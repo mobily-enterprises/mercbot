@@ -39,6 +39,10 @@ Record functions ` +
   `with .slice(0, 10). In a test it's UTC's day.
 - await records.create(table, { field: value }) → record; await records.update(table, id, ` +
   `{ field: value }) → record; await records.markObsolete(table, id)
+- await records.createMany(table, [{ field: value }, …]) → records; await records.updateMany(table, [{ id, values: ` +
+  `{ field: value } }, …]) → records; await records.markObsoleteMany(table, [id, …]): many records of one table in one ` +
+  `call, at most 100, each checked as one alone would be, all or none (one refused writes none of them); each record ` +
+  `counts as one of the run's record calls. Use them for a list's records rather than a call each.
 Records are by field name: links are the linked record's id, ` +
   `money is whole cents, dates are "YYYY-MM-DD", empty is null.
 - await web.fetch(url, { method, headers, body }) → { status, ok, ` +

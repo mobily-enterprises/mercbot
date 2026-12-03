@@ -28,8 +28,10 @@ const props = defineProps({
 /** @type {import("../../types.js").ScreenRuntime} */
 const runtime = inject(APP_SCREEN_KEY);
 const key = computed(() => `dialog:${props.node.key}`);
+// Closed while its app's frame has no screen on show, for the moment Publish takes to open the live version in the
+// draft's place (AppFrame.vue): watched as it changes (useReturnFocus), it's read before the frame draws again.
 const open = computed({
-  get: () => Boolean(runtime.dialogs[key.value]),
+  get: () => Boolean(runtime.dialogs?.[key.value]),
   set: (next) => {
     runtime.dialogs[key.value] = next;
   }

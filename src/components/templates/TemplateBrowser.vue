@@ -46,8 +46,13 @@ onMounted(load);
 
 const chips = computed(() => galleryChips(gallery.value, { picking: props.picking }));
 const view = computed(() => galleryView(gallery.value, { chip: chip.value, query: query.value, home: props.home, picking: props.picking }));
-// A library template's tag, as a bot of it shows it.
-const tagOf = (template) => ({ template: { tag: template.tag, source: "library", description: template.description } });
+// A library template's tag, as a bot of it shows it: made once for each template the gallery read, so pointing at a
+// template, which draws the browser again, hands every tag the same object and none of them is drawn again (Speed pass).
+const tags = new WeakMap();
+function tagOf(template) {
+  if (!tags.has(template)) tags.set(template, { template: { tag: template.tag, source: "library", description: template.description } });
+  return tags.get(template);
+}
 const choiceOf = (template) => (template.home ? { home: template.id } : { library: template.slug });
 
 function choose(id) {

@@ -116,6 +116,23 @@ test("the Builder knows how an app runs a program on its bot's computer", async 
   assert.ok(SCRIPT_GUIDE.includes("await computer.run({ command, files, recordFiles, seconds, bring, keep }) → { exitCode, output, seconds, timedOut, files, kept }"), "script guide: computer.run");
 });
 
+// A screen's several lists of one script run it once, each an entry taking its list from that run ({ of, pick }), and a
+// script writes a list's records in one call (records.createMany, updateMany, markObsoleteMany; D-223): the skill shows
+// both, and the script writer knows the calls. No model is called.
+test("the Builder knows a list taken from another entry's run, and the calls that write many records at once", async () => {
+  const skill = await readFile(new URL("../../packages/bots/skills/building-apps.md", import.meta.url), "utf8");
+  for (const phrase of [
+    '"data": { "kitchen": { "script": "kitchen" }, "things": { "of": "kitchen", "pick": "things" }, "first": { "of": "kitchen", "pick": "first" } }',
+    'an entry with "of" has only of and pick',
+    "records.createMany(table, [values, …]), records.updateMany(table, [{ id, values }, …]) or records.markObsoleteMany(table, [id, …]), at most 100 a call, all or none"
+  ]) assert.ok(skill.includes(phrase), `skill: ${phrase}`);
+  assert.ok(SCRIPT_GUIDE.includes(
+    "await records.createMany(table, [{ field: value }, …]) → records; await records.updateMany(table, [{ id, values: { field: value } }, …]) → records; " +
+    "await records.markObsoleteMany(table, [id, …]): many records of one table in one call, at most 100, each checked as one alone would be, all or none " +
+    "(one refused writes none of them); each record counts as one of the run's record calls."
+  ), "script guide: many records at once");
+});
+
 // script_save's key (a cheap model's run, 30 Nov): it left the key out of seven saves, each refused with zod's bare
 // "expected string, received undefined" at "key". The key is asked for right after the app, says what it is, and a
 // save without one is refused in words that say what to give.

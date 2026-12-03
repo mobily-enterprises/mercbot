@@ -6,13 +6,14 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { refusalOf } from "@local/account/meter";
+import { earliest, startWakeLoop } from "@local/notices/server/wakeLoop";
 import { BOT, CHAT, DB, SHARED } from "./fileStore.js";
 import { GATEWAY_INSIDE, PROXY_ENV, START_FORWARDER, sandboxGateway, startGateway } from "./gateway.js";
 import { internetLimits } from "./internetUsage.js";
 import { secretMask } from "./secretMask.js";
 import {
-  ensureMountPoints, folderMount, platformFlags, runSandboxed, runsc, sandboxMemory, sandboxPlace, sandboxSpec, shellAvailable,
-  sweepSandboxes, toolsDir
+  ensureMountPoints, everyFreeTick, folderMount, platformFlags, runSandboxed, runsc, sandboxMemory, sandboxPlace, sandboxSpec,
+  shellAvailable, sweepSandboxes, toolsDir
 } from "./gvisor.js";
 
 const run = promisify(execFile);
@@ -55,8 +56,8 @@ const LIMITS = {
   internet: internetLimits({})
 };
 
-/** How often each server looks for runs whose server stopped (sweep). */
-const SWEEP_MS = 30000;
+/** How often the hourly part of the sweep (old outputs, runs, working folders and internet days) runs on each server. */
+const HOURLY_MS = 3600 * 1000;
 
 /** Why a run was stopped, as its bot is told (a run out of time says how long it had). */
 const STOPPED = Object.freeze({
@@ -424,6 +425,7 @@ export function createShell({
   let active = 0;
   let stopping = false;
   let sweeper = null;
+  let lastOutputSweep = 0;
 
   /** At most `perServer` sandboxes at once on this server; the rest wait their turn. */
   async function slot() {
@@ -631,7 +633,8 @@ export function createShell({
       startedAt: row.startedAt,
       ...(row.finishedAt ? { finishedAt: row.finishedAt, exitCode: row.exitCode } : {}),
       output: job ? job.output.text : row.output,
-      ...(await wholeOutputOf(row) ? { truncated: true } : {}),
+      // Whether it was cut, from whether its whole output is kept: never read only to say so (up to 16 MB).
+      ...(await store.runOutputKept(row.chatBotId ?? row.chat_bot_id, `${row.id}.log`) ? { truncated: true } : {}),
       changed: row.changed
     };
   }
@@ -642,7 +645,7 @@ export function createShell({
     for (const row of stale) if (row.background) await ended(row);
     // Whole outputs can hold secrets, so they go after a week (D-48), and the runs' records with them (D-218); looked
     // for once an hour, with homes' old internet days (D-127).
-    if (Date.now() - lastOutputSweep > 3600 * 1000) {
+    if (Date.now() - lastOutputSweep > HOURLY_MS) {
       lastOutputSweep = Date.now();
       await removeOldOutputs().catch((error) => console.error(`Removing old command outputs: ${error.message}`));
       await runs.removeOld(limits.outputFullDays).catch((error) => console.error(`Removing old command runs: ${error.message}`));
@@ -651,7 +654,19 @@ export function createShell({
     }
   }
 
-  let lastOutputSweep = 0;
+  /**
+   * The sweep's loop (D-222): it reads when the first running run, on any server, goes stale (its last heartbeat and
+   * staleSeconds), sweeps only once that or the hourly part is due, and otherwise sleeps until then, at most a minute.
+   * A run started after a look goes stale no sooner than staleSeconds after its start, past that minute, so no notice
+   * needs to wake it.
+   */
+  async function sweepWhenDue() {
+    const hourly = () => lastOutputSweep + HOURLY_MS + 1;
+    const stale = await runs.nextStale(limits.staleSeconds);
+    if ((stale ?? Infinity) > Date.now() && hourly() > Date.now()) return earliest(stale, hourly());
+    await sweep();
+    return earliest(await runs.nextStale(limits.staleSeconds), hourly());
+  }
   async function removeOldOutputs({ now = Date.now() } = {}) {
     const oldest = now - limits.outputFullDays * 86400 * 1000;
     // Wherever they're kept: the files folder, or the files bucket (D-91).
@@ -736,7 +751,7 @@ export function createShell({
       await end(session);
       throw error;
     }
-    session.watchdog = setInterval(async () => {
+    session.watchdog = everyFreeTick(async () => {
       const used = await sandboxMemory(env, session);
       if (used !== null && used <= limits.sandboxMemory) return;
       if (sessions.get(session.key) === session) sessions.delete(session.key);
@@ -780,14 +795,16 @@ export function createShell({
   }
 
   function startSweeping() {
-    sweeper ??= setInterval(() => sweep().catch(() => {}), SWEEP_MS);
-    sweeper.unref();
+    sweeper ??= startWakeLoop({
+      look: sweepWhenDue,
+      failed: (error) => console.warn("Sweeping stopped command runs failed; the next look tries again.", error?.message)
+    });
   }
 
   /** Shutting down (D-19): no new runs; running ones are stopped and their bots told. */
   async function drain() {
     stopping = true;
-    clearInterval(sweeper);
+    await sweeper?.stop();
     // Each run's own ending marks it stopped and, for a background one, tells its bot.
     const running = [...live.values()];
     await Promise.all(running.map(({ job }) => job.kill("shutdown")));

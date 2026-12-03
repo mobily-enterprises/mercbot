@@ -49,6 +49,16 @@ export const TABLE_ACTIONS = Object.freeze({
   }
 });
 
+// Each tool's input, made once as the module loads: every turn offers the same schema, which the agent converts once.
+const TABLE_ENSURE_INPUT = z.object({ table: z.string().min(1).max(64) });
+const TABLE_EXTEND_INPUT = z.object({
+  base: z.string().min(1).max(64).describe("The table it extends, e.g. contacts"),
+  key: z.string().min(1).max(64).describe("The extension's name: lowercase letters, digits and _"),
+  label: z.string().max(120).optional(),
+  fields: z.array(fieldInput).max(40).optional()
+});
+const TABLE_FIELD_ADD_INPUT = z.object({ table: z.string().min(1).max(64), field: fieldInput });
+
 /**
  * The shared tables' tools a bot gets in one turn.
  * @param {object} shared
@@ -121,7 +131,7 @@ export function buildTableTools({ apps, call, actor, ctx, failed, postLead, atte
           "Add one of the home's shared tables (contacts, organisations, to-dos and their lists, departments, places, events, " +
           "graphics, deals...) with the tables it links to, by its name or another word for it (\"tasks\", \"venues\"). Use it " +
           "before keeping records the home has no table for: never keep them in a spreadsheet. A table already here is reused.",
-        inputSchema: z.object({ table: z.string().min(1).max(64) }),
+        inputSchema: TABLE_ENSURE_INPUT,
         execute: (input, options) => tableEnsure(input, options)
       })
     ),
@@ -131,12 +141,7 @@ export function buildTableTools({ apps, call, actor, ctx, failed, postLead, atte
         description:
           "Ask the person to add a one-to-one extension of a table: a new table with one row at most per record of `base`, for " +
           "details only some work needs (a contact's sales stage, a place's booking terms). Use it instead of a second copy of a shared table.",
-        inputSchema: z.object({
-          base: z.string().min(1).max(64).describe("The table it extends, e.g. contacts"),
-          key: z.string().min(1).max(64).describe("The extension's name: lowercase letters, digits and _"),
-          label: z.string().max(120).optional(),
-          fields: z.array(fieldInput).max(40).optional()
-        }),
+        inputSchema: TABLE_EXTEND_INPUT,
         execute: (input, options) => tableExtend(input, options)
       })
     ),
@@ -144,7 +149,7 @@ export function buildTableTools({ apps, call, actor, ctx, failed, postLead, atte
       Object.freeze({
         id: "table_field_add",
         description: "Ask the person to add a field to one of the home's tables, when the records you keep need one it lacks.",
-        inputSchema: z.object({ table: z.string().min(1).max(64), field: fieldInput }),
+        inputSchema: TABLE_FIELD_ADD_INPUT,
         execute: (input, options) => tableFieldAdd(input, options)
       })
     )

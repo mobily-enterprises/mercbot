@@ -135,4 +135,19 @@ test("a script's run is all or nothing, on its own writes, within its kind's bud
     assert.deepEqual([run.ok, run.error], [true, null], "a job does 120");
     assert.equal(await notes(), 121);
   });
+
+  await context.test("a button's records.updateMany counts each record it changes as one of the run's 50 record calls", async () => {
+    const change = (count) => `async function main() {
+      const notes = await records.list("notes", { limit: ${count}, sort: "id" });
+      await records.updateMany("notes", notes.map((note) => ({ id: note.id, values: { text: "changed" } })));
+      return {};
+    }`;
+    const changed = async () => (await gate.read(ctx, "notes", { page: { size: 200 } })).records.filter((note) => Object.values(note).includes("changed")).length;
+    await saved("change_49", change(49));
+    await press("change_49");
+    assert.equal(await changed(), 49, "a read and 49 changes are the run's 50 calls");
+    await saved("change_50", change(50));
+    await assert.rejects(press("change_50"), { message: "Something went wrong in “change 50”: at most 50 record calls per run" });
+    assert.equal(await changed(), 49, "and changes none of them");
+  });
 });

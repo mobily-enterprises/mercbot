@@ -1,7 +1,8 @@
-import { AUTH_PATHS } from "@jskit-ai/auth-core/shared/authPaths";
+import { csrfToken, tokenRefused } from "@/components/mercbot/httpClient.js";
 
-// A file going up as a form (a record's file or picture field, D-130; a public form's, D-140), with the session's CSRF
-// token. It goes through XMLHttpRequest, which tells how much has gone (fetch can't), so the field shows a percentage.
+// A file going up as a form (a record's file or picture field, D-130; a public form's, D-140), with the page's CSRF
+// token (httpClient.js), read again and sent once more only if the server refused it. It goes through XMLHttpRequest,
+// which tells how much has gone (fetch can't), so the field shows a percentage.
 
 /** The failure of an upload the person stopped (`signal` aborted): `cancelled`, in words of its own. */
 const cancelled = () => Object.assign(new Error("Cancelled."), { cancelled: true });
@@ -17,10 +18,20 @@ const cancelled = () => Object.assign(new Error("Cancelled."), { cancelled: true
  */
 export async function uploadFile(address, file, { onProgress = () => {}, tooBig = "That file is too big to add.", signal = null } = {}) {
   if (signal?.aborted) throw cancelled();
+  let answer = await send(address, file, { onProgress, signal, token: await csrfToken().catch(() => "") });
+  if (tokenRefused(answer.status, answer.body)) answer = await send(address, file, { onProgress, signal, token: await csrfToken(true).catch(() => "") });
+  const { status, body } = answer;
+  if (status < 200 || status >= 300) {
+    throw Object.assign(new Error(body.error || (status === 413 ? tooBig : "That file didn't upload.")), { status, data: body });
+  }
+  return body;
+}
+
+/** One sending of the form: the answer's status and JSON (an empty object when it has none). */
+async function send(address, file, { onProgress, signal, token }) {
+  if (signal?.aborted) throw cancelled();
   const form = new FormData();
   form.append("file", file, file.name);
-  const session = await fetch(AUTH_PATHS.SESSION, { credentials: "include" }).then((response) => response.json()).catch(() => ({}));
-  if (signal?.aborted) throw cancelled();
   const { status, text } = await new Promise((resolve, reject) => {
     const sending = new XMLHttpRequest();
     const stop = () => sending.abort();
@@ -28,7 +39,7 @@ export async function uploadFile(address, file, { onProgress = () => {}, tooBig 
     const done = () => signal?.removeEventListener("abort", stop);
     sending.open("POST", address);
     sending.withCredentials = true;
-    sending.setRequestHeader("csrf-token", String(session.csrfToken || ""));
+    sending.setRequestHeader("csrf-token", token);
     sending.upload.onprogress = (event) => {
       if (event.lengthComputable && event.total) onProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)));
     };
@@ -53,8 +64,5 @@ export async function uploadFile(address, file, { onProgress = () => {}, tooBig 
   } catch {
     body = {};
   }
-  if (status < 200 || status >= 300) {
-    throw Object.assign(new Error(body.error || (status === 413 ? tooBig : "That file didn't upload.")), { status, data: body });
-  }
-  return body;
+  return { status, body };
 }

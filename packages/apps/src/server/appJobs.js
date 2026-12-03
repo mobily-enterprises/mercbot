@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
+import { earliest } from "@local/notices/server/wakeLoop";
 
 // What the bots' app job runner reads of a claimed job: every field, and the home it runs in.
 const JOB_FIELDS = Object.freeze([
@@ -87,6 +88,20 @@ export function createAppJobs({ appJobs }) {
    * @param {number} leaseSeconds
    */
   const claimStalled = (txOptions, leaseSeconds) => take({ stalled: true }, leaseSeconds, txOptions);
+
+  /**
+   * When the runner should look again (D-222): the first queued job's due time or a running job's lease end, whichever
+   * comes first, or null when no job is queued or running. One read, by the jobs' status (ix_app_jobs_due).
+   * @param {object} options the runner's system context
+   * @returns {Promise<Date | null>}
+   */
+  async function nextDue(options) {
+    const [{ queued = null, leases = null } = {}] = await appJobs.aggregate({
+      measures: { queued: { min: "runAfter", where: { status: "queued" } }, leases: { min: "leaseUntil", where: { status: "running" } } },
+      filters: { open: true }
+    }, passedOn(options));
+    return earliest(queued, leases);
+  }
 
   /**
    * Changes a running job while its run is still this server's; answers whether it was.
@@ -209,6 +224,7 @@ export function createAppJobs({ appJobs }) {
     withTransaction,
     claimNext,
     claimStalled,
+    nextDue,
     renew,
     release,
     saveSteps,

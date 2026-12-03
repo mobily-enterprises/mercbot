@@ -1,10 +1,8 @@
-import { createHttpClient } from "@jskit-ai/http-runtime/client";
-import { AUTH_PATHS } from "@jskit-ai/auth-core/shared/authPaths";
+import { httpClient as client } from "./httpClient.js";
 import { homePath } from "./homeApi.js";
 
 // A home's own website (D-84): where its pages are uploaded and the address they're served at, and each page's place
 // on it, with Publish and Unpublish.
-const client = createHttpClient({ credentials: "include", csrf: { sessionPath: AUTH_PATHS.SESSION } });
 const pageSite = (botId) => homePath(`/bots/${botId}/pages/website`);
 const pagePath = (botId, path) => `${pageSite(botId)}?path=${encodeURIComponent(path)}`;
 export const websitesApi = {

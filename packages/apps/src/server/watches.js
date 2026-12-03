@@ -1,6 +1,7 @@
 import { accessOf, isPersonal } from "../shared/tableAccess.js";
 import { resolveAuditActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
 import { passedOn, resolveUserScopeValue } from "@jskit-ai/resource-runtime/server";
+import { startWakeLoop } from "@local/notices/server/wakeLoop";
 import { celSchema, checkFormula, evaluateFormula, isFormula } from "../shared/formulas.js";
 import { dataOnly, isCalculated, withCalculated } from "../shared/index.js";
 import { formulaRecord } from "./runtime.js";
@@ -13,8 +14,9 @@ const PAGE = 1000;
 const SHOWN = 20;
 const PER_HOUR = 30;
 const HOUR_MS = 3_600_000;
-// How often a serving server checks the watches for news.
-const WATCH_EVERY_MS = 5000;
+// News of a home's records (its "apps-data" notice) has the loop look at most this often, and once more this long after
+// the last news: a change a transaction still open held behind the change horizon is seen then (D-222).
+const NEWS_GAP_MS = 5000;
 // What a claim reads of a watch, with the home it is in.
 const WATCH_FIELDS = [
   "id", "workspaceId", "chatBotId", "createdBy", "name", "tableId", "on", "condition", "instructions", "enabled", "cursor",
@@ -499,15 +501,18 @@ export function createWatches({ resources, repository, systemContext, registry, 
   }
 
   /**
-   * The loop: every few seconds, claim watches until none has news, then `also` (scripts' jobs).
-   * Once an hour, `prune` clears what has run out (scripts' old runs, finished app jobs past their months and unused
-   * practice copies of drafts).
-   * @param {{ prune: () => Promise<void>, also: () => Promise<unknown> }} work
+   * The loop: claim watches until none has news, then `also` (scripts' jobs). It looks when a home's records change (the
+   * "apps-data" notice their writes send, at most every NEWS_GAP_MS and once more after the last), and otherwise just
+   * past each whole minute, when a timetable's slot falls due (wakeLoop.js onTheMinute, D-222). Once an hour, `prune`
+   * clears what has run out (scripts' old runs, finished app jobs past their months and unused practice copies of drafts).
+   * @param {{ prune: () => Promise<void>, also: () => Promise<boolean | void>, notices: import("@local/notices/server/types").Notices }} work
+   *   `also` answers true when it stopped at its most with more maybe due
    */
-  function start({ prune, also }) {
+  function start({ prune, also, notices }) {
     let stopped = false;
-    let running = null;
     let lastPrune = 0;
+    let lookedAt = 0;
+    let newsAt = 0;
     // Each part's failure (the database unreachable, a broken claim) is said in the server's log, and the next tick tries
     // again; it never keeps the other parts from running.
     const part = async (what, work) => {
@@ -517,31 +522,41 @@ export function createWatches({ resources, repository, systemContext, registry, 
         console.warn(`The apps' background loop couldn't ${what}; it tries again on its next turn.`, error);
       }
     };
-    const tick = async () => {
-      if (running || stopped) return;
-      running = (async () => {
-        await part("claim watches", async () => {
-          for (let claims = 0; !stopped && claims < 50 && (await evaluateOnce()); claims += 1);
-        });
-        if (!stopped) await part("run the scripts' due jobs", also);
-        if (Date.now() - lastPrune > 3600000) {
-          lastPrune = Date.now();
-          await part("clear what has run out", prune);
-        }
-      })().finally(() => {
-        running = null;
+    const look = async () => {
+      if (stopped) return null;
+      lookedAt = Date.now();
+      // A look that stopped at its most claims, or the scripts' at theirs, leaves more to do: the next comes soon.
+      let more = false;
+      await part("claim watches", async () => {
+        let claims = 0;
+        while (!stopped && claims < 50 && (await evaluateOnce())) claims += 1;
+        more = claims === 50;
       });
+      if (!stopped) {
+        await part("run the scripts' due jobs", async () => {
+          if (await also()) more = true;
+        });
+      }
+      if (Date.now() - lastPrune > 3600000) {
+        lastPrune = Date.now();
+        await part("clear what has run out", prune);
+      }
+      if (more) return Date.now();
+      // News during the last NEWS_GAP_MS: one more look once that has passed.
+      return Date.now() - newsAt < NEWS_GAP_MS ? newsAt + NEWS_GAP_MS : null;
     };
-    const timer = setInterval(tick, WATCH_EVERY_MS);
-    timer.unref();
-    tick();
+    const loop = startWakeLoop({ look, onTheMinute: true });
+    const unsubscribe = notices.subscribeAll("apps-data", () => {
+      newsAt = Date.now();
+      loop.wakeAt(Math.max(newsAt, lookedAt + NEWS_GAP_MS));
+    });
     return {
       async drain(ms) {
         stopped = true;
-        clearInterval(timer);
+        unsubscribe();
         // The wait's timer is cleared once the run ends, so it doesn't hold a closed server's process.
         let wait;
-        await Promise.race([running, new Promise((resolve) => (wait = setTimeout(resolve, ms)))]);
+        await Promise.race([loop.stop(), new Promise((resolve) => (wait = setTimeout(resolve, ms)))]);
         clearTimeout(wait);
       }
     };

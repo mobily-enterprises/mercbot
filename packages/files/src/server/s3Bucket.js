@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import http from "node:http";
 import https from "node:https";
@@ -21,6 +22,8 @@ const REQUIRED = Object.freeze(["bucket", "region", "accessKeyId", "secretAccess
 // Folders of letters, digits, dots, hyphens and underscores; never "." or "..", which a URL would resolve away.
 const PREFIX = /^(?:(?!\.\.?\/)[A-Za-z0-9._-]+\/)*$/u;
 const TIMEOUT_MS = 120000;
+// The most keys S3's DeleteObjects takes in one request.
+const DELETE_BATCH = 1000;
 
 export class S3Error extends Error {
   /**
@@ -65,8 +68,13 @@ function unescapeXml(text) {
     return XML_ENTITIES[name] ?? whole;
   });
 }
+const escapeXml = (text) => String(text).replace(/[<>&"']/gu, (char) => `&#${char.codePointAt(0)};`);
+// Each tag's pattern, made the first time it's read: a listing reads a few tags of every object in it.
+const TAG_PATTERNS = new Map();
 const tag = (xml, name) => {
-  const found = new RegExp(`<${name}>([\\s\\S]*?)</${name}>`, "u").exec(xml);
+  let pattern = TAG_PATTERNS.get(name);
+  if (!pattern) TAG_PATTERNS.set(name, (pattern = new RegExp(`<${name}>([\\s\\S]*?)</${name}>`, "u")));
+  const found = pattern.exec(xml);
   return found ? unescapeXml(found[1]) : "";
 };
 
@@ -199,6 +207,29 @@ export function createS3Bucket({ bucket, region, endpoint, accessKeyId, secretAc
     await send("DELETE", key, { accept: [404] });
   }
 
+  /**
+   * Removes objects, up to 1,000 a request (S3's DeleteObjects, with the Content-MD5 every store takes), each one already
+   * gone fine, as S3 answers it; a key the bucket wouldn't remove fails the whole, naming why. A store that doesn't
+   * take the batch (501 NotImplemented) has them removed one request a key.
+   * @param {string[]} keys
+   */
+  async function removeMany(keys) {
+    for (let at = 0; at < keys.length; at += DELETE_BATCH) {
+      const batch = keys.slice(at, at + DELETE_BATCH);
+      const body = Buffer.from(`<?xml version="1.0" encoding="UTF-8"?><Delete><Quiet>true</Quiet>${
+        batch.map((key) => `<Object><Key>${escapeXml(prefix + key)}</Key></Object>`).join("")}</Delete>`);
+      const answer = await send("POST", null, {
+        query: "delete", headers: { "content-md5": createHash("md5").update(body).digest("base64") }, body, accept: [501]
+      });
+      if (answer.status === 501) {
+        for (const key of keys.slice(at)) await remove(key);
+        return;
+      }
+      const refused = /<Error>([\s\S]*?)<\/Error>/u.exec(answer.body.toString("utf8"))?.[1];
+      if (refused) throw new S3Error(`The files bucket didn't remove ${tag(refused, "Key").slice(prefix.length)}: ${tag(refused, "Code")} ${tag(refused, "Message")}`.trim(), { code: tag(refused, "Code") });
+    }
+  }
+
   function close() {
     for (const agent of Object.values(agents)) agent.destroy();
   }
@@ -209,6 +240,7 @@ export function createS3Bucket({ bucket, region, endpoint, accessKeyId, secretAc
     readInto,
     write,
     remove,
+    removeMany,
     close
   });
 }

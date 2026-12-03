@@ -4,6 +4,7 @@ import os from "node:os";
 import { resolveAuditActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { seal, unseal, vaultKey } from "@local/account/vault-crypto";
+import { earliest, startWakeLoop } from "@local/notices/server/wakeLoop";
 import { FilesError } from "./fileStore.js";
 
 // Moving a home's files when it chooses other storage (D-80, the owner, 2026-11-12: "it should be an OVERWRITE. That
@@ -15,7 +16,6 @@ import { FilesError } from "./fileStore.js";
 // stays. A move that fails or is cancelled leaves the home on its old storage, unchanged.
 export const LEASE_SECONDS = 60;
 export const BEAT_MS = 10000;
-export const SWEEP_MS = 30000;
 // Saves still on their way through other servers' mounts of a Drive or WebDAV storage when the move starts: rclone's
 // 1-second upload delay and 10-second listings. Mercbot's own storage is written at once.
 export const SETTLE_MS = 15000;
@@ -399,20 +399,44 @@ export function createFileMoves({ fileStorage, systemContext, env, store, mounts
     await putAway(job.homeId, unseal(target, vault()), "Putting a stopped move's copy in Google Drive's bin failed.");
   }
 
-  /** Every server, every SWEEP_MS: moves whose server stopped (lease run out) are carried on here. */
+  /** Every server: moves whose server stopped (lease run out) are carried on here. Answers how many it found. */
   async function sweep() {
     const found = await fileStorage.queryAll({ filters: { moveStatuses: [...GOING], moveLeaseExpired: true }, fields: ["workspaceId"] }, everyHome());
     for (const row of found) kick(row.workspaceId);
+    return found.length;
+  }
+
+  /** When the first lease of a move that hasn't ended runs out, by the database's clock, or null with none going. */
+  async function nextLapse() {
+    const [{ first = null } = {}] = await fileStorage.aggregate(
+      { measures: { first: { min: "moveLeaseUntil" } }, filters: { moveStatuses: [...GOING] } },
+      everyHome()
+    );
+    return earliest(first);
+  }
+
+  /**
+   * The sweep's loop (D-222): it reads when the first move's lease runs out, sweeps only once one has, and otherwise
+   * sleeps until then, at most a minute. A move started after a look holds a lease of LEASE_SECONDS, past that minute, so
+   * no notice needs to wake it; after a sweep that took moves on, the next look is the minute's (their leases are this
+   * server's now).
+   */
+  async function sweepWhenDue() {
+    const lapse = await nextLapse();
+    if (!lapse || lapse.getTime() > Date.now()) return lapse;
+    return (await sweep()) ? null : lapse;
   }
 
   function startSweeping() {
-    sweeper ??= setInterval(() => sweep().catch((error) => console.warn("Sweeping moves of homes' files failed.", error?.message)), SWEEP_MS);
-    sweeper.unref();
+    sweeper ??= startWakeLoop({
+      look: sweepWhenDue,
+      failed: (error) => console.warn("Sweeping moves of homes' files failed.", error?.message)
+    });
   }
 
   /** Stops this server's moves where they are; another server carries them on once their lease runs out. */
   function stopAll() {
-    clearInterval(sweeper);
+    sweeper?.stop();
     sweeper = null;
     for (const stop of going.values()) stop.abort(new Error(LOST));
   }

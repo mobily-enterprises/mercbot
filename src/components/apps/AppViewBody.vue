@@ -1,5 +1,5 @@
 <script setup>
-import { onBeforeUnmount, provide, watch } from "vue";
+import { onBeforeUnmount, provide } from "vue";
 import AppNode from "./AppNode.vue";
 import AppStyleArea from "./AppStyleArea.vue";
 import { createScreenRuntime } from "./appRuntime.js";
@@ -40,8 +40,8 @@ const screenAround = useScreenSignal();
 if (screenAround.aborted) runtime.stop();
 else screenAround.addEventListener("abort", runtime.stop, { once: true });
 provide(APP_SCREEN_KEY, runtime);
-const { catchUp } = useLiveData(runtime, () => props.visible);
-watch(() => props.visible, (visible) => visible && catchUp());
+// Scrolled away it re-reads nothing, and catches up as it's seen again (useLiveData).
+useLiveData(runtime, () => props.visible);
 runtime.loadAll();
 onBeforeUnmount(runtime.followState());
 onBeforeUnmount(() => {

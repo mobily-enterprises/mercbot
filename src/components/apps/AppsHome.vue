@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from "vue";
+import { computed, defineAsyncComponent, onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import ShellUpButton from "@jskit-ai/shell-web/client/components/ShellUpButton";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
@@ -7,10 +7,6 @@ import MercbotConfirmDialog from "@/components/mercbot/MercbotConfirmDialog.vue"
 import { shellPreferences } from "@/components/mercbot/shellPreferences.js";
 import AppIconPicker from "./AppIconPicker.vue";
 import AppRenameDialog from "./AppRenameDialog.vue";
-import AppsActivity from "./AppsActivity.vue";
-import AppsLook from "./AppsLook.vue";
-import AppsScripts from "./AppsScripts.vue";
-import AppsTemplates from "./AppsTemplates.vue";
 import { appsApi, errorText } from "./appsApi.js";
 import { APP_EXAMPLES, showsCreateTile } from "./appsIntro.js";
 import { broughtBackText, canBringBack, removedTiles, removeQuestion } from "./appRemoval.js";
@@ -21,6 +17,12 @@ import { useAppExit } from "./useAppExit.js";
 import { opensInPlace, useOpenApp } from "./useOpenApps.js";
 import { useSnackbar } from "./useSnackbar.js";
 import { useReturnFocus } from "../mercbot/useReturnFocus.js";
+
+// Get BotApps, Activity, Scripts and Look load as they first open, not with My BotApps (Speed pass).
+const AppsActivity = defineAsyncComponent(() => import("./AppsActivity.vue"));
+const AppsLook = defineAsyncComponent(() => import("./AppsLook.vue"));
+const AppsScripts = defineAsyncComponent(() => import("./AppsScripts.vue"));
+const AppsTemplates = defineAsyncComponent(() => import("./AppsTemplates.vue"));
 
 // The Apps area of a home (D-35): its apps, its tables and everything that changed. Owners and admins remove an app
 // from its tile's menu, after a confirmation (D-149); the Removed chip lists removed apps and retired views (D-62), each
@@ -99,6 +101,8 @@ async function load() {
   Object.assign(state, { loading: true, problem: "" });
   tablesRead = false;
   if (tab.value === "data") loadTables();
+  // The Removed list is asked for with the apps, not after them.
+  appsApi.retiredViews().then((removed) => (state.retired = removedTiles(removed)), () => {});
   try {
     Object.assign(state, await appsApi.list());
   } catch {
@@ -106,7 +110,6 @@ async function load() {
   } finally {
     state.loading = false;
   }
-  appsApi.retiredViews().then((removed) => (state.retired = removedTiles(removed)), () => {});
 }
 
 // Removed apps (D-149) and retired views (D-62) come back as they were; one whose name is now taken comes back renamed,

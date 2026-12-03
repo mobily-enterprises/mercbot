@@ -33,15 +33,18 @@ export function createStarterApps({ appSettings, installTemplate, apps, ensureTa
   }
 
   /**
-   * The home's starter apps, made the first time it's opened: one read when they're there already.
+   * The home's starter apps, made the first time it's opened: one read when they're there already, whose settings row it
+   * answers (for the Builder the same request asks of it); null otherwise.
    * @param {object} options the call's options: the home, as the person opening it
    */
   async function ensure(options) {
     try {
-      if ((await settingsOf(options))?.starterAppsAt || !(await claim(options))) return;
+      const settings = await settingsOf(options);
+      if (settings?.starterAppsAt) return settings;
+      if (!(await claim(options))) return null;
     } catch (error) {
       console.warn(`Checking a home's starter apps failed; they're checked again at its next open: ${error?.message}`);
-      return;
+      return null;
     }
     try {
       const ctx = { options, actor: MERCBOT, via: { kind: "template" } };
@@ -62,6 +65,7 @@ export function createStarterApps({ appSettings, installTemplate, apps, ensureTa
           console.warn("A home's starter apps couldn't be set to be tried again; they won't be added until it's cleared.", stuck));
       }
     }
+    return null;
   }
 
   return Object.freeze({

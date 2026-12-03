@@ -188,6 +188,23 @@ test("an S3 website's leftover files go in as many delete requests for 3 as for 
   assert.match(s3.requests.at(-1).path, /^\/pages\/site\/party\/\.mercbot-page\.json/u, "the marker goes last");
 });
 
+// A page's files go up to an S3 website a few at once (each a round trip to the store), never one after another: its
+// marker first, so the place is the page's before anything else is there, and index.html last, so the page shows only
+// once its files are there.
+test("a page's files go up to an S3 website several at once, its marker first and index.html last", async (context) => {
+  const s3 = await startS3Bucket(context, { bucket: "pages", region: "us-east-1", latencyMs: 20 });
+  const site = createS3Site({ endpoint: s3.endpoint, region: "us-east-1", bucket: "pages", prefix: "site", accessKeyId: "GKtest", secretAccessKey: "test-secret" });
+  const pictures = Array.from({ length: 40 }, (_file, at) => ({ path: `party.files/p-${at}.png`, type: "image/png", content: Buffer.from(`p${at}`) }));
+  const index = { path: "index.html", type: "text/html", content: Buffer.from("party") };
+  await site.put("party", [index, ...pictures, markerFile("m-1")]);
+  const puts = s3.requests.filter((one) => one.method === "PUT").map((one) => one.path.replace(/\?.*$/u, ""));
+  assert.equal(puts.length, 42);
+  assert.equal(puts[0], "/pages/site/party/.mercbot-page.json");
+  assert.equal(puts.at(-1), "/pages/site/party/index.html");
+  assert.deepEqual([...s3.objects.keys()].sort(), ["site/party/.mercbot-page.json", ...pictures.map((file) => `site/${"party"}/${file.path}`), "site/party/index.html"].sort());
+  assert.equal(s3.mostAtOnce("PUT"), 8, "its pictures went up 8 at once");
+});
+
 // Older S3-compatible stores refuse the CRC32 checksum header the AWS SDK sends with DeleteObjects, as not implemented
 // or as missing the Content-MD5 they want: that publish then deletes its leftovers one request a key, and says nothing
 // about it.

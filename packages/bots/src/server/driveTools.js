@@ -4,6 +4,7 @@ import { eventMessage } from "./eventMessage.js";
 import { connectedKey, sendOrSimulate } from "./connectedApps.js";
 import * as google from "./googleApps.js";
 import * as microsoft from "./microsoftApps.js";
+import { inputOnce } from "./toolInputs.js";
 
 // The rest of the person's Google Drive or OneDrive (D-42), beyond the newest files, a
 // new document, the bin and saving a copy: finding, reading, downloading and exporting, details
@@ -191,14 +192,14 @@ export function buildDriveTools({ attempt, attempted, removed, failed, account, 
         description:
           "Find files in the person's own Google Drive or OneDrive: search by words in names and contents; folder lists a folder (by name or id; leave it out for the top); details gives one file's size, dates, owners and who it's shared with. " +
           "Reads only.",
-        inputSchema: z.object({
+        inputSchema: inputOnce(`drive_find:${findActions}`, [account, statusLine, personAsked], () => z.object({
           action: z.enum(findActions),
           acknowledgement: statusLine,
           words: z.string().max(200).optional().describe("For search"),
           folder: z.string().max(300).optional().describe("For folder: its name, path or id"),
           fileId,
           account: whichDrive
-        }),
+        })),
         execute: (input, options) => driveFind(input, options)
       })
     );
@@ -237,13 +238,13 @@ export function buildDriveTools({ attempt, attempted, removed, failed, account, 
         id: "drive_read",
         description:
           "Get what's in a file in the person's own Google Drive or OneDrive: read gives its text (Google Docs, Sheets as CSV, Slides, text files); download keeps a copy among your files, as it is; export keeps a copy converted to another format (Google's own documents: pdf, docx, xlsx, pptx, csv, txt, html; OneDrive: pdf). A kept copy shows as a file card; read it with read_file.",
-        inputSchema: z.object({
+        inputSchema: inputOnce(`drive_read:${readActions}`, [account, statusLine, personAsked], () => z.object({
           action: z.enum(readActions),
           acknowledgement: statusLine,
           fileId: z.string().min(1).max(300),
           format: z.string().max(8).optional().describe("For export, e.g. pdf"),
           account: whichDrive
-        }),
+        })),
         execute: (input, options) => driveRead(input, options)
       })
     );
@@ -276,7 +277,7 @@ export function buildDriveTools({ attempt, attempted, removed, failed, account, 
         id: "drive_change",
         description:
           "Change the person's own Google Drive or OneDrive: create_folder; create_file (a text file such as notes.txt or list.csv; for a document use create_drive_document); update (replace a text file's or Google Doc's contents with text, or set its description); move (into a folder, and/or rename with name); copy; share (with someone's email, to view, comment or edit). Sharing needs the person to have asked for exactly that, with the address.",
-        inputSchema: z.object({
+        inputSchema: inputOnce(`drive_change:${changeActions}`, [account, statusLine, personAsked], () => z.object({
           action: z.enum(changeActions),
           acknowledgement: statusLine,
           fileId,
@@ -289,7 +290,7 @@ export function buildDriveTools({ attempt, attempted, removed, failed, account, 
           notify: z.boolean().optional().describe("For share: email them about it (default true)"),
           account: whichDrive,
           personAsked
-        }),
+        })),
         execute: (input, options) => driveChange(input, options)
       })
     );
@@ -323,7 +324,7 @@ export function buildDriveTools({ attempt, attempted, removed, failed, account, 
         id: "drive_comments",
         description:
           "Comments on a file in the person's Google Drive: list them with their replies, add one, or reply to one (by its id from list). A comment goes out under the person's name, so adding or replying needs them to have asked for exactly that, with the words.",
-        inputSchema: z.object({
+        inputSchema: inputOnce(`drive_comments:${commentActions}`, [account, statusLine, personAsked], () => z.object({
           action: z.enum(commentActions),
           acknowledgement: statusLine,
           fileId: z.string().min(1).max(300),
@@ -331,7 +332,7 @@ export function buildDriveTools({ attempt, attempted, removed, failed, account, 
           text: z.string().max(4000).optional().describe("For add and reply"),
           account: whichDrive,
           personAsked
-        }),
+        })),
         execute: (input, options) => driveComments(input, options)
       })
     );

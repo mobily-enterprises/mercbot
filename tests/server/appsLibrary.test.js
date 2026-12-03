@@ -214,11 +214,12 @@ test("a record page piece runs as its record's head, focal value, notices, chips
   const definition = (screen) => ({ ...app([piece()]), screens: { ...app([piece()]).screens, item: screen } });
   assert.deepEqual(messages(definition(page())), []);
   const shown = expandApp(definition(page()), tables).screens.item;
-  assert.deepEqual(shown.data.items_record, { record: "items", id: "=params.id" });
+  // The page's own query of its record is the one the piece reads (one read a page), never a second of its own.
+  assert.deepEqual([shown.data.item, shown.data.items_record], [{ record: "items", id: "=params.id" }, undefined]);
   assert.deepEqual(shown.content.map((part) => part.type), ["header", "focus", "notice", "row", "grid", "actions", "dialog"]);
-  assert.deepEqual(shown.content[0], { type: "header", title: "=data.items_record.name", subtitle: "=data.items_record.aisle" });
-  assert.equal(shown.content[1].tone, '=data.items_record.qty < 1.0 ? "danger" : "primary"');
-  assert.deepEqual(shown.content[4].content.map((row) => [row.label, row.value, row.icon ?? null]), [["aisle", "=data.items_record.aisle", "notes"], ["bought_on", "=data.items_record.bought_on", "clock"], ["Twice", "=data.items_record.qty * 2.0", "tag"]]);
+  assert.deepEqual(shown.content[0], { type: "header", title: "=data.item.name", subtitle: "=data.item.aisle" });
+  assert.equal(shown.content[1].tone, '=data.item.qty < 1.0 ? "danger" : "primary"');
+  assert.deepEqual(shown.content[4].content.map((row) => [row.label, row.value, row.icon ?? null]), [["aisle", "=data.item.aisle", "notes"], ["bought_on", "=data.item.bought_on", "clock"], ["Twice", "=data.item.qty * 2.0", "tag"]]);
   assert.deepEqual(shown.content[5].content.map((button) => [button.label, button.confirm ?? null]), [["Edit", null], ["Remove", "Remove this item? It can be brought back from the Data tab."]]);
   assert.deepEqual(shown.content[6].content[0].fields, ["aisle", "bought_on"], "its edit form asks for the table fields it shows");
   // Its names go to ids and back with the rest, and a misspelt one is named at the piece.
@@ -255,7 +256,7 @@ test("a record page's own actions go in its top bar before Edit and Remove, thei
   assert.deepEqual(messages(definition({ actions })), []);
   const bar = expandApp(definition({ actions }), tables).screens.item.content.find((part) => part.type === "actions").content;
   assert.deepEqual(bar.map((button) => button.label), ["Watered", "Edit", "Remove"]);
-  assert.deepEqual([bar[0].do, bar[0].showIf], [[{ update: { record: "=data.items_record", set: { done: true } } }], "=data.items_record.done != true"]);
+  assert.deepEqual([bar[0].do, bar[0].showIf], [[{ update: { record: "=data.item", set: { done: true } } }], "=data.item.done != true"]);
   assert.deepEqual(toIds(definition({ actions }), tables).errors, []);
   assert.deepEqual(messages(definition({ actions: [{ label: "Watered", icon: "done" }] })), [
     'screens.item.content[0].actions: is the record\'s own actions in the top bar, at most 3, each { "label": "Watered", "icon": "done", "do": [steps], "showIf"?: "=row.…" }: what a person does to this record (Edit and Remove come by themselves).'
@@ -298,7 +299,7 @@ test("a records piece on a record's page adds records already linked to it (pres
   const shown = expandApp(definition, linked).screens.item.content;
   const add = shown.find((part) => part.type === "dialog" && part.key === "add_notes").content[0];
   assert.deepEqual([add.fields, add.buttons[0].do[0].create.preset], [["text"], { item: "=params.id" }], "the link isn't asked for, it's given");
-  assert.equal(shown.find((part) => part.type === "row").content[0].showIf, "=data.items_record.qty < 1.0");
+  assert.equal(shown.find((part) => part.type === "row").content[0].showIf, "=data.item.qty < 1.0");
   assert.deepEqual(toIds(definition, linked).errors, []);
   const wrong = { ...definition, screens: { ...definition.screens, item: { ...page, content: [page.content[0], { ...page.content[1], preset: { iten: "=params.id" } }] } } };
   assert.deepEqual(checkApp(wrong, linked).map((error) => `${error.path}: ${error.message}`), [

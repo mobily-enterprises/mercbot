@@ -67,7 +67,8 @@ export function createChatSeats({ records, systemContext, notices }) {
    */
   async function tell(chatId, event, options) {
     try {
-      const people = (await records.chats.people(String(chatId), options)).map((person) => person.user_id);
+      // Read at each piece of news, so whoever joined or left the chat meanwhile hears it or doesn't: their ids alone.
+      const people = await records.chats.peopleIds(String(chatId), options);
       if (people.length) await notices.publishEach("bots", people, { ...event, chatId: String(chatId) });
     } catch (error) {
       console.warn("Telling a chat's people failed; they see it on their next read.", error);

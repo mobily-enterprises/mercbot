@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -188,5 +188,36 @@ test("a wake refused because every computer here stayed busy is a 503 refusal wi
   );
   for (const reject of starts) reject(new Error("A stand-in for the desktop and Chrome."));
   await first;
+  await manager.shutdown();
+});
+
+// A wake starts the computer's display (Xvfb) while its saved browser is put back (D-19): neither needs the other, so
+// the person waits for the longer of the two, not both. The display here is a stand-in that starts only once the
+// restore has begun, then exits: one waiting on the other would never get there.
+test("a wake starts the computer's display while its saved browser is put back, not after", async (context) => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-wake-together-"));
+  context.after(() => rm(dir, { recursive: true, force: true }));
+  const restoring = path.join(dir, "restoring");
+  const display = path.join(dir, "xvfb.sh");
+  await writeFile(display, `#!/bin/sh\nfor i in $(seq 1 100); do [ -e '${restoring}' ] && exit 1; sleep 0.05; done\nexit 0\n`);
+  await chmod(display, 0o755);
+  const restored = [];
+  const warned = context.mock.method(console, "warn", () => {});
+  const manager = managerWith({
+    env: { MERCBOT_XVFB: display },
+    dataDir: dir,
+    state: {
+      save: async () => {},
+      restore: async (computerId) => {
+        restored.push(computerId);
+        await writeFile(restoring, "");
+        return { cookies: [], url: "" };
+      }
+    }
+  });
+  const failure = await manager.wake("9").catch((error) => error);
+  assert.equal(failure.message, "The computer's desktop didn't start.");
+  assert.deepEqual(restored, ["9"], "the saved browser was being put back while the display started");
+  assert.match(warned.mock.calls.map((call) => call.arguments[0]).join("\n"), /Xvfb exited with code 1/u, "the display saw the restore begin");
   await manager.shutdown();
 });

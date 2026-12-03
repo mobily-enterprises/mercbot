@@ -241,6 +241,14 @@ test("a person's own copy opens with its key, and refuses whatever breaks a rule
   const again = await send(port, { url: "/api/session", headers: { cookie: `mercbot_key=${key}` } });
   assert.equal(JSON.parse(again.body).authenticated, true);
   assert.deepEqual(Object.keys(cookiesOf(again)).sort(), ["_csrf", "jskit_local_access_token", "jskit_local_refresh_token"], "with new session cookies and CSRF secret");
+  // A page whose session ran out sends its next requests together, each with the key's cookie alone: the person is
+  // signed in once for all of them (one session, one password check), not once a request.
+  const sessionsNow = async () => Number((await knex("auth_local_sessions").count({ n: "*" }).first()).n);
+  const sessionsBefore = await sessionsNow();
+  const together = await Promise.all(Array.from({ length: 5 }, () => send(port, { url: "/api/session", headers: { cookie: `mercbot_key=${key}` } })));
+  assert.ok(together.every((answer) => JSON.parse(answer.body).authenticated === true), "each is signed in");
+  assert.equal(new Set(together.map((answer) => cookiesOf(answer).jskit_local_refresh_token)).size, 1, "all with the same session");
+  assert.equal(await sessionsNow() - sessionsBefore, 1, "one session made for the five requests");
 
   // Vibe64's Preview opens the copy with its key too (tools/preview-identity, given the copy's data folder), as its one
   // person, and closes it again.

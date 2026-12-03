@@ -34,6 +34,8 @@ let reads = 0;
 // The Who filter's people, which the server finds one statement per person: asked for once, with the first read that
 // shows the filters, and kept as the filters change; an app's details (compact) shows no filters and never asks.
 let actorsAsked = false;
+// The tables and apps the filters and the lines name: asked for with the first changes, which show once they're in.
+let listsRead = Promise.resolve();
 async function load(before = null) {
   const turn = ++reads;
   loading.value = true;
@@ -45,6 +47,7 @@ async function load(before = null) {
     });
     if (askActors) actorsAsked = true;
     if (people) actors.value = people.map((person) => ({ ...person, title: actorName(person) }));
+    await listsRead;
     if (turn !== reads) return;
     events.value = before ? [...events.value, ...page] : page;
     more.value = page.length === 50;
@@ -55,12 +58,13 @@ async function load(before = null) {
   }
 }
 
-onMounted(async () => {
-  const [tableList, appList] = await Promise.all([appsApi.tables({ brief: true }).catch(() => ({ tables: [] })), appsApi.list().catch(() => ({ apps: [] }))]);
-  tables.value = tableList.tables;
-  apps.value = appList.apps;
-  listsLoading.value = false;
-  await load();
+onMounted(() => {
+  listsRead = Promise.all([appsApi.tables({ brief: true }).catch(() => ({ tables: [] })), appsApi.list().catch(() => ({ apps: [] }))]).then(([tableList, appList]) => {
+    tables.value = tableList.tables;
+    apps.value = appList.apps;
+    listsLoading.value = false;
+  });
+  load();
 });
 watch([filterTable, filterApp, filterActor, filterFrom, filterTo], () => load());
 

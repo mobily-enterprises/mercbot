@@ -1,5 +1,6 @@
-import { getCurrentScope, onScopeDispose, reactive, ref, watch } from "vue";
-import { APP_ICONS, FIELD_REFERENCE, ME, celSchema, evaluateFormula, formatMoney, formulaRecord, homeDay, isFormula, plainValue, refersToRemovedField, showValue as showSharedValue } from "@local/apps/shared";
+import { computed, getCurrentScope, onScopeDispose, reactive, ref, watch } from "vue";
+import { FIELD_REFERENCE, ME, celSchema, evaluateFormula, formatMoney, formulaRecord, fromScript, homeDay, isFormula, pickedAnswer, plainValue, refersToRemovedField, showValue as showSharedValue } from "@local/apps/shared";
+import { appGlyph } from "./appGlyph.js";
 import { appsApi } from "./appsApi.js";
 import { openingDays } from "./partDays.js";
 import { heardOnThisPage } from "./useLiveData.js";
@@ -8,8 +9,8 @@ import { heardOnThisPage } from "./useLiveData.js";
 // Formulas are evaluated here only to show things; every query and button runs on the server
 // from the stored app, so nothing here can change what an app is allowed to do.
 
-/** The picture an app, a view or a template wears on its tile, drawn white on its colour; an unknown name draws "apps". */
-export const appGlyph = (name) => `svg:${APP_ICONS[name] || APP_ICONS.apps}`;
+/** The picture an app, a view or a template wears on its tile (appGlyph.js, kept apart for the first load). */
+export { appGlyph };
 
 /** The icons a screen's parts (buttons, inputs, navigation) may name. */
 export const ICON_PATHS = {
@@ -269,21 +270,28 @@ export function createScreenRuntime({
     };
     for (const [name, query] of Object.entries(screen.data || {})) {
       const table = queryTable(name);
-      variables.data[name] = query.script ? "dyn" : query.record && table ? celSchema(table) : "list";
+      variables.data[name] = fromScript(query) ? "dyn" : query.record && table ? celSchema(table) : "list";
     }
     return variables;
   };
   const variables = baseVariables();
 
-  function values(extra = {}) {
-    const dataValues = {};
+  // The screen's records as formulas see them, built once each time its data changes, not again for every formula a part
+  // shows: a list's rows each showing a formula built every record of the screen again for each one.
+  const dataValues = computed(() => {
+    const built = {};
     for (const [name, query] of Object.entries(screen.data || {})) {
       const table = queryTable(name);
-      // A script's data is shown as it came: a list or one object.
-      if (query.script) dataValues[name] = data[name] ?? null;
-      else dataValues[name] = query.record ? formulaRecord(table, data[name]) : (data[name] || []).map((record) => formulaRecord(table, record));
+      // A script's data is shown as it came: a list or one object; a totals query's groups ({ key, label, count, total })
+      // too, as the server's screen tests read them (trial.js): they are no table's records.
+      if (fromScript(query)) built[name] = data[name] ?? null;
+      else if (query.groupBy) built[name] = data[name] || [];
+      else built[name] = query.record ? formulaRecord(table, data[name]) : (data[name] || []).map((record) => formulaRecord(table, record));
     }
-    return { state: { ...state }, params: { ...params }, data: dataValues, ...(visitor ? { visitor } : me ? { me } : {}), ...extra };
+    return built;
+  });
+  function values(extra = {}) {
+    return { state: { ...state }, params: { ...params }, data: dataValues.value, ...(visitor ? { visitor } : me ? { me } : {}), ...extra };
   }
 
   // scope = { variables, values } added by a table row or a form.
@@ -345,10 +353,26 @@ export function createScreenRuntime({
   // can overlap (a screen value's change, a write's quiet read, a live update): only the last one started shows, so an
   // older answer arriving later never brings back what was before (the record picked before, a list before a write).
   const latest = {};
+  // A list picked from a script query's answer (`{ of, pick }`) is never asked for apart: it is read with that query, so
+  // a screen showing several lists of one script runs it once (Kitchen's things, Use first and the line saying there's
+  // more). `sourceOf` is the query a list picks from, or null; `picksOf` the lists picked from a query.
+  const sourceOf = (name) => (screen.data?.[name]?.of !== undefined && screen.data[name].script === undefined ? screen.data[name].of : null);
+  const picksOf = (name) => Object.keys(screen.data || {}).filter((key) => sourceOf(key) === name);
   async function load(name, { quiet = false } = {}) {
     if (reading.signal.aborted) return;
+    if (sourceOf(name) !== null) return load(sourceOf(name), { quiet });
     const turn = (latest[name] = (latest[name] || 0) + 1);
-    if (!quiet) loading.add(name);
+    // A single record whose id is empty (a dialog's, before a tap picks one) is no record: nothing is asked, as the
+    // server would answer none. An id the browser can't work out is asked for.
+    const query = screen.data?.[name];
+    if (query?.record && isFormula(query.id) && ["", null].includes(evaluate(query.id))) {
+      attention[name] = false;
+      data[name] = null;
+      loading.delete(name);
+      return;
+    }
+    const picks = picksOf(name);
+    if (!quiet) [name, ...picks].forEach((each) => loading.add(each));
     const list = listOf(name);
     try {
       // A list showing more than its first page reads the pages it shows again, so none goes from view: in one read, of
@@ -369,18 +393,24 @@ export function createScreenRuntime({
       list.total = Number.isInteger(result.total) ? result.total : null;
       list.capped = result.capped === true;
       grandTotals[name] = result.grandTotal || null;
+      for (const pick of picks) {
+        const picked = pickedAnswer(data[name], screen.data[pick].pick);
+        attention[pick] = attention[name];
+        data[pick] = "record" in picked ? picked.record : picked.records;
+      }
     } catch (error) {
       if (!quiet && !reading.signal.aborted && latest[name] === turn) {
         // A private table's records (D-138) aren't the person's to see: the list says so, rather than "needs attention";
         // a read that failed (the server, the connection) says it couldn't load.
         attention[name] = error?.status === 403 ? "private" : "failed";
         data[name] = screen.data[name]?.record ? null : [];
+        for (const pick of picks) [attention[pick], data[pick]] = [attention[name], []];
       }
     } finally {
-      if (latest[name] === turn) loading.delete(name);
+      if (latest[name] === turn) [name, ...picks].forEach((each) => loading.delete(each));
     }
   }
-  const loadAll = (options) => Promise.all(Object.keys(screen.data || {}).map((name) => load(name, options)));
+  const loadAll = (options) => Promise.all(Object.keys(screen.data || {}).filter((name) => sourceOf(name) === null).map((name) => load(name, options)));
 
   // Tables changed (by id): the queries that read them, or a table they link to, run again quietly.
   function reloadChanged(tableIds) {

@@ -125,11 +125,21 @@ requests in PostgreSQL, shared by every server, a change for JSKIT's owner in th
 
 *Database connections (2026-12-02): each server keeps its own pool of PostgreSQL connections, plus one that listens
 for notices. JSKIT gave Knex no pool size, so every server kept Knex's default (2 open while idle, up to 10), and about
-nine servers filled PostgreSQL's default `max_connections` of 100. A server's pool now takes `DB_POOL_MIN` (default 0:
-none kept open while idle) and `DB_POOL_MAX` (default 10) from its environment, so an operator sizes the servers
-together: their number times `DB_POOL_MAX` plus one each stays under the database's limit. A value that isn't a whole
-number, or a minimum past the maximum, stops the server starting, saying which. JSKIT's database runtime is patched for
-it (`patches/@jskit-ai+database-runtime+0.1.297.patch`) until JSKIT reads them itself.*
+nine servers filled PostgreSQL's default `max_connections` of 100. A server's pool now takes `DB_POOL_MIN` and
+`DB_POOL_MAX` (default 10) from its environment, so an operator sizes the servers together: their number times
+`DB_POOL_MAX` plus one each stays under the database's limit. A value that isn't a whole number, or a minimum past the
+maximum, stops the server starting, saying which. JSKIT's database runtime is patched for it
+(`patches/@jskit-ai+database-runtime+0.1.297.patch`) until JSKIT reads them itself.*
+
+*Connections kept open (2026-12-03, the Speed pass; it changes the default above, which was 0): `DB_POOL_MIN` defaults
+to 2 (or `DB_POOL_MAX` when that is less). With none kept, a server back from half a minute of quiet had one connection
+or none, and the reads a request starts together (Connect apps' list, a turn's policy and memory) went one after
+another on the first connection it opened, each new one taking longer to open than a short read: six reads together
+were 1 in flight at a time, 22-26 ms, against 6 in flight, 7.5-18 ms, on a warm pool. Two kept open let the first
+reads after a quiet spell overlap; the cost is two idle connections a server (eighteen for nine servers, well under
+100), and the sizing rule above is unchanged, since `DB_POOL_MAX` bounds them.*
+
+*Amended (2026-12-03, the Speed pass): news of a chat whose messages a page holds reads its new messages and the chat's row in one request (`?since=…&chat=1`), so a send reads nothing whole again; a chat whose messages aren't loaded reads its row alone.*
 
 ## D-16 — The copy's own keys, no plans (2026-10-25)
 
@@ -2210,7 +2220,8 @@ people's storage through rclone's remote control: nothing mounts, and nothing ne
   folder is pulled before it's read (again only once its last pull is a second old, and at once when a file asked for
   isn't there), and what changed here is pushed when it's settled (D-19: before a reply is reported done, when a
   command ends, after a profile picture, a computer's screenshot or saved browser, or a command's output is written,
-  and before a month of usage leaves the database), every 5 seconds, and when the server stops. A change made here
+  and before a month of usage leaves the database), every 5 seconds for the areas its watch saw change and the whole
+  working copy every 5 minutes (D-222), and when the server stops. A change made here
   and not yet pushed wins at the next pull; between servers, the last one pushed wins. A folder is an empty object
   named with a trailing `/`. Links aren't kept in the bucket: a link a bot made stays on its server. Pulls and pushes
   in one place (a home, a computer, a conversation's outputs) run one at a time.
@@ -8069,7 +8080,7 @@ The person chose the recommended answer for each (standing rule, 2026-12-02); ea
   again in one read; exports page by record id; the file browser's places are the newest 30 chats with a search for the
   rest; the Vault is 50 at a time with a server search; the search palette and the `/` skill picker search on the server; a person's archived chats load on demand, a page at a time, counted, and searched on the server.
 - **Each server's database pool is sized by `DB_POOL_MIN` and `DB_POOL_MAX`** (D-15), so several servers fit within
-  PostgreSQL's connections.
+  PostgreSQL's connections; it keeps 2 open while idle unless `DB_POOL_MIN` says otherwise (D-15, 2026-12-03).
 - **A button's update step re-reads its record under a lock** before working out what to set, so two presses at once
   both count (Stock's One used and One more).
 - **What must happen once has a key.** A quote is invoiced once (its unique invoice link); a habit is ticked once a day
@@ -8170,3 +8181,82 @@ launched", and "update all — but work the right way".*
 
 Proved by `appsCatalogue.test.js` (a stand-in for GitHub), `appsMemberRoutes.test.js` (Update all's guard, what it
 updates and skips, updating waiting for the repository, and the rounds) and `tests/client/appsHomeUpdateAll.vitest.js`.
+
+## D-222 — Background work sleeps until it's due; idle machinery stops (2026-12-03)
+*The Speed pass. An idle web server sent its database about 479 statements and 125 transactions a minute, from nine
+loops each claiming every 5 to 30 seconds; the person's standing rule took the recommended answers.*
+
+- **A loop looks when woken, else sleeps until its work falls due** (`packages/notices/src/server/wakeLoop.js`). Each
+  background loop looks at once when the writer of its work sends its notice (D-15: PostgreSQL NOTIFY, every server
+  hears it), and otherwise sleeps until the earliest due time or lease end it read, at most 60 seconds. Apps' tasks
+  (`appJobs.nextDue`), bots' requests (`nextRequestDue`), people's notifications (`pushQueue.nextDue`, woken
+  PUSH_DELAY_MS after a chat's news), what bots know (`knowledge.nextDue`), and agent-runtime's goal rounds and
+  summaries (a JSKIT patch) each read their next time in one statement. Routines and apps' timetables fall due on
+  whole minutes, so their loops look just past each minute. Apps' watches and watching scripts look when a home's
+  records change (`notices.subscribeAll("apps-data")`, at most every 5 s and once more 5 s after the last news, for a
+  change an open transaction held behind the change horizon). Connect follow-ups and rooms memory already looked once a
+  minute and start their work on the server that writes it.
+- **Accepted trade:** a server that stops without handing over leaves its leases to lapse; another server takes them
+  over up to 60 seconds after they end (it was 5 to 30). A look that stops at its most work comes back a second later.
+- **Idle machinery stops**: the apps' script pool's two warm workers after 10 minutes with no run, started again by the
+  next; a home's own-storage mount (rclone and its 2-second push loop) after 10 minutes unused once its changes are
+  sent, woken by its next use or a change in its folder; and the store toolbox's font scan and python imports are
+  skipped when their inputs (PATH, toolbox settings, store listing) are unchanged.
+- **The files bucket's push looks only where something changed**: every 5 seconds it sends the areas its watch of the
+  working copy saw change (147 file checks an idle tick to 0 on 3 homes of 40 files), and walks the whole copy every 5
+  minutes as the backstop, so a change the watch misses takes up to 5 minutes, not 5 seconds (accepted). Where the
+  system refuses the watch, it says so once and pushes the whole copy every tick, as before (D-91).
+
+- **The servers' heartbeat beats; the sweeps sleep until something can be due** (2026-12-03, the Speed pass's
+  follow-ups). Being seen is the heartbeat's work, so nothing can wake it instead: a server is alive while it was seen
+  in the last 45 seconds and beats every 15, a third of that, so two lost or late beats never make a live server look
+  gone; each beat is now one update of its `mercbot_servers` row (a transaction of 3 statements; it was 5, a read and a
+  lock before the write). The sweeps that looked every 30 seconds read when their first piece of work can fall due
+  and sweep only then, else sleep until it, at most a minute: command runs whose server stopped (`shell_runs`, the
+  oldest running heartbeat plus 90 seconds), moves of a home's files whose server stopped (`file_storage`, the first
+  move lease's end) and replies a stopped server left (`agent_runs`, the oldest heartbeat plus 60 seconds, a JSKIT
+  patch). Work started after a look can't fall due before the minute ends (its staleness or lease is at least 60
+  seconds), so no notice needs to wake them. The media checks' sweep (D-90, every 20 seconds on a copy with a checker)
+  reads when the first waiting check falls due the same way, and a server that queues checks tells every server
+  (`media-checks`), whose sweep looks again at once: 9 statements a minute idle become 1. An idle web server sends 68 statements a minute, not 83 (the heartbeat
+  12, was 20; command runs 1, was 6; moves 1, was 2; replies 1, was 2). The notices connection's own check every 30
+  seconds stays: it is how a server finds a listening connection that stopped hearing.
+
+Proved by `tests/server/idleServer.integration.test.js` (an idle server's statements over a minute, a task picked up
+at once by its notice, a lapsed lease taken over at the slow look), `computerQueryCounts.integration.test.js` (a
+heartbeat's one update), `scriptPoolIdle.test.js`, `toolbox/ownStorageIdle.toolbox.js` and `storeToolbox.test.js`.
+
+## D-223 — Scripts write many records at once, and a screen entry takes another's list (2026-12-03)
+
+The person chose the recommended answer for each (standing rule, 2026-12-03); found by the Speed pass.
+
+- **A script writes a list's records in one call.** `records.createMany(table, [values, …])`,
+  `records.updateMany(table, [{ id, values }, …])` and `records.markObsoleteMany(table, [id, …])` make, change or put away
+  up to 100 records of one table in one call, through the data gate (manyRecords.js). Each record gets the checks a single
+  create, update or markObsolete gives it (its values and links, the record there and reached, whose it is, the table's
+  rules, its people, a unique value held once), and its own audit entry. The call is all or none: one refused writes none
+  of them, and a record appears once a call. The cost is the records' own, not a single write's times them: 16 statements
+  for 3 invoice lines as for 40, where single writes took 51 and 680; the Publishing desk's follow jobs went from 26
+  statements a post to the post rule's own 4. Nothing is loosened: each record counts as one of the run's record calls
+  (50 a button, 200 a job, D-140), and a visitor's run can't call them.
+- **A screen's several lists of one script run it once.** A data entry `{ "of": "<entry>", "pick": "<list>" }` takes the
+  list `pick` names from the answer of another entry of the same screen that runs a script (`{ "script" }`), which answers
+  one object of named lists; it has only of and pick (the save check refuses anything else). Kitchen ran its script 3
+  times an open, now once.
+- **Why:** a script looping over a list's records made one gate call each, every call its own read, rules, write, audit
+  entry and notice; and a screen listing several parts of one script's answer ran the script once a list.
+
+## D-224 — An app's frame starts at the press, and paints the app's shape (2026-12-03)
+
+*The Speed pass, at the person's request: opening a BotApp showed Mercbot's loading screen again, with a little lag.*
+
+- **The frame starts at the press.** Pressing an app's row in the sidebar or the rail, or the bar's button for an open
+  app whose page isn't kept loaded (D-202), creates its frame, hidden, at the press; the click shows that same frame, so
+  the page is never loaded twice. A press the browser takes for a scroll, or one with no click within a second, removes
+  the frame at once. Nothing starts on page load, on hover, on a right or middle press, or for an app already loaded.
+- **A frame paints the app's shape.** A page whose address says it is an app's frame (`?in=panel`) shows, from its first
+  paint, an app's top bar and rows in the theme's colours, never Mercbot's splash or the home's sidebar column; a screen
+  reader still hears "Loading Mercbot…", and a failure still shows its message and Reload.
+- Proved by `tests/client/appOpenEarly.vitest.js`, `tests/server/startupSplash.test.js` and
+  `tests/client/homeGatePage.vitest.js`.
+

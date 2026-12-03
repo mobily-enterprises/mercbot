@@ -11,7 +11,9 @@ import { pressMoved } from "./appDrag.js";
 // left; its own close button comes back to the chats and keeps it open. Pressing and holding one (or a right click)
 // offers to close it. On a computer an app can also be kept beside the chats: drag its icon onto the drop target that
 // shows on the right, or choose Keep beside the chats from its menu; it then lives in the panel beside the chats
-// (MercbotAppDock) and its icon here says so. The apps used last keep their page loaded (`live`).
+// (MercbotAppDock) and its icon here says so. The apps used last keep their page loaded (`live`). The app pressed in
+// the sidebar or here and about to open (`opening`) has its frame started as it's pressed, hidden until the click shows
+// it (useAppFrames); until an app is open the bar itself doesn't show.
 const props = defineProps({
   // The open apps (useOpenApps): { slug, name, icon, color, picture, path }, in the order they were opened.
   apps: { type: Array, required: true },
@@ -29,9 +31,12 @@ const props = defineProps({
   // An app beside the chats is being dragged back here: the bar says it takes it.
   receiving: { type: Boolean, default: false },
   // How wide the panel beside the chats is (0 with none, or where it floats): the app on show leaves it in view.
-  besideWidth: { type: Number, default: 0 }
+  besideWidth: { type: Number, default: 0 },
+  // The app pressed and about to open (useOpenApps' `pressing`), or none.
+  opening: { type: Object, default: null }
 });
-const emit = defineEmits(["show", "close", "hide", "told", "go", "beside"]);
+// "press" (slug) as an app whose page isn't loaded is pressed, and "let-go" (slug) when that press won't be a tap.
+const emit = defineEmits(["show", "close", "hide", "told", "go", "beside", "press", "let-go"]);
 
 // The layer shows the apps on their own screen; the one beside the chats has its frame there instead.
 const layerProps = {
@@ -43,9 +48,13 @@ const layerProps = {
   },
   get homeBase() {
     return props.homeBase;
+  },
+  get pressed() {
+    return props.opening;
   }
 };
-const { sources, framed, keepFrame } = useAppFrames(layerProps, { on: "layer", emit });
+// Only the app on show is shown; the others, and all of them while the chats show, are told they're hidden.
+const { sources, framed, keepFrame } = useAppFrames(layerProps, { on: "layer", emit, shown: (slug) => slug === props.active });
 
 // Press and hold: the menu for that app, at its button; the tap that ends the hold doesn't also switch.
 const HOLD_MS = 500;
@@ -99,13 +108,20 @@ function press(app, event) {
   clearTimeout(holding);
   holding = setTimeout(() => {
     held = true;
+    emit("let-go", app.slug);
     offer(app, { currentTarget: pressed.target });
   }, HOLD_MS);
+}
+// An app whose page isn't loaded starts loading as it's pressed: the tap that follows shows it.
+function pressDown(app, event) {
+  if (event.button === 0 && !props.live.includes(app.slug)) emit("press", app.slug);
+  press(app, event);
 }
 function move(event) {
   if (!pressed) return;
   const next = pressMoved({ computer: props.computer, pointerType: event.pointerType, dragging: Boolean(dragging.value), from: pressed, to: event });
   if (next === "cancel-hold") letGo();
+  if (next === "drag" && !dragging.value) emit("let-go", pressed.app.slug);
   if (next === "drag") dragging.value = { app: pressed.app, x: event.clientX, y: event.clientY, over: overDropZone(event) };
 }
 function overDropZone(event) {
@@ -123,6 +139,7 @@ function release(event) {
   if (overDropZone(event)) emit("beside", drag.app.slug);
 }
 function cancel() {
+  if (pressed) emit("let-go", pressed.app.slug);
   letGo();
   dragging.value = null;
   pressed = null;
@@ -176,7 +193,7 @@ function appLabel(app) {
   <div v-if="dragging" class="mb-switcher__ghost" :style="{ left: `${dragging.x}px`, top: `${dragging.y}px` }" aria-hidden="true">
     <AppTile :icon="dragging.app.icon || 'apps'" :color="dragging.app.color || 'secondary'" :picture="dragging.app.picture || null" :size="32" />
   </div>
-  <nav class="mb-switcher" :class="{ 'mb-switcher--receiving': receiving }" aria-label="App switcher" data-app-bar>
+  <nav v-if="apps.length" class="mb-switcher" :class="{ 'mb-switcher--receiving': receiving }" aria-label="App switcher" data-app-bar>
     <span v-if="receiving" class="mb-switcher__receive">Drop here to put it back in the bar</span>
     <MercbotTooltip text="Chats" location="top">
       <template #default="{ props: tip }">
@@ -208,7 +225,7 @@ function appLabel(app) {
           aria-keyshortcuts="Delete Shift+F10"
           :data-testid="`switcher-${app.slug}`"
           :ref="keepButton(app.slug)"
-          @pointerdown="press(app, $event)"
+          @pointerdown="pressDown(app, $event)"
           @pointermove="move"
           @pointerup="release"
           @pointercancel="cancel"

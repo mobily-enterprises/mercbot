@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import MercbotAvatar from "@/components/mercbot/MercbotAvatar.vue";
 import MercbotChatPanel from "@/components/mercbot/MercbotChatPanel.vue";
-import { chatsApi, sleep } from "@/components/mercbot/chatsApi.js";
+import { chatsApi } from "@/components/mercbot/chatsApi.js";
 import { appsApi, errorText } from "./appsApi.js";
 import { chipsFor, followChatNews, seesLine } from "./appBotChat.js";
 
@@ -16,7 +16,7 @@ const props = defineProps({
   // The app's bot: { name, color, shape }.
   bot: { type: Object, required: true },
   suggestions: { type: Array, default: () => [] },
-  // What's on screen now, read as each message is sent.
+  // What's on screen now, read as each message is sent; `{ shown: false }` without the screen's drawn words and lists.
   snapshot: { type: Function, required: true },
   me: { type: String, default: "" },
   width: { type: Number, default: 400 }
@@ -34,8 +34,9 @@ const olderProblem = ref("");
 const readingOlder = ref(false);
 let cursor = null;
 let stopNews = null;
-// Replies come after the newest message the page has (chatsApi.reply), polled while the bot is still writing.
-const REPLY_POLL_MS = 1500;
+// Replies come after the newest message the page has (chatsApi.reply), asked for again while the bot is still writing
+// as the chat's news comes (its messages changed), or after 30 s at most without any (Speed pass: not every 1.5 s).
+const REPLY_NEWS_WAIT_MS = 30 * 1000;
 const REPLY_GIVE_UP_MS = 15 * 60 * 1000;
 
 const numeric = (message) => /^\d+$/u.test(String(message.id));
@@ -65,9 +66,27 @@ async function catchUp() {
   markRead();
 }
 
+// A reply's wait for the chat's next news: each wakes as it comes, or as the chat closes.
+const newsWaits = new Set();
+const wakeNewsWaits = () => [...newsWaits].forEach((wake) => wake());
+/** Resolves with the chat's next news, or after `ms` without any. */
+function newsOrAfter(ms) {
+  return new Promise((resolve) => {
+    const wake = () => {
+      clearTimeout(timer);
+      newsWaits.delete(wake);
+      resolve();
+    };
+    const timer = setTimeout(wake, ms);
+    newsWaits.add(wake);
+  });
+}
+
 function listen() {
   stopNews = followChatNews((chatId) => {
-    if (chatId === String(chat.value?.id)) catchUp().catch(() => {});
+    if (chatId !== String(chat.value?.id)) return;
+    catchUp().catch(() => {});
+    wakeNewsWaits();
   });
 }
 
@@ -101,7 +120,8 @@ start();
 const sees = ref("");
 const SEES_EVERY_MS = 1500;
 const readSees = () => {
-  sees.value = seesLine(props.snapshot());
+  // The line names the screen, its record and its forms: never the screen's drawn words, read from the page.
+  sees.value = seesLine(props.snapshot({ shown: false }));
 };
 let seesTimer = null;
 onMounted(() => {
@@ -112,6 +132,7 @@ onBeforeUnmount(() => {
   closed = true;
   stopNews?.();
   stopNews = null;
+  wakeNewsWaits();
   clearInterval(seesTimer);
 });
 
@@ -146,7 +167,7 @@ async function reply(afterMessageId, { afterCard = false } = {}) {
     let result = await chatsApi.reply(asked.id, afterMessageId, { afterCard });
     const giveUpAt = Date.now() + REPLY_GIVE_UP_MS;
     while (result.pending && Date.now() < giveUpAt) {
-      await sleep(REPLY_POLL_MS);
+      await newsOrAfter(REPLY_NEWS_WAIT_MS);
       if (gone()) return;
       result = await chatsApi.reply(asked.id, afterMessageId, { afterCard });
     }
@@ -228,6 +249,7 @@ watch(() => props.slug, () => {
   stopNews?.();
   stopNews = null;
   chat.value = null;
+  wakeNewsWaits();
   messages.value = [];
   olderProblem.value = "";
   cursor = null;

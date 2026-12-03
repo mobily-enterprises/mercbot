@@ -154,6 +154,14 @@ const appJobSearch = Object.freeze({
       query.where(column("kind"), "ai_batch").whereIn(column("status"), ["queued", "running"]);
     }
   },
+  // A job still to do or in progress (queued or running): when the runner looks next (appJobs.js nextDue, D-222), read
+  // by ix_app_jobs_due (status, run_after).
+  open: {
+    type: "boolean",
+    applyFilter(query, _open, { column }) {
+      query.whereIn(column("status"), ["queued", "running"]);
+    }
+  },
   // The running jobs of the bots in chats given: what a person's Stop there reaches (D-172).
   runningIn: {
     type: "array",

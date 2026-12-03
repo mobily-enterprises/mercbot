@@ -5,6 +5,19 @@ import { z } from "zod";
 const TOOLS = { "claude-code": "Claude Code", codex: "Codex" };
 const toolId = z.enum(["claude-code", "codex"]).describe("claude-code (Claude Code) or codex (Codex CLI)");
 
+// Each tool's input, made once as the module loads: every turn offers the same schema, which the agent converts once.
+const CONNECT_CODING_ACCOUNT_INPUT = z.object({ tool: toolId });
+const START_CODING_INPUT = z.object({
+  tool: toolId,
+  folder: z.string().min(11).max(500).describe("The project's folder, e.g. /files/chat/website"),
+  brief: z
+    .string()
+    .min(20)
+    .max(8000)
+    .describe("The brief: the problem, the outcome wanted, and the limits (what not to change, deadlines)")
+});
+const CHECK_CODING_INPUT = z.object({ stop: z.boolean().optional() });
+
 /**
  * Coding hand-off: the bot writes a brief, and a coding tool on the chat's computer, Claude Code or Codex CLI, does the
  * work in a folder of its files, signed in with the person's own account. The person signs it in themselves, on the
@@ -92,7 +105,7 @@ export function buildCodingTools({ computer, computerId, before, inTime, untrust
         description:
           "Before handing coding work to a coding tool on your computer: checks the tool is signed in with the person's own " +
           "account, and if not, opens its sign-in on your computer's screen for them.",
-        inputSchema: z.object({ tool: toolId }),
+        inputSchema: CONNECT_CODING_ACCOUNT_INPUT,
         execute: (input, options) => connectCodingAccount(input, options)
       })
     ),
@@ -103,15 +116,7 @@ export function buildCodingTools({ computer, computerId, before, inTime, untrust
           "Hand coding work to the coding tool on your computer: it works on your brief in a folder of your files (a repository " +
           "or project), with the person's own account, and you're woken here when it ends. It sees only that folder and the " +
           "internet, nothing else of your files or your computer. One run at a time.",
-        inputSchema: z.object({
-          tool: toolId,
-          folder: z.string().min(11).max(500).describe("The project's folder, e.g. /files/chat/website"),
-          brief: z
-            .string()
-            .min(20)
-            .max(8000)
-            .describe("The brief: the problem, the outcome wanted, and the limits (what not to change, deadlines)")
-        }),
+        inputSchema: START_CODING_INPUT,
         execute: (input, options) => startCoding(input, options)
       })
     ),
@@ -121,7 +126,7 @@ export function buildCodingTools({ computer, computerId, before, inTime, untrust
         description:
           "See the coding tools on your computer (signed in or not) and its coding run: running or ended, and the end of its " +
           "output. stop: true stops the run, only when the person asks.",
-        inputSchema: z.object({ stop: z.boolean().optional() }),
+        inputSchema: CHECK_CODING_INPUT,
         execute: (input, options) => checkCoding(input, options)
       })
     )

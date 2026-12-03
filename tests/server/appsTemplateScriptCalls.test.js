@@ -189,6 +189,40 @@ test("Study's up_next and carry_on carry on in the course last finished in, thou
   assert.deepEqual(carry.value, { go: { screen: "lesson", params: { id: "2" } } });
 });
 
+/**
+ * A learner's `courses` Study courses (course 1 started first) of 3 lessons each in one unit; the `doneCourses` newest
+ * wholly done, the last lesson finished in the newest, and in the course before them its first lesson done, earlier.
+ */
+function studyLearner(courses, doneCourses) {
+  const progress = [];
+  for (let back = 0; back < doneCourses; back += 1) {
+    const course = courses - back;
+    for (let step = 0; step < 3; step += 1) progress.push({ course: String(course), lesson: String((course - 1) * 3 + step + 1), done: true, finished: `2026-11-${20 - back}` });
+  }
+  const going = courses - doneCourses;
+  progress.push({ course: String(going), lesson: String((going - 1) * 3 + 1), done: true, finished: "2026-11-01" });
+  return {
+    study_courses: range(courses, (index) => ({ title: `Course ${index + 1}`, goal: "More", status: "Ready", started: `2026-10-${String(index + 1).padStart(2, "0")}` })),
+    study_units: range(courses, (index) => ({ course: String(index + 1), title: "Seeds", position: 1 })),
+    study_lessons: range(courses * 3, (index) => ({ course: String(Math.floor(index / 3) + 1), unit: String(Math.floor(index / 3) + 1), title: `Lesson ${index + 1}`, position: 101 + (index % 3), status: "New" })),
+    study_progress: progress
+  };
+}
+
+test("Study's up_next and carry_on read the same when the five newest courses are all done as when the newest has a lesson to do", async () => {
+  // Course 8 is the newest; with five done, course 3 is where the person carries on, at its second lesson (id 8).
+  const going = studyLearner(8, 0);
+  const finished = studyLearner(8, 5);
+  const next = [await run("study", "up_next", { input: null, records: going }), await run("study", "up_next", { input: null, records: finished })];
+  assert.deepEqual(next.map((each) => each.value), [
+    [{ id: "23", title: "Lesson 23", course: "8", course_title: "Course 8", done: 1, total: 3 }],
+    [{ id: "8", title: "Lesson 8", course: "3", course_title: "Course 3", done: 1, total: 3 }]
+  ]);
+  const carry = [await run("study", "carry_on", { input: {}, records: going }), await run("study", "carry_on", { input: {}, records: finished })];
+  assert.deepEqual(carry.map((each) => each.value), [{ go: { screen: "lesson", params: { id: "23" } } }, { go: { screen: "lesson", params: { id: "8" } } }]);
+  assert.deepEqual([...next, ...carry].map((each) => each.reads), [5, 5, 5, 5]);
+});
+
 /** A course of two units of `size` lessons each, numbered as build_course numbers them; Leaves moved before Seeds. */
 function movedUnits(size) {
   return {
@@ -238,6 +272,37 @@ test("Study's remove_unit puts away 40 of a unit's lessons a press, says to pres
   assert.deepEqual(second.writes.map((write) => write.operation), [...range(10, () => "update"), "markObsolete"]);
 });
 
+/** `lessons` lessons the bot has written, each with an earlier quiz of 4 questions and the progress of `people` people. */
+function writtenLessons(lessons, people) {
+  const quiz = range(4, (index) => `Q: Question ${index + 1}?\nA: Rain\nB: Sun\nC: Snow\nD: Wind\nANSWER: A\nWHY: Seeds wait for rain.`);
+  return {
+    study_courses: [{ title: "Plants 101", goal: "How plants grow", status: "Writing" }],
+    study_units: [{ course: "1", title: "Seeds", position: 1 }],
+    study_lessons: range(lessons, (index) => ({ course: "1", unit: "1", title: `Lesson ${index + 1}`, position: 101 + index, status: "Writing", material: `Seeds wait for rain.\nQUIZ\n${quiz.join("\n")}` })),
+    study_questions: range(lessons * 4, (index) => ({ lesson: String(Math.floor(index / 4) + 1), position: (index % 4) + 1, question: "Old?", answer: "B" })),
+    study_progress: range(lessons * people, (index) => ({ course: "1", lesson: String((index % lessons) + 1), done: true }))
+  };
+}
+
+test("Study's make_quiz reads the same for 1 lesson written as for 8, each with an earlier quiz and 3 people's progress", async () => {
+  const one = await run("study", "make_quiz", { input: { changes: changesOf(1) }, records: writtenLessons(1, 3) });
+  const eight = await run("study", "make_quiz", { input: { changes: changesOf(8) }, records: writtenLessons(8, 3) });
+  assert.deepEqual([one.value, eight.value], [{ written: 1, ready: ["1"] }, { written: 8, ready: ["1"] }]);
+  // Each lesson's 4 earlier questions and 3 people's progress put away, its 4 new questions and its text; the course ready.
+  const tally = (writes) => writes.reduce((counts, write) => ({ ...counts, [`${write.operation} ${write.table}`]: (counts[`${write.operation} ${write.table}`] || 0) + 1 }), {});
+  assert.deepEqual(tally(eight.writes), {
+    "markObsoleteMany study_questions": 8,
+    "createMany study_questions": 8,
+    "markObsoleteMany study_progress": 8,
+    "update study_lessons": 8,
+    "update study_courses": 1
+  });
+  // The same records the 89 calls of one each wrote: 32 questions put away and 32 made, 24 people's progress put away.
+  const rows = (key) => eight.writes.filter((write) => `${write.operation} ${write.table}` === key).reduce((sum, write) => sum + write.id.length, 0);
+  assert.deepEqual(["markObsoleteMany study_questions", "createMany study_questions", "markObsoleteMany study_progress"].map(rows), [32, 32, 24]);
+  assert.deepEqual([one.reads, eight.reads], [6, 6]);
+});
+
 // ---- Shopping ----
 
 /** A home's shopping: `items` items, `wants` of them on the list, each bought twice a week apart, long ago. */
@@ -258,6 +323,29 @@ test("Shopping's take_off reads the same with 5 things on the list as with 250",
   const many = await run("shopping_list", "take_off", { input: { item: "Milk" }, records: pantry(300, 250) });
   assert.deepEqual([few.value, many.value], [{ notify: "Taken off the list: Milk." }, { notify: "Taken off the list: Milk." }]);
   assert.equal(many.reads, few.reads);
+});
+
+test("Shopping's to_buy says whether more is running low in one read, the purchases' query, with 5 things on the list as with 250", async () => {
+  const more = "More is running low than this: only the 100 soonest due are worked out. Buy some of these and the rest show.";
+  const few = await run("shopping_list", "to_buy", { input: { only: "more" }, records: pantry(10, 5) });
+  // 300 items, each bought long ago: more than the 100 soonest due the query works out are running low.
+  const many = await run("shopping_list", "to_buy", { input: { only: "more" }, records: pantry(300, 250) });
+  assert.deepEqual([few.value, many.value], [[], [{ text: more }]]);
+  assert.deepEqual([few.calls, many.calls].map((calls) => calls.map((call) => `${call.operation} ${call.table}`)), [["query shopping_purchases"], ["query shopping_purchases"]]);
+  // The same as the whole to-buy list's last row says, for the app's bot.
+  assert.deepEqual((await run("shopping_list", "to_buy", { input: {}, records: pantry(300, 250) })).value.at(-1), { item: null, amount: null, unit: "", why: "More running low", when: more });
+});
+
+test("Shopping's shop run and a shop's way round find where each of 500 things on the list is sold, a hundred things a read", async () => {
+  // 500 things on the list, each sold at Coles: the items' ids go to the store as parameters, never in the filter's text,
+  // which past about 495 ids was too big to read (Exceeded maxAstNodes).
+  const records = { ...pantry(501, 500), shopping_item_shops: range(501, (index) => ({ item: String(index + 1), shop: "1", preference: 1, area: "Aisle 1" })) };
+  for (const [script, input] of [["shop_run", { shops: "1" }], ["shop_route", { shop: "1" }]]) {
+    const result = await run("shopping_list", script, { input, records: structuredClone(records) });
+    const rows = Array.isArray(result.value) ? result.value : [];
+    assert.equal(rows.filter((row) => row.shop === "Coles" || row.area === "Aisle 1").length, 500, `${script}: ${JSON.stringify(result.value).slice(0, 300)}`);
+    assert.equal(result.calls.filter((call) => call.table === "shopping_item_shops").length, 10, `${script}: 5 reads of 100 things, each with its page after`);
+  }
 });
 
 test("Shopping's and Meal planner's buttons read the same for a few items and purchases as for a home's hundreds", async () => {

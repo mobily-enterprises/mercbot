@@ -122,6 +122,14 @@ async function stepResult(shown, result, screenshot) {
 /** A fill refused, typing nothing, in words for whoever filled the form in (its card shows them): 409, with its code. */
 const fillRefused = (message, code) => new AppError(409, message, { code });
 
+/** The steps' values once all have ended; the first that failed fails it then, so nothing is left running behind it. */
+async function allEnded(steps) {
+  const results = await Promise.allSettled(steps);
+  const failed = results.find((result) => result.status === "rejected");
+  if (failed) throw failed.reason;
+  return results.map((result) => result.value);
+}
+
 /**
  * The bot computers this server runs.
  * @param {object} dependencies
@@ -289,14 +297,14 @@ export function createComputerManager({
     const display = freeDisplay();
     computer.display = display;
     const displayEnv = { ...env, DISPLAY: `:${display}` };
-    computer.xvfb = await startProcess("Xvfb", env.MERCBOT_XVFB || "Xvfb", xvfbArgs(display), {
-      env: displayEnv,
-      ready: async () => existsSync(`/tmp/.X11-unix/X${display}`)
-    });
     const profile = path.join(dataDir, "computers", `chat-${computer.computerId}`);
-    await mkdir(profile, { recursive: true });
-    // Before the sandbox starts, which shows Chrome the folder as it was then: one put there after was gone (D-19).
-    const saved = await state.restore(computer.computerId, profile);
+    // The display starts while the saved browser is put back, both before the sandbox, which shows Chrome the folder as
+    // it was then (D-19); either failing fails the wake once both ended, so teardown finds a display that started.
+    const ready = async () => existsSync(`/tmp/.X11-unix/X${display}`);
+    const [, saved] = await allEnded([
+      startProcess("Xvfb", env.MERCBOT_XVFB || "Xvfb", xvfbArgs(display), { env: displayEnv, ready }).then((xvfb) => (computer.xvfb = xvfb)),
+      mkdir(profile, { recursive: true }).then(() => state.restore(computer.computerId, profile))
+    ]);
     computer.profile = profile;
     const sandbox = (await browser(computer.computerId, { profile, display })) || {};
     const { program: chrome, debugPort, cdpSocket, chromeLog } = sandbox;

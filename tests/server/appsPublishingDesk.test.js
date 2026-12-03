@@ -89,7 +89,13 @@ const moved = (count) => ({
   ]
 });
 const channelChanged = { changes: [{ action: "update", changed: ["brand", "kind"], record: { id: "1" } }] };
-const saves = (records) => records.filter(([, name]) => name === "update").map(([, , [table, id, values]]) => [table, id, values]);
+// The posts a run saved, one by one or many in one records.updateMany, as [table, id, values].
+const saves = (records) => records.flatMap(([, name, [table, ...rest]]) =>
+  name === "update" ? [[table, rest[0], rest[1]]] : name === "updateMany" ? rest[0].map(({ id, values }) => [table, id, values]) : []);
+// The run's record calls as it makes them, an updateMany with how many posts it saves.
+const shape = (records) => records.map(([, name, args]) => (name === "updateMany" ? `updateMany ${args[1].length}` : name));
+// What the calls cost the run's 200 record calls: each post an updateMany saves counts as one (scripts.js callCost).
+const cost = (records) => records.reduce((sum, [, name, args]) => sum + (name === "updateMany" ? args[1].length : 1), 0);
 
 test("posts_follow_channel saves again each of a channel's posts not yet out whose copy is stale, past a page of them", async (context) => {
   const pool = createScriptPool({ warm: 1, size: 1 });
@@ -99,8 +105,9 @@ test("posts_follow_channel saves again each of a channel's posts not yet out who
   const saved = saves(records);
   assert.deepEqual(new Set(saved.map(([, , values]) => JSON.stringify(values))), new Set([JSON.stringify({ brand: "2", kind: "Thread", family: "Blog", limit: 500 })]));
   assert.deepEqual(saved.map(([, id]) => Number(id)).sort((a, b) => a - b), Array.from({ length: 150 }, (_, index) => index + 3), "neither the post out nor the one already moved");
-  // The channel, its kind, two pages of its posts, and the 150 saves.
-  assert.equal(records.length, 154);
+  // The channel, its kind, two pages of its posts, and each page's stale posts saved in one call: 154 record calls.
+  assert.deepEqual(shape(records), ["list", "list", "list", "updateMany 99", "list", "updateMany 51"]);
+  assert.equal(cost(records), 154);
 });
 
 test("posts_follow_channel stops within its run's 200 record calls, saying the next change carries on", async (context) => {
@@ -109,7 +116,8 @@ test("posts_follow_channel stops within its run's 200 record calls, saying the n
   const note = "Some posts not yet out keep their channel's old brand or kind: a run saves what its 200 record calls allow, and the next change to the channel or its kind carries on.";
   const { result, records } = await run(pool, "posts_follow_channel", { input: channelChanged, records: moved(250), expect: { posts: 196, unfinished: true, note } });
   assert.equal(result.passed, true, JSON.stringify(result));
-  assert.equal(records.length, 200);
+  assert.deepEqual(shape(records), ["list", "list", "list", "updateMany 100", "list", "updateMany 96"]);
+  assert.equal(cost(records), 200);
 });
 
 test("posts_follow_kind saves again the posts not yet out of every channel of a kind whose limit changed", async (context) => {

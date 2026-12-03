@@ -1,11 +1,9 @@
-import { createHttpClient } from "@jskit-ai/http-runtime/client";
-import { AUTH_PATHS } from "@jskit-ai/auth-core/shared/authPaths";
+import { httpClient as client } from "./httpClient.js";
 import { currentLanguage, currentTimeZone } from "./shellPreferences.js";
 import { homeRoutes } from "./homeApi.js";
 
 // Client for the chat routes (D-112, packages/bots registerRoutes.js): the person's chat list, one chat, New room, its
 // members, the person's own place in each, and everything said in a chat.
-const client = createHttpClient({ credentials: "include", csrf: { sessionPath: AUTH_PATHS.SESSION } });
 const { request, post, patch, remove } = homeRoutes(client);
 const chat = (chatId, path = "") => `/chats/${encodeURIComponent(chatId)}${path}`;
 
@@ -33,14 +31,19 @@ const where = () => ({ timeZone: currentTimeZone(), language: currentLanguage() 
 export const chatsApi = {
   // The person's chats in use ({ chats, sections, archivedCount }), with when its read began (`startedAt`, for the
   // store's mergeChats); `hidden` lists hidden ones too. Archived chats are left out and counted (`archivedCount`), read
-  // when shown (archived). The server answers a page at a time; every page is read.
-  list: async ({ hidden = false } = {}) => {
+  // when shown (archived). `ids` (at most 100) asks for those of these chats alone. The server answers a page at a time;
+  // every page is read.
+  list: async ({ hidden = false, ids = null } = {}) => {
     const startedAt = performance.now();
     const chats = [];
     let page = { next: null };
     let archivedCount = 0;
     do {
-      const query = new URLSearchParams({ ...(hidden ? { hidden: "1" } : {}), ...(page.next ? { after: page.next } : {}) }).toString();
+      const query = new URLSearchParams({
+        ...(hidden ? { hidden: "1" } : {}),
+        ...(ids ? { ids: ids.join(",") } : {}),
+        ...(page.next ? { after: page.next } : {})
+      }).toString();
       page = await request(`/chats${query ? `?${query}` : ""}`);
       archivedCount = page.archivedCount ?? archivedCount;
       chats.push(...page.chats);
@@ -121,9 +124,10 @@ export const chatsApi = {
   removeSection: (sectionId) => remove(`/chat-sections/${encodeURIComponent(sectionId)}`),
 
   // What is said in a chat: its newest page and whether older ones are left (`more`); with `since`, an earlier answer's
-  // cursor, only what was written or changed after it (D-15); with `before`, a message id, the page before it.
-  messages: (chatId, { since = null, before = null } = {}) => {
-    const query = new URLSearchParams({ ...(since ? { since } : {}), ...(before ? { before } : {}) }).toString();
+  // cursor, only what was written or changed after it (D-15), and with `withChat` the chat as `get` answers it, in the
+  // same answer (`chat`); with `before`, a message id, the page before it.
+  messages: (chatId, { since = null, before = null, withChat = false } = {}) => {
+    const query = new URLSearchParams({ ...(since ? { since } : {}), ...(before ? { before } : {}), ...(since && withChat ? { chat: "1" } : {}) }).toString();
     return request(chat(chatId, `/messages${query ? `?${query}` : ""}`));
   },
   // Find in chat before `before`, the oldest message the page has: { count, newest, oldest }.

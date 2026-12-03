@@ -1,9 +1,10 @@
 <script setup>
-import { onBeforeUnmount, onMounted, ref } from "vue";
+import { defineAsyncComponent, onBeforeUnmount, onMounted, ref } from "vue";
 import { watchElementVisible } from "@/browser.js";
-import ViewSurface from "./ViewSurface.vue";
 
 // A view in the chat (D-55): the top of it, live, once it has scrolled into sight. Clicking opens it.
+// The view's surface, with apps' screen runtime, loads with the first view card a chat shows, not with every chat (Speed pass).
+const ViewSurface = defineAsyncComponent(() => import("./ViewSurface.vue"));
 const props = defineProps({ message: { type: Object, required: true } });
 const emit = defineEmits(["open"]);
 const card = ref(null);

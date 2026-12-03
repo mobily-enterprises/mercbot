@@ -59,13 +59,15 @@ export function registerRoutes(http, { bots, approvals, notices, meter, records,
    * A bot or a chat in the address must be one the person may open in that same home, whatever its id: one check for
    * every route, so a member of one home can't reach another home's bots by their numbers, nor a private chat they
    * can't open (404, as for one that isn't there). An archived bot (D-108) and an archived chat are read-only: only a
-   * route that says it takes one (`archived`) changes anything about it.
+   * route that says it takes one (`archived`) changes anything about it. Answers the chat it read (`chat`, null for a
+   * route with none), so the route's work starts from that row rather than reading it again.
    */
   async function guard(request, options, { archived = false } = {}) {
     const { botId, chatId } = request.params || {};
     const writing = request.method !== "GET" && !archived;
+    let chat = null;
     if (chatId !== undefined) {
-      const chat = isId(chatId) ? await records.chats.find(String(chatId), options) : null;
+      chat = isId(chatId) ? await records.chats.find(String(chatId), options) : null;
       if (!chat) throw chatNotFound();
       if (chat.archived_at && writing) throw new BotsError(409, "This chat is archived. Unarchive it to continue.", { code: "bots_chat_archived" });
     }
@@ -74,22 +76,24 @@ export function registerRoutes(http, { bots, approvals, notices, meter, records,
       if (!bot) throw new BotsError(404, "Bot not found.", { code: "bots_bot_not_found" });
       if (bot.archivedAt && writing) throw archivedBotRefusal(bot);
     }
+    return { chat };
   }
 
   /**
-   * A route's work, given the request, its person and home, and the call options its reads and writes use. `archived`
-   * lets it change an archived bot or chat (guard).
+   * A route's work, given the request, its person and home, the call options its reads and writes use, and what the
+   * guard read (`{ chat }`, the chat in the address as this request may open it). `archived` lets it change an archived
+   * bot or chat (guard).
    */
   function handle(work, { archived = false } = {}) {
     return async function (request, reply) {
       try {
         const user = userOf(request);
         const options = await request.callOptions();
-        await guard(request, options, { archived });
+        const guarded = await guard(request, options, { archived });
         // AI calls made for this request are recorded for its person, bot and home (D-73); in a chat, each speaking
         // bot's own (R8, the turns').
         const who = { userId: user.id, botId: request.params?.botId, workspaceId: request.workspace?.id };
-        reply.code(200).send(await meter.track(who, () => work(request, user, options)));
+        reply.code(200).send(await meter.track(who, () => work(request, user, options, guarded)));
       } catch (thrown) {
         // A refusal can come wrapped as a model call's failure, so it's looked for first.
         let error = thrown;
@@ -149,7 +153,7 @@ export function registerRoutes(http, { bots, approvals, notices, meter, records,
     const text = (value) => (typeof value === "string" && value ? value : null);
     return chats.sharedTuckedAway({ withBot: text(withBot), withPerson: text(withPerson), after: text(after) }, options);
   }));
-  router.register("GET", chat, auth, handle(async (request, _user, options) => chats.get(request.params.chatId, options)));
+  router.register("GET", chat, auth, handle(async (request, _user, options, guarded) => chats.get(request.params.chatId, options, guarded.chat)));
   // A chat's settings: its title, and whether its bots join in when useful (D-115), each written only when given.
   router.register("PATCH", chat, auth, handle(async (request, _user, options) =>
     chats.change(request.params.chatId, body(request), options)));
@@ -210,16 +214,21 @@ export function registerRoutes(http, { bots, approvals, notices, meter, records,
     chats.personDirect(request.params.userId, options)));
 
   // What is said in a chat (D-112; the turns, step 2's A, and onboarding, B): its messages a page at a time (`before`,
-  // a message id) or what changed since a cursor (`since`), Find in chat, a person's message, the bots' reply to it
-  // (who speaks, R3), the status line, reactions, and the cards' answers.
-  router.register("GET", `${chat}/messages`, auth, handle(async (request, _user, options) =>
-    bots.chat.messages(request.params.chatId, { since: request.query?.since, before: request.query?.before }, options)));
-  router.register("GET", `${chat}/find`, auth, handle(async (request, _user, options) =>
-    bots.chat.findOlder(request.params.chatId, { q: request.query?.q, before: request.query?.before }, options)));
-  router.register("POST", `${chat}/messages`, aiWork, handle(async (request, _user, options) =>
-    bots.chat.sendMessage(request.params.chatId, body(request), options)));
-  router.register("POST", `${chat}/reply`, aiWork, handle(async (request, user, options) =>
-    bots.chat.reply(request.params.chatId, body(request), user.displayName, options)));
+  // a message id) or what changed since a cursor (`since`), with the chat's row too (`chat=1`), Find in chat, a person's
+  // message, the bots' reply to it (who speaks, R3), the status line, reactions, and the cards' answers.
+  router.register("GET", `${chat}/messages`, auth, handle(async (request, _user, options, guarded) =>
+    bots.chat.messages(
+      request.params.chatId,
+      { since: request.query?.since, before: request.query?.before, withChat: request.query?.chat === "1" },
+      options,
+      guarded.chat
+    )));
+  router.register("GET", `${chat}/find`, auth, handle(async (request, _user, options, guarded) =>
+    bots.chat.findOlder(request.params.chatId, { q: request.query?.q, before: request.query?.before }, options, guarded.chat)));
+  router.register("POST", `${chat}/messages`, aiWork, handle(async (request, _user, options, guarded) =>
+    bots.chat.sendMessage(request.params.chatId, body(request), options, guarded.chat)));
+  router.register("POST", `${chat}/reply`, aiWork, handle(async (request, user, options, guarded) =>
+    bots.chat.reply(request.params.chatId, body(request), user.displayName, options, guarded.chat)));
   // The status line is an AI call of its own: a paused home's reply says why instead.
   router.register("POST", `${chat}/messages/:messageId/activity`, aiWork, handle(async (request, _user, options) =>
     (await meter.pausedMessage(request.workspace.id))

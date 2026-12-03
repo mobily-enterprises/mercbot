@@ -233,7 +233,15 @@ const environments = new Map();
  * { id, list: [{ name, arity, call(...args) }] }; `id` changes whenever any of them does.
  */
 export function environmentFor(variables, functions = null) {
-  const key = `${JSON.stringify(variables)}\u0000${functions?.id ?? ""}`;
+  return environmentAt(keyOf(JSON.stringify(variables), functions), variables, functions);
+}
+
+// An environment's key: its variables written out (`written`) and its functions' id.
+function keyOf(written, functions) {
+  return `${written}\u0000${functions?.id ?? ""}`;
+}
+
+function environmentAt(key, variables, functions) {
   if (!environments.has(key)) {
     if (environments.size > 2000) environments.clear();
     const environment = baseEnvironment.clone();
@@ -258,18 +266,39 @@ export const isFormula = (value) => typeof value === "string" && value.startsWit
 const parsed = new Map();
 
 export function evaluateFormula(variables, source, context, functions = null) {
-  const environment = environmentFor(variables, functions);
-  const cacheKey = `${JSON.stringify(variables)}\u0000${functions?.id ?? ""}\u0000${source}`;
+  const key = keyOf(JSON.stringify(variables), functions); // written out once, for the environment and its parse
+  const cacheKey = `${key}\u0000${source}`;
   if (!parsed.has(cacheKey)) {
     if (parsed.size > 20000) parsed.clear();
-    parsed.set(cacheKey, environment.parse(source.slice(1)));
+    parsed.set(cacheKey, environmentAt(key, variables, functions).parse(source.slice(1)));
   }
   return parsed.get(cacheKey)(context);
 }
 
-export function checkFormula(variables, source, functions = null) {
-  const result = environmentFor(variables, functions).check(source.slice(1));
+function checkedIn(environment, source) {
+  const result = environment.check(source.slice(1));
   return result.valid ? { type: result.type } : { error: String(result.error?.message || result.error).split("\n")[0] };
+}
+
+export function checkFormula(variables, source, functions = null) {
+  return checkedIn(environmentFor(variables, functions), source);
+}
+
+/**
+ * checkFormula and environmentFor for one walk that never changes a variables object once it has used it (the save
+ * check's walk of a screen, check.js): each object is written out once for its environments' keys, not once a formula.
+ * Its memory is the walk's, gone with it.
+ */
+export function formulaChecker() {
+  const written = new WeakMap();
+  const environment = (variables, functions = null) => {
+    if (!written.has(variables)) written.set(variables, JSON.stringify(variables));
+    return environmentAt(keyOf(written.get(variables), functions), variables, functions);
+  };
+  return Object.freeze({
+    environment,
+    check: (variables, source, functions = null) => checkedIn(environment(variables, functions), source)
+  });
 }
 
 export { formatDate, formatMoney };

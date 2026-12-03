@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from "vue";
+import { computed, defineAsyncComponent, ref, watch } from "vue";
 import { appsApi, errorText } from "@/components/apps/appsApi.js";
 import { PAPER } from "@/theme/palettes.js";
 import { fileUrl, isHtmlPage, pageCopyUrl } from "./filesApi.js";
@@ -9,7 +9,6 @@ import MercbotIconButton from "./MercbotIconButton.vue";
 import MercbotMarkdownPage from "./MercbotMarkdownPage.vue";
 import MercbotPageFrame from "./MercbotPageFrame.vue";
 import MercbotPageShare from "./MercbotPageShare.vue";
-import MercbotPageVersions from "./MercbotPageVersions.vue";
 
 // A page open in place of the chat (D-74): close, its title, Share and a menu with Versions
 // and a copy to download, over the page itself; the composer stays at the bottom, still sending to
@@ -35,6 +34,10 @@ const html = computed(() => isHtmlPage(props.path));
 const frame = ref(null);
 const shareOpen = ref(false);
 const versionsOpen = ref(false);
+// Versions loads as it first opens, not with the page (Speed pass), and stays mounted after.
+const MercbotPageVersions = defineAsyncComponent(() => import("./MercbotPageVersions.vue"));
+const versionsOpened = ref(false);
+watch(versionsOpen, (open) => { if (open) versionsOpened.value = true; }, { flush: "sync" });
 const copyUrl = computed(() => (html.value ? pageCopyUrl(props.botId, props.path, props.chatId) : fileUrl(props.botId, props.path, { chat: props.chatId })));
 
 watch(() => props.stamp, () => frame.value?.reload());
@@ -93,7 +96,7 @@ function restored() {
     </div>
     <template v-if="html">
       <MercbotPageShare v-model="shareOpen" :bot-id="botId" :chat-id="chatId" :path="path" :title="title" :home-name="homeName" @copied="emit('toast', $event)" @failure="emit('failure', $event)" />
-      <MercbotPageVersions v-model="versionsOpen" :bot-id="botId" :chat-id="chatId" :path="path" :title="title" :bot-name="botName" :me="me" @restored="restored" />
+      <MercbotPageVersions v-if="versionsOpened" v-model="versionsOpen" :bot-id="botId" :chat-id="chatId" :path="path" :title="title" :bot-name="botName" :me="me" @restored="restored" />
     </template>
   </section>
 </template>

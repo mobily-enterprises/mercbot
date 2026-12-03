@@ -7,6 +7,7 @@ import test from "node:test";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 import { startFakeS3 } from "../support/fakeS3.mjs";
+import { startS3Bucket } from "../support/s3Bucket.mjs";
 import { serveFolder } from "../support/staticSite.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { seal, vaultKey } from "../../packages/account/src/server/vaultCrypto.js";
@@ -15,6 +16,7 @@ import { FILES_OWNS } from "../../packages/files/src/server/FilesFeature.js";
 import { createPages } from "../../packages/files/src/server/pages.js";
 import { WEBSITES_OWNS } from "../../packages/websites/src/server/WebsitesFeature.js";
 import { createWebsites } from "../../packages/websites/src/server/websites.js";
+import { markerFile } from "../../packages/websites/src/server/marker.js";
 
 // A home's own website (D-84) against the disposable test database: set up as a folder a local web server serves and
 // as a stand-in for S3-compatible storage; a page published, published again (its old files gone), unpublished, moved
@@ -187,6 +189,29 @@ test("a folder's published pages moving together follow it in the same statement
   // The old single-page shape fails loudly instead of matching every publication.
   await assert.rejects(websites.pageChanged({ homeId: home.homeId, botId: home.botId, from: "/files/bot/Big-moved/page-1.html", to: null }), /moves: \[\{ from, to \}\]/u);
   assert.equal((await rows()).length, 40, "nothing was touched");
+});
+
+// A folder of published pages deleted together (files.pages.follow) takes their copies off an S3 website a few at once,
+// with one client for the website, never one page after another: each copy is a marker read, a list and a delete.
+test("a deleted folder's published pages come off an S3 website several at once, each only with its own marker", async (context) => {
+  const { knex, home, websites, options } = await started(context, "site-s3-gone");
+  const s3 = await startS3Bucket(context, { bucket: "pages", region: "us-east-1", latencyMs: 20 });
+  const website = { kind: "s3", endpoint: s3.endpoint, region: "us-east-1", bucket: "pages", prefix: "site", baseUrl: `${s3.endpoint}/pages/site/` };
+  await websites.save({ ...website, accessKeyId: "GKtest", secretAccessKey: "test-secret" }, options);
+  const paths = Array.from({ length: 12 }, (_, at) => `/files/bot/Old/page-${at}.html`);
+  await knex("page_publications").insert(paths.map((at, index) => ({
+    workspace_id: home.homeId, bot_id: home.botId, path: at, slug: `old-${index}`, marker: `m-old-${index}`
+  })));
+  for (let at = 0; at < 12; at += 1) {
+    // The last page's place holds someone else's marker now: it stays.
+    const marker = markerFile(at === 11 ? "someone else's" : `m-old-${at}`);
+    s3.objects.set(`site/old-${at}/${marker.path}`, { body: marker.content, etag: `"m${at}"`, modified: new Date() });
+    s3.objects.set(`site/old-${at}/index.html`, { body: Buffer.from(`page ${at}`), etag: `"i${at}"`, modified: new Date() });
+  }
+  await websites.pageChanged({ homeId: home.homeId, botId: home.botId, moves: paths.map((from) => ({ from, to: null })) });
+  assert.deepEqual([...s3.objects.keys()].sort(), ["site/old-11/.mercbot-page.json", "site/old-11/index.html"], "every copy with its own marker went");
+  assert.equal(await knex("page_publications").where({ workspace_id: home.homeId }).count({ n: "*" }).first().then((row) => Number(row.n)), 0);
+  assert.equal(s3.mostAtOnce("GET"), 4, "their markers were read 4 at once");
 });
 
 test("an S3 website: published to a bucket, published again, unpublished; its keys are never shown, stored open or logged", async (context) => {

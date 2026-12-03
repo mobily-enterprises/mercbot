@@ -14,10 +14,11 @@ export function createBuilderOf({ appSettings, records, notices }) {
    * first (the owner, 23 Nov: "The first bot should automatically be the builder"), so a new home can build apps at once.
    * A home always has one (D-169, the owner on a home without a Builder: "This should be impossible."): a home nobody
    * has opened yet has no main bot, so it's made now (records.directory.ensureMainBot, as the welcome chat makes it), and
-   * the home's people hear of the new bot.
+   * the home's people hear of the new bot. `read` is the home's settings row when the call has just read it (the sidebar's
+   * starter apps check), so it isn't read twice.
    */
-  return async function builder(options) {
-    const { records: [settings] } = await appSettings.query({ page: { size: 1 } }, passedOn(options));
+  return async function builder(options, read = null) {
+    const settings = read ?? (await appSettings.query({ page: { size: 1 } }, passedOn(options))).records[0];
     const chosen = settings?.builderBotId ? await records.directory.findBot(String(settings.builderBotId), passedOn(options)) : null;
     if (chosen) return { id: String(chosen.id), name: chosen.name, color: chosen.color };
     const main = (await records.directory.homeBotFaces(passedOn(options))).find((bot) => bot.main && !bot.archived);

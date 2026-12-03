@@ -1,9 +1,11 @@
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { hasPermission } from "@jskit-ai/kernel/shared/support";
 import { checkRouteVisibility } from "@jskit-ai/kernel/shared/support/visibility";
 import { IntegrationsError } from "./accounts.js";
 import { logoSvg, tileLogoSvg } from "./catalogue.js";
+import { homePart } from "./integrationsService.js";
 import { ConnectionError, isLocal } from "./oauth.js";
 import { cookieName, cookieOptions } from "./signInBinding.js";
 import { SIGN_IN_PAGE_SCRIPT, signInPage } from "./signInPage.js";
@@ -50,12 +52,37 @@ export function registerRoutes(http, { integrations, catalogue, env }) {
   const { connections } = integrations;
   const router = http.router;
 
+  // The catalogue is the release's (plugins/, read as the server starts): its answer is made once, and named by what it
+  // holds, so every server of a release names it alike (D-15) and a browser keeps it until the next release changes it.
+  const catalogueAnswer = JSON.stringify({ plugins: catalogue });
+  const catalogueVersion = createHash("sha256").update(catalogueAnswer).digest("base64url").slice(0, 16);
+
+  /**
+   * An answer carrying Connect apps' whole list as the page asked for it: with `state=1`, a page that has the catalogue
+   * (GET /api/plugins/catalogue?v=<catalogue>) gets only the home's part of it (homePart) and the catalogue's version
+   * (`catalogue`). The page puts them together by homePart's rule: every app not in the home's part is as the catalogue
+   * has it, not installed, with no accounts, every action on and not wanted.
+   * @param {import("fastify").FastifyRequest} request
+   * @param {{ plugins: Array<Record<string, any>> }} answer
+   */
+  const asAsked = (request, answer) =>
+    request.query?.state === "1" ? { ...answer, plugins: homePart(answer.plugins), catalogue: catalogueVersion } : answer;
+
+  /** A change's handler whose answer carries the list, answered as the page asked (asAsked). */
+  const listing = (work) => handle(async (request, options, reply) => asAsked(request, await work(request, options, reply)));
+
+  /**
+   * Connect apps' list (D-31, D-111): the whole catalogue with the home's state of each app. `installed=1` answers only
+   * the apps on the home's list, without skills (the composer's @ and the search palette); `state=1` only the home's
+   * part (asAsked). Every change below answers the list as it then stands, the same way.
+   */
   async function listPlugins(request, options) {
     await connections
       .syncPending(options)
       .catch((error) => console.warn("Finishing pending sign-ins failed; the list shows what is known.", error));
+    const answer = await integrations.list(options, { installed: request.query?.installed === "1" });
     return {
-      ...await integrations.list(options),
+      ...answer,
       pasteSignIn: isLocal(env),
       managesHome: hasPermission(request.permissions, "workspace.settings.update")
     };
@@ -117,6 +144,22 @@ export function registerRoutes(http, { integrations, catalogue, env }) {
       return;
     }
     reply.header("content-type", "application/json; charset=utf-8").send(`${JSON.stringify(entry, null, 2)}\n`);
+  }
+
+  /**
+   * The release's catalogue of apps (D-33), the same for everyone: asked with its version (`v`, as state=1's answer names
+   * it) it's kept by the browser for good, as a new release names another; asked without, it's checked each time and
+   * answered "not changed" while the browser's copy is this release's.
+   */
+  function pluginCatalogue(request, reply) {
+    const etag = `"${catalogueVersion}"`;
+    reply.header("etag", etag)
+      .header("cache-control", request.query?.v === catalogueVersion ? "public, max-age=31536000, immutable" : "no-cache");
+    if (request.headers["if-none-match"] === etag) {
+      reply.code(304).send();
+      return;
+    }
+    reply.header("content-type", "application/json; charset=utf-8").send(catalogueAnswer);
   }
 
   /** App logos (D-33): public marks, cached by the browser. */
@@ -259,27 +302,28 @@ export function registerRoutes(http, { integrations, catalogue, env }) {
     return connections.unlink(options);
   }
 
-  router.register("GET", "/api/w/:workspaceSlug/plugins", IN_HOME, handle(listPlugins));
-  router.register("POST", "/api/w/:workspaceSlug/plugins/:pluginId/install", IN_HOME, handle(installPlugin));
-  router.register("DELETE", "/api/w/:workspaceSlug/plugins/:pluginId", IN_HOME, handle(uninstallPlugin));
-  router.register("POST", "/api/w/:workspaceSlug/plugins/:pluginId/accounts", IN_HOME, handle(addAccount));
+  router.register("GET", "/api/w/:workspaceSlug/plugins", IN_HOME, listing(listPlugins));
+  router.register("POST", "/api/w/:workspaceSlug/plugins/:pluginId/install", IN_HOME, listing(installPlugin));
+  router.register("DELETE", "/api/w/:workspaceSlug/plugins/:pluginId", IN_HOME, listing(uninstallPlugin));
+  router.register("POST", "/api/w/:workspaceSlug/plugins/:pluginId/accounts", IN_HOME, listing(addAccount));
   router.register("GET", "/api/w/:workspaceSlug/plugin-accounts/:accountId", IN_HOME, handle(pluginAccount));
-  router.register("PATCH", "/api/w/:workspaceSlug/plugin-accounts/:accountId", IN_HOME, handle(renameAccount));
+  router.register("PATCH", "/api/w/:workspaceSlug/plugin-accounts/:accountId", IN_HOME, listing(renameAccount));
   // An account's Request pace (D-96): Gentle, Normal or Fast.
-  router.register("PUT", "/api/w/:workspaceSlug/plugin-accounts/:accountId/pace", IN_HOME, handle(choosePace));
+  router.register("PUT", "/api/w/:workspaceSlug/plugin-accounts/:accountId/pace", IN_HOME, listing(choosePace));
   // An action's switch on an app's page.
-  router.register("PUT", "/api/w/:workspaceSlug/plugins/:pluginId/actions/:actionId", IN_HOME, handle(switchAction));
-  router.register("DELETE", "/api/w/:workspaceSlug/plugin-accounts/:accountId", IN_HOME, handle(removeAccount));
+  router.register("PUT", "/api/w/:workspaceSlug/plugins/:pluginId/actions/:actionId", IN_HOME, listing(switchAction));
+  router.register("DELETE", "/api/w/:workspaceSlug/plugin-accounts/:accountId", IN_HOME, listing(removeAccount));
   // A person's private skill is theirs in a home (D-112): saved and deleted in the home it's open in.
   router.register("PATCH", "/api/w/:workspaceSlug/skills/:skillId", IN_HOME, handle(updateSkill));
   router.register("DELETE", "/api/w/:workspaceSlug/skills/:skillId", IN_HOME, handle(deleteSkill));
+  router.register("GET", "/api/plugins/catalogue", PUBLIC, pluginCatalogue);
   router.register("GET", "/api/plugins/:pluginId/source", PUBLIC, pluginSource);
   router.register("GET", "/api/plugins/:pluginId/logo.svg", PUBLIC, pluginLogo);
   router.register("GET", "/api/plugins/:pluginId/logo.png", PUBLIC, pluginLogoImage);
   // Signing an account in (D-31): the consent screen's address, and an app's API credentials (D-93). Removing an account
   // (DELETE above) withdraws its sign-in; there is no disconnecting that keeps it (D-110).
   router.register("POST", "/api/w/:workspaceSlug/plugin-accounts/:accountId/connect", IN_HOME_OUTSIDE, handle(connectAccount));
-  router.register("POST", "/api/w/:workspaceSlug/plugin-accounts/:accountId/credentials", IN_HOME_OUTSIDE, handle(enterCredentials));
+  router.register("POST", "/api/w/:workspaceSlug/plugin-accounts/:accountId/credentials", IN_HOME_OUTSIDE, listing(enterCredentials));
   // Who the home's people are at an app connected with its API credentials (D-93): a person's own, and picking it when
   // their address finds no one; everyone's, and confirming picks, for the home's owners and admins.
   router.register("GET", "/api/w/:workspaceSlug/plugin-accounts/:accountId/people/me", IN_HOME, handle(appPerson));
@@ -288,7 +332,7 @@ export function registerRoutes(http, { integrations, catalogue, env }) {
   router.register("POST", "/api/w/:workspaceSlug/plugin-accounts/:accountId/people/:userId/confirm", IN_HOME, handle(confirmAppPerson));
   router.register("DELETE", "/api/w/:workspaceSlug/plugin-accounts/:accountId/people/:userId", IN_HOME, handle(forgetAppPerson));
   router.register("GET", "/api/w/:workspaceSlug/plugin-accounts/:accountId/app-users", IN_HOME_OUTSIDE, handle(appUsers));
-  router.register("POST", "/api/w/:workspaceSlug/connections/finish", IN_HOME, handle(finishPasted));
+  router.register("POST", "/api/w/:workspaceSlug/connections/finish", IN_HOME, listing(finishPasted));
   router.register("GET", "/api/connections/callback", PUBLIC, signInCallback);
   router.register("GET", "/api/connections/sign-in-page.js", PUBLIC, signInPageScript);
   // The GitHub App's Setup URL, and a person's repositories it reaches, for a bot's card (D-128).

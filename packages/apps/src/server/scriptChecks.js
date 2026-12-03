@@ -1,3 +1,4 @@
+import { MANY_MAX } from "./manyRecords.js";
 import { isDeepStrictEqual } from "node:util";
 import { calculatedFormulas, isCalculated, storedFieldIds } from "../shared/calculated.js";
 import { fieldsIn } from "../shared/definitions.js";
@@ -30,7 +31,9 @@ const READS = { list: true, get: true, totals: true, query: true };
 // The order to walk a place in (D-164), worked out without reading anything.
 const ROUTE = { order: true };
 const QUERY_SETTINGS = ["from", "where", "params", "groupBy", "every", "titles"];
-const WRITES = { create: true, update: true, markObsolete: true };
+const WRITES = { create: true, createMany: true, update: true, updateMany: true, markObsolete: true, markObsoleteMany: true };
+// The writes that make, change or put away many records in one call (manyRecords.js): each record counts as a call.
+export const MANY_CALLS = new Set(["createMany", "updateMany", "markObsoleteMany"]);
 // The host groups a test answers by operation, from its own `ai`, `notify`, `docs`, `computer` and `chat`.
 const ANSWERED = new Set(["ai", "notify", "docs", "computer", "chat", "webhooks"]);
 // A test's own day for the script's today() (D-166, amended): without one, the day in UTC as it runs.
@@ -430,6 +433,35 @@ export function createScriptChecks({ pool, ready }) {
         if (!record) throw new Error("That record doesn't exist.");
         record.obsolete = true;
         return { id: record.id, obsolete: true };
+      },
+      // Many at once, all or none, as the data gate makes them (manyRecords.js).
+      createMany: (key, list) => {
+        const table = tableNamed(key);
+        if (!Array.isArray(list) || list.length > MANY_MAX) throw new Error(`createMany takes a list of at most ${MANY_MAX} records' values.`);
+        const made = list.map((values) => ({ id: String((nextId += 1)), ...named(table, values) }));
+        rows(table).push(...made);
+        return made.map(plain);
+      },
+      updateMany: (key, changes) => {
+        const table = tableNamed(key);
+        const shaped = (change) => change && typeof change === "object" && change.values && typeof change.values === "object" && !Array.isArray(change.values);
+        if (!Array.isArray(changes) || changes.length > MANY_MAX || !changes.every(shaped)) {
+          throw new Error(`updateMany takes a list of at most ${MANY_MAX} { id, values }.`);
+        }
+        const ids = changes.map((change) => String(change?.id ?? ""));
+        if (new Set(ids).size < ids.length) throw new Error("updateMany changes each record once a call.");
+        const found = ids.map((id) => rows(table).find((entry) => entry.id === id));
+        if (found.some((record) => !record)) throw new Error("That record doesn't exist.");
+        found.forEach((record, index) => Object.assign(record, named(table, changes[index].values)));
+        return found.map(plain);
+      },
+      markObsoleteMany: (key, ids) => {
+        const table = tableNamed(key);
+        if (!Array.isArray(ids) || ids.length > MANY_MAX) throw new Error(`markObsoleteMany takes a list of at most ${MANY_MAX} ids.`);
+        const found = [...new Set(ids.map(String))].map((id) => rows(table).find((entry) => entry.id === id));
+        if (found.some((record) => !record)) throw new Error("That record doesn't exist.");
+        for (const record of found) record.obsolete = true;
+        return found.map((record) => ({ id: record.id, obsolete: true }));
       }
     };
   }

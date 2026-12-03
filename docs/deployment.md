@@ -165,7 +165,7 @@ doesn't accept, a public address that isn't https) still stops the start, saying
   `X-Forwarded-Host` of one `TRUSTED_PROXIES` names. Unset, every name is served; one that isn't a host name, or is
   `APP_PUBLIC_URL`'s own, stops the start.
 - The database: `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`.
-- Each server's pool of database connections (D-15): `DB_POOL_MIN` (default 0, none kept open while idle) and
+- Each server's pool of database connections (D-15): `DB_POOL_MIN` (default 2 kept open while idle, so reads started together overlap after a quiet spell) and
   `DB_POOL_MAX` (default 10). Every server keeps its own pool and one more connection for notices, so the number of
   servers times `DB_POOL_MAX`, plus one each, must stay under the database's `max_connections` (100 by default in
   PostgreSQL). A value that isn't a whole number, or a minimum past the maximum, stops the start.

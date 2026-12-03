@@ -120,7 +120,7 @@ const TRUST_MS = 5000;
 const MAX_HOMES = 500;
 
 /** Cached tables are shared by every caller on the server, so nothing may change them in place. */
-function frozen(value) {
+export function frozen(value) {
   if (value && typeof value === "object" && !Object.isFrozen(value)) {
     for (const entry of Object.values(value)) frozen(entry);
     Object.freeze(value);
@@ -141,6 +141,9 @@ function frozen(value) {
 export function createRegistry({ resources, anyapi, notices, trustMs = TRUST_MS }) {
   const { appTables, appFields, auditEvents } = resources;
   const cached = new Map(); // home id → { tables: Promise<object[]>, at }
+  // home id → the tables last read: a reload that finds them the same keeps these objects, so what's worked out from
+  // them and kept by them (apps.js's derived definitions, calculated plans) is kept too.
+  const last = new Map();
   const listening = new Map(); // home id → stops listening for its "apps-registry" notices
 
   /** Drops a home's cached tables: after a change here, or on another server's notice. */
@@ -157,6 +160,7 @@ export function createRegistry({ resources, anyapi, notices, trustMs = TRUST_MS 
     const [oldest, stop] = listening.entries().next().value;
     listening.delete(oldest);
     cached.delete(oldest);
+    last.delete(oldest);
     stop();
   }
 
@@ -170,7 +174,13 @@ export function createRegistry({ resources, anyapi, notices, trustMs = TRUST_MS 
     const entry = cached.get(key);
     if (entry && Date.now() - entry.at < trustMs) return entry.tables;
     listen(key);
-    const fresh = { tables: loadTables({ appTables, appFields }, { context: options.context }).then(frozen), at: Date.now() };
+    const kept = (loaded) => {
+      const before = last.get(key);
+      const tables = before && JSON.stringify(before) === JSON.stringify(loaded) ? before : frozen(loaded);
+      last.set(key, tables);
+      return tables;
+    };
+    const fresh = { tables: loadTables({ appTables, appFields }, { context: options.context }).then(kept), at: Date.now() };
     cached.set(key, fresh);
     fresh.tables.catch(() => cached.get(key) === fresh && cached.delete(key));
     return fresh.tables;

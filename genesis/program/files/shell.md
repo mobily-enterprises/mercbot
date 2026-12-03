@@ -238,7 +238,8 @@ does, within limits per command, per bot and per home (D-47, D-112, D-126, D-127
   is an error with `programRefusal` (`unavailable`, `busy`, `refused`, `invalid`). `drain()` stops the running ones on
   shutdown.
 - **Records:** every run is a `shell_runs` row. The running server heartbeats it every 20 s with
-  the output so far. `shell.sweep()` (every 30 s on each serving server) marks a running row whose
+  the output so far. `shell.sweep()` (on each serving server once the oldest running heartbeat is 90 s old, read at
+  least once a minute, D-222) marks a running row whose
   heartbeat is older than 90 s `stopped`, once, and (at most hourly) deletes run logs over a week old.
   `shell.check(home, run)` reads a run of that home.
   `shell.onEnd(handler)` hears the end of background runs (finished, failed or stopped).

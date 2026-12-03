@@ -5,7 +5,8 @@ import { createKnexMigrationConfig } from "@jskit-ai/database-runtime/server/kne
 import { createDatabase } from "../../node_modules/@jskit-ai/database-runtime/src/server/database.js";
 
 // Each server keeps its own pool of PostgreSQL connections (D-15: several servers behind a proxy), so how many it keeps
-// is a setting: DB_POOL_MIN (default 0, none kept while idle) and DB_POOL_MAX (default 10), read as the server starts
+// is a setting: DB_POOL_MIN (default 2, kept open while idle, so reads a request starts together after a quiet spell
+// go together, D-15) and DB_POOL_MAX (default 10), read as the server starts
 // (patches/@jskit-ai+database-runtime+0.1.297.patch). A value that isn't one stops the start, saying which and why. No
 // database is opened: the settings are read before anything connects, and this process may open none.
 
@@ -22,10 +23,15 @@ const SETTINGS = Object.freeze({
 });
 const poolOf = (environment) => createKnexMigrationConfig({ client: "pg", environment: { ...SETTINGS, ...environment } }).pool;
 
-test("a server keeps no idle connections and at most 10 when DB_POOL_MIN and DB_POOL_MAX aren't set", () => {
+test("a server keeps 2 connections open while idle and at most 10 when DB_POOL_MIN and DB_POOL_MAX aren't set", () => {
   const pool = poolOf({});
-  assert.deepEqual([pool.min, pool.max], [0, 10]);
+  assert.deepEqual([pool.min, pool.max], [2, 10]);
   assert.equal(typeof pool.afterCreate, "function", "each connection still starts in UTC");
+});
+
+test("a DB_POOL_MAX of 1 alone keeps its one connection open while idle", () => {
+  const pool = poolOf({ DB_POOL_MAX: "1" });
+  assert.deepEqual([pool.min, pool.max], [1, 1]);
 });
 
 test("DB_POOL_MIN and DB_POOL_MAX set the pool of the server and of its migrations", async () => {

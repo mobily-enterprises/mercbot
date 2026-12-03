@@ -11,7 +11,6 @@ import MercbotPluginLogo from "./MercbotPluginLogo.vue";
 import MercbotRequestPace from "./MercbotRequestPace.vue";
 import { saidByServer } from "./accountApi.js";
 import { openSignIn, pluginsApi } from "./pluginsApi.js";
-import { sleep } from "./chatsApi.js";
 import { useHomes } from "./homesApi.js";
 import { useAppAccounts } from "./useAppAccounts.js";
 import { usePrivateSkill } from "./usePrivateSkill.js";
@@ -177,7 +176,7 @@ async function install(plugin) {
   busyId.value = plugin.id;
   busyLabel.value = "Adding…";
   try {
-    const [result] = await Promise.all([pluginsApi.install(plugin.id), sleep(plugin.soon ? 400 : 1200)]);
+    const result = await pluginsApi.install(plugin.id);
     plugins.value = result.plugins;
     const added = result.plugins.find((entry) => entry.id === plugin.id);
     // A coming-soon app is only noted as wanted: its page explains (D-33).
@@ -251,7 +250,7 @@ async function uninstall(plugin) {
   busyId.value = plugin.id;
   busyLabel.value = "Removing…";
   try {
-    const [result] = await Promise.all([pluginsApi.uninstall(plugin.id), sleep(1000)]);
+    const result = await pluginsApi.uninstall(plugin.id);
     plugins.value = result.plugins;
   } catch (error) {
     emit("failure", error);

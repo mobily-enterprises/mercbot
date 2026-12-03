@@ -1,19 +1,21 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useDisplay } from "vuetify";
 import { useShellWebErrorRuntime } from "@jskit-ai/shell-web/client/error";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import MercbotAvatar from "@/components/mercbot/MercbotAvatar.vue";
 import MercbotConfirmDialog from "@/components/mercbot/MercbotConfirmDialog.vue";
-import MercbotFileViewer from "@/components/mercbot/MercbotFileViewer.vue";
 import { fileKind, fileUrl, filesApi, formatSize, sendToFolder, storageApi } from "@/components/mercbot/filesApi.js";
 import { saidByServer } from "@/components/mercbot/accountApi.js";
 import UploadCard from "@/components/apps/UploadCard.vue";
 import MercbotPlacePicker from "./MercbotPlacePicker.vue";
-import { ARCHIVED_NOTE, LOCKED_NOTE, dropLabel, dropMode, nameOf, onMac, parentOf, pickerLabel, startKey, useFilePlaces, useFolderListing, usePlaceSearch } from "./filePlaces.js";
+import { ARCHIVED_NOTE, LOCKED_NOTE, dropLabel, dropMode, nameOf, onMac, parentOf, pickerLabel, startFolder, useFilePlaces, useFolderListing, usePlaceSearch } from "./filePlaces.js";
 import { useFileTransfer } from "./useFileTransfer.js";
 import { useReturnFocus } from "../mercbot/useReturnFocus.js";
+
+// A file opened loads its viewer as it first opens, not with the folder (Speed pass).
+const MercbotFileViewer = defineAsyncComponent(() => import("@/components/mercbot/MercbotFileViewer.vue"));
 
 // The one file browser (D-47, D-112 R6): on the left every place the person can open (the chat it was opened from,
 // Home files, each bot's files, the rooms and chats), on the right one folder of the place chosen, with open,
@@ -33,9 +35,10 @@ const errorRuntime = useShellWebErrorRuntime();
 const report = (error, fallback) => {
   errorRuntime.report({ source: "mercbot.files", message: saidByServer(error, fallback), cause: error, intent: "action-feedback", severity: "error" });
 };
+const chatBotId = () => props.botId ?? (props.chat?.bots?.[0]?.botId == null ? null : String(props.chat.bots[0].botId));
 const { places, more: morePlaces, searching, problem: placesProblem, load: loadPlaces, search: searchPlaces } = useFilePlaces({
   chat: () => props.chat,
-  chatBotId: () => props.botId ?? (props.chat?.bots?.[0]?.botId == null ? null : String(props.chat.bots[0].botId))
+  chatBotId
 });
 const { at, current, failure, crumbs, go, reload } = useFolderListing();
 const { question, asking, busy: moving, confirm, transfer } = useFileTransfer({ report });
@@ -80,9 +83,15 @@ function openPlace(key) {
 }
 
 async function openStart() {
+  // The start place's folder is asked for alongside the places, not once they've come: one wait before it shows, not two.
+  const first = startFolder({ botId: props.botId, chat: props.chat, chatBotId: chatBotId() });
+  const firstListing = filesApi.list(first.botId, first.folder, first.chat);
+  firstListing.catch(() => {});
   await loadPlaces();
-  const start = startKey({ botId: props.botId, chat: props.chat });
-  openPlace((places.value || []).some((item) => item.key === start) ? start : "home");
+  const item = (places.value || []).find((entry) => entry.key === first.key);
+  if (!item) openPlace("home");
+  else if (item.botId === first.botId && item.root === first.folder && item.chat === first.chat) go(item, item.root, firstListing);
+  else go(item);
 }
 
 // The places are read as it starts, then it opens at its start place.
@@ -251,7 +260,8 @@ function dragOver(event, item) {
   event.preventDefault();
   const mode = dragMode(event, dragging.value.from);
   event.dataTransfer.dropEffect = mode;
-  over.value = { key: item.key, mode };
+  // The browser repeats dragover while the pointer rests on a place; only a new place or mode redraws the browser.
+  if (over.value?.key !== item.key || over.value?.mode !== mode) over.value = { key: item.key, mode };
 }
 function dragLeave(item) {
   if (over.value?.key === item.key) over.value = null;

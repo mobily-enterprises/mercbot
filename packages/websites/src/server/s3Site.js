@@ -10,6 +10,9 @@ const KEYS_REJECTED = new Set(["InvalidAccessKeyId", "SignatureDoesNotMatch", "I
 const WRONG_REGION = new Set(["PermanentRedirect", "AuthorizationHeaderMalformed"]);
 // The most keys S3's DeleteObjects takes in one request.
 const DELETE_BATCH = 1000;
+// How many of a page's files go up at once: each is a round trip to the store, so a page of 60 pictures one after
+// another took 60 of them.
+const PUTS_AT_ONCE = 8;
 // How an older S3-compatible store refuses the CRC32 checksum header the AWS SDK sends with DeleteObjects: not
 // implemented, or wanting the Content-MD5 it knows (or a checksum it can't check) instead.
 const CHECKSUM_REFUSED = new Set(["NotImplemented", "MissingContentMD5", "InvalidDigest", "BadDigest", "XAmzContentChecksumMismatch"]);
@@ -144,14 +147,18 @@ export function createS3Site({ endpoint, region, bucket, prefix, accessKeyId, se
       }
     });
 
-  /** Puts exactly `files` at <slug>/: the marker first, index.html last, then takes away the keys left from before. */
+  /**
+   * Puts exactly `files` at <slug>/: the marker first, then the page's own files PUTS_AT_ONCE at a time, index.html last,
+   * then takes away the keys left from before.
+   */
   const put = (slug, files) =>
     withClient(async (client, sdk) => {
       const place = placeOf(slug);
       const before = await keysAt(client, sdk, place);
+      const send = (file) => client.send(new sdk.PutObjectCommand({ Bucket: bucket, Key: `${place}${file.path}`, Body: file.content, ContentType: file.type }));
       const rank = (file) => (file.path === MARKER_FILE ? 0 : file.path === "index.html" ? 2 : 1);
-      for (const file of [...files].sort((a, b) => rank(a) - rank(b))) {
-        await client.send(new sdk.PutObjectCommand({ Bucket: bucket, Key: `${place}${file.path}`, Body: file.content, ContentType: file.type }));
+      for (const group of [0, 1, 2].map((at) => files.filter((file) => rank(file) === at))) {
+        for (let at = 0; at < group.length; at += PUTS_AT_ONCE) await Promise.all(group.slice(at, at + PUTS_AT_ONCE).map(send));
       }
       const kept = new Set(files.map((file) => file.path));
       await deleteAll(client, sdk, place, before.filter((key) => !kept.has(key)));

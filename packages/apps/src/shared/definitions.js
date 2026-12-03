@@ -514,6 +514,20 @@ export function mapBots(definition, convert) {
   return { definition: out, errors };
 }
 
+/** The views a definition's screens name (by id when stored, by key when shown), as mapViews finds them, copying nothing. */
+export function viewsIn(definition) {
+  const found = new Set();
+  const walk = (value) => {
+    if (Array.isArray(value)) return value.forEach(walk);
+    if (!value || typeof value !== "object") return;
+    if (value.type === "view" && typeof value.view === "string") found.add(value.view);
+    if (value.copiedFrom?.view) found.add(value.copiedFrom.view);
+    Object.values(value).forEach(walk);
+  };
+  walk(definition?.screens);
+  return found;
+}
+
 /**
  * A view part names its view by id when stored and by key when shown, and so does a copy's
  * `copiedFrom` (D-55), so a view's new title never touches an app. `convert` returns the other form,

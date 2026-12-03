@@ -10,7 +10,10 @@ import { isSystemContext, passedOn, resolveWorkspaceScopeValue } from "@jskit-ai
 // remove it.
 
 /** What a read answers; tokens only when this package's own sign-ins ask for them. */
-const ACCOUNT_FIELDS = Object.freeze(["pluginId", "name", "label", "status", "signInState", "bridgeRef", "pace", "userId", "workspaceId"]);
+const ACCOUNT_FIELDS = Object.freeze(["pluginId", "name", "label", "status", "signInState", "bridgeRef", "pace", "userId"]);
+// The account's home, for the reads across homes that answer it. A hidden field (tableResources.js) costs its read a
+// statement of its own, so a read scoped to the call's home, whose home that is, never names it.
+const ACROSS_HOMES = Object.freeze([...ACCOUNT_FIELDS, "workspaceId"]);
 
 export class IntegrationsError extends AppError {
   /**
@@ -187,7 +190,7 @@ export function createAccounts({ pluginAccounts, systemContext }) {
    */
   async function addedBy(userId, options = {}) {
     const records = await pluginAccounts.queryAll(
-      { filters: { userId: String(userId) }, sort: ["id"], fields: [...ACCOUNT_FIELDS, "connectedAt"] },
+      { filters: { userId: String(userId) }, sort: ["id"], fields: [...ACROSS_HOMES, "connectedAt"] },
       { ...passedOn(options), context: systemContext("list every account a person added, in every home, for whoever runs the copy") }
     );
     return records.map((record) => {
@@ -209,7 +212,7 @@ export function createAccounts({ pluginAccounts, systemContext }) {
   async function anyAccount(accountId, options = {}) {
     const id = String(accountId ?? "");
     if (!/^\d+$/u.test(id)) return null;
-    const record = await pluginAccounts.get(id, { fields: [...ACCOUNT_FIELDS, "tokens"] }, { ...anywhere(options), missing: "skip" });
+    const record = await pluginAccounts.get(id, { fields: [...ACROSS_HOMES, "tokens"] }, { ...anywhere(options), missing: "skip" });
     return record ? { ...toRecord(record, true), workspaceId: String(record.workspaceId) } : null;
   }
 

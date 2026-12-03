@@ -140,8 +140,9 @@ files are kept.
   place, path, chatBotId, userId, conversationId, attempts, checkAfter}`; a screenshot's computer is its chat's
   (D-197), so its row and its check name it as `conversationId`), a shown screenshot's once its reply's turn is
   over (botTools.js `close`, after it was written) and taken 30 seconds later, a turn's once its saves are settled;
-  a screenshot nobody is shown is never queued. Every server sweeps every 20 seconds once it listens: one
-  transaction claims up to 25 due rows (`SKIP LOCKED`) and holds them five minutes; they're checked three at a time,
+  a screenshot nobody is shown is never queued. Every server sweeps once it listens, when the first waiting row falls
+  due (it reads `min(check_after)` and sleeps until then, at most a minute; a server that queues rows sends the
+  `media-checks` notice, which has every server look again at once, D-222): one transaction claims up to 25 due rows (`SKIP LOCKED`) and holds them five minutes; they're checked three at a time,
   and the rows done go in one statement. A blocked file is removed (a file through `existingFile(…, {writing:
   true})`, so it waits while the home's files move, D-80); one that can't be checked now waits a minute, then twice as long each time, up to 30 minutes;
   a file gone, or no longer a picture or video, leaves the queue; one over 100 MB is removed unchecked. A saved file
@@ -272,7 +273,7 @@ files are kept.
   bytes, filesDone, bytesDone, copied}`, `target` the new settings sealed), `move_status` `running`, an expired
   `move_lease_until` and `move_cancel` false. A server claims it under the same lock when its lease ran out
   (`moveLeaseExpired`), sets `move_claim` and a 60-second lease, and beats every 10 s, writing the progress; another
-  server's sweep (every 30 s, `startSweeping`) takes over a move whose lease ran out. The move: the
+  server's sweep (`startSweeping`: it reads the first move lease's end and looks then, at most a minute later, D-222) takes over a move whose lease ran out. The move: the
   `whenStarting` listeners (the computer feature puts the home's awake computers to sleep), 15 s for saves still on
   their way from other servers' copies when the files are in a Drive or WebDAV, a Drive source's folder out of the
   bin, then rclone (`mounts.transfer`: one run with `src:`/`dst:` remotes from the environment, Drive keys asked of

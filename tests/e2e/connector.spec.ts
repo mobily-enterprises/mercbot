@@ -5,6 +5,9 @@ import { connectTestDb, expect, openShell, test } from "./harness";
 // Preview target's fixtures. Signing in to the apps themselves needs a real account (the owner's five-minute test,
 // docs/apps.md); the server tests prove the sign-in against a stand-in app (tests/server/connector.integration.test.js).
 const HOME = "/w/you";
+// Connect apps' read of its list: the home's state (`?state=1`, put together with the catalogue on the page, pluginsApi.js),
+// not the installed apps alone the composer and the search palette read (`?installed=1`).
+const listRead = (url: URL) => url.pathname === `/api${HOME}/plugins` && url.searchParams.get("installed") !== "1";
 test.describe.configure({ mode: "serial" });
 // Any refused API call from the page, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
@@ -49,7 +52,7 @@ test("a read of Connect apps that lands late never undoes what was done meanwhil
 
     let release = () => {};
     const held = new Promise<void>((resolve) => { release = resolve; });
-    await page.route(`**/api${HOME}/plugins`, async (route) => {
+    await page.route(listRead, async (route) => {
       if (route.request().method() !== "GET") return route.fallback();
       const response = await route.fetch();
       const json = await response.json();
@@ -100,11 +103,15 @@ test("a private skill deleted while a read of Connect apps is on its way stays d
 
     let release = () => {};
     const held = new Promise<void>((resolve) => { release = resolve; });
-    await page.route(`**/api${HOME}/plugins`, async (route) => {
+    await page.route(listRead, async (route) => {
       if (route.request().method() !== "GET") return route.fallback();
       const response = await route.fetch();
       const json = await response.json();
-      json.plugins = json.plugins.map((plugin: { id: string }) => (plugin.id === "calendly" ? { ...plugin, installed: true } : plugin));
+      // The home's state lists only its own apps: Calendly joins them, added.
+      json.plugins = [
+        ...json.plugins.filter((plugin: { id: string }) => plugin.id !== "calendly"),
+        { id: "calendly", installed: true, canRemove: true, accounts: [] }
+      ];
       await held;
       await route.fulfill({ response, json });
     });

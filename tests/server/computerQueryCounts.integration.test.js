@@ -12,7 +12,7 @@ import { registerRoutes } from "../../packages/computer/src/server/registerRoute
 import { createFileStore } from "../../packages/files/src/server/fileStore.js";
 import { memberOptions, startChatRecords } from "../support/botRecords.mjs";
 import { FREE_RECORDER } from "../support/freeRecorder.mjs";
-import { queriesDuring } from "../support/queryCount.mjs";
+import { queriesDuring, statementsDuring } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 
@@ -30,7 +30,7 @@ after(() => knex.destroy());
 const PER_COMPUTER = 11;
 
 // A server's own heartbeat, every 15 s, is no request's work.
-const NOT_THE_HEARTBEAT = /^(?!update "mercbot_servers")/u;
+const NOT_THE_HEARTBEAT = /^(?!(update|insert into) "mercbot_servers")/u;
 
 /** Desktops that only sleep and reset, in memory, logging each reset. */
 function resettingDesktops(log) {
@@ -149,6 +149,22 @@ test("the live servers a placement chooses from, with their awake computers, are
   });
   assert.equal(live.filter((server) => server.id.startsWith(`counts-${tag}`) && server.awake === 2).length, 40);
   assert.deepEqual([few, many], [2, 2]);
+});
+
+// Every server beats every 15 s whatever its work (D-15), so a beat is one write of its row: a transaction of 3 statements
+// (JSKIT writes in one), not a read of the row, a lock and a write (5). The first beat of a server not yet listed lists it.
+test("a server's heartbeat marks it seen at its address, by the database's clock, with one update of its row", async (context) => {
+  const { computerRecords } = await startComputers(context);
+  const id = `beat-${randomBytes(4).toString("hex")}`;
+  context.after(() => knex("mercbot_servers").where({ id }).del());
+  const first = await queriesDuring(knex, () => computerRecords.seen(id, "http://10.0.0.1:3000"));
+  await knex("mercbot_servers").where({ id }).update({ seen_at: knex.raw("now() - interval '40 seconds'") });
+  const again = await queriesDuring(knex, () => computerRecords.seen(id, "http://10.0.0.2:3000"));
+  const { rows: [row] } = await knex.raw("select url, seen_at > now() - interval '1 second' as now from mercbot_servers where id = ?", [id]);
+  assert.deepEqual(row, { url: "http://10.0.0.2:3000", now: true });
+  assert.deepEqual([first, again], [7, 3]);
+  const writes = await statementsDuring(knex, () => computerRecords.seen(id, "http://10.0.0.2:3000"), /mercbot_servers/u);
+  assert.deepEqual(writes.map((statement) => statement.sql.split(" ")[0]), ["update"]);
 });
 
 test("the sweep of gone chats' computer folders asks about 3 folders in as many statements as about 200", async (context) => {

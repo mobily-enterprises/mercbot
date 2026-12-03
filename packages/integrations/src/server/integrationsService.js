@@ -87,6 +87,26 @@ function toSkill(record) {
   };
 }
 
+/**
+ * The home's own part of the whole list's apps (list's `plugins`), for a page that has the catalogue already (served once
+ * per release, GET /api/plugins/catalogue): only the apps with something of the home's, each as `{ id, installed,
+ * canRemove, accounts, actions?, wanted? }` (actions with the person's switches, for an app that has any). Every other
+ * app is as the catalogue has it, not installed, with no accounts, every action on and not wanted; an app that hosts
+ * its own connection point (D-34) is here once it has listed its actions, which the catalogue doesn't hold.
+ * @param {Array<Record<string, any>>} plugins
+ */
+export function homePart(plugins) {
+  const part = [];
+  for (const plugin of plugins) {
+    const { id, installed, canRemove, accounts, actions, wanted } = plugin;
+    const listed = actions?.length ? actions : null;
+    const switched = listed?.some((action) => !action.enabled) || (plugin.mcp && listed);
+    if (!installed && !accounts.length && !wanted && !switched) continue;
+    part.push({ id, installed, canRemove, accounts, ...(listed ? { actions } : {}), ...(plugin.soon ? { wanted } : {}) });
+  }
+  return part;
+}
+
 /** @typedef {ReturnType<typeof import("./connections.js").createConnections>} Connections */
 
 /**
@@ -164,33 +184,53 @@ export function createIntegrationsService({ resources, accounts, catalogue, conn
 
   /**
    * The catalogue with each plugin's place on the home's list (`installed`, and `canRemove`: whether the call's person
-   * may take it off, mayRemoveApp) and the home's accounts (D-111).
+   * may take it off, mayRemoveApp) and the home's accounts (D-111). With `installed`, only the apps on the home's list,
+   * without the person's skills: what the composer's @ and the search palette offer (SP-2), not the whole catalogue.
+   * @param {object} options
+   * @param {{ installed?: boolean }} [how]
    */
-  async function list(options) {
-    const mine = own(options);
-    const marks = new Map((await homePlugins.queryAll({ fields: ["pluginId", "userId"] }, passedOn(options))).map((record) => [record.pluginId, record]));
-    const accountRows = await accounts.reachable(options, { tokens: true });
-    const names = await namesOf([...new Set(accountRows.map((row) => row.userId))], options);
-    const skills = (await userSkills.queryAll({ sort: ["id"] }, mine)).map(toSkill);
-    const wanted = new Set((await appInterest.queryAll({ fields: ["pluginId"] }, mine)).map((record) => record.pluginId));
-    const off = await actionsOff(options);
-    const listed = await connectorActionLists(options);
+  async function list(options, { installed = false } = {}) {
+    const { marks, records } = await withHomeState(options, { installed });
+    const entries = installed ? catalogue.filter((entry) => marks.has(entry.id)) : catalogue;
     return {
-      plugins: catalogue.map((entry) => {
-        const actions = actionsOf(entry, listed);
-        const appAccounts = accountRows.filter((row) => row.pluginId === entry.id);
-        return {
-          ...entry,
-          installed: marks.has(entry.id),
-          canRemove: marks.has(entry.id) && mayRemoveApp(marks.get(entry.id), appAccounts, options),
-          accounts: appAccounts.map((row) => toAccount(row, connections, names, options, accounts)),
-          // What the bot can do with the app, each with the person's switch.
-          ...(actions ? { actions: actions.map((action) => ({ ...action, enabled: !off.get(entry.id)?.has(action.id) })) } : {}),
-          ...(entry.soon ? { wanted: wanted.has(entry.id) } : {})
-        };
-      }),
-      skills
+      plugins: entries.map((entry) => ({ ...entry, ...records.stateOf(entry) })),
+      ...(installed ? {} : { skills: records.skills() })
     };
+  }
+
+  /**
+   * The home's reads list makes, and each app's state from them (`installed` skips the skills and wishes).
+   * The reads don't depend on each other, so they start together, each on a connection of its own (D-15's pool); only
+   * the names of who added each account wait for the accounts.
+   */
+  async function withHomeState(options, { installed }) {
+    const mine = own(options);
+    const [markRecords, [accountRows, names], skillRecords, wishes, off, listed] = await Promise.all([
+      homePlugins.queryAll({ fields: ["pluginId", "userId"] }, passedOn(options)),
+      accounts.reachable(options, { tokens: true })
+        .then(async (rows) => [rows, await namesOf([...new Set(rows.map((row) => row.userId))], options)]),
+      // The person's skills and wishes, only for an answer that carries them.
+      installed ? null : userSkills.queryAll({ sort: ["id"] }, mine),
+      installed ? [] : appInterest.queryAll({ fields: ["pluginId"] }, mine),
+      actionsOff(options),
+      connectorActionLists(options)
+    ]);
+    const marks = new Map(markRecords.map((record) => [record.pluginId, record]));
+    const skills = skillRecords ? skillRecords.map(toSkill) : null;
+    const wanted = new Set(wishes.map((record) => record.pluginId));
+    const stateOf = (entry) => {
+      const actions = actionsOf(entry, listed);
+      const appAccounts = accountRows.filter((row) => row.pluginId === entry.id);
+      return {
+        installed: marks.has(entry.id),
+        canRemove: marks.has(entry.id) && mayRemoveApp(marks.get(entry.id), appAccounts, options),
+        accounts: appAccounts.map((row) => toAccount(row, connections, names, options, accounts)),
+        // What the bot can do with the app, each with the person's switch.
+        ...(actions ? { actions: actions.map((action) => ({ ...action, enabled: !off.get(entry.id)?.has(action.id) })) } : {}),
+        ...(entry.soon ? { wanted: wanted.has(entry.id) } : {})
+      };
+    };
+    return { marks, records: { stateOf, skills: () => skills } };
   }
 
   /**

@@ -1,8 +1,7 @@
+import { startWakeLoop } from "@local/notices/server/wakeLoop";
 import { RUN_LEASE, RunTakenOver, handOverRuns, keepLease, tellHandedOver } from "./runLease.js";
 
-// How often a server looks for queued tasks (a notice wakes it sooner), and how many it runs at once. A task is held
-// by RUN_LEASE.
-const EVERY_MS = 5000;
+// How many tasks a server runs at once. A task is held by RUN_LEASE.
 const CONCURRENCY = 2;
 
 /**
@@ -12,7 +11,8 @@ const CONCURRENCY = 2;
  * loop renews, before it starts; the task stops at its next step once this server can't be sure it
  * still holds it (runLease.js keepLease). When none is queued, the loop takes over a task whose server
  * stopped (its lease lapsed) and runs it again from the steps it saved; only the server holding the
- * run writes its result and its end (D-59). A notice wakes the loop early. Jobs of every home are
+ * run writes its result and its end (D-59). The notice a queued task sends wakes the loop; otherwise it sleeps until the
+ * first queued task's due time or a running one's lease end, at most a minute (wakeLoop.js, D-222). Jobs of every home are
  * claimed in the app job runner's system context; each claimed job answers its home (workspaceId),
  * where its run works.
  * @param {object} dependencies
@@ -27,9 +27,6 @@ export function startAppJobRunner({ jobs, systemContext, notices, run }) {
   /** @type {Map<Promise<void>, import("./types.js").RunningRun>} */
   const running = new Map();
   let stopped = false;
-  let ticking = false;
-  // A tick asked for while one runs (a notice, a task's end): the running one looks again before it ends.
-  let again = false;
 
   /** A queued task, or else one a stopped server left. */
   const claim = () => jobs.withTransaction({ context: systemContext("app job runner") }, async (txOptions) =>
@@ -38,23 +35,14 @@ export function startAppJobRunner({ jobs, systemContext, notices, run }) {
   /** The job's own home, where its end is written. */
   const inHome = (job) => ({ context: systemContext("app job runner").forWorkspace(job.workspaceId) });
 
-  async function tick() {
-    if (stopped) return;
-    if (ticking) {
-      again = true;
-      return;
-    }
-    ticking = true;
-    try {
-      for (again = true; again && !stopped;) {
-        again = false;
-        await claimWhileFree();
-      }
-    } catch {
-      // The database is unreachable; the next tick tries again.
-    } finally {
-      ticking = false;
-    }
+  /**
+   * Claims what it can, then answers when to look again: when a task falls due or a lease ends, or, with no room for
+   * more, nothing (a task's end wakes the loop). A failure (the database unreachable) has the loop try again soon.
+   */
+  async function look() {
+    if (stopped) return null;
+    await claimWhileFree();
+    return active < CONCURRENCY ? jobs.nextDue({ context: systemContext("app job runner") }) : null;
   }
 
   /** Claims and starts tasks while this server has room for them and any is queued. */
@@ -79,16 +67,14 @@ export function startAppJobRunner({ jobs, systemContext, notices, run }) {
           held.stop();
           active -= 1;
           running.delete(work);
-          tick();
+          loop.wake();
         });
       running.set(work, { lease: held, release: () => jobs.release(job, inHome(job)) });
     }
   }
 
-  const timer = setInterval(tick, EVERY_MS);
-  timer.unref();
-  const unsubscribe = notices.subscribe("apps-jobs", "all", () => tick());
-  tick();
+  const loop = startWakeLoop({ look, failed: (error) => console.warn("Claiming Apps' tasks failed; the runner tries again shortly.", error) });
+  const unsubscribe = notices.subscribe("apps-jobs", "all", () => loop.wake());
 
   /**
    * Shutting down: claim nothing more, and hand the tasks in progress over at once (handOverRuns), waiting for none to
@@ -97,8 +83,8 @@ export function startAppJobRunner({ jobs, systemContext, notices, run }) {
    */
   async function drain() {
     stopped = true;
-    clearInterval(timer);
     unsubscribe();
+    await loop.stop();
     await tellHandedOver(notices, "apps-jobs", await handOverRuns(running));
   }
 

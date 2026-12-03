@@ -1,6 +1,6 @@
 import { FIELD_REFERENCE, celSchema, evaluateFormula, formulaRecord, isFormula, plainValue, progressPercent, refersToRemovedField, showValue } from "../shared/formulas.js";
 import { withNamedFormulas } from "../shared/index.js";
-import { SHOWN_RECORDS, rowStepPlaces } from "../shared/listParts.js";
+import { SHOWN_RECORDS, fromScript, pickedAnswer, rowStepPlaces } from "../shared/listParts.js";
 import { buttonsOf, placeLabel } from "../shared/presses.js";
 import { isBoard } from "../shared/boards.js";
 import { barPlaces } from "../shared/screenShape.js";
@@ -76,9 +76,7 @@ export function createTrial({ apps, runtime, scripts }) {
     const tables = loaded.tables.filter((table) => !table.obsolete);
     const tableNamed = (name) => tables.find((table) => table.key === name);
     const queryTable = (name) => tableNamed(screen.data?.[name]?.record || screen.data?.[name]?.from);
-    // A draft is tried with its own functions (D-139).
-    const drafted = await scripts.functionsFor(loaded.app.id, ctx.options, { draft: true });
-    const functions = withNamedFormulas(loaded.definition.formulas, drafted);
+    const { functions } = loaded;
     const stateTypes = Object.fromEntries(Object.entries(screen.state || {}).map(([name, def]) => [name, STATE_TYPES.has(def.type) ? def.type : "string"]));
     const stateValues = Object.fromEntries(Object.entries(stateTypes).map(([name, type]) => [
       name,
@@ -88,7 +86,9 @@ export function createTrial({ apps, runtime, scripts }) {
 
     const data = {};
     const queryErrors = [];
-    for (const name of Object.keys(screen.data || {})) {
+    // A list picked from another query's script (`of`) is taken from that query's answer, as the browser takes it.
+    const picks = Object.entries(screen.data || {}).filter(([, query]) => query?.of !== undefined && query.script === undefined);
+    for (const name of Object.keys(screen.data || {}).filter((key) => !picks.some(([picked]) => picked === key))) {
       try {
         const result = await runtime.query(ctx, { slug, version: "draft", screen: screenKey, query: name, state: stateValues, params: paramValues, loaded });
         if (result.needsAttention) queryErrors.push({ query: name, error: "A table or field it uses doesn't exist." });
@@ -99,14 +99,23 @@ export function createTrial({ apps, runtime, scripts }) {
         data[name] = {};
       }
     }
+    for (const [name, query] of picks) {
+      const source = data[query.of];
+      if (source?.record && typeof screen.data[query.of]?.script === "string") {
+        data[name] = pickedAnswer(source.record, query.pick);
+      } else {
+        queryErrors.push({ query: name, error: "The query it picks from doesn't run a script, or didn't answer." });
+        data[name] = { records: [] };
+      }
+    }
 
     const variables = { state: stateTypes, params: Object.fromEntries(Object.keys(paramValues).map((name) => [name, "string"])), data: {} };
     const values = { state: stateValues, params: paramValues, data: {} };
     for (const [name, query] of Object.entries(screen.data || {})) {
       const table = queryTable(name);
-      variables.data[name] = query.script ? "dyn" : query.record && table ? celSchema(table) : "list";
+      variables.data[name] = fromScript(query) ? "dyn" : query.record && table ? celSchema(table) : "list";
       const result = data[name];
-      values.data[name] = query.script
+      values.data[name] = fromScript(query)
         ? (result.records ?? result.record ?? null)
         : query.record
           ? formulaRecord(table, result.record)
@@ -332,7 +341,7 @@ export function createTrial({ apps, runtime, scripts }) {
     const name = DATA_REFERENCE.exec(String(rowsPartAt(loaded.definition.screens[screenKey], path)?.rows || ""))?.[1];
     const query = name ? loaded.definition.screens[screenKey].data?.[name] : null;
     // A script's rows, and a totals query's groups (D-198), are sent whole: there's no record to name by its id.
-    const script = Boolean(query?.script || query?.groupBy);
+    const script = Boolean(fromScript(query) || query?.groupBy);
     const byValues = row !== null && typeof row === "object";
     if (!byValues && !script) return row;
     if (!name) {
@@ -370,9 +379,12 @@ export function createTrial({ apps, runtime, scripts }) {
    * path) first when given, with the form's `values` (by field name) or the table `row` it needs,
    * then shows the screen it ended on.
    * @param {object} ctx the data gate's ctx of whoever tries it (the Builder)
+   * @param {object} ask
+   * @param {{ prepared?: object | null }} [made] the draft as prepare() answered it, by a caller trying it many times (an
+   *   app's tests); never anything a bot's input names
    */
-  async function tryScreen(ctx, { slug, screen: screenKey, params = {}, state = {}, press = null, values = {}, row = null, typed = "" }) {
-    const loaded = await apps.get(slug, { version: "draft", botNames: false, running: true }, ctx.options);
+  async function tryScreen(ctx, { slug, screen: screenKey, params = {}, state = {}, press = null, values = {}, row = null, typed = "" }, { prepared = null } = {}) {
+    const loaded = prepared ?? (await prepare(ctx, await apps.get(slug, { version: "draft", botNames: false, running: true }, ctx.options)));
     if (!loaded.version?.draft) {
       throw new GateError(409, "This app has no draft to try: save one with app_save_draft first.", { code: "apps_draft_missing" });
     }
@@ -415,7 +427,19 @@ export function createTrial({ apps, runtime, scripts }) {
     return { ...(pressed ? { pressed } : {}), shown: await outline(ctx, slug, loaded, key, shownParams, shownState) };
   }
 
+  /**
+   * A draft as a try runs it (`app`, as apps.get answers it running, by ids for bots): with its own functions (D-139),
+   * read once for every query and press of a try, or of an app's tests' every step (appTests.js), as the runtime would
+   * read them again for each (runtime.js load).
+   */
+  async function prepare(ctx, app) {
+    if (!app.version?.draft) return app;
+    const drafted = await scripts.functionsFor(app.app.id, ctx.options, { draft: true });
+    return { ...app, functions: withNamedFormulas(app.definition?.formulas, drafted) };
+  }
+
   return Object.freeze({
+    prepare,
     tryScreen
   });
 }

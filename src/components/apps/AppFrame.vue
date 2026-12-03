@@ -1,5 +1,5 @@
 <script setup>
-import { computed, getCurrentScope, nextTick, onBeforeUnmount, provide, ref, shallowRef, watch } from "vue";
+import { computed, defineAsyncComponent, getCurrentScope, nextTick, onBeforeUnmount, provide, ref, shallowRef, watch } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from "vue-router";
 import { useShellNavigation, useShellNavigationRuntime } from "@jskit-ai/shell-web/client/navigation/useShellNavigation";
@@ -7,7 +7,6 @@ import { useDisplay } from "vuetify";
 import ShellUpButton from "@jskit-ai/shell-web/client/components/ShellUpButton";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import { useShellWindowSizeClass } from "@jskit-ai/shell-web/client/composables/useShellWindowSizeClass";
-import AppDetailsPanel from "@/components/apps/AppDetailsPanel.vue";
 import AppBarHeading from "@/components/apps/AppBarHeading.vue";
 import AppNode from "@/components/apps/AppNode.vue";
 import AppTheme from "@/components/apps/AppTheme.vue";
@@ -46,7 +45,7 @@ import AppStyleArea from "@/components/apps/AppStyleArea.vue";
 import { APP_LAYER_KEY, APP_SCREEN_KEY } from "@/components/apps/screenKeys.js";
 import { useSnackbar } from "@/components/apps/useSnackbar.js";
 import { forWhatTheyMayChange } from "@/components/apps/appReadOnly.js";
-import { embedMode, keptPath, takeNotice, tellParent } from "@/components/apps/appEmbed.js";
+import { embedMode, followShown, keptPath, takeNotice, tellParent } from "@/components/apps/appEmbed.js";
 
 // An app in its own frame (D-35): /w/<home>/apps/<app>/<screen>/<record id>. Its navigation is
 // the platform's, chosen by the window (D-168): a bottom bar on a phone's main screens, a rail wider, and its Settings
@@ -134,6 +133,13 @@ onBeforeRouteUpdate((to, from) => {
 const publishing = ref(false);
 const resetting = ref(false);
 const details = ref(false);
+// App details (D-35) are drawn, and read the app's versions and its tables' counts, once the person first opens them:
+// the drawer draws its content closed too, so every open of the app read them. Their code loads with them.
+const AppDetailsPanel = defineAsyncComponent(() => import("@/components/apps/AppDetailsPanel.vue"));
+const detailsOpened = ref(false);
+watch(details, (open) => {
+  if (open) detailsOpened.value = true;
+});
 
 // The app as it runs: its records pieces as the parts they stand for (library.js), as the server runs them.
 // What the person may only read offers them no change (D-138, appReadOnly.js).
@@ -344,9 +350,19 @@ watch(() => route.fullPath, (next, previous) => {
 });
 
 provide(APP_SCREEN_KEY, new Proxy({}, { get: (_target, key) => runtime.value?.[key] }));
+// Whether the app shows: kept open in a frame of the home's page, the page says so (appEmbed.js followShown); hidden
+// behind another app or the chats, it re-reads nothing, and catches up with what changed as it shows again (Speed pass).
+const shownHere = ref(true);
+if (embed.mode === "panel") {
+  const stopFollowing = followShown((shown) => {
+    shownHere.value = shown;
+  });
+  onBeforeUnmount(stopFollowing);
+}
+const shownNow = () => shownHere.value;
 // Every running screen, an app's as a view's, re-reads what changed in the home's tables (D-55, D-144): a job, a bot or
 // someone else's change shows without reloading.
-useLiveData(computed(() => runtime.value));
+useLiveData(computed(() => runtime.value), shownNow);
 
 // Where the person is (D-168): the destination a screen belongs to, by JSKIT's trail of this app's screens, which the
 // rail and the More menu's Settings show.
@@ -447,7 +463,7 @@ const {
   scope: frameScope,
   create: screenRuntime
 });
-useLiveData(computed(() => paneRuntime.value));
+useLiveData(computed(() => paneRuntime.value), shownNow);
 // The list pane's own layer, where its FAB floats at the pane's foot.
 const paneLayer = ref(null);
 // A resize across the expanded width shows the list beside the detail, or the detail alone, without a reload (D-161).
@@ -469,12 +485,14 @@ watch([slug, version], async ([name]) => {
   if (slug.value === name) openScreen();
 }, { immediate: true });
 const suggestions = computed(() => suggestionsFor(definition.value, screenKey.value));
-const onScreen = () => screenSnapshot({
+// `shown: false` leaves out the screen's drawn words and lists, read from the page: the chat's line saying what the bot
+// sees, read every moment, names only the screen, its record and its forms.
+const onScreen = ({ shown = true } = {}) => screenSnapshot({
   app: { name: loaded.value.app.name, slug: slug.value },
   screen: { key: shownKey.value, title: screenTitle.value },
   params: screenParams(definition.value.screens, screenKey.value, pathParts.value, route.query),
   runtime: runtime.value,
-  main: mainArea.value,
+  main: shown ? mainArea.value : null,
   notice: lastSaid.value
 });
 
@@ -662,7 +680,7 @@ async function publish() {
     </v-navigation-drawer>
 
     <v-navigation-drawer v-if="loaded?.app" v-model="details" location="right" temporary width="440">
-      <AppDetailsPanel :loaded="loaded" :home="home" @restored="(result) => { notify(`Restored as version ${result.number}.`); reopenApp(); }" @narrowed="(result) => { notify(`Saved as version ${result.number}.`); reopenApp(); }" @failed="(message) => notify(message, 'error')" @themed="() => { notify('Saved.'); reopenApp(); }" @ask="(about) => askBuilder(null, about)" @updated="(message) => { notify(message); details = false; reopenApp(); }" @removed="(name) => router.push({ path: paths.page('/apps'), query: { removed: name } })" />
+      <AppDetailsPanel v-if="details || detailsOpened" :loaded="loaded" :home="home" @restored="(result) => { notify(`Restored as version ${result.number}.`); reopenApp(); }" @narrowed="(result) => { notify(`Saved as version ${result.number}.`); reopenApp(); }" @failed="(message) => notify(message, 'error')" @themed="() => { notify('Saved.'); reopenApp(); }" @ask="(about) => askBuilder(null, about)" @updated="(message) => { notify(message); details = false; reopenApp(); }" @removed="(name) => router.push({ path: paths.page('/apps'), query: { removed: name } })" />
     </v-navigation-drawer>
 
     <MercbotConfirmDialog

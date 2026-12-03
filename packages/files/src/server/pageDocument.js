@@ -1,6 +1,12 @@
 import { randomBytes } from "node:crypto";
+import { createRequire } from "node:module";
 import path from "node:path";
-import { defaultTreeAdapter as tree, parse, serialize } from "parse5";
+
+const require = createRequire(import.meta.url);
+// parse5, loaded at the first page read, not with every server's start.
+let parse5;
+const parser = () => (parse5 ??= require("parse5"));
+const tree = () => parser().defaultTreeAdapter;
 
 // A page's HTML (D-40, D-74), read and changed as the browser would read it: parse5 is the HTML
 // standard's own parser, so what is found here (a script, a picture from outside, a checklist item)
@@ -82,7 +88,7 @@ function elementsIn(node, { templates = false } = {}) {
 }
 
 const textOf = (element) => (element.childNodes || []).map((child) => (child.nodeName === "#text" ? child.value : child.tagName ? textOf(child) : "")).join("");
-const detach = (node) => tree.detachNode(node);
+const detach = (node) => tree().detachNode(node);
 
 /** The document's html, head and body elements (the parser always makes them). */
 function partsOf(document) {
@@ -95,20 +101,20 @@ function partsOf(document) {
 }
 
 function newElement(tagName, attrs = {}, text = "") {
-  const element = tree.createElement(tagName, HTML_NS, Object.entries(attrs).map(([name, value]) => ({ name, value })));
-  if (text) tree.insertText(element, text);
+  const element = tree().createElement(tagName, HTML_NS, Object.entries(attrs).map(([name, value]) => ({ name, value })));
+  if (text) tree().insertText(element, text);
   return element;
 }
 
 const prepend = (parent, node) =>
-  (parent.childNodes.length ? tree.insertBefore(parent, node, parent.childNodes[0]) : tree.appendChild(parent, node));
+  (parent.childNodes.length ? tree().insertBefore(parent, node, parent.childNodes[0]) : tree().appendChild(parent, node));
 
 /** The page as a tree, as a browser reads it. */
-export const readPage = (html) => parse(String(html || ""));
+export const readPage = (html) => parser().parse(String(html || ""));
 
 /** The tree written back as the page's HTML, with its doctype. */
 export function writePage(document) {
-  const text = serialize(document);
+  const text = parser().serialize(document);
   return /^<!doctype/iu.test(text) ? text : `<!DOCTYPE html>${text}`;
 }
 
@@ -254,7 +260,7 @@ export function prepareForSave(document, { title, key }) {
   }
   const titleElement = head.childNodes.find((node) => nameOf(node) === "title");
   if (!titleElement) prepend(head, newElement("title", {}, title));
-  else if (!textOf(titleElement).trim()) tree.insertText(titleElement, title);
+  else if (!textOf(titleElement).trim()) tree().insertText(titleElement, title);
   prepend(head, newElement("meta", { name: PAGE_KEY_META, content: key }));
   prepend(head, newElement("meta", { charset: "utf-8" }));
   const { html } = partsOf(document);
@@ -333,8 +339,8 @@ function atHeadStart(document, nodes) {
   const charset = head.childNodes.find((node) => nameOf(node) === "meta" && attrOf(node, "charset") !== null);
   const before = charset ? head.childNodes[head.childNodes.indexOf(charset) + 1] : head.childNodes[0];
   for (const node of nodes) {
-    if (before) tree.insertBefore(head, node, before);
-    else tree.appendChild(head, node);
+    if (before) tree().insertBefore(head, node, before);
+    else tree().appendChild(head, node);
   }
 }
 

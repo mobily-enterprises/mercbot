@@ -6,6 +6,7 @@ import { connectedKey, connectedKeys, sendOrSimulate } from "./connectedApps.js"
 import * as google from "./googleApps.js";
 import * as microsoft from "./microsoftApps.js";
 import { hiddenInEmail } from "./signInSecrets.js";
+import { inputOnce } from "./toolInputs.js";
 
 // The rest of the person's mailbox (D-42), beyond searching, reading and the draft card:
 // who the account is, its labels (Outlook's folders) and filters, drafts saved in the mailbox,
@@ -235,7 +236,7 @@ export function buildMailTools({ appFor, attempt, removed, failed, account, stat
         id: "mail_account",
         description:
           "About the person's connected mailboxes (every one unless you name one): whoami gives the address and the addresses it can send as; labels lists its labels (Outlook: folders) with their ids; filters lists Gmail's filters.",
-        inputSchema: z.object({ action: z.enum(infoActions), account: account("One mailbox, by address or label; leave out for all") }),
+        inputSchema: inputOnce(`mail_account:${infoActions}`, [account, statusLine, personAsked], () => z.object({ action: z.enum(infoActions), account: account("One mailbox, by address or label; leave out for all") })),
         execute: (input, options) => mailAccount(input, options)
       })
     );
@@ -272,7 +273,7 @@ export function buildMailTools({ appFor, attempt, removed, failed, account, stat
         id: "mail_drafts",
         description:
           "Drafts saved in the person's mailbox itself (Gmail or Outlook's Drafts), not the draft card in this chat: list, read, create, update (only what you give changes), delete, or send one. To write something for the person to check and send, use show_draft instead; use these when they ask about the drafts in their mailbox. Sending or deleting needs the person to have asked for exactly that.",
-        inputSchema: z.object({
+        inputSchema: inputOnce(`mail_drafts:${draftActions}`, [account, statusLine, personAsked], () => z.object({
           action: z.enum(draftActions),
           acknowledgement: statusLine,
           account: account("The mailbox, by address or label; needed when several are connected"),
@@ -282,7 +283,7 @@ export function buildMailTools({ appFor, attempt, removed, failed, account, stat
           subject: z.string().max(300).optional(),
           text: z.string().max(20000).optional().describe("The whole message text, plain"),
           personAsked
-        }),
+        })),
         execute: (input, options) => mailDrafts(input, options)
       })
     );
@@ -310,14 +311,14 @@ export function buildMailTools({ appFor, attempt, removed, failed, account, stat
         id: "organise_email",
         description:
           "Sort one or more emails in a connected mailbox, by the ids search_email gave: archive, bin (to the bin), spam, mark_read, star (Outlook: flag), label (Gmail label; Outlook category), move (to a label or folder by name). With undo, the reverse: back to the inbox, out of the bin, not spam, unread, unstarred, label off. All of these can be undone.",
-        inputSchema: z.object({
+        inputSchema: inputOnce(`organise_email:${sortActions}`, [account, statusLine, personAsked], () => z.object({
           action: z.enum(sortActions),
           acknowledgement: statusLine,
           ids: z.array(z.string().min(5).max(500)).min(1).max(25),
           undo: z.boolean().optional(),
           label: z.string().max(200).optional().describe("For label and move: the label's or folder's name"),
           account: account("The mailbox the emails are in, by address or label; needed when several are connected")
-        }),
+        })),
         execute: (input, options) => organiseEmail(input, options)
       })
     );
@@ -343,14 +344,14 @@ export function buildMailTools({ appFor, attempt, removed, failed, account, stat
         id: "mail_labels",
         description:
           "Make, rename or delete a label in a connected mailbox (Outlook: a folder). Deleting needs the person to have asked for exactly that.",
-        inputSchema: z.object({
+        inputSchema: inputOnce(`mail_labels:${labelActions}`, [account, statusLine, personAsked], () => z.object({
           action: z.enum(labelActions),
           acknowledgement: statusLine,
           name: z.string().min(1).max(200).describe("The label's name (for rename and delete, its current name)"),
           newName: z.string().min(1).max(200).optional().describe("For rename"),
           account: account("The mailbox, by address or label; needed when several are connected"),
           personAsked
-        }),
+        })),
         execute: (input, options) => mailLabels(input, options)
       })
     );
@@ -369,14 +370,14 @@ export function buildMailTools({ appFor, attempt, removed, failed, account, stat
       id: "forward_email",
       description:
         "Forward an email from a connected mailbox, by the id search_email gave, to other addresses with a short note from the person. It goes out as the person, so it needs them to have asked for exactly this, recipients included.",
-      inputSchema: z.object({
+      inputSchema: inputOnce("forward_email", [account, statusLine, personAsked], () => z.object({
         acknowledgement: statusLine,
         id: z.string().min(5).max(500),
         to: recipients.min(1),
         note: z.string().max(4000).optional().describe("A short note above the forwarded email, in the person's voice"),
         account: account("The mailbox it's in, by address or label; needed when several are connected"),
         personAsked
-      }),
+      })),
       execute: (input, options) => forwardEmail(input, options)
     })
   );

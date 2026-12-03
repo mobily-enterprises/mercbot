@@ -179,8 +179,9 @@ function run(command, args, input) {
  * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} dependencies.env
  * @param {(computerId: number | string, how?: { fresh?: boolean }) => Promise<string>} dependencies.folderOf The
  *   computer's folder on the shared volume, brought up to date (`fresh`: even if it was a moment ago).
- * @param {(computerId: number | string) => Promise<void>} dependencies.settle Sends what was written in that folder
- *   to where the files are kept (the files bucket, D-91), before it's recorded.
+ * @param {(computerId: number | string, name?: string) => Promise<void>} dependencies.settle Sends what was written in
+ *   that folder to where the files are kept (the files bucket, D-91), before it's recorded: the file `name` names alone,
+ *   written or removed, or without one the whole folder.
  */
 export function createBrowserState({ records, env, folderOf, settle }) {
   const key = vaultKey(env);
@@ -199,7 +200,7 @@ export function createBrowserState({ records, env, folderOf, settle }) {
     const folder = await folderOf(computerId);
     const file = `profile-${Date.now()}-${randomBytes(4).toString("hex")}.sealed`;
     await writeFile(path.join(folder, file), sealed);
-    await settle(computerId);
+    await settle(computerId, file);
     const written = await records.saveBrowser(computerId, {
       profileFile: file,
       profileSha256: sha256(sealed),
@@ -210,13 +211,13 @@ export function createBrowserState({ records, env, folderOf, settle }) {
     // The conversation is gone: so is what it would have kept.
     if (!written) {
       await rm(path.join(folder, file), { force: true });
-      await settle(computerId);
+      await settle(computerId, file);
       return;
     }
     const { before, saved } = written;
     if (before?.profileFile && before.profileFile !== file) {
       await rm(path.join(folder, before.profileFile), { force: true });
-      await settle(computerId);
+      await settle(computerId, before.profileFile);
     }
     await writeOwn(path.join(profileDir, MARKER), new Date(saved.profileSavedAt).toISOString());
   }
@@ -255,7 +256,7 @@ export function createBrowserState({ records, env, folderOf, settle }) {
     const temporary = path.join(folder, `${COOKIES}.${randomBytes(4).toString("hex")}`);
     await writeFile(temporary, sealed);
     await rename(temporary, path.join(folder, COOKIES));
-    await settle(computerId);
+    await settle(computerId, COOKIES);
     await records.saveBrowser(computerId, { cookiesSha256: sha256(sealed), cookiesSavedAt: new Date().toISOString(), url });
     return fingerprint;
   }

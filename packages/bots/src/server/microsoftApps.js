@@ -327,26 +327,57 @@ export async function mailAccount(key) {
 
 /** How many folders one listing reads, every page and every level of them: beyond it, a list says it stopped. */
 const FOLDER_LIMIT = 1000;
+// How many of one level's listings are asked for at once: a mailbox of many folders isn't asked for all of them together.
+const LISTINGS_AT_ONCE = 5;
+
+/**
+ * One listing of folders (the top level, or the folders inside one), its pages one after another until it has `room`
+ * folders: each `{ folder, name }`, and whether a page of it was left unread.
+ */
+async function folderListing(key, { url, path }, room) {
+  const found = [];
+  let next = url;
+  while (next && found.length < room) {
+    const answer = await call(key, next);
+    for (const folder of answer.value || []) found.push({ folder, name: path ? `${path}/${folder.displayName}` : folder.displayName });
+    next = answer["@odata.nextLink"] || "";
+  }
+  return { found, unread: Boolean(next) };
+}
 
 /**
  * Every folder in the mailbox: each page of the top level (Graph's `@odata.nextLink`), then the folders inside each,
- * level by level. A folder inside another is named by its path, "Projects/2026", as Gmail names nested labels.
+ * level by level, a level's listings asked for a few at once and kept in their order. A folder inside another is named
+ * by its path, "Projects/2026", as Gmail names nested labels.
  */
 export async function mailLabels(key) {
   const select = "$top=100&$select=id,displayName,unreadItemCount,totalItemCount,childFolderCount";
   const folders = [];
-  const queue = [{ url: `/mailFolders?${select}`, path: "" }];
-  while (queue.length && folders.length < FOLDER_LIMIT) {
-    const { url, path } = queue.shift();
-    const answer = await call(key, url);
-    for (const folder of answer.value || []) {
-      const name = path ? `${path}/${folder.displayName}` : folder.displayName;
-      folders.push({ id: folder.id, name, unread: folder.unreadItemCount, total: folder.totalItemCount });
-      if (folder.childFolderCount) queue.push({ url: `/mailFolders/${encodeURIComponent(folder.id)}/childFolders?${select}`, path: name });
+  let level = [{ url: `/mailFolders?${select}`, path: "" }];
+  // Whether a listing, a page or a level was left unread at the limit.
+  let stopped = false;
+  while (level.length && !stopped) {
+    const inside = [];
+    for (let at = 0; at < level.length; at += LISTINGS_AT_ONCE) {
+      const room = FOLDER_LIMIT - folders.length;
+      if (room <= 0) {
+        stopped = true;
+        break;
+      }
+      // Each listing may fill the room left before them: what's past the limit is cut below, in the walk's order.
+      const listings = await Promise.all(level.slice(at, at + LISTINGS_AT_ONCE).map((listing) => folderListing(key, listing, room)));
+      for (const { found, unread } of listings) {
+        stopped ||= unread;
+        for (const { folder, name } of found) {
+          folders.push({ id: folder.id, name, unread: folder.unreadItemCount, total: folder.totalItemCount });
+          if (folder.childFolderCount) inside.push({ url: `/mailFolders/${encodeURIComponent(folder.id)}/childFolders?${select}`, path: name });
+        }
+      }
     }
-    if (answer["@odata.nextLink"]) queue.unshift({ url: answer["@odata.nextLink"], path });
+    level = inside;
+    if (level.length && folders.length >= FOLDER_LIMIT) stopped = true;
   }
-  if (queue.length || folders.length > FOLDER_LIMIT) {
+  if (stopped || folders.length > FOLDER_LIMIT) {
     folders.length = Math.min(folders.length, FOLDER_LIMIT);
     folders.push({ id: "", name: `(only the first ${FOLDER_LIMIT} folders are listed)`, incomplete: true });
   }
@@ -752,8 +783,8 @@ export async function moveFile(key, id, { folder, name }) {
 
 /** OneDrive copies in the background; the copy appears a moment later. */
 export async function copyFile(key, id, { name, folder }) {
-  const parent = folder !== undefined ? await call(key, folderPath(folder)) : null;
-  const item = await call(key, ITEM(id));
+  // The folder it goes in and the file itself are read together: neither needs the other.
+  const [parent, item] = await Promise.all([folder !== undefined ? call(key, folderPath(folder)) : null, call(key, ITEM(id))]);
   await call(key, `${ITEM(id)}/copy?@microsoft.graph.conflictBehavior=rename`, {
     method: "POST",
     body: JSON.stringify({

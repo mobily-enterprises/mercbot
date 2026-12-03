@@ -1,5 +1,4 @@
 import { createECDH, hkdfSync } from "node:crypto";
-import { sendNotification as webPushSend } from "web-push";
 import { logSideEffect } from "@jskit-ai/kernel/server/runtime/appEnvironment";
 import { appEnvironment } from "@jskit-ai/kernel/shared/support/appEnvironment";
 import { AccountError } from "./accountError.js";
@@ -97,6 +96,9 @@ export function inQuietHours({ quietFrom, quietTo, timeZone }, at = new Date()) 
   }
   return quietFrom < quietTo ? now >= quietFrom && now < quietTo : now >= quietFrom || now < quietTo;
 }
+
+/** web-push's send, loaded at the first notification sent, not with every server's start. */
+const webPushSend = async (...args) => (await import("web-push")).sendNotification(...args);
 
 const refusal = (message, code) => new AccountError(400, message, { code });
 /** A device whose push address isn't a known push service's (PUSH_SERVICES): most often a browser that has none of them. */

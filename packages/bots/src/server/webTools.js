@@ -22,6 +22,44 @@ const pageText = (page, untrusted) => {
 /** A step's failure in words for the bot: one still going (inTime) didn't fail, so it isn't said to have. */
 const failed = (prefix, error) => (error?.stillGoing ? error.message : `${prefix}: ${error.message}`);
 
+// Each tool's input, made once as the module loads: every turn offers the same schema, which the agent converts once.
+const OPEN_WEB_PAGE_INPUT = z.object({
+  url: z.string().min(3).max(2000).describe("The address to open"),
+  newTab: z.boolean().optional().describe("Open it in a new tab, leaving the tabs already open as they are")
+});
+const BROWSER_TABS_INPUT = z.object({
+  action: z.enum(["list", "switch", "close"]).describe("What to do"),
+  tab: z.number().int().min(1).optional().describe("The tab's number in the list, for switch and close"),
+  from: z.number().int().min(0).optional().describe("With switch: read the page's text from this character on, to read on down a long page")
+});
+const USE_WEB_PAGE_INPUT = z.object({
+  instruction: z.string().min(3).max(500),
+  text: z
+    .string()
+    .min(1)
+    .max(TYPED_MAX)
+    .optional()
+    .describe("The exact text to type into the field instruction names, line breaks included; typed exactly as given"),
+  replace: z.boolean().optional().describe("With text: clear what the field holds first, instead of adding to its end"),
+  file: z
+    .string()
+    .regex(/^\/files\//u)
+    .max(1000)
+    .optional()
+    .describe("One of the chat's files to upload with the button or field instruction names: its path, /files/chat/… or /files/shared/…"),
+  final: z
+    .boolean()
+    .describe(
+      "True only when the step sends, buys, books, posts, deletes or saves a change. Signing in, searching, filtering, opening links and reading are never final."
+    )
+});
+const SIGN_IN_WITH_SAVED_LOGIN_INPUT = z.object({ site: z.string().min(3).max(200).describe("The site, e.g. example.com") });
+const ASK_FOR_LOGIN_INPUT = z.object({
+  site: z.string().min(3).max(200).describe("The site, e.g. example.com"),
+  kind: z.enum(["login", "code"]).describe("A username and password, or a one-time code")
+});
+const ASK_FOR_HELP_INPUT = z.object({ task: z.string().min(3).max(160).describe("What they should do, e.g. Sign in to example.com") });
+
 /**
  * Web work on the chat's computer (D14): one screenshot per page it worked on (none of a page that answered an error),
  * signing in without secrets passing through the bot, and handing the screen to the person. A saved login is the home's
@@ -137,10 +175,7 @@ export function buildWebTools({
         "Open a web page in your own browser and read its text. Use it to look things up on the web. On a site, reach its other pages through its own links rather than guessing their addresses. " +
         "Without newTab it replaces the page in your current tab. With newTab true it opens the page in a new tab, which becomes your current tab, and every other tab stays open as it was: " +
         "use it whenever the person wants several pages open, or wants pages left open for them. The result lists every tab open afterwards.",
-      inputSchema: z.object({
-        url: z.string().min(3).max(2000).describe("The address to open"),
-        newTab: z.boolean().optional().describe("Open it in a new tab, leaving the tabs already open as they are")
-      }),
+      inputSchema: OPEN_WEB_PAGE_INPUT,
       execute: (input, options) => openWebPage(input, options)
     })
   );
@@ -163,11 +198,7 @@ export function buildWebTools({
         "Your browser's tabs, which the person sees when they watch or take over your computer. list: every tab open now, with its number, title, address and which is your current one. " +
         "switch: make tab number `tab` your current tab (your next steps work on it) and read it; a long page is read a part at a time, and with from you read on from that character. close: close tab number `tab` (never the last one). " +
         "Each answers the tabs open afterwards. Before you tell the person which tabs are open, list them, and say only what the list shows.",
-      inputSchema: z.object({
-        action: z.enum(["list", "switch", "close"]).describe("What to do"),
-        tab: z.number().int().min(1).optional().describe("The tab's number in the list, for switch and close"),
-        from: z.number().int().min(0).optional().describe("With switch: read the page's text from this character on, to read on down a long page")
-      }),
+      inputSchema: BROWSER_TABS_INPUT,
       execute: (input, options) => browserTabs(input, options)
     })
   );
@@ -241,27 +272,7 @@ export function buildWebTools({
       id: "use_web_page",
       description:
         "Do exactly one thing on the page that's open in your browser: one click, typing into one field, pressing Enter or choosing one option. Describe it in plain words. A form takes one call per field. To type more than a few words (a post, a message, an address, anything with line breaks), put the exact text in text and name the field in instruction (\"the post's text box\"): it's typed key for key, line breaks included, and the result shows what the box then holds. Never put such text in instruction, where it's retyped and can come out cut short. To upload one of your files (a picture for a post, a document for a form), put its path in file (/files/chat/… or /files/shared/…, as list_files shows it: the chat's computer has no /files/bot, so copy one from there to /files/chat first) and name the upload button or field in instruction; then look at the page to see it took it. Set final to true only if this step sends, buys, books, posts, deletes or saves a change for the person; signing in, searching and moving between pages are never final.",
-      inputSchema: z.object({
-        instruction: z.string().min(3).max(500),
-        text: z
-          .string()
-          .min(1)
-          .max(TYPED_MAX)
-          .optional()
-          .describe("The exact text to type into the field instruction names, line breaks included; typed exactly as given"),
-        replace: z.boolean().optional().describe("With text: clear what the field holds first, instead of adding to its end"),
-        file: z
-          .string()
-          .regex(/^\/files\//u)
-          .max(1000)
-          .optional()
-          .describe("One of the chat's files to upload with the button or field instruction names: its path, /files/chat/… or /files/shared/…"),
-        final: z
-          .boolean()
-          .describe(
-            "True only when the step sends, buys, books, posts, deletes or saves a change. Signing in, searching, filtering, opening links and reading are never final."
-          )
-      }),
+      inputSchema: USE_WEB_PAGE_INPUT,
       execute: (input, options) => useWebPage(input, options)
     })
   );
@@ -300,7 +311,7 @@ export function buildWebTools({
       description:
         "Fill in a login saved in the home's vault for the site open in your browser. You never see the password. " +
         "Afterwards, look at the page and press the site's sign-in button yourself.",
-      inputSchema: z.object({ site: z.string().min(3).max(200).describe("The site, e.g. example.com") }),
+      inputSchema: SIGN_IN_WITH_SAVED_LOGIN_INPUT,
       execute: (input, options) => signInWithSavedLogin(input, options)
     })
   );
@@ -320,10 +331,7 @@ export function buildWebTools({
       id: "ask_for_login",
       description:
         "Post a secure form so the person can enter a login (or a one-time code) for the site open in your browser. Only private values go through it; you never see them, and Mercbot types them into the page. Open the sign-in page first. Then stop and wait; closing the form means no.",
-      inputSchema: z.object({
-        site: z.string().min(3).max(200).describe("The site, e.g. example.com"),
-        kind: z.enum(["login", "code"]).describe("A username and password, or a one-time code")
-      }),
+      inputSchema: ASK_FOR_LOGIN_INPUT,
       execute: (input, options) => askForLogin(input, options)
     })
   );
@@ -336,7 +344,7 @@ export function buildWebTools({
       id: "ask_for_help",
       description:
         "Hand your screen to the person when only they can do a step, such as signing in to a website (never ask for passwords in the chat). This posts the card that is their only way onto your screen, so call it every time they need the screen, even if you did before or the page is already open. Open the right page first, then stop and wait.",
-      inputSchema: z.object({ task: z.string().min(3).max(160).describe("What they should do, e.g. Sign in to example.com") }),
+      inputSchema: ASK_FOR_HELP_INPUT,
       execute: (input, options) => askForHelp(input, options)
     })
   );

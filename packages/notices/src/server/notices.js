@@ -23,6 +23,8 @@ const HEARTBEAT_TOPIC = "notices-check";
  */
 export function createNotices({ knex, newClient = (config) => new pg.Client(config) }) {
   const listeners = new Map();
+  // Who hears a topic's notices for every key: a loop whose work any home's writes may make (subscribeAll).
+  const topicListeners = new Map();
   const missedListeners = new Set();
   const self = randomUUID();
   // The one listen loop: the connection connecting or listening, or else the reconnect waiting for its turn. Only the
@@ -50,9 +52,9 @@ export function createNotices({ knex, newClient = (config) => new pg.Client(conf
       return;
     }
     // One listener that throws mustn't stop the others hearing it, or the connection hearing the next notice.
-    for (const listener of listeners.get(slot(notice.topic, notice.key)) || []) {
+    for (const listener of [...(listeners.get(slot(notice.topic, notice.key)) || []), ...(topicListeners.get(notice.topic) || [])]) {
       try {
-        listener(notice.event);
+        listener(notice.event, notice.key);
       } catch (error) {
         console.warn(`A listener of ${notice.topic} notices failed; the others still hear it.`, error);
       }
@@ -175,6 +177,21 @@ export function createNotices({ knex, newClient = (config) => new pg.Client(conf
   }
 
   /**
+   * Hears every notice of `topic`, whatever its key, as `listener(event, key)`: a background loop whose work the writes
+   * of any home may make, such as the apps' watches (D-222). Answers the way to stop hearing them.
+   * @param {string} topic
+   * @param {(event: object, key: string) => void} listener
+   */
+  function subscribeAll(topic, listener) {
+    if (!topicListeners.has(topic)) topicListeners.set(topic, new Set());
+    topicListeners.get(topic).add(listener);
+    return () => {
+      topicListeners.get(topic)?.delete(listener);
+      if (!topicListeners.get(topic)?.size) topicListeners.delete(topic);
+    };
+  }
+
+  /**
    * The check: a private notice to this server alone, which the listening connection must hear back in time or be
    * replaced. A check that can't be sent says nothing about the connection.
    */
@@ -224,6 +241,7 @@ export function createNotices({ knex, newClient = (config) => new pg.Client(conf
     publishEach,
     publishMany,
     subscribe,
+    subscribeAll,
     onMissed,
     close
   });

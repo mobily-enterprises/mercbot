@@ -96,6 +96,13 @@ render across compact, medium, and expanded layouts.
   background in light or dark, by the device's setting or the theme saved on the device. Reload page, a link to the
   page shown as a text button, shows only after 10 seconds (a CSS timer), or at once when the script can't be
   downloaded or initialization fails, which then says "Mercbot could not open". Successful mounting replaces it.
+  An app's page (`?in=panel`: a BotApp in a frame of the home's page, or its address with that mark in a window of its
+  own) shows the app's shape instead, from the first paint: a top bar with the close and the title, then a heading and
+  rows, in the same colours, with the same status said (not shown), failure and reload; the home's gate goes on in that
+  shape (`AppOpening.vue`) until the app draws its own (`tests/server/startupSplash.test.js`).
+- Pressing an app's row in the sidebar, or an open app's button in the bar whose page isn't kept loaded, starts its
+  frame hidden before the click, which then shows that same frame; a press the browser cancels, or that isn't a click
+  within a second, lets it go (`useOpenApps` `press`/`letGo`, `tests/client/appOpenEarly.vitest.js`).
 - An address that is no page shows "Page not found" with Go home (`NotFound.vue`). Failures reach the person through
   JSKIT's error runtime (`src/error.js`): an action's in a snackbar, a recoverable one in a banner, a blocking one in a
   dialog, and a resource that didn't load silently, for its own place to say. A request refused reads in the server's

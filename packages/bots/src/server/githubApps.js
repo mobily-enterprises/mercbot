@@ -81,8 +81,11 @@ export async function searchIssues(key, query) {
  */
 export async function readIssue(key, repo, number) {
   const base = repoPath(repo);
-  const issue = await call(key, `${base}/issues/${Number(number)}`);
-  const comments = await call(key, `${base}/issues/${Number(number)}/comments?per_page=30`);
+  // The issue and its comments, then a pull request's own reads and reviews, are asked together: none needs another.
+  const [issue, comments] = await Promise.all([
+    call(key, `${base}/issues/${Number(number)}`),
+    call(key, `${base}/issues/${Number(number)}/comments?per_page=30`)
+  ]);
   const result = {
     kind: issue.pull_request ? "pull request" : "issue",
     title: issue.title,
@@ -95,8 +98,10 @@ export async function readIssue(key, repo, number) {
     link: issue.html_url
   };
   if (!issue.pull_request) return result;
-  const pull = await call(key, `${base}/pulls/${Number(number)}`);
-  const reviews = await call(key, `${base}/pulls/${Number(number)}/reviews?per_page=30`);
+  const [pull, reviews] = await Promise.all([
+    call(key, `${base}/pulls/${Number(number)}`),
+    call(key, `${base}/pulls/${Number(number)}/reviews?per_page=30`)
+  ]);
   const { check_runs: checks = [] } = await call(key, `${base}/commits/${pull.head.sha}/check-runs?per_page=50`);
   return {
     ...result,
@@ -136,19 +141,23 @@ export async function activity(key, { since }) {
     `is:open assignee:${me.login}`,
     `is:open mentions:${me.login} updated:>=${day}`
   ];
+  const eventsPage = (page) => call(key, `/users/${encodeURIComponent(me.login)}/events?per_page=100&page=${page}`);
+  // The three searches and the newest page of events are asked together: none needs another's answer.
+  const [results, newest] = await Promise.all([Promise.all(searches.map((query) => searchIssues(key, query))), eventsPage(1)]);
   const attention = new Map();
-  for (const query of searches) {
-    for (const item of (await searchIssues(key, query)).items) {
+  for (const [index, query] of searches.entries()) {
+    for (const item of results[index].items) {
       if (!attention.has(item.link)) attention.set(item.link, { ...item, why: query.split(" ")[1].split(":")[0].replace("-", " ") });
     }
   }
   // Newest first, 100 a page, until a page reaches before `since`; GitHub keeps no more than EVENT_PAGES pages.
   const events = [];
   let reachedSince = false;
-  for (let page = 1; page <= EVENT_PAGES && !reachedSince; page += 1) {
-    const found = await call(key, `/users/${encodeURIComponent(me.login)}/events?per_page=100&page=${page}`);
+  for (let page = 1, found = newest; ; page += 1) {
     events.push(...found.filter((event) => new Date(event.created_at) >= from));
     reachedSince = found.length < 100 || found.some((event) => new Date(event.created_at) < from);
+    if (reachedSince || page >= EVENT_PAGES) break;
+    found = await eventsPage(page + 1);
   }
   const repos = new Map();
   const releases = [];

@@ -1,4 +1,5 @@
 import { passedOn } from "@jskit-ai/resource-core/shared/callOptions";
+import { earliest } from "@local/notices/server/wakeLoop";
 
 /** @typedef {import("@jskit-ai/resource-runtime/server/types").ResourceCallOptions} CallOptions */
 
@@ -14,7 +15,8 @@ const partOf = (part) => ({ ...part, id: String(part.id), knowledgeId: String(pa
 /**
  * bot_knowledge filters beyond its `search: true` fields.
  * - waiting: still to be read or split (reading, indexing), and no server holds its lease, or its server's lease
- *   lapsed (it stopped, D-15), by the database's clock.
+ *   lapsed (it stopped, D-15), by the database's clock;
+ * - beingRead: still to be read or split, held or not.
  */
 export const KNOWLEDGE_SEARCH = Object.freeze({
   waiting: {
@@ -23,6 +25,13 @@ export const KNOWLEDGE_SEARCH = Object.freeze({
       query
         .whereIn(column("state"), ["reading", "indexing"])
         .where((free) => free.whereNull(column("leaseUntil")).orWhereRaw("?? < now()", [column("leaseUntil")]));
+    }
+  },
+  // Still to be read or split, whoever holds it: when the indexer looks next (nextDue).
+  beingRead: {
+    type: "boolean",
+    applyFilter(query, _reading, { column }) {
+      query.whereIn(column("state"), ["reading", "indexing"]);
     }
   },
   ids: { type: "array", actualField: "id", filterOperator: "in" }
@@ -189,6 +198,21 @@ export function createKnowledgeRepository({ bots, botKnowledge: pieces, botKnowl
   }
 
   /**
+   * When the indexer should look again (D-222): now, while a piece no server holds still waits (past what one run takes
+   * on), else when the first lease on a piece being read ends, for a piece whose server stopped; null when no piece is
+   * being read. One read of the pieces being read (ix_bot_knowledge_waiting).
+   * @param {CallOptions} options the indexer's system context
+   * @returns {Promise<Date | null>}
+   */
+  async function nextDue(options) {
+    const [{ free = 0, leases = null } = {}] = await pieces.aggregate({
+      measures: { free: { count: "*", where: { leaseUntil: null } }, leases: { min: "leaseUntil" } },
+      filters: { beingRead: true }
+    }, options);
+    return Number(free) > 0 ? new Date() : earliest(leases);
+  }
+
+  /**
    * Writes a run's progress and keeps its lease, with the parts it wrote (`parts`), and first, when `from` is given,
    * taking away any parts after that position, which a run before it left part-way; answers false when the piece is
    * no longer the run's (changed, removed or taken over), which then stops having written nothing. The piece's row is
@@ -282,6 +306,7 @@ export function createKnowledgeRepository({ bots, botKnowledge: pieces, botKnowl
     retry,
     remove,
     claim,
+    nextDue,
     progress,
     finish,
     search,

@@ -72,8 +72,20 @@ export function createTurnRepository({ resources, work }) {
    * @returns {import("@jskit-ai/agent-runtime/server/types").AgentPlanning}
    */
   function planning(options) {
+    // A seat's read under way, by its id, shared by the reads that start while it is (the to-do list and the notes read
+    // together for the state note, planningNotes): one read for both, and a later one reads afresh.
+    const reading = new Map();
     /** A bot's seat in a chat, as the engine names it (its conversation id), or null. */
-    const seatOf = (chatBotId) => chatBots.get(String(chatBotId), { fields: ["conversationId", "jobNotes"] }, { ...passedOn(options), missing: "skip" });
+    function seatOf(chatBotId) {
+      const id = String(chatBotId);
+      if (!reading.has(id)) {
+        const read = chatBots.get(id, { fields: ["conversationId", "jobNotes"] }, { ...passedOn(options), missing: "skip" });
+        reading.set(id, read);
+        const done = () => reading.delete(id);
+        read.then(done, done);
+      }
+      return reading.get(id);
+    }
     return Object.freeze({
       async currentTodos(chatBotId) {
         const seat = await seatOf(chatBotId);

@@ -5,8 +5,8 @@ import { GateError, cleanRecord } from "./validate.js";
 import { refuse } from "./visitorAccess.js";
 
 const ROWS_MAX = 500;
-// A change's values against the record's: the same when they read alike.
-const same = (old, value) => JSON.stringify(old ?? null) === JSON.stringify(value ?? null);
+// A change's values against the record's: the same when they read alike (manyRecords.js's updateMany compares them so too).
+export const same = (old, value) => JSON.stringify(old ?? null) === JSON.stringify(value ?? null);
 
 /**
  * The data gate's changeRecords (dataGate.js), from the gate's own parts.

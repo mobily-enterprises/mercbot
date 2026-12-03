@@ -1,14 +1,12 @@
-import { createHttpClient } from "@jskit-ai/http-runtime/client";
+import { csrfToken, httpClient as client, tokenRefused } from "./httpClient.js";
 import { homePath } from "./homeApi.js";
 import { placeQuery } from "./chatPlace.js";
-import { AUTH_PATHS } from "@jskit-ai/auth-core/shared/authPaths";
 import { uploadFile as sendForm } from "@/components/apps/uploadFile.js";
 
 // The files a person sees (D-20, D-21, D-47, D-112 R6): the file itself, and what the viewer shows for it. Every route is
 // /files…, naming where: a chat and a bot in it (the chat's folder, the bot's and the home's shared one: listed as
 // chat, bot and shared), a chat alone, a bot alone (its own folder and the shared one), or neither (the home's folder).
 // A chat not given is the one open here (chatPlace.js); null names none.
-const client = createHttpClient({ credentials: "include", csrf: { sessionPath: AUTH_PATHS.SESSION } });
 const query = (path) => `path=${encodeURIComponent(path)}`;
 const filesBase = () => homePath("/files");
 const placeParts = (botId, chat) => [placeQuery({ chat }), botId ? `bot=${encodeURIComponent(botId)}` : ""].filter(Boolean).join("&");
@@ -107,12 +105,6 @@ export const internetApi = {
   today: () => client.request(homePath("/files/internet"))
 };
 
-// A file attached in the chat goes into the chat's folder (its Uploads, unless `folder` says), with the session's CSRF token
-// as JSKIT's own uploads send it.
-async function csrfToken() {
-  const response = await fetch(AUTH_PATHS.SESSION, { credentials: "include" });
-  return String((await response.json().catch(() => ({}))).csrfToken || "");
-}
 
 /**
  * A file sent to a folder from the file browser, as uploadFile, telling how much has gone (`onProgress`) and stopped by
@@ -126,16 +118,18 @@ export async function sendToFolder(botId, file, folder = "", chat = undefined, {
   }
 }
 
+// A file attached in the chat goes into the chat's folder (its Uploads, unless `folder` says), with the page's CSRF token
+// (httpClient.js), read again and sent once more only if the server refused it.
 export async function uploadFile(botId, file, folder = "", chat = undefined) {
-  const form = new FormData();
-  form.append("file", file, file.name);
-  const response = await fetch(`${filesBase()}/upload?folder=${encodeURIComponent(folder)}${and(botId, chat)}`, {
-    method: "POST",
-    credentials: "include",
-    headers: { "csrf-token": await csrfToken() },
-    body: form
-  });
-  const body = await response.json().catch(() => ({}));
+  const address = `${filesBase()}/upload?folder=${encodeURIComponent(folder)}${and(botId, chat)}`;
+  const send = async (fresh) => {
+    const form = new FormData();
+    form.append("file", file, file.name);
+    const response = await fetch(address, { method: "POST", credentials: "include", headers: { "csrf-token": await csrfToken(fresh) }, body: form });
+    return { response, body: await response.json().catch(() => ({})) };
+  };
+  let { response, body } = await send(false);
+  if (tokenRefused(response.status, body)) ({ response, body } = await send(true));
   // With the refusal's code, as the HTTP client's errors carry it (a Drive to sign in again, D-80).
   if (!response.ok) throw Object.assign(new Error(body.error || "That file didn't upload."), { status: response.status, code: body.code || null });
   return body;

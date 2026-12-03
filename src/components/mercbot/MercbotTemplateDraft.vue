@@ -69,8 +69,16 @@ const skillParts = (index) => [
 const otherSkills = computed(() => (draft.value ? draft.value.skills.map((_, index) => index).filter((index) => index !== setupIndex.value) : []));
 const changeCount = computed(() => (changes.value.size === 1 ? "1 change" : `${changes.value.size} changes`));
 const idOf = (path) => `mb-tdraft-${path.replaceAll(".", "-")}`;
-/** What changed in a long part since the draft before, word by word, cut short around the changes. */
-const diffOf = (path) => diffExcerpt(wordDiff(partOf(earlier.value.at(-1), path), partOf(draft.value, path)));
+/**
+ * What changed in a long part since the draft before, word by word, cut short around the changes. Each part's is worked
+ * out again only when that part or the draft before changes: a word diff of long instructions takes tens of
+ * milliseconds, so typing in one part never works out the others' again.
+ */
+const diffs = new Map();
+function diffOf(path) {
+  if (!diffs.has(path)) diffs.set(path, computed(() => diffExcerpt(wordDiff(partOf(earlier.value.at(-1), path), partOf(draft.value, path)))));
+  return diffs.get(path).value;
+}
 
 async function draftIt() {
   if (!describe.value.trim() || asking.value) return;

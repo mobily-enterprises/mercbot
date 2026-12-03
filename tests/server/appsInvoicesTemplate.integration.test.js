@@ -31,7 +31,7 @@ test("an app on the old Invoices takes Quotes and invoices, keeps its invoices, 
   assert.deepEqual(await shown("invoices", "invoices_shown"), ["INV-2001", "INV-2002"]);
   assert.deepEqual(await shown("invoices", "invoices_shown_2"), ["INV-2003"]);
   assert.deepEqual(await shown("all", "invoices_shown"), ["INV-2003", "INV-2002", "INV-2001", "INV-2000"]);
-  const page = (await home.apps.runtime.query(ctx, { slug: app.slug, screen: "invoice", query: "invoices_record", params: { id: String(late.id) } })).record;
+  const page = (await home.apps.runtime.query(ctx, { slug: app.slug, screen: "invoice", query: "item", params: { id: String(late.id) } })).record;
   assert.deepEqual([page.number, page.status, page.overdue, page.total], ["INV-2001", "Sent", true, 50000]);
   // Quotes, new to the app: an accepted one becomes a draft invoice with its lines and the next number.
   const quote = await gate.create(ctx, "quotes", { number: "Q-0400", title: "Menu boards", customer: cafe.id, issued: day(-3), status: "Accepted" });
@@ -40,7 +40,7 @@ test("an app on the old Invoices takes Quotes and invoices, keeps its invoices, 
   const made = await home.apps.scripts.runNamed("action", appId, "invoice_from_quote", { quote: String(quote.id) }, { kind: "button" }, null, home.options);
   assert.equal(made.go.screen, "invoice");
   const invoice = await gate.get(ctx, "invoices", made.go.params.id);
-  const named = (await home.apps.runtime.query(ctx, { slug: app.slug, screen: "invoice", query: "invoices_record", params: { id: String(made.go.params.id) } })).record;
+  const named = (await home.apps.runtime.query(ctx, { slug: app.slug, screen: "invoice", query: "item", params: { id: String(made.go.params.id) } })).record;
   assert.deepEqual([named.number, named.status, named.total], ["INV-2004", "Draft", 36000], JSON.stringify(invoice).slice(0, 80));
 });
 
@@ -63,7 +63,7 @@ test("an accepted quote's invoice has every one of its 45 lines, and a longer qu
   const appId = (await home.apps.apps.find(app.slug, home.options)).id;
   const invoiceIt = (quote) => home.apps.scripts.runNamed("action", appId, "invoice_from_quote", { quote: String(quote.id) }, { kind: "button" }, null, home.options);
   const made = await invoiceIt(await quoteOf("Q-0500", 45));
-  const invoice = (await runtime.query(ctx, { slug: app.slug, screen: "invoice", query: "invoices_record", params: { id: String(made.go.params.id) } })).record;
+  const invoice = (await runtime.query(ctx, { slug: app.slug, screen: "invoice", query: "item", params: { id: String(made.go.params.id) } })).record;
   assert.equal(invoice.total, 4500);
   assert.deepEqual(await invoiceIt(await quoteOf("Q-0501", 46)), { notify: "This quote has more than 45 lines, too many to make its invoice at once. Make the invoice by hand." });
   assert.equal((await gate.read(ctx, "invoices")).records.length, 1, "no second invoice");
@@ -83,7 +83,7 @@ test("an accepted quote already invoiced makes no second invoice, and says which
   const appId = (await home.apps.apps.find(app.slug, home.options)).id;
   const invoiceIt = () => home.apps.scripts.runNamed("action", appId, "invoice_from_quote", { quote: String(quote.id) }, { kind: "button" }, null, home.options);
   const made = await invoiceIt();
-  const page = (await runtime.query(ctx, { slug: app.slug, screen: "quote", query: "quotes_record", params: { id: String(quote.id) } })).record;
+  const page = (await runtime.query(ctx, { slug: app.slug, screen: "quote", query: "item", params: { id: String(quote.id) } })).record;
   assert.deepEqual([page.invoice.id, page.invoice.label], [made.go.params.id, "INV-1001"]);
   assert.deepEqual(await invoiceIt(), { notify: "This quote is already invoiced, as INV-1001." });
   assert.equal((await gate.read(ctx, "invoices")).records.length, 1, "no second invoice");
@@ -98,7 +98,7 @@ test("an app on Quotes and invoices before quotes kept their invoice takes the l
   await gate.create(ctx, "quote_lines", { quote: quote.id, item: "Menu", quantity: 1, unit_price: 9000 });
 
   assert.deepEqual(await takeUpdate(), { updated: true, forked: false });
-  const quotePage = async () => (await runtime.query(ctx, { slug: app.slug, screen: "quote", query: "quotes_record", params: { id: String(quote.id) } })).record;
+  const quotePage = async () => (await runtime.query(ctx, { slug: app.slug, screen: "quote", query: "item", params: { id: String(quote.id) } })).record;
   assert.equal((await quotePage()).invoice, null);
   const appId = (await home.apps.apps.find(app.slug, home.options)).id;
   const invoiceIt = () => home.apps.scripts.runNamed("action", appId, "invoice_from_quote", { quote: String(quote.id) }, { kind: "button" }, null, home.options);

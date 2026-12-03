@@ -41,12 +41,23 @@ export function loadKey(env) {
 const digest = (value) => createHash("sha256").update(value).digest();
 
 /**
+ * Whether a value is the key, for a server that checks every request with it (gate.js): the key's own digest is made
+ * once, as the key stays the same while the server runs, so a check digests only what it was given.
+ * @param {string} key
+ * @returns {(given: unknown) => boolean}
+ */
+export function keyMatcher(key) {
+  const kept = digest(key);
+  return (given) => typeof given === "string" && timingSafeEqual(kept, digest(given));
+}
+
+/**
  * Whether `given` is the key: compared in constant time, and exactly, so a key in other letters is another key.
  * @param {string} key
  * @param {unknown} given
  */
 export function keyMatches(key, given) {
-  return typeof given === "string" && timingSafeEqual(digest(key), digest(given));
+  return keyMatcher(key)(given);
 }
 
 /**

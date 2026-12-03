@@ -46,6 +46,7 @@ function storeWith(chatIds, rows = {}) {
     updateChat: vi.fn(),
     dropChat: vi.fn((chatId) => known.delete(chatId)),
     mergeChats: vi.fn(),
+    takeChats: vi.fn(),
     messagesByChat: ref({ 4: [] }),
     catchUp: vi.fn(async () => {})
   };
@@ -81,16 +82,24 @@ beforeEach(() => {
 });
 
 describe("news of a chat's messages (D-15)", () => {
-  it("reads only what changed in that chat, and that chat's row alone", async () => {
-    chatsApi.get.mockResolvedValue({ chat: { id: "4", title: "Kitchen", place: null } });
+  it("reads only what changed in that chat, with that chat's row in the same read, and a chat not loaded here its row alone", async () => {
     const { store, work, events } = listening(["4", "5"]);
+    // Chat 4's messages are loaded here: its catch-up brings the row as the chat route answers it (useChatMessages.js).
+    store.catchUp.mockResolvedValueOnce({ id: "4", title: "Kitchen", place: null });
     events.send("messages", { chatId: 4 });
     await settled();
-    expect(store.catchUp.mock.calls).toEqual([["4"]]);
-    expect(chatsApi.get.mock.calls).toEqual([["4"]]);
+    expect(store.catchUp.mock.calls).toEqual([["4", { withChat: true }]]);
+    expect(chatsApi.get).not.toHaveBeenCalled();
     expect(chatsApi.list).not.toHaveBeenCalled();
     expect(store.updateChat).toHaveBeenCalledWith({ id: "4", title: "Kitchen", place: null });
     expect(work.replyNews, "a reply waiting on the chat hears of it").toHaveBeenCalledWith("4");
+
+    chatsApi.get.mockResolvedValue({ chat: { id: "5", title: "Shed", place: null } });
+    events.send("messages", { chatId: 5 });
+    await settled();
+    expect(store.catchUp, "chat 5's messages aren't loaded here").toHaveBeenCalledTimes(1);
+    expect(chatsApi.get.mock.calls).toEqual([["5"]]);
+    expect(store.updateChat).toHaveBeenCalledWith({ id: "5", title: "Shed", place: null });
   });
 
   it("brings the whole list for a chat the page doesn't know yet, with when that read began", async () => {
@@ -194,14 +203,16 @@ describe("news of the home's bots and of a chat's computer", () => {
 });
 
 describe("news of a bot a listed chat holds", () => {
-  it("reads the list again, once, since its row or title shows the bot's name and face", async () => {
+  it("reads the chats holding the bot again, once each, since its row or title shows the bot's name and face, and not the whole list", async () => {
     chatsApi.list.mockResolvedValue({ chats: [], startedAt: 7 });
     const { store, events } = listening(["4", "5"], { 4: { directBotId: "9" }, 5: { bots: [{ botId: "12" }] } });
     events.send("bot", { botId: 9, change: "updated" });
     events.send("bot", { botId: 12, change: "archived" });
     events.send("bot", { botId: 30, change: "updated" });
     await settled();
-    expect([chatsApi.list.mock.calls.length, store.mergeChats.mock.calls]).toEqual([2, [[[], 7], [[], 7]]]);
+    expect([chatsApi.list.mock.calls, store.takeChats.mock.calls, store.mergeChats.mock.calls.length]).toEqual([
+      [[{ hidden: true, ids: ["4"] }], [{ hidden: true, ids: ["5"] }]], [[[]], [[]]], 0
+    ]);
     expect(chatsApi.get).not.toHaveBeenCalled();
   });
 });

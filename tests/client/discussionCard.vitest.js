@@ -131,3 +131,26 @@ describe("a press on the Discussion card that doesn't go through", () => {
     expect(await pressed(Object.assign(new Error("Failed to fetch"), { status: 0 }))).toBe("That didn't go through. Try again.");
   });
 });
+
+// The card's clock (speed pass): only a running round's lease needs the time, so a card wakes once, as its lease lapses,
+// and a card that isn't running keeps no timer, however many of them a long chat shows.
+const { bareMount } = await import("./bareMount.js");
+describe("the Discussion card's clock", () => {
+  it("keeps no timer on a card whose round isn't running", () => {
+    vi.useFakeTimers();
+    const mounted = ["proposed", "waiting", "ended"].map((status) => bareMount(MercbotDiscussionCard, { message: card({ status }), chat, me: "2" }));
+    expect(vi.getTimerCount()).toBe(0);
+    mounted.forEach(({ unmount }) => unmount());
+  });
+
+  it("wakes once, as a running round's lease lapses, and reads it as interrupted then", () => {
+    vi.useFakeTimers();
+    const { setup, unmount } = bareMount(MercbotDiscussionCard, { message: card({ leaseLeftMs: 60000 }), chat, me: "2" });
+    expect([setup.state, vi.getTimerCount()]).toEqual(["running", 1]);
+    vi.advanceTimersByTime(59999);
+    expect(setup.state).toBe("running");
+    vi.advanceTimersByTime(1);
+    expect([setup.state, vi.getTimerCount()]).toEqual(["interrupted", 0]);
+    unmount();
+  });
+});

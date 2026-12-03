@@ -131,6 +131,39 @@ test("with every tool bots are told of, and python3's modules, the command line 
   assert.equal(shellAvailable(env), true);
 });
 
+test("a toolbox made again from the same store, PATH and settings skips the font scan and python3's imports", (context) => {
+  const tools = ["tail", "ffmpeg", "ffprobe", "convert", "tesseract", "pdftotext", "pdftoppm", "qpdf", "gs", "pandoc", "node", "npm", "sqlite3", "jq",
+    "git", "gh", "curl", "pip"];
+  const { dir, packages, env, box } = place(context, { extra: tools });
+  // python3's stand-in has every module, and notes each time it's asked.
+  const asked = path.join(dir, "python-asked");
+  program(path.join(packages, "bbb-python3-3.13/bin/python3"), `echo "$2" >> ${asked}`);
+  const askedTimes = () => readFileSync(asked, "utf8").split("\n").filter(Boolean).length;
+  const fontsConf = () => readFileSync(path.join(box, "etc/fonts/fonts.conf"), "utf8");
+  const first = makeStoreToolbox(env);
+  assert.equal(first.commandLine, true);
+  assert.equal(askedTimes(), 1);
+
+  // Fonts put inside a package the store already had (which a Nix store never does) show the scan didn't run again.
+  const late = path.join(packages, "ccc-bash-5.3/share/fonts");
+  mkdirSync(late, { recursive: true });
+  const again = makeStoreToolbox(env);
+  assert.deepEqual(again, first);
+  assert.equal(askedTimes(), 1, "python3 isn't asked again");
+  assert.equal(fontsConf().includes(`<dir>${late}</dir>`), false, "the store isn't scanned for fonts again");
+  assert.ok(existsSync(path.join(box, "usr/bin/python3")), "the toolbox is still made whole");
+
+  // A new package in the store, a PATH changed, or a toolbox setting changed: both steps run again.
+  mkdirSync(path.join(packages, "mmm-hello-2.12"));
+  assert.equal(makeStoreToolbox(env).fonts, 2);
+  assert.ok(fontsConf().includes(`<dir>${late}</dir>`));
+  assert.equal(askedTimes(), 2);
+  makeStoreToolbox({ ...env, PATH: `${env.PATH}:${path.join(dir, "more/bin")}` });
+  assert.equal(askedTimes(), 3);
+  makeStoreToolbox({ ...env, MERCBOT_TOOLBOX_CERTIFICATES: "" });
+  assert.equal(askedTimes(), 4);
+});
+
 test("a new toolbox replaces the old one whole, also where the old one was a link", (context) => {
   const { dir, env, box } = place(context);
   makeStoreToolbox(env);

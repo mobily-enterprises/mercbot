@@ -36,6 +36,10 @@ export function checkAppTests(definition, { report }) {
   const screens = isObject(definition.screens) ? definition.screens : {};
   const screenKeys = Object.keys(screens);
   const screenWords = `Screens: ${listOf(screenKeys)}.`;
+  // Each screen's line items and buttons, found once for all the steps that press on it.
+  const found = { lines: new Map(), buttons: new Map() };
+  const linesOn = (key) => (found.lines.has(key) ? found.lines.get(key) : found.lines.set(key, hasLines(screens[key])).get(key));
+  const buttonsOn = (key) => (found.buttons.has(key) ? found.buttons.get(key) : found.buttons.set(key, buttonsOf(screens[key])).get(key));
   if (tests.length > TEST_LIMITS.tests) {
     report("tests", `At most ${TEST_LIMITS.tests} tests, and this app has ${tests.length}: keep the few that guard what people do most, and fold or drop the rest.`);
   }
@@ -107,12 +111,12 @@ export function checkAppTests(definition, { report }) {
       // The screen the step is on is known when it says so, or for the first step, on the app's home screen.
       const on = step.screen ?? (first ? definition.home : null);
       if (on !== null && screens[on]) {
-        if (hasLines(screens[on])) return;
-        const buttons = buttonsOf(screens[on]);
+        if (linesOn(on)) return;
+        const buttons = buttonsOn(on);
         if (!pressNames(buttons, step.press)) {
           report(`${path}.press`, `no button "${step.press}" on the screen ${on}. Buttons: ${listOf(buttons.map((button) => `"${button.label}"`))}. If a button was renamed, change the test's press to match.`);
         }
-      } else if (on === null && !screenKeys.some((key) => hasLines(screens[key]) || pressNames(buttonsOf(screens[key]), step.press))) {
+      } else if (on === null && !screenKeys.some((key) => linesOn(key) || pressNames(buttonsOn(key), step.press))) {
         report(`${path}.press`, `no screen has a button "${step.press}".`);
       }
     }

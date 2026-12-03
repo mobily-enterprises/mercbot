@@ -41,7 +41,7 @@ test("an app on the old Study takes the new one and keeps its books, courses and
   assert.deepEqual([carry.id, carry.title, carry.course_title, carry.done, carry.total], [String(light.id), "Light", "Plants 101", 1, 2]);
   // Books: its shelf and its page, its state in plain words.
   assert.deepEqual((await read("books", "books_shown")).records.map((row) => row.title), ["Plants for Beginners"]);
-  const page = (await read("book", "books_record", { id: book.id })).record;
+  const page = (await read("book", "book", { id: book.id })).record;
   assert.deepEqual([page.title, page.author, page.contents_status], ["Plants for Beginners", "Mira Green", "Reading"]);
   // The course, its unit and its lessons as they were, the lesson's own quiz asked with its choices lettered.
   assert.deepEqual([(await read("course", "units", { id: course.id })).records.map((row) => row.title), (await read("unit", "lessons", { id: unit.id })).records.map((row) => row.title)], [["Seeds"], ["Water", "Light"]]);

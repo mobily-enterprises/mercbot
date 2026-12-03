@@ -38,7 +38,8 @@ test("the owner enters Sedna's API credentials in Connect apps, then picks who t
     await form.getByRole("textbox", { name: "Client ID" }).fill("acme-client");
     await form.getByLabel("Client secret").fill("not-the-secret");
     const accountId = String((await knex("plugin_accounts").where({ plugin_id: "sedna" }).first()).id);
-    expectRefusal(`400 POST /api${HOME}/plugin-accounts/${accountId}/credentials`);
+    // Asked as Connect apps asks every change that answers its list: with the home's state (pluginsApi.js).
+    expectRefusal(`400 POST /api${HOME}/plugin-accounts/${accountId}/credentials?state=1`);
     await form.getByRole("button", { name: "Save" }).click();
     await expect(form.getByRole("alert")).toHaveText("Sedna didn't accept that client ID and secret for acme.sednanetwork.com. Check them in Sedna's API credential management.");
     expect((await knex("plugin_accounts").where({ id: accountId }).first()).status).toBe("needs-auth");

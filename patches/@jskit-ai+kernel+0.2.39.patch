@@ -1,0 +1,71 @@
+diff --git a/node_modules/@jskit-ai/kernel/internal/node/installedPackages.js b/node_modules/@jskit-ai/kernel/internal/node/installedPackages.js
+--- a/node_modules/@jskit-ai/kernel/internal/node/installedPackages.js
++++ b/node_modules/@jskit-ai/kernel/internal/node/installedPackages.js
+@@ -226,6 +226,29 @@
+   const queued = new Set();
+   const packages = [];
+ 
++  // A package's place and manifest depend only on its id and the package it was queued from, both fixed once queued,
++  // so they are read as it is queued: every queued package's manifest is read at once, and the walk still takes them
++  // in the queue's order. Read one after another, an app's few hundred manifests took over half a second.
++  const read = (packageId, parentPackageRoot) => {
++    const reading = (async () => {
++      const directSpecifier = directSpecifiers.get(packageId) || "";
++      const roots = await resolvePackageRoots({
++        appRoot: normalizedAppRoot,
++        packageId,
++        directSpecifier,
++        parentPackageRoot
++      });
++      const packageJsonPath = path.join(roots.packageRoot, "package.json");
++      // A local manifest is stamped before it is read, so one that changes meanwhile is read again next time.
++      const stamp = roots.sourceType === "local-package" ? await fileStamp(packageJsonPath) : "";
++      const packageJson = await readJsonFile(packageJsonPath, null);
++      return { directSpecifier, roots, packageJsonPath, stamp, packageJson };
++    })();
++    // Taken in turn later; a failure waiting for its turn is still the walk's.
++    reading.catch(() => {});
++    return reading;
++  };
++
+   const enqueue = ({ packageId, parentPackageRoot = "" }) => {
+     if (!packageId || visited.has(packageId) || queued.has(packageId)) {
+       return;
+@@ -239,7 +262,7 @@
+         high = middle;
+       }
+     }
+-    queue.splice(index, 0, { packageId, parentPackageRoot });
++    queue.splice(index, 0, { packageId, reading: read(packageId, parentPackageRoot) });
+     queued.add(packageId);
+   };
+ 
+@@ -248,25 +271,17 @@
+   }
+ 
+   while (queue.length > 0) {
+-    const { packageId, parentPackageRoot } = queue.shift();
++    const { packageId, reading } = queue.shift();
+     queued.delete(packageId);
+     if (!packageId || visited.has(packageId)) {
+       continue;
+     }
+     visited.add(packageId);
+ 
+-    const directSpecifier = directSpecifiers.get(packageId) || "";
+-    const roots = await resolvePackageRoots({
+-      appRoot: normalizedAppRoot,
+-      packageId,
+-      directSpecifier,
+-      parentPackageRoot
+-    });
+-    const packageJsonPath = path.join(roots.packageRoot, "package.json");
++    const { directSpecifier, roots, packageJsonPath, stamp, packageJson } = await reading;
+     if (roots.sourceType === "local-package") {
+-      localManifests.push({ manifestPath: packageJsonPath, stamp: await fileStamp(packageJsonPath) });
++      localManifests.push({ manifestPath: packageJsonPath, stamp });
+     }
+-    const packageJson = await readJsonFile(packageJsonPath, null);
+     if (!packageJson) {
+       continue;
+     }

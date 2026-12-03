@@ -22,6 +22,8 @@ const WEBSITE_FIELDS = Object.freeze(["kind", "baseUrl", "settings", "confirmedA
 const PUBLICATION_FIELDS = Object.freeze(["id", "botId", "path", "slug", "marker", "publishedAt"]);
 // How many pages of one home may share a name before the next one is refused, for its own slug.
 const SAME_NAMES = 50;
+// Deleted pages taken off a website at once (pageChanged): a few round trips to the storage open together, not one.
+const TAKE_DOWNS_AT_ONCE = 4;
 
 const invalid = (code, message) => new WebsiteError(400, message, { code });
 
@@ -347,9 +349,11 @@ export function createWebsites({ resources, systemContext, env, pages, runsThisC
     if (!going.length) return;
     const found = await websiteOf(options);
     if (found) {
-      for (const publication of going) {
-        await takeDown(siteOf(placeOf(found)), publication).catch((error) =>
-          console.warn("Taking a deleted page off its home's website failed; its copy stays there.", error?.message));
+      // One client for the website, and TAKE_DOWNS_AT_ONCE copies at a time: each is a marker read, a list and a delete.
+      const site = siteOf(placeOf(found));
+      for (let at = 0; at < going.length; at += TAKE_DOWNS_AT_ONCE) {
+        await Promise.all(going.slice(at, at + TAKE_DOWNS_AT_ONCE).map((publication) => takeDown(site, publication).catch((error) =>
+          console.warn("Taking a deleted page off its home's website failed; its copy stays there.", error?.message))));
       }
     }
     await pagePublications.deleteWhere({ id: going.map((publication) => String(publication.id)) }, write);

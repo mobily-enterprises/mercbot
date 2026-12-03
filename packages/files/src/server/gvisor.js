@@ -242,6 +242,26 @@ export async function sandboxMemory(env, { id, state }) {
 }
 
 /**
+ * Calls `check` every `ms`, skipping a tick while the last call still runs: a sandbox's memory read (`runsc events`) can
+ * take up to its 10 s timeout on a busy server, and ticks that started one beside it each time only added to the load.
+ * Answers the timer, for clearInterval.
+ * @param {() => Promise<unknown>} check
+ * @param {number} ms
+ */
+export function everyFreeTick(check, ms) {
+  let running = false;
+  return setInterval(async () => {
+    if (running) return;
+    running = true;
+    try {
+      await check();
+    } finally {
+      running = false;
+    }
+  }, ms);
+}
+
+/**
  * Where a new sandbox lives: its id and a folder named after this server's process, so a server
  * that starts after this one has gone removes what it left (sweepSandboxes). `kind` names it.
  * @param {string} [kind]
@@ -304,7 +324,7 @@ export async function runSandboxed({ env, place, spec, flags = [], maxSeconds, m
   child.stdout.setEncoding("utf8").on("data", onOutput);
   child.stderr.setEncoding("utf8").on("data", onOutput);
   const timer = setTimeout(() => kill("time"), maxSeconds * 1000);
-  const watchdog = setInterval(async () => {
+  const watchdog = everyFreeTick(async () => {
     if ((await sandboxMemory(env, place)) > memory) kill("memory");
   }, 1000);
   const done = new Promise((resolve) => {

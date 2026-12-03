@@ -89,7 +89,7 @@ test("screenshots and the pictures and videos bots save are checked afterwards, 
   // Chat 5 has no row here, so the lines a removed file leaves in its chat go to a stand-in (the last test reads a real
   // chat's line).
   const chatLines = { messages: { appendLines: async (lines) => lines }, chats: { peopleOf: async () => new Map() } };
-  const quiet = { publishMany: async () => {} };
+  const quiet = { publish: async () => {}, publishMany: async () => {} };
   const server = () => createMediaChecks({ guard: createMediaGuard(copy), mediaChecks, systemContext, store, records: chatLines, notices: quiet });
   const checks = server();
   const cat = await save("cat.png", PICTURE);
@@ -400,7 +400,7 @@ test("a file a bot saved that a later check blocks is removed, and its chat's pe
     checkText: async () => ({ verdict: "allow" })
   };
   const published = [];
-  const notices = { publishMany: async (topic, list) => published.push([topic, list]) };
+  const notices = { publish: async () => {}, publishMany: async (topic, list) => published.push([topic, list]) };
   const checks = createMediaChecks({ guard: createMediaGuard(copy), mediaChecks: resources.mediaChecks, systemContext, store, records, notices });
   context.after(() => checks.stop());
   context.mock.method(console, "info", () => {});

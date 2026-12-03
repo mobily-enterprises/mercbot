@@ -17,7 +17,8 @@ vi.mock("../../src/components/mercbot/extensions.js", () => ({
 }));
 vi.mock("vue-router", () => ({ useRouter: () => ({ push: () => {} }) }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => path }) }));
-vi.mock("@/browser.js", () => ({ pageMediaDevices: async () => [], supportedTimeZones: () => ["Europe/Rome"] }));
+const zones = vi.hoisted(() => ({ list: ["Europe/Rome"] }));
+vi.mock("@/browser.js", () => ({ pageMediaDevices: async () => [], supportedTimeZones: () => zones.list }));
 vi.mock("../../src/components/mercbot/homesApi.js", async () => {
   const { ref } = await vi.importActual("vue");
   return { useHomes: () => ({ current: ref(null), manages: ref(false), load: async () => {} }) };
@@ -33,6 +34,8 @@ const { default: MercbotSettingsAbout } = await import("../../src/components/mer
 
 afterEach(() => {
   added.runs = [];
+  zones.list = ["Europe/Rome"];
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -73,6 +76,26 @@ describe("an action a copy adds to Settings → General", () => {
     await settled();
     page.setup.act(exporting);
     expect(added.runs).toEqual(["export", "export"]);
+    page.unmount();
+  });
+});
+
+describe("Settings → General's time zones", () => {
+  it("makes no zone's clock as it opens, only the one whose time is read", () => {
+    zones.list = Intl.supportedValuesOf("timeZone");
+    const Real = Intl.DateTimeFormat;
+    const clocks = [];
+    vi.spyOn(Intl, "DateTimeFormat").mockImplementation(function made(locale, options) {
+      if (options?.timeZone) clocks.push(options.timeZone);
+      return new Real(locale, options);
+    });
+    const page = bareMount(MercbotSettingsGeneral, {});
+    const options = page.setup.timeZones;
+    expect(options.find((option) => option.value === "auto").label).toMatch(/^Auto-detect \(/u);
+    expect([options.length, clocks.length]).toEqual([zones.list.length + 1, 0]);
+    const rome = options.find((option) => option.value === "Europe/Rome");
+    expect(rome.hint).toBe(new Real(undefined, { timeZone: "Europe/Rome", hour: "numeric", minute: "2-digit" }).format(page.setup.now));
+    expect(clocks).toEqual(["Europe/Rome"]);
     page.unmount();
   });
 });

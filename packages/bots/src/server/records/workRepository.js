@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { passedOn } from "@jskit-ai/resource-core/shared/callOptions";
+import { earliest } from "@local/notices/server/wakeLoop";
 import { isId } from "./recordRows.js";
 
 // The bots' queued work (D-15, D-46, D-112): requests between bots, routines, and the request cards in the asking
@@ -202,6 +203,20 @@ export function createWorkRepository({ botRequests, botRoutines, chatBots, messa
       await botRequests.patchWhere({ id: due.id }, { leaseUntil: secondsFromNow(leaseSeconds) }, { ...txOptions, returning: "none" });
       return due;
     });
+  }
+
+  /**
+   * When the request runner should look again (D-222): the first waiting step's due time or a held step's lease end,
+   * whichever comes first, or null when no step waits. One read of the steps that wait (ix_bot_requests_due).
+   * @param {CallOptions} options the bot request runner's system context
+   * @returns {Promise<Date | null>}
+   */
+  async function nextRequestDue(options) {
+    const [{ free = null, leases = null } = {}] = await botRequests.aggregate({
+      measures: { free: { min: "runAfter", where: { leaseUntil: null } }, leases: { min: "leaseUntil" } },
+      filters: { stepWaiting: true }
+    }, options);
+    return earliest(free, leases);
   }
 
   /**
@@ -563,6 +578,7 @@ export function createWorkRepository({ botRequests, botRoutines, chatBots, messa
     createRequest,
     changeRequest,
     claimRequest,
+    nextRequestDue,
     extendLease,
     patchCards,
     claimRoutine,

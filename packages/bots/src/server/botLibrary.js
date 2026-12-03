@@ -165,15 +165,20 @@ export function createBotLibrary({ records, apps, files }) {
    * query, up to 20 routines whose name has its letters in order, as the palette matches, the earliest first letter
    * first; from two characters, up to 5 messages containing it, earliest match in the text first, and the made things
    * and views whose name holds it. With none, nothing. Each result names its chat, which it opens. A fixed number of
-   * reads, whatever it finds.
+   * reads, whatever it finds, in three rounds: the searches together, their chats, then their bots' and people's names.
    */
   async function search(query, options) {
     const person = personOf(options);
     const text = String(query || "").trim().slice(0, 100);
-    const routines = text ? await messages.searchRoutines(text, ROUTINES_FOUND, options) : [];
-    const found = text.length >= 2 ? await messages.searchText(text, options) : [];
-    // Made files come first in search, matched by name.
-    const made = text.length >= 2 ? await messages.searchMade(text, MADE_FOUND, options) : [];
+    const words = text.length >= 2;
+    // The four searches are asked together: none needs another's answer. Made files come first in search, matched by
+    // name; views (D-55) are every one in the home, whichever chat made it (D-66).
+    const [routines, found, made, views] = await Promise.all([
+      text ? messages.searchRoutines(text, ROUTINES_FOUND, options) : [],
+      words ? messages.searchText(text, options) : [],
+      words ? messages.searchMade(text, MADE_FOUND, options) : [],
+      words ? apps.apps.searchViews(text, options, { limit: 5 }) : []
+    ]);
     const chatIds = [...new Set([...routines, ...found, ...made].map((row) => String(row.conversation_id)))];
     const chatRows = await chats.byIds(chatIds, options);
     const chatOf = new Map(chatRows.map((row) => [String(row.id), row]));
@@ -194,14 +199,12 @@ export function createBotLibrary({ records, apps, files }) {
       return String(row.author_user_id) === person ? "you" : peopleNames.get(String(row.author_user_id)) || "Someone";
     };
     let filesFound = [];
-    if (text.length >= 2) {
+    if (words) {
       filesFound = made.map((row) => ({
         ...placed(entryOf(row.kind, row.part), row),
         botName: botNames.get(String(row.author_bot_id)) || null,
         chatName: chatName(row.conversation_id)
       }));
-      // Views (D-55): every one in the home, whichever chat made it (D-66).
-      const views = await apps.apps.searchViews(text, options, { limit: 5 });
       filesFound = [...views.map((view) => ({ kind: "view", name: view.name, path: view.slug })), ...filesFound];
     }
     return {

@@ -1,7 +1,6 @@
 <script setup>
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, defineAsyncComponent, nextTick, ref, watch } from "vue";
 import MercbotAppsSection from "../apps/MercbotAppsSection.vue";
-import MercbotViewViewer from "@/components/apps/MercbotViewViewer.vue";
 import FileBrowser from "../files/FileBrowser.vue";
 import { dayText } from "../templates/templatesApi.js";
 import MercbotAvatar from "./MercbotAvatar.vue";
@@ -13,7 +12,6 @@ import { chatsApi } from "./chatsApi.js";
 import { toChatRow } from "./chatDirectory.js";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
 import MercbotContextMenu from "./MercbotContextMenu.vue";
-import MercbotFileViewer from "./MercbotFileViewer.vue";
 import MercbotGithubReposSection from "./MercbotGithubReposSection.vue";
 import MercbotKnowledgeSection from "./MercbotKnowledgeSection.vue";
 import MercbotPageShare from "./MercbotPageShare.vue";
@@ -27,6 +25,10 @@ import { shellPreferences } from "./shellPreferences.js";
 import { useBotInstructions } from "./useBotInstructions.js";
 import { itemAge, itemIcon, itemMeta, itemType, pageAccess, useBotLibrary } from "./useBotLibrary.js";
 import { canSwitchRoutine, useBotRoutines } from "./useBotRoutines.js";
+
+// A file or a view open on its own loads as it first opens, not with the page (Speed pass).
+const MercbotFileViewer = defineAsyncComponent(() => import("./MercbotFileViewer.vue"));
+const MercbotViewViewer = defineAsyncComponent(() => import("@/components/apps/MercbotViewViewer.vue"));
 
 // A member's card (D3, plan 4.2), in the shell's Details: a person or a bot of the home, alike. A person: their face,
 // name and role, [Message], and the chats you share. A bot: the same, with its editable name, its template and who made

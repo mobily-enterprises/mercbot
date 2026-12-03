@@ -163,6 +163,12 @@ const typedIn = (detail) => eventMessage("Typed in the sign-in code from your em
 /** Cards the person answers before the bot goes on, which a sign-in can be waiting for. */
 const WAITING = new Set(["handover", "secure_form", "choice", "connect"]);
 
+// Each tool's input, made once as the module loads: every turn offers the same schema, which the agent converts once.
+const START_SIGN_IN_INPUT = z.object({
+  address: z.string().min(3).max(2000).describe("The site's front page, such as https://www.example.com/, or the address they gave")
+});
+const FILL_SIGN_IN_CODE_INPUT = z.object({ site: z.string().min(3).max(200).describe("The site whose page is asking for the code, e.g. example.com") });
+
 /**
  * start_sign_in and fill_sign_in_code: the start of a sign-in the person asked for (the site's front page, or an address
  * they wrote), and a sign-in code the site emailed them, typed into the page in front on the chat's computer. Offered on
@@ -346,9 +352,7 @@ export function buildSignInCodeTools({
             "Open a site the person asked you to sign in to, at its front page or an address they gave you, instead of " +
             "open_web_page; then follow its own sign-in link with use_web_page. A code the site then emails them goes into the " +
             "pages that sign-in leads to (its redirects, forms, buttons and popups) without asking them. Only for a site they named.",
-          inputSchema: z.object({
-            address: z.string().min(3).max(2000).describe("The site's front page, such as https://www.example.com/, or the address they gave")
-          }),
+          inputSchema: START_SIGN_IN_INPUT,
           execute: (input, options) => startSignIn(input, options)
         })
       ),
@@ -359,7 +363,7 @@ export function buildSignInCodeTools({
             "When the site open in your browser has emailed a sign-in or verification code, Mercbot finds it in the person's own " +
             "connected inbox and types it into the page; you never see it. Ask the site to send the code to their email first. " +
             "Waits up to a minute for it to arrive. On a page the sign-in you started didn't lead to, it asks them first.",
-          inputSchema: z.object({ site: z.string().min(3).max(200).describe("The site whose page is asking for the code, e.g. example.com") }),
+          inputSchema: FILL_SIGN_IN_CODE_INPUT,
           execute: (input, options) => fillSignInCode(input, options)
         })
       )

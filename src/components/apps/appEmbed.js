@@ -3,6 +3,8 @@
 // and where it is with small messages, and its close button closes it there rather than leaving for BotApp Center.
 
 export const SOURCE = "mercbot-app";
+/** The home's page's own messages to an app's frame: whether it shows (`shown`), so a hidden one reads nothing. */
+export const PAGE_SOURCE = "mercbot-page";
 
 const inFrame = (view) => {
   try {
@@ -67,10 +69,37 @@ export function listenToApps(handler, frames, view = globalThis.window) {
   const hear = (event) => {
     if (event.origin !== view.location.origin || event.data?.source !== SOURCE) return;
     const slug = [...frames()].find(([, frame]) => frame && frame === event.source)?.[0];
-    if (!slug || !["close", "at", "title", "go"].includes(event.data.action)) return;
+    if (!slug || !["close", "at", "title", "go", "ready"].includes(event.data.action)) return;
     handler(event.data, slug);
   };
   view.addEventListener("message", hear);
+  return () => view.removeEventListener("message", hear);
+}
+
+/**
+ * Tells an app's frame whether it shows (kept open but hidden behind another app, or the chats), to its own origin only.
+ * @param {Window | null} frame
+ * @param {boolean} shown
+ * @param {Window} [view]
+ */
+export function tellFrame(frame, shown, view = globalThis.window) {
+  frame?.postMessage({ source: PAGE_SOURCE, action: "shown", shown: Boolean(shown) }, view.location.origin);
+}
+
+/**
+ * An embedded app hears from the page around it whether it shows: `onShown(shown)` for each word, only from its own
+ * parent and origin. It says it's ready first (`ready`), so the page tells it at once, whenever it starts. Answers a
+ * function that stops listening.
+ * @param {(shown: boolean) => void} onShown
+ * @param {Window} [view]
+ */
+export function followShown(onShown, view = globalThis.window) {
+  const hear = (event) => {
+    if (event.origin !== view.location.origin || event.source !== view.parent || event.data?.source !== PAGE_SOURCE) return;
+    if (event.data.action === "shown") onShown(event.data.shown !== false);
+  };
+  view.addEventListener("message", hear);
+  tellParent({ action: "ready" }, view);
   return () => view.removeEventListener("message", hear);
 }
 

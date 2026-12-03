@@ -16,6 +16,13 @@ export function useAppDock({ home, router }) {
   const live = computed(() => [...openApps.live()]);
   // The app kept beside the chats, as the bar lists it, or null.
   const besideApp = computed(() => state.apps.find((app) => app.slug === state.beside) || null);
+  // The app pressed in the sidebar or the bar, about to open, whose frame the bar starts as it's pressed (Speed pass).
+  const pressed = computed(() => openApps.pressing.value?.app || null);
+  /** An open app's button in the bar pressed: its page starts loading before the tap shows it. */
+  const press = (slug) => {
+    const app = state.apps.find((each) => each.slug === slug);
+    if (app) openApps.press(app);
+  };
 
   /** A place in Mercbot outside an open app, opened here, the chats back on show. */
   function go(path) {
@@ -30,6 +37,8 @@ export function useAppDock({ home, router }) {
     state,
     live,
     besideApp,
+    pressed,
+    press,
     go,
     homeBase: computed(() => paths.page("/").replace(/\/$/u, ""))
   };

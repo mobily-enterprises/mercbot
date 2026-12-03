@@ -37,11 +37,10 @@ const testCopyInUse = (copyId) => {
  */
 export function createPractices({ resources, anyapi, systemContext }) {
   const { appPractices } = resources;
-  // Tables known to be in a copy, as "<copy id>:<table id>": a copy is never emptied, only dropped
-  // whole, and its id never comes back, so knowing it once is knowing it for good.
-  const copiedHere = new Set();
-
-  const practiceOf = (row, homeId) => ({ id: row.id, homeId, copied: row.copied || [], changes: [], simulated: [] });
+  // A copy's tables (`copied`) as its row says when the call read it, and each table copied for the call since: a copy is
+  // never emptied, only dropped whole, so knowing one is there is knowing it for the rest of the call. Kept on the call's
+  // own practice, never on the server, which every copy made would fill for good.
+  const practiceOf = (row, homeId) => ({ id: row.id, homeId, copied: [...(row.copied || [])], changes: [], simulated: [] });
 
   async function rowFor(versionId, options) {
     const { records: [row] } = await appPractices.query(
@@ -86,11 +85,7 @@ export function createPractices({ resources, anyapi, systemContext }) {
    * @param {object} table
    */
   async function ensure(practice, tables, table, options) {
-    const key = `${practice.id}:${table.id}`;
-    if (copiedHere.has(key) || practice.copied.includes(table.id)) {
-      copiedHere.add(key);
-      return;
-    }
+    if (practice.copied.includes(table.id)) return;
     const [records] = await Promise.all([
       anyapi.newestRecords(practice.homeId, table),
       anyapi.practiceFor(practice.homeId, practice.id, tables)
@@ -104,7 +99,7 @@ export function createPractices({ resources, anyapi, systemContext }) {
       await anyapi.copyTable(practice.homeId, practice.id, tables, table, records, txOptions);
       await appPractices.patch(practice.id, { copied: [...row.copied, table.id] }, { ...txOptions, returning: "none" });
     });
-    copiedHere.add(key);
+    practice.copied.push(table.id);
   }
 
   /** Drops a copy (its row, locked or claimed in this transaction, and its records). */

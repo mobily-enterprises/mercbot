@@ -16,7 +16,7 @@ import { isFixedPreset } from "../shared/visitorAccess.js";
 import { withPresets } from "./visitorAccess.js";
 import { expandLines } from "../shared/lines.js";
 import { isBoard, movedValues } from "../shared/boards.js";
-import { SHOWN_RECORDS, checkboxUndo, scriptRowRefusal } from "../shared/listParts.js";
+import { SHOWN_RECORDS, checkboxUndo, fromScript, pickedAnswer, scriptAnswer, scriptRowRefusal } from "../shared/listParts.js";
 import { sendOnSubmit } from "./submitSends.js";
 import { PAGE_MAX, calculate, calculatedFormulas, dataOnly, isCalculated, isWorkedOut, storedFieldIds, withNamedFormulas } from "../shared/index.js";
 import { NeedsAttention, calculatedOrder, compileWhere, planToIds } from "../shared/where.js";
@@ -147,24 +147,6 @@ function reachOf(ctx) {
   return ctx.chatReaders ? { ...own, chatReaders: ctx.chatReaders } : own;
 }
 
-/**
- * A script's answer to a screen query: a list (with { label, value } items also usable as
- * totals), or one object.
- */
-function scriptData(value) {
-  if (Array.isArray(value)) {
-    return {
-      records: value
-        .slice(0, PAGE_SIZE * 10)
-        .map((item) =>
-          item && typeof item === "object" && "label" in item && "value" in item
-            ? { ...item, key: item.label, count: Number(item.value) || 0, total: Number(item.value) || 0 }
-            : item)
-    };
-  }
-  return { record: value && typeof value === "object" ? value : { value } };
-}
-
 // The kinds of field a list's search box looks in.
 const SEARCHED = new Set(["text", "email", "phone", "choice", "longtext", "url"]);
 
@@ -226,6 +208,21 @@ async function readLocked(gate, actx, group, { referenced, scope, txOptions }) {
     if (reference === "=row") scope.row = record;
     else scope.data[DATA_REFERENCE.exec(reference)[1]] = record;
   }
+}
+
+/**
+ * A screen query a script answers (`scripts`, the scripts feature): its own run, or a list picked from another entry's run
+ * (`of`), which runs that entry's script; the browser asks once for all the lists it picks from it (appRuntime.js), and a
+ * test or a bot asking for one alone has it run here.
+ */
+async function scriptQuery(scripts, ctx, loaded, page, query) {
+  const source = query.of !== undefined ? loaded.screen.data?.[query.of] : query;
+  if (typeof source?.script !== "string") return { needsAttention: true, records: [] };
+  const input = scriptInput(source.input, (value) =>
+    isFormula(value) ? evaluateFormula(page.variables, value, page.values, loaded.functions) : value);
+  const via = { kind: ctx.via?.kind || "screen", screen: ctx.via?.screen };
+  const answered = await scripts.runNamed("source", loaded.app.id, source.script, input, via, reachOf(ctx), ctx.options);
+  return query.of !== undefined ? pickedAnswer(answered, query.pick) : scriptAnswer(answered);
 }
 
 /**
@@ -328,13 +325,7 @@ export function createRuntime({ apps, gate, scripts, practices }) {
   async function runQuery(ctx, loaded, page, name, pageNumber = 1, { sort: sortAsked = "", search = "", pages = 1, windows = null, testRow = null } = {}) {
     const query = loaded.screen.data?.[name];
     if (!query) throw new GateError(404, "That query isn't part of this screen.", { code: "apps_query_not_found" });
-    if (query.script) {
-      const input = scriptInput(query.input, (value) =>
-        isFormula(value) ? evaluateFormula(page.variables, value, page.values, loaded.functions) : value);
-      return scriptData(
-        await scripts.runNamed("source", loaded.app.id, query.script, input, { kind: ctx.via?.kind || "screen", screen: ctx.via?.screen }, reachOf(ctx), ctx.options)
-      );
-    }
+    if (fromScript(query)) return scriptQuery(scripts, ctx, loaded, page, query);
     const table = loaded.tableNamed(query.record || query.from);
     if (!table) return { needsAttention: true, records: [] };
     if (query.record) {
@@ -551,10 +542,14 @@ export function createRuntime({ apps, gate, scripts, practices }) {
     const variables = { ...page.variables, data: {}, ...(entered ? { input: { value: "string" } } : {}) };
     const scope = { ...page.values, data: {}, ...(entered ? { input: { value: text } } : {}) };
     const recordTables = {};
+    // The screen's single records, read together: none waits for another.
+    const singles = Object.entries(screen.data || {}).filter(([, query]) => query.record && loaded.tableNamed(query.record));
+    const answers = await Promise.all(singles.map(([name]) => runQuery(actx, loaded, page, name)));
+    const singleRecords = new Map(singles.map(([name], index) => [name, answers[index].record]));
     for (const [name, query] of Object.entries(screen.data || {})) {
       const table = loaded.tableNamed(query.record || query.from);
       if (query.record && table) {
-        const { record } = await runQuery(actx, loaded, page, name);
+        const record = singleRecords.get(name);
         variables.data[name] = celSchema(table);
         scope.data[name] = record
           ? formulaRecord(table, { ...Object.fromEntries(live(table).map((field) => [field.id, record[field.key]])), id: record.id })
@@ -568,7 +563,7 @@ export function createRuntime({ apps, gate, scripts, practices }) {
     let rowTarget = null;
     const referenced = (reference) => (reference === "=row" ? rowTarget : recordTables[DATA_REFERENCE.exec(String(reference || ""))?.[1]]);
     const rowsQuery = tableNode ? screen.data?.[DATA_REFERENCE.exec(String(tableNode.rows))?.[1]] : null;
-    if (rowsQuery?.script || rowsQuery?.groupBy) {
+    if (fromScript(rowsQuery) || rowsQuery?.groupBy) {
       // A script's row (D-166), or a totals query's group (D-198, a filter chip's): no table to read it again from, so
       // what the browser sends of it is only ever handed to a script, which works through the gate as the person, or
       // shown; a step that would change it is refused, in the person's words (the Builder's are scriptRowMessage).

@@ -45,7 +45,8 @@ function pageIn({ chats = null } = {}) {
     dropChat: vi.fn(),
     mergeChats: vi.fn(),
     messagesByChat: ref({ 4: [] }),
-    catchUp: vi.fn(async () => {})
+    // A catch-up asked for the chat's row brings it as the chat route answers it (useChatMessages.js).
+    catchUp: vi.fn(async (chatId, { withChat = false } = {}) => (withChat ? (await chatsApi.get(chatId)).chat : null))
   };
   const work = useChatWork({ store });
   useChatEvents({

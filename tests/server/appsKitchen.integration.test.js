@@ -107,11 +107,8 @@ test("the Kitchen, from the update that starts it to Pantry's answer", async (co
   };
 
   await context.test("reading the Kitchen costs the same with hundreds of things in it as with twice as many, and says when there are more", async () => {
-    const read = async () => {
-      await query("kitchen", "things");
-      await query("kitchen", "first");
-      await query("kitchen", "more");
-    };
+    // The screen reads its three lists with one query, the kitchen script's run they're picked from (appRuntime.js).
+    const read = () => query("kitchen", "kitchen");
     // The home's tables are kept for 5 seconds (registry.js TRUST_MS): read them afresh just before each count, so their
     // refresh never lands inside one count and not the other.
     const counted = async () => {
@@ -125,9 +122,10 @@ test("the Kitchen, from the update that starts it to Pantry's answer", async (co
     // 300 things bought 40 to 339 days ago, then 300 more bought 400 to 699 days ago.
     await fill("Thing", 300, 40);
     const hundreds = await counted();
-    // Past the 100 the kitchen reads, things and first each also read the 100 opened and the 100 bought most lately, and
-    // the items of the 200 things now read take a second read: a step at the 100th thing, the same from then on.
-    assert.equal(hundreds - few, 16);
+    // Past the 100 the kitchen reads, its run also reads the 100 opened and the 100 bought most lately, and the items of
+    // the 200 things now read take a second read: a step at the 100th thing, the same from then on (16 when the screen
+    // ran the script once for each of its three lists).
+    assert.equal(hundreds - few, 8);
     await fill("Old thing", 300, 400);
     assert.equal(await counted(), hundreds);
     const shown = await things();

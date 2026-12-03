@@ -121,10 +121,11 @@ test("the API routes that answer without a session are exactly those that prove 
     "GET /api/connections/sign-in-page.js",
     "GET /api/health",
     "GET /api/oauth/:provider/start",
-    // An integration's built-in source and logos, the same for everyone.
+    // An integration's built-in source and logos, and the release's catalogue of them, the same for everyone.
     "GET /api/plugins/:pluginId/logo.png",
     "GET /api/plugins/:pluginId/logo.svg",
     "GET /api/plugins/:pluginId/source",
+    "GET /api/plugins/catalogue",
     "GET /api/session",
     // The bot template gallery and a template's page.
     "GET /api/templates",

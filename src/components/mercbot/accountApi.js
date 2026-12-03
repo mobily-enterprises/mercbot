@@ -1,10 +1,9 @@
 import { ref } from "vue";
-import { createHttpClient, isGenericHttpErrorMessage } from "@jskit-ai/http-runtime/client";
+import { isGenericHttpErrorMessage } from "@jskit-ai/http-runtime/client";
+import { httpClient as client } from "./httpClient.js";
 import { homePath } from "./homeApi.js";
-import { AUTH_PATHS } from "@jskit-ai/auth-core/shared/authPaths";
 
 // Client for the account menu's services (packages/account).
-const client = createHttpClient({ credentials: "include", csrf: { sessionPath: AUTH_PATHS.SESSION } });
 
 /** The home's vault as Mercbot names it: "<home>'s vault", or "the home's vault" while the home's name isn't known. */
 export const vaultName = (homeName) => (homeName ? `${homeName}'s vault` : "the home's vault");

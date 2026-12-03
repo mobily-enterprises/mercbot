@@ -160,6 +160,35 @@ test("a person's chat list and the public rooms they can visit read a page in th
   assert.equal(many.count, few.count, `120 chats take ${many.count} statements, 3 take ${few.count}`);
 });
 
+test("a person's chat list asked for 2 chats by id answers just those, in the same statements among 4 chats as among 120", async (context) => {
+  const kit = await startChatTurns(context);
+  const { knex } = kit;
+  const { homeId, people: [pat] } = await homeOfPeople(kit, ["Pat"]);
+  const [ada] = await botsOf(kit, homeId, pat, ["Ada"]);
+  const pats = memberOptions({ userId: pat, homeId });
+  const made = [];
+  const chats = async (count) => {
+    for (let index = 0; index < count; index += 1) {
+      made.push(String((await seedChat(knex, { homeId, title: `Chat ${made.length}`, people: [pat], bots: [ada] })).id));
+    }
+  };
+  const read = async (ids) => {
+    let list;
+    const count = await queriesDuring(knex, async () => {
+      list = await kit.chats.list({ ids }, pats);
+    });
+    return { count, titles: list.chats.map((chat) => chat.title) };
+  };
+
+  await chats(4);
+  const few = await read([made[0], made[2]]);
+  assert.deepEqual(few.titles, ["Chat 2", "Chat 0"]);
+  await chats(116);
+  const many = await read([made[1], made[119]]);
+  assert.deepEqual(many.titles, ["Chat 119", "Chat 1"]);
+  assert.equal(many.count, few.count, `among 120 chats ${many.count} statements, among 4 ${few.count}`);
+});
+
 test("a message sent costs the same statements in a chat of 10 messages as of 400", async (context) => {
   const kit = await startChatTurns(context);
   const { knex } = kit;

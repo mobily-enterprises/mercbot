@@ -10,10 +10,11 @@ import { watch } from "vue";
  */
 export function useReturnFocus(open) {
   let opener = null;
-  // Taken as `open` turns true, before the dialog moves focus into itself.
+  // Taken as `open` turns true, before the dialog moves focus into itself, or as a dialog that loads with its first
+  // opening (MercbotShell.vue openedOnce) starts, already open.
   watch(open, (shown) => {
     if (shown) opener = typeof document === "undefined" ? null : document.activeElement;
-  }, { flush: "sync" });
+  }, { flush: "sync", immediate: true });
   watch(open, (shown) => {
     if (shown) return;
     const back = opener;

@@ -3,15 +3,33 @@ import { homePath } from "@/components/mercbot/homeApi.js";
 // An app's chat with its bot (D-147): when the app offers it, what the chat suggests asking, what goes with a message,
 // and the news its button shows.
 
+// readable-check: allow module-state - shared resource: the page's one stream of chat news, which the app's frame and its open chat both follow
+const news = { source: null, path: "", followers: new Set() };
+
 /**
  * The chats whose messages change, as the home's event stream tells this page (useChatEvents' "messages"): `onNews(chatId)`
- * hears each. Answers the stop.
+ * hears each. One stream a page, however many follow it (the frame's unread dot and its open chat), closed once none
+ * does. Answers the stop.
  * @param {(chatId: string) => void} onNews
  */
 export function followChatNews(onNews) {
-  const events = new EventSource(homePath("/bot-events"));
-  events.addEventListener("messages", (event) => onNews(String(JSON.parse(event.data).chatId)));
-  return () => events.close();
+  const path = homePath("/bot-events");
+  if (news.source && news.path !== path) news.source.close();
+  if (!news.source || news.path !== path) {
+    const source = new EventSource(path);
+    source.addEventListener("messages", (event) => {
+      const chatId = String(JSON.parse(event.data).chatId);
+      for (const follower of [...news.followers]) follower(chatId);
+    });
+    Object.assign(news, { source, path });
+  }
+  const follower = (chatId) => onNews(chatId);
+  news.followers.add(follower);
+  return () => {
+    if (!news.followers.delete(follower) || news.followers.size) return;
+    news.source?.close();
+    news.source = null;
+  };
 }
 
 /**

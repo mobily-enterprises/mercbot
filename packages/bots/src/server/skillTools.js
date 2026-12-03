@@ -3,6 +3,28 @@ import { z } from "zod";
 import { findSkill } from "./skills.js";
 import { ADDITIONS_LIMIT, changeRefusal, mayChangeBot } from "./botAdditions.js";
 
+// Each tool's input, made once as the module loads: every turn offers the same schema, which the agent converts once.
+const READ_SKILL_INPUT = z.object({
+  acknowledgement: z.string().min(1).max(200).describe("One short sentence shown before you start, e.g. Looking into it now."),
+  name: z.string().min(1).max(120).describe("The skill's name")
+});
+const SAVE_SKILL_INPUT = z.object({
+  name: z.string().min(1).max(80),
+  description: z.string().min(1).max(240).describe("One line: what it does"),
+  instructions: z
+    .string()
+    .min(1)
+    .max(20000)
+    .describe(
+      "When it applies, what it needs, the steps, where to stop and check (paying, ordering, sending), and what never to do"
+    ),
+  replaces: z.string().max(80).optional()
+});
+const DELETE_SKILL_INPUT = z.object({ name: z.string().min(1).max(80) });
+const CHANGE_ADDITIONS_INPUT = z.object({
+  additions: z.string().max(ADDITIONS_LIMIT).describe("The whole new text of your additions, or empty for none")
+});
+
 /**
  * Skills (Mercbot's, the bot's template's and the asker's own in the home) and the bot's own additions (D-98). Nothing
  * else lasts beyond a chat in a tool: lasting facts for a job are the template's notes document in /files/chat (B1).
@@ -45,10 +67,7 @@ export function buildSkillTools({
       id: "read_skill",
       description:
         "Read one of your skills (guidance for a kind of job, or a task the person taught or saved) before doing that job, then follow it with your other tools.",
-      inputSchema: z.object({
-        acknowledgement: z.string().min(1).max(200).describe("One short sentence shown before you start, e.g. Looking into it now."),
-        name: z.string().min(1).max(120).describe("The skill's name")
-      }),
+      inputSchema: READ_SKILL_INPUT,
       execute: (input, options) => readSkill(input, options)
     })
   );
@@ -65,18 +84,7 @@ export function buildSkillTools({
       id: "save_skill",
       description:
         "Save a new skill for the person, or change one of theirs (give its current name as `replaces`). Only when they've agreed. Never put passwords or codes in a skill.",
-      inputSchema: z.object({
-        name: z.string().min(1).max(80),
-        description: z.string().min(1).max(240).describe("One line: what it does"),
-        instructions: z
-          .string()
-          .min(1)
-          .max(20000)
-          .describe(
-            "When it applies, what it needs, the steps, where to stop and check (paying, ordering, sending), and what never to do"
-          ),
-        replaces: z.string().max(80).optional()
-      }),
+      inputSchema: SAVE_SKILL_INPUT,
       execute: (input, options) => saveSkill(input, options)
     })
   );
@@ -89,7 +97,7 @@ export function buildSkillTools({
   tools.deleteSkill = createTool(Object.freeze({
     id: "delete_skill",
     description: "Delete one of the person's own skills, only when they asked for it.",
-    inputSchema: z.object({ name: z.string().min(1).max(80) }),
+    inputSchema: DELETE_SKILL_INPUT,
     execute: (input, options) => deleteSkill(input, options)
   }));
 
@@ -117,9 +125,7 @@ export function buildSkillTools({
         "Give the whole new text, keeping what should stay. A card shows them the change, and nothing changes until they " +
         "approve it; it applies from your next reply. Keep to rules that hold every time: long reference material belongs " +
         "in your Knowledge, which the people you work for add on your card in Bots.",
-      inputSchema: z.object({
-        additions: z.string().max(ADDITIONS_LIMIT).describe("The whole new text of your additions, or empty for none")
-      }),
+      inputSchema: CHANGE_ADDITIONS_INPUT,
       execute: (input, options) => changeAdditions(input, options)
     }));
   }

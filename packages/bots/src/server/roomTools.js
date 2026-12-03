@@ -75,6 +75,15 @@ async function membersNamed({ records, seat, call }, named) {
   return { bots, people };
 }
 
+// Each tool's input, made once as the module loads: every turn offers the same schema, which the agent converts once.
+const START_ROOM_INPUT = z.object({
+  title: z.string().min(1).max(80).describe("The room's name, short: \"Cats database\""),
+  kind: z.enum(["private", "public"]).default("private").describe("private: only its people can open it (the default); public: everyone in the home can"),
+  bots: z.array(z.string().min(1).max(80)).max(NAMED_LIMIT).default([]).describe("The other bots of this home in it, by name (the Builder for a database or an app)"),
+  people: z.array(z.string().min(1).max(120)).max(NAMED_LIMIT).default([]).describe("Other people of this home in it, by name; leave out for just the person"),
+  brief: z.string().min(1).max(BRIEF_LIMIT).describe("The room's first message, from you: what the person wants, written from this conversation, for the others to work from")
+});
+
 /**
  * start_room, in the person's own turn: a card for them proposing a room.
  * @param {object} shared
@@ -110,13 +119,7 @@ export function buildRoomTools({ records, seat, call, attempt, builderId = null 
         "Start a new room with the person, you and others of this home, for a job that needs them: above all to bring in the home's Builder when they want a database, a table or an app. " +
         "It shows the person a card with the room's name, Private or Public, who is in it and your brief, and nothing happens unless they say yes; then the room is made with exactly them, and your brief is its first message. " +
         "You and the person are always in it.",
-      inputSchema: z.object({
-        title: z.string().min(1).max(80).describe("The room's name, short: \"Cats database\""),
-        kind: z.enum(["private", "public"]).default("private").describe("private: only its people can open it (the default); public: everyone in the home can"),
-        bots: z.array(z.string().min(1).max(80)).max(NAMED_LIMIT).default([]).describe("The other bots of this home in it, by name (the Builder for a database or an app)"),
-        people: z.array(z.string().min(1).max(120)).max(NAMED_LIMIT).default([]).describe("Other people of this home in it, by name; leave out for just the person"),
-        brief: z.string().min(1).max(BRIEF_LIMIT).describe("The room's first message, from you: what the person wants, written from this conversation, for the others to work from")
-      }),
+      inputSchema: START_ROOM_INPUT,
       execute: (input) => startRoom(input)
     }))
   };

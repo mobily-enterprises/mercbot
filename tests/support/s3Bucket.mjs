@@ -11,7 +11,8 @@ import { AwsV4Signer } from "aws4fetch";
 // `oldDeletes`, refusing the CRC32 checksum header the AWS SDK sends, as older stores do: "not-implemented" answers 501
 // NotImplemented, "md5" wants Content-MD5 alone) and
 // ListObjectsV2 (pages of `pageSize` keys, with continuation tokens, a delimiter rolled up into CommonPrefixes), with
-// MD5 ETags and LastModified, and records each request.
+// MD5 ETags and LastModified, and records each request. With `latencyMs`, each answer comes that long after its request,
+// as a store across a network answers, and `mostAtOnce(method)` says how many requests of a kind were open at once.
 
 const xmlEscape = (text) => String(text).replace(/[<>&"']/gu, (char) => `&#${char.codePointAt(0)};`);
 const xml = (status, code, message) => ({
@@ -46,16 +47,20 @@ async function refusal(request, { region, accessKeyId, secretAccessKey }) {
 /**
  * @param {{ after: (work: () => unknown) => void }} context the test's context, which closes the server
  * @param {{ bucket?: string, region?: string, accessKeyId?: string, secretAccessKey?: string, pageSize?: number,
- *   ignoreIfNoneMatch?: boolean, refuseConditionalWrites?: boolean, oldDeletes?: "not-implemented" | "md5" | null }} [options]
+ *   ignoreIfNoneMatch?: boolean, refuseConditionalWrites?: boolean, oldDeletes?: "not-implemented" | "md5" | null,
+ *   latencyMs?: number }} [options]
  */
 export async function startS3Bucket(context, {
   bucket = "mercbot-files", region = "garage", accessKeyId = "GKtest", secretAccessKey = "test-secret", pageSize = 1000, ignoreIfNoneMatch = false,
-  refuseConditionalWrites = false, oldDeletes = null
+  refuseConditionalWrites = false, oldDeletes = null, latencyMs = 0
 } = {}) {
   /** @type {Map<string, { body: Buffer, etag: string, modified: Date }>} */
   const objects = new Map();
   const requests = [];
   let failing = 0;
+  // The requests of each method open now, and the most that were at once.
+  const open = new Map();
+  const most = new Map();
 
   function list(query) {
     const prefix = query.get("prefix") || "";
@@ -144,9 +149,13 @@ export async function startS3Bucket(context, {
   }
 
   const server = http.createServer(async (request, response) => {
+    open.set(request.method, (open.get(request.method) ?? 0) + 1);
+    most.set(request.method, Math.max(most.get(request.method) ?? 0, open.get(request.method)));
     const chunks = [];
     for await (const chunk of request) chunks.push(chunk);
     const answered = await answer(request, Buffer.concat(chunks)).catch((error) => xml(500, "InternalError", String(error?.message || error)));
+    if (latencyMs) await new Promise((resolve) => setTimeout(resolve, latencyMs));
+    open.set(request.method, open.get(request.method) - 1);
     requests.push({ method: request.method, path: request.url, status: answered.status, headers: request.headers });
     response.writeHead(answered.status, { ...(answered.body && !answered.headers?.["content-type"] ? { "content-type": "application/xml" } : {}), ...answered.headers });
     response.end(answered.body ?? "");
@@ -161,6 +170,8 @@ export async function startS3Bucket(context, {
     endpoint,
     objects,
     requests,
+    /** The most requests of `method` that were open at once. */
+    mostAtOnce: (method) => most.get(method) ?? 0,
     /** The next `count` requests are answered 503 SlowDown, as a store under load answers. */
     failNext(count) {
       failing = count;

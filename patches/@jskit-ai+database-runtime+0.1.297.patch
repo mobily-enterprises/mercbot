@@ -88,10 +88,10 @@ index 036f108..471531f 100644
    SELECT sequencename, 'S', concat_ws(' ', data_type, start_value, min_value, max_value, increment_by, cycle, last_value)
    FROM pg_sequences WHERE schemaname = current_schema()`;
 diff --git a/node_modules/@jskit-ai/database-runtime/src/shared/databaseConnection.js b/node_modules/@jskit-ai/database-runtime/src/shared/databaseConnection.js
-index 282c3fb..700c631 100644
+index 282c3fb..d39373c 100644
 --- a/node_modules/@jskit-ai/database-runtime/src/shared/databaseConnection.js
 +++ b/node_modules/@jskit-ai/database-runtime/src/shared/databaseConnection.js
-@@ -146,17 +146,57 @@ function setPostgresSessionToUtc(connection, done) {
+@@ -146,17 +146,58 @@ function setPostgresSessionToUtc(connection, done) {
    connection.query("SET TIME ZONE 'UTC'", (error) => done(error, connection));
  }
  
@@ -116,16 +116,17 @@ index 282c3fb..700c631 100644
 +}
 +
 +/**
-+ * How many connections a server's Knex pool keeps: DB_POOL_MIN (default 0, none kept while idle) and DB_POOL_MAX
-+ * (default 10), from the runtime env. Each server of an app that runs several keeps its own pool, so these bound what
-+ * they take of the database's connections together. A value that isn't a whole number, or a minimum past the maximum,
-+ * stops the start.
++ * How many connections a server's Knex pool keeps: DB_POOL_MIN (default 2, or DB_POOL_MAX when that is less: kept open
++ * while idle, so the reads a request starts together after a quiet spell go together, each on a connection, instead
++ * of one after another on the one the pool opens first) and DB_POOL_MAX (default 10), from the runtime env. Each
++ * server of an app that runs several keeps its own pool, so these bound what they take of the database's connections
++ * together. A value that isn't a whole number, or a minimum past the maximum, stops the start.
 + * @param {Record<string, unknown>} [env]
 + * @returns {{ min: number, max: number }}
 + */
 +function resolvePoolSize(env = {}) {
-+  const min = poolSetting(env, "DB_POOL_MIN", 0, 0);
 +  const max = poolSetting(env, "DB_POOL_MAX", 10, 1);
++  const min = poolSetting(env, "DB_POOL_MIN", Math.min(2, max), 0);
 +  if (min > max) {
 +    throw new Error(`DB_POOL_MIN (${min}) is more than DB_POOL_MAX (${max}): a server can't keep more connections open than it may have.`);
 +  }

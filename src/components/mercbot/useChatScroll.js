@@ -35,10 +35,11 @@ const glide = () => (typeof window !== "undefined" && window.matchMedia("(prefer
  *   dock: import("vue").Ref<HTMLElement | null>,
  *   messages: () => Array<object>,
  *   status: () => string,
- *   me: () => string
- * }} options
+ *   me: () => string,
+ *   chat?: () => string
+ * }} options `chat` names the chat shown: its first messages shown are jumped to, never glided to.
  */
-export function useChatScroll({ scroller, column, dock, messages, status, me }) {
+export function useChatScroll({ scroller, column, dock, messages, status, me, chat = () => "" }) {
   const awayFromBottom = ref(false);
   const following = ref(true);
   const unseen = ref(0);
@@ -70,20 +71,26 @@ export function useChatScroll({ scroller, column, dock, messages, status, me }) 
     unseen.value = news === null ? 0 : unseen.value + news;
   });
 
+  // The chat whose messages were last scrolled to. A chat's first messages shown (it has just opened) are jumped to: a
+  // glide from the top would pass near it, where the panel reads the page before, for nothing (Speed pass).
+  let scrolledFor = null;
   watch(() => [messages().length, status()], () => {
+    const opening = messages().length > 0 && scrolledFor !== chat();
+    if (messages().length) scrolledFor = chat();
     if (!following.value) {
       nextTick(updateScrollState);
       return;
     }
+    const behavior = opening ? "auto" : glide();
     nextTick(() => {
       const last = column.value?.querySelector(".mb-timeline > :last-child");
       if (last && last.offsetHeight > scroller.value.clientHeight - 120) {
         // A long message shows from its start; the reader carries on from there.
         gliding = Date.now() + 900;
-        last.scrollIntoView({ block: "start", behavior: glide() });
+        last.scrollIntoView({ block: "start", behavior });
         following.value = false;
       } else {
-        scrollToBottom();
+        scrollToBottom(behavior);
       }
     });
   });

@@ -23,6 +23,7 @@ import {
   recentMessages
 } from "./sednaApi.js";
 import { JOB_TYPES, ownDraft, ownTeam, recipients, replyBasis } from "./sednaChanges.js";
+import { inputOnce } from "./toolInputs.js";
 
 // The home's Sedna (D-93, D-94), used for the person who asks, in any chat (D15, R4): only what their own Sedna user's
 // teams see (sednaApi.js). Who they are in Sedna is integrations'
@@ -88,6 +89,18 @@ const SAVE_ALL_BYTES = 60 * 1024 * 1024;
 /** A file or folder name from Sedna, safe among the bot's files. */
 const safeName = (name, fallback) =>
   String(name || "").replace(/[\p{Cc}/\\:*?"<>|]+/gu, " ").replace(/\s+/gu, " ").replace(/^\.+/u, "").trim().slice(0, 120) || fallback;
+
+// Each tool's input, made once as the module loads: every turn offers the same schema, which the agent converts once.
+const SEDNA_DRAFT_INPUT = z.object({
+  replyTo: z.string().max(20).optional().describe("The id of the Sedna message being answered"),
+  template: z.string().max(20).optional().describe("A template's id, to start from"),
+  team: z.string().max(200).optional().describe("The person's team it comes from, by name or id"),
+  to: z.string().max(400).optional().describe("Recipients' email addresses; for a reply, leave out to answer the sender"),
+  cc: z.string().max(400).optional().describe("Email addresses to copy in, only when the person asked"),
+  subject: z.string().max(200).optional(),
+  text: z.string().max(8000).optional().describe("The message, starting with a greeting by first name and ending with a sign-off"),
+  attach: z.array(z.string().min(8).max(500)).max(5).optional().describe("Your files to attach (/files/chat/…)")
+});
 
 /**
  * The Sedna tools, given what they share with the other connected-account tools in accountTools. Offered only when the
@@ -216,7 +229,7 @@ export function buildSednaTools({
     tools.sednaMessages = createTool(Object.freeze({
       id: "sedna_messages",
       description: describe("sedna_messages"),
-      inputSchema: z.object({
+      inputSchema: inputOnce(`sedna_messages:${messages}`, [statusLine, personAsked], () => z.object({
         action: z.enum(messages),
         acknowledgement: statusLine,
         id: z.string().max(20).optional().describe("A message's id, from a list (read)"),
@@ -224,7 +237,7 @@ export function buildSednaTools({
         job: z.string().max(200).optional().describe("A job reference's name or id (by_job)"),
         since: z.string().max(30).optional().describe("recent: e.g. 2026-11-19 or 2026-11-19T08:00:00Z"),
         limit: z.number().int().min(1).max(25).optional().describe("How many messages, 10 unless asked")
-      }),
+      })),
       execute: ({ action, id, tag, job, since, limit = 10 }) => run("sedna_messages", action, (access, person) => {
         if (action === "recent") return recentMessages(access, person, { limit, since });
         if (action === "by_tag") return messagesByTag(access, person, tag, { limit });
@@ -238,12 +251,12 @@ export function buildSednaTools({
     tools.sednaLists = createTool(Object.freeze({
       id: "sedna_lists",
       description: describe("sedna_lists"),
-      inputSchema: z.object({
+      inputSchema: inputOnce(`sedna_lists:${lists}`, [statusLine, personAsked], () => z.object({
         action: z.enum(lists),
         acknowledgement: statusLine,
         words: z.string().max(200).optional().describe("Words in the name (tags, jobs, contacts, templates)"),
         id: z.string().max(20).optional().describe("A contact's or template's id (contact, template)")
-      }),
+      })),
       execute: ({ action, words = "", id }) => run("sedna_lists", action, (access, person) => {
         if (action === "tags") return listTags(access, person, words);
         if (action === "jobs") return listJobs(access, person, words);
@@ -287,12 +300,12 @@ export function buildSednaTools({
     tools.sednaAttachments = createTool(Object.freeze({
       id: "sedna_attachments",
       description: describe("sedna_attachments"),
-      inputSchema: z.object({
+      inputSchema: inputOnce(`sedna_attachments:${attachments}`, [statusLine, personAsked], () => z.object({
         action: z.enum(attachments),
         acknowledgement: statusLine,
         id: z.string().max(20).describe("The message's id"),
         document: z.string().max(300).optional().describe("save: the attachment's id or name, from list")
-      }),
+      })),
       execute: ({ action, id, document }) => run("sedna_attachments", action, async (access, person) => {
         const listed = await messageDocuments(access, person, id);
         if (action === "list") return listed;
@@ -364,16 +377,7 @@ export function buildSednaTools({
         "id: To is its sender, the subject gets Re:, and the message is quoted below the text when it's sent. template starts " +
         "from one of the teams' templates (sedna_lists templates). team: which of their teams it comes from, when they have " +
         `several. attach: your files to send with it. ${writing}`,
-      inputSchema: z.object({
-        replyTo: z.string().max(20).optional().describe("The id of the Sedna message being answered"),
-        template: z.string().max(20).optional().describe("A template's id, to start from"),
-        team: z.string().max(200).optional().describe("The person's team it comes from, by name or id"),
-        to: z.string().max(400).optional().describe("Recipients' email addresses; for a reply, leave out to answer the sender"),
-        cc: z.string().max(400).optional().describe("Email addresses to copy in, only when the person asked"),
-        subject: z.string().max(200).optional(),
-        text: z.string().max(8000).optional().describe("The message, starting with a greeting by first name and ending with a sign-off"),
-        attach: z.array(z.string().min(8).max(500)).max(5).optional().describe("Your files to attach (/files/chat/…)")
-      }),
+      inputSchema: SEDNA_DRAFT_INPUT,
       execute: (input) => sednaDraft(input)
     }));
   }
@@ -383,7 +387,7 @@ export function buildSednaTools({
     tools.sednaMail = createTool(Object.freeze({
       id: "sedna_mail",
       description: `${describe("sedna_mail")} ${writing}`,
-      inputSchema: z.object({
+      inputSchema: inputOnce(`sedna_mail:${mail}`, [statusLine, personAsked], () => z.object({
         action: z.enum(mail),
         acknowledgement: statusLine,
         id: z.string().max(20).optional().describe("A draft's id (update_draft, send_draft, attach)"),
@@ -395,7 +399,7 @@ export function buildSednaTools({
         text: z.string().max(20000).optional().describe("The whole message text, plain"),
         attach: z.array(z.string().min(8).max(500)).max(5).optional().describe("Your files to attach (/files/chat/…)"),
         personAsked
-      }),
+      })),
       execute: ({ action, acknowledgement, id, replyTo, team, to, cc, subject, text, attach = [], personAsked: asked }) =>
         change("sedna_mail", action, async (access, person) => {
           const missing = await checkedAttachments(attach);
@@ -442,7 +446,7 @@ export function buildSednaTools({
     tools.sednaSort = createTool(Object.freeze({
       id: "sedna_sort",
       description: describe("sedna_sort"),
-      inputSchema: z.object({
+      inputSchema: inputOnce(`sedna_sort:${sort}`, [statusLine, personAsked], () => z.object({
         action: z.enum(sort),
         acknowledgement: statusLine,
         id: z.string().max(20).optional().describe("The message's id (tag, untag, link_job, unlink_job)"),
@@ -452,7 +456,7 @@ export function buildSednaTools({
         type: z.enum(JOB_TYPES).optional().describe("create_job: its type"),
         team: z.string().max(200).optional().describe("create_job: the person's team it's for"),
         personAsked
-      }),
+      })),
       execute: ({ action, acknowledgement, id, tag, job, name, type, team, personAsked: asked }) =>
         change("sedna_sort", action, async (access, person) => {
           if (action === "create_job") {
@@ -473,13 +477,13 @@ export function buildSednaTools({
     tools.sednaAssign = createTool(Object.freeze({
       id: "sedna_assign",
       description: describe("sedna_assign"),
-      inputSchema: z.object({
+      inputSchema: inputOnce(`sedna_assign:${assign}`, [statusLine, personAsked], () => z.object({
         action: z.enum(assign),
         acknowledgement: statusLine,
         id: z.string().max(20).describe("The message's id"),
         to: z.string().min(1).max(200).describe("The colleague's name or email address, or me"),
         personAsked
-      }),
+      })),
       execute: ({ action, acknowledgement, id, to, personAsked: asked }) =>
         change("sedna_assign", action, async (access, person) => {
           const message = await ownMessage(access, person, id);
@@ -493,7 +497,7 @@ export function buildSednaTools({
     tools.sednaContacts = createTool(Object.freeze({
       id: "sedna_contacts",
       description: describe("sedna_contacts"),
-      inputSchema: z.object({
+      inputSchema: inputOnce(`sedna_contacts:${contacts}`, [statusLine, personAsked], () => z.object({
         action: z.enum(contacts),
         acknowledgement: statusLine,
         id: z.string().max(20).optional().describe("update: the contact's id"),
@@ -509,7 +513,7 @@ export function buildSednaTools({
         postalCode: z.string().max(40).optional(),
         country: z.string().max(100).optional(),
         personAsked
-      }),
+      })),
       execute: ({ action, acknowledgement, id, team, personAsked: asked, ...fields }) =>
         change("sedna_contacts", action, async (access, person) => {
           if (routineRun || !asked) return { error: "Sedna's contacts are added or changed only when the person asks for exactly that. Offer it instead." };
@@ -525,7 +529,7 @@ export function buildSednaTools({
     tools.sednaInbox = createTool(Object.freeze({
       id: "sedna_inbox",
       description: describe("sedna_inbox"),
-      inputSchema: z.object({ action: z.enum(["new"]), acknowledgement: statusLine }),
+      inputSchema: inputOnce("sedna_inbox", [statusLine, personAsked], () => z.object({ action: z.enum(["new"]), acknowledgement: statusLine })),
       execute: () => run("sedna_inbox", "new", async (access, person, entry) => {
         const key = `sedna:${entry.id}`;
         const { routine, positions } = routineFeed;

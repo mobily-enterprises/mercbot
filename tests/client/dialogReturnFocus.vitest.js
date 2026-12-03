@@ -86,7 +86,7 @@ vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () 
 vi.mock("@jskit-ai/shell-web/client/directives/vPending", () => ({ vPending: {} }));
 vi.mock("@jskit-ai/http-web/client/components/SelectField", () => ({ default: { render: () => null } }));
 const pending = () => new Promise(() => {});
-vi.mock("../../src/components/mercbot/pluginsApi.js", () => ({ pluginsApi: { list: pending }, openSignIn: () => {} }));
+vi.mock("../../src/components/mercbot/pluginsApi.js", () => ({ pluginsApi: new Proxy({}, { get: () => pending }), openSignIn: () => {} }));
 vi.mock("../../src/components/mercbot/botsApi.js", () => ({ botsApi: new Proxy({}, { get: () => pending }) }));
 vi.mock("../../src/components/mercbot/chatsApi.js", () => ({ chatsApi: new Proxy({}, { get: () => pending }), sleep: pending }));
 vi.mock("../../src/components/templates/templatesApi.js", () => ({ templatesApi: new Proxy({}, { get: () => pending }) }));

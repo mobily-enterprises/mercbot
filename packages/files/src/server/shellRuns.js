@@ -128,6 +128,18 @@ export function createShellRuns({ shellRuns, systemContext }) {
   }
 
   /**
+   * When the first running run, in every home, goes stale: its last heartbeat plus `staleSeconds`, by the database's
+   * clock, or null with none running (ix_shell_runs_status).
+   * @param {number} staleSeconds
+   * @returns {Promise<Date | null>}
+   */
+  async function nextStale(staleSeconds) {
+    const system = { context: systemContext("read when the first running command run, in every home, goes stale") };
+    const [{ last = null } = {}] = await shellRuns.aggregate({ measures: { last: { min: "heartbeatAt" } }, filters: { status: "running" } }, system);
+    return last == null ? null : new Date(new Date(last).getTime() + Number(staleSeconds) * 1000);
+  }
+
+  /**
    * The runs, in every home, that ended more than `days` ago: deleted with their whole outputs (D-48, D-218), as the
    * hourly sweep removes those, so a command's record is gone when its output is. Answers how many went.
    * @param {number} days
@@ -227,6 +239,7 @@ export function createShellRuns({ shellRuns, systemContext }) {
     finish,
     inBackground,
     stopStale,
+    nextStale,
     removeOld,
     runningBefore,
     running,

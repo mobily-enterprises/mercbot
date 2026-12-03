@@ -224,8 +224,11 @@ function formScope(valid = true, changed = false) {
   };
 }
 
-const shown = (entry) => entry.showIf === undefined || runtime.evaluate(entry.showIf, formScope()) === true;
-const required = (entry) => entry.def.options?.required || runtime.evaluate(entry.required, formScope()) === true;
+// The record as the form holds it for a field's own rules (`showIf`, `required`), worked out once each time the form
+// changes, and only for a field that has one: never again for each field asked.
+const fieldScope = computed(() => formScope());
+const shown = (entry) => entry.showIf === undefined || runtime.evaluate(entry.showIf, fieldScope.value) === true;
+const required = (entry) => entry.def.options?.required || (entry.required !== undefined && runtime.evaluate(entry.required, fieldScope.value) === true);
 const labelOf = (entry) => entry.def.label + (required(entry) ? " *" : "");
 const problem = (entry) => {
   if (isWorkedOut(entry.def)) return "";

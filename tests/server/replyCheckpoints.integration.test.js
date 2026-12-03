@@ -285,7 +285,7 @@ test("a stopping server hands its person's replies over at once: each stops mid 
   const notices = sharedNotices();
   const { knex, as, userId, bot, service, drain, seatId } = await setup(context, reply, { notices });
   const other = await startChatTurns(context, { reply, notices });
-  // The other server's resumer: its first scan finds nothing, and its next is 30 s away.
+  // The other server's resumer: its first look finds nothing, and its next is when a run could go stale, a minute away.
   const resumer = other.turns.startResumer();
   context.after(() => resumer.drain(1000));
   mine = bot.id;

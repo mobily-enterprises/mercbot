@@ -81,9 +81,10 @@ export function createBotHistory({ records, systemContext, model, meter, notices
    */
   async function summarised(chatId) {
     const across = { context: systemContext(SUMMARY_REASON) };
-    const seats = await directory.botsInChat(String(chatId), across);
-    const place = seats.length ? await directory.seatPlaceOf(seats[0].id, across) : null;
-    if (!place) return null;
+    // Its seats with its home: a seat's bot and chat are always there (its keys), so nothing more is read to place it.
+    const seats = await directory.botsInChat(String(chatId), across, { withHome: true });
+    if (!seats.length) return null;
+    const place = { botId: seats[0].botId, workspaceId: seats[0].workspaceId };
     // A chat's only bot reads the summary alone, so it keeps what that bot did with its tools; with several, each reads
     // the others' words and records only (R5), so the summary holds no bot's tool calls.
     const reader = seats.length === 1 ? place.botId : null;

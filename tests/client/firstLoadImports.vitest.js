@@ -1,0 +1,44 @@
+import { describe, expect, it } from "vitest";
+import { staticImports } from "./staticImports.js";
+
+// What every page loads before it shows anything: src/main.js, and what JSKIT's bootstrap starts on every page (the
+// client provider of packages/main, src/placement.js, src/placementTopology.js and src/error.js), with every module of
+// Mercbot's own they import as they load (static imports and re-exports; an import() loads later, with what shows it). A screen's own
+// module there would be in every page's first load; it loads with its screen instead.
+const STARTS = ["src/main.js", "packages/main/src/client/index.js", "src/placement.js", "src/placementTopology.js", "src/error.js"];
+
+/** Mercbot's own modules every page loads first. */
+const firstLoad = () => staticImports(STARTS);
+
+describe("every page's first load", () => {
+  it("brings only the 26 modules of Mercbot's own that every page needs, none a single screen's", () => {
+    expect(firstLoad()).toEqual([
+      "config/extensions.js",
+      "config/public.js",
+      "config/roles.js",
+      "config/surfaceAccessPolicies.js",
+      "packages/main/src/client/index.js",
+      "packages/main/src/client/providers/MainClientProvider.js",
+      "src/App.vue",
+      "src/components/apps/appExit.js",
+      "src/components/apps/appScroll.js",
+      "src/components/menus/MenuLinkItem.vue",
+      "src/components/menus/SurfaceAwareMenuLinkItem.vue",
+      "src/components/menus/TabLinkItem.vue",
+      "src/components/mercbot/MercbotDialogFrame.vue",
+      "src/components/mercbot/MercbotPill.vue",
+      "src/components/mercbot/MercbotUiButton.vue",
+      "src/components/mercbot/appInstall.js",
+      "src/components/mercbot/useReturnFocus.js",
+      "src/error.js",
+      "src/main.js",
+      "src/placement.js",
+      "src/placementExtensions.js",
+      "src/placementTopology.js",
+      "src/shellUi.js",
+      "src/theme/icons.js",
+      "src/theme/index.js",
+      "src/views/NotFound.vue"
+    ]);
+  });
+});

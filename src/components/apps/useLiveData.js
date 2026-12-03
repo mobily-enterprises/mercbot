@@ -1,4 +1,4 @@
-import { onBeforeUnmount, onMounted, unref } from "vue";
+import { onBeforeUnmount, onMounted, unref, watch } from "vue";
 import { homePath } from "@/components/mercbot/homeApi.js";
 
 // One stream per page, however many views are open, and only while one is: which of the home's
@@ -49,7 +49,8 @@ const QUIET_MS = 1000;
 /**
  * Keeps a running screen's figures current (D-55): it re-reads changed tables after a short pause,
  * and everything when the window comes back. Hidden or scrolled away (`isVisible()` false), it notes
- * what changed and catches up once it's seen again, through `catchUp()`.
+ * what changed and catches up once it's seen again: by itself when `isVisible` reads reactive state (an app kept open
+ * in a frame, told whether it shows), else through `catchUp()`.
  * @param {import("vue").Ref<import("../../types.js").ScreenRuntime | null> | import("../../types.js").ScreenRuntime} screen
  * @param {() => boolean} [isVisible]
  */
@@ -80,6 +81,10 @@ export function useLiveData(screen, isVisible = () => true) {
     everything = true;
     catchUp();
   }
+
+  watch(isVisible, (visible) => {
+    if (visible) catchUp();
+  });
 
   onMounted(() => {
     unsubscribe = subscribe(heard);

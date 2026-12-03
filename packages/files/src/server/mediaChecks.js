@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { MEDIA_BLOCKED, SNIFF_BYTES, sniffMedia } from "@local/account/media-check";
+import { earliest, startWakeLoop } from "@local/notices/server/wakeLoop";
 import { FilesError } from "./fileStore.js";
 
 // A copy built on Mercbot may check every picture and video before it's kept or sent (`mercbot.media-check`, D-90).
@@ -12,7 +13,8 @@ import { FilesError } from "./fileStore.js";
 // told in its chat, in one of Mercbot's lines naming it and why, so its people don't look for it in vain. Without a
 // checker nothing is queued, and nothing here runs. A copy whose own review later judges a file it allowed removes it (`remove`).
 
-const SWEEP_MS = 20000;
+// The notice a server sends once it queued checks: every server's sweep looks when the first of them falls due (D-222).
+const QUEUED = "media-checks";
 // The most rows one server takes in one sweep, and checks a few at a time.
 const BATCH = 25;
 const AT_ONCE = 3;
@@ -82,11 +84,14 @@ export function createMediaChecks({ guard, mediaChecks, systemContext, store, re
   const inHome = (homeId) => ({ context: systemContext("queue a home's pictures and videos for a copy's check").forWorkspace(String(homeId)) });
   const secondsFromNow = (seconds) => mediaChecks.raw("now() + make_interval(secs => ?)", [Number(seconds)]);
   let sweeper = null;
-  let sweeping = null;
+  let stopHearing = null;
 
   async function queue(homeId, rows) {
     if (!guard.on || !homeId || !rows.length) return;
     await mediaChecks.createMany(rows, { ...inHome(homeId), returning: "none" });
+    if (!notices) return;
+    await notices.publish(QUEUED, "all", {})
+      .catch((error) => console.warn("Telling the servers of queued media checks failed; their next look finds them.", error?.message));
   }
 
   /**
@@ -347,22 +352,35 @@ export function createMediaChecks({ guard, mediaChecks, systemContext, store, re
     return rows.length;
   }
 
-  /** Every server sweeps, every SWEEP_MS, one sweep at a time; without a checker, never. */
+  /** When the first waiting row may be taken, by the database's clock (a lease's end included), or null with none. */
+  async function nextDue() {
+    const [{ first = null } = {}] = await mediaChecks.aggregate({ measures: { first: { min: "checkAfter" } } }, everyHome());
+    return earliest(first);
+  }
+
+  /**
+   * Every server sweeps, one sweep at a time; without a checker, never (D-222). It reads when the first row may be
+   * taken and sweeps only then, else sleeps until it, at most a minute; a server that queues rows tells every server,
+   * which looks again. A sweep that took a whole batch looks again at once.
+   */
   function startSweeping() {
-    if (!guard.on) return;
-    sweeper ??= setInterval(() => {
-      sweeping ??= sweep()
-        .catch((error) => console.warn("Sweeping the media checks failed; the next sweep tries again.", error?.message))
-        .finally(() => {
-          sweeping = null;
-        });
-    }, SWEEP_MS);
-    sweeper.unref();
+    if (!guard.on || sweeper) return;
+    sweeper = startWakeLoop({
+      look: async () => {
+        const due = await nextDue();
+        if (!due || due.getTime() > Date.now()) return due;
+        return (await sweep()) === BATCH ? Date.now() : nextDue();
+      },
+      failed: (error) => console.warn("Sweeping the media checks failed; the next sweep tries again.", error?.message)
+    });
+    stopHearing = notices?.subscribe(QUEUED, "all", () => sweeper?.wake()) ?? null;
   }
 
   /** Stops sweeping here; rows this server took go to another once their lease runs out. */
   function stop() {
-    clearInterval(sweeper);
+    stopHearing?.();
+    stopHearing = null;
+    sweeper?.stop();
     sweeper = null;
   }
 

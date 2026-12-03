@@ -54,6 +54,26 @@ const copyStep = z.object({
 }).strict();
 const upgradeStep = z.union([z.object({ fill: fillStep }).strict(), z.object({ copy: copyStep }).strict()]);
 
+// Each tool's input, made once as the module loads: every turn offers the same schema, which the agent converts once.
+const TEMPLATE_LIST_INPUT = z.object({
+  audience: z.enum(["corporate", "business", "family", "personal"]).optional().describe("Corporate, small business, family or personal use"),
+  search: z.string().max(80).optional().describe("Words a template's name, purpose or tables should have")
+});
+const TEMPLATE_INSTALL_INPUT = z.object({
+  key: z.string().min(1).max(40),
+  sample: z.boolean().optional(),
+  again: z.boolean().optional().describe("Another copy of a template the home has an app from already (\"<name> copy 2\"): only when the person asks for a second one, after saying so"),
+  fresh: z.boolean().optional().describe("With again: the copy starts with its own things instead of sharing the first app's; ask the person which, it can't be changed later")
+});
+const TEMPLATE_CHECK_INPUT = z.object({});
+const TEMPLATE_COMPARE_INPUT = z.object({ app: z.string().min(1).max(64) });
+const TEMPLATE_UPDATE_INPUT = z.object({ app: z.string().min(1).max(64) });
+const APP_DATA_UPGRADE_INPUT = z.object({
+  app: z.string().min(1).max(64).describe("The app's slug: its own tables are the ones changed"),
+  steps: z.array(upgradeStep).min(1).max(5),
+  dry_run: z.boolean().optional().describe("Run them and undo them, answering the counts: nothing changes")
+});
+
 /**
  * The Builder's template tools, given what the Builder's tools share (builderTools.js).
  * @param {object} shared
@@ -174,10 +194,7 @@ export function buildBuilderTemplateTools({ apps, call, ctx, failed, after }) {
         id: "template_list",
         description:
           "Find ready-made app templates (about 60: invoices, quotes, helpdesk, shopping list, chores, budget…) by kind of use and words; prefer installing one when it fits what the person asks for.",
-        inputSchema: z.object({
-          audience: z.enum(["corporate", "business", "family", "personal"]).optional().describe("Corporate, small business, family or personal use"),
-          search: z.string().max(80).optional().describe("Words a template's name, purpose or tables should have")
-        }),
+        inputSchema: TEMPLATE_LIST_INPUT,
         execute: (input, options) => templateList(input, options)
       })
     ),
@@ -186,12 +203,7 @@ export function buildBuilderTemplateTools({ apps, call, ctx, failed, after }) {
         id: "template_install",
         description:
           "Install a ready-made app as a draft: its tables are reused when this home already has them (only missing fields are added) or made new. Optionally add its sample records. Then adapt it with app_get and app_save_draft; the person previews and publishes.",
-        inputSchema: z.object({
-          key: z.string().min(1).max(40),
-          sample: z.boolean().optional(),
-          again: z.boolean().optional().describe("Another copy of a template the home has an app from already (\"<name> copy 2\"): only when the person asks for a second one, after saying so"),
-          fresh: z.boolean().optional().describe("With again: the copy starts with its own things instead of sharing the first app's; ask the person which, it can't be changed later")
-        }),
+        inputSchema: TEMPLATE_INSTALL_INPUT,
         execute: (input, options) => templateInstall(input, options)
       })
     ),
@@ -203,7 +215,7 @@ export function buildBuilderTemplateTools({ apps, call, ctx, failed, after }) {
           "template has improved since), it's up to date, or you can't tell (an older app, matched by its name: confirm with the person). " +
           "An app that follows its template (not a fork) needs no AI: an owner or admin takes its update with Has updates in App " +
           "Center. A fork (its screens or scripts changed) is merged by you: template_compare first, then template_update when the person says so.",
-        inputSchema: z.object({}),
+        inputSchema: TEMPLATE_CHECK_INPUT,
         execute: (input, options) => templateCheck(input, options)
       })
     ),
@@ -216,7 +228,7 @@ export function buildBuilderTemplateTools({ apps, call, ctx, failed, after }) {
           "the tables and fields it would add; and data, what happens to the app's records: new fields left empty, tables " +
           "left behind with their records, and the upgrades that will move them. Use it first whenever the person asks about " +
           "an app's template update, and explain the differences, and what happens to their records, before anything is applied.",
-        inputSchema: z.object({ app: z.string().min(1).max(64) }),
+        inputSchema: TEMPLATE_COMPARE_INPUT,
         execute: (input, options) => templateCompare(input, options)
       })
     ),
@@ -230,7 +242,7 @@ export function buildBuilderTemplateTools({ apps, call, ctx, failed, after }) {
           "screens; the live app is unchanged until the person publishes. All or nothing: when an upgrade fails, nothing " +
           "changes and the answer says what failed and what to do next. Then carry over anything the person had changed " +
           "themselves, from previousScreens, with app_get and app_save_draft.",
-        inputSchema: z.object({ app: z.string().min(1).max(64) }),
+        inputSchema: TEMPLATE_UPDATE_INPUT,
         execute: (input, options) => templateUpdate(input, options)
       })
     ),
@@ -244,11 +256,7 @@ export function buildBuilderTemplateTools({ apps, call, ctx, failed, after }) {
           "its values by field (a field name of the record copied, \"id\" for a link to it, or { value }), a link to a record " +
           "an earlier copy copied going to its copy, and markSource marking those copied. Always dry_run first and tell the " +
           "person the counts; run it for real only on their yes. Only for an owner's or admin's request.",
-        inputSchema: z.object({
-          app: z.string().min(1).max(64).describe("The app's slug: its own tables are the ones changed"),
-          steps: z.array(upgradeStep).min(1).max(5),
-          dry_run: z.boolean().optional().describe("Run them and undo them, answering the counts: nothing changes")
-        }),
+        inputSchema: APP_DATA_UPGRADE_INPUT,
         execute: (input, options) => appDataUpgrade(input, options)
       })
     )

@@ -1,11 +1,9 @@
-import { createHttpClient } from "@jskit-ai/http-runtime/client";
-import { AUTH_PATHS } from "@jskit-ai/auth-core/shared/authPaths";
+import { httpClient as client } from "./httpClient.js";
 import { onBeforeUnmount, ref, watch } from "vue";
 import { homePath } from "./homeApi.js";
 
 // A chat's computer (D14, D16, D-197): wake it, stream its screen, send the person's input, and a person taking it over
 // and handing it back. Each chat has one computer, which its leader bot uses; its id is the chat's.
-const client = createHttpClient({ credentials: "include", csrf: { sessionPath: AUTH_PATHS.SESSION } });
 
 const at = (chatId, path) => homePath(`/chats/${encodeURIComponent(chatId)}/computer${path}`);
 /**

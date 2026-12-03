@@ -185,7 +185,7 @@ const { measureLines, inputHeight } =
   useComposerLines({ draft, lines, stacked, measure, input, row: composerRow });
 
 const { awayFromBottom, unseen, dockHeight, updateScrollState, scrollToBottom, showMessage } =
-  useChatScroll({ scroller, column, dock, messages: () => props.messages, status: () => props.status, me: () => props.me });
+  useChatScroll({ scroller, column, dock, messages: () => props.messages, status: () => props.status, me: () => props.me, chat: () => chatId.value });
 
 // A chat opens on its newest page: scrolling near the top reads the page before and puts
 // it above, and the reader stays on the message they were reading.

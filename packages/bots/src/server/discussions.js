@@ -244,7 +244,8 @@ export function createDiscussions({ records, systemContext, meter, env, seats, c
    */
   async function claimSpeakers(chat, body, starter) {
     const home = inHome(chat.workspace_id);
-    const present = { people: await records.chats.people(chat.id, home), bots: await records.chats.bots(chat.id, home) };
+    const [people, bots] = await Promise.all([records.chats.people(chat.id, home), records.chats.bots(chat.id, home)]);
+    const present = { people, bots };
     const speakers = live(present, new Set(body.bots.map((bot) => String(bot.id))));
     if (speakers.length < 2) throw refused(409, "A discussion needs two or more of its bots still in the chat.", "bots_discussion_needs_bots");
     const held = [];

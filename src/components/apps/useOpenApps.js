@@ -1,4 +1,4 @@
-import { effectScope, reactive, watch } from "vue";
+import { effectScope, reactive, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 
@@ -109,6 +109,18 @@ export function told(state, slug, change) {
 /** The slugs whose page stays loaded: the LIVE_MOST used last. */
 export const liveSlugs = (state) => new Set([...state.apps].sort((a, b) => b.usedAt - a.usedAt).slice(0, LIVE_MOST).map((each) => each.slug));
 
+/**
+ * `app` pressed, about to open at `path` (Speed pass): the entry `opened` would make for it at `now`, whose frame can
+ * start loading before the click, or null when its page is already loaded.
+ */
+export function pressed(state, app, now, path = "") {
+  if (liveSlugs(state).has(app.slug)) return null;
+  return opened(state, app, now, path).apps.find((each) => each.slug === app.slug) || null;
+}
+
+/** A press that isn't a click within this long (held, or let go elsewhere) lets its frame go. */
+export const PRESS_MS = 1000;
+
 /** A home's open apps as this device kept them, or none (nothing kept, private browsing, or what's kept isn't a list). */
 export function readOpenApps(home, storage = globalThis.localStorage) {
   try {
@@ -133,11 +145,17 @@ function writeOpenApps(home, state, storage = globalThis.localStorage) {
 
 // readable-check: allow module-state - shared resource: the home's open apps, which the shell's panel or bar shows and the sidebar, an app's menu and BotApp Center open into
 const homes = new Map();
+// readable-check: allow module-state - shared resource: the app pressed in the home's sidebar or bar, whose frame the bar starts before the click
+const presses = new Map();
 
 /**
  * A home's open apps on this device, shared by everything that shows or opens them: `state` ({ apps, active, beside })
  * and `open`, `close`, `show`, `hide`, `beside` (keep one beside the chats), `back` (to the bar), `at` (a screen or a
- * title an app told), `keepKnown` (the home's apps as read), and `live()`.
+ * title an app told), `keepKnown` (the home's apps as read), and `live()`. `press` (app, path) as a row or the bar's
+ * button is pressed, before its click opens or shows it, and `letGo` (slug) when that press won't be a click (the
+ * browser took it for a scroll): `pressing` is the app pressed, as it will open, whose frame the bar starts then, so its
+ * page loads during the press (Speed pass); the click opens it at the press's moment, so it is that same frame. A press
+ * that isn't a click within PRESS_MS lets it go: no frame stays for an app that wasn't opened.
  * @param {string} home the home's slug
  */
 export function useOpenApps(home) {
@@ -146,14 +164,36 @@ export function useOpenApps(home) {
     // Kept for as long as the page, not as long as the screen that first asked (the sidebar closes on an app's page).
     effectScope(true).run(() => watch(state, () => writeOpenApps(home, state), { deep: true }));
     homes.set(home, state);
+    presses.set(home, { pressing: shallowRef(null), timer: null });
   }
   const state = homes.get(home);
+  const press = presses.get(home);
   const set = (next) => Object.assign(state, next);
+  const release = () => {
+    clearTimeout(press.timer);
+    press.pressing.value = null;
+  };
+  // The moment the app was pressed, when this is the press's own opening: its frame's, so the click keeps it.
+  const pressedAt = (slug, path) => {
+    const now = press.pressing.value;
+    release();
+    return now && now.app.slug === slug && now.path === path ? now.at : Date.now();
+  };
   return {
     state,
-    open: (app, path = "") => set(opened(state, app, Date.now(), path)),
+    pressing: press.pressing,
+    press: (app, path = "") => {
+      const at = Date.now();
+      const entry = pressed(state, app, at, path);
+      release();
+      if (!entry) return;
+      press.pressing.value = { app: entry, path, at };
+      press.timer = setTimeout(release, PRESS_MS);
+    },
+    letGo: (slug) => press.pressing.value?.app.slug === slug && release(),
+    open: (app, path = "") => set(opened(state, app, pressedAt(app.slug, path), path)),
     close: (slug) => set(closed(state, slug)),
-    show: (slug) => set(shown(state, slug, Date.now())),
+    show: (slug) => set(shown(state, slug, pressedAt(slug, ""))),
     hide: () => set(shown(state, "", Date.now())),
     beside: (slug) => set(besideChats(state, slug)),
     back: () => set(backToBar(state)),

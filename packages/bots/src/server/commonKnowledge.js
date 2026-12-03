@@ -99,6 +99,9 @@ export function createCommonKnowledge({ records }) {
   });
 }
 
+// Each tool's input, made once as the module loads: every turn offers the same schema, which the agent converts once.
+const SHARE_COMMON_KNOWLEDGE_INPUT = z.object({ text: z.string().min(3).max(500).describe("What every bot should know, worded for everyone") });
+
 /**
  * share_common_knowledge, in the person's own turn (`tells`): a card for the person, asking to add something to the
  * home's common knowledge; never contact details or passwords.
@@ -126,7 +129,7 @@ export function commonKnowledgeToolsFor({ turn, withoutSecrets }) {
           description:
             "Tell every bot in this home something they should all know from now on (a date, a decision, an allergy), in one or two sentences: it goes in the home's common knowledge, which every bot reads in every chat. " +
             "It asks the person on a card first; nothing is added until they say yes. Never contact details, numbers or passwords.",
-          inputSchema: z.object({ text: z.string().min(3).max(500).describe("What every bot should know, worded for everyone") }),
+          inputSchema: SHARE_COMMON_KNOWLEDGE_INPUT,
           execute: (input) => share(attempt, input)
         }))
       }

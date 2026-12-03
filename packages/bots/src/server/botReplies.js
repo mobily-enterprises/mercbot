@@ -215,6 +215,7 @@ export function createBotReplies({
       appsVia,
       inbox,
       handsOver: !holdEnding,
+      present,
       // Goals for a bot in a chat (not a bot's request); only the person's own turn can open one, and a goal round can
       // work on it.
       goalOperations: seat.chat_bot_id && !routineRun && !turn.viaBot && (human || goalTurn)
@@ -254,7 +255,8 @@ export function createBotReplies({
     const checkpointed = Boolean(seat.chat_bot_id) && (human || goalTurn) && !routineRun && !requestTurn;
     const asked = Number([...history].reverse().find((message) => message.role === "user")?.id) || 0;
     heard.upTo = asked;
-    const saved = checkpointed ? await chatHistory.runs.saved(seat.chat_bot_id) : null;
+    // A person's reply read what its run had saved with its hold (replyRun.saved), just after its claim.
+    const saved = checkpointed ? (replyRun ? replyRun.saved : await chatHistory.runs.saved(seat.chat_bot_id)) : null;
     // A routine's, an Apps task's or a request's run keeps its steps on its own row instead (D-59, O22): one its server
     // left part-way carries on from them on the server that took it over.
     const resumed = checkpoint
@@ -451,7 +453,7 @@ export function createBotReplies({
       ...(discussion ? { discussion: String(discussion.id), round: discussion.round } : {})
     }, members);
     // Cards are for the person the bot works for (R4): only they answer them.
-    const asker = { id: seat.user_id, name: (await records.chats.names([seat.user_id], call)).get(seat.user_id) || "the person" };
+    const asker = await askerOf(records, seat, present, call);
     const forAsker = (message) => (CARD_KINDS.has(message.kind) ? { ...message, body: { ...message.body, for: asker } } : message);
     const appended = await records.chats.withTransaction(call, async (txOptions) => {
       await keepFeeds(txOptions);
@@ -502,8 +504,8 @@ export function createBotReplies({
    * @param {import("./types.js").CallOptions} options the person's request
    * @returns {Promise<{ messages: object[] } | { pending: true }>}
    */
-  async function replyIn(chatId, { timeZone, language, afterMessageId, afterCard = false }, options) {
-    const chat = await records.chats.get(String(chatId), options);
+  async function replyIn(chatId, { timeZone, language, afterMessageId, afterCard = false }, options, known = null) {
+    const chat = known ?? await records.chats.get(String(chatId), options);
     const present = await presentIn(records, chat.id, chat.bots_join_in, options);
     const after = Number(afterMessageId) || 0;
     const since = async () => ({ messages: after > 0 ? pageShaped(await records.messages.messagesAfter(chat.id, after, options)) : [] });
@@ -766,6 +768,13 @@ async function arrivedWhileBusy(turns, seat, asked, call) {
   if (!since || Number(since.body.answers) >= asked) return "";
   const [message] = await turns.messages(seat.chat_id, { role: "user", kind: "text", ...newerThan(asked - 1) }, { limit: 1 }, call);
   return message ? waitingWords(message) : "";
+}
+
+/** The person a turn works for, `{ id, name }`, named as the chat's people were read for the turn (`present`), else read. */
+async function askerOf(records, seat, present, call) {
+  const name = present?.people.find((person) => person.user_id === seat.user_id)?.name
+    ?? (await records.chats.names([seat.user_id], call)).get(seat.user_id);
+  return { id: seat.user_id, name: name || "the person" };
 }
 
 /** A reply that isn't checkpointed keeps none of its steps along the way. */

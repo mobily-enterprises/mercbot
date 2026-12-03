@@ -2,6 +2,8 @@ import { computed, onScopeDispose, ref, watch } from "vue";
 
 // Keyed by chat (D-112).
 const DRAFTS_KEY = "mercbot.chatDrafts";
+/** Typing in the message box saves the drafts once it pauses this long, not with every key (Speed pass). */
+const SAVE_PAUSE_MS = 400;
 
 function readDrafts() {
   try {
@@ -60,7 +62,31 @@ export function useDrafts({ currentChatId, listed = null }) {
   window.addEventListener("storage", reread);
   onScopeDispose(() => window.removeEventListener("storage", reread));
 
-  watch(drafts, writeDrafts, { deep: true });
+  // Every change replaces the drafts' object, and is kept on the device once typing pauses (SAVE_PAUSE_MS), or at once as
+  // the page goes away or is hidden, or the shell closes: never a key's worth lost.
+  let saving = null;
+  const save = () => {
+    clearTimeout(saving);
+    saving = null;
+    writeDrafts(drafts.value);
+  };
+  const saveNow = () => {
+    if (saving) save();
+  };
+  const saveIfHidden = () => {
+    if (document.visibilityState === "hidden") saveNow();
+  };
+  watch(drafts, () => {
+    clearTimeout(saving);
+    saving = setTimeout(save, SAVE_PAUSE_MS);
+  });
+  window.addEventListener("pagehide", saveNow);
+  if (typeof document !== "undefined") document.addEventListener("visibilitychange", saveIfHidden);
+  onScopeDispose(() => {
+    saveNow();
+    window.removeEventListener("pagehide", saveNow);
+    if (typeof document !== "undefined") document.removeEventListener("visibilitychange", saveIfHidden);
+  });
 
   const currentDraft = computed({
     get: () => drafts.value[currentChatId()] || "",

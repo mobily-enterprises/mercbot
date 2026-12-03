@@ -45,7 +45,7 @@ export function useTemplate(template) {
 // Scripts join the hash only when a template has some, and the bot it comes with only when it has one (D-148), so a
 // template that gains a bot has a new version, which the apps following it take with the bot, and every template
 // without them keeps its version.
-export const templateVersionOf = (template) =>
+const hashOf = (template) =>
   createHash("sha256")
     .update(JSON.stringify([
       template.definition,
@@ -58,6 +58,21 @@ export const templateVersionOf = (template) =>
     ]))
     .digest("hex")
     .slice(0, 16);
+
+// Each template's version, worked out once (a hash of its whole JSON, up to hundreds of KB): the Apps list asks it for
+// every app made from a template, on each page that opens. Kept with the template object, for as long as the parts the
+// hash reads are the same objects: a template's parts are data, replaced and never changed inside (another catalogue,
+// useTemplate, brings a new template; a template given a new definition, tables, scripts or upgrades is hashed again).
+const versions = new WeakMap();
+const partsOf = (template) => [template.definition, template.tables, template.uses, template.scripts, template.bot, template.upgrades];
+export const templateVersionOf = (template) => {
+  const parts = partsOf(template);
+  const known = versions.get(template);
+  if (known && known.parts.every((part, index) => part === parts[index])) return known.version;
+  const version = hashOf(template);
+  versions.set(template, { parts, version });
+  return version;
+};
 
 /**
  * A template's scripts (D-141), each saved into the app's draft as the person installing it, its tests run as any

@@ -58,7 +58,7 @@ const appIcons = ["$calendarToday", "$mail", "$description"];
 // The person's pinned apps, the list's Apps section above People (the person, 28 Nov: not in the top row, which keeps
 // the home's name its room).
 // The apps whose bot the person talks to join it (D-147).
-const { pinned: pinnedApps, open: openApp } = usePinnedApps({ appChats: () => props.model.appChats || [] });
+const { pinned: pinnedApps, open: openApp, press: pressApp, letGo: letGoApp } = usePinnedApps({ appChats: () => props.model.appChats || [] });
 // The Apps heading's + goes to BotApp Center's Get BotApps (D-202).
 const router = useRouter();
 const paths = usePaths();
@@ -105,6 +105,8 @@ const paths = usePaths();
         :home-name="homeName"
         :apps="pinnedApps"
         @open-app="openApp"
+        @press-app="pressApp"
+        @let-go-app="letGoApp"
         @get-apps="router.push({ path: paths.page('/apps'), query: { tab: 'templates' } })"
         @select="emit('select', $event)"
         @command="emit('command', $event)"

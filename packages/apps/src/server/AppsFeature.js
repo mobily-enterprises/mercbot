@@ -84,7 +84,8 @@ const AppsFeature = defineFeature({
           await jobs.prune({ context: systemContext("prune finished app jobs") });
           await apps.practices.sweep();
         },
-        also: () => apps.scripts.runDue({ matchChanges: apps.watches.matchChanges })
+        also: () => apps.scripts.runDue({ matchChanges: apps.watches.matchChanges }),
+        notices
       });
     });
     // Live streams close first, so pages reconnect to another server (D-19).

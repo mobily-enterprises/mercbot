@@ -1,15 +1,13 @@
 <script setup>
 import { computed, nextTick, ref, watch } from "vue";
-import MercbotChatAvatar from "./MercbotChatAvatar.vue";
+import MercbotChatRow from "./MercbotChatRow.vue";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
-import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotContextMenu from "./MercbotContextMenu.vue";
 import MercbotSidebarRow from "./MercbotSidebarRow.vue";
 import AppTile from "../apps/AppTile.vue";
 import { leftLine } from "./archiveBot.js";
 import { chatMenuItems, chatQuestion, sectionMenuItems } from "./chatMenus.js";
 import { chatTitle, isDirect, kindIcon, kindLabel, previewLine, waitingTaskOf } from "./chatView.js";
-import { initialsOf } from "./messageAuthors.js";
 import { useChatDrag } from "./useChatDrag.js";
 import { typingLine, typingNames } from "./useChatTyping.js";
 
@@ -17,7 +15,8 @@ import { typingLine, typingNames } from "./useChatTyping.js";
 // with a pin mark (D-189), then Rooms (the home's everyone chat its first row, D-135, then the pinned rooms, D-207),
 // People and Bots, each folding by its title and with
 // its + (New room; a copy's Invite people, extensions.js peopleActions; Add bots), then hidden and archived rooms. Rows
-// are one line (MercbotSidebarRow): a room shows its members' faces, its name, and a globe or a lock; a
+// are one line (MercbotChatRow, MercbotSidebarRow), each handed what it shows, so a hover, a bot's mood or a chat opened
+// draws again only the rows it changes, never every row (Speed pass): a room shows its members' faces, its name, and a globe or a lock; a
 // person their initials and name; a bot its live face, name and template's name. Rooms the person isn't in are faded,
 // under "N more public rooms" when there are more than three; past seven, people and bots neither added nor talked with
 // lately go under "N more". Menus, drag and drop for rooms and pinned chats. Every change is emitted as a command for the
@@ -44,7 +43,7 @@ const props = defineProps({
   apps: { type: Array, default: () => [] },
   homeName: { type: String, default: "" }
 });
-const emit = defineEmits(["select", "command", "new-room", "add-bots", "open-member", "open-app", "get-apps"]);
+const emit = defineEmits(["select", "command", "new-room", "add-bots", "open-member", "open-app", "press-app", "let-go-app", "get-apps"]);
 
 const command = (name, args = {}) => emit("command", { name, args });
 const titleOf = (chat) => chatTitle(chat, props.me);
@@ -200,7 +199,7 @@ const SECTIONS = computed(() => [
     >
       <ul class="mb-rows">
         <li v-for="chat in tiles" :key="chat.id">
-          <MercbotSidebarRow
+          <MercbotChatRow
             :label="rowLabel(chat)"
             :name="titleOf(chat)"
             :tip="rowTip(chat)"
@@ -217,6 +216,15 @@ const SECTIONS = computed(() => [
             :mentioned="chat.mentioned"
             :unread="chat.unread"
             :draggable="renamingChatId === chat.id ? 'false' : 'true'"
+            :chat="chat"
+            :me="me"
+            :mood="moodOf(chat)"
+            :renaming="renamingChatId === chat.id"
+            :rename-value="renamingChatId === chat.id ? renameValue : ''"
+            rename-placeholder="Its members' names"
+            @update:rename-value="renameValue = $event"
+            @rename-keydown="onRenameKeydown"
+            @rename-commit="commitRename"
             @click="emit('select', chat.id)"
             @contextmenu.prevent="chatMenu($event, chat, 'tile')"
             @mouseenter="hoveredChatId = chat.id"
@@ -224,20 +232,7 @@ const SECTIONS = computed(() => [
             @dragstart="startTileDrag($event, chat)"
             @dragenter.prevent="overTile(chat)"
             @dragend="endDrag"
-          >
-            <MercbotChatAvatar :chat="chat" :me="me" :size="24" :state="moodOf(chat)" />
-            <template v-if="renamingChatId === chat.id" #name>
-              <input
-                v-model="renameValue"
-                class="mb-inline-name"
-                aria-label="Chat name"
-                placeholder="Its members' names"
-                @click.stop
-                @keydown="onRenameKeydown"
-                @blur="commitRename"
-              >
-            </template>
-          </MercbotSidebarRow>
+          />
         </li>
       </ul>
     </section>
@@ -263,7 +258,7 @@ const SECTIONS = computed(() => [
         @drop.prevent="dropTiles"
       >
         <li v-for="chat in [...model.rooms.everyone, ...pinnedRooms]" :key="chat.id" :class="{ 'mb-pinned-room': !chat.everyone }">
-          <MercbotSidebarRow
+          <MercbotChatRow
             :label="rowLabel(chat)"
             :name="titleOf(chat)"
             :tip="rowTip(chat)"
@@ -280,6 +275,15 @@ const SECTIONS = computed(() => [
             :mentioned="chat.mentioned"
             :unread="chat.unread"
             :draggable="chat.everyone || renamingChatId === chat.id ? 'false' : 'true'"
+            :chat="chat"
+            :me="me"
+            :mood="moodOf(chat)"
+            :renaming="renamingChatId === chat.id"
+            :rename-value="renamingChatId === chat.id ? renameValue : ''"
+            :rename-placeholder="chat.everyone ? undefined : 'Its members\' names'"
+            @update:rename-value="renameValue = $event"
+            @rename-keydown="onRenameKeydown"
+            @rename-commit="commitRename"
             @click="emit('select', chat.id)"
             @contextmenu.prevent="chatMenu($event, chat, 'tile')"
             @mouseenter="hoveredChatId = chat.id"
@@ -287,20 +291,7 @@ const SECTIONS = computed(() => [
             @dragstart="startTileDrag($event, chat)"
             @dragenter.prevent="overTile(chat)"
             @dragend="endDrag"
-          >
-            <MercbotChatAvatar :chat="chat" :me="me" :size="24" :state="moodOf(chat)" />
-            <template v-if="renamingChatId === chat.id" #name>
-              <input
-                v-model="renameValue"
-                class="mb-inline-name"
-                aria-label="Chat name"
-                :placeholder="chat.everyone ? undefined : 'Its members\' names'"
-                @click.stop
-                @keydown="onRenameKeydown"
-                @blur="commitRename"
-              >
-            </template>
-          </MercbotSidebarRow>
+          />
         </li>
       </ul>
 
@@ -344,7 +335,7 @@ const SECTIONS = computed(() => [
                beside its faded row for the frames a leave would take. -->
           <TransitionGroup tag="ul" name="mb-reorder" class="mb-rows" :css="false">
             <li v-for="chat in group.chats" :key="chat.id">
-              <MercbotSidebarRow
+              <MercbotChatRow
                 :label="rowLabel(chat)"
                 :name="titleOf(chat)"
                 :tip="rowTip(chat)"
@@ -360,26 +351,22 @@ const SECTIONS = computed(() => [
                 :mentioned="chat.mentioned"
                 :unread="chat.unread"
                 draggable="true"
+                :chat="chat"
+                :me="me"
+                :mood="moodOf(chat)"
+                :renaming="renamingChatId === chat.id"
+                :rename-value="renamingChatId === chat.id ? renameValue : ''"
+                rename-placeholder="Its members' names"
+                @update:rename-value="renameValue = $event"
+                @rename-keydown="onRenameKeydown"
+                @rename-commit="commitRename"
                 @click="emit('select', chat.id)"
                 @contextmenu.prevent="chatMenu($event, chat, 'row')"
                 @mouseenter="hoveredChatId = chat.id"
                 @mouseleave="hoveredChatId = ''"
                 @dragstart="startRowDrag($event, chat)"
                 @dragend="endDrag"
-              >
-                <MercbotChatAvatar :chat="chat" :me="me" :size="24" :state="moodOf(chat)" />
-                <template v-if="renamingChatId === chat.id" #name>
-                  <input
-                    v-model="renameValue"
-                    class="mb-inline-name"
-                    aria-label="Chat name"
-                    placeholder="Its members' names"
-                    @click.stop
-                    @keydown="onRenameKeydown"
-                    @blur="commitRename"
-                  >
-                </template>
-              </MercbotSidebarRow>
+              />
             </li>
           </TransitionGroup>
         </template>
@@ -392,7 +379,7 @@ const SECTIONS = computed(() => [
           </button>
         </li>
         <li v-for="chat in model.rooms.faded" :key="chat.id">
-          <MercbotSidebarRow
+          <MercbotChatRow
             :label="rowLabel(chat)"
             :name="titleOf(chat)"
             :tip="`${rowTip(chat)}\nYou're not in it yet: opening it joins you.`"
@@ -402,10 +389,11 @@ const SECTIONS = computed(() => [
             :switching="chat.id === switchHighlightId"
             :hint="hints[chat.id]"
             faded
+            :chat="chat"
+            :me="me"
+            still
             @click="emit('select', chat.id)"
-          >
-            <MercbotChatAvatar :chat="chat" :me="me" :size="24" still />
-          </MercbotSidebarRow>
+          />
         </li>
         <li v-if="model.rooms.fadedCount > 3 && !model.rooms.fadedMore && !folded.rooms">
           <button type="button" class="mb-more" :aria-expanded="true" @click="command('toggleMore', { section: 'rooms' })">Show fewer</button>
@@ -415,7 +403,7 @@ const SECTIONS = computed(() => [
     </section>
 
     <!-- The person's pinned apps, and the apps whose bot they talk to (D-147): each opens the app, its chat too when that
-         has news or put it here. -->
+         has news or put it here. Pressed, its page starts loading before the click (usePinnedApps' press). -->
     <section v-if="apps.length" class="mb-section" aria-label="Apps">
       <div class="mb-section__head">
         <button type="button" class="mb-section__title" :aria-expanded="!folded.apps" @click="command('foldSection', { section: 'apps' })">
@@ -426,12 +414,14 @@ const SECTIONS = computed(() => [
         <v-btn icon="$add" variant="text" size="small" density="comfortable" aria-label="Get BotApps" data-testid="get-apps" @click="emit('get-apps')" />
       </div>
       <ul v-if="!folded.apps" class="mb-rows">
-        <li v-for="app in apps" :key="app.id">
+        <li v-for="app in apps" :key="app.id" v-memo="[app]">
           <MercbotSidebarRow
             :label="app.name"
             :name="app.name"
             :unread="app.unread"
             :selected="app.selected"
+            @pointerdown="emit('press-app', app, $event)"
+            @pointercancel="emit('let-go-app', app)"
             @click="emit('open-app', app)"
           >
             <AppTile :icon="app.icon" :color="app.color" :picture="app.picture" :size="24" />
@@ -466,7 +456,7 @@ const SECTIONS = computed(() => [
         </v-alert>
         <ul v-else class="mb-rows">
           <li v-for="entry in [...part.section.shown, ...(part.section.moreOpen ? part.section.more : [])]" :key="entry.id">
-            <MercbotSidebarRow
+            <MercbotChatRow
               :label="entryName(entry)"
               :name="entryName(entry)"
               :detail="entry.templateName"
@@ -479,14 +469,14 @@ const SECTIONS = computed(() => [
               :waiting="entry.chat ? waitingTaskOf(entry.chat) : ''"
               :mentioned="entry.mentioned"
               :unread="entry.unread"
+              :bot="entry.entry === 'bot' ? entry.bot : null"
+              :person="entry.entry === 'bot' ? '' : entry.person.name"
+              :mood="entry.entry === 'bot' ? entryMood(entry) : 'idle'"
               @click="emit('select', entry.id)"
               @contextmenu.prevent="entryMenu($event, entry)"
               @mouseenter="hoveredChatId = entry.id"
               @mouseleave="hoveredChatId = ''"
-            >
-              <MercbotAvatar v-if="entry.entry === 'bot'" :bot="entry.bot" :size="24" :state="entryMood(entry)" />
-              <span v-else class="mb-face" aria-hidden="true">{{ initialsOf(entry.person.name) }}</span>
-            </MercbotSidebarRow>
+            />
           </li>
           <li v-if="part.section.more.length">
             <button type="button" class="mb-more" :aria-expanded="part.section.moreOpen" @click="command('toggleMore', { section: part.key })">
@@ -503,15 +493,15 @@ const SECTIONS = computed(() => [
           </button>
           <ul v-if="part.section.archivedOpen" class="mb-rows" aria-label="Archived bots">
             <li v-for="bot in part.section.archived" :key="bot.id">
-              <MercbotSidebarRow
+              <MercbotChatRow
                 :label="`${bot.name}, archived`"
                 :name="bot.name"
                 :tip="`${bot.name}\n${leftLine(bot)}`"
                 faded
+                :bot="bot"
+                still
                 @click="emit('open-member', `bot:${bot.id}`)"
-              >
-                <MercbotAvatar :bot="bot" :size="24" still />
-              </MercbotSidebarRow>
+              />
             </li>
           </ul>
         </template>
@@ -528,7 +518,7 @@ const SECTIONS = computed(() => [
       </div>
       <ul v-if="hiddenExpanded" class="mb-rows">
         <li v-for="chat in model.hidden" :key="chat.id">
-          <MercbotSidebarRow
+          <MercbotChatRow
             :label="rowLabel(chat)"
             :name="titleOf(chat)"
             :tip="rowTip(chat)"
@@ -537,21 +527,16 @@ const SECTIONS = computed(() => [
             :hint="hints[chat.id]"
             :mentioned="chat.mentioned"
             :unread="chat.unread"
+            :chat="chat"
+            :me="me"
+            :renaming="renamingChatId === chat.id"
+            :rename-value="renamingChatId === chat.id ? renameValue : ''"
+            @update:rename-value="renameValue = $event"
+            @rename-keydown="onRenameKeydown"
+            @rename-commit="commitRename"
             @click="emit('select', chat.id)"
             @contextmenu.prevent="chatMenu($event, chat, 'hidden')"
-          >
-            <MercbotChatAvatar :chat="chat" :me="me" :size="24" />
-            <template v-if="renamingChatId === chat.id" #name>
-              <input
-                v-model="renameValue"
-                class="mb-inline-name"
-                aria-label="Chat name"
-                @click.stop
-                @keydown="onRenameKeydown"
-                @blur="commitRename"
-              >
-            </template>
-          </MercbotSidebarRow>
+          />
         </li>
       </ul>
     </section>
@@ -567,7 +552,7 @@ const SECTIONS = computed(() => [
       </div>
       <ul v-if="archivedExpanded" class="mb-rows">
         <li v-for="chat in model.archived" :key="chat.id">
-          <MercbotSidebarRow
+          <MercbotChatRow
             :label="`${titleOf(chat)}, archived`"
             :name="titleOf(chat)"
             :tip="`${titleOf(chat)}\nArchived · read-only`"
@@ -575,11 +560,12 @@ const SECTIONS = computed(() => [
             :switching="chat.id === switchHighlightId"
             :hint="hints[chat.id]"
             faded
+            :chat="chat"
+            :me="me"
+            still
             @click="emit('select', chat.id)"
             @contextmenu.prevent="chatMenu($event, chat, 'archived')"
-          >
-            <MercbotChatAvatar :chat="chat" :me="me" :size="24" still />
-          </MercbotSidebarRow>
+          />
         </li>
         <li v-if="model.archivedMore">
           <button type="button" class="mb-more" @click="command('moreArchived')">{{ Math.max(model.archivedCount - model.archived.length, 1) }} more</button>

@@ -31,7 +31,7 @@
           "input": {}
         }
       },
-      "code": "// The to-buy list, shared by to_buy, shop_run and shop_route: what's on the list, then what's running low (how often\n// each item runs out, from its purchases, D-164), due within two days and not on the list already.\nconst DAY = 86400000;\nconst SOON = 2;\nconst dayOf = (text) => Date.parse(String(text) + \"T00:00:00Z\") / DAY;\nconst isoOf = (day) => new Date(day * DAY).toISOString().slice(0, 10);\nconst plural = (count, word) => count + \" \" + word + (count === 1 ? \"\" : \"s\");\n\nfunction runsOut(dueOn, day) {\n  const days = dayOf(dueOn) - dayOf(day);\n  if (days < 0) return \"Ran out about \" + plural(-days, \"day\") + \" ago\";\n  if (days === 0) return \"Runs out today\";\n  return days === 1 ? \"Runs out tomorrow\" : \"Runs out in \" + plural(days, \"day\");\n}\n\n// Every record a read matches, a page (at most 100) at a time: the list is never cut short.\nasync function everyRecord(table, options) {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(table, { ...options, limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\nasync function toBuy(day) {\n  const wants = await everyRecord(\"shopping_wants\", { where: \"=done != true && removed != true\", sort: \"added\" });\n  const listed = new Set(wants.map((want) => want.item));\n  const rows = wants.map((want) => ({ item: want.name, amount: want.amount ?? null, unit: want.unit || \"\", why: \"On the list\", itemId: want.item, wantId: want.id, section: want.section || null }));\n  const { groups, capped } = await records.query({ from: \"shopping_purchases\", groupBy: \"item\", every: { date: \"bought_on\", amount: \"amount\" } });\n  const until = isoOf(dayOf(day) + SOON);\n  // The query works out the 100 soonest due (D-164), so past its cut only later ones are left out, unless the 100th is\n  // itself due by then (things long run out count): then more may be running low than these, and the rows say so.\n  const last = groups[groups.length - 1];\n  rows.moreLow = Boolean(capped && last && last.dueOn && last.dueOn <= until);\n  // Something overdue by more than twice its usual gap between purchases (how long what was last bought lasts, not one\n  // unit of it) was likely stopped (the owner, 29 Nov): not suggested, still in Items and added by name.\n  const stopped = (group) => dayOf(day) - dayOf(group.dueOn) > 2 * group.lastsDays;\n  const low = groups.filter((group) => group.key && group.dueOn && group.dueOn <= until && !stopped(group) && !listed.has(group.key));\n  if (!low.length) return rows;\n  // The items running low, by their ids, with their units' names, in one read (D-166).\n  const items = await records.list(\"shopping_items\", { where: \"=id in params.ids\", params: { ids: low.map((group) => String(group.key)) }, titles: true, limit: 100 });\n  for (const group of low) {\n    const item = items.find((entry) => entry.id === String(group.key));\n    if (!item) continue;\n    rows.push({\n      item: item.name,\n      amount: Math.round(group.lastsDays * group.perDay * 100) / 100,\n      unit: item.titles.unit || \"\",\n      why: \"Running low\",\n      when: runsOut(group.dueOn, day),\n      dueOn: group.dueOn,\n      lastsDays: Math.round(group.lastsDays),\n      itemId: item.id,\n      wantId: null,\n      section: item.section || null\n    });\n  }\n  return rows;\n}\n\nconst MORE = \"More is running low than this: only the 100 soonest due are worked out. Buy some of these and the rest show.\";\n\n// What to buy now: everything on the list, then what's running low, soonest first. The screen's Running low shows the\n// second part (input.only \"low\"), and says when there's more than it shows (input.only \"more\"); the app's bot gets\n// both, with a last row saying so when there's more.\nasync function main(input) {\n  const rows = await toBuy(today());\n  const only = input && input.only;\n  if (only === \"more\") return rows.moreLow ? [{ text: MORE }] : [];\n  const shown = (only === \"low\" ? rows.filter((row) => row.why === \"Running low\") : rows).map(({ itemId, wantId, section, ...row }) => row);\n  if (rows.moreLow && only !== \"low\") shown.push({ item: null, amount: null, unit: \"\", why: \"More running low\", when: MORE });\n  return shown;\n}",
+      "code": "// The to-buy list, shared by to_buy, shop_run and shop_route: what's on the list, then what's running low (how often\n// each item runs out, from its purchases, D-164), due within two days and not on the list already.\nconst DAY = 86400000;\nconst SOON = 2;\nconst dayOf = (text) => Date.parse(String(text) + \"T00:00:00Z\") / DAY;\nconst isoOf = (day) => new Date(day * DAY).toISOString().slice(0, 10);\nconst plural = (count, word) => count + \" \" + word + (count === 1 ? \"\" : \"s\");\n\nfunction runsOut(dueOn, day) {\n  const days = dayOf(dueOn) - dayOf(day);\n  if (days < 0) return \"Ran out about \" + plural(-days, \"day\") + \" ago\";\n  if (days === 0) return \"Runs out today\";\n  return days === 1 ? \"Runs out tomorrow\" : \"Runs out in \" + plural(days, \"day\");\n}\n\n// Every record a read matches, a page (at most 100) at a time: the list is never cut short.\nasync function everyRecord(table, options) {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(table, { ...options, limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\n// How fast each item runs out, from its purchases (D-164): the query works out the 100 soonest due, so past its cut only\n// later ones are left out, unless the 100th is itself due within two days (things long run out count): then more may be\n// running low than these (moreLow).\nasync function dueSoon(day) {\n  const { groups, capped } = await records.query({ from: \"shopping_purchases\", groupBy: \"item\", every: { date: \"bought_on\", amount: \"amount\" } });\n  const until = isoOf(dayOf(day) + SOON);\n  const last = groups[groups.length - 1];\n  return { groups, until, moreLow: Boolean(capped && last && last.dueOn && last.dueOn <= until) };\n}\n\nasync function toBuy(day) {\n  const wants = await everyRecord(\"shopping_wants\", { where: \"=done != true && removed != true\", sort: \"added\" });\n  const listed = new Set(wants.map((want) => want.item));\n  const rows = wants.map((want) => ({ item: want.name, amount: want.amount ?? null, unit: want.unit || \"\", why: \"On the list\", itemId: want.item, wantId: want.id, section: want.section || null }));\n  const { groups, until, moreLow } = await dueSoon(day);\n  rows.moreLow = moreLow;\n  // Something overdue by more than twice its usual gap between purchases (how long what was last bought lasts, not one\n  // unit of it) was likely stopped (the owner, 29 Nov): not suggested, still in Items and added by name.\n  const stopped = (group) => dayOf(day) - dayOf(group.dueOn) > 2 * group.lastsDays;\n  const low = groups.filter((group) => group.key && group.dueOn && group.dueOn <= until && !stopped(group) && !listed.has(group.key));\n  if (!low.length) return rows;\n  // The items running low, by their ids, with their units' names, in one read (D-166).\n  const items = await records.list(\"shopping_items\", { where: \"=id in params.ids\", params: { ids: low.map((group) => String(group.key)) }, titles: true, limit: 100 });\n  for (const group of low) {\n    const item = items.find((entry) => entry.id === String(group.key));\n    if (!item) continue;\n    rows.push({\n      item: item.name,\n      amount: Math.round(group.lastsDays * group.perDay * 100) / 100,\n      unit: item.titles.unit || \"\",\n      why: \"Running low\",\n      when: runsOut(group.dueOn, day),\n      dueOn: group.dueOn,\n      lastsDays: Math.round(group.lastsDays),\n      itemId: item.id,\n      wantId: null,\n      section: item.section || null\n    });\n  }\n  return rows;\n}\n\nconst MORE = \"More is running low than this: only the 100 soonest due are worked out. Buy some of these and the rest show.\";\n\n// What to buy now: everything on the list, then what's running low, soonest first. The screen's Running low shows the\n// second part (input.only \"low\"), and says when there's more than it shows (input.only \"more\"); the app's bot gets\n// both, with a last row saying so when there's more.\nasync function main(input) {\n  const only = input && input.only;\n  // Whether there's more running low is the purchases' query's alone: the list isn't read for it.\n  if (only === \"more\") return (await dueSoon(today())).moreLow ? [{ text: MORE }] : [];\n  const rows = await toBuy(today());\n  // The list screen's Running low and the line saying there's more, from one run (input.only \"screen\"), which the screen\n  // picks from this answer by name.\n  if (only === \"screen\") {\n    const low = rows.filter((row) => row.why === \"Running low\").map(({ itemId, wantId, section, ...row }) => row);\n    return { low, more: rows.moreLow ? [{ text: MORE }] : [] };\n  }\n  const shown = (only === \"low\" ? rows.filter((row) => row.why === \"Running low\") : rows).map(({ itemId, wantId, section, ...row }) => row);\n  if (rows.moreLow && only !== \"low\") shown.push({ item: null, amount: null, unit: \"\", why: \"More running low\", when: MORE });\n  return shown;\n}",
       "tests": [
         {
           "name": "the list, then what runs out within two days and isn't on it",
@@ -806,6 +806,205 @@
               "lastsDays": 12
             }
           ]
+        },
+        {
+          "name": "the list screen's Running low and whether there's more, from one run",
+          "input": {
+            "only": "screen"
+          },
+          "today": "2026-11-29",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "carton"
+              },
+              {
+                "name": "bag"
+              }
+            ],
+            "shopping_shops": [
+              {
+                "name": "Coles",
+                "position": 1
+              },
+              {
+                "name": "Aldi",
+                "position": 2
+              },
+              {
+                "name": "Corner shop",
+                "position": 3
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Milk",
+                "unit": "1",
+                "section": "Dairy"
+              },
+              {
+                "name": "Coffee",
+                "unit": "2",
+                "section": "Pantry"
+              },
+              {
+                "name": "Bananas",
+                "section": "Fruit and veg"
+              },
+              {
+                "name": "Fish",
+                "section": "Fish"
+              },
+              {
+                "name": "Batteries",
+                "section": "Household"
+              }
+            ],
+            "shopping_item_shops": [
+              {
+                "item": "1",
+                "shop": "1",
+                "preference": 1,
+                "note": "Only non-organic",
+                "area": "Fridges at the back",
+                "distance": 70
+              },
+              {
+                "item": "1",
+                "shop": "2",
+                "preference": 2,
+                "area": "Fridges",
+                "distance": 30
+              },
+              {
+                "item": "2",
+                "shop": "1",
+                "preference": 1,
+                "note": "Beans, not ground",
+                "area": "Aisle 5",
+                "distance": 40
+              },
+              {
+                "item": "3",
+                "shop": "2",
+                "preference": 1,
+                "area": "Veggie section",
+                "distance": 45
+              },
+              {
+                "item": "3",
+                "shop": "1",
+                "preference": 2,
+                "area": "Fruit and veg",
+                "distance": 60
+              },
+              {
+                "item": "5",
+                "shop": "1",
+                "preference": 1,
+                "area": "At the tills",
+                "distance": 0
+              },
+              {
+                "item": "4",
+                "shop": "3",
+                "preference": 1,
+                "note": "Ask for the fresh ones"
+              }
+            ],
+            "shopping_wants": [
+              {
+                "name": "Milk",
+                "item": "1",
+                "amount": 2,
+                "unit": "carton",
+                "section": "Dairy",
+                "added": "2026-11-26",
+                "done": false,
+                "removed": false
+              },
+              {
+                "name": "Fish",
+                "item": "4",
+                "amount": 1,
+                "unit": null,
+                "section": "Fish",
+                "added": "2026-11-27",
+                "done": false,
+                "removed": false
+              },
+              {
+                "name": "Batteries",
+                "item": "5",
+                "amount": 1,
+                "unit": null,
+                "section": "Household",
+                "added": "2026-11-28",
+                "done": false,
+                "removed": false
+              }
+            ],
+            "shopping_purchases": [
+              {
+                "item": "2",
+                "amount": 1,
+                "bought_on": "2026-11-02"
+              },
+              {
+                "item": "2",
+                "amount": 1,
+                "bought_on": "2026-11-16"
+              },
+              {
+                "item": "3",
+                "amount": 1,
+                "bought_on": "2026-11-10"
+              },
+              {
+                "item": "3",
+                "amount": 1,
+                "bought_on": "2026-11-17"
+              },
+              {
+                "item": "3",
+                "amount": 1,
+                "bought_on": "2026-11-24"
+              },
+              {
+                "item": "1",
+                "amount": 2,
+                "bought_on": "2026-11-01"
+              },
+              {
+                "item": "1",
+                "amount": 2,
+                "bought_on": "2026-11-13"
+              }
+            ]
+          },
+          "expect": {
+            "low": [
+              {
+                "item": "Coffee",
+                "amount": 1,
+                "unit": "bag",
+                "why": "Running low",
+                "when": "Runs out tomorrow",
+                "dueOn": "2026-11-30",
+                "lastsDays": 14
+              },
+              {
+                "item": "Bananas",
+                "amount": 1,
+                "unit": "",
+                "why": "Running low",
+                "when": "Runs out in 2 days",
+                "dueOn": "2026-12-01",
+                "lastsDays": 7
+              }
+            ],
+            "more": []
+          }
         }
       ]
     },
@@ -821,7 +1020,7 @@
           }
         }
       },
-      "code": "// The to-buy list, shared by to_buy, shop_run and shop_route: what's on the list, then what's running low (how often\n// each item runs out, from its purchases, D-164), due within two days and not on the list already.\nconst DAY = 86400000;\nconst SOON = 2;\nconst dayOf = (text) => Date.parse(String(text) + \"T00:00:00Z\") / DAY;\nconst isoOf = (day) => new Date(day * DAY).toISOString().slice(0, 10);\nconst plural = (count, word) => count + \" \" + word + (count === 1 ? \"\" : \"s\");\n\nfunction runsOut(dueOn, day) {\n  const days = dayOf(dueOn) - dayOf(day);\n  if (days < 0) return \"Ran out about \" + plural(-days, \"day\") + \" ago\";\n  if (days === 0) return \"Runs out today\";\n  return days === 1 ? \"Runs out tomorrow\" : \"Runs out in \" + plural(days, \"day\");\n}\n\n// Every record a read matches, a page (at most 100) at a time: the list is never cut short.\nasync function everyRecord(table, options) {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(table, { ...options, limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\nasync function toBuy(day) {\n  const wants = await everyRecord(\"shopping_wants\", { where: \"=done != true && removed != true\", sort: \"added\" });\n  const listed = new Set(wants.map((want) => want.item));\n  const rows = wants.map((want) => ({ item: want.name, amount: want.amount ?? null, unit: want.unit || \"\", why: \"On the list\", itemId: want.item, wantId: want.id, section: want.section || null }));\n  const { groups, capped } = await records.query({ from: \"shopping_purchases\", groupBy: \"item\", every: { date: \"bought_on\", amount: \"amount\" } });\n  const until = isoOf(dayOf(day) + SOON);\n  // The query works out the 100 soonest due (D-164), so past its cut only later ones are left out, unless the 100th is\n  // itself due by then (things long run out count): then more may be running low than these, and the rows say so.\n  const last = groups[groups.length - 1];\n  rows.moreLow = Boolean(capped && last && last.dueOn && last.dueOn <= until);\n  // Something overdue by more than twice its usual gap between purchases (how long what was last bought lasts, not one\n  // unit of it) was likely stopped (the owner, 29 Nov): not suggested, still in Items and added by name.\n  const stopped = (group) => dayOf(day) - dayOf(group.dueOn) > 2 * group.lastsDays;\n  const low = groups.filter((group) => group.key && group.dueOn && group.dueOn <= until && !stopped(group) && !listed.has(group.key));\n  if (!low.length) return rows;\n  // The items running low, by their ids, with their units' names, in one read (D-166).\n  const items = await records.list(\"shopping_items\", { where: \"=id in params.ids\", params: { ids: low.map((group) => String(group.key)) }, titles: true, limit: 100 });\n  for (const group of low) {\n    const item = items.find((entry) => entry.id === String(group.key));\n    if (!item) continue;\n    rows.push({\n      item: item.name,\n      amount: Math.round(group.lastsDays * group.perDay * 100) / 100,\n      unit: item.titles.unit || \"\",\n      why: \"Running low\",\n      when: runsOut(group.dueOn, day),\n      dueOn: group.dueOn,\n      lastsDays: Math.round(group.lastsDays),\n      itemId: item.id,\n      wantId: null,\n      section: item.section || null\n    });\n  }\n  return rows;\n}\n\n// The shops asked for, by id (the screen) or name (the app's bot), in the home's own order of shops. A name is one\n// shop: the one named exactly so, else the first in that order named so in any case. An unknown name is an error\n// naming the shops there are.\nasync function shopsAsked(asked) {\n  const wanted = (Array.isArray(asked) ? asked : String(asked || \"\").split(\",\")).map((entry) => String(entry).trim()).filter(Boolean);\n  if (!wanted.length) return [];\n  const shops = await everyRecord(\"shopping_shops\", { sort: \"position\" });\n  const lower = (text) => String(text || \"\").toLowerCase();\n  const shopOf = (entry) =>\n    shops.find((shop) => String(shop.id) === entry) || shops.find((shop) => shop.name === entry) || shops.find((shop) => lower(shop.name) === lower(entry)) || null;\n  const unknown = wanted.filter((entry) => !shopOf(entry));\n  if (unknown.length) throw new Error(\"No shop called \" + unknown.join(\", \") + \". The shops are: \" + (shops.map((shop) => shop.name).join(\", \") || \"none yet\") + \".\");\n  const picked = new Set(wanted.map((entry) => shopOf(entry).id));\n  return shops.filter((shop) => picked.has(shop.id));\n}\n\n// Where the items are sold, at the shops given: the items' places there, by preference (1 first).\nasync function placesAt(itemIds, shopIds) {\n  if (!itemIds.length || !shopIds.length) return [];\n  return everyRecord(\"shopping_item_shops\", { where: \"=item in \" + JSON.stringify(itemIds) + \" && shop in \" + JSON.stringify(shopIds), sort: \"preference\" });\n}\n\n// A shop run: for the shops given, what to get at each (each thing at its first choice of them, with its note and where\n// it is), then what none of them sells. One row each, headed by where it's got.\nasync function main(input) {\n  const shops = await shopsAsked(input && input.shops);\n  if (!shops.length) return [];\n  const rows = await toBuy(today());\n  const places = await placesAt([...new Set(rows.map((row) => row.itemId))], shops.map((shop) => shop.id));\n  const rank = (place) => (typeof place.preference === \"number\" ? place.preference : 1000);\n  const firstChoice = (row) => places.filter((place) => place.item === row.itemId).sort((a, b) => rank(a) - rank(b))[0] || null;\n  const out = [];\n  for (const shop of shops) {\n    for (const row of rows) {\n      const place = firstChoice(row);\n      if (!place || place.shop !== shop.id) continue;\n      out.push({ heading: \"At \" + shop.name, shop: shop.name, item: row.item, amount: row.amount, unit: row.unit, why: row.why, note: place.note || \"\", area: place.area || \"\" });\n    }\n  }\n  for (const row of rows.filter((entry) => !firstChoice(entry))) {\n    out.push({ heading: \"You'll miss these\", shop: null, item: row.item, amount: row.amount, unit: row.unit, why: row.why, note: \"\", area: \"\" });\n  }\n  return out;\n}",
+      "code": "// The to-buy list, shared by to_buy, shop_run and shop_route: what's on the list, then what's running low (how often\n// each item runs out, from its purchases, D-164), due within two days and not on the list already.\nconst DAY = 86400000;\nconst SOON = 2;\nconst dayOf = (text) => Date.parse(String(text) + \"T00:00:00Z\") / DAY;\nconst isoOf = (day) => new Date(day * DAY).toISOString().slice(0, 10);\nconst plural = (count, word) => count + \" \" + word + (count === 1 ? \"\" : \"s\");\n\nfunction runsOut(dueOn, day) {\n  const days = dayOf(dueOn) - dayOf(day);\n  if (days < 0) return \"Ran out about \" + plural(-days, \"day\") + \" ago\";\n  if (days === 0) return \"Runs out today\";\n  return days === 1 ? \"Runs out tomorrow\" : \"Runs out in \" + plural(days, \"day\");\n}\n\n// Every record a read matches, a page (at most 100) at a time: the list is never cut short.\nasync function everyRecord(table, options) {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(table, { ...options, limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\n// How fast each item runs out, from its purchases (D-164): the query works out the 100 soonest due, so past its cut only\n// later ones are left out, unless the 100th is itself due within two days (things long run out count): then more may be\n// running low than these (moreLow).\nasync function dueSoon(day) {\n  const { groups, capped } = await records.query({ from: \"shopping_purchases\", groupBy: \"item\", every: { date: \"bought_on\", amount: \"amount\" } });\n  const until = isoOf(dayOf(day) + SOON);\n  const last = groups[groups.length - 1];\n  return { groups, until, moreLow: Boolean(capped && last && last.dueOn && last.dueOn <= until) };\n}\n\nasync function toBuy(day) {\n  const wants = await everyRecord(\"shopping_wants\", { where: \"=done != true && removed != true\", sort: \"added\" });\n  const listed = new Set(wants.map((want) => want.item));\n  const rows = wants.map((want) => ({ item: want.name, amount: want.amount ?? null, unit: want.unit || \"\", why: \"On the list\", itemId: want.item, wantId: want.id, section: want.section || null }));\n  const { groups, until, moreLow } = await dueSoon(day);\n  rows.moreLow = moreLow;\n  // Something overdue by more than twice its usual gap between purchases (how long what was last bought lasts, not one\n  // unit of it) was likely stopped (the owner, 29 Nov): not suggested, still in Items and added by name.\n  const stopped = (group) => dayOf(day) - dayOf(group.dueOn) > 2 * group.lastsDays;\n  const low = groups.filter((group) => group.key && group.dueOn && group.dueOn <= until && !stopped(group) && !listed.has(group.key));\n  if (!low.length) return rows;\n  // The items running low, by their ids, with their units' names, in one read (D-166).\n  const items = await records.list(\"shopping_items\", { where: \"=id in params.ids\", params: { ids: low.map((group) => String(group.key)) }, titles: true, limit: 100 });\n  for (const group of low) {\n    const item = items.find((entry) => entry.id === String(group.key));\n    if (!item) continue;\n    rows.push({\n      item: item.name,\n      amount: Math.round(group.lastsDays * group.perDay * 100) / 100,\n      unit: item.titles.unit || \"\",\n      why: \"Running low\",\n      when: runsOut(group.dueOn, day),\n      dueOn: group.dueOn,\n      lastsDays: Math.round(group.lastsDays),\n      itemId: item.id,\n      wantId: null,\n      section: item.section || null\n    });\n  }\n  return rows;\n}\n\n// The shops asked for, by id (the screen) or name (the app's bot), in the home's own order of shops. A name is one\n// shop: the one named exactly so, else the first in that order named so in any case. An unknown name is an error\n// naming the shops there are.\nasync function shopsAsked(asked) {\n  const wanted = (Array.isArray(asked) ? asked : String(asked || \"\").split(\",\")).map((entry) => String(entry).trim()).filter(Boolean);\n  if (!wanted.length) return [];\n  const shops = await everyRecord(\"shopping_shops\", { sort: \"position\" });\n  const lower = (text) => String(text || \"\").toLowerCase();\n  const shopOf = (entry) =>\n    shops.find((shop) => String(shop.id) === entry) || shops.find((shop) => shop.name === entry) || shops.find((shop) => lower(shop.name) === lower(entry)) || null;\n  const unknown = wanted.filter((entry) => !shopOf(entry));\n  if (unknown.length) throw new Error(\"No shop called \" + unknown.join(\", \") + \". The shops are: \" + (shops.map((shop) => shop.name).join(\", \") || \"none yet\") + \".\");\n  const picked = new Set(wanted.map((entry) => shopOf(entry).id));\n  return shops.filter((shop) => picked.has(shop.id));\n}\n\n// Where the items are sold, at the shops given: the items' places there, by preference (1 first). The items go as\n// parameters (D-166), a hundred a read, so a long list never makes the filter too big to read.\nasync function placesAt(itemIds, shopIds) {\n  if (!itemIds.length || !shopIds.length) return [];\n  const found = [];\n  for (let at = 0; at < itemIds.length; at += 100) {\n    const params = { items: itemIds.slice(at, at + 100), shops: shopIds };\n    found.push(...(await everyRecord(\"shopping_item_shops\", { where: \"=item in params.items && shop in params.shops\", params, sort: \"preference\" })));\n  }\n  if (itemIds.length <= 100) return found;\n  // Several reads' places in one order by preference, as one read gives them (none set last).\n  const rank = (place) => (typeof place.preference === \"number\" ? place.preference : Infinity);\n  return found.sort((a, b) => (rank(a) === rank(b) ? 0 : rank(a) < rank(b) ? -1 : 1));\n}\n\n// A shop run: for the shops given, what to get at each (each thing at its first choice of them, with its note and where\n// it is), then what none of them sells. One row each, headed by where it's got.\nasync function main(input) {\n  const shops = await shopsAsked(input && input.shops);\n  if (!shops.length) return [];\n  const rows = await toBuy(today());\n  const places = await placesAt([...new Set(rows.map((row) => row.itemId))], shops.map((shop) => shop.id));\n  const rank = (place) => (typeof place.preference === \"number\" ? place.preference : 1000);\n  // Each item's first choice of these shops (the lowest preference, the earliest of equals), worked out once for all rows.\n  const first = new Map();\n  for (const place of places) if (!first.has(place.item) || rank(place) < rank(first.get(place.item))) first.set(place.item, place);\n  const firstChoice = (row) => first.get(row.itemId) || null;\n  const out = [];\n  for (const shop of shops) {\n    for (const row of rows) {\n      const place = firstChoice(row);\n      if (!place || place.shop !== shop.id) continue;\n      out.push({ heading: \"At \" + shop.name, shop: shop.name, item: row.item, amount: row.amount, unit: row.unit, why: row.why, note: place.note || \"\", area: place.area || \"\" });\n    }\n  }\n  for (const row of rows.filter((entry) => !firstChoice(entry))) {\n    out.push({ heading: \"You'll miss these\", shop: null, item: row.item, amount: row.amount, unit: row.unit, why: row.why, note: \"\", area: \"\" });\n  }\n  return out;\n}",
       "tests": [
         {
           "name": "each thing at its first choice of the shops, then what they don't sell",
@@ -1652,7 +1851,7 @@
           }
         }
       },
-      "code": "// The to-buy list, shared by to_buy, shop_run and shop_route: what's on the list, then what's running low (how often\n// each item runs out, from its purchases, D-164), due within two days and not on the list already.\nconst DAY = 86400000;\nconst SOON = 2;\nconst dayOf = (text) => Date.parse(String(text) + \"T00:00:00Z\") / DAY;\nconst isoOf = (day) => new Date(day * DAY).toISOString().slice(0, 10);\nconst plural = (count, word) => count + \" \" + word + (count === 1 ? \"\" : \"s\");\n\nfunction runsOut(dueOn, day) {\n  const days = dayOf(dueOn) - dayOf(day);\n  if (days < 0) return \"Ran out about \" + plural(-days, \"day\") + \" ago\";\n  if (days === 0) return \"Runs out today\";\n  return days === 1 ? \"Runs out tomorrow\" : \"Runs out in \" + plural(days, \"day\");\n}\n\n// Every record a read matches, a page (at most 100) at a time: the list is never cut short.\nasync function everyRecord(table, options) {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(table, { ...options, limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\nasync function toBuy(day) {\n  const wants = await everyRecord(\"shopping_wants\", { where: \"=done != true && removed != true\", sort: \"added\" });\n  const listed = new Set(wants.map((want) => want.item));\n  const rows = wants.map((want) => ({ item: want.name, amount: want.amount ?? null, unit: want.unit || \"\", why: \"On the list\", itemId: want.item, wantId: want.id, section: want.section || null }));\n  const { groups, capped } = await records.query({ from: \"shopping_purchases\", groupBy: \"item\", every: { date: \"bought_on\", amount: \"amount\" } });\n  const until = isoOf(dayOf(day) + SOON);\n  // The query works out the 100 soonest due (D-164), so past its cut only later ones are left out, unless the 100th is\n  // itself due by then (things long run out count): then more may be running low than these, and the rows say so.\n  const last = groups[groups.length - 1];\n  rows.moreLow = Boolean(capped && last && last.dueOn && last.dueOn <= until);\n  // Something overdue by more than twice its usual gap between purchases (how long what was last bought lasts, not one\n  // unit of it) was likely stopped (the owner, 29 Nov): not suggested, still in Items and added by name.\n  const stopped = (group) => dayOf(day) - dayOf(group.dueOn) > 2 * group.lastsDays;\n  const low = groups.filter((group) => group.key && group.dueOn && group.dueOn <= until && !stopped(group) && !listed.has(group.key));\n  if (!low.length) return rows;\n  // The items running low, by their ids, with their units' names, in one read (D-166).\n  const items = await records.list(\"shopping_items\", { where: \"=id in params.ids\", params: { ids: low.map((group) => String(group.key)) }, titles: true, limit: 100 });\n  for (const group of low) {\n    const item = items.find((entry) => entry.id === String(group.key));\n    if (!item) continue;\n    rows.push({\n      item: item.name,\n      amount: Math.round(group.lastsDays * group.perDay * 100) / 100,\n      unit: item.titles.unit || \"\",\n      why: \"Running low\",\n      when: runsOut(group.dueOn, day),\n      dueOn: group.dueOn,\n      lastsDays: Math.round(group.lastsDays),\n      itemId: item.id,\n      wantId: null,\n      section: item.section || null\n    });\n  }\n  return rows;\n}\n\n// The shops asked for, by id (the screen) or name (the app's bot), in the home's own order of shops. A name is one\n// shop: the one named exactly so, else the first in that order named so in any case. An unknown name is an error\n// naming the shops there are.\nasync function shopsAsked(asked) {\n  const wanted = (Array.isArray(asked) ? asked : String(asked || \"\").split(\",\")).map((entry) => String(entry).trim()).filter(Boolean);\n  if (!wanted.length) return [];\n  const shops = await everyRecord(\"shopping_shops\", { sort: \"position\" });\n  const lower = (text) => String(text || \"\").toLowerCase();\n  const shopOf = (entry) =>\n    shops.find((shop) => String(shop.id) === entry) || shops.find((shop) => shop.name === entry) || shops.find((shop) => lower(shop.name) === lower(entry)) || null;\n  const unknown = wanted.filter((entry) => !shopOf(entry));\n  if (unknown.length) throw new Error(\"No shop called \" + unknown.join(\", \") + \". The shops are: \" + (shops.map((shop) => shop.name).join(\", \") || \"none yet\") + \".\");\n  const picked = new Set(wanted.map((entry) => shopOf(entry).id));\n  return shops.filter((shop) => picked.has(shop.id));\n}\n\n// Where the items are sold, at the shops given: the items' places there, by preference (1 first).\nasync function placesAt(itemIds, shopIds) {\n  if (!itemIds.length || !shopIds.length) return [];\n  return everyRecord(\"shopping_item_shops\", { where: \"=item in \" + JSON.stringify(itemIds) + \" && shop in \" + JSON.stringify(shopIds), sort: \"preference\" });\n}\n\n// What was got at the shop today, ticked, to end its way round: unticking one puts it back (put_back), so a mis-tap in\n// the shop is undone. A thing ticked off the list keeps how many it had there; one running low, its purchase's.\nasync function gotAt(shop, day) {\n  const bought = await everyRecord(\"shopping_purchases\", { where: \"=shop == params.shop && bought_on == params.day\", params: { shop: shop.id, day } });\n  if (!bought.length) return [];\n  const done = await everyRecord(\"shopping_wants\", { where: \"=done == true && removed != true && bought_on == params.day\", params: { day } });\n  const itemIds = [...new Set(bought.map((purchase) => purchase.item))];\n  const items = [];\n  for (let at = 0; at < itemIds.length; at += 100) {\n    items.push(...(await records.list(\"shopping_items\", { where: \"=id in params.ids\", params: { ids: itemIds.slice(at, at + 100) }, titles: true, limit: 100 })));\n  }\n  const rows = [];\n  for (const purchase of bought) {\n    const item = items.find((entry) => entry.id === purchase.item);\n    if (!item) continue;\n    const want = done.find((entry) => entry.item === item.id) || null;\n    rows.push({\n      step: null,\n      area: \"Got here today\",\n      item: item.name,\n      amount: want ? want.amount ?? null : purchase.amount ?? null,\n      unit: want ? want.unit || \"\" : item.titles.unit || \"\",\n      why: \"Got today\",\n      note: \"\",\n      itemId: item.id,\n      wantId: want ? want.id : null\n    });\n  }\n  return rows.sort((a, b) => a.item.localeCompare(b.item));\n}\n\n// The way round one shop: what to buy that it sells, in walking order (route.order): area by area from the farthest\n// from the tills, the tills last; an area without a distance after those, and what has no place there yet at the end;\n// then what was got there today, ticked.\nasync function main(input) {\n  const [shop] = await shopsAsked(input && input.shop ? [input.shop] : []);\n  if (!shop) return [];\n  const rows = await toBuy(today());\n  const places = await placesAt([...new Set(rows.map((row) => row.itemId))], [shop.id]);\n  const placeOf = (row) => places.find((place) => place.item === row.itemId) || null;\n  const here = rows.filter(placeOf);\n  const measured = (place) => typeof place.distance === \"number\";\n  // An area's place in the walk: the farther its farthest item is from the tills, the sooner.\n  const reach = new Map();\n  for (const row of here) {\n    const place = placeOf(row);\n    const area = place.area || \"\";\n    if (area && measured(place)) reach.set(area, Math.max(reach.get(area) ?? -1, place.distance));\n  }\n  // Areas without a distance keep their names, after the measured ones, in the order they come.\n  const unmeasured = [...new Set(here.map((row) => placeOf(row).area || \"\").filter((area) => area && !reach.has(area)))];\n  const areas = [...[...reach.keys()].sort((a, b) => reach.get(b) - reach.get(a)), ...unmeasured];\n  const stops = here.map((row, index) => {\n    const place = placeOf(row);\n    const area = place.area || \"\";\n    return { key: index, area, areaOrder: areas.includes(area) ? areas.indexOf(area) : null, distance: measured(place) ? place.distance : null };\n  });\n  const ordered = await route.order(stops);\n  const walk = ordered.map((stop, step) => {\n    const row = here[stop.key];\n    const place = placeOf(row);\n    return { step: step + 1, area: stop.areaOrder === null ? \"Not placed yet\" : stop.area, item: row.item, amount: row.amount, unit: row.unit, why: row.why, note: place.note || \"\", itemId: row.itemId, wantId: row.wantId };\n  });\n  return [...walk, ...(await gotAt(shop, today()))];\n}",
+      "code": "// The to-buy list, shared by to_buy, shop_run and shop_route: what's on the list, then what's running low (how often\n// each item runs out, from its purchases, D-164), due within two days and not on the list already.\nconst DAY = 86400000;\nconst SOON = 2;\nconst dayOf = (text) => Date.parse(String(text) + \"T00:00:00Z\") / DAY;\nconst isoOf = (day) => new Date(day * DAY).toISOString().slice(0, 10);\nconst plural = (count, word) => count + \" \" + word + (count === 1 ? \"\" : \"s\");\n\nfunction runsOut(dueOn, day) {\n  const days = dayOf(dueOn) - dayOf(day);\n  if (days < 0) return \"Ran out about \" + plural(-days, \"day\") + \" ago\";\n  if (days === 0) return \"Runs out today\";\n  return days === 1 ? \"Runs out tomorrow\" : \"Runs out in \" + plural(days, \"day\");\n}\n\n// Every record a read matches, a page (at most 100) at a time: the list is never cut short.\nasync function everyRecord(table, options) {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(table, { ...options, limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\n// How fast each item runs out, from its purchases (D-164): the query works out the 100 soonest due, so past its cut only\n// later ones are left out, unless the 100th is itself due within two days (things long run out count): then more may be\n// running low than these (moreLow).\nasync function dueSoon(day) {\n  const { groups, capped } = await records.query({ from: \"shopping_purchases\", groupBy: \"item\", every: { date: \"bought_on\", amount: \"amount\" } });\n  const until = isoOf(dayOf(day) + SOON);\n  const last = groups[groups.length - 1];\n  return { groups, until, moreLow: Boolean(capped && last && last.dueOn && last.dueOn <= until) };\n}\n\nasync function toBuy(day) {\n  const wants = await everyRecord(\"shopping_wants\", { where: \"=done != true && removed != true\", sort: \"added\" });\n  const listed = new Set(wants.map((want) => want.item));\n  const rows = wants.map((want) => ({ item: want.name, amount: want.amount ?? null, unit: want.unit || \"\", why: \"On the list\", itemId: want.item, wantId: want.id, section: want.section || null }));\n  const { groups, until, moreLow } = await dueSoon(day);\n  rows.moreLow = moreLow;\n  // Something overdue by more than twice its usual gap between purchases (how long what was last bought lasts, not one\n  // unit of it) was likely stopped (the owner, 29 Nov): not suggested, still in Items and added by name.\n  const stopped = (group) => dayOf(day) - dayOf(group.dueOn) > 2 * group.lastsDays;\n  const low = groups.filter((group) => group.key && group.dueOn && group.dueOn <= until && !stopped(group) && !listed.has(group.key));\n  if (!low.length) return rows;\n  // The items running low, by their ids, with their units' names, in one read (D-166).\n  const items = await records.list(\"shopping_items\", { where: \"=id in params.ids\", params: { ids: low.map((group) => String(group.key)) }, titles: true, limit: 100 });\n  for (const group of low) {\n    const item = items.find((entry) => entry.id === String(group.key));\n    if (!item) continue;\n    rows.push({\n      item: item.name,\n      amount: Math.round(group.lastsDays * group.perDay * 100) / 100,\n      unit: item.titles.unit || \"\",\n      why: \"Running low\",\n      when: runsOut(group.dueOn, day),\n      dueOn: group.dueOn,\n      lastsDays: Math.round(group.lastsDays),\n      itemId: item.id,\n      wantId: null,\n      section: item.section || null\n    });\n  }\n  return rows;\n}\n\n// The shops asked for, by id (the screen) or name (the app's bot), in the home's own order of shops. A name is one\n// shop: the one named exactly so, else the first in that order named so in any case. An unknown name is an error\n// naming the shops there are.\nasync function shopsAsked(asked) {\n  const wanted = (Array.isArray(asked) ? asked : String(asked || \"\").split(\",\")).map((entry) => String(entry).trim()).filter(Boolean);\n  if (!wanted.length) return [];\n  const shops = await everyRecord(\"shopping_shops\", { sort: \"position\" });\n  const lower = (text) => String(text || \"\").toLowerCase();\n  const shopOf = (entry) =>\n    shops.find((shop) => String(shop.id) === entry) || shops.find((shop) => shop.name === entry) || shops.find((shop) => lower(shop.name) === lower(entry)) || null;\n  const unknown = wanted.filter((entry) => !shopOf(entry));\n  if (unknown.length) throw new Error(\"No shop called \" + unknown.join(\", \") + \". The shops are: \" + (shops.map((shop) => shop.name).join(\", \") || \"none yet\") + \".\");\n  const picked = new Set(wanted.map((entry) => shopOf(entry).id));\n  return shops.filter((shop) => picked.has(shop.id));\n}\n\n// Where the items are sold, at the shops given: the items' places there, by preference (1 first). The items go as\n// parameters (D-166), a hundred a read, so a long list never makes the filter too big to read.\nasync function placesAt(itemIds, shopIds) {\n  if (!itemIds.length || !shopIds.length) return [];\n  const found = [];\n  for (let at = 0; at < itemIds.length; at += 100) {\n    const params = { items: itemIds.slice(at, at + 100), shops: shopIds };\n    found.push(...(await everyRecord(\"shopping_item_shops\", { where: \"=item in params.items && shop in params.shops\", params, sort: \"preference\" })));\n  }\n  if (itemIds.length <= 100) return found;\n  // Several reads' places in one order by preference, as one read gives them (none set last).\n  const rank = (place) => (typeof place.preference === \"number\" ? place.preference : Infinity);\n  return found.sort((a, b) => (rank(a) === rank(b) ? 0 : rank(a) < rank(b) ? -1 : 1));\n}\n\n// What was got at the shop today, ticked, to end its way round: unticking one puts it back (put_back), so a mis-tap in\n// the shop is undone. A thing ticked off the list keeps how many it had there; one running low, its purchase's.\nasync function gotAt(shop, day) {\n  const bought = await everyRecord(\"shopping_purchases\", { where: \"=shop == params.shop && bought_on == params.day\", params: { shop: shop.id, day } });\n  if (!bought.length) return [];\n  const done = await everyRecord(\"shopping_wants\", { where: \"=done == true && removed != true && bought_on == params.day\", params: { day } });\n  const itemIds = [...new Set(bought.map((purchase) => purchase.item))];\n  const items = [];\n  for (let at = 0; at < itemIds.length; at += 100) {\n    items.push(...(await records.list(\"shopping_items\", { where: \"=id in params.ids\", params: { ids: itemIds.slice(at, at + 100) }, titles: true, limit: 100 })));\n  }\n  const itemOf = new Map(items.map((item) => [item.id, item]));\n  const wantOf = new Map();\n  for (const want of done) if (!wantOf.has(want.item)) wantOf.set(want.item, want);\n  const rows = [];\n  for (const purchase of bought) {\n    const item = itemOf.get(purchase.item);\n    if (!item) continue;\n    const want = wantOf.get(item.id) || null;\n    rows.push({\n      step: null,\n      area: \"Got here today\",\n      item: item.name,\n      amount: want ? want.amount ?? null : purchase.amount ?? null,\n      unit: want ? want.unit || \"\" : item.titles.unit || \"\",\n      why: \"Got today\",\n      note: \"\",\n      itemId: item.id,\n      wantId: want ? want.id : null\n    });\n  }\n  return rows.sort((a, b) => a.item.localeCompare(b.item));\n}\n\n// The way round one shop: what to buy that it sells, in walking order (route.order): area by area from the farthest\n// from the tills, the tills last; an area without a distance after those, and what has no place there yet at the end;\n// then what was got there today, ticked.\nasync function main(input) {\n  const [shop] = await shopsAsked(input && input.shop ? [input.shop] : []);\n  if (!shop) return [];\n  const rows = await toBuy(today());\n  const places = await placesAt([...new Set(rows.map((row) => row.itemId))], [shop.id]);\n  // Each item's place at the shop (its first, by preference), found once for all rows.\n  const placeAt = new Map();\n  for (const place of places) if (!placeAt.has(place.item)) placeAt.set(place.item, place);\n  const placeOf = (row) => placeAt.get(row.itemId) || null;\n  const here = rows.filter(placeOf);\n  const measured = (place) => typeof place.distance === \"number\";\n  // An area's place in the walk: the farther its farthest item is from the tills, the sooner.\n  const reach = new Map();\n  for (const row of here) {\n    const place = placeOf(row);\n    const area = place.area || \"\";\n    if (area && measured(place)) reach.set(area, Math.max(reach.get(area) ?? -1, place.distance));\n  }\n  // Areas without a distance keep their names, after the measured ones, in the order they come.\n  const unmeasured = [...new Set(here.map((row) => placeOf(row).area || \"\").filter((area) => area && !reach.has(area)))];\n  const areas = [...[...reach.keys()].sort((a, b) => reach.get(b) - reach.get(a)), ...unmeasured];\n  const stops = here.map((row, index) => {\n    const place = placeOf(row);\n    const area = place.area || \"\";\n    return { key: index, area, areaOrder: areas.includes(area) ? areas.indexOf(area) : null, distance: measured(place) ? place.distance : null };\n  });\n  const ordered = await route.order(stops);\n  const walk = ordered.map((stop, step) => {\n    const row = here[stop.key];\n    const place = placeOf(row);\n    return { step: step + 1, area: stop.areaOrder === null ? \"Not placed yet\" : stop.area, item: row.item, amount: row.amount, unit: row.unit, why: row.why, note: place.note || \"\", itemId: row.itemId, wantId: row.wantId };\n  });\n  return [...walk, ...(await gotAt(shop, today()))];\n}",
       "tests": [
         {
           "name": "area by area, the farthest from the tills first, the tills last",
@@ -6274,7 +6473,7 @@
       "kind": "action",
       "summary": "Puts what's running low on the list, as many as were last bought.",
       "settings": {},
-      "code": "// The to-buy list, shared by to_buy, shop_run and shop_route: what's on the list, then what's running low (how often\n// each item runs out, from its purchases, D-164), due within two days and not on the list already.\nconst DAY = 86400000;\nconst SOON = 2;\nconst dayOf = (text) => Date.parse(String(text) + \"T00:00:00Z\") / DAY;\nconst isoOf = (day) => new Date(day * DAY).toISOString().slice(0, 10);\nconst plural = (count, word) => count + \" \" + word + (count === 1 ? \"\" : \"s\");\n\nfunction runsOut(dueOn, day) {\n  const days = dayOf(dueOn) - dayOf(day);\n  if (days < 0) return \"Ran out about \" + plural(-days, \"day\") + \" ago\";\n  if (days === 0) return \"Runs out today\";\n  return days === 1 ? \"Runs out tomorrow\" : \"Runs out in \" + plural(days, \"day\");\n}\n\n// Every record a read matches, a page (at most 100) at a time: the list is never cut short.\nasync function everyRecord(table, options) {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(table, { ...options, limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\nasync function toBuy(day) {\n  const wants = await everyRecord(\"shopping_wants\", { where: \"=done != true && removed != true\", sort: \"added\" });\n  const listed = new Set(wants.map((want) => want.item));\n  const rows = wants.map((want) => ({ item: want.name, amount: want.amount ?? null, unit: want.unit || \"\", why: \"On the list\", itemId: want.item, wantId: want.id, section: want.section || null }));\n  const { groups, capped } = await records.query({ from: \"shopping_purchases\", groupBy: \"item\", every: { date: \"bought_on\", amount: \"amount\" } });\n  const until = isoOf(dayOf(day) + SOON);\n  // The query works out the 100 soonest due (D-164), so past its cut only later ones are left out, unless the 100th is\n  // itself due by then (things long run out count): then more may be running low than these, and the rows say so.\n  const last = groups[groups.length - 1];\n  rows.moreLow = Boolean(capped && last && last.dueOn && last.dueOn <= until);\n  // Something overdue by more than twice its usual gap between purchases (how long what was last bought lasts, not one\n  // unit of it) was likely stopped (the owner, 29 Nov): not suggested, still in Items and added by name.\n  const stopped = (group) => dayOf(day) - dayOf(group.dueOn) > 2 * group.lastsDays;\n  const low = groups.filter((group) => group.key && group.dueOn && group.dueOn <= until && !stopped(group) && !listed.has(group.key));\n  if (!low.length) return rows;\n  // The items running low, by their ids, with their units' names, in one read (D-166).\n  const items = await records.list(\"shopping_items\", { where: \"=id in params.ids\", params: { ids: low.map((group) => String(group.key)) }, titles: true, limit: 100 });\n  for (const group of low) {\n    const item = items.find((entry) => entry.id === String(group.key));\n    if (!item) continue;\n    rows.push({\n      item: item.name,\n      amount: Math.round(group.lastsDays * group.perDay * 100) / 100,\n      unit: item.titles.unit || \"\",\n      why: \"Running low\",\n      when: runsOut(group.dueOn, day),\n      dueOn: group.dueOn,\n      lastsDays: Math.round(group.lastsDays),\n      itemId: item.id,\n      wantId: null,\n      section: item.section || null\n    });\n  }\n  return rows;\n}\n\n// What's running low (to_buy's own reckoning) goes on the list, as many as were last bought: 40 a press, as a run has\n// 50 record calls and reading takes a few; pressing again adds the rest.\nconst AT_ONCE = 40;\nasync function main(input) {\n  const day = today();\n  const low = (await toBuy(day)).filter((row) => row.why === \"Running low\");\n  if (!low.length) return { notify: \"Nothing is running low.\" };\n  for (const row of low.slice(0, AT_ONCE)) {\n    await records.create(\"shopping_wants\", {\n      name: row.item,\n      item: row.itemId,\n      amount: row.amount,\n      unit: row.unit || null,\n      section: row.section,\n      added: day,\n      done: false,\n      removed: false\n    });\n  }\n  if (low.length > AT_ONCE) return { notify: \"Added \" + AT_ONCE + \" running low to the list. Press it again for the rest.\" };\n  return { notify: \"Added \" + low.length + \" running low to the list.\" };\n}",
+      "code": "// The to-buy list, shared by to_buy, shop_run and shop_route: what's on the list, then what's running low (how often\n// each item runs out, from its purchases, D-164), due within two days and not on the list already.\nconst DAY = 86400000;\nconst SOON = 2;\nconst dayOf = (text) => Date.parse(String(text) + \"T00:00:00Z\") / DAY;\nconst isoOf = (day) => new Date(day * DAY).toISOString().slice(0, 10);\nconst plural = (count, word) => count + \" \" + word + (count === 1 ? \"\" : \"s\");\n\nfunction runsOut(dueOn, day) {\n  const days = dayOf(dueOn) - dayOf(day);\n  if (days < 0) return \"Ran out about \" + plural(-days, \"day\") + \" ago\";\n  if (days === 0) return \"Runs out today\";\n  return days === 1 ? \"Runs out tomorrow\" : \"Runs out in \" + plural(days, \"day\");\n}\n\n// Every record a read matches, a page (at most 100) at a time: the list is never cut short.\nasync function everyRecord(table, options) {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(table, { ...options, limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\n// How fast each item runs out, from its purchases (D-164): the query works out the 100 soonest due, so past its cut only\n// later ones are left out, unless the 100th is itself due within two days (things long run out count): then more may be\n// running low than these (moreLow).\nasync function dueSoon(day) {\n  const { groups, capped } = await records.query({ from: \"shopping_purchases\", groupBy: \"item\", every: { date: \"bought_on\", amount: \"amount\" } });\n  const until = isoOf(dayOf(day) + SOON);\n  const last = groups[groups.length - 1];\n  return { groups, until, moreLow: Boolean(capped && last && last.dueOn && last.dueOn <= until) };\n}\n\nasync function toBuy(day) {\n  const wants = await everyRecord(\"shopping_wants\", { where: \"=done != true && removed != true\", sort: \"added\" });\n  const listed = new Set(wants.map((want) => want.item));\n  const rows = wants.map((want) => ({ item: want.name, amount: want.amount ?? null, unit: want.unit || \"\", why: \"On the list\", itemId: want.item, wantId: want.id, section: want.section || null }));\n  const { groups, until, moreLow } = await dueSoon(day);\n  rows.moreLow = moreLow;\n  // Something overdue by more than twice its usual gap between purchases (how long what was last bought lasts, not one\n  // unit of it) was likely stopped (the owner, 29 Nov): not suggested, still in Items and added by name.\n  const stopped = (group) => dayOf(day) - dayOf(group.dueOn) > 2 * group.lastsDays;\n  const low = groups.filter((group) => group.key && group.dueOn && group.dueOn <= until && !stopped(group) && !listed.has(group.key));\n  if (!low.length) return rows;\n  // The items running low, by their ids, with their units' names, in one read (D-166).\n  const items = await records.list(\"shopping_items\", { where: \"=id in params.ids\", params: { ids: low.map((group) => String(group.key)) }, titles: true, limit: 100 });\n  for (const group of low) {\n    const item = items.find((entry) => entry.id === String(group.key));\n    if (!item) continue;\n    rows.push({\n      item: item.name,\n      amount: Math.round(group.lastsDays * group.perDay * 100) / 100,\n      unit: item.titles.unit || \"\",\n      why: \"Running low\",\n      when: runsOut(group.dueOn, day),\n      dueOn: group.dueOn,\n      lastsDays: Math.round(group.lastsDays),\n      itemId: item.id,\n      wantId: null,\n      section: item.section || null\n    });\n  }\n  return rows;\n}\n\n// What's running low (to_buy's own reckoning) goes on the list, as many as were last bought: 40 a press, as a run has\n// 50 record calls and reading takes a few; pressing again adds the rest.\nconst AT_ONCE = 40;\nasync function main(input) {\n  const day = today();\n  const low = (await toBuy(day)).filter((row) => row.why === \"Running low\");\n  if (!low.length) return { notify: \"Nothing is running low.\" };\n  await records.createMany(\"shopping_wants\", low.slice(0, AT_ONCE).map((row) => ({\n    name: row.item,\n    item: row.itemId,\n    amount: row.amount,\n    unit: row.unit || null,\n    section: row.section,\n    added: day,\n    done: false,\n    removed: false\n  })));\n  if (low.length > AT_ONCE) return { notify: \"Added \" + AT_ONCE + \" running low to the list. Press it again for the rest.\" };\n  return { notify: \"Added \" + low.length + \" running low to the list.\" };\n}",
       "tests": [
         {
           "name": "what's running low goes on the list",
@@ -6968,7 +7167,7 @@
           "input": {}
         }
       },
-      "code": "// What's in the kitchen (D-171, amended): every purchase not used up yet, open or not, with the share of its life it has\n// used, the whole days it has left and its words, open things first, the soonest to go off first. A thing is open once\n// it's opened, or from the day it's bought when it opens at once (fruit). Open, its life is the days since it was opened\n// (or bought) over how long it keeps once open; unopened, the days since it was bought over how long it keeps unopened.\n// Its days left are 0 on its last day (\"Use today\") and below 0 once past it (\"Open too long\", \"Past its date\"); the screen colours a thing by them, as\n// people read them, and draws the share used as its arc (capped at 1). Without a time it has no colour (used and left\n// null): \"Keeps unopened\", or \"No time set\" once open. Its day is the home's, from today(). At most the 100 longest in\n// the kitchen are read, and past them the 100 opened and the 100 bought most lately too, so milk opened yesterday or\n// bananas bought this week are never missed from Use first: a read costs the same however full it is, and past them a\n// last row (or \"more\") says so, never silently. With input.item, only that item's things (its page), and no last row.\nconst DAY = 86400000;\nconst MOST = 100;\nconst FIRST = 3;\nconst SOON = 3;\nconst MORE = \"More is in the kitchen than this: shown are the 100 longest there and the 100 opened and the 100 bought most lately. Mark what's used up and the rest show.\";\nconst SOONEST = \"More is in the kitchen than this: these are the 100 that go off soonest of the 100 longest there and the 100 opened and the 100 bought most lately.\";\nconst dayOf = (text) => Math.round(Date.parse(String(text) + \"T00:00:00Z\") / DAY);\nconst plural = (count, word) => count + \" \" + word + (count === 1 ? \"\" : \"s\");\n\n// Short, so a row's words fit one line beside its ring and its buttons on a phone: \"opened 3d ago\".\nfunction ago(days, what) {\n  return days <= 0 ? what + \" today\" : what + \" \" + days + \"d ago\";\n}\n\n// A thing's life on `day`: open or not, the share of its life used (0 to 1), its whole days left (null without a time)\n// and its words.\nfunction lifeOf(purchase, item, day) {\n  const open = Boolean(purchase.opened_on) || item.opens_at_once === true;\n  const since = purchase.opened_on || purchase.bought_on;\n  const days = Math.max(0, dayOf(day) - dayOf(since));\n  const keeps = open ? item.open_days : item.closed_days;\n  const detail = ago(days, purchase.opened_on ? \"opened\" : \"bought\");\n  if (!(typeof keeps === \"number\" && keeps > 0)) return { open, used: null, left: null, life: open ? \"No time set\" : \"Keeps unopened\", days, detail };\n  const left = Math.ceil(keeps - days);\n  const life = left > 1 ? plural(left, \"day\") + \" left\" : left === 1 ? \"1 day left\" : left === 0 ? \"Use today\" : open ? \"Open too long\" : \"Past its date\";\n  return { open, used: Math.round(Math.min(1, days / keeps) * 1000) / 1000, left, life, days, detail };\n}\n\n// Open things first, then the fewest days left (no time last), then the most of its life used, then the longest there,\n// then by name.\nfunction urgency(a, b) {\n  if (a.open !== b.open) return a.open ? -1 : 1;\n  if (a.left !== b.left) return a.left === null ? 1 : b.left === null ? -1 : a.left - b.left;\n  if (a.used !== b.used) return b.used - a.used;\n  return b.days - a.days || a.item.localeCompare(b.item);\n}\n\nasync function main(input) {\n  const only = input && input.only;\n  const one = input && input.item ? String(input.item) : null;\n  const kept = one ? { where: \"=used_up != true && item == params.item\", params: { item: one } } : { where: \"=used_up != true\" };\n  // How many are in the kitchen, counted in the database: more than are read, and the last row says so.\n  const more = !one && (await records.totals(\"shopping_purchases\", { ...kept, groupBy: \"used_up\" })).reduce((sum, group) => sum + group.count, 0) > MOST;\n  if (only === \"more\") return more ? [{ text: MORE }] : [];\n  const longest = await records.list(\"shopping_purchases\", { ...kept, sort: \"bought_on\", limit: MOST });\n  // Past the 100 longest, what's open or new is read apart: those are what go off soonest.\n  const lately = more\n    ? [\n        ...(await records.list(\"shopping_purchases\", { where: \"=used_up != true && opened_on != \\\"\\\"\", sort: \"-opened_on\", limit: MOST })),\n        ...(await records.list(\"shopping_purchases\", { ...kept, sort: \"-bought_on\", limit: MOST }))\n      ]\n    : [];\n  const purchases = [...new Map([...longest, ...lately].map((purchase) => [purchase.id, purchase])).values()];\n  const ids = [...new Set(purchases.map((purchase) => purchase.item))];\n  const items = [];\n  for (let at = 0; at < ids.length; at += MOST) {\n    items.push(...(await records.list(\"shopping_items\", { where: \"=id in params.ids\", params: { ids: ids.slice(at, at + MOST) }, limit: MOST })));\n  }\n  const day = today();\n  const things = [];\n  for (const purchase of purchases) {\n    const item = items.find((entry) => entry.id === purchase.item);\n    if (item) things.push({ id: purchase.id, item: item.name, item_id: item.id, ...lifeOf(purchase, item, day) });\n  }\n  const rows = things\n    .sort(urgency)\n    .map(({ id, item, item_id, open, used, left, life, detail }) => ({ id, item, item_id, state: open ? \"Open\" : \"Unopened\", used, left, life, detail }));\n  // Use first: what's amber or red, 3 days left or fewer, the soonest first.\n  if (only === \"first\") return rows.filter((row) => row.left !== null && row.left <= SOON).sort((a, b) => a.left - b.left || b.used - a.used).slice(0, FIRST);\n  if (only === \"things\" || !more) return rows;\n  // Pantry's answer: the 100 that go off soonest, so it fits a bot's answer, and a last row saying there's more.\n  return [...rows.slice(0, MOST), { id: null, item: \"More in the kitchen\", item_id: null, state: \"More\", used: null, left: null, life: SOONEST, detail: \"\" }];\n}\n",
+      "code": "// What's in the kitchen (D-171, amended): every purchase not used up yet, open or not, with the share of its life it has\n// used, the whole days it has left and its words, open things first, the soonest to go off first. A thing is open once\n// it's opened, or from the day it's bought when it opens at once (fruit). Open, its life is the days since it was opened\n// (or bought) over how long it keeps once open; unopened, the days since it was bought over how long it keeps unopened.\n// Its days left are 0 on its last day (\"Use today\") and below 0 once past it (\"Open too long\", \"Past its date\"); the screen colours a thing by them, as\n// people read them, and draws the share used as its arc (capped at 1). Without a time it has no colour (used and left\n// null): \"Keeps unopened\", or \"No time set\" once open. Its day is the home's, from today(). At most the 100 longest in\n// the kitchen are read, and past them the 100 opened and the 100 bought most lately too, so milk opened yesterday or\n// bananas bought this week are never missed from Use first: a read costs the same however full it is, and past them a\n// last row (or \"more\") says so, never silently. With input.item, only that item's things (its page), and no last row.\nconst DAY = 86400000;\nconst MOST = 100;\nconst FIRST = 3;\nconst SOON = 3;\nconst MORE = \"More is in the kitchen than this: shown are the 100 longest there and the 100 opened and the 100 bought most lately. Mark what's used up and the rest show.\";\nconst SOONEST = \"More is in the kitchen than this: these are the 100 that go off soonest of the 100 longest there and the 100 opened and the 100 bought most lately.\";\nconst dayOf = (text) => Math.round(Date.parse(String(text) + \"T00:00:00Z\") / DAY);\nconst plural = (count, word) => count + \" \" + word + (count === 1 ? \"\" : \"s\");\n\n// Short, so a row's words fit one line beside its ring and its buttons on a phone: \"opened 3d ago\".\nfunction ago(days, what) {\n  return days <= 0 ? what + \" today\" : what + \" \" + days + \"d ago\";\n}\n\n// A thing's life on `day`: open or not, the share of its life used (0 to 1), its whole days left (null without a time)\n// and its words.\nfunction lifeOf(purchase, item, day) {\n  const open = Boolean(purchase.opened_on) || item.opens_at_once === true;\n  const since = purchase.opened_on || purchase.bought_on;\n  const days = Math.max(0, dayOf(day) - dayOf(since));\n  const keeps = open ? item.open_days : item.closed_days;\n  const detail = ago(days, purchase.opened_on ? \"opened\" : \"bought\");\n  if (!(typeof keeps === \"number\" && keeps > 0)) return { open, used: null, left: null, life: open ? \"No time set\" : \"Keeps unopened\", days, detail };\n  const left = Math.ceil(keeps - days);\n  const life = left > 1 ? plural(left, \"day\") + \" left\" : left === 1 ? \"1 day left\" : left === 0 ? \"Use today\" : open ? \"Open too long\" : \"Past its date\";\n  return { open, used: Math.round(Math.min(1, days / keeps) * 1000) / 1000, left, life, days, detail };\n}\n\n// Open things first, then the fewest days left (no time last), then the most of its life used, then the longest there,\n// then by name.\nfunction urgency(a, b) {\n  if (a.open !== b.open) return a.open ? -1 : 1;\n  if (a.left !== b.left) return a.left === null ? 1 : b.left === null ? -1 : a.left - b.left;\n  if (a.used !== b.used) return b.used - a.used;\n  return b.days - a.days || a.item.localeCompare(b.item);\n}\n\nasync function main(input) {\n  const only = input && input.only;\n  const one = input && input.item ? String(input.item) : null;\n  const kept = one ? { where: \"=used_up != true && item == params.item\", params: { item: one } } : { where: \"=used_up != true\" };\n  // How many are in the kitchen, counted in the database: more than are read, and the last row says so.\n  const more = !one && (await records.totals(\"shopping_purchases\", { ...kept, groupBy: \"used_up\" })).reduce((sum, group) => sum + group.count, 0) > MOST;\n  if (only === \"more\") return more ? [{ text: MORE }] : [];\n  const longest = await records.list(\"shopping_purchases\", { ...kept, sort: \"bought_on\", limit: MOST });\n  // Past the 100 longest, what's open or new is read apart: those are what go off soonest.\n  const lately = more\n    ? [\n        ...(await records.list(\"shopping_purchases\", { where: \"=used_up != true && opened_on != \\\"\\\"\", sort: \"-opened_on\", limit: MOST })),\n        ...(await records.list(\"shopping_purchases\", { ...kept, sort: \"-bought_on\", limit: MOST }))\n      ]\n    : [];\n  const purchases = [...new Map([...longest, ...lately].map((purchase) => [purchase.id, purchase])).values()];\n  const ids = [...new Set(purchases.map((purchase) => purchase.item))];\n  const items = [];\n  for (let at = 0; at < ids.length; at += MOST) {\n    items.push(...(await records.list(\"shopping_items\", { where: \"=id in params.ids\", params: { ids: ids.slice(at, at + MOST) }, limit: MOST })));\n  }\n  const day = today();\n  const things = [];\n  for (const purchase of purchases) {\n    const item = items.find((entry) => entry.id === purchase.item);\n    if (item) things.push({ id: purchase.id, item: item.name, item_id: item.id, ...lifeOf(purchase, item, day) });\n  }\n  const rows = things\n    .sort(urgency)\n    .map(({ id, item, item_id, open, used, left, life, detail }) => ({ id, item, item_id, state: open ? \"Open\" : \"Unopened\", used, left, life, detail }));\n  // Use first: what's amber or red, 3 days left or fewer, the soonest first.\n  const first = () => rows.filter((row) => row.left !== null && row.left <= SOON).sort((a, b) => a.left - b.left || b.used - a.used).slice(0, FIRST);\n  // The Kitchen screen's three lists from one run (input.only \"screen\"): its things, Use first, and the line saying\n  // there's more, which the screen picks from this answer by name.\n  if (only === \"screen\") return { things: rows, first: first(), more: more ? [{ text: MORE }] : [] };\n  if (only === \"first\") return first();\n  if (only === \"things\" || !more) return rows;\n  // Pantry's answer: the 100 that go off soonest, so it fits a bot's answer, and a last row saying there's more.\n  return [...rows.slice(0, MOST), { id: null, item: \"More in the kitchen\", item_id: null, state: \"More\", used: null, left: null, life: SOONEST, detail: \"\" }];\n}\n",
       "tests": [
         {
           "name": "opened: the days since it was opened over how long it keeps once open",
@@ -7983,6 +8182,211 @@
             ]
           },
           "expect": []
+        },
+        {
+          "name": "the Kitchen screen's three lists from one run",
+          "input": {
+            "only": "screen"
+          },
+          "today": "2026-11-30",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "carton"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Milk",
+                "unit": "1",
+                "section": "Dairy",
+                "open_days": 5,
+                "closed_days": 10
+              },
+              {
+                "name": "Bananas",
+                "section": "Fruit and veg",
+                "open_days": 7,
+                "opens_at_once": true
+              },
+              {
+                "name": "Long-life milk",
+                "section": "Pantry",
+                "open_days": 4
+              },
+              {
+                "name": "Ketchup",
+                "section": "Pantry",
+                "closed_days": 365
+              },
+              {
+                "name": "Yoghurt",
+                "section": "Dairy",
+                "open_days": 3,
+                "closed_days": 14
+              }
+            ],
+            "shopping_purchases": [
+              {
+                "item": "1",
+                "amount": 1,
+                "bought_on": "2026-11-26",
+                "used_up": false,
+                "opened_on": "2026-11-28"
+              },
+              {
+                "item": "2",
+                "amount": 1,
+                "bought_on": "2026-11-27",
+                "used_up": false
+              },
+              {
+                "item": "3",
+                "amount": 1,
+                "bought_on": "2026-10-01",
+                "used_up": false
+              },
+              {
+                "item": "4",
+                "amount": 1,
+                "bought_on": "2026-11-01",
+                "used_up": false,
+                "opened_on": "2026-11-10"
+              },
+              {
+                "item": "5",
+                "amount": 1,
+                "bought_on": "2026-11-20",
+                "used_up": false,
+                "opened_on": "2026-11-25"
+              },
+              {
+                "item": "1",
+                "amount": 1,
+                "bought_on": "2026-11-29",
+                "used_up": false
+              },
+              {
+                "item": "5",
+                "amount": 1,
+                "bought_on": "2026-11-16",
+                "used_up": false
+              },
+              {
+                "item": "1",
+                "amount": 1,
+                "bought_on": "2026-11-01",
+                "used_up": true
+              }
+            ]
+          },
+          "expect": {
+            "things": [
+              {
+                "id": "5",
+                "item": "Yoghurt",
+                "item_id": "5",
+                "state": "Open",
+                "used": 1,
+                "left": -2,
+                "life": "Open too long",
+                "detail": "opened 5d ago"
+              },
+              {
+                "id": "1",
+                "item": "Milk",
+                "item_id": "1",
+                "state": "Open",
+                "used": 0.4,
+                "left": 3,
+                "life": "3 days left",
+                "detail": "opened 2d ago"
+              },
+              {
+                "id": "2",
+                "item": "Bananas",
+                "item_id": "2",
+                "state": "Open",
+                "used": 0.429,
+                "left": 4,
+                "life": "4 days left",
+                "detail": "bought 3d ago"
+              },
+              {
+                "id": "4",
+                "item": "Ketchup",
+                "item_id": "4",
+                "state": "Open",
+                "used": null,
+                "left": null,
+                "life": "No time set",
+                "detail": "opened 20d ago"
+              },
+              {
+                "id": "7",
+                "item": "Yoghurt",
+                "item_id": "5",
+                "state": "Unopened",
+                "used": 1,
+                "left": 0,
+                "life": "Use today",
+                "detail": "bought 14d ago"
+              },
+              {
+                "id": "6",
+                "item": "Milk",
+                "item_id": "1",
+                "state": "Unopened",
+                "used": 0.1,
+                "left": 9,
+                "life": "9 days left",
+                "detail": "bought 1d ago"
+              },
+              {
+                "id": "3",
+                "item": "Long-life milk",
+                "item_id": "3",
+                "state": "Unopened",
+                "used": null,
+                "left": null,
+                "life": "Keeps unopened",
+                "detail": "bought 60d ago"
+              }
+            ],
+            "first": [
+              {
+                "id": "5",
+                "item": "Yoghurt",
+                "item_id": "5",
+                "state": "Open",
+                "used": 1,
+                "left": -2,
+                "life": "Open too long",
+                "detail": "opened 5d ago"
+              },
+              {
+                "id": "7",
+                "item": "Yoghurt",
+                "item_id": "5",
+                "state": "Unopened",
+                "used": 1,
+                "left": 0,
+                "life": "Use today",
+                "detail": "bought 14d ago"
+              },
+              {
+                "id": "1",
+                "item": "Milk",
+                "item_id": "1",
+                "state": "Open",
+                "used": 0.4,
+                "left": 3,
+                "life": "3 days left",
+                "detail": "opened 2d ago"
+              }
+            ],
+            "more": []
+          }
         }
       ]
     },
@@ -8605,11 +9009,15 @@
             "from": "shopping_items",
             "sort": "name"
           },
-          "low": {
+          "buy": {
             "script": "to_buy",
             "input": {
-              "only": "low"
+              "only": "screen"
             }
+          },
+          "low": {
+            "of": "buy",
+            "pick": "low"
           },
           "got": {
             "from": "shopping_wants",
@@ -8626,10 +9034,8 @@
             "id": "=state.picked"
           },
           "more": {
-            "script": "to_buy",
-            "input": {
-              "only": "more"
-            }
+            "of": "buy",
+            "pick": "more"
           }
         },
         "content": [
@@ -8972,23 +9378,23 @@
       },
       "kitchen": {
         "data": {
-          "things": {
+          "kitchen": {
             "script": "kitchen",
             "input": {
-              "only": "things"
+              "only": "screen"
             }
+          },
+          "things": {
+            "of": "kitchen",
+            "pick": "things"
           },
           "first": {
-            "script": "kitchen",
-            "input": {
-              "only": "first"
-            }
+            "of": "kitchen",
+            "pick": "first"
           },
           "more": {
-            "script": "kitchen",
-            "input": {
-              "only": "more"
-            }
+            "of": "kitchen",
+            "pick": "more"
           }
         },
         "content": [

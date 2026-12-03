@@ -1,36 +1,83 @@
-import { createHttpClient } from "@jskit-ai/http-runtime/client";
-import { AUTH_PATHS } from "@jskit-ai/auth-core/shared/authPaths";
+import { httpClient as client } from "./httpClient.js";
 import { currentHome, requestInHome } from "./homeApi.js";
 import { rememberWayBack, signInInThisTab } from "./signInReturn.js";
 
 // Client for the integrations package (packages/integrations).
-const client = createHttpClient({ credentials: "include", csrf: { sessionPath: AUTH_PATHS.SESSION } });
 
 // Connect apps belongs to the current home (D-37): a person's own accounts and the home's.
 
+// The release's catalogue of apps (D-33), the same for every home: read once a page, by the version the home's state
+// names, which the browser keeps until a release names another (GET /api/plugins/catalogue?v=).
+// readable-check: allow module-state - shared resource: one release's catalogue, the same for every home and screen on the page
+let catalogueRead = null;
+
+/** The catalogue `version` names: read once, or again when a read of it failed or a new release names another. */
+function catalogueOf(version) {
+  if (catalogueRead?.version !== version) {
+    const read = client.request(`/api/plugins/catalogue?v=${encodeURIComponent(version)}`).then((answer) => answer.plugins);
+    catalogueRead = { version, read };
+    read.catch(() => {
+      if (catalogueRead?.read === read) catalogueRead = null;
+    });
+  }
+  return catalogueRead.read;
+}
+
+/**
+ * A Connect apps answer as the whole list, from the home's state (`state=1`: only the apps with something of the home's)
+ * and the catalogue it names, by the routes' rule (packages/integrations registerRoutes.js): every other app is as the
+ * catalogue has it, not installed, with no accounts, every action on and not wanted.
+ * @param {{ plugins: Array<Record<string, any>>, catalogue: string }} answer
+ */
+async function withCatalogue({ plugins: homeApps, catalogue: version, ...answer }) {
+  const home = new Map(homeApps.map((plugin) => [plugin.id, plugin]));
+  const catalogue = await catalogueOf(version);
+  return {
+    ...answer,
+    plugins: catalogue.map((entry) => ({
+      ...entry,
+      installed: false,
+      canRemove: false,
+      accounts: [],
+      ...(entry.actions?.length ? { actions: entry.actions.map((action) => ({ ...action, enabled: true })) } : {}),
+      ...(entry.soon ? { wanted: false } : {}),
+      ...home.get(entry.id)
+    }))
+  };
+}
+
+/** A call whose answer carries Connect apps' list: asked for as the home's state, answered as the whole list. */
+const listing = (path, options) => requestInHome(client, `${path}${path.includes("?") ? "&" : "?"}state=1`, options).then(withCatalogue);
+
 export const pluginsApi = {
-  list: () => requestInHome(client, "/plugins"),
-  install: (pluginId) => requestInHome(client, `/plugins/${pluginId}/install`, { method: "POST", body: {} }),
-  uninstall: (pluginId) => requestInHome(client, `/plugins/${pluginId}`, { method: "DELETE" }),
+  // Connect apps' list, each app with the home's state of it, and the person's skills: the home's state is read on
+  // every call, the catalogue once a page.
+  list: () => listing("/plugins"),
+  // Only the apps installed in the home (`installed=1`), for the composer's tokens and the search palette, which offer
+  // nothing else: not the whole catalogue.
+  installed: () => requestInHome(client, "/plugins?installed=1"),
+  // Each change answers the list as it now stands, read as list's is.
+  install: (pluginId) => listing(`/plugins/${pluginId}/install`, { method: "POST", body: {} }),
+  uninstall: (pluginId) => listing(`/plugins/${pluginId}`, { method: "DELETE" }),
   // An account of the home, for everyone in it (D-111); the label may be empty (D-110).
-  addAccount: (pluginId, name) => requestInHome(client, `/plugins/${pluginId}/accounts`, { method: "POST", body: { name } }),
+  addAccount: (pluginId, name) => listing(`/plugins/${pluginId}/accounts`, { method: "POST", body: { name } }),
   // One account as Connect apps shows it, while the screen waits for its sign-in.
   account: (accountId) => requestInHome(client, `/plugin-accounts/${accountId}`),
-  renameAccount: (accountId, name) => requestInHome(client, `/plugin-accounts/${accountId}`, { method: "PATCH", body: { name } }),
+  renameAccount: (accountId, name) => listing(`/plugin-accounts/${accountId}`, { method: "PATCH", body: { name } }),
   // An account's Request pace (D-96): "gentle", "normal" or "fast".
-  choosePace: (accountId, pace) => requestInHome(client, `/plugin-accounts/${accountId}/pace`, { method: "PUT", body: { pace } }),
+  choosePace: (accountId, pace) => listing(`/plugin-accounts/${accountId}/pace`, { method: "PUT", body: { pace } }),
   // An action's switch on an app's page.
-  setAction: (pluginId, actionId, enabled) => requestInHome(client, `/plugins/${pluginId}/actions/${actionId}`, { method: "PUT", body: { enabled } }),
-  removeAccount: (accountId) => requestInHome(client, `/plugin-accounts/${accountId}`, { method: "DELETE" }),
+  setAction: (pluginId, actionId, enabled) => listing(`/plugins/${pluginId}/actions/${actionId}`, { method: "PUT", body: { enabled } }),
+  removeAccount: (accountId) => listing(`/plugin-accounts/${accountId}`, { method: "DELETE" }),
   // A private skill is the person's in the current home (D-112).
   updateSkill: (skillId, changes) => requestInHome(client, `/skills/${skillId}`, { method: "PATCH", body: changes }),
   deleteSkill: (skillId) => requestInHome(client, `/skills/${skillId}`, { method: "DELETE" }),
   connect: (accountId) => requestInHome(client, `/plugin-accounts/${accountId}/connect`, { method: "POST", body: {} }),
-  finishSignIn: (address) => requestInHome(client, "/connections/finish", { method: "POST", body: { address } }),
+  finishSignIn: (address) => listing("/connections/finish", { method: "POST", body: { address } }),
   // A sign-in this copy lends a copy linked to the person's account, begun here signed in (D-97): `{ url, app }`.
   beginLentSignIn: (state) => client.request("/api/connections/lent/begin", { method: "POST", body: { state } }),
   // An app connected with the home's API credentials (D-93): entering them, and who each person is at the app.
-  enterCredentials: (accountId, values) => requestInHome(client, `/plugin-accounts/${accountId}/credentials`, { method: "POST", body: values }),
+  enterCredentials: (accountId, values) => listing(`/plugin-accounts/${accountId}/credentials`, { method: "POST", body: values }),
   appPerson: (accountId) => requestInHome(client, `/plugin-accounts/${accountId}/people/me`),
   appPeople: (accountId) => requestInHome(client, `/plugin-accounts/${accountId}/people`),
   appUsers: (accountId, words) => requestInHome(client, `/plugin-accounts/${accountId}/app-users?${new URLSearchParams({ q: words })}`),

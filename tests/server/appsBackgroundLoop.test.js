@@ -16,7 +16,7 @@ const settle = async (done) => {
 test("a watch claim that fails is logged, and the due jobs still run", async (context) => {
   const warned = context.mock.method(console, "warn", () => {});
   let ran = 0;
-  const loop = watchesFailing().start({ prune: async () => {}, also: async () => { ran += 1; } });
+  const loop = watchesFailing().start({ prune: async () => {}, also: async () => { ran += 1; }, notices: { subscribeAll: () => () => {} } });
   await settle(() => ran > 0);
   await loop.drain(0);
   assert.equal(ran, 1, "the due jobs ran");

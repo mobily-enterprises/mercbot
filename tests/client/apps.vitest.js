@@ -470,6 +470,8 @@ describe("a screen value's change", () => {
       slug: "shopping", version: "live", tables: [shops], screen, screenKey: "run", params: {}, onEffects: () => {}, onError: () => {},
       api: { query: () => new Promise((resolve) => answers.push(resolve)) }
     });
+    // A record is picked: one with no id picked is no record, asked for by nobody.
+    runtime.state.picked = "5";
     const first = runtime.load("picked");
     const second = runtime.load("picked");
     answers[0]({ record: { id: "4", name: "Aldi" } });

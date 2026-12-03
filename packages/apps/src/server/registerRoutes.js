@@ -96,6 +96,27 @@ const answerWebhook = (webhooks) => async (request, reply) => {
 const UPDATE_ALL_MS = 20_000;
 
 /**
+ * What opening an app (GET /apps/:slug) reads besides the app, started together, as none needs another's answer: its
+ * theme, its tables with whether this person may change each (`canChange`), its functions, its copies' updates, the
+ * home's people and time zone, and an app's bot and this person's chat with it, or a view's details.
+ */
+function openReads(appsRuntime, canChange, request, ctx, { app, definition, tables }) {
+  const { apps, scripts, views, homePeople, homeZone, appBots } = appsRuntime;
+  const view = app.kind === "view";
+  return Promise.all([
+    apps.themeOf({ color: app.color, theme: app.themeOverride }, ctx.options),
+    canChange(screenTables(tables), tables, ctx),
+    scripts.functionCode(app.id, ctx.options, { draft: request.query?.version === "draft" }),
+    views.copyUpdates(definition, ctx.options),
+    homePeople(ctx.options),
+    homeZone.zoneOf(ctx.options),
+    view ? null : appBots.botFor(app, ctx.options),
+    view ? null : appBots.chatNews(app, ctx.options),
+    view ? views.details(app, ctx.options) : {}
+  ]);
+}
+
+/**
  * Update all (D-221): every app in the home whose template has a newer version takes it, one after another, as Has
  * updates does for one; a fork is left to its own Has updates, and an update that doesn't go through leaves its app as it
  * was, named, and is not handed to the Builder (AI work: its own Has updates does that). The repository is read first
@@ -140,6 +161,11 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
     await apps.find(request.params.slug, ctx.options);
     return work(request, ctx);
   });
+  /**
+   * A route for one app whose work reads the app first (apps.get, or the runtime's screen, which reads it so), and so
+   * answers its "not found" itself: the app isn't read twice. A screen's every query, button and move is one.
+   */
+  const readsAppFirst = handle;
   const base = "/api/w/:workspaceSlug/apps";
   /** Screen tables, each with `canChange`: whether the person behind `ctx` may change its records (D-138). */
   const withCanChange = async (shown, all, ctx) => {
@@ -154,26 +180,18 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
     return { ...asked, slug: request.params.slug };
   };
 
-  router.register(
-    "GET",
-    base,
-    home,
-    // The home's list of apps is read as it opens (its sidebar): its starter apps come first, once (D-130); an app whose
-    // template improved says so (templateUpdate), and takes the update only when asked (D-162).
-    handle(async (_request, ctx) => {
-      await starterApps.ensure(ctx.options);
-      const listed = await apps.list({}, ctx.options);
-      // Each app made from a template is read from the BotApps repository (D-221): an update shows once read.
-      void catalogue.freshen(listed.apps.map((app) => app.templateKey).filter(Boolean));
-      return { ...listed, apps: listed.apps.map(withTemplateState), builder: await apps.builder(ctx.options), canManage: ctx.canManage };
-    })
-  );
-  router.register(
-    "GET",
-    `${base}/builder`,
-    home,
-    handle(async (_request, ctx) => ({ builder: await apps.builder(ctx.options), canManage: ctx.canManage }))
-  );
+  // The home's list of apps is read as it opens (its sidebar): its starter apps come first, once (D-130); an app whose
+  // template improved says so (templateUpdate), and takes the update only when asked (D-162).
+  router.register("GET", base, home, handle(async (_request, ctx) => {
+    const seen = await starterApps.ensure(ctx.options); // the home's settings row, read once for the Builder too
+    const listed = await apps.list({}, ctx.options);
+    // Each app made from a template is read from the BotApps repository (D-221): an update shows once read.
+    void catalogue.freshen(listed.apps.map((app) => app.templateKey).filter(Boolean));
+    const builder = await apps.builder(ctx.options, seen);
+    return { ...listed, apps: listed.apps.map(withTemplateState), builder, canManage: ctx.canManage };
+  }));
+  const builderNow = async (_request, ctx) => ({ builder: await apps.builder(ctx.options), canManage: ctx.canManage });
+  router.register("GET", `${base}/builder`, home, handle(builderNow));
   // Has updates (D-162): an app that follows its template takes its latest version, the repository's read first (as in
   // updateEveryApp), with no AI. Owners and admins; a fork is refused (409 apps_template_forked), the Builder's to merge.
   router.register(
@@ -206,12 +224,13 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
     home,
     handle((request, ctx) => apps.setPins(body(request).appIds, ctx.options).then((pins) => ({ pins })))
   );
-  router.register("GET", `${base}/:slug`, home, appRoute(async (request, ctx) => {
+  router.register("GET", `${base}/:slug`, home, readsAppFirst(async (request, ctx) => {
     const { app, version, definition, tables } = await apps.get(request.params.slug, {
       version: request.query?.version === "draft" ? "draft" : "live"
     }, ctx.options);
     if (app.templateKey) void catalogue.freshen([app.templateKey]);
-    const theme = await apps.themeOf({ color: app.color, theme: app.themeOverride }, ctx.options);
+    const [theme, changeable, functions, copyUpdates, people, timeZone, bot, botChat, details] =
+      await openReads(appsRuntime, withCanChange, request, ctx, { app, definition, tables });
     return {
       app: withTemplateState(app),
       version,
@@ -220,25 +239,25 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
         ? { ...definition, computer: { ...definition.computer, files: Object.keys(definition.computer.files) } }
         : definition,
       // Each says whether this person may change its records (D-138): a private table's screens offer them no change.
-      tables: await withCanChange(screenTables(tables), tables, ctx),
+      tables: changeable,
       theme,
-      functions: await scripts.functionCode(app.id, ctx.options, { draft: request.query?.version === "draft" }),
+      functions,
       style: scopeStyle(app.id, definition?.style),
-      copyUpdates: await views.copyUpdates(definition, ctx.options),
+      copyUpdates,
       // Who is using it (`me` in its formulas) and the home's people, for person fields.
       me: { id: ctx.actor.id, name: ctx.actor.name },
-      people: await homePeople(ctx.options),
+      people,
       // The home's time zone, which "today" in its formulas is in (D-140).
-      timeZone: await appsRuntime.homeZone.zoneOf(ctx.options),
+      timeZone,
       // The bot its chat button opens a chat with (D-147): its own, else the home's main bot.
-      bot: app.kind === "view" ? null : await appBots.botFor(app, ctx.options),
+      bot,
       // The person's chat with it, whose news the button shows: { chatId, unread }, or null before they have one.
-      botChat: app.kind === "view" ? null : await appBots.chatNews(app, ctx.options),
+      botChat,
       // Whether this person may remove it (D-149), or switch on the AI it needs: the home's owners and admins.
       canManage: ctx.canManage,
       // Its template needs AI and it isn't switched on (D-136): the app says so, so it never fails at its work unexplained.
       needsAi: app.kind !== "view" && templateNeedsAi(app.templateKey) && !(app.connectedAccess || []).includes("ai"),
-      ...(app.kind === "view" ? await views.details(app, ctx.options) : {})
+      ...details
     };
   }));
   // A view as a part of an app's screen shows it (D-55): its screen, the tables it reads and its style, and none of the
@@ -260,27 +279,27 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
     "POST",
     `${base}/:slug/query`,
     home,
-    appRoute((request, ctx) => runtime.query(ctx, screenAsk(request)))
+    readsAppFirst((request, ctx) => runtime.query(ctx, screenAsk(request)))
   );
   router.register(
     "POST",
     `${base}/:slug/action`,
     home,
-    appRoute((request, ctx) => runtime.action(ctx, screenAsk(request)))
+    readsAppFirst((request, ctx) => runtime.action(ctx, screenAsk(request)))
   );
   // A card moved on a board, calendar or timeline: its record changes through the gate (D-140).
   router.register(
     "POST",
     `${base}/:slug/move`,
     home,
-    appRoute((request, ctx) => runtime.move(ctx, screenAsk(request)))
+    readsAppFirst((request, ctx) => runtime.move(ctx, screenAsk(request)))
   );
   // The records a form's link field can be set to, through the gate (its first 100, or those whose title has `search`).
   router.register(
     "POST",
     `${base}/:slug/link-choices`,
     home,
-    appRoute((request, ctx) => runtime.linkChoices(ctx, screenAsk(request)))
+    readsAppFirst((request, ctx) => runtime.linkChoices(ctx, screenAsk(request)))
   );
   // Reset: the draft preview's practice data starts again from the live records as they are now (D-71).
   router.register("POST", `${base}/:slug/practice/reset`, home, appRoute(async (request, ctx) => {

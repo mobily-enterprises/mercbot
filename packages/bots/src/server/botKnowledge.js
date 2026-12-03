@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createTool } from "@jskit-ai/agent/server";
 import { WORK, aiKind } from "@local/account/model";
+import { startWakeLoop } from "@local/notices/server/wakeLoop";
 import { z } from "zod";
 import { settledWithin } from "./backgroundWork.js";
 import { mayChangeBot } from "./botAdditions.js";
@@ -38,8 +39,6 @@ const SEARCH_WORDS_CHARS = 1000;
 // How many parts are written in one statement, and how long a run holds a piece before another server may take it on.
 const PARTS_A_BATCH = 200;
 const LEASE_SECONDS = 120;
-// How often each serving server's loop looks for pieces to read.
-const INDEX_EVERY_MS = 5000;
 const TEXT_TITLE = "Pasted text";
 
 const tokensOf = (chars) => Math.ceil(chars / CHARS_PER_TOKEN);
@@ -139,6 +138,13 @@ function excerpts(found, titles, budget) {
   }
   return shown;
 }
+
+// Each tool's input, made once as the module loads: every turn offers the same schema, which the agent converts once.
+const SEARCH_KNOWLEDGE_INPUT = z.object({ words: z.string().min(2).max(SEARCH_WORDS_CHARS).describe("What to look for, in a few words") });
+const READ_KNOWLEDGE_INPUT = z.object({
+  knowledge: z.string().describe("The piece's knowledge number, as your instructions name it"),
+  from_part: z.number().int().min(1).describe("The first part to read")
+});
 
 /**
  * The bots' knowledge (D-107): its Details section's list, what a person may add, change and remove, a turn's
@@ -433,16 +439,13 @@ export function createBotKnowledge({ records, files, meter, env, systemContext }
         description:
           "Search what you know that's too long to keep in mind (your knowledge's \"searched first\" pieces) for the words given, " +
           "and get the parts that match best, each with where it's from. Use the words the answer would contain.",
-        inputSchema: z.object({ words: z.string().min(2).max(SEARCH_WORDS_CHARS).describe("What to look for, in a few words") }),
+        inputSchema: SEARCH_KNOWLEDGE_INPUT,
         execute: (input) => searchFor(input)
       })),
       readKnowledge: createTool(Object.freeze({
         id: "read_knowledge",
         description: "Read one of your searched-first pieces of knowledge in order, from a part on, such as the parts after one a search found.",
-        inputSchema: z.object({
-          knowledge: z.string().describe("The piece's knowledge number, as your instructions name it"),
-          from_part: z.number().int().min(1).describe("The first part to read")
-        }),
+        inputSchema: READ_KNOWLEDGE_INPUT,
         execute: (input) => readOn(input)
       }))
     };
@@ -533,27 +536,33 @@ export function createBotKnowledge({ records, files, meter, env, systemContext }
       return running;
     }
 
-    let timer = null;
+    let loop = null;
 
-    /** Starts on a piece just added or changed, on this server, without waiting for the next tick. */
+    /** Starts on a piece just added or changed, on this server (which serves the change), at once. */
     function wake() {
-      if (timer && !stopped) runDue();
+      if (!stopped) loop?.wake();
     }
 
     /** Shutting down: start nothing more, and give the run in progress up to `ms` to stop at its next batch. */
     async function drain(ms) {
       stopped = true;
-      clearInterval(timer);
-      timer = null;
-      await settledWithin(running || Promise.resolve(), ms);
+      await settledWithin(Promise.all([running, loop?.stop()]), ms);
+      loop = null;
     }
 
-    /** Every serving server runs this loop; a piece added on another is taken within INDEX_EVERY_MS. */
+    /**
+     * Every serving server runs this loop: woken by a piece added or changed on it, and otherwise asleep until the first
+     * lease on a piece being read ends, at most a minute, when a stopped server's piece is taken on (wakeLoop.js, D-222);
+     * pieces left past one run's 20 are taken on a second later.
+     */
     function start() {
       stopped = false;
-      timer = setInterval(() => runDue(), INDEX_EVERY_MS);
-      timer.unref();
-      runDue();
+      loop = startWakeLoop({
+        look: async () => {
+          await runDue();
+          return stopped ? null : store.nextDue({ context: systemContext(reason) });
+        }
+      });
       return Object.freeze({ drain });
     }
 

@@ -78,6 +78,92 @@ const PRIVATE_PICTURE =
   "That file is in this private chat, and an app's tile is the whole home's: draw the picture with make_picture here, or copy the file to /files/shared with transfer_file first, which asks the person.";
 
 
+// Each tool's input, made once as the module loads: every turn offers the same schema, which the agent converts once.
+const APPS_OVERVIEW_INPUT = z.object({});
+const APP_GET_INPUT = z.object({ slug: z.string().min(1).max(64) });
+const SCRIPT_LIST_INPUT = z.object({ app: z.string().min(1).max(64) });
+const SCRIPT_WRITE_INPUT = z.object({
+  app: z.string().min(1).max(64).describe("The app's slug"),
+  key: z
+    .string()
+    .regex(/^[a-z][a-z0-9_]{0,63}$/u)
+    .describe("The script's name, e.g. score_leads"),
+  kind: z.enum(["action", "source", "rule", "function", "job"]),
+  job: z.string().min(10).max(4000).describe("What it must do, precisely"),
+  settings: z.record(z.string(), z.any()).optional(),
+  examples: z.string().max(4000).optional().describe("Example inputs and the results expected")
+});
+const SCRIPT_SAVE_INPUT = z.object({
+  app: z.string().min(1).max(64),
+  // A cheap model left the key out (30 Nov): asked for second, said what it is, and refused in words that say what to give.
+  key: z
+    .string({ error: 'key is missing: give the script\'s key, such as "used_up" (the one script_list shows, to save over it).' })
+    .regex(/^[a-z][a-z0-9_]{0,63}$/u, { error: 'key is a–z, 0–9 and _, starting with a letter, such as "used_up".' })
+    .describe('The script\'s key, always given: a–z, 0–9 and _, such as "used_up". The same key saves over that script; a new one makes a new script.'),
+  kind: z.enum(["action", "source", "rule", "function", "job"]),
+  summary: z.string().min(1).max(300).describe("What it does, in a sentence people read"),
+  code: z.string().min(1).max(20000),
+  tests: z.array(z.record(z.string(), z.any())).min(1).max(20),
+  settings: z.record(z.string(), z.any()).optional()
+});
+const SCRIPT_REMOVE_INPUT = z.object({ app: z.string().min(1).max(64), key: z.string().min(1).max(64) });
+const APP_CREATE_INPUT = z.object({
+  name: z.string().min(1).max(80),
+  icon: z.enum(APP_ICON_NAMES).optional().describe("A picture that fits what the app does, from the app icons in your skill"),
+  color: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/u)
+    .optional()
+});
+const APP_SET_ICON_INPUT = z.object({
+  app: z.string().min(1).max(64).describe("The app's or view's slug"),
+  icon: z.enum(APP_ICON_NAMES).optional().describe("A picture from the app icons in your skill"),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/u).optional().describe("The tile's colour, #RRGGBB; white must read on it"),
+  picture: z.string().min(8).max(500).optional().describe("A picture you drew with make_picture (its path), kept as the app's own picture on its tile in place of the set one")
+});
+const APP_SAVE_DRAFT_INPUT = z.object({
+  slug: z.string().min(1).max(64),
+  definition: definitionInput("An object: the whole app, with home, navigation and screens"),
+  summary: z.string().min(1).max(300).describe("What changed, in plain words, e.g. Added a phone column to Contacts")
+});
+const APP_TRY_INPUT = z.object({
+  slug: z.string().min(1).max(64),
+  screen: z.string().max(64).optional().describe("The screen's key; the app's home screen when left out"),
+  press: z.string().max(200).optional().describe("A button's label, or its press path from an earlier answer"),
+  values: z.record(z.string(), z.any()).optional().describe("A form's values by field name, e.g. { name: \"Ada Lovelace\" }"),
+  row: z.string().max(64).optional().describe("The record id a row's button, tap, swipe or checkbox needs; on a script's rows, the row's id or its place (1 for the first)"),
+  typed: z.string().max(500).optional().describe("What's typed in a quick-add box before its Enter is pressed (its onEnter)"),
+  params: z.record(z.string(), z.string()).optional().describe("The screen's parameters, e.g. { id: \"12\" }"),
+  state: z.record(z.string(), z.any()).optional().describe("The screen's state values, e.g. a search box's text")
+});
+const TABLE_CREATE_INPUT = z.object({
+  key: z.string().min(1).max(64),
+  label: z.string().max(120).optional(),
+  personal: z.boolean().optional().describe(
+    "Each person's own (D-145): every record belongs to whoever adds it and each person sees only theirs. For anything that's each person's: progress, answers, scores, votes, preferences. Chosen once; never filter by me.id instead"
+  ),
+  fields: z.array(fieldInput).min(1).max(60)
+});
+const FIELD_ADD_INPUT = fieldInput.extend({ table: z.string().min(1).max(64) });
+const FIELD_REMOVE_INPUT = z.object({ table: z.string().min(1).max(64), field: z.string().min(1).max(64) });
+const FIELD_FORMULA_INPUT = z.object({
+  table: z.string().min(1).max(64),
+  field: z.string().min(1).max(64),
+  formula: z.string().min(2).max(2000)
+});
+const FIELD_CHECKS_INPUT = z.object({
+  table: z.string().min(1).max(64),
+  field: z.string().min(1).max(64),
+  required: z.boolean().nullable().optional(),
+  ...fieldChecksInput
+});
+const FIELD_RENAME_INPUT = z.object({
+  table: z.string().min(1).max(64),
+  field: z.string().min(1).max(64),
+  key: z.string().max(64).optional(),
+  label: z.string().max(120).optional()
+});
+
 /**
  * The Builder's tools, given what they share with the rest of the apps tools.
  * @param {object} shared
@@ -380,7 +466,7 @@ export function buildBuilderTools({
         id: "apps_overview",
         description:
           "Builder: list this home's apps (slug, name, published or not, draft) and tables. Read the Building apps skill before making or changing an app.",
-        inputSchema: z.object({}),
+        inputSchema: APPS_OVERVIEW_INPUT,
         execute: (input, options) => appsOverview(input, options)
       })
     ),
@@ -388,7 +474,7 @@ export function buildBuilderTools({
       Object.freeze({
         id: "app_get",
         description: "Builder: an app's definition by names (the draft if there is one, otherwise the live version).",
-        inputSchema: z.object({ slug: z.string().min(1).max(64) }),
+        inputSchema: APP_GET_INPUT,
         execute: (input, options) => appGet(input, options)
       })
     ),
@@ -398,7 +484,7 @@ export function buildBuilderTools({
       Object.freeze({
         id: "script_list",
         description: "Builder: an app's scripts (key, kind, summary, settings, code, tests) and their recent runs and errors.",
-        inputSchema: z.object({ app: z.string().min(1).max(64) }),
+        inputSchema: SCRIPT_LIST_INPUT,
         execute: (input, options) => scriptList(input, options)
       })
     ),
@@ -415,17 +501,7 @@ export function buildBuilderTools({
           `"HH:MM", day?: 0-6, timeZone } or { watch: { table, on: create|update|any, condition? } }). Then use it in the app with ` +
           `app_save_draft.
 ${SCRIPT_GUIDE}`,
-        inputSchema: z.object({
-          app: z.string().min(1).max(64).describe("The app's slug"),
-          key: z
-            .string()
-            .regex(/^[a-z][a-z0-9_]{0,63}$/u)
-            .describe("The script's name, e.g. score_leads"),
-          kind: z.enum(["action", "source", "rule", "function", "job"]),
-          job: z.string().min(10).max(4000).describe("What it must do, precisely"),
-          settings: z.record(z.string(), z.any()).optional(),
-          examples: z.string().max(4000).optional().describe("Example inputs and the results expected")
-        }),
+        inputSchema: SCRIPT_WRITE_INPUT,
         execute: (input, options) => scriptWrite(input, options)
       })
     ),
@@ -434,19 +510,7 @@ ${SCRIPT_GUIDE}`,
         id: "script_save",
         description:
           "Builder: save a script you wrote yourself (small changes to an existing one, after script_list). Give app, key, kind, summary, code and tests: the key names the script, the one script_list shows when you change it. It's saved only when every test passes; otherwise the failures come back. Same kinds, settings and rules as script_write. Like every script, it goes into the app's draft: try it there, and it goes live when the person publishes.",
-        inputSchema: z.object({
-          app: z.string().min(1).max(64),
-          // A cheap model left the key out (30 Nov): asked for second, said what it is, and refused in words that say what to give.
-          key: z
-            .string({ error: 'key is missing: give the script\'s key, such as "used_up" (the one script_list shows, to save over it).' })
-            .regex(/^[a-z][a-z0-9_]{0,63}$/u, { error: 'key is a–z, 0–9 and _, starting with a letter, such as "used_up".' })
-            .describe('The script\'s key, always given: a–z, 0–9 and _, such as "used_up". The same key saves over that script; a new one makes a new script.'),
-          kind: z.enum(["action", "source", "rule", "function", "job"]),
-          summary: z.string().min(1).max(300).describe("What it does, in a sentence people read"),
-          code: z.string().min(1).max(20000),
-          tests: z.array(z.record(z.string(), z.any())).min(1).max(20),
-          settings: z.record(z.string(), z.any()).optional()
-        }),
+        inputSchema: SCRIPT_SAVE_INPUT,
         execute: (input, options) => scriptSave(input, options)
       })
     ),
@@ -455,7 +519,7 @@ ${SCRIPT_GUIDE}`,
         id: "script_remove",
         description:
           "Builder: remove a script the app no longer needs (take it out of the app's screens first with app_save_draft). Only when the person agrees.",
-        inputSchema: z.object({ app: z.string().min(1).max(64), key: z.string().min(1).max(64) }),
+        inputSchema: SCRIPT_REMOVE_INPUT,
         execute: (input, options) => scriptRemove(input, options)
       })
     ),
@@ -463,14 +527,7 @@ ${SCRIPT_GUIDE}`,
       Object.freeze({
         id: "app_create",
         description: "Builder: create a new, empty app. Then save its first draft with app_save_draft.",
-        inputSchema: z.object({
-          name: z.string().min(1).max(80),
-          icon: z.enum(APP_ICON_NAMES).optional().describe("A picture that fits what the app does, from the app icons in your skill"),
-          color: z
-            .string()
-            .regex(/^#[0-9a-fA-F]{6}$/u)
-            .optional()
-        }),
+        inputSchema: APP_CREATE_INPUT,
         execute: (input, options) => appCreate(input, options)
       })
     ),
@@ -478,12 +535,7 @@ ${SCRIPT_GUIDE}`,
       Object.freeze({
         id: "app_set_icon",
         description: "Builder: give an app or a view a picture that fits what it does (one of the app icons, or a picture you drew with make_picture first, by its path) and a colour for its tile. People can also change both in the app's details.",
-        inputSchema: z.object({
-          app: z.string().min(1).max(64).describe("The app's or view's slug"),
-          icon: z.enum(APP_ICON_NAMES).optional().describe("A picture from the app icons in your skill"),
-          color: z.string().regex(/^#[0-9a-fA-F]{6}$/u).optional().describe("The tile's colour, #RRGGBB; white must read on it"),
-          picture: z.string().min(8).max(500).optional().describe("A picture you drew with make_picture (its path), kept as the app's own picture on its tile in place of the set one")
-        }),
+        inputSchema: APP_SET_ICON_INPUT,
         execute: (input, options) => appSetIcon(input, options)
       })
     ),
@@ -492,11 +544,7 @@ ${SCRIPT_GUIDE}`,
         id: "app_save_draft",
         description:
           "Builder: save a whole app definition as its draft (it replaces the previous draft). If errors come back, fix every one and save again. The person previews the draft and publishes it; never say it's live. Public screens need public.tables to list what visitors may reach, per table: can (list, get, create, update, delete), rows (all, own or a formula), owner, read and write (field names); see Public apps in your skill.",
-        inputSchema: z.object({
-          slug: z.string().min(1).max(64),
-          definition: definitionInput("An object: the whole app, with home, navigation and screens"),
-          summary: z.string().min(1).max(300).describe("What changed, in plain words, e.g. Added a phone column to Contacts")
-        }),
+        inputSchema: APP_SAVE_DRAFT_INPUT,
         execute: (input, options) => appSaveDraft(input, options)
       })
     ),
@@ -512,16 +560,7 @@ ${SCRIPT_GUIDE}`,
           "record by record, any error or refusal, what would have been sent (a bot's task, a web call), and the screen it " +
           "ended on. What you save here shows in the person's preview until they press Reset or publish, so use realistic " +
           "values a person would enter, never test or placeholder text.",
-        inputSchema: z.object({
-          slug: z.string().min(1).max(64),
-          screen: z.string().max(64).optional().describe("The screen's key; the app's home screen when left out"),
-          press: z.string().max(200).optional().describe("A button's label, or its press path from an earlier answer"),
-          values: z.record(z.string(), z.any()).optional().describe("A form's values by field name, e.g. { name: \"Ada Lovelace\" }"),
-          row: z.string().max(64).optional().describe("The record id a row's button, tap, swipe or checkbox needs; on a script's rows, the row's id or its place (1 for the first)"),
-          typed: z.string().max(500).optional().describe("What's typed in a quick-add box before its Enter is pressed (its onEnter)"),
-          params: z.record(z.string(), z.string()).optional().describe("The screen's parameters, e.g. { id: \"12\" }"),
-          state: z.record(z.string(), z.any()).optional().describe("The screen's state values, e.g. a search box's text")
-        }),
+        inputSchema: APP_TRY_INPUT,
         execute: (input, options) => appTry(input, options)
       })
     ),
@@ -530,14 +569,7 @@ ${SCRIPT_GUIDE}`,
         id: "table_create",
         description:
           "Builder: create a table with its fields. Tables and fields are shared by every app and bot of this home and are never deleted.",
-        inputSchema: z.object({
-          key: z.string().min(1).max(64),
-          label: z.string().max(120).optional(),
-          personal: z.boolean().optional().describe(
-            "Each person's own (D-145): every record belongs to whoever adds it and each person sees only theirs. For anything that's each person's: progress, answers, scores, votes, preferences. Chosen once; never filter by me.id instead"
-          ),
-          fields: z.array(fieldInput).min(1).max(60)
-        }),
+        inputSchema: TABLE_CREATE_INPUT,
         execute: (input, options) => tableCreate(input, options)
       })
     ),
@@ -545,7 +577,7 @@ ${SCRIPT_GUIDE}`,
       Object.freeze({
         id: "field_add",
         description: "Builder: add a field to an existing table, stored or calculated (with a formula). Apps don't change until they use it.",
-        inputSchema: fieldInput.extend({ table: z.string().min(1).max(64) }),
+        inputSchema: FIELD_ADD_INPUT,
         execute: (input, options) => fieldAdd(input, options)
       })
     ),
@@ -554,7 +586,7 @@ ${SCRIPT_GUIDE}`,
         id: "field_remove",
         description:
           "Builder: ask the person to remove a field. They get a card showing every app that uses it and decide; nothing changes until they confirm. The data is always kept.",
-        inputSchema: z.object({ table: z.string().min(1).max(64), field: z.string().min(1).max(64) }),
+        inputSchema: FIELD_REMOVE_INPUT,
         execute: (input, options) => fieldRemove(input, options)
       })
     ),
@@ -564,11 +596,7 @@ ${SCRIPT_GUIDE}`,
         description:
           "Builder: change a calculated field's formula (by field names, e.g. \"=price * quantity\"). Every record shows the new value at once. " +
           "It stays calculated: lists filter and sort by it only while it's arithmetic over number fields, and never group by it; if the person now wants that, offer a stored field that a rule fills in on save instead.",
-        inputSchema: z.object({
-          table: z.string().min(1).max(64),
-          field: z.string().min(1).max(64),
-          formula: z.string().min(2).max(2000)
-        }),
+        inputSchema: FIELD_FORMULA_INPUT,
         execute: (input, options) => fieldFormula(input, options)
       })
     ),
@@ -579,12 +607,7 @@ ${SCRIPT_GUIDE}`,
           "Builder: change an existing field's checks: required, min, max, pattern (with patternMessage) and unique. Give only what changes; " +
           "null or false removes one. Every way records are saved keeps to them (forms, the Data tab, imports, bots, scripts). Unique is refused " +
           "while two records share a value: tell the person which, so they can change them.",
-        inputSchema: z.object({
-          table: z.string().min(1).max(64),
-          field: z.string().min(1).max(64),
-          required: z.boolean().nullable().optional(),
-          ...fieldChecksInput
-        }),
+        inputSchema: FIELD_CHECKS_INPUT,
         execute: (input, options) => fieldChecks(input, options)
       })
     ),
@@ -592,12 +615,7 @@ ${SCRIPT_GUIDE}`,
       Object.freeze({
         id: "field_rename",
         description: "Builder: rename a field (its name, its label, or both). Every app follows automatically.",
-        inputSchema: z.object({
-          table: z.string().min(1).max(64),
-          field: z.string().min(1).max(64),
-          key: z.string().max(64).optional(),
-          label: z.string().max(120).optional()
-        }),
+        inputSchema: FIELD_RENAME_INPUT,
         execute: (input, options) => fieldRename(input, options)
       })
     )

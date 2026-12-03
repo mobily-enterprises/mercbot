@@ -1,4 +1,5 @@
 import { retryLostInsertRace } from "@jskit-ai/database-runtime/shared";
+import { startWakeLoop } from "@local/notices/server/wakeLoop";
 import { resolveActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
 import { settledWithin } from "./backgroundWork.js";
 import { OPEN_REQUESTS } from "./records/workRepository.js";
@@ -23,9 +24,6 @@ export const REQUEST_LIMITS = {
   resumeMs: 3000, // After the person answered an approval card, before the asked bot carries on.
   nextTurnMs: 1000 // Before the asked bot's next turn, when a turn ended without an answer.
 };
-
-// How often each serving server's loop looks for due steps, besides the notices that wake it.
-const LOOP_EVERY_MS = 5000;
 
 const isOpen = (request) => OPEN_REQUESTS.includes(request.status);
 
@@ -545,16 +543,22 @@ export function createBotRequests({
     return running;
   }
 
-  /** Every serving server runs this loop; a notice wakes it as soon as something is due. */
+  /**
+   * Every serving server runs this loop. The notice a changed step sends wakes it; otherwise it sleeps until the first
+   * waiting step falls due or a held one's lease ends, at most a minute (wakeLoop.js, D-222).
+   */
   function start() {
     let stopped = false;
-    const tick = () => {
-      if (!stopped) background(runDue());
-    };
-    const timer = setInterval(tick, LOOP_EVERY_MS);
-    timer.unref();
-    const unsubscribe = notices.subscribe("bots-requests", "all", () => tick());
-    tick();
+    const loop = startWakeLoop({
+      look: async () => {
+        if (stopped) return null;
+        const due = runDue();
+        background(due);
+        await due;
+        return handingOver ? null : work.nextRequestDue({ context: systemContext("bot request runner") });
+      }
+    });
+    const unsubscribe = notices.subscribe("bots-requests", "all", () => loop.wake());
 
     /**
      * Shutting down: start nothing more, and hand the step in progress over at once, waiting for none to finish: it
@@ -565,11 +569,10 @@ export function createBotRequests({
      */
     async function drain() {
       stopped = true;
-      clearInterval(timer);
       unsubscribe();
       handingOver = true;
       stepping?.abort(new RunTakenOver("A bot request's step"));
-      await settledWithin(running || Promise.resolve(), HAND_OVER_MS);
+      await settledWithin(Promise.all([running, loop.stop()]), HAND_OVER_MS);
       await tellHandedOver(notices, "bots-requests", handed);
     }
 

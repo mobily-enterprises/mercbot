@@ -3,6 +3,7 @@ import { z } from "zod";
 import { CALENDARS, zoneName } from "./botActions.js";
 import { connectedKey, connectedKeys, localTime, unlessBusy, zoned } from "./connectedApps.js";
 import * as google from "./googleApps.js";
+import { inputOnce } from "./toolInputs.js";
 
 // Calendars of one family often show the same shared events, which says nothing about whose each
 // account is, so the label check is left to mail.
@@ -100,13 +101,13 @@ export function buildCalendarTools({
       id: "calendar_events",
       description:
         "List the events on the person's connected calendars (Google Calendar or Outlook; every calendar in every connected account unless you name one) between two local times, to see their schedule, check for clashes, or find an event to change, remove or answer. Each account's times are in its own time zone, given in the result; events with blocksTime false (holidays, events marked free) don't take up their time.",
-      inputSchema: z.object({
+      inputSchema: inputOnce("calendar_events", [account, statusLine, personAsked], () => z.object({
         acknowledgement: statusLine,
         from: z.string().min(10).max(25).describe("Start, local time, e.g. 2026-10-28T00:00"),
         to: z.string().min(10).max(25).describe("End, local time, e.g. 2026-10-29T00:00"),
         timezone: zone("The person's IANA time zone from the Current state note; a Google calendar uses its own"),
         account: account("One connected account, by its address or label; leave out to use them all")
-      }),
+      })),
       execute: (input, options) => calendarEvents(input, options)
     })
   );
@@ -232,7 +233,7 @@ export function buildCalendarTools({
         id: "calendar_info",
         description:
           "More from the person's connected calendars (every account unless you name one): calendars lists them with whose they are; event reads one by id (and calendarId) from calendar_events; occurrences lists the dates of a repeating event (its repeats id) between from and to; availability gives the person's busy times and the free gaps between from and to, across all their calendars; search finds events whose title, place or notes contain words, between from and to.",
-        inputSchema: z.object({
+        inputSchema: inputOnce(`calendar_info:${infoActions}`, [account, statusLine, personAsked], () => z.object({
           action: z.enum(infoActions),
           acknowledgement: statusLine,
           from: z
@@ -253,7 +254,7 @@ export function buildCalendarTools({
           resourceId: z.string().max(256).optional().describe("For stop: the resourceId watch gave"),
           timezone: zone("The person's IANA time zone from the Current state note; a Google calendar uses its own"),
           account: account("One connected account, by its address or label; leave out to use them all")
-        }),
+        })),
         execute: (input, options) => calendarInfo(input, options)
       })
     );
@@ -324,7 +325,7 @@ export function buildCalendarTools({
       description:
         'Add a new event to one of the person\'s connected calendars (Google Calendar or Outlook). For "my calendar", leave ' +
         "account out: the tool itself picks the person's own primary calendar, even when their address is connected in two apps, so don't ask which. Name an account only for someone else's calendar, or when the person names one. Check for clashes with calendar_events first. Invite people only when the person asked you to. To invite someone to an event that already exists, or move it, use change_calendar_event instead.",
-      inputSchema: z.object({
+      inputSchema: inputOnce("add_calendar_event", [account, statusLine, personAsked], () => z.object({
         acknowledgement: statusLine,
         title: z.string().min(1).max(200),
         start: z.string().min(16).max(25).describe("Local start time in the account's time zone, e.g. 2026-10-28T13:00"),
@@ -335,7 +336,7 @@ export function buildCalendarTools({
         attendees: z.array(z.string().email()).max(20).optional().describe("Email addresses to invite"),
         account: account("Whose calendar, by its address or label; leave out for the person's own"),
         personAsked
-      }),
+      })),
       execute: (input, options) => addCalendarEvent(input, options)
     })
   );
@@ -384,7 +385,7 @@ export function buildCalendarTools({
       id: "change_calendar_event",
       description:
         "Change an event on the person's connected calendar: move it, rename it, change its place or notes, or invite more people to it. Give only what changes.",
-      inputSchema: z.object({
+      inputSchema: inputOnce("change_calendar_event", [account, statusLine, personAsked], () => z.object({
         ...eventInput,
         title: z.string().min(1).max(200).optional().describe("A new title"),
         start: z.string().min(16).max(25).optional().describe("New local start time"),
@@ -392,7 +393,7 @@ export function buildCalendarTools({
         location: z.string().max(300).optional(),
         description: z.string().max(2000).optional(),
         attendees: z.array(z.string().email()).max(20).optional().describe("Email addresses to add as guests")
-      }),
+      })),
       execute: (input, options) => changeCalendarEvent(input, options)
     })
   );
@@ -409,7 +410,7 @@ export function buildCalendarTools({
       id: "delete_calendar_event",
       description:
         "Remove an event from the person's connected calendar, when they ask. For an event with guests, the calendar sends them its cancellation.",
-      inputSchema: z.object(eventInput),
+      inputSchema: inputOnce("delete_calendar_event", [account, statusLine, personAsked], () => z.object(eventInput)),
       execute: (input, options) => deleteCalendarEvent(input, options)
     })
   );
@@ -429,7 +430,7 @@ export function buildCalendarTools({
       id: "answer_invitation",
       description:
         "Accept, decline or answer maybe to an invitation on the person's connected calendar (an event someone else organised); the organiser is told.",
-      inputSchema: z.object({ ...eventInput, answer: z.enum(["accept", "decline", "maybe"]) }),
+      inputSchema: inputOnce("answer_invitation", [account, statusLine, personAsked], () => z.object({ ...eventInput, answer: z.enum(["accept", "decline", "maybe"]) })),
       execute: (input, options) => answerInvitation(input, options)
     })
   );

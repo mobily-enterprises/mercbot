@@ -1,7 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { EventEmitter, once } from "node:events";
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, watch } from "node:fs";
 import fs from "node:fs/promises";
 import http from "node:http";
 import os from "node:os";
@@ -40,6 +40,8 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // out. Until a renewal works or the account is signed in again, the home's rclone is `blocked`: its saves can't reach
 // Drive, so `settle` doesn't wait for them; they stay here and go with a later push.
 const PUSH_EVERY_MS = 2000;
+// A mount nothing used and with nothing to send for this long sleeps: its rclone and push loop stop until its next use.
+export const IDLE_MS = 10 * 60 * 1000;
 const SETTLE_MS = 30000;
 const KEY_SECONDS = 60;
 const CHECK_SECONDS = 240;
@@ -319,14 +321,62 @@ export function createRemoteMounts({
     const socket = path.join(sockets, `${userId}.sock`);
     const drive = settings.kind === "drive";
     if (drive && !origin) throw new Error("This server isn't listening yet.");
-    await fs.rm(socket, { force: true });
     // What a copy here held before was pushed when it stopped, or is from a server that stopped without it.
     await fs.rm(dir, { recursive: true, force: true });
     await fs.rm(`${dir}.mbsync`, { recursive: true, force: true });
     await fs.mkdir(dir, { recursive: true });
     const driveKeyOf = drive ? randomBytes(32).toString("hex") : null;
     if (drive) driveMounts.set(driveKeyOf, driveEntry(userId, settings));
-    const reached = drive ? null : await reach(settings);
+    // `asleep` is the watch on its folder while it sleeps; `usedAt` when it was last used or sent a change.
+    const entry = {
+      userId,
+      settings,
+      dir,
+      socket,
+      drive,
+      child: null,
+      tree: null,
+      key: JSON.stringify(settings),
+      driveKey: driveKeyOf,
+      pushing: null,
+      timer: null,
+      usedAt: Date.now(),
+      asleep: null,
+      waking: null,
+      stopping: false
+    };
+    const remote = rcloneRemote(socket, drive ? "person:" : "person:Mercbot", () => refused(entry));
+    // A change sent to the storage is use too: the mount sleeps only once IDLE_MS passed with nothing to send.
+    for (const name of ["upload", "remove", "makeDir", "removeDir"]) {
+      const send = remote[name];
+      remote[name] = (...args) => {
+        entry.usedAt = Date.now();
+        return send(...args);
+      };
+    }
+    // Fetched files wait beside the home's folder, never in it, where the home would see them.
+    entry.tree = createSyncedTree({ root: dir, remote, oneScope: true, temporary: `${dir}.mbsync` });
+    try {
+      await launch(entry);
+    } catch (error) {
+      if (drive) driveMounts.delete(driveKeyOf);
+      throw error;
+    }
+    mounts.set(userId, entry);
+    return entry;
+  }
+
+  /** Drive turned down the key a home's rclone has. */
+  const refused = (entry) => entry.drive && keyRefused(driveMounts.get(entry.driveKey));
+
+  /**
+   * Starts the rclone of a home's mount and its push loop, on the mount's socket. An rclone that ends on its own takes
+   * the mount with it (the next use starts a fresh one); one stopped to sleep leaves it.
+   */
+  async function launch(entry) {
+    const { drive, socket } = entry;
+    await fs.rm(socket, { force: true });
+    const reached = drive ? null : await reach(entry.settings);
     let child;
     try {
       child = spawn(rcloneBinary(env), [
@@ -334,7 +384,7 @@ export function createRemoteMounts({
         "--rc-addr", `unix://${socket}`, "--rc-no-auth",
         ...(drive ? standInFlags(env) : [])
       ], {
-        env: drive ? driveEnvironment(env, settings, { key: driveKeyOf, tokenUrl: `${origin}${DRIVE_TOKEN_PATH}` }) : reached.variables,
+        env: drive ? driveEnvironment(env, entry.settings, { key: entry.driveKey, tokenUrl: `${origin}${DRIVE_TOKEN_PATH}` }) : reached.variables,
         // A Drive's log is read for Drive turning its key down, and goes nowhere else.
         stdio: drive ? ["ignore", "ignore", "pipe"] : "ignore"
       });
@@ -346,37 +396,66 @@ export function createRemoteMounts({
     const ended = () => reached?.close().catch(() => {});
     child.once("error", ended);
     child.once("close", ended);
-    const refused = () => drive && keyRefused(driveMounts.get(driveKeyOf));
     if (drive) {
       createInterface({ input: child.stderr }).on("line", (line) => {
-        if (KEY_TURNED_DOWN.test(line)) refused();
+        if (KEY_TURNED_DOWN.test(line)) refused(entry);
       });
     }
-    // Fetched files wait beside the home's folder, never in it, where the home would see them.
-    const tree = createSyncedTree({
-      root: dir, remote: rcloneRemote(socket, drive ? "person:" : "person:Mercbot", refused), oneScope: true, temporary: `${dir}.mbsync`
-    });
-    const entry = { dir, socket, child, tree, key: JSON.stringify(settings), driveKey: driveKeyOf, pushing: null, timer: null };
+    entry.child = child;
     child.once("exit", () => {
+      if (entry.child !== child) return;
       clearInterval(entry.timer);
+      if (entry.asleep) return;
       if (entry.driveKey) driveMounts.delete(entry.driveKey);
-      if (mounts.get(userId) === entry) mounts.delete(userId);
+      if (mounts.get(entry.userId) === entry) mounts.delete(entry.userId);
     });
     for (let tries = 0; tries < 100 && child.exitCode === null; tries += 1) {
       if (await request(socket, "rc/noop", {}, 2000).then(() => true, () => false)) {
         if (!drive) await request(socket, "operations/mkdir", { fs: "person:Mercbot", remote: "" }).catch(() => {});
         // Saves made by the apps, the desktop and commands go every PUSH_EVERY_MS, as the mount's did a second after.
         entry.timer = setInterval(() => {
-          entry.pushing ??= tree.push("").catch(() => {}).finally(() => (entry.pushing = null));
+          entry.pushing ??= entry.tree.push("").then(() => {
+            if (Date.now() - entry.usedAt >= IDLE_MS) putToSleep(entry);
+          }, () => {}).finally(() => (entry.pushing = null));
         }, PUSH_EVERY_MS);
         entry.timer.unref();
-        mounts.set(userId, entry);
-        return entry;
+        return;
       }
       await sleep(150);
     }
     child.kill("SIGKILL");
     throw new Error("Your storage couldn't be opened right now.");
+  }
+
+  /**
+   * A mount nothing used for IDLE_MS, whose last push sent everything, stops its rclone and its push loop; its working
+   * copy and what it knows of it stay. A change in the folder (an open computer saving a file) wakes it, as its next
+   * use does.
+   */
+  function putToSleep(entry) {
+    if (entry.asleep || entry.stopping || mounts.get(entry.userId) !== entry) return;
+    clearInterval(entry.timer);
+    entry.asleep = watch(entry.dir, { recursive: true }, () => wake(entry).catch(() => {}));
+    entry.asleep.on("error", () => wake(entry).catch(() => {}));
+    entry.child.kill("SIGTERM");
+  }
+
+  /** A sleeping mount starts its rclone and push loop again; a mount awake is only marked used. */
+  function wake(entry) {
+    entry.usedAt = Date.now();
+    if (entry.waking || !entry.asleep) return entry.waking ?? Promise.resolve();
+    entry.asleep.close();
+    entry.waking = launch(entry).then(() => {
+      entry.asleep = null;
+    }, (error) => {
+      // Still asleep: its working copy stays, and its next use tries again.
+      entry.asleep = watch(entry.dir, { recursive: true }, () => wake(entry).catch(() => {}));
+      entry.asleep.on("error", () => {});
+      throw error;
+    }).finally(() => {
+      entry.waking = null;
+    });
+    return entry.waking;
   }
 
   /** Whether what a Drive mount read is still to be used: read within CHECK_SECONDS, and its key good for a while. */
@@ -546,7 +625,10 @@ export function createRemoteMounts({
   async function folder(userId, settings) {
     const key = String(userId);
     const entry = mounts.get(key);
-    if (entry?.key === JSON.stringify(settings) && entry.child.exitCode === null) return { dir: entry.dir, tree: entry.tree };
+    if (entry?.key === JSON.stringify(settings) && (entry.asleep || entry.child.exitCode === null)) {
+      await wake(entry);
+      return { dir: entry.dir, tree: entry.tree };
+    }
     if (!starting.has(key)) {
       starting.set(key, (async () => {
         if (entry) await stop(key);
@@ -565,6 +647,8 @@ export function createRemoteMounts({
   async function settle(userId, ms = SETTLE_MS) {
     const entry = mounts.get(String(userId));
     if (!entry) return;
+    // A save made a moment ago may not have woken a sleeping mount yet.
+    if (!(await wake(entry).then(() => true, () => false))) return;
     const blocked = () => Boolean(driveMounts.get(entry.driveKey)?.blocked);
     const deadline = Date.now() + ms;
     while (Date.now() < deadline && !blocked()) {
@@ -583,9 +667,16 @@ export function createRemoteMounts({
   async function stop(userId) {
     const entry = mounts.get(String(userId));
     if (!entry) return;
-    clearInterval(entry.timer);
-    await settle(userId);
-    entry.child.kill("SIGTERM");
+    entry.stopping = true;
+    await entry.waking?.catch(() => {});
+    // Asleep, it sent everything, and anything changed since would have woken it.
+    if (entry.asleep) {
+      entry.asleep.close();
+    } else {
+      clearInterval(entry.timer);
+      await settle(userId);
+      entry.child.kill("SIGTERM");
+    }
     if (entry.driveKey) driveMounts.delete(entry.driveKey);
     mounts.delete(String(userId));
   }

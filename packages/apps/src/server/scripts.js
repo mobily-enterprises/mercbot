@@ -5,7 +5,7 @@ import { newQuickJSWASMModuleFromVariant } from "quickjs-emscripten-core";
 import { isCalculated } from "../shared/calculated.js";
 import { ScriptError, runFunction } from "../shared/sandbox.js";
 import { orderStops } from "../shared/route.js";
-import { LIMITS, PAGE, createScriptChecks, hostFor, scriptRecord, titlesAsked, whereFor } from "./scriptChecks.js";
+import { LIMITS, MANY_CALLS, PAGE, createScriptChecks, hostFor, scriptRecord, titlesAsked, whereFor } from "./scriptChecks.js";
 import { createGroupedQuery, createRunTool, readOnlyRefusal } from "./scriptTools.js";
 import { createScriptAi } from "./scriptAi.js";
 import { createScriptComputer } from "./scriptComputer.js";
@@ -186,6 +186,16 @@ const listed = (row, { slug, name, icon, color, picture }, run, tables) => ({
   app: { slug, name, icon, color, picture },
   lastRun: run ? { at: run.startedAt, ok: run.ok, error: run.error } : null
 });
+
+// A script's call making or putting away many records (manyRecords.js) counts each of them, as that many calls would.
+const callCost = (name, args) => (MANY_CALLS.has(name) && Array.isArray(args[1]) ? Math.max(args[1].length, 1) : 1);
+/**
+ * A script's records.createMany, records.updateMany or records.markObsoleteMany through the gate, in the run's `ctx`,
+ * answered as its records.
+ */
+const manyCall = (gate, ctx, table, name, list) => (name === "markObsoleteMany"
+  ? gate.markObsoleteMany(ctx, table.id, Array.isArray(list) ? list.map(String) : list)
+  : gate[name](ctx, table.id, list).then((records) => records.map((record) => scriptRecord(table, record))));
 
 /**
  * A home's scripts: rules on saving, buttons' and screens' scripts, formula functions and
@@ -457,7 +467,7 @@ export function createScripts({
         }
         return answer;
       }
-      if ((data += 1) > limits.data) throw new Error(`at most ${limits.data} record calls per run`);
+      if ((data += callCost(name, args)) > limits.data) throw new Error(`at most ${limits.data} record calls per run`);
       if (name === "query") return groupedQuery(args[0]);
       const [key, ...rest] = args;
       const table = await tableFor(key);
@@ -496,9 +506,8 @@ export function createScripts({
       if (name === "update") {
         return gate.update(ctx, table.id, String(rest[0]), rest[1] || {}).then((record) => scriptRecord(table, record));
       }
-      if (name === "markObsolete") {
-        return gate.markObsolete(ctx, table.id, String(rest[0])).then(() => ({ id: String(rest[0]), obsolete: true }));
-      }
+      if (name === "markObsolete") return gate.markObsolete(ctx, table.id, String(rest[0])).then(() => ({ id: String(rest[0]), obsolete: true }));
+      if (MANY_CALLS.has(name)) return manyCall(gate, ctx, table, name, rest[0]);
       throw new Error(`records.${name} isn't available here`);
     };
   }
@@ -755,15 +764,16 @@ export function createScripts({
     });
   }
 
-  /** Called by the watches loop: runs the jobs that are due, each slot or batch of changes once. */
+  /** Called by the watches loop: runs the due jobs, each slot or batch once, at most `max`; answers whether it hit `max`. */
   async function runDue({ matchChanges, max = 20 }) {
     for (let count = 0; count < max; count += 1) {
       const claimed = (await claimTimetable()) || (await claimWatch(matchChanges));
-      if (!claimed) return;
+      if (!claimed) return false;
       if (claimed.row) {
         await execute(claimed.row, claimed.input, { kind: claimed.input.changes ? "watch" : "timetable" }, null, null, homeOf(claimed.row));
       }
     }
+    return true;
   }
 
   /** Keeps each script's newest RUNS_KEPT runs and its coding rounds (pruneRounds), and apps' recent send counts. */

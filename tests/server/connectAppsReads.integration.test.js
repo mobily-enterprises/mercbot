@@ -132,9 +132,10 @@ test("an app's card and the connect card read the catalogue, and at most the hom
   let shown = await suggest("gmail", "read your mail");
   assert.equal(shown.result.status, "card shown");
   assert.deepEqual([shown.card.body.app, shown.card.body.button, shown.card.body.plugin.logo], ["Gmail", "Connect", "gmail"]);
-  // The home's connected Gmail accounts and nothing else (JSKIT reads their hidden home column in a second statement).
+  // The home's connected Gmail accounts and nothing else, in one statement: the read names no hidden field (their home
+  // column, which JSKIT would read in a second statement).
   const sql = shown.reads.map((read) => read.sql);
-  assert.equal(sql.length, 2, `the accounts and their home column:\n${sql.join("\n")}`);
+  assert.equal(sql.length, 1, `the accounts alone:\n${sql.join("\n")}`);
   assert.ok(sql.every((text) => /"plugin_accounts"/u.test(text)), `only the home's Gmail accounts are read:\n${sql.join("\n")}`);
   assert.match(sql[0], /"plugin_id" = .*"status" = /u);
 

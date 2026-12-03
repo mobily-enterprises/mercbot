@@ -8,9 +8,10 @@ import { moduleClock } from "../support/moduleClock.mjs";
 // A run stops at its next step as soon as its server can't be sure it holds the run's lease, so two
 // servers never work on one run at once (D-59), and one stopped for its lease leaves its run to the
 // server that carries it on. The real lease (90 s, renewed every 20 s), the runners' scans and the hand-over's
-// wait pass on a clock the test moves: the timers and the steady clock the bots' own server modules set and read.
+// wait pass on a clock the test moves: the timers and the steady clock the bots' own server modules, and the loop they
+// wait in (wakeLoop.js), set and read.
 const BEAT = RUN_LEASE.heartbeatMs;
-const clockOf = (context) => moduleClock(context, "packages/bots/src/server/");
+const clockOf = (context) => moduleClock(context, ["packages/bots/src/server/", "packages/notices/src/server/wakeLoop.js"]);
 
 /** A promise that settles only once `signal` aborts, as an agent loop's model call does. */
 const untilAborted = (signal) => new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
@@ -105,6 +106,7 @@ test("the app job runner finishes a task that ended, and leaves one stopped for 
     withTransaction: (options, work) => work(options),
     claimNext: async () => queued.shift() || null,
     claimStalled: async () => null,
+    nextDue: async () => null,
     renew: async () => true,
     release: async () => true,
     finish: async (job, status) => finished.push([job.id, status])
@@ -138,6 +140,7 @@ test("the app job runner logs a task that failed, with its error", async (contex
     withTransaction: (options, work) => work(options),
     claimNext: async () => queued.shift() || null,
     claimStalled: async () => null,
+    nextDue: async () => null,
     renew: async () => true,
     release: async () => true,
     finish: async (job, status) => finished.push([job.id, status])
@@ -271,6 +274,7 @@ test("a stopping server's app job runner hands its tasks over at once and tells 
     withTransaction: (options, work) => work(options),
     claimNext: async () => queued.shift() || null,
     claimStalled: async () => null,
+    nextDue: async () => null,
     renew: async () => true,
     release: async (job) => (released.push(job.id), true),
     finish: async () => {}
@@ -298,6 +302,7 @@ test("an app job runner told during a scan looks again before the scan ends, so 
     withTransaction: (options, work) => work(options),
     claimNext: async () => ((claims += 1), null),
     claimStalled: async () => null,
+    nextDue: async () => null,
     renew: async () => true,
     release: async () => true,
     finish: async () => {}

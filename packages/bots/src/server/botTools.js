@@ -43,6 +43,9 @@ export function inTime(work, what) {
   ]);
 }
 
+// Each tool's input, made once as the module loads: every turn offers the same schema, which the agent converts once.
+const NOTHING_NEW_INPUT = z.object({});
+
 /**
  * Tools for one reply of one bot in one chat (`seat`), for the person it works for (R4): the home's accounts, vault and
  * apps in any chat, the chat's computer (D14). Messages the actions produce are collected so they can be placed
@@ -336,7 +339,7 @@ export function buildTools({
         id: "nothing_new",
         description:
           "Call this instead of writing a message when this routine run found nothing worth telling the person, and its instructions say to only report changes.",
-        inputSchema: z.object({}),
+        inputSchema: NOTHING_NEW_INPUT,
         execute: (input, options) => nothingNew(input, options)
       })
     );

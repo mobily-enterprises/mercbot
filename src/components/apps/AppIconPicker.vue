@@ -6,7 +6,7 @@ import { useRouter } from "vue-router";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import { askBuilder } from "./askInChat.js";
 import { errorText } from "./appsApi.js";
-import { appGlyph } from "./appRuntime.js";
+import { appGlyph } from "./appGlyph.js";
 import AppTile from "./AppTile.vue";
 import { iconGroups, iconWords, lookToSave, startingLook } from "./appIconChoices.js";
 import { APP_COLOURS } from "@/theme/palettes.js";

@@ -1,5 +1,3 @@
-import { screenLocation } from "@/components/apps/appRuntime.js";
-
 // What a page's frame may tell the viewer (D-74). The page runs in a sandbox with an opaque origin,
 // so its messages come from "null" and are only data: each is checked for exactly its own shape and
 // anything else is dropped. Its helper sends { mercbotPage: 1, kind, ... }.
@@ -77,7 +75,11 @@ export function readPageMessage(data) {
  * @returns {Promise<{ location: { path: string, query: Record<string, string> } } | { problem: string }>}
  */
 export async function doorwayLocation({ app, screen, params }, { getApp, appAddress }) {
-  const found = await getApp(app).catch((error) => (error?.status === 404 ? null : Promise.reject(error)));
+  // Apps' screen runtime loads with the first doorway taken, beside the app's read, not with the chat (Speed pass).
+  const [found, { screenLocation }] = await Promise.all([
+    getApp(app).catch((error) => (error?.status === 404 ? null : Promise.reject(error))),
+    import("@/components/apps/appRuntime.js")
+  ]);
   if (!found || found.app?.slug !== app) return { problem: `There's no app "${app}" in this home.` };
   const screens = found.definition?.screens;
   if (!screens) return { problem: `${found.app.name || "That app"} hasn't been published yet.` };

@@ -2,6 +2,19 @@ import { createTool } from "@jskit-ai/agent/server";
 import { goalTools } from "@jskit-ai/agent-runtime/server";
 import { z } from "zod";
 
+// Each tool's input, made once as the module loads: every turn offers the same schema, which the agent converts once.
+const MESSAGE_BOT_INPUT = z.object({
+  bot: z.string().min(1).max(60).describe("The other bot's name"),
+  task: z.string().min(5).max(2000)
+});
+const ASK_BOT_INPUT = z.object({
+  bot: z.string().min(1).max(60).describe("The other bot's name"),
+  brief: z.string().min(5).max(2000).describe("What you need from it, with every detail it needs")
+});
+const ANSWER_REQUEST_INPUT = z.object({ answer: z.string().min(1).max(4000) });
+const ASK_BACK_INPUT = z.object({ question: z.string().min(5).max(600) });
+const ANSWER_BOT_INPUT = z.object({ answer: z.string().min(1).max(2000) });
+
 /**
  * Working with the home's other bots (D-46, O22): passing a task on, asking one and using its answer, and answering
  * one's request. The other bot works from the brief alone, and what it says comes back to this chat. A multi-step
@@ -28,10 +41,7 @@ export function buildBotRequestTools({ requestTools, goalOperations }) {
         'Pass a task to another bot of this home that isn\'t in this chat, by its name, when the person asks you to ("ask Ledger to work out…"). That bot ' +
         "does the work and answers them here. It can't see this chat: pass the task itself with every detail it needs, and don't work it out or answer it yourself. " +
         "A bot that's in this chat isn't passed tasks: mention it (@Name) and it answers here.",
-      inputSchema: z.object({
-        bot: z.string().min(1).max(60).describe("The other bot's name"),
-        task: z.string().min(5).max(2000)
-      }),
+      inputSchema: MESSAGE_BOT_INPUT,
       execute: (input, options) => messageBot(input, options)
     })
   );
@@ -58,10 +68,7 @@ export function buildBotRequestTools({ requestTools, goalOperations }) {
       id: "ask_bot",
       description:
         "Ask another bot in this home to do something for the person and wait for its answer, when you need its result to finish the person's request (\"get Otto to build an app for…\", \"ask Ledger for the totals and put them in my report\"). Give a clear, complete brief with every detail it needs: it can't see this chat. Then stop: its answer comes back to you here, and you carry on. Use message_bot instead when the person just wants the other bot to deal with it and answer them itself. Never for a bot that's in this chat: mention it (@Name) and it answers here.",
-      inputSchema: z.object({
-        bot: z.string().min(1).max(60).describe("The other bot's name"),
-        brief: z.string().min(5).max(2000).describe("What you need from it, with every detail it needs")
-      }),
+      inputSchema: ASK_BOT_INPUT,
       execute: (input, options) => askBot(input, options)
     })
   );
@@ -74,7 +81,7 @@ export function buildBotRequestTools({ requestTools, goalOperations }) {
         id: "answer_request",
         description:
           "Send your finished result back to the bot that asked you (see the request at the top of this turn). Make it complete enough to use without asking again: what you did, names, links, numbers.",
-        inputSchema: z.object({ answer: z.string().min(1).max(4000) }),
+        inputSchema: ANSWER_REQUEST_INPUT,
         execute: (input, options) => answerRequest(input, options)
       })
     );
@@ -84,7 +91,7 @@ export function buildBotRequestTools({ requestTools, goalOperations }) {
     tools.askBack = createTool(Object.freeze({
       id: "ask_back",
       description: "Ask the bot that asked you one clear question you can't go on without. Then stop and wait for its answer.",
-      inputSchema: z.object({ question: z.string().min(5).max(600) }),
+      inputSchema: ASK_BACK_INPUT,
       execute: (input, options) => askBack(input, options)
     }));
   }
@@ -95,7 +102,7 @@ export function buildBotRequestTools({ requestTools, goalOperations }) {
     tools.answerBot = createTool(Object.freeze({
       id: "answer_bot",
       description: "Answer the question a bot you asked has put to you, so it can carry on.",
-      inputSchema: z.object({ answer: z.string().min(1).max(2000) }),
+      inputSchema: ANSWER_BOT_INPUT,
       execute: (input, options) => answerBot(input, options)
     }));
   }

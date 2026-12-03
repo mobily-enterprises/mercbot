@@ -183,6 +183,93 @@
       #startup-shell noscript {
         margin-top: 24px;
       }
+      /* An app's page (`?in=panel`: a BotApp kept open in a frame of the home's page, D-185, D-202, or its address with
+         those marks in a window of its own) opens in the app's shape rather than Mercbot's splash: its top bar, the close
+         and the title, then a heading and rows, as AppFrame.vue draws them while the app loads (a 64px bar, its leading
+         control 16px in; a 24px margin, 16px under 600px). The bones are the theme's on-surface over its background, as
+         Vuetify's skeletons are. The status is said, not shown, until opening fails; the reload after 10 seconds shows
+         over the shape. The script below sets the look before anything paints. */
+      #startup-shell .startup-app {
+        display: none;
+      }
+      #startup-shell[data-look="app"] .startup-app {
+        position: absolute;
+        inset: 0;
+        display: block;
+        overflow: hidden;
+        text-align: start;
+      }
+      #startup-shell[data-look="app"] :is(.startup-logo, .startup-name, .startup-progress) {
+        display: none;
+      }
+      #startup-shell[data-look="app"]:not([data-startup="failed"]) #startup-status {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+      }
+      #startup-shell[data-look="app"][data-startup="failed"] .startup-app {
+        display: none;
+      }
+      #startup-shell[data-look="app"] .startup-stalled {
+        position: relative;
+        padding: 0 4px 0 16px;
+        border-radius: 24px;
+        background: var(--startup-background);
+      }
+      #startup-shell .startup-app__bar {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        box-sizing: border-box;
+        height: 64px;
+        padding: 8px 16px;
+      }
+      #startup-shell .startup-app__main {
+        padding: 24px;
+      }
+      @media (max-width: 599px) {
+        #startup-shell .startup-app__main {
+          padding: 16px;
+        }
+      }
+      #startup-shell .startup-bone {
+        display: block;
+        flex: none;
+        border-radius: 6px;
+        background: color-mix(in srgb, var(--startup-on-surface) 12%, transparent);
+      }
+      #startup-shell .startup-bone--close {
+        width: 24px;
+        height: 24px;
+        margin: 0 12px;
+        border-radius: 50%;
+      }
+      #startup-shell .startup-bone--title {
+        width: 128px;
+        height: 12px;
+        margin: 0 16px;
+      }
+      #startup-shell .startup-bone--heading {
+        width: 248px;
+        max-width: calc(100% - 32px);
+        height: 24px;
+        margin: 16px 16px 32px;
+        border-radius: 12px;
+      }
+      #startup-shell .startup-app__row {
+        display: grid;
+        grid-auto-columns: 1fr;
+        grid-auto-flow: column;
+        margin: 0 8px;
+        border-bottom: 2px solid color-mix(in srgb, var(--startup-on-surface) 12%, transparent);
+      }
+      #startup-shell .startup-app__row .startup-bone {
+        height: 12px;
+        margin: 16px 8px;
+      }
     </style>
     <noscript><style>#startup-shell .startup-progress, #startup-status, #startup-shell .startup-stalled { display: none; }</style></noscript>
   </head>
@@ -191,10 +278,12 @@
       <main id="startup-shell">
         <script>
           // Before the splash paints: the theme chosen in Settings (System, Light or Dark, as main.js applies it to the
-          // app); and when Mercbot's script can't be downloaded, which main.js never hears of, the failure and the
-          // reload at once.
+          // app); whether it's an app's page, which opens in the app's shape; and when Mercbot's script can't be
+          // downloaded, which main.js never hears of, the failure and the reload at once.
           (() => {
             const shell = document.currentScript.parentElement;
+            // An app's page (`?in=panel`): the app's shape, never Mercbot's splash.
+            if (new URLSearchParams(location.search).get("in") === "panel") shell.dataset.look = "app";
             try {
               const theme = localStorage.getItem("jskit.themePreference");
               if (theme === "light" || theme === "dark") shell.dataset.theme = theme;
@@ -209,6 +298,18 @@
             }, true);
           })();
         </script>
+        <div class="startup-app" aria-hidden="true">
+          <div class="startup-app__bar"><span class="startup-bone startup-bone--close"></span><span class="startup-bone startup-bone--title"></span></div>
+          <div class="startup-app__main">
+            <span class="startup-bone startup-bone--heading"></span>
+            <div class="startup-app__row"><span class="startup-bone"></span><span class="startup-bone"></span><span class="startup-bone"></span><span class="startup-bone"></span></div>
+            <div class="startup-app__row"><span class="startup-bone"></span><span class="startup-bone"></span><span class="startup-bone"></span><span class="startup-bone"></span></div>
+            <div class="startup-app__row"><span class="startup-bone"></span><span class="startup-bone"></span><span class="startup-bone"></span><span class="startup-bone"></span></div>
+            <div class="startup-app__row"><span class="startup-bone"></span><span class="startup-bone"></span><span class="startup-bone"></span><span class="startup-bone"></span></div>
+            <div class="startup-app__row"><span class="startup-bone"></span><span class="startup-bone"></span><span class="startup-bone"></span><span class="startup-bone"></span></div>
+            <div class="startup-app__row"><span class="startup-bone"></span><span class="startup-bone"></span><span class="startup-bone"></span><span class="startup-bone"></span></div>
+          </div>
+        </div><!-- end of the app's look -->
         <svg class="startup-logo" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
           <g fill="#FD690F">
             <circle cx="27" cy="58" r="20" />

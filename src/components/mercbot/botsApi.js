@@ -1,12 +1,10 @@
 import { reactive } from "vue";
-import { createHttpClient } from "@jskit-ai/http-runtime/client";
-import { AUTH_PATHS } from "@jskit-ai/auth-core/shared/authPaths";
+import { httpClient as client } from "./httpClient.js";
 import { homeRoutes } from "./homeApi.js";
 
 // Client for the home's bots (D-112: members of the home, like people, in any number of chats): the sidebar's Bots,
 // one bot, Add bots, templates and teams, and a bot's own Details (instructions, knowledge, rooms memory, template,
 // library), and the home's common knowledge. What is said in chats, and a chat's members, are chatsApi.js's.
-const client = createHttpClient({ credentials: "include", csrf: { sessionPath: AUTH_PATHS.SESSION } });
 
 // Every bots route belongs to the current home (D-36).
 const { request, post, patch, remove } = homeRoutes(client);

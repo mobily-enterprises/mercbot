@@ -20,6 +20,7 @@
     "@jskit-ai/resource-core": "0.1.230",
     "@jskit-ai/resource-runtime": "0.2.64",
     "@local/account": "0.1.0",
+    "@local/notices": "0.1.0",
     "aws4fetch": "1.0.20",
     "csv-parse": "7.0.3",
     "parse5": "8.1.1",

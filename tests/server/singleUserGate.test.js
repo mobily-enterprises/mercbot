@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
+import crypto, { randomBytes } from "node:crypto";
+import http from "node:http";
+import { syncBuiltinESMExports } from "node:module";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import os from "node:os";
@@ -276,4 +278,37 @@ test("a refused websocket its page resets ends alone, never the server", async (
     new Promise((resolve) => (timer = setTimeout(resolve, 2000, "still open")))
   ]).finally(() => clearTimeout(timer));
   assert.equal(ended, "closed");
+});
+
+test("the gate digests only what each request brings: the key's own digest is made once", async (context) => {
+  const server = singleUserServer(key)((_request, response) => response.end("ok"));
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const agent = new http.Agent({ keepAlive: true });
+  context.after(() => new Promise((resolve) => {
+    agent.destroy();
+    server.closeAllConnections();
+    server.close(resolve);
+  }));
+  const { port } = server.address();
+  const get = () => new Promise((resolve, reject) => {
+    http.get({ host: "127.0.0.1", port, path: "/api/w/home/chats", agent, headers: { host: `127.0.0.1:${port}`, cookie: `mercbot_key=${key}` } }, (response) => {
+      response.resume();
+      response.on("end", () => resolve(response.statusCode));
+    }).on("error", reject);
+  });
+  assert.equal(await get(), 200);
+  const original = crypto.createHash;
+  let digests = 0;
+  crypto.createHash = (algorithm, ...rest) => {
+    if (algorithm === "sha256") digests += 1;
+    return original(algorithm, ...rest);
+  };
+  syncBuiltinESMExports();
+  try {
+    for (let request = 0; request < 20; request += 1) assert.equal(await get(), 200);
+  } finally {
+    crypto.createHash = original;
+    syncBuiltinESMExports();
+  }
+  assert.equal(digests, 20);
 });

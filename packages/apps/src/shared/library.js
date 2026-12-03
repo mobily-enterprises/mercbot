@@ -2,6 +2,7 @@ import { isObject } from "./definitions.js";
 import { isRollup } from "./calculated.js";
 import { isFormula } from "./formulas.js";
 import { expandLines } from "./lines.js";
+import { fromScript } from "./listParts.js";
 
 // The library of ready-made pieces (D-177): an app's screens are composed freely of parts, and a ready-made piece does a
 // whole job from a few settings, drawn the same way in every app. The first piece shows a table's records in one of
@@ -429,7 +430,9 @@ function checkRecordPiece(at, node, { screen, tableNamed, refuse }) {
 
 /** A record page piece's parts: its query, head, focal value, notices, chips, fields as icon rows, and Edit and Remove. */
 function recordParts(node, at, { table, screen, data, tail, free, remember, titles }) {
-  const query = free(`${node.from}_record`);
+  // The screen's own query of this record, when it has one, so the page reads it once; else one of the piece's.
+  const own = Object.keys(data).find((name) => isObject(data[name]) && data[name].record === node.from && data[name].id === "=params.id" && Object.keys(data[name]).length === 2);
+  const query = own ?? free(`${node.from}_record`);
   data[query] = { record: node.from, id: "=params.id" };
   const record = `=data.${query}`;
   const read = (value) => (typeof value === "string" && value.startsWith("=") ? value.replace(/\brow\./gu, `data.${query}.`) : value);
@@ -565,7 +568,7 @@ function refuseFreeRecords(base, screen, report) {
     (Array.isArray(node?.tabs) ? node.tabs : []).forEach((tab, tabIndex) => walk(`${at}.tabs[${tabIndex}].content`, tab?.content));
     // A row's button that does something and Undo takes back, on a script's rows, is a tick (D-177): a records piece's.
     const button = node?.type === "list" && !node.leading?.checkbox ? node.trailing?.button : null;
-    if (isObject(button) && Array.isArray(button.undo) && screen.data?.[/^=data\.(\w+)$/u.exec(String(node.rows || ""))?.[1]]?.script) {
+    if (isObject(button) && Array.isArray(button.undo) && fromScript(screen.data?.[/^=data\.(\w+)$/u.exec(String(node.rows || ""))?.[1]])) {
       report(`${at}.trailing.button`, `does something to each row that Undo takes back: that's ticking it off, a checkbox, never a button (D-177). Show these rows with a records piece over the script's rows and its tick: { "type": "records", "kind": "list", "from": "<the table its rows are records of>", "rows": { "script": "…", "input": { … } }, "title": "…", "tick": { "checked": "=row.<done today, true or false>", "do": ${JSON.stringify(button.do)}, "undo": ${JSON.stringify(button.undo)} }, "empty": "…" }.`);
     }
     const piece = pieceFor(node, screen);
@@ -584,7 +587,8 @@ function recordsOf(screen) {
     if (node.type === "records" && typeof node.from === "string") found = isObject(node.rows) ? `the script ${node.rows.script}` : `the table ${node.from}`;
     const query = screen.data?.[/^=data\.(\w+)$/u.exec(String(node.rows || ""))?.[1]];
     if (!found && ["list", "table", "board", "calendar", "timeline", ...Object.keys(SHOWN_PARTS)].includes(node.type) && isObject(query)) {
-      found = typeof query.from === "string" && !query.groupBy ? `the table ${query.from}` : typeof query.script === "string" ? `the script ${query.script}` : null;
+      found = typeof query.from === "string" && !query.groupBy ? `the table ${query.from}` : typeof query.script === "string" ? `the script ${query.script}`
+        : typeof screen.data?.[query.of]?.script === "string" ? `the script ${screen.data[query.of].script}` : null;
     }
     return Boolean(found) || walk(node.content);
   });

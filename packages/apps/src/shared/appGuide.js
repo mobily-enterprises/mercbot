@@ -55,6 +55,7 @@ const tableWords = (table, name) => (table ? `${table.label || words(table.key)}
 /** What one query reads, in words. */
 function queryLine(name, query, tableOf) {
   if (query?.script) return `- ${name}: what the script ${query.script} answers${query.input ? `, given ${said(query.input)}` : ""}`;
+  if (query?.of !== undefined) return `- ${name}: the list ${said(query.pick)} of what ${said(query.of)} answers`;
   const table = tableOf(query?.record || query?.from);
   const what = query?.record ? `one record of ${tableWords(table, query.record)}${query.id ? ` (the one ${said(query.id)})` : ""}` : `records of ${tableWords(table, query?.from)}`;
   const details = [

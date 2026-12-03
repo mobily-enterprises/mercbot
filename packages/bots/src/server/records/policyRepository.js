@@ -15,8 +15,11 @@ export function createPolicyRepository({ botPolicies, approvalRules }) {
    * @returns {Promise<{ autoReview: boolean, rules: Array<{ id: string, action: string, behaviour: string }> }>}
    */
   async function policy(options) {
-    const [kept] = await botPolicies.queryAll({ fields: ["autoReview"] }, options);
-    const rules = await approvalRules.queryAll({ sort: ["id"], fields: ["action", "behaviour"] }, options);
+    // The setting and the rules together: neither read needs the other's answer.
+    const [[kept], rules] = await Promise.all([
+      botPolicies.queryAll({ fields: ["autoReview"] }, options),
+      approvalRules.queryAll({ sort: ["id"], fields: ["action", "behaviour"] }, options)
+    ]);
     return {
       autoReview: kept ? Boolean(kept.autoReview) : true,
       rules: rules.map((rule) => ({ id: String(rule.id), action: rule.action, behaviour: rule.behaviour }))

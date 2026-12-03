@@ -1,12 +1,10 @@
 import { computed, ref } from "vue";
-import { createHttpClient } from "@jskit-ai/http-runtime/client";
-import { AUTH_PATHS } from "@jskit-ai/auth-core/shared/authPaths";
+import { httpClient as client } from "./httpClient.js";
 import { roleCatalog } from "../../../config/roles.js";
 import { currentHome } from "./homeApi.js";
 
 // The person's homes (D-36), from JSKIT's workspace routes (JSON:API). Shared by the home's
 // root page, which needs them to find the right home, and the sidebar's home switcher.
-const client = createHttpClient({ credentials: "include", csrf: { sessionPath: AUTH_PATHS.SESSION } });
 const JSON_API = { "content-type": "application/vnd.api+json", accept: "application/vnd.api+json" };
 const read = (url) => client.request(url, { headers: { accept: JSON_API.accept } });
 

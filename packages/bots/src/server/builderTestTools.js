@@ -13,6 +13,29 @@ const testOf = ({ name, today, given, steps, expect }) => ({
   ...(expect && Object.keys(expect).length ? { expect } : {})
 });
 
+// Each tool's input, made once as the module loads: every turn offers the same schema, which the agent converts once.
+const APP_TEST_SAVE_INPUT = z.object({
+  slug: z.string().min(1).max(64).describe("The app's slug"),
+  name: z.string().min(1).max(TEST_LIMITS.name).describe("What the test proves, in words people read; the same name replaces that test"),
+  today: z.string().max(10).optional().describe("The day it runs on, \"YYYY-MM-DD\", for a test about dates: it passes on any day it's replayed"),
+  steps: z.array(z.object({
+    screen: z.string().max(64).optional().describe("The screen's key: only for the first step when it isn't the home screen"),
+    press: z.string().max(200).optional().describe("A button's label, or its press path from app_try's answer"),
+    typed: z.string().max(500).optional().describe("What's typed into a quick-add box before its Enter is pressed"),
+    values: z.record(z.string(), z.any()).optional().describe("A form's values by field name"),
+    row: z.union([z.record(z.string(), z.any()), z.string().max(64)]).optional().describe("The row a press is on, named by what it shows: { \"name\": \"Milk\" }"),
+    params: z.record(z.string(), z.any()).optional(),
+    state: z.record(z.string(), z.any()).optional(),
+    expect: z.record(z.string(), z.any()).optional().describe("What to check after this step: saved, shows, hides, notify, screen")
+  }).passthrough()).min(1).max(TEST_LIMITS.steps).describe("The steps, in order: at most 10"),
+  expect: z.record(z.string(), z.any()).optional().describe("What to check after the last step, as a step's expect"),
+  given: z.array(z.object({ table: z.string().min(1).max(64), values: z.record(z.string(), z.any()) })).max(TEST_LIMITS.given).optional().describe("The records the test starts with")
+});
+const APP_TEST_RUN_INPUT = z.object({
+  slug: z.string().min(1).max(64).describe("The app's slug"),
+  name: z.string().max(TEST_LIMITS.name).optional().describe("One test's name; all of the app's tests when left out")
+});
+
 /**
  * The Builder's test tools, given what they share with its other tools.
  * @param {object} shared
@@ -98,23 +121,7 @@ export function buildBuilderTestTools({ apps, call, actor, ctx, failed }) {
           "A test about dates gives today (\"2026-06-01\"), the day it runs on, and its given records' dates around it, so it passes on whatever day it's replayed. " +
           "A name you've used replaces that test. At most 20 tests in an app and 10 steps in a test: keep them few, one for each thing a person does, and test what a person does and sees, never how it looks. " +
           "Example: { slug: \"shopping\", name: \"Typing 2 milk adds it\", steps: [{ press: \"Add to the list (Enter)\", typed: \"2 milk\", expect: { saved: [{ table: \"wants\", action: \"create\", values: { amount: 2 } }], notify: \"Added Milk\" } }], expect: { shows: [\"Milk\"] } }",
-        inputSchema: z.object({
-          slug: z.string().min(1).max(64).describe("The app's slug"),
-          name: z.string().min(1).max(TEST_LIMITS.name).describe("What the test proves, in words people read; the same name replaces that test"),
-          today: z.string().max(10).optional().describe("The day it runs on, \"YYYY-MM-DD\", for a test about dates: it passes on any day it's replayed"),
-          steps: z.array(z.object({
-            screen: z.string().max(64).optional().describe("The screen's key: only for the first step when it isn't the home screen"),
-            press: z.string().max(200).optional().describe("A button's label, or its press path from app_try's answer"),
-            typed: z.string().max(500).optional().describe("What's typed into a quick-add box before its Enter is pressed"),
-            values: z.record(z.string(), z.any()).optional().describe("A form's values by field name"),
-            row: z.union([z.record(z.string(), z.any()), z.string().max(64)]).optional().describe("The row a press is on, named by what it shows: { \"name\": \"Milk\" }"),
-            params: z.record(z.string(), z.any()).optional(),
-            state: z.record(z.string(), z.any()).optional(),
-            expect: z.record(z.string(), z.any()).optional().describe("What to check after this step: saved, shows, hides, notify, screen")
-          }).passthrough()).min(1).max(TEST_LIMITS.steps).describe("The steps, in order: at most 10"),
-          expect: z.record(z.string(), z.any()).optional().describe("What to check after the last step, as a step's expect"),
-          given: z.array(z.object({ table: z.string().min(1).max(64), values: z.record(z.string(), z.any()) })).max(TEST_LIMITS.given).optional().describe("The records the test starts with")
-        }),
+        inputSchema: APP_TEST_SAVE_INPUT,
         execute: (input, options) => appTestSave(input, options)
       })
     ),
@@ -125,10 +132,7 @@ export function buildBuilderTestTools({ apps, call, actor, ctx, failed }) {
           "Builder: run one of an app's saved tests (give its name), or all of them (leave the name out), on the draft, with no AI and no browser, each on practice data of its own: " +
           "nothing real changes and nothing is sent. It answers which pass and, for the first that fails, what went wrong in plain words. " +
           "Run it after changing an app that has tests; the person can't publish while one fails.",
-        inputSchema: z.object({
-          slug: z.string().min(1).max(64).describe("The app's slug"),
-          name: z.string().max(TEST_LIMITS.name).optional().describe("One test's name; all of the app's tests when left out")
-        }),
+        inputSchema: APP_TEST_RUN_INPUT,
         execute: (input, options) => appTestRun(input, options)
       })
     )

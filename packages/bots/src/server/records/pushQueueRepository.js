@@ -1,4 +1,5 @@
 import { currentPerson, currentWork } from "@local/account/meter";
+import { earliest } from "@local/notices/server/wakeLoop";
 import { idPairs } from "./searchSchemas.js";
 
 // Notifications waiting to be sent (D-133). A chat's new messages queue one for each of its people they may concern,
@@ -7,7 +8,7 @@ import { idPairs } from "./searchSchemas.js";
 // takes all of theirs for that chat and sends one, about the newest message, with the most pressing kind.
 
 /** A notification waits this long, then goes if its message is still unread. */
-const PUSH_DELAY_MS = 15 * 1000;
+export const PUSH_DELAY_MS = 15 * 1000;
 /** The kinds of message that wait for the person: a question, a draft or email to approve, an account to connect. */
 const WAITING_KINDS = new Set(["choice", "draft", "email", "connect", "approval"]);
 
@@ -169,10 +170,22 @@ export function createPushQueueRepository({ resources, systemContext, now = () =
     });
   }
 
+  /**
+   * When the next notification falls due, or null when none waits: the sweep sleeps until then (D-222). One read of
+   * the queue's first due time (ix_push_queue_due).
+   * @returns {Promise<Date | null>}
+   */
+  async function nextDue() {
+    const options = { context: systemContext("read when people's next notification is due, in every home") };
+    const [{ first = null } = {}] = await pushQueue.aggregate({ measures: { first: { min: "sendAfter" } } }, options);
+    return earliest(first);
+  }
+
   return Object.freeze({
     notePosted,
     notePostedEach,
     takeDue,
+    nextDue,
     stillUnread
   });
 }

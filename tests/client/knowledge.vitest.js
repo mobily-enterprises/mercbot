@@ -10,6 +10,7 @@ import { KNOWLEDGE_FOLDER, knowledgeSummary, pieceLine, pieceProgress, useBotKno
 const calls = vi.hoisted(() => []);
 vi.mock("@jskit-ai/http-runtime/client", async (importOriginal) => ({ ...(await importOriginal()),
   createHttpClient: () => ({
+    ensureCsrfToken: async () => "token",
     async request(url, options = {}) {
       calls.push([options.method || "GET", url, options.body ?? null]);
       return { pieces: [], totals: { chars: 0, inMindChars: 0, searchedChars: 0 }, perMessage: { tokens: 0, nano: 0, cachedNano: 0 }, canChange: true };

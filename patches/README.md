@@ -15,6 +15,21 @@ setup and deployment).
   `resumePaused` take one conversation's id or a list (the goals' `conversationIn` filter), so a person's message to a
   chat of ten bots, or their pick on a card, is one UPDATE for all of them, not one per bot
   (tests/server/goalsResume.integration.test.js).
+  And a turn's state note reads its to-do list and its job notes together (`planningNotes`), not one after the other,
+  and the to-do and notes tools' inputs are made once as the module loads, not for every turn
+  (tests/server/independentWaits.test.js, tests/server/toolSchemasOnce.test.js).
+  And the goals' and summaries' loops no longer ask every 5 and 15 seconds on every server (D-222): each wakes on the
+  notice its work's writer sends and otherwise sleeps until its first queued round or summary falls due or a lease
+  ends, at most a minute (the new `wakeLoop.js`, and `nextDue` in the goals and summaries repositories), so an idle
+  server sends them two statements a minute each (tests/server/idleServer.integration.test.js).
+  And the reply resumer (`startResumer`) no longer scans for stalled replies every 30 seconds: it reads when the first
+  run goes stale (the runs' new `nextStale`: its last heartbeat plus staleSeconds), takes stalled runs over once one
+  has, and otherwise sleeps until then, at most a minute (wakeLoop.js), so an idle server sends it one read a minute;
+  `everyMs` is no longer taken. Its own test's stand-in runs answer `nextStale` too (test/leavesNoTimer.test.js).
+- `@jskit-ai+agent+0.1.7.patch`: `toolSchema` converted a tool's zod schema to the model's form on every model call,
+  about 100 tools each time (30 to 40 ms of a turn, holding the server's event loop). It now keeps each schema's form
+  per schema object (a WeakMap), so a schema made once (Mercbot's tools make theirs once, `packages/bots/src/server/toolInputs.js`)
+  is converted once (tests/server/toolSchemasOnce.test.js).
 - `@jskit-ai+jskit-catalog+0.2.142.patch`: `jskit test` given files or globs that match no file left them out, and
   given only such ones ran every default test file in their place, so a mistyped or moved file in
   `npm test -- <file>` ran the whole suite and passed. The patch makes a run fail before anything runs,
@@ -44,8 +59,9 @@ setup and deployment).
   files before, 28 restores and 11 s after.
   It also sizes each server's pool of connections from the environment (D-15): `resolveKnexPool` gave Knex only its
   `afterCreate`, so every server kept Knex's default pool (2 idle, up to 10) and about nine servers filled PostgreSQL's
-  default `max_connections` of 100. The pool now takes `DB_POOL_MIN` (default 0) and `DB_POOL_MAX` (default 10), for the
-  server's database and its migrations alike; a value that isn't a whole number, or a minimum past the maximum, stops the
+  default `max_connections` of 100. The pool now takes `DB_POOL_MIN` (default 2, or `DB_POOL_MAX` when less: two kept
+  open while idle, so a request's reads started together after a quiet spell go together, D-15) and `DB_POOL_MAX`
+  (default 10), for the server's database and its migrations alike; a value that isn't a whole number, or a minimum past the maximum, stops the
   start, naming it (`tests/server/databasePool.test.js`).
   And the migration history proof (`jskit migration-history`) compares a partitioned table whole, never its partitions by
   name: Mercbot's usage tables are partitioned by day and month, and the baseline makes their partitions around the day
@@ -57,6 +73,13 @@ setup and deployment).
   the avatar picture in the shell's account button, Settings' account line and the homes list had no `alt`, so a
   screen reader read an unnamed image beside a name it already read. Each is decorative there and now has `alt=""`
   (`tests/client/jskitAvatarAlts.vitest.js`, which reads the installed components).
+
+- `@jskit-ai+kernel+0.2.39.patch`: every start finds the installed JSKIT packages by walking the dependency graph from
+  the app's package.json (`walkInstalledPackages`), and read each package's place and manifest only when its turn came:
+  Mercbot's 578 manifests, one after another, took 530-580 ms of every start. The patch starts reading a package as soon
+  as it is queued (its place depends only on its id and the package that queued it), so every queued manifest is read
+  at once, and still takes them in the queue's order: the same packages from the same places, in 340-360 ms
+  (`tests/server/installedPackagesWalk.test.js`).
 
 `patch-package` builds new patches with git, which this workspace's managed git
 doesn't allow, so write the diff by hand against the published package

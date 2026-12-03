@@ -2,19 +2,19 @@ import { retryLostInsertRace } from "@jskit-ai/database-runtime/shared";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { publishIn } from "@local/notices/server/publishIn";
 import { calculatedUsing, isCalculated } from "../shared/calculated.js";
-import { checkApp, viewBody, withCopies } from "../shared/check.js";
+import { checkAppWithIds, viewBody, withCopies } from "../shared/check.js";
 import { expandApp } from "../shared/library.js";
 import { isAppIcon } from "../shared/appIcons.js";
 import { scriptWrites } from "../shared/listParts.js";
 import { checkTheme, appLook, effectiveTheme } from "../shared/theme/index.js";
 import { checkStyle } from "./appStyle.js";
-import { mapBots, mapViews, toIds, toNames } from "../shared/definitions.js";
+import { mapBots, mapViews, toNames, viewsIn } from "../shared/definitions.js";
 import { removeFieldFromApp } from "../shared/removal.js";
 import { listedStored } from "../shared/visitorAccess.js";
 import { createAppVisitorAccess } from "./appVisitorAccess.js";
 import { homeIdOf } from "./callOptions.js";
 import { internalOnly } from "./appConnectedAccess.js";
-import { RegistryError, keepOwnerField, newId } from "./registry.js";
+import { RegistryError, frozen, keepOwnerField, newId } from "./registry.js";
 import { asDrafted, createScriptDrafts } from "./scriptDrafts.js";
 import { versionGuide } from "./appBots.js";
 import { createBuilderOf } from "./appBuilder.js";
@@ -22,6 +22,8 @@ import { createBuilderOf } from "./appBuilder.js";
 const COLOR = /^#[0-9a-f]{6}$/iu;
 // How many versions a page of an app's version list holds.
 const VERSIONS_PAGE = 50;
+// What apps.get reads of a version: what it answers, never its scripts and guide (kept for restoring and bots' turns).
+const VERSION_SHOWN = Object.freeze(["number", "publishedAt", "summary", "definition"]);
 // Route names under /apps can't be app slugs.
 const ROUTE_NAMES = ["builder", "pins", "data", "watches", "retired"];
 
@@ -78,7 +80,8 @@ const toApp = (record) => ({
 export async function liveAndDraftVersions({ apps, appVersions }, filters, options) {
   const found = await apps.queryAll({ filters, sort: ["name"], fields: ["name", "slug", "liveVersionId", "draftVersionId"] }, passedOn(options));
   const ids = found.flatMap((app) => [app.liveVersionId, app.draftVersionId]).filter(Boolean).map(String);
-  const versions = ids.length ? await appVersions.queryAll({ filters: { id: ids } }, passedOn(options)) : [];
+  // Their definitions alone: a version's scripts and guide (code and prose, often larger than its screens) aren't read.
+  const versions = ids.length ? await appVersions.queryAll({ filters: { id: ids }, fields: ["definition"] }, passedOn(options)) : [];
   const byId = new Map(versions.map((version) => [String(version.id), version]));
   return found.flatMap((app) => [app.liveVersionId, app.draftVersionId]
     .filter(Boolean)
@@ -103,10 +106,45 @@ const nextNumberOf = (appVersions) => async (appId, txOptions) => {
 };
 
 /** The views a definition names (by key): its view parts' and its copies'. */
-function viewKeysOf(definition) {
-  const keys = new Set();
-  mapViews(definition, (key) => keys.add(String(key)) && key);
-  return [...keys];
+const viewKeysOf = (definition) => [...new Set([...viewsIn(definition)].map(String))];
+
+// How many versions' derived definitions a server keeps (createDerivedDefinitions): the apps open on it lately.
+const DERIVED_KEPT = 32;
+
+/**
+ * Each version's definition by names (toNames) and as its screens run (expandApp), worked out once per server, not on
+ * every screen request (2–6 ms of CPU each for the bigger apps): kept by version id while the definition its row holds
+ * and the home's tables are the same (the registry keeps its table objects while a reload finds them unchanged), the
+ * newest DERIVED_KEPT versions. The definition read is compared as written out (0.1–0.5 ms), not by the row's
+ * updatedAt: a write that leaves updatedAt as it was (a migration's, SQL's, two in one millisecond) still changes what
+ * is worked out, so no server answers from an old one (D-15). Frozen: nothing may change what every request shares.
+ */
+function createDerivedDefinitions() {
+  const kept = new Map(); // version id → { stamp (its definition written out), tables, named, running }
+  /** The version `row`'s definition by names, on `tables`. */
+  function named(row, tables) {
+    const id = String(row.id);
+    const stamp = JSON.stringify(row.definition ?? null);
+    let entry = kept.get(id);
+    if (!entry || entry.stamp !== stamp || entry.tables !== tables) {
+      entry = { stamp, tables, named: frozen(toNames(row.definition, tables)), running: null };
+    }
+    kept.delete(id);
+    kept.set(id, entry);
+    if (kept.size > DERIVED_KEPT) kept.delete(kept.keys().next().value);
+    return entry.named;
+  }
+  /** `definition` as its screens run: worked out once for `named` itself, whose bots and views needed no names. */
+  function running(namedDefinition, definition, tables) {
+    const entry = namedDefinition ? [...kept.values()].find((each) => each.named === namedDefinition && each.tables === tables) : null;
+    if (!entry || definition !== namedDefinition) return expandApp(definition, tables);
+    entry.running ??= frozen(expandApp(definition, tables));
+    return entry.running;
+  }
+  return Object.freeze({
+    named,
+    running
+  });
 }
 
 /**
@@ -194,6 +232,7 @@ export function createApps({ resources, records, registry, anyapi, practices, no
   const fork = forkOf(appRows);
   const nextNumber = nextNumberOf(appVersions);
   const addVersions = versionsAdder({ appRows, appVersions, auditEvents });
+  const derived = createDerivedDefinitions();
 
   /**
    * The home's own row, held shared until the transaction ends, first in a transaction that locks or changes its apps,
@@ -316,16 +355,16 @@ export function createApps({ resources, records, registry, anyapi, practices, no
    */
   async function get(slugOrId, { version = "live", botNames = true, running = false } = {}, options) {
     const app = await find(slugOrId, options);
-    const versionId =
-      version === "draft" ? app.draftVersionId || app.liveVersionId : version === "live" ? app.liveVersionId : version;
-    const versionQuery = { filters: { id: String(versionId), appId: app.id }, page: { size: 1 } };
+    const versionId = version === "draft" ? app.draftVersionId || app.liveVersionId : version === "live" ? app.liveVersionId : version;
+    const versionQuery = { filters: { id: String(versionId), appId: app.id }, fields: VERSION_SHOWN, page: { size: 1 } };
     const row = versionId ? (await appVersions.query(versionQuery, passedOn(options))).records[0] ?? null : null;
     const tables = await registry.loadTables(options);
-    const definition = row ? await namedViews(await namedBots(toNames(row.definition, tables), botNames, options), options) : null;
+    const named = row ? derived.named(row, tables) : null;
+    const definition = named ? await namedViews(await namedBots(named, botNames, options), options) : null;
     return {
       app: toApp(app),
       version: row ? { id: String(row.id), number: row.number, draft: !row.publishedAt, summary: row.summary } : null,
-      definition: running ? expandApp(definition, tables) : definition, // records pieces as their parts (library.js)
+      definition: running ? derived.running(named, definition, tables) : definition, // records pieces as their parts (library.js)
       tables
     };
   }
@@ -355,8 +394,7 @@ export function createApps({ resources, records, registry, anyapi, practices, no
    * definition names are read, retired ones too.
    */
   async function namedViews(definition, options) {
-    const ids = new Set();
-    mapViews(definition, (id) => (ids.add(id), id));
+    const ids = viewsIn(definition);
     if (!ids.size) return definition;
     const views = await appRows.queryAll({ filters: { kind: "view", id: [...ids] }, fields: ["slug"] }, passedOn(options));
     const keys = new Map(views.map((view) => [view.id, view.slug]));
@@ -388,17 +426,16 @@ export function createApps({ resources, records, registry, anyapi, practices, no
       writes: scriptWrites(script.code)
     }));
     const before = builder ? (await get(app.id, { version: "draft" }, options)).definition : undefined; // pieces (D-177)
-    const errors = [
-      // A save that moves no screen (a view's copy updated, a test kept) doesn't ask an app saved before D-211 for the
-      // parents it never had; the Builder's own saves do.
-      ...checkApp(expanded, tables, { bots: bots.map((bot) => bot.name), scripts, views, before, parents: !movesNoScreen }),
-      // Every save keeps an app's style off the platform's parts and on the theme's colours (D-179).
-      ...checkStyle(expanded?.style, { rails: true }).errors
-    ];
+    // A save that moves no screen (a view's copy updated, a test kept) doesn't ask an app saved before D-211 for the
+    // parents it never had; the Builder's own saves do. The check's names as ids are what's stored. Every save keeps an
+    // app's style off the platform's parts and on the theme's colours (D-179).
+    const checking = { bots: bots.map((bot) => bot.name), scripts, views, before, parents: !movesNoScreen };
+    const checked = checkAppWithIds(expanded, tables, checking);
+    const errors = [...checked.errors, ...checkStyle(expanded?.style, { rails: true }).errors];
     if (errors.length) return { errors };
     const ids = new Map(bots.map((bot) => [bot.name, String(bot.id)]));
     const viewIds = new Map(views.map((view) => [view.key, view.id]));
-    const { definition: named } = mapBots(toIds(expanded, tables).definition, (name) => ids.get(name) ?? null);
+    const { definition: named } = mapBots(checked.ids, (name) => ids.get(name) ?? null);
     const stored = mapViews(named, (key) => viewIds.get(key) ?? null);
     return appVersions.withTransaction(options, async (txOptions) => {
       await holdHome(txOptions);

@@ -5,11 +5,14 @@ import { ScriptError } from "../shared/sandbox.js";
 const inScript = new AsyncLocalStorage();
 // Host calls whose wait a run's wall clock doesn't count: a program on the computer keeps its own limit (D-146).
 const UNTIMED = Object.freeze(["computer"]);
+// Warm workers nobody has used for this long stop; the next run starts one again (~80 ms).
+export const IDLE_MS = 10 * 60 * 1000;
 
 /**
  * The worker threads scripts run in.
  *
- * Worker threads for scripts (D-35). A few stay warm (starting one costs ~80 ms); at most `size`
+ * Worker threads for scripts (D-35). A few stay warm (starting one costs ~80 ms) until no run has ended for
+ * IDLE_MS, so an idle server holds none; at most `size`
  * top-level runs at a time per server, the rest wait their turn. A run started while another
  * script's call is being answered (a rule checking that script's write) is nested: it skips the
  * queue, so runs can't wait on each other forever. A watchdog ends a run that outlives its wall
@@ -21,6 +24,17 @@ export function createScriptPool({ warm = 2, size = 4 } = {}) {
   const waiting = [];
   let active = 0;
   let closed = false;
+  // Stops the warm workers once IDLE_MS pass with no run ending; each run's end starts the wait again.
+  let cooling = null;
+
+  function cool() {
+    clearTimeout(cooling);
+    cooling = setTimeout(() => {
+      cooling = null;
+      for (const worker of idle.splice(0)) worker.terminate();
+    }, IDLE_MS);
+    cooling.unref();
+  }
 
   const spawn = () => new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./scriptWorker.js", import.meta.url), { resourceLimits: { maxOldGenerationSizeMb: 64 } });
@@ -50,6 +64,7 @@ export function createScriptPool({ warm = 2, size = 4 } = {}) {
     if (!worker) return;
     if (healthy && !closed && idle.length < warm) {
       idle.push(worker);
+      cool();
     } else {
       worker.terminate();
     }
@@ -124,6 +139,7 @@ export function createScriptPool({ warm = 2, size = 4 } = {}) {
 
   async function close() {
     closed = true;
+    clearTimeout(cooling);
     await Promise.all(idle.splice(0).map((worker) => worker.terminate()));
   }
 

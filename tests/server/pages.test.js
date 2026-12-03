@@ -250,6 +250,44 @@ test("a site's redirects are checked as its first address is: at most three, and
 // A standalone copy (GET …/pages/copy, anyone in the home) puts the page's style sheets inside it, and theirs inside
 // them. Style sheets a bot wrote may name each other, or themselves: each is read once and named nowhere inside itself,
 // so the copy ends, whatever they name.
+// A page's save reads where the home keeps its files (file_storage, D-26) for every one of its own files it names,
+// unless they're looked up together: one ask a save, with 3 pictures as with 30.
+test("saving a page asks where the home keeps its files as often with 30 of its own pictures as with 3", async (context) => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-pages-asks-"));
+  context.after(() => rm(dir, { recursive: true, force: true }));
+  let asked = 0;
+  const store = createFileStore({ root: "", fallback: dir, ownStorage: async () => {
+    asked += 1;
+    return null;
+  }, settle: async () => {}, explain: async () => {} });
+  const place = store.placeFor({ homeId: "1", chatId: "4", chatKind: "public", botId: "2" });
+  const files = createPageFiles({ store });
+  const pictures = await store.resolve(place, "/files/chat/Pictures");
+  const own = await store.resolve(place, "/files/bot/Pages/party.files");
+  await mkdir(pictures, { recursive: true });
+  await mkdir(own, { recursive: true });
+  /** Where the home keeps its files, asked while a page naming `count` of the chat's pictures and `count` of its own files is saved. */
+  const asks = async (count) => {
+    let html = "";
+    for (let at = 0; at < count; at += 1) {
+      await writeFile(path.join(pictures, `p${count}-${at}.png`), `PICTURE ${at}`);
+      await writeFile(path.join(own, `o${count}-${at}.png`), `OWN ${at}`);
+      html += `<img src="/files/chat/Pictures/p${count}-${at}.png"><img src="party.files/o${count}-${at}.png">`;
+    }
+    const document = readPage(`${html}<img src="/files/chat/Pictures/gone.png">`);
+    asked = 0;
+    const { copied, removed } = await files.bringIn(document, { place, pagePath: "/files/bot/Pages/party.html" });
+    assert.equal(copied, count, "each of the chat's pictures is copied in, the page's own are kept as they are");
+    assert.deepEqual(removed.map((entry) => entry.address), ["/files/chat/Pictures/gone.png"]);
+    assert.match(writePage(document), new RegExp(`src="party.files/o${count}-${count - 1}.png"`, "u"));
+    return asked;
+  };
+  const few = await asks(3);
+  const many = await asks(30);
+  assert.equal(many, few, `with 3 of each ${few} asks, with 30 ${many}`);
+  assert.equal(few, 2, "once for the page's folder and once for the files it names");
+});
+
 test("a standalone copy reads each of the page's style sheets once, however they name each other or themselves", async (context) => {
   const { store } = await pageStore(context);
   const place = store.botPlace({ homeId: "1", botId: "2" });

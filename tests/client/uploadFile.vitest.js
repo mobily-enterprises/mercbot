@@ -35,7 +35,7 @@ class FakeUpload {
 
 const file = new File(["hello"], "book.txt", { type: "text/plain" });
 function stubBrowser() {
-  vi.stubGlobal("fetch", vi.fn(async () => ({ json: async () => ({ csrfToken: "t0ken" }) })));
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ csrfToken: "t0ken" }), { headers: { "content-type": "application/json" } })));
   vi.stubGlobal("XMLHttpRequest", FakeUpload);
 }
 afterEach(() => {

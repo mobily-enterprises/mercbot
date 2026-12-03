@@ -218,7 +218,9 @@ test("Shopping's list is one line to add, a checklist with a box to tick, and wh
   assert.deepEqual([wants.swipe.do[0].update.set, wants.swipe.undo[0].update.set], [{ removed: true }, { removed: false }]);
   assert.equal(wants.empty, "Nothing to buy. Type what you need above.");
   const low = partOf(list, (part) => part.rows === "=data.low");
-  assert.deepEqual([list.data.low, low.type, low.trailing.button], [{ script: "to_buy", input: { only: "low" } }, "list", { label: "Add", do: [{ runScript: { script: "add", input: { text: "=row.item", amount: "=row.amount" } } }], undo: [{ runScript: { script: "take_off", input: { item: "=row.item" } } }] }]);
+  // Running low and whether there's more come from one run of to_buy, which the screen picks them from by name.
+  assert.deepEqual([list.data.buy, list.data.low, list.data.more], [{ script: "to_buy", input: { only: "screen" } }, { of: "buy", pick: "low" }, { of: "buy", pick: "more" }]);
+  assert.deepEqual([low.type, low.trailing.button], ["list", { label: "Add", do: [{ runScript: { script: "add", input: { text: "=row.item", amount: "=row.amount" } } }], undo: [{ runScript: { script: "take_off", input: { item: "=row.item" } } }] }]);
 });
 
 test("Shopping's checkbox ticks a thing bought and its undo puts it back, in the list and in Got today", () => {

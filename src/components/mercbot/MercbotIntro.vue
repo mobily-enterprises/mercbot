@@ -53,8 +53,13 @@ watch(slide, (value) => {
   if (value === 0) {
     promptIndex.value = 0;
     demoVisible.value = true;
-    timers.push(setInterval(() => { promptIndex.value = (promptIndex.value + 1) % PROMPTS.length; }, 2000));
-    timers.push(setTimeout(() => { demoVisible.value = false; }, 8000));
+    // The prompts turn every 2 s while the demo shows; it hides at 8 s, and its turning stops with it.
+    const turning = setInterval(() => { promptIndex.value = (promptIndex.value + 1) % PROMPTS.length; }, 2000);
+    timers.push(turning);
+    timers.push(setTimeout(() => {
+      demoVisible.value = false;
+      clearInterval(turning);
+    }, 8000));
   } else if (value === 2) {
     labelsVisible.value = false;
     timers.push(setTimeout(() => { labelsVisible.value = true; }, 4000));

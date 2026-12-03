@@ -1,5 +1,4 @@
 import { computed, reactive, readonly } from "vue";
-import { accountApi } from "./accountApi.js";
 
 // Mercbot as an app people install from the website (D-133): the service worker (src/public/sw.js), the browser's
 // offer to install (Chrome and Edge give one; on an iPhone or iPad it's Share → Add to Home Screen; elsewhere the
@@ -167,6 +166,8 @@ export function useAppInstall() {
     });
     const subscription = await Promise.race([subscribing, new Promise((resolve) => setTimeout(() => resolve(null), SUBSCRIBE_MS))]);
     if (!subscription) return "unavailable";
+    // Every page loads this file (src/main.js), so the account routes load only once notifications are turned on or off.
+    const { accountApi } = await import("./accountApi.js");
     await accountApi.addPushDevice(asDevice(subscription));
     return "allowed";
   }
@@ -175,7 +176,10 @@ export function useAppInstall() {
   async function stopNotifications(deviceId) {
     const subscription = await currentSubscription();
     if (subscription) await subscription.unsubscribe();
-    if (deviceId) await accountApi.removePushDevice(deviceId);
+    if (deviceId) {
+      const { accountApi } = await import("./accountApi.js");
+      await accountApi.removePushDevice(deviceId);
+    }
   }
 
   /** Shows a notification on this device at once, as a pushed one shows: the test Settings offers. */

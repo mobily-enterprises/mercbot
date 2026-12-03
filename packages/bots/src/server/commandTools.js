@@ -2,6 +2,7 @@ import { createTool, textPart } from "@jskit-ai/agent/server";
 import { z } from "zod";
 import { commandDataHandler } from "./bulkData.js";
 import { GITHUB_CARD, githubCommandKey } from "./githubCommands.js";
+import { inputOnce } from "./toolInputs.js";
 
 /** A command result that was cut says how to read the rest (D-48). */
 function withWholeOutput(result, run) {
@@ -14,6 +15,10 @@ function withWholeOutput(result, run) {
       }
     : result;
 }
+
+// Each tool's input, made once as the module loads: every turn offers the same schema, which the agent converts once.
+const CHECK_COMMAND_INPUT = z.object({ run: z.string().min(1).max(30) });
+const READ_COMMAND_OUTPUT_INPUT = z.object({ run: z.string().min(1).max(30), from_line: z.number().int().min(1).optional() });
 
 /**
  * The command line (D-47): a bash script in the gVisor toolbox, on the folders of the bot's seat in this chat (R6),
@@ -149,7 +154,7 @@ export function buildCommandTools({
             "record). Every row is checked before any is written, so a script can clean a file and load it in one go."
           : "") +
         " Private and local network addresses and mail ports are refused. Check what you made (ls, ffprobe, head) and fix errors by running again. A command still running after 2 minutes carries on in the background and you're woken here when it ends.",
-      inputSchema: z.object({
+      inputSchema: inputOnce(`run_command:${Boolean(bulkData && !viaBot)}:${githubReady}`, [], () => z.object({
         why: z
           .string()
           .min(3)
@@ -163,7 +168,7 @@ export function buildCommandTools({
         ...(githubReady
           ? { github: z.string().min(3).max(140).optional().describe("The person's GitHub repository this command works on, as owner/name, to run signed in to it") }
           : {})
-      }),
+      })),
       execute: (input, options) => runCommand(input, options)
     })
   );
@@ -174,7 +179,7 @@ export function buildCommandTools({
     Object.freeze({
       id: "check_command",
       description: "See how a command that went on in the background is doing: its status, output so far and the files it changed.",
-      inputSchema: z.object({ run: z.string().min(1).max(30) }),
+      inputSchema: CHECK_COMMAND_INPUT,
       execute: (input, options) => checkCommand(input, options)
     })
   );
@@ -199,7 +204,7 @@ export function buildCommandTools({
       id: "read_command_output",
       description:
         "Read the whole output of a command whose result was cut (it says so), in parts: give the run number, and from_line to carry on where the last part stopped. On the command line the same output is the file /runs/<run>.log, for grep, tail and the like.",
-      inputSchema: z.object({ run: z.string().min(1).max(30), from_line: z.number().int().min(1).optional() }),
+      inputSchema: READ_COMMAND_OUTPUT_INPUT,
       execute: (input, options) => readCommandOutput(input, options)
     })
   );

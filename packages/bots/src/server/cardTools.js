@@ -7,6 +7,17 @@ import { z } from "zod";
  */
 export const CONNECT_WAITS = Object.freeze(["waiting", "connecting"]);
 
+// Each tool's input, made once as the module loads: every turn offers the same schema, which the agent converts once.
+const SUGGEST_CONNECT_INPUT = z.object({
+  app: z.string().min(2).max(80).describe("The app's name, e.g. Google Calendar"),
+  task: z.string().min(3).max(200).describe("The task you'll finish once it's connected, in a few words")
+});
+const ASK_WITH_OPTIONS_INPUT = z.object({
+  question: z.string().min(3).max(160),
+  options: z.array(z.string().min(1).max(60)).min(2).max(5),
+  multi: z.boolean().optional().describe("True if they may pick several")
+});
+
 /**
  * Cards under the reply: one to connect an app a task needs, and a question with a few answers to tap. Each is for the
  * person the turn works for (botReplies sets `body.for`).
@@ -68,10 +79,7 @@ export function buildCardTools({ integrations, after, call }) {
       id: "suggest_connect",
       description:
         "When a request needs an app that isn't connected (e.g. add something to their Todoist), show a card to connect it. Use it instead of refusing, and before falling back to the app's website.",
-      inputSchema: z.object({
-        app: z.string().min(2).max(80).describe("The app's name, e.g. Google Calendar"),
-        task: z.string().min(3).max(200).describe("The task you'll finish once it's connected, in a few words")
-      }),
+      inputSchema: SUGGEST_CONNECT_INPUT,
       execute: (input, options) => suggestConnect(input, options)
     })
   );
@@ -100,11 +108,7 @@ export function buildCardTools({ integrations, after, call }) {
       id: "ask_with_options",
       description:
         "Ask the person one question with two to five short answers to tap, such as which app a deck is for or which style they prefer. Then stop and wait for their pick.",
-      inputSchema: z.object({
-        question: z.string().min(3).max(160),
-        options: z.array(z.string().min(1).max(60)).min(2).max(5),
-        multi: z.boolean().optional().describe("True if they may pick several")
-      }),
+      inputSchema: ASK_WITH_OPTIONS_INPUT,
       execute: (input, options) => askWithOptions(input, options)
     })
   );

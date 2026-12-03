@@ -13,7 +13,7 @@ vi.mock("../../src/components/mercbot/botsApi.js", () => ({
     }
   }
 }));
-vi.mock("../../src/components/mercbot/pluginsApi.js", () => ({ pluginsApi: { list: async () => ({ plugins: [] }) } }));
+vi.mock("../../src/components/mercbot/pluginsApi.js", () => ({ pluginsApi: { installed: async () => ({ plugins: [] }) } }));
 // The archived chats route: those whose title has the typed letters in order, as the server finds them.
 const archived = vi.hoisted(() => ({ asked: [], chats: [] }));
 vi.mock("../../src/components/mercbot/chatsApi.js", () => ({

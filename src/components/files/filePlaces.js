@@ -85,6 +85,19 @@ export const startKey = ({ botId = null, chat = null } = {}) => {
   return chat ? `chat:${chat.id}` : "home";
 };
 
+/**
+ * The folder the browser opens at, as its listing asks for it, known before the places come: the bot's whose card it's
+ * on, else the chat's it's in (through `chatBotId`, as orderPlaces reaches it), else Home files'. The browser asks for it
+ * alongside the places rather than after them.
+ * @param {{ botId?: string | null, chat?: Record<string, any> | null, chatBotId?: string | null }} [from]
+ */
+export function startFolder({ botId = null, chat = null, chatBotId = null } = {}) {
+  const key = startKey({ botId, chat });
+  if (botId) return { key, botId: String(botId), folder: ROOTS.bot, chat: null };
+  const [first] = orderPlaces([], { chat, chatBotId });
+  return { key, botId: first.botId, folder: first.root, chat: first.chat };
+}
+
 /** Whether this is a Mac, where ⌥ (not Ctrl) copies while dragging, as Finder does. */
 export function onMac() {
   const agent = globalThis.navigator;
@@ -202,20 +215,21 @@ export function usePlaceSearch(search) {
 
 /**
  * One folder of one place at a time, as the browser and the picker show it: `go` opens a place's folder (its root by
- * default), `current` is its listing once it has come ({ path, entries, left, partial }), and `failure` why it didn't. A
- * reply for a folder left meanwhile is dropped.
+ * default; with its listing when that was already asked for), `current` is its listing once it has come ({ path,
+ * entries, left, partial }), and `failure` why it didn't. A reply for a folder left meanwhile is dropped.
  */
 export function useFolderListing() {
   // Shallow, so the folder asked for is the same object when its reply comes.
   const at = shallowRef(null);
   const listing = ref(null);
   const failure = ref(null);
-  async function go(item, folder = item.root) {
+  // `asking` is that folder's listing when it was already asked for (the browser's start folder, with the places).
+  async function go(item, folder = item.root, asking = null) {
     const asked = { item, folder };
     at.value = asked;
     failure.value = null;
     try {
-      const listed = await filesApi.list(item.botId, folder, item.chat);
+      const listed = await (asking || filesApi.list(item.botId, folder, item.chat));
       if (at.value === asked) listing.value = { ...listed, key: item.key };
     } catch (error) {
       if (at.value === asked) failure.value = error;

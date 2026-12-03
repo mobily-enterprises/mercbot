@@ -21,6 +21,50 @@ function whenItRuns(routine) {
   };
 }
 
+// Each tool's input, made once as the module loads: every turn offers the same schema, which the agent converts once.
+const CREATE_ROUTINE_INPUT = z.object({
+  acknowledgement: z
+    .string()
+    .min(1)
+    .max(200)
+    .describe("One short sentence shown to the person before you do it, e.g. Sure, I'll set that up."),
+  name: z.string().min(1).max(120).describe("Short name for the routine"),
+  schedule: z
+    .string()
+    .min(1)
+    .max(120)
+    .describe("When it runs, in plain words with the time zone, e.g. Every Monday around 9:00 AM (Europe/London)"),
+  cron: z
+    .string()
+    .min(9)
+    .max(120)
+    .describe("The same schedule as a five-field cron pattern (minute hour day month weekday) in that time zone"),
+  timezone: z.string().min(1).max(64).describe("IANA time zone name, e.g. Europe/London"),
+  instructions: z.string().min(1).max(2000).describe("What to do on each run, written so you can follow it later on your own"),
+  once: z
+    .boolean()
+    .optional()
+    .describe(
+      'True for something that happens once, such as "remind me in 5 minutes" or a one-off check: the cron names that exact ' +
+        "minute, day and month, and the routine removes itself after it runs"
+    ),
+  paused: z.boolean().optional().describe("True to set it up without running yet, until the person says to start it")
+});
+const UPDATE_ROUTINE_INPUT = z.object({
+  acknowledgement: z
+    .string()
+    .min(1)
+    .max(200)
+    .describe("One short sentence shown to the person before you do it, e.g. Sure, I'll change that."),
+  routine: z.string().min(1).max(120).describe("The routine's current name"),
+  name: z.string().max(120).optional().describe("A new name"),
+  schedule: z.string().max(120).optional().describe("New schedule in plain words with the time zone"),
+  cron: z.string().max(120).optional().describe("New five-field cron pattern; required with a new schedule"),
+  timezone: z.string().max(64).optional().describe("IANA time zone name, required with a new schedule"),
+  instructions: z.string().max(2000).optional().describe("New instructions for each run"),
+  running: z.boolean().optional().describe("True to start a paused routine, false to pause it; only when the person says so")
+});
+
 /**
  * Routines: setting one up and changing one, for the bot in this chat (its chat_bots seat). Each change starts with a
  * short acknowledgement, before its event line, and goes through attempt() like every write.
@@ -64,34 +108,7 @@ export function buildRoutineTools({ work, call, chatBotId, userId, attempt, ackn
         id: "create_routine",
         description:
           "Set up a recurring task you will run on a schedule, such as a weekly reminder or a daily summary. Only call it once per request.",
-        inputSchema: z.object({
-          acknowledgement: z
-            .string()
-            .min(1)
-            .max(200)
-            .describe("One short sentence shown to the person before you do it, e.g. Sure, I'll set that up."),
-          name: z.string().min(1).max(120).describe("Short name for the routine"),
-          schedule: z
-            .string()
-            .min(1)
-            .max(120)
-            .describe("When it runs, in plain words with the time zone, e.g. Every Monday around 9:00 AM (Europe/London)"),
-          cron: z
-            .string()
-            .min(9)
-            .max(120)
-            .describe("The same schedule as a five-field cron pattern (minute hour day month weekday) in that time zone"),
-          timezone: z.string().min(1).max(64).describe("IANA time zone name, e.g. Europe/London"),
-          instructions: z.string().min(1).max(2000).describe("What to do on each run, written so you can follow it later on your own"),
-          once: z
-            .boolean()
-            .optional()
-            .describe(
-              'True for something that happens once, such as "remind me in 5 minutes" or a one-off check: the cron names that exact ' +
-                "minute, day and month, and the routine removes itself after it runs"
-            ),
-          paused: z.boolean().optional().describe("True to set it up without running yet, until the person says to start it")
-        }),
+        inputSchema: CREATE_ROUTINE_INPUT,
         execute: (input, options) => createRoutine(input, options)
       })
     ),
@@ -100,20 +117,7 @@ export function buildRoutineTools({ work, call, chatBotId, userId, attempt, ackn
         id: "update_routine",
         description:
           "Change one of your routines: rename it, reschedule it or change what it does. Leave out anything that stays the same.",
-        inputSchema: z.object({
-          acknowledgement: z
-            .string()
-            .min(1)
-            .max(200)
-            .describe("One short sentence shown to the person before you do it, e.g. Sure, I'll change that."),
-          routine: z.string().min(1).max(120).describe("The routine's current name"),
-          name: z.string().max(120).optional().describe("A new name"),
-          schedule: z.string().max(120).optional().describe("New schedule in plain words with the time zone"),
-          cron: z.string().max(120).optional().describe("New five-field cron pattern; required with a new schedule"),
-          timezone: z.string().max(64).optional().describe("IANA time zone name, required with a new schedule"),
-          instructions: z.string().max(2000).optional().describe("New instructions for each run"),
-          running: z.boolean().optional().describe("True to start a paused routine, false to pause it; only when the person says so")
-        }),
+        inputSchema: UPDATE_ROUTINE_INPUT,
         execute: (input, options) => updateRoutine(input, options)
       })
     )

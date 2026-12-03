@@ -21,7 +21,7 @@ vi.mock("../../src/components/mercbot/botsApi.js", () => ({
   }
 }));
 vi.mock("../../src/components/mercbot/pluginsApi.js", () => ({
-  pluginsApi: { list: async () => ({ plugins: [{ id: "gmail", name: "Gmail", installed: true, accounts: [{ status: "connected" }] }] }) }
+  pluginsApi: { installed: async () => ({ plugins: [{ id: "gmail", name: "Gmail", installed: true, accounts: [{ status: "connected" }] }] }) }
 }));
 const { mentionBotsOf, soleBotOf, useComposerTokens } = await import("../../src/components/mercbot/useComposerTokens.js");
 const { useDictation } = await import("../../src/components/mercbot/useDictation.js");

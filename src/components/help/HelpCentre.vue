@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import MarkdownIt from "markdown-it";
 import iconUrl from "../../../favicon.svg";
@@ -9,6 +9,7 @@ import { closestElement } from "@/browser.js";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import extensions from "@/components/mercbot/extensions.js";
 import { helpGroups } from "./helpGroups.js";
+import { searchHelp, searchablePage } from "./helpSearch.js";
 
 // Mercbot's help centre: public, at /help. Pages are Markdown files in help/, in the
 // order of help/index.json, then the pages a copy built on Mercbot adds (help/extensions.json, helpGroups.js). Grouped
@@ -92,11 +93,11 @@ async function copyForAi() {
   setTimeout(() => { copied.value = ""; }, 2000);
 }
 
-// Search over every page: titles count most, then headings, then the text, with a snippet. The pages are read the first
-// time something is typed; when they can't be (the connection dropped, a new release replaced them) the search says so,
-// and what's typed next reads them again.
+// Search over every page (helpSearch.js): titles count most, then headings, then the text, with a snippet. The pages are
+// read the first time something is typed; when they can't be (the connection dropped, a new release replaced them) the
+// search says so, and what's typed next reads them again. They're kept as read (shallow): a search only reads them.
 const query = ref("");
-const everything = ref(null);
+const everything = shallowRef(null);
 const searchFailed = ref(false);
 let readingPages = false;
 watch(query, async (words) => {
@@ -104,25 +105,14 @@ watch(query, async (words) => {
   readingPages = true;
   searchFailed.value = false;
   try {
-    everything.value = await Promise.all(PAGES.map(async (entry) => ({ ...entry, text: await source(entry.slug)() })));
+    everything.value = await Promise.all(PAGES.map(async (entry) => searchablePage({ ...entry, text: await source(entry.slug)() })));
   } catch {
     searchFailed.value = true;
   } finally {
     readingPages = false;
   }
 });
-const results = computed(() => {
-  const words = query.value.trim().toLowerCase().split(/\s+/u).filter(Boolean);
-  if (!words.length || !everything.value) return [];
-  return everything.value.map((entry) => {
-    const text = entry.text.toLowerCase();
-    if (!words.every((word) => text.includes(word) || entry.title.toLowerCase().includes(word))) return null;
-    const score = words.reduce((sum, word) => sum + (entry.title.toLowerCase().includes(word) ? 10 : 0) + (text.match(new RegExp(`^#+ .*${word.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}`, "gmu"))?.length || 0) * 3 + Math.min(text.split(word).length - 1, 5), 0);
-    const at = text.indexOf(words[0]);
-    const snippet = entry.text.slice(Math.max(0, at - 60), at + 120).replace(/[#*`[\]]/gu, "").replace(/\s+/gu, " ").trim();
-    return { ...entry, score, snippet };
-  }).filter(Boolean).sort((a, b) => b.score - a.score).slice(0, 8);
-});
+const results = computed(() => searchHelp(query.value, everything.value));
 function open(entry) {
   query.value = "";
   router.push(paths.page(`/${entry.slug}`));

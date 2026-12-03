@@ -134,7 +134,8 @@ test("the app guide says what the tests are, in a line each", () => {
 // server's error, never a "Not published: Test …" refusal in the database's words.
 const runWith = ({ tryScreen, create }) => createAppTests({
   apps: { get: async () => ({ app: { id: "a_1", slug: "shop" }, version: { id: "v_1", draft: true }, definition: app([good()]), tables }) },
-  trial: { tryScreen },
+  // Its draft as the run prepares it once (trial.prepare), here as given.
+  trial: { tryScreen, prepare: async (_ctx, loaded) => loaded },
   gate: { create, get: async () => null },
   practices: { forTest: () => ({ practice: () => ({ changes: [] }), empty: async () => {}, drop: async () => {} }) }
 });

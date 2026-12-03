@@ -6,6 +6,8 @@ import { appsApi } from "./appsApi.js";
 // and sends the rows to the data gate, which checks every row before writing any (the cells and columns are
 // sheetColumns.js's, which the bots' bulk actions share). The libraries load only when a file is read or written.
 const IMPORT_PAGE = 500;
+/** How many pages a dry run checks at once: together, so a big file waits for a few round trips, not one a page. */
+const CHECKS_TOGETHER = 3;
 
 export { matchColumns, toCell };
 
@@ -58,14 +60,27 @@ export async function readSheetFile(file) {
   return parse(await file.text(), { bom: true, skip_empty_lines: true, relax_column_count: true }).map((row) => row.map(fromCsvCell));
 }
 
-// Sends the rows: first every page is checked, then (only if all pass) written. Returns
-// { imported, errors }; errors name the file's row numbers.
+/** Every page checked (a dry run), CHECKS_TOGETHER at a time: their errors, in the file's order. */
+async function checkPages(key, pages) {
+  const errors = new Array(pages.length);
+  let next = 0;
+  const checker = async () => {
+    while (next < pages.length) {
+      const at = next++;
+      errors[at] = (await appsApi.importRecords(key, { ...pages[at], dryRun: true })).errors;
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(CHECKS_TOGETHER, pages.length) }, checker));
+  return errors.flat();
+}
+
+// Sends the rows: first every page is checked, a few at a time, then (only if all pass) written, one after another,
+// stopping at a refusal. Returns { imported, errors }; errors name the file's row numbers.
 export async function importRows(key, file, rows, columns) {
   const records = rowsFromSheet(rows, columns);
   const pages = [];
   for (let start = 0; start < records.length; start += IMPORT_PAGE) pages.push({ rows: records.slice(start, start + IMPORT_PAGE), firstRow: start + 2, file: file.name });
-  const errors = [];
-  for (const page of pages) errors.push(...(await appsApi.importRecords(key, { ...page, dryRun: true })).errors);
+  const errors = await checkPages(key, pages);
   if (errors.length) return { imported: 0, errors: errors.slice(0, 20) };
   let imported = 0;
   for (const page of pages) {

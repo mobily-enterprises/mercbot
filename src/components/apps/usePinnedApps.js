@@ -34,6 +34,25 @@ export function sidebarApps({ apps, pins, chats, here, shown = "", addressOf }) 
   });
 }
 
+// readable-check: allow module-state - shared resource: the read of the home's apps the sidebar's parts asking at the same moment share
+let joining = null;
+
+/**
+ * The home's apps read once for every part asking at the same moment (the sidebar's Apps section and its BotApp Center
+ * row as it opens, or as the home's apps change): `{ asked, answer }`. Shared only until the moment ends, so a read
+ * asked for later, after a change, is never answered by one started before it.
+ */
+function readApps() {
+  if (!joining) {
+    const read = { asked: Date.now(), answer: appsApi.list() };
+    joining = read;
+    queueMicrotask(() => {
+      if (joining === read) joining = null;
+    });
+  }
+  return joining;
+}
+
 /**
  * The person's pinned apps (D-35), in their pin order, and the apps whose bot they talk to (D-147), for the sidebar: its
  * Apps section (MercbotChatList) and the compact rail. Read as the sidebar opens and again whenever the home's apps
@@ -50,8 +69,8 @@ export function usePinnedApps({ appChats }) {
 
   async function load() {
     try {
-      const asked = Date.now();
-      const result = await appsApi.list();
+      const { asked, answer } = readApps();
+      const result = await answer;
       apps.value = result.apps;
       pins.value = result.pins;
       // An open app the home no longer has (removed, or a slug this device kept that it never had) leaves the bar (D-202);
@@ -67,15 +86,19 @@ export function usePinnedApps({ appChats }) {
   // An app opens on its own screen, its icon in the bar (D-202), and stays open there, at its last screen; one not open
   // yet whose chat has something new opens with its chat.
   const openApp = useOpenApp();
-  const open = (app) => {
-    const known = openApps.state.apps.some((each) => each.slug === app.slug);
-    openApp(app, !known && app.opensChat ? `/apps/${app.slug}?chat=1` : "");
+  const screenOf = (app) => (!openApps.state.apps.some((each) => each.slug === app.slug) && app.opensChat ? `/apps/${app.slug}?chat=1` : "");
+  const open = (app) => openApp(app, screenOf(app));
+  // Its row pressed (the main button), its page starts loading, so the click that follows shows it sooner (Speed pass);
+  // a press the browser takes for a scroll lets it go.
+  const press = (app, event) => {
+    if (event?.button === 0) openApps.press(app, screenOf(app));
   };
+  const letGo = (app) => openApps.letGo(app.slug);
 
   onMounted(() => {
     load();
     window.addEventListener("mercbot:apps-changed", load);
   });
   onBeforeUnmount(() => window.removeEventListener("mercbot:apps-changed", load));
-  return { pinned, open };
+  return { pinned, open, press, letGo };
 }

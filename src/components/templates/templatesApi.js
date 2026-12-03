@@ -1,11 +1,15 @@
-import { createHttpClient } from "@jskit-ai/http-runtime/client";
-import { AUTH_PATHS } from "@jskit-ai/auth-core/shared/authPaths";
+import { httpClient as client } from "@/components/mercbot/httpClient.js";
 
 // The public bot template gallery and template pages: no sign-in needed.
-const client = createHttpClient({ credentials: "include", csrf: { sessionPath: AUTH_PATHS.SESSION } });
+
+// The gallery's read on its way: the parts of a page that ask for it in the same moment (Add bots' picker and its
+// ready-made sets, opened together; a template draft's tags) share it, one request; one asking after it answered reads
+// it again.
+// readable-check: allow module-state - shared resource: the page's one gallery read on its way, which every part asking for it in that moment shares
+let galleryRead = null;
 
 export const templatesApi = {
-  gallery: () => client.request("/api/templates"),
+  gallery: () => (galleryRead ||= client.request("/api/templates").finally(() => { galleryRead = null; })),
   template: (slug) => client.request(`/api/templates/${encodeURIComponent(slug)}`)
 };
 

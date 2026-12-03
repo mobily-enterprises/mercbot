@@ -1,8 +1,8 @@
+import { startWakeLoop } from "@local/notices/server/wakeLoop";
 import { nextRunAt } from "./routineSchedule.js";
 import { RUN_LEASE, handOverRuns, keepLease, tellHandedOver } from "./runLease.js";
 
-// How often a server looks for due routines, and how many it runs at once. A run holds its routine by RUN_LEASE.
-const EVERY_MS = 30000;
+// How many routines a server runs at once. A run holds its routine by RUN_LEASE.
 const CONCURRENCY = 2;
 
 /** What a server that handed routines over says, and every routine runner listens to (tellHandedOver). */
@@ -34,7 +34,10 @@ function nextRunOf(routine) {
  * A run holds its routine with a lease this loop renews while it runs, and stops at its next step
  * once this server can't be sure it still holds it (runLease.js keepLease). When nothing is due, the
  * loop takes over a run whose server stopped (its lease lapsed) and runs it again under a new run
- * id, from the steps it saved; the stopped server's result is never posted (D-59).
+ * id, from the steps it saved; the stopped server's result is never posted (D-59). A routine's runs fall due on whole
+ * minutes (its five-field cron), so the loop looks just past each minute (wakeLoop.js onTheMinute, D-222), and at once
+ * when a run ends or another server hands its runs over; a stopped server's run is taken over within the minute after its
+ * lease ends.
  * @param {object} dependencies
  * @param {import("./types.js").WorkRepository} dependencies.work
  * @param {(reason: string) => object} dependencies.systemContext the bots' system context
@@ -48,9 +51,6 @@ export function startRoutineRunner({ work, systemContext, notices, run }) {
   /** @type {Map<Promise<void>, import("./types.js").RunningRun>} */
   const running = new Map();
   let stopped = false;
-  let ticking = false;
-  // A tick asked for while one runs (another server's notice): the running one looks again before it ends.
-  let again = false;
 
   const options = () => ({ context: systemContext("routine runner") });
 
@@ -64,22 +64,10 @@ export function startRoutineRunner({ work, systemContext, notices, run }) {
     }
   }
 
-  async function tick() {
-    if (ticking) {
-      again = true;
-      return;
-    }
-    ticking = true;
-    try {
-      for (again = true; again && !stopped;) {
-        again = false;
-        await claimWhileFree();
-      }
-    } catch {
-      // The database is unreachable; the next tick tries again.
-    } finally {
-      ticking = false;
-    }
+  /** Claims what it can; the next look is just past the next whole minute, or sooner when woken. */
+  async function look() {
+    if (!stopped) await claimWhileFree();
+    return null;
   }
 
   /** Claims and starts routines while this server has room for them and any is due. */
@@ -98,16 +86,16 @@ export function startRoutineRunner({ work, systemContext, notices, run }) {
           held.stop();
           active -= 1;
           running.delete(job);
+          // Room for the next due routine, if one waits.
+          loop.wake();
         });
       running.set(job, { lease: held, release: () => work.changeRoutineRun(routine, { runLeaseUntil: work.now() }, options()) });
     }
   }
 
-  const timer = setInterval(tick, EVERY_MS);
-  timer.unref();
+  const loop = startWakeLoop({ look, onTheMinute: true });
   // Another server handed its runs over as it stopped: they're claimed here at once.
-  const unsubscribe = notices?.subscribe(ROUTINES_HANDED_OVER, "all", () => tick()) ?? (() => {});
-  tick();
+  const unsubscribe = notices?.subscribe(ROUTINES_HANDED_OVER, "all", () => loop.wake()) ?? (() => {});
 
   /**
    * Shutting down: claim nothing more, and hand the runs in progress over at once (handOverRuns), waiting for none to
@@ -116,8 +104,8 @@ export function startRoutineRunner({ work, systemContext, notices, run }) {
    */
   async function drain() {
     stopped = true;
-    clearInterval(timer);
     unsubscribe();
+    await loop.stop();
     await tellHandedOver(notices, ROUTINES_HANDED_OVER, await handOverRuns(running));
   }
 

@@ -1,5 +1,6 @@
 import { createTool } from "@jskit-ai/agent/server";
 import { z } from "zod";
+import { inputOnce } from "./toolInputs.js";
 
 // A bot's tools for its rooms memory (D-113): recall and read_chat search and read what was said in the chats its
 // turn may read, through the model's reader for the bot in its chat (R1: readable_from, D12), so no tool reaches a
@@ -8,6 +9,16 @@ import { z } from "zod";
 
 // How many earlier messages read_further_back adds when it isn't told, and the most one call adds.
 const FURTHER_BACK = Object.freeze({ messages: 100, most: 200 });
+
+// Each tool's input, made once as the module loads: every turn offers the same schema, which the agent converts once.
+const RECALL_INPUT = z.object({
+  words: z.string().min(2).max(500).describe("What to look for, in a few words the chat would use"),
+  chat: z.string().max(200).optional().describe("Only this chat: its name, or its number"),
+  everywhere: z.boolean().optional().describe("Every chat this chat may read, not only yours")
+});
+const READ_FURTHER_BACK_INPUT = z.object({
+  messages: z.number().int().min(1).max(FURTHER_BACK.most).optional().describe(`How many earlier messages (${FURTHER_BACK.messages} if left out)`)
+});
 
 /**
  * @param {object} shared
@@ -102,21 +113,17 @@ export function roomsMemoryToolsFor({ records, roomsMemory, seat, turn, call }) 
             description:
               "Search what was said in your chats for the words given, best match first, each line with its chat, who said it, when and its line number. " +
               "Name a chat to search only that one, or set everywhere to search every chat this chat may read, the home's public chats you aren't in too.",
-            inputSchema: z.object({
-              words: z.string().min(2).max(500).describe("What to look for, in a few words the chat would use"),
-              chat: z.string().max(200).optional().describe("Only this chat: its name, or its number"),
-              everywhere: z.boolean().optional().describe("Every chat this chat may read, not only yours")
-            }),
+            inputSchema: RECALL_INPUT,
             execute: (input) => recall(input)
           })),
           readChat: createTool(Object.freeze({
             id: "read_chat",
             description: "Read what was said in one chat this chat may read: its newest lines, or the lines around one (a line number from recall).",
-            inputSchema: z.object({
+            inputSchema: inputOnce(`read_chat:${limits.readChat.most}:${limits.readChat.lines}`, [], () => z.object({
               chat: z.string().min(1).max(200).describe("The chat: its name, or its number"),
               around: z.string().regex(/^\d+$/u).optional().describe("A line number to read around"),
               lines: z.number().int().min(1).max(limits.readChat.most).optional().describe(`How many lines (${limits.readChat.lines} if left out)`)
-            }),
+            })),
             execute: (input) => readChat(input)
           }))
         }
@@ -129,9 +136,7 @@ export function roomsMemoryToolsFor({ records, roomsMemory, seat, turn, call }) 
             description:
               "Read further back in this chat: when you joined it after it had started, you read only its latest messages. " +
               `This adds earlier ones (${FURTHER_BACK.messages} if left out) to what you read from your next turn on. Call it when someone asks you to read further back.`,
-            inputSchema: z.object({
-              messages: z.number().int().min(1).max(FURTHER_BACK.most).optional().describe(`How many earlier messages (${FURTHER_BACK.messages} if left out)`)
-            }),
+            inputSchema: READ_FURTHER_BACK_INPUT,
             execute: (input) => readFurtherBack(input)
           }))
         }

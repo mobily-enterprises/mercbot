@@ -60,6 +60,31 @@ test("a big sheet shows its first rows and columns, and says there's more", asyn
   assert.equal(columns.sheets[0].more, true);
 });
 
+test("a .csv of 300,000 short rows shows its first rows and says there's more", async (context) => {
+  const file = path.join(await folder(context), "long.csv");
+  await writeFile(file, Array.from({ length: 300000 }, (_row, index) => `${index},x`).join("\n"));
+  const { sheets } = await sheetPreview(file, "csv");
+  assert.equal(sheets[0].rows.length, SHEET_LIMITS.rows);
+  assert.deepEqual(sheets[0].rows.at(-1), [String(SHEET_LIMITS.rows - 1), "x"]);
+  assert.equal(sheets[0].more, true);
+});
+
+// A big spreadsheet's preview takes its server half a second (an 8 MB .csv) to two (a 3 MB .xlsx) of reading: it reads
+// beside the server's own work, which carries on meanwhile, instead of stopping every other request until it's done.
+test("previewing a big spreadsheet leaves the server's own work going: its timers keep ticking meanwhile", async (context) => {
+  const file = path.join(await folder(context), "big.csv");
+  const line = (index) => `row ${index},a longer description of the thing ${index},beta beta beta,${index * 3},gamma delta,${index % 7},zeta eta iota kappa`;
+  await writeFile(file, Array.from({ length: 60000 }, (_row, index) => line(index)).join("\n"));
+  let ticks = 0;
+  const timer = setInterval(() => {
+    ticks += 1;
+  }, 10);
+  const { sheets } = await sheetPreview(file, "csv").finally(() => clearInterval(timer));
+  assert.equal(sheets[0].rows.length, SHEET_LIMITS.rows);
+  assert.equal(sheets[0].more, true);
+  assert.ok(ticks >= 10, `the server's timers ticked ${ticks} times while the preview was read`);
+});
+
 // An .xlsx is a .zip whose parts the preview reads whole, and a zip bomb is a small one whose parts unpack to gigabytes:
 // the preview reads at most SHEET_LIMITS.unpacked (30 MB) of them, by the sizes the archive's directory gives, before
 // unpacking any, and only the parts that directory lists, each no bigger than it says.

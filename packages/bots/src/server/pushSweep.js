@@ -1,13 +1,16 @@
 import { inQuietHours } from "@local/account/push";
+import { startWakeLoop } from "@local/notices/server/wakeLoop";
+import { PUSH_DELAY_MS } from "./records/pushQueueRepository.js";
 
-// Sending people the notifications their chats queued (D-133): every few seconds a serving server takes those whose
-// time has come, once across servers, and sends each one still unread to its person's devices, as their settings
+// Sending people the notifications their chats queued (D-133): when one's time comes, a serving server takes those
+// whose time has come, once across servers, and sends each one still unread to its person's devices, as their settings
 // allow (that kind on, outside their quiet hours, the message's text or not). A chat's notifications share a tag, so a
-// newer one replaces the one before on the device.
+// newer one replaces the one before on the device. The sweep sleeps until the queue's first due time, at most a minute
+// (wakeLoop.js, D-222); news of a chat's new messages (the "bots" notices), which may have queued one, has it look
+// PUSH_DELAY_MS later, when that one falls due.
 
-const EVERY_MS = 5000;
 const BATCH = 100;
-// A sweep takes at most this many batches; what's left waits 5 seconds for the next.
+// A sweep takes at most this many batches; what's left waits a second for the next.
 const BATCHES_A_SWEEP = 20;
 const TEXT_CHARS = 160;
 /** What a notification says when its text isn't shown, by its kind. */
@@ -92,22 +95,24 @@ export function createPushSweep({ records, workspaces, push, systemContext, now 
     return notes.length;
   }
 
-  /** Sweeps every few seconds until drained; a failed sweep is logged and the next one tries again. */
-  function start() {
-    let running = null;
-    const timer = setInterval(() => {
-      if (running) return;
-      running = sweepOnce()
-        .catch((error) => console.warn("Sending notifications failed; the next sweep tries again.", error))
-        .finally(() => {
-          running = null;
-        });
-    }, EVERY_MS);
-    timer.unref();
+  /**
+   * Sweeps when a notification falls due until drained; a failed sweep is logged and the next one tries again.
+   * @param {import("@local/notices/server/types").Notices} notices the chats' news, which wakes it
+   */
+  function start(notices) {
+    const loop = startWakeLoop({
+      look: async () => {
+        await sweepOnce();
+        return records.pushQueue.nextDue();
+      },
+      failed: (error) => console.warn("Sending notifications failed; the next sweep tries again.", error)
+    });
+    // A chat's new message may have queued a notification, due PUSH_DELAY_MS after it was written.
+    const unsubscribe = notices.subscribeAll("bots", () => loop.wakeAt(Date.now() + PUSH_DELAY_MS));
     return Object.freeze({
       async drain() {
-        clearInterval(timer);
-        await running;
+        unsubscribe();
+        await loop.stop();
       }
     });
   }

@@ -17,7 +17,7 @@ defineProps({
 const paths = usePaths();
 const route = useRoute();
 const router = useRouter();
-const { pinned, open } = usePinnedApps({ appChats: () => [] });
+const { pinned, open, press, letGo } = usePinnedApps({ appChats: () => [] });
 const here = computed(() => route.path === paths.page("/apps"));
 </script>
 
@@ -38,6 +38,8 @@ const here = computed(() => route.path === paths.page("/apps"));
       :icon="rail"
       class="mb-apps-entry__app"
       :aria-label="app.name"
+      @pointerdown="press(app, $event)"
+      @pointercancel="letGo(app)"
       @click="open(app)"
     >
       <AppTile :icon="app.icon" :color="app.color" :picture="app.picture" :size="22" />

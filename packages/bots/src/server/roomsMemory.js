@@ -62,6 +62,23 @@ const clipped = (text, chars) => (text.length > chars ? `${text.slice(0, chars -
 export const oneLine = (text) => String(text || "").replace(/\s+/gu, " ").trim();
 const counted = (count) => (count > 1000 ? "1,000+" : count.toLocaleString("en"));
 
+// How a line's time is written, one format per time zone: making one costs a tenth of a millisecond, and a turn's
+// "since then" writes up to 96 lines. A format never changes, so every server keeps its own; at most ZONES_KEPT zones
+// (the IANA list has about 600), the oldest made going first.
+const ZONES_KEPT = 100;
+const formats = new Map();
+/** The format of a line's time in `timeZone` (a RangeError for one that isn't a time zone, which is never kept). */
+function formatIn(timeZone) {
+  const key = String(timeZone);
+  let format = formats.get(key);
+  if (!format) {
+    format = new Intl.DateTimeFormat("en-GB", { timeZone, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    if (formats.size >= ZONES_KEPT) formats.delete(formats.keys().next().value);
+    formats.set(key, format);
+  }
+  return format;
+}
+
 /**
  * @param {object} dependencies
  * @param {import("./types.js").BotRecords} dependencies.records mercbot.bots.records
@@ -100,7 +117,7 @@ export function createRoomsMemory({ records, systemContext, workspaces, model, m
 
   function timeOf(at, timeZone) {
     try {
-      return new Intl.DateTimeFormat("en-GB", { timeZone, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(at));
+      return formatIn(timeZone).format(new Date(at));
     } catch {
       return new Date(at).toISOString().slice(0, 16).replace("T", " ");
     }

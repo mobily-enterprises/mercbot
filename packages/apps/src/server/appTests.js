@@ -137,7 +137,7 @@ export function createAppTests({ apps, trial, gate, practices, now = () => perfo
   }
 
   /** One test, on the copy: `{ name, ok, step?, why?, wouldHave? }`. */
-  async function runOne(ctx, { slug, home, tables, test, copy, deadline }) {
+  async function runOne(ctx, { slug, home, tables, test, copy, deadline, prepared }) {
     const started = now();
     const wouldHave = [];
     const failed = (step, words) => ({
@@ -176,7 +176,7 @@ export function createAppTests({ apps, trial, gate, practices, now = () => perfo
           values: step.values,
           row: step.row,
           typed: step.typed
-        });
+        }, { prepared });
       } catch (error) {
         // A refusal fails the test in its words; the server's own failure (the database gone) is no failing test.
         if (!refused(error)) throw error;
@@ -237,6 +237,8 @@ export function createAppTests({ apps, trial, gate, practices, now = () => perfo
     const shape = [];
     checkAppTests({ ...loaded.definition, tests }, { report: (path, message) => shape.push(`${path} ${message}`) });
     const live = loaded.tables.filter((table) => !table.obsolete);
+    // The draft as each step tries it, read once for the run: its tests change records, never the app.
+    const prepared = await trial.prepare(ctx, loaded);
     const copy = practices.forTest(loaded.tables, ctx.options);
     const results = [];
     let stopped = null;
@@ -248,7 +250,8 @@ export function createAppTests({ apps, trial, gate, practices, now = () => perfo
         }
         if (index) await copy.empty();
         const bad = shape.find((problem) => problem.startsWith(`tests[${tests.indexOf(test)}]`));
-        const one = () => runOne(ctx, { slug, home: loaded.definition.home, tables: live, test, copy, deadline: started + RUN_MS });
+        const deadline = started + RUN_MS;
+        const one = () => runOne(ctx, { slug, home: loaded.definition.home, tables: live, test, copy, deadline, prepared });
         results.push(bad ? { name: test.name, ok: false, why: `Test "${test.name}" isn't a sound test: ${bad}` } : await onDay(test.today, one));
       }
     } finally {

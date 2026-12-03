@@ -126,6 +126,8 @@ export function createReplyHandover({ records, systemContext, seats, chatHistory
         throw refused.signal.reason;
       },
       settle: own.settle,
+      // What the run had saved when this reply claimed it, read with its hold: the steps a reply carries on from.
+      saved: own.saved,
       // The step its status line says (stepLine.js), kept only while it holds the run.
       show: own.show
     };

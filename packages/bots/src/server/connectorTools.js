@@ -90,6 +90,28 @@ export const CONNECTOR_ACTIONS = {
   }
 };
 
+// A short status line the person sees at once (the tools' inputs are made once, below).
+const statusLine = z.string().min(2).max(160).optional().describe("One short status line posted at once, e.g. Checking your Todoist.");
+
+const CONNECTED_APP_ACTIONS_INPUT = z.object({
+  app: z.string().min(1).max(80).describe("The app's name"),
+  action: z.string().max(120).optional().describe("One action, for its full description and inputs"),
+  account: z.string().max(200).optional().describe("The account's label or address, when several are connected"),
+  statusLine
+});
+const USE_CONNECTED_APP_INPUT = z.object({
+  app: z.string().min(1).max(80),
+  action: z.string().min(1).max(120).describe("The action's name, exactly as connected_app_actions gives it"),
+  input: z.record(z.string(), z.any()).optional().describe("The action's inputs, as its description gives them"),
+  summary: z.string().min(2).max(200).describe("What this does in a few words, e.g. add the task \"Buy a card\" for Saturday"),
+  account: z.string().max(200).optional().describe("The account's label or address, when several are connected"),
+  personAsked: z
+    .boolean()
+    .optional()
+    .describe("True only when the person's own message asked for exactly this, with its details; false when it's your idea"),
+  statusLine
+});
+
 /**
  * The two tools for the apps that host their own connection point, given what they share with the
  * other connected-account tools.
@@ -104,7 +126,6 @@ export function buildConnectorTools({ integrations, call, attempt, postLead }) {
   if (!apps.length) return {};
   const access = { integrations, call };
   const names = apps.map((plugin) => plugin.name).join(", ");
-  const statusLine = z.string().min(2).max(160).optional().describe("One short status line posted at once, e.g. Checking your Todoist.");
 
   async function actions({ app, action, account: wanted, statusLine: lead }) {
     try {
@@ -184,12 +205,7 @@ export function buildConnectorTools({ integrations, call, attempt, postLead }) {
           `What a connected app that brings its own actions can do (${names}): its actions, each with its inputs (* required) ` +
           "and whether it changes anything, and the app's guidance, which you follow. Give `action` for one action's full " +
           "description and inputs. Read these before using such an app the first time in a conversation.",
-        inputSchema: z.object({
-          app: z.string().min(1).max(80).describe("The app's name"),
-          action: z.string().max(120).optional().describe("One action, for its full description and inputs"),
-          account: z.string().max(200).optional().describe("The account's label or address, when several are connected"),
-          statusLine
-        }),
+        inputSchema: CONNECTED_APP_ACTIONS_INPUT,
         execute: (input) => actions(input)
       })
     ),
@@ -200,18 +216,7 @@ export function buildConnectorTools({ integrations, call, attempt, postLead }) {
           `Use one action of a connected app that brings its own actions (${names}), as connected_app_actions lists it, with its ` +
           "inputs. Reading runs at once. A change asks the person first unless they asked for exactly this; say what it does in " +
           "`summary`. Only say something changed once this tool says it's done.",
-        inputSchema: z.object({
-          app: z.string().min(1).max(80),
-          action: z.string().min(1).max(120).describe("The action's name, exactly as connected_app_actions gives it"),
-          input: z.record(z.string(), z.any()).optional().describe("The action's inputs, as its description gives them"),
-          summary: z.string().min(2).max(200).describe("What this does in a few words, e.g. add the task \"Buy a card\" for Saturday"),
-          account: z.string().max(200).optional().describe("The account's label or address, when several are connected"),
-          personAsked: z
-            .boolean()
-            .optional()
-            .describe("True only when the person's own message asked for exactly this, with its details; false when it's your idea"),
-          statusLine
-        }),
+        inputSchema: USE_CONNECTED_APP_INPUT,
         execute: (input) => use(input)
       })
     )

@@ -3,8 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 
 // An app's chat with its bot (D-147) closed while it was still opening, or while the bot was still writing, or moved to
-// another app's chat meanwhile: nothing of it keeps going. Its news follows only an open chat, and a reply's polling stops with it. The chat routes answer when the
-// test says; the clock is the test's.
+// another app's chat meanwhile: nothing of it keeps going. Its news follows only an open chat, and a reply's asking
+// again (on the chat's news, or after 30 s without any, appBotChatReplyWait.vitest.js) stops with it. The chat routes
+// answer when the test says; the clock is the test's.
 const calls = vi.hoisted(() => ({ botChat: [], follows: 0, stops: 0, replies: 0, asked: [] }));
 vi.mock("../../src/components/mercbot/MercbotChatPanel.vue", () => ({ default: { render: () => null } }));
 vi.mock("../../src/components/mercbot/MercbotAvatar.vue", () => ({ default: { render: () => null } }));
@@ -65,7 +66,7 @@ describe("an app's chat closed early", () => {
     await settle();
     await vi.advanceTimersByTimeAsync(3000);
     const asked = calls.replies;
-    expect(asked).toBe(3);
+    expect(asked).toBe(1);
     chat.unmount();
     await vi.advanceTimersByTimeAsync(60000);
     expect(calls.replies).toBe(asked);

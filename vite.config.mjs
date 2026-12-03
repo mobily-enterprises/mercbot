@@ -6,6 +6,8 @@ import vuetify from "vite-plugin-vuetify";
 import VueRouter from "vue-router/vite";
 import { createJskitClientBootstrapPlugin } from "@jskit-ai/kernel/client/vite";
 import { testConcurrency } from "@jskit-ai/jskit-catalog/test-budget";
+import { firstLoadChunks } from "./server/lib/firstLoadChunks.js";
+import { precompressBuild } from "./server/lib/precompress.js";
 import { fromVitePage } from "./server/lib/vitePage.js";
 import { workerRelease } from "./server/lib/workerRelease.js";
 
@@ -93,6 +95,12 @@ export default defineConfig({
     __MERCBOT_VERSION__: JSON.stringify(appVersion),
     __MERCBOT_BUILT_AT__: JSON.stringify(builtAt.toISOString())
   },
+  // What every page loads first comes in five files, not one per set of pages sharing it (server/lib/firstLoadChunks.js).
+  build: {
+    rolldownOptions: {
+      output: { codeSplitting: firstLoadChunks }
+    }
+  },
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url))
@@ -133,6 +141,8 @@ export default defineConfig({
     ownPageThroughVite(apiProxyTarget),
     // The service worker names its built files' cache by the release (src/public/sw.js, D-133).
     workerRelease(),
+    // A Brotli and a gzip copy beside each built file in assets/, which the server sends when the browser accepts one.
+    precompressBuild(),
     linkedFilesInModuleCacheKey()
   ],
   test: {

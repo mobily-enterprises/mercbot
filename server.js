@@ -160,6 +160,20 @@ function pageFallback({ distRoot, spaDocument }) {
 }
 
 /**
+ * The web build, as the answer to what no route takes (pageFallback): its built files, each sent as the Brotli or gzip
+ * copy the build wrote beside it (server/lib/precompress.js) when the request accepts one, else as it is, with the same
+ * type and cache headers either way and `Vary: accept-encoding`; and the page.
+ * @param {import("fastify").FastifyInstance} app
+ * @param {{ distRoot: string, spaDocument: string }} build
+ */
+async function serveBuild(app, { distRoot, spaDocument }) {
+  if (spaDocument) {
+    await app.register(fastifyStatic, { root: distRoot, index: false, serve: false, preCompressed: true });
+  }
+  app.setNotFoundHandler(pageFallback({ distRoot, spaDocument }));
+}
+
+/**
  * The proxies whose X-Forwarded-For the server believes, for Fastify's `trustProxy`: TRUSTED_PROXIES (addresses,
  * ranges, or loopback, linklocal and uniquelocal), else a proxy on this computer only. Behind a load balancer every
  * request comes from the balancer, so without its addresses here each visitor would have the balancer's address, and
@@ -236,17 +250,10 @@ async function createServerWith({ runtimeEnv: givenEnv, providers, gate = true, 
     globalUiPaths: buildGlobalUiPaths(runtime.globalUiPaths)
   });
 
-  if (hasWebBuild) {
-    await app.register(fastifyStatic, {
-      root: distRoot,
-      index: false,
-      serve: false
-    });
-  } else if (serverRole === "web") {
+  if (!hasWebBuild && serverRole === "web") {
     app.log.warn("Frontend build not found (dist/index.html). Page routes will return 404 until `npm run build`.");
   }
-
-  app.setNotFoundHandler(pageFallback({ distRoot, spaDocument }));
+  await serveBuild(app, { distRoot, spaDocument });
 
   app.log.info(
     {
@@ -348,4 +355,4 @@ function reportStartFailure(error) {
   if (error instanceof Error && error.cause) console.error("Its cause:", error.cause);
 }
 
-export { createServer, createServerWith, pageFallback, serve, startServer, trustedProxies };
+export { createServer, createServerWith, pageFallback, serve, serveBuild, startServer, trustedProxies };

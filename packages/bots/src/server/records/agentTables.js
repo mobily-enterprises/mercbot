@@ -1,4 +1,5 @@
 import { agentResources } from "@jskit-ai/agent-runtime/server";
+import { isLostDuplicateInsertRace } from "@jskit-ai/database-runtime/shared";
 
 // @jskit-ai/agent-runtime's tables, with the columns mercbot adds: a run also knows its bot and the
 // person it answers (D-112); a goal its home, bot and person. Runs, goals and commands are keyed by the
@@ -44,12 +45,13 @@ const SETTLED = Object.freeze({ steps: null, input: null, doing: null, doing_at:
  * @param {Readonly<{ context: object }>} options the owner's system context
  */
 export function lookingRuns(runs, agentRuns, options) {
-  async function running(conversationId) {
+  /** The seat's run as a claim finds it: "none", "stale" (its server stopped beating) or "running". */
+  async function runState(conversationId) {
     const id = String(conversationId);
-    if (!(await agentRuns.get(id, { fields: ["id"] }, { ...options, missing: "skip" }))) return false;
+    if (!(await agentRuns.get(id, { fields: ["id"] }, { ...options, missing: "skip" }))) return "none";
     const filters = { id, staleFor: Number(runs.limits.staleSeconds) };
     const { records: stale } = await agentRuns.query({ filters, fields: ["id"], page: { size: 1 } }, options);
-    return !stale.length;
+    return stale.length ? "stale" : "running";
   }
   /**
    * Which of the seats `conversationIds` (chat_bots ids, from chats the caller may open) have a turn under way that's
@@ -79,17 +81,19 @@ export function lookingRuns(runs, agentRuns, options) {
   }
   /** The runs' own system context in a caller's transaction (txOptions), which the handle joins. */
   const joined = (txOptions) => ({ ...txOptions, context: options.context, missing: "skip" });
+  // A write whose row nobody reads back: the UPDATE alone, no read of the row it wrote.
+  const written = (txOptions) => ({ ...joined(txOptions), returning: "none" });
   /**
    * In the transaction that posts a person's reply (txOptions): its run's steps and input go, so a run whose reply was
    * posted is never carried on again, even when its server stops before freeing it just after (release), and its step,
    * so a page opened meanwhile shows the reply and no bot working.
    */
   async function settle(conversationId, txOptions) {
-    await agentRuns.patch(String(conversationId), SETTLED, joined(txOptions));
+    await agentRuns.patch(String(conversationId), SETTLED, written(txOptions));
   }
   /** The step a run that isn't a person's reply is on (a goal round's, a request's), as its status line says it. */
   async function show(conversationId, words, at) {
-    await agentRuns.patch(String(conversationId), { doing: words, doing_at: at }, { ...options, missing: "skip" });
+    await agentRuns.patch(String(conversationId), { doing: words, doing_at: at }, { ...options, missing: "skip", returning: "none" });
   }
   /**
    * A person's reply's hold on its run, from just after its claim (botReplies.js runReply): the run is the reply's while
@@ -99,7 +103,8 @@ export function lookingRuns(runs, agentRuns, options) {
    */
   async function hold(conversationId) {
     const id = String(conversationId);
-    const claimed = await agentRuns.get(id, { fields: ["started_at"] }, { ...options, missing: "skip" });
+    // What the claim left on it, read once: when it started, and the steps and input a reply carries on from (saved).
+    const claimed = await agentRuns.get(id, { fields: ["started_at", "steps", "input"] }, { ...options, missing: "skip" });
     const start = claimed ? new Date(claimed.started_at).getTime() : NaN;
     const now = () => agentRuns.raw("now()");
     async function holds(txOptions) {
@@ -113,15 +118,17 @@ export function lookingRuns(runs, agentRuns, options) {
     });
     return Object.freeze({
       /** Its heartbeat. */
-      beat: () => whileHeld((txOptions) => agentRuns.patch(id, { heartbeat_at: now() }, joined(txOptions))),
+      beat: () => whileHeld((txOptions) => agentRuns.patch(id, { heartbeat_at: now() }, written(txOptions))),
+      /** What it had saved when it was claimed (runs.saved's answer, read with the hold): carried on from, or none. */
+      saved: claimed ? { steps: claimed.steps, input: claimed.input } : undefined,
       /** Its steps so far, and what started it. */
-      save: (steps, input) => whileHeld((txOptions) => agentRuns.patch(id, { steps, input, heartbeat_at: now() }, joined(txOptions))),
+      save: (steps, input) => whileHeld((txOptions) => agentRuns.patch(id, { steps, input, heartbeat_at: now() }, written(txOptions))),
       /** The step it's on, as its status line says it, since `at`. */
-      show: (words, at) => whileHeld((txOptions) => agentRuns.patch(id, { doing: words, doing_at: at }, joined(txOptions))),
+      show: (words, at) => whileHeld((txOptions) => agentRuns.patch(id, { doing: words, doing_at: at }, written(txOptions))),
       /** In the transaction that posts its reply (txOptions): its steps, input and step go, as settle's do. */
       settle: async (txOptions) => {
         if (!(await holds(txOptions))) return false;
-        await agentRuns.patch(id, SETTLED, joined(txOptions));
+        await agentRuns.patch(id, SETTLED, written(txOptions));
         return true;
       },
       release: () => whileHeld((txOptions) => agentRuns.delete(id, joined(txOptions))),
@@ -129,20 +136,36 @@ export function lookingRuns(runs, agentRuns, options) {
        * Its server is stopping, the reply stopped with its steps kept: the run is stale at once (its heartbeat long
        * past), so another server carries it on now, not once the staleness has passed.
        */
-      handOver: () => whileHeld((txOptions) => agentRuns.patch(id, { heartbeat_at: agentRuns.raw("to_timestamp(0)") }, joined(txOptions)))
+      handOver: () => whileHeld((txOptions) => agentRuns.patch(id, { heartbeat_at: agentRuns.raw("to_timestamp(0)") }, written(txOptions)))
     });
   }
   /**
    * Claims the seat's one turn at a time for `owner` (its bot, its person, whether they may stop it). A run whose server
    * stopped (its heartbeat stale) is taken over by agent-runtime with that stale row's own columns, so they are this
-   * claim's again here, before its turn shows anywhere: its person's Stop (D-172) and none asked of the turn before.
+   * claim's again here, before its turn shows anywhere: its person's Stop (D-172) and none asked of the turn before. A
+   * seat with no run gets a new one, inserted here with the owner's columns and no Stop asked, so nothing more is
+   * written; one another server inserted meanwhile (and may have handed over at once) goes the first way.
    * @param {string} conversationId
    * @param {{ bot_id: string, user_id: string, stoppable?: boolean }} owner
    */
   async function claim(conversationId, owner) {
-    if ((await running(conversationId)) || !(await runs.claim(conversationId, owner))) return false;
-    await agentRuns.patch(String(conversationId), { ...owner, stoppable: Boolean(owner.stoppable), stop_asked_at: null }, { ...options, missing: "skip" });
+    const found = await runState(conversationId);
+    if (found === "running") return false;
+    const own = { ...owner, stoppable: Boolean(owner.stoppable) };
+    if (found === "none" && (await insertRun(conversationId, own))) return true;
+    if (!(await runs.claim(conversationId, own))) return false;
+    await agentRuns.patch(String(conversationId), { ...own, stop_asked_at: null }, { ...options, missing: "skip", returning: "none" });
     return true;
+  }
+  /** A new run for the seat, as agent-runtime's claim inserts one; false when the seat has one already. */
+  async function insertRun(conversationId, own) {
+    try {
+      await agentRuns.create({ ...own, id: String(conversationId) }, { ...options, returning: "none" });
+      return true;
+    } catch (error) {
+      if (!isLostDuplicateInsertRace(error, options)) throw error;
+      return false;
+    }
   }
   /**
    * The person's Stop (D-172) on the turns they may stop in these seats: each is marked, for the server running it to

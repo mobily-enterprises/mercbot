@@ -1,4 +1,4 @@
-import { ME, VISITOR, celSchema, checkFormula, isFixedFormula, isFormula } from "./formulas.js";
+import { ME, VISITOR, celSchema, formulaChecker, isFixedFormula, isFormula } from "./formulas.js";
 import { calculatedFormulas, calculatedFrom, isCalculated, storedFieldIds } from "./calculated.js";
 import { closest, fieldsIn, isObject, toIds } from "./definitions.js";
 import { callProblem, checkNamedFormulas, filterCallProblem, functionsForCheck, knownCalls } from "./namedFormulas.js";
@@ -12,7 +12,7 @@ import { checkAppTests } from "./appTests.js";
 import { BOARD_CATALOG, BOARD_READ_ONLY, ROW_FORMULAS, boardRow, checkBoard, isBoard } from "./boards.js";
 import { calculatedOrder, compileWhere, idsOnlyMatched } from "./where.js";
 import { everyProblem } from "./rhythm.js";
-import { CHIP_TONES, SHOWN_RECORDS, checkEmpty, checkFab, checkFormFieldWords, checkInput, checkRowPart, checkScriptRowSteps, checkSwipe } from "./listParts.js";
+import { CHIP_TONES, SHOWN_RECORDS, checkEmpty, checkFab, checkFormFieldWords, checkInput, checkRowPart, checkScriptRowSteps, checkSwipe, fromScript } from "./listParts.js";
 import { PANE_CATALOG, SETTINGS_SCREEN, checkMaterialParts, checkNavigationShape, checkOnePurpose, checkOwnTable, checkScreenPlaces, emptyNeeded } from "./screenShape.js";
 
 export { withCopies } from "./viewCopies.js";
@@ -78,6 +78,8 @@ const CHOICES = {
 const STATE_TYPES = { string: "string", double: "double", bool: "bool" };
 const BOOLEAN_SETTINGS = new Set(["showIf", "disabled", "required"]);
 const DATA_REFERENCE = /^=data\.(\w+)$/u;
+// The name of a list in a script's answer that a query picks (`{ of, pick }`).
+const PICKED_LIST = /^[A-Za-z_][A-Za-z0-9_]{0,59}$/u;
 const KEY = /^[a-z][a-z0-9_-]{0,63}$/u;
 const LIMITS = { screens: 40, nodes: 400, depth: 12, queries: 12, views: 6, rows: 100 };
 
@@ -89,7 +91,13 @@ const LIMITS = { screens: 40, nodes: 400, depth: 12, queries: 12, views: 6, rows
  * screen below the top level for its parent (NO_PARENT), for a save that changes no screen's place on an app saved
  * before it had to name one (D-211): a view's copy taking its newer version, the Builder keeping a test.
  */
-export function checkApp(definition, tables, options = {}) {
+export const checkApp = (definition, tables, options = {}) => checkAppWithIds(definition, tables, options).errors;
+
+/**
+ * checkApp's problems, and the definition with its names as ids (toIds), which the check works out to find unknown
+ * names and a save stores: once for both (`ids` is null for a definition with no screens).
+ */
+export function checkAppWithIds(definition, tables, options = {}) {
   const { bots = null, scripts = null, views = null, readOnly = false, before = undefined, parents = true } = options;
   const errors = [];
   const report = (path, message) => errors.push({ path, message });
@@ -98,11 +106,11 @@ export function checkApp(definition, tables, options = {}) {
   const tableNamed = (name) => live.find((table) => table.key === name);
 
   if (!definition || typeof definition !== "object" || Array.isArray(definition)) {
-    return [{ path: "", message: "An app must be an object with screens." }];
+    return { errors: [{ path: "", message: "An app must be an object with screens." }], ids: null };
   }
   const screens = definition.screens;
   if (!screens || typeof screens !== "object" || !Object.keys(screens).length) {
-    return [{ path: "screens", message: "An app needs at least one screen." }];
+    return { errors: [{ path: "screens", message: "An app needs at least one screen." }], ids: null };
   }
   const screenKeys = Object.keys(screens);
   if (screenKeys.length > LIMITS.screens) report("screens", `At most ${LIMITS.screens} screens.`);
@@ -115,7 +123,7 @@ export function checkApp(definition, tables, options = {}) {
   checkNavigationShape(definition, { report, screens, icons: ICONS });
 
   // Unknown tables and fields, with suggestions. Formulas at these paths aren't type-checked again.
-  const { errors: nameErrors } = toIds(definition, tables);
+  const { definition: ids, errors: nameErrors } = toIds(definition, tables);
   const reported = new Set();
   for (const error of nameErrors) {
     if (reported.has(`${error.path}|${error.message}`)) continue;
@@ -141,7 +149,8 @@ export function checkApp(definition, tables, options = {}) {
   // What the app's bot is told for it and offers on each screen (D-147): plain words, kept short.
   checkBrief(definition, { report });
   // The app's own tests (D-175): their shape, their limits, and the screens and buttons they name.
-  checkAppTests(expandApp(definition, live), { report });
+  const runningApp = expandApp(definition, live); // its records pieces as their parts, worked out once for both checks
+  checkAppTests(runningApp, { report });
 
   // The app's named formulas (D-78), callable like its script functions from every formula below.
   checkNamedFormulas(definition, { scripts, report });
@@ -161,9 +170,9 @@ export function checkApp(definition, tables, options = {}) {
   }
   // Titles, parents and the back arrow the platform gives every screen below the top level (D-167).
   const placeOf = (node, path) => PIECE_ORIGINS.get(node)?.path ?? path; // a part a records piece made: the piece's
-  checkScreenPlaces(expandApp(definition, live), { report, icons: ICONS, readOnly, parents, placeOf });
+  checkScreenPlaces(runningApp, { report, icons: ICONS, readOnly, parents, placeOf });
   if (before !== undefined) refuseOverlappingScreens(definition, before, report); // the Builder's main screens (D-177)
-  return errors.map((error) => ({ ...error, path: pieceNamed(error.path, pieceNames) }));
+  return { errors: errors.map((error) => ({ ...error, path: pieceNamed(error.path, pieceNames) })), ids };
 }
 
 // How visitors of an app that asks them to sign in may do it (owner, 2026-10-29); "code" by default.
@@ -290,6 +299,9 @@ function calculatedRefusal(table, name, doing) {
 }
 
 function checkScreen(base, screen, { screens, tableNamed, report, named, bots, scripts, views, readOnly, functions, known, pieceNames }) {
+  // The screen's variables objects are made for the walk and never changed after: each is written out once (formulaChecker).
+  const formulas = formulaChecker();
+  const checkFormula = formulas.check;
   const onlyShows = readOnly || Boolean(screen.copiedFrom);
   const catalog = onlyShows ? READ_ONLY : CATALOG;
   const script = (path, key, kind) => {
@@ -326,7 +338,7 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
   const data = {};
   for (const [name, query] of queries) {
     const table = tableNamed(query.record || query.from);
-    data[name] = query.script ? "dyn" : query.record && table ? celSchema(table) : "list";
+    data[name] = fromScript(query) ? "dyn" : query.record && table ? celSchema(table) : "list";
   }
   // Public screens can also read who the visitor is; a member's screens, who the member is (`me`).
   const who = screen.public === true ? { visitor: VISITOR } : { me: ME };
@@ -346,11 +358,26 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
   for (const [name, query] of queries) {
     const path = PIECE_ORIGINS.get(query)?.path ?? `${base}.data.${name}`; // a records piece's query is the piece's (library.js)
     if (onlyShows) {
-      if (query.script !== undefined) {
-        report(`${path}.script`, "a view can't run scripts; it reads the home's tables.");
+      if (fromScript(query)) {
+        report(`${path}.${query.script !== undefined ? "script" : "of"}`, "a view can't run scripts; it reads the home's tables.");
         continue;
       }
       for (const key of Object.keys(query)) if (!READ_ONLY_QUERY.has(key)) report(`${path}.${key}`, `"${key}" isn't a setting of a query.`);
+    }
+    // A list picked from another query's script (`of`): that query runs it once, for every list picked from its answer.
+    if (query.of !== undefined && query.script === undefined) {
+      const source = screenData[query.of];
+      if (typeof query.of !== "string" || !isObject(source) || source.script === undefined) {
+        const runs = Object.entries(screenData).filter(([, entry]) => isObject(entry) && entry.script !== undefined).map(([key]) => key);
+        report(`${path}.of`, `names another query of this screen that runs a script, whose answer holds the list to pick. Queries that run one: ${runs.join(", ") || "none"}.`);
+      }
+      if (typeof query.pick !== "string" || !PICKED_LIST.test(query.pick)) {
+        report(`${path}.pick`, 'names the list to take from that script\'s answer, e.g. "first" for { "first": [...] }.');
+      }
+      for (const key of Object.keys(query)) {
+        if (!["of", "pick"].includes(key)) report(`${path}.${key}`, "a query that picks from another's script has only of and pick.");
+      }
+      continue;
     }
     // A script's data: its input formulas see the page (state, params, visitor), never records.
     if (query.script !== undefined) {
@@ -385,7 +412,9 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
       }).filter(Boolean);
       try {
         // A record's own id is matched as ids are (D-166): with ==, != or in, such as the shops picked in a screen value.
-        if (!idsOnlyMatched(compileWhere(variables, query.where, { calculated: calculatedFormulas(table) }))) {
+        const environment = formulas.environment(variables);
+        const compiled = compileWhere(variables, query.where, { calculated: calculatedFormulas(table), environment });
+        if (!idsOnlyMatched(compiled)) {
           report(`${path}.where`, 'a record\'s id is matched with == or in, like "=id == params.id" or "=id in state.picked.split(\\",\\")".');
         }
       } catch (error) {
@@ -443,7 +472,7 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
       report(path, "must be \"=data.<query>\" naming a query of this screen.");
       return null;
     }
-    if (kind === "list" && query.script) return null; // a script's rows: fields as the script names them
+    if (kind === "list" && fromScript(query)) return null; // a script's rows: fields as the script names them
     if (kind === "record" ? !query.record : !query.from) report(path, `must name a ${kind === "record" ? "single-record" : "list"} query.`);
     return tableNamed(query.record || query.from) || null;
   };
@@ -637,11 +666,11 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
     if (node.type === "table") {
       const table = records(node.rows, "list", `${path}.rows`);
       const rowsQuery = screenData[DATA_REFERENCE.exec(String(node.rows || ""))?.[1]];
-      const fromScript = Boolean(rowsQuery?.script);
+      const scriptRows = fromScript(rowsQuery);
       // A script's rows, and a totals query's groups, take a tap, row buttons and a swipe that hand the row's fields to a
       // script (D-166), as the server runs them.
-      if (fromScript || rowsQuery?.groupBy) checkScriptRowSteps(path, node, report, { grouped: Boolean(rowsQuery?.groupBy) });
-      const rowVariables = table ? { ...variables, row: celSchema(table) } : fromScript ? { ...variables, row: "map" } : variables;
+      if (scriptRows || rowsQuery?.groupBy) checkScriptRowSteps(path, node, report, { grouped: Boolean(rowsQuery?.groupBy) });
+      const rowVariables = table ? { ...variables, row: celSchema(table) } : scriptRows ? { ...variables, row: "map" } : variables;
       if (table) rowTables.set(rowVariables.row, table);
       if (node.columns !== undefined && !Array.isArray(node.columns)) report(`${path}.columns`, "must be a list of columns.");
       (Array.isArray(node.columns) ? node.columns : []).forEach((column, index) => {
@@ -655,7 +684,7 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
       if (node.search !== undefined && node.search !== true && node.search !== false && typeof node.search !== "string") {
         report(`${path}.search`, 'is true, or the search box\'s label such as "Find a contact".');
       }
-      if (node.search && (fromScript || !table)) report(`${path}.search`, "only a list of a table's records can be searched.");
+      if (node.search && (scriptRows || !table)) report(`${path}.search`, "only a list of a table's records can be searched.");
       // Headings (D-165): a formula of the row, the rows under each value in their own order.
       if (node.groupBy !== undefined) {
         if (!isFormula(node.groupBy)) report(`${path}.groupBy`, 'is a formula of the row giving its heading, such as "=row.aisle".');
@@ -687,7 +716,7 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
     if (node.type === "totals" || node.type === "chart") {
       const name = DATA_REFERENCE.exec(String(node.rows || ""))?.[1];
       const query = name && screenData[name];
-      if (query?.script) return; // the script returns [{ label, value }]
+      if (fromScript(query)) return; // the script returns [{ label, value }]
       if (!query?.groupBy) {
         report(`${path}.rows`, "must name a query with groupBy or a script.");
       } else if (node.measure === "total" && !query.sum && !query.avg) {

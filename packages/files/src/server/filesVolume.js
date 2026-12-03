@@ -1,4 +1,4 @@
-import { createReadStream, createWriteStream } from "node:fs";
+import { createReadStream, createWriteStream, watch } from "node:fs";
 import fs from "node:fs/promises";
 import { createHash, randomBytes } from "node:crypto";
 import path from "node:path";
@@ -11,7 +11,10 @@ import { createSyncedTree } from "./syncedTree.js";
 // - With the bucket's settings (s3Bucket.js) and MERCBOT_FILES_PASSPHRASE, every file is sealed (filesCipher.js) and
 //   kept in the bucket, and this server works on a copy of what it uses in its files folder (MERCBOT_FILES_DIR, else
 //   the data folder's files), kept in step with the bucket (syncedTree.js): pulled before it's read, pushed once it's
-//   written and every PUSH_EVERY_MS, and pushed whole when the server stops. Nothing needs FUSE.
+//   written, and pushed whole when the server stops. Nothing needs FUSE. What changes here without being pushed (a
+//   command's files, a desktop app's) goes every PUSH_EVERY_MS: the areas the working copy's watch saw change (a home,
+//   a computer, a chat's runs), never a walk of all of it on every tick, and all of it every SWEEP_EVERY_MS, the
+//   backstop for a change the watch didn't tell; without a watch (the system refused one), all of it every tick.
 // - Without them, files are in the files folder itself: a single machine's, or a folder the host shares between
 //   servers, which then holds the `.mercbot-files` marker (D-20).
 // The bucket's key record is `.mercbot-files` at the prefix's top. A server that finds none makes a files key and
@@ -26,6 +29,7 @@ import { createSyncedTree } from "./syncedTree.js";
 export const MARKER = ".mercbot-files";
 const WORKING = ".mercbot-files-working";
 const PUSH_EVERY_MS = 5000;
+const SWEEP_EVERY_MS = 5 * 60 * 1000;
 const RETRY_MS = 30000;
 
 /**
@@ -59,6 +63,9 @@ function bucketRemote(bucket, filesKey, temporary) {
       }
     },
     remove: (key) => bucket.remove(key),
+    // A folder's files, then its folders, in as few requests as the bucket takes (removeTree): S3 has no folders to empty
+    // first, so one batch may hold both.
+    removeMany: (files, dirs) => bucket.removeMany([...files, ...dirs.map((dir) => `${dir}/`)]),
     makeDir: (key) => bucket.write(`${key}/`, Buffer.alloc(0)).then(() => {}),
     removeDir: (key) => bucket.remove(`${key}/`)
   };
@@ -114,6 +121,12 @@ export function createFilesVolume({ env, folder, keys, log = (line) => console.w
   let timer = null;
   let pushing = null;
   let lastFailure = 0;
+  // The working copy's watch (fs.watch, recursive), the areas it saw change since the last push, and when all of it was
+  // last pushed; a top folder that came or went is pushed whole at the next tick.
+  let watcher = null;
+  const changed = new Set();
+  let sweepNext = true;
+  let sweptAt = 0;
 
   /** Makes the files folder this server's working copy, emptied; refuses one that holds anything else. */
   async function claimFolder() {
@@ -163,17 +176,72 @@ export function createFilesVolume({ env, folder, keys, log = (line) => console.w
   async function pushAll() {
     if (!tree) return;
     const failures = await tree.pushAll();
+    reportFailures(failures);
+  }
+
+  /** Pushes the areas changed here since the last tick, or all of it when it's due (see the file header). */
+  async function pushChanged() {
+    if (!tree) return;
+    if (!watcher || sweepNext || now() - sweptAt >= SWEEP_EVERY_MS) {
+      sweepNext = false;
+      changed.clear();
+      sweptAt = now();
+      return pushAll();
+    }
+    const areas = [...changed];
+    changed.clear();
+    const failures = [];
+    for (const area of areas) {
+      await tree.push(area).catch((error) => {
+        // Sent again at the next tick.
+        changed.add(area);
+        failures.push({ scope: area, error });
+      });
+    }
+    reportFailures(failures);
+  }
+
+  /** A change the watch saw, by its path in the files folder: its area (a path's first two parts) is pushed next. */
+  function noted(name) {
+    const parts = String(name ?? "").split(path.sep).filter(Boolean);
+    if (!parts.length) {
+      sweepNext = true;
+      return;
+    }
+    // The key record, the working copy's stamp and the temporary folder are no files of anyone's.
+    if (parts[0].startsWith(".")) return;
+    if (parts.length < 2) sweepNext = true;
+    else changed.add(`${parts[0]}/${parts[1]}`);
+  }
+
+  /** Watches the working copy for changes; one the system refuses, or that fails, leaves a push of all of it each tick. */
+  function watchChanges() {
+    try {
+      watcher = watch(root, { recursive: true, persistent: false }, (_event, name) => noted(name));
+      watcher.on("error", (error) => {
+        log(`Watching the files folder for changes stopped, so all of it is sent to the files bucket every ${PUSH_EVERY_MS / 1000} s: ${error?.message}`);
+        watcher?.close();
+        watcher = null;
+      });
+    } catch (error) {
+      log(`The files folder can't be watched for changes, so all of it is sent to the files bucket every ${PUSH_EVERY_MS / 1000} s: ${error?.message}`);
+      watcher = null;
+    }
+  }
+
+  function reportFailures(failures) {
     if (failures.length && Date.now() - lastFailure > 60000) {
       lastFailure = Date.now();
       log(`Sending files to the files bucket failed for ${failures.length} folder(s), tried again in a moment: ${failures[0].error?.message}`);
     }
   }
 
-  /** Pushes everything changed here every PUSH_EVERY_MS, once this server is up. */
+  /** Pushes what changed here every PUSH_EVERY_MS, once this server is up (see the file header). */
   function startSyncing() {
     if (timer) return;
+    watchChanges();
     timer = setInterval(() => {
-      if (!pushing) pushing = pushAll().finally(() => (pushing = null));
+      if (!pushing) pushing = pushChanged().finally(() => (pushing = null));
     }, PUSH_EVERY_MS);
     timer.unref();
   }
@@ -182,6 +250,8 @@ export function createFilesVolume({ env, folder, keys, log = (line) => console.w
   async function stop() {
     clearInterval(timer);
     timer = null;
+    watcher?.close();
+    watcher = null;
     await pushing;
     await pushAll();
     bucket.close();

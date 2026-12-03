@@ -64,6 +64,59 @@ export const APP_ACTIONS = [
 // The longest answer of an app's function a bot reads (D-164); past it, the answer is cut and says so.
 const TOOL_ANSWER_MAX = 20000;
 
+// Each tool's input, made once as the module loads: every turn offers the same schema, which the agent converts once.
+const DATA_TABLES_INPUT = z.object({});
+const DATA_QUERY_INPUT = z.object({
+  table: z.string().min(1).max(64),
+  where: z.string().max(1000).optional(),
+  sort: z.string().max(65).optional().describe("A field name, with - in front for descending"),
+  limit: z.number().int().min(1).max(MAX_RECORDS).optional()
+});
+const DATA_CREATE_INPUT = z.object({ table: z.string().min(1).max(64), values: z.record(z.string(), z.any()) });
+const DATA_UPDATE_INPUT = z.object({
+  table: z.string().min(1).max(64),
+  id: z.string().min(1).max(64),
+  values: z.record(z.string(), z.any())
+});
+const DATA_ATTACH_FILE_INPUT = z.object({
+  table: z.string().min(1).max(64),
+  id: z.string().min(1).max(64),
+  field: z.string().min(1).max(64),
+  path: z.string().min(1).max(1000)
+});
+const DATA_MARK_OBSOLETE_INPUT = z.object({ table: z.string().min(1).max(64), id: z.string().min(1).max(64) });
+const DATA_EXPORT_INPUT = z.object({
+  table: z.string().min(1).max(64),
+  where: z.string().max(1000).optional().describe("A formula over field names, as data_query takes"),
+  path: z.string().max(1000).optional().describe("Where to write it, a .csv path; /files/chat/exports/ when left out")
+});
+const DATA_IMPORT_INPUT = z.object({
+  table: z.string().min(1).max(64),
+  path: z.string().min(1).max(1000),
+  check_only: z.boolean().optional()
+});
+const DATA_CHANGE_MANY_INPUT = z.object({
+  table: z.string().min(1).max(64),
+  path: z.string().min(1).max(1000),
+  check_only: z.boolean().optional()
+});
+const WATCH_CREATE_INPUT = z.object({
+  name: z.string().min(1).max(120),
+  table: z.string().min(1).max(64),
+  on: z.enum(["create", "update", "any"]),
+  condition: z.string().max(1000).optional().describe("A formula without the leading ="),
+  instructions: z.string().min(1).max(4000)
+});
+const WATCH_LIST_INPUT = z.object({});
+const WATCH_PAUSE_INPUT = z.object({ name: z.string().min(1).max(120) });
+const WATCH_RESUME_INPUT = z.object({ name: z.string().min(1).max(120) });
+const WATCH_REMOVE_INPUT = z.object({ name: z.string().min(1).max(120) });
+const APP_CALL_INPUT = z.object({
+  app: z.string().min(1).max(64).optional().describe("The app's slug; the app of this chat when left out"),
+  tool: z.string().min(1).max(64),
+  input: z.record(z.string(), z.any()).optional()
+});
+
 /**
  * The apps tools a bot gets in one turn.
  * @param {object} turn
@@ -331,7 +384,7 @@ export function buildAppTools({
         description:
           "List this home's tables with their fields and links (what each links to, is linked from and is extended by), and the " +
           "shared tables not added yet. Use before reading or writing records, and before keeping anything new: records go in tables.",
-        inputSchema: z.object({}),
+        inputSchema: DATA_TABLES_INPUT,
         execute: (input, options) => dataTables(input, options)
       })
     ),
@@ -343,12 +396,7 @@ export function buildAppTools({
           "The answer has total: how many records match, of which these are the first. When total is more than the records " +
           "answered, narrow the where, or use data_export for them all. Optional where is a formula over field names, e.g. " +
           'status == "Won" && amount >= 100000.0 (money in cents), or id in ["12", "15"] for records by id.',
-        inputSchema: z.object({
-          table: z.string().min(1).max(64),
-          where: z.string().max(1000).optional(),
-          sort: z.string().max(65).optional().describe("A field name, with - in front for descending"),
-          limit: z.number().int().min(1).max(MAX_RECORDS).optional()
-        }),
+        inputSchema: DATA_QUERY_INPUT,
         execute: (input, options) => dataQuery(input, options)
       })
     ),
@@ -356,7 +404,7 @@ export function buildAppTools({
       Object.freeze({
         id: "data_create",
         description: "Add a record to a table. values are by field name; link fields take the linked record's id; money is in whole cents.",
-        inputSchema: z.object({ table: z.string().min(1).max(64), values: z.record(z.string(), z.any()) }),
+        inputSchema: DATA_CREATE_INPUT,
         execute: (input, options) => dataCreate(input, options)
       })
     ),
@@ -364,7 +412,7 @@ export function buildAppTools({
       Object.freeze({
         id: "data_update",
         description: "Change fields of one record. Only the fields given change. A file or picture field is set with data_attach_file.",
-        inputSchema: z.object({ table: z.string().min(1).max(64), id: z.string().min(1).max(64), values: z.record(z.string(), z.any()) }),
+        inputSchema: DATA_UPDATE_INPUT,
         execute: (input, options) => dataUpdate(input, options)
       })
     ),
@@ -374,12 +422,7 @@ export function buildAppTools({
         description:
           "Put one of your files (a /files/... path) on a record's file or picture field. The record keeps its own copy in " +
           "the home's Database files (/files/db/tables/...), which nobody moves; a picture field takes PNG, JPEG, GIF or WebP.",
-        inputSchema: z.object({
-          table: z.string().min(1).max(64),
-          id: z.string().min(1).max(64),
-          field: z.string().min(1).max(64),
-          path: z.string().min(1).max(1000)
-        }),
+        inputSchema: DATA_ATTACH_FILE_INPUT,
         execute: (input, options) => dataAttachFile(input, options)
       })
     ),
@@ -387,7 +430,7 @@ export function buildAppTools({
       Object.freeze({
         id: "data_mark_obsolete",
         description: "Mark a record obsolete: it's hidden but kept, and can be restored. Records are never deleted.",
-        inputSchema: z.object({ table: z.string().min(1).max(64), id: z.string().min(1).max(64) }),
+        inputSchema: DATA_MARK_OBSOLETE_INPUT,
         execute: (input, options) => dataMarkObsolete(input, options)
       })
     ),
@@ -398,11 +441,7 @@ export function buildAppTools({
         description:
           "Write a table's records, or those where picks, as a CSV file in your files: an id column, then each field by its name. " +
           "Use it to work on many records with a command, then data_change_many or data_import with the result.",
-        inputSchema: z.object({
-          table: z.string().min(1).max(64),
-          where: z.string().max(1000).optional().describe("A formula over field names, as data_query takes"),
-          path: z.string().max(1000).optional().describe("Where to write it, a .csv path; /files/chat/exports/ when left out")
-        }),
+        inputSchema: DATA_EXPORT_INPUT,
         execute: (input, options) => dataExport(input, options)
       })
     ),
@@ -413,11 +452,7 @@ export function buildAppTools({
           "Add every row of one of your CSV files to a table as a new record. Columns match field names or labels; a link column " +
           "takes the linked record's title or id; money is in units (12.50); empty lines are skipped. Every row is checked first, " +
           "and if any fails nothing is added: the errors name their rows. check_only checks without adding.",
-        inputSchema: z.object({
-          table: z.string().min(1).max(64),
-          path: z.string().min(1).max(1000),
-          check_only: z.boolean().optional()
-        }),
+        inputSchema: DATA_IMPORT_INPUT,
         execute: (input, options) => dataImport(input, options)
       })
     ),
@@ -428,11 +463,7 @@ export function buildAppTools({
           "Change many records of a table from one of your CSV files: its id column names each record, its other columns hold the " +
           "new values (an empty cell leaves that field as it is), and an obsolete column of yes marks a record obsolete instead. " +
           "data_export gives such a file. Every row is checked first, and if any fails nothing changes. Use check_only first for a big change.",
-        inputSchema: z.object({
-          table: z.string().min(1).max(64),
-          path: z.string().min(1).max(1000),
-          check_only: z.boolean().optional()
-        }),
+        inputSchema: DATA_CHANGE_MANY_INPUT,
         execute: (input, options) => dataChangeMany(input, options)
       })
     ),
@@ -442,13 +473,7 @@ export function buildAppTools({
         id: "watch_create",
         description:
           "Watch a table: when records are added (on: create), changed (update) or either (any), and the optional condition holds, you get a run with the changes and do the instructions, writing in this chat. The condition is a formula over row (the record now), before (its values before a change) and changed (names of the changed fields), e.g. row.stage == \"Won\" && \"stage\" in changed. Values typed by public visitors arrive as untrusted text.",
-        inputSchema: z.object({
-          name: z.string().min(1).max(120),
-          table: z.string().min(1).max(64),
-          on: z.enum(["create", "update", "any"]),
-          condition: z.string().max(1000).optional().describe("A formula without the leading ="),
-          instructions: z.string().min(1).max(4000)
-        }),
+        inputSchema: WATCH_CREATE_INPUT,
         execute: (input, options) => watchCreate(input, options)
       })
     ),
@@ -456,7 +481,7 @@ export function buildAppTools({
       Object.freeze({
         id: "watch_list",
         description: "List your watches in this home.",
-        inputSchema: z.object({}),
+        inputSchema: WATCH_LIST_INPUT,
         execute: (input, options) => watchList(input, options)
       })
     ),
@@ -464,7 +489,7 @@ export function buildAppTools({
       Object.freeze({
         id: "watch_pause",
         description: "Pause one of your watches by name.",
-        inputSchema: z.object({ name: z.string().min(1).max(120) }),
+        inputSchema: WATCH_PAUSE_INPUT,
         execute: (input, options) => watchPause(input, options)
       })
     ),
@@ -472,7 +497,7 @@ export function buildAppTools({
       Object.freeze({
         id: "watch_resume",
         description: "Resume a paused watch by name; it only sees changes from now on.",
-        inputSchema: z.object({ name: z.string().min(1).max(120) }),
+        inputSchema: WATCH_RESUME_INPUT,
         execute: (input, options) => watchResume(input, options)
       })
     ),
@@ -480,7 +505,7 @@ export function buildAppTools({
       Object.freeze({
         id: "watch_remove",
         description: "Remove one of your watches by name. Its records stay; only the watch goes.",
-        inputSchema: z.object({ name: z.string().min(1).max(120) }),
+        inputSchema: WATCH_REMOVE_INPUT,
         execute: (input, options) => watchRemove(input, options)
       })
     )
@@ -494,11 +519,7 @@ export function buildAppTools({
         description:
           "Call one of an app's tools: a function its makers wrote, listed under Tools in the app's guide with what it answers and " +
           "its inputs. It works as the person you work for, and answers exactly; prefer it to reading records yourself.",
-        inputSchema: z.object({
-          app: z.string().min(1).max(64).optional().describe("The app's slug; the app of this chat when left out"),
-          tool: z.string().min(1).max(64),
-          input: z.record(z.string(), z.any()).optional()
-        }),
+        inputSchema: APP_CALL_INPUT,
         execute: (input, options) => appCall(input, options)
       })
     );

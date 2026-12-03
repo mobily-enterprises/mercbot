@@ -161,8 +161,10 @@ export function createRecordChecks({ people, homeOf }) {
     // The member's name, or "Former member" for someone who has left.
     const personFields = table.fields.filter((entry) => entry.type === "person");
     const memberIds = [...new Set(records.flatMap((record) => personFields.map((field) => record[field.id])).filter(Boolean).map(String))];
-    const named = memberIds.length ? await people.names(memberIds, ctx.options) : new Map();
-    const current = memberIds.length ? new Set((await people.activeIds(ctx.options)).map(String)) : new Set();
+    // Their names and who is a member now, read together.
+    const both = () => Promise.all([people.names(memberIds, ctx.options), people.activeIds(ctx.options)]);
+    const [named, active] = memberIds.length ? await both() : [new Map(), []];
+    const current = new Set(active.map(String));
     for (const record of records) {
       for (const field of personFields) {
         const id = record[field.id];

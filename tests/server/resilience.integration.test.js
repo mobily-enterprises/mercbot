@@ -373,13 +373,16 @@ test("a secure form pressed twice at once is filled once: the second press is re
   const { records, account } = await startBotRecordsWithAccount(knex, cleanup);
   const bots = startBotsService(cleanup, { knex, records, account, computer, approvals: { decide: async () => "allow" }, reply: async () => ({ text: "ok", transcript: [] }) });
   const [card] = await knex("messages").insert({ workspace_id: bot.workspace_id, conversation_id: bot.conversation_id, author_bot_id: bot.id, kind: "secure_form", role: "bot", body: { site: "practice.example", form: "login", status: "pending" } }).returning("*");
-  const press = () => bots.chat.settleSecureForm(bot.conversation_id, card.id, { action: "submit", username: "tester", password: "s3cret!" }, as(userId));
-  const first = press();
-  // The second press is refused at once, or (unclaimed) reaches the page too while the first is still typing.
-  const refused = await Promise.race([press().then(() => null, (error) => error), second.then(() => null)]);
+  const press = () => bots.chat.settleSecureForm(bot.conversation_id, card.id, { action: "submit", username: "tester", password: "s3cret!" }, as(userId))
+    .then((answer) => ({ answer }), (error) => ({ error }));
+  // Both presses read the card on connections of their own, so either may claim it first: the one second to its claim
+  // is refused at once, or (unclaimed) reaches the page too while the first is still typing.
+  const presses = [press(), press()];
+  const refused = await Promise.race([...presses, second.then(() => null)]);
   release();
-  assert.equal((await first).messages[0].body.status, "submitted");
-  assert.match(refused?.message || "", /already been dealt/u);
+  const typed = (await Promise.all(presses)).find((settled) => settled !== refused);
+  assert.equal(typed.answer?.messages[0].body.status, "submitted");
+  assert.match(refused?.error?.message || "", /already been dealt/u);
   assert.equal(filled.length, 1, "typed into the page once");
 });
 

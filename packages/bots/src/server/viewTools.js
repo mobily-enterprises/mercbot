@@ -22,6 +22,17 @@ export function definitionFrom(given) {
 
 const NOT_JSON = { status: "not saved", errors: [{ path: "definition", message: "This isn't a JSON object. Send the definition as an object." }] };
 
+// Each tool's input, made once as the module loads: every turn offers the same schema, which the agent converts once.
+const VIEW_SAVE_INPUT = z.object({
+  view: z.string().max(64).optional().describe("The view's key, when changing one you have"),
+  title: z.string().min(2).max(80),
+  summary: z.string().max(300).describe("One line on what it shows, for its card"),
+  icon: z.enum(APP_ICON_NAMES).optional().describe("A picture that fits what it shows, from the app icons in your skill"),
+  definition: definitionInput("An object: data (named queries), content (the parts to show), and optionally params, state and style")
+});
+const VIEW_LIST_INPUT = z.object({});
+const VIEW_GET_INPUT = z.object({ view: z.string().min(1).max(64) });
+
 /**
  * The views tools every bot gets (D-55): a view is live figures from the home's tables, saved at
  * once, which everyone in the home sees (D-66). No tool restores or retires one; people do that from its card.
@@ -86,13 +97,7 @@ export function buildViewTools({ views, call, botId, userId, isBuilder, ctx, fai
         id: "view_save",
         description:
           "Make a view, or change one (give its key in view): live figures from the home's tables, always up to date, that opens at once with no publishing. Read the Views skill first. If it can't be saved, the errors say where and why.",
-        inputSchema: z.object({
-          view: z.string().max(64).optional().describe("The view's key, when changing one you have"),
-          title: z.string().min(2).max(80),
-          summary: z.string().max(300).describe("One line on what it shows, for its card"),
-          icon: z.enum(APP_ICON_NAMES).optional().describe("A picture that fits what it shows, from the app icons in your skill"),
-          definition: definitionInput("An object: data (named queries), content (the parts to show), and optionally params, state and style")
-        }),
+        inputSchema: VIEW_SAVE_INPUT,
         execute: (input, options) => viewSave(input, options)
       })
     ),
@@ -100,7 +105,7 @@ export function buildViewTools({ views, call, botId, userId, isBuilder, ctx, fai
       Object.freeze({
         id: "view_list",
         description: "List the home's views: key, title, summary and parameters.",
-        inputSchema: z.object({}),
+        inputSchema: VIEW_LIST_INPUT,
         execute: (input, options) => viewList(input, options)
       })
     ),
@@ -108,7 +113,7 @@ export function buildViewTools({ views, call, botId, userId, isBuilder, ctx, fai
       Object.freeze({
         id: "view_get",
         description: "Read one view's definition, before changing it.",
-        inputSchema: z.object({ view: z.string().min(1).max(64) }),
+        inputSchema: VIEW_GET_INPUT,
         execute: (input, options) => viewGet(input, options)
       })
     )

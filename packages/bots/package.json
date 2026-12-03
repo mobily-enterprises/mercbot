@@ -26,6 +26,7 @@
     "@local/apps": "0.1.0",
     "@local/files": "0.1.0",
     "@local/homes": "0.1.0",
+    "@local/notices": "0.1.0",
     "croner": "10.0.1",
     "csv-parse": "7.0.3",
     "csv-stringify": "6.9.0",

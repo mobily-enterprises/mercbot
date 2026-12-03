@@ -297,9 +297,9 @@ export function createChatMembers({ records, notices, computer, systemContext, p
     return { chats: await viewsOf(page.chats, options), next: page.next };
   }
 
-  /** One chat the person can open. */
-  async function get(chatId, options) {
-    return { chat: await viewOf(await openChat(chatId, options), options) };
+  /** One chat the person can open: `known`, its row as this request already read it (the route's guard), or read. */
+  async function get(chatId, options, known = null) {
+    return { chat: await viewOf(known ?? await openChat(chatId, options), options) };
   }
 
   /**

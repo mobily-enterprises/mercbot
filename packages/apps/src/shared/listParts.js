@@ -209,7 +209,41 @@ export const CHECKBOX_LEADS =
 
 // A script that changes records (D-176): its code calls one of the sandbox's writers. The save check holds a button that runs
 // one to an undo, since a tap that changes things can slip.
-const WRITES = /\brecords\.(?:create|update|markObsolete|restore|attach\w*)\b/u;
+const WRITES = /\brecords\.(?:create(?:Many)?|update(?:Many)?|markObsolete(?:Many)?|restore|attach\w*)\b/u;
+
+// The most rows a screen shows of one script's list.
+const SCRIPT_ROWS_MAX = 1000;
+
+/**
+ * A screen data entry a script answers: its own run (`{ script, input }`), or a list picked from another entry's run
+ * (`{ of, pick }`), so a screen showing several lists of one script runs it once.
+ */
+export const fromScript = (query) => isObject(query) && (query.script !== undefined || query.of !== undefined);
+
+/**
+ * What a script answered, as a screen query answers it: a list as its rows (at most SCRIPT_ROWS_MAX; [{ label, value }]
+ * also read as totals' groups), anything else as one record.
+ */
+export function scriptAnswer(value) {
+  if (Array.isArray(value)) {
+    return {
+      records: value
+        .slice(0, SCRIPT_ROWS_MAX)
+        .map((item) =>
+          item && typeof item === "object" && "label" in item && "value" in item
+            ? { ...item, key: item.label, count: Number(item.value) || 0, total: Number(item.value) || 0 }
+            : item)
+    };
+  }
+  return { record: value && typeof value === "object" ? value : { value } };
+}
+
+/**
+ * A `{ of, pick }` entry's answer from what its script answered (`answered`, one object of named lists): the list
+ * `pick` names, read as the script's own answer is; nothing there is an empty list.
+ */
+export const pickedAnswer = (answered, pick) =>
+  scriptAnswer(isObject(answered) && answered[pick] !== undefined && answered[pick] !== null ? answered[pick] : []);
 
 /** Whether a script's code changes records or makes a file. */
 export const scriptWrites = (code) => WRITES.test(String(code ?? ""));
@@ -376,12 +410,12 @@ export function checkRowPart(path, node, parts) {
   const { report, checkSteps, formula, records, screenData, rowTables, variables, onlyShows, icons, scripts = null } = parts;
   const table = records(node.rows, "list", `${path}.rows`);
   const query = screenData[DATA_REFERENCE.exec(String(node.rows || ""))?.[1]];
-  const fromScript = Boolean(query?.script);
+  const scriptRows = fromScript(query);
   // A totals query's rows are its groups ({ key, count, total }, D-191's chips), not its table's records: as a script's,
   // they take only the steps that hand them on, as the server runs them.
   const grouped = Boolean(query?.groupBy);
-  if ((fromScript || grouped) && !onlyShows) checkScriptRowSteps(path, node, report, { grouped });
-  const rowVariables = grouped || fromScript ? { ...variables, row: "map" } : table ? { ...variables, row: celSchema(table) } : variables;
+  if ((scriptRows || grouped) && !onlyShows) checkScriptRowSteps(path, node, report, { grouped });
+  const rowVariables = grouped || scriptRows ? { ...variables, row: "map" } : table ? { ...variables, row: celSchema(table) } : variables;
   if (table && !grouped) rowTables.set(rowVariables.row, table);
   if (node.type === "list") checkList(path, node, { report, checkSteps, formula, rowVariables, icons, scripts });
   else checkChips(path, node, { report, checkSteps, formula, rowVariables });
@@ -400,9 +434,9 @@ export function checkShownRecords(path, node, parts) {
   const { report, checkSteps, formula, records, screenData, rowTables, variables, onlyShows } = parts;
   const table = records(node.rows, "list", `${path}.rows`);
   const query = screenData[DATA_REFERENCE.exec(String(node.rows || ""))?.[1]];
-  const fromScript = Boolean(query?.script);
-  if ((fromScript || query?.groupBy) && !onlyShows) checkScriptRowSteps(path, node, report, { grouped: Boolean(query?.groupBy) });
-  const rowVariables = table ? { ...variables, row: celSchema(table) } : fromScript ? { ...variables, row: "map" } : variables;
+  const scriptRows = fromScript(query);
+  if ((scriptRows || query?.groupBy) && !onlyShows) checkScriptRowSteps(path, node, report, { grouped: Boolean(query?.groupBy) });
+  const rowVariables = table ? { ...variables, row: celSchema(table) } : scriptRows ? { ...variables, row: "map" } : variables;
   if (table) rowTables.set(rowVariables.row, table);
   if (node.title === undefined) report(`${path}.title`, 'is each record\'s first line: words, or a formula of the row such as "=row.name".');
   if (node.type === "gallery" && node.image === undefined) report(`${path}.image`, 'is each tile\'s picture, a formula of the row such as "=row.photo".');

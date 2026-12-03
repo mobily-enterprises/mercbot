@@ -106,9 +106,11 @@ function timeIn(zone) {
   if (!formatters.has(zone)) formatters.set(zone, new Intl.DateTimeFormat(undefined, { timeZone: zone, hour: "numeric", minute: "2-digit" }));
   return formatters.get(zone).format(now.value);
 }
+// Each zone's time is worked out when its hint is read (the list open, or searched), never for all ~420 zones as
+// Settings opens: a zone's formatter costs about a quarter of a millisecond to make.
 const timeZones = computed(() => [
   { value: "auto", label: `Auto-detect (${detectedTimeZone()})` },
-  ...ZONES.map((zone) => ({ value: zone, label: zone, hint: timeIn(zone) }))
+  ...ZONES.map((zone) => ({ value: zone, label: zone, get hint() { return timeIn(zone); } }))
 ]);
 
 const microphones = ref([{ value: "", label: "System default" }]);

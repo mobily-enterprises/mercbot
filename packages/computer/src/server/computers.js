@@ -20,6 +20,9 @@ import { TERMINAL_ICON, program } from "./desktop.js";
 import { craftCommand, openAppsIn, reopenCommand } from "./openApps.js";
 
 const NO_SAVED_BROWSERS = "MERCBOT_VAULT_KEY isn't set, or there's no files volume: bots' browser sign-ins won't survive this machine.";
+// A server is alive while it was seen in the last 45 seconds (computerRecords.js ALIVE_SECONDS); it beats every third of
+// that, so two beats lost or late (a slow database, a long pause) never make a live server look gone. Its work can't
+// wake it: being seen is the work. Each beat is one update of its row (D-222).
 const HEARTBEAT_MS = 15000;
 const SWEEP_MS = 60 * 60 * 1000;
 const FORWARD_MS = 180000;
@@ -331,7 +334,7 @@ export function createComputers({
   /** A computer's screenshots and saved browser are files on the shared volume (D-50). */
   const folderOf = (computerId, how) => files.store.computerFolder(computerId, how);
   // What it writes there reaches where the files are kept before it's recorded (D-91), so another server finds it.
-  const state = createBrowserState({ records, env, folderOf, settle: (computerId) => files.store.settleComputer(computerId) });
+  const state = createBrowserState({ records, env, folderOf, settle: (computerId, name) => files.store.settleComputer(computerId, name) });
   // Each awake computer's apps run in gVisor (D-47, branch computer-gvisor): Chrome and the Craft
   // apps in one desktop sandbox per computer, on the internet only through its gateway.
   const boxes = new Map();
@@ -483,7 +486,7 @@ export function createComputers({
     const dir = path.join(await folderOf(computerId), "screenshots");
     await fs.mkdir(dir, { recursive: true });
     await fs.writeFile(path.join(dir, name), data);
-    await files.store.settleComputer(computerId);
+    await files.store.settleComputer(computerId, `screenshots/${name}`);
     return name;
   }
 

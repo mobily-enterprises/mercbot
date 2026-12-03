@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { DESKTOP_GRAPHICS, TOOLBOX_MOUNT_POINTS, toolboxRoot, toolboxStore } from "./gvisor.js";
@@ -177,13 +178,13 @@ function storeLibraries(folders, store) {
  * The store's font folders (`share/fonts` of each package), and a fontconfig package's own rules (`etc/fonts/conf.d`:
  * which font stands in for Arial, sans-serif and the like), as a fonts.conf for the toolbox and the desktops' programs.
  * Fonts have no program on PATH, so they're found in the store, which holds only what the host was given.
- * @param {string} store
+ * @param {string} packages the store's folder of packages
+ * @param {string[]} listing its packages, sorted
  */
-function fontsConf(store) {
-  const packages = isFolder(path.join(store, "store")) ? path.join(store, "store") : store;
+function fontsConf(packages, listing) {
   const folders = [];
   let rules = "";
-  for (const name of readdirSync(packages).sort()) {
+  for (const name of listing) {
     if (isFolder(path.join(packages, name, "share", "fonts"))) folders.push(path.join(packages, name, "share", "fonts"));
     if (!rules && /-fontconfig-\d/u.test(name) && isFolder(path.join(packages, name, "etc", "fonts", "conf.d"))) {
       rules = path.join(packages, name, "etc", "fonts", "conf.d");
@@ -239,6 +240,28 @@ function pythonHas(python3) {
 }
 
 /**
+ * What the toolbox's two slow steps (the font scan and python3's imports, seconds on a host's whole store) depend on:
+ * the store's packages, PATH, the toolbox's settings, python3's own module path and this file's font choices. A Nix
+ * store's packages never change once there, so a store whose listing is the same holds the same fonts and modules.
+ * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} env
+ * @param {string[]} listing
+ */
+function stampOf(env, listing) {
+  const settings = Object.keys(env).filter((name) => name.startsWith("MERCBOT_TOOLBOX_")).sort().map((name) => [name, env[name]]);
+  const inputs = { path: env.PATH, settings, pythonPath: process.env.PYTHONPATH || "", families: FAMILIES, listing };
+  return createHash("sha256").update(JSON.stringify(inputs)).digest("hex");
+}
+
+/** What the last toolbox made beside `root` found by its slow steps, with their stamp; null when there's none. */
+function lastMade(root) {
+  try {
+    return JSON.parse(readFileSync(`${root}.stamp`, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Makes the sandboxes' mount points (TOOLBOX_MOUNT_POINTS) in the toolbox at `root`: in one made from a store here,
  * and in one scripts/build-toolbox.sh builds or already has (scripts/toolbox-mount-points.mjs). /files holds nothing but
  * the sandboxes' folders, so one a sandbox no longer mounts (/files/mine before D-112), which a toolbox kept from before
@@ -260,9 +283,11 @@ export function makeMountPoints(root) {
  * system ask for, with MERCBOT_TOOLBOX_LIBRARIES' libraries where it finds them; and MERCBOT_TOOLBOX_MESA's driver
  * manifests where a desktop sandbox looks for them. The command line's stamp
  * (etc/mercbot-toolbox, shellAvailable) is written only when every tool bots are told of is there. The new toolbox
- * replaces the old one whole. Returns what it found: `computers` is false, with `missing` naming why, when bots'
- * computers can't start with it; `loader` is false, with `missing.loader`, when such programs can't start; `graphics`
- * is whether it has Mesa's drivers, and `certificates` whether it has root certificates.
+ * replaces the old one whole. Its slow steps, the font scan and python3's imports, are skipped when what they depend on
+ * is as it was for the last toolbox (stampOf, kept beside it in `<MERCBOT_TOOLBOX_DIR>.stamp`). Returns what it found:
+ * `computers` is false, with `missing` naming why, when bots' computers can't start with it; `loader` is false, with
+ * `missing.loader`, when such programs can't start; `graphics` is whether it has Mesa's drivers, and `certificates`
+ * whether it has root certificates.
  * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} env
  * @returns {{ programs: number, fonts: number, computers: boolean, commandLine: boolean, loader: boolean, libraries: number, graphics: boolean, certificates: boolean, missing: { computers: string[], commandLine: string[], loader: string[] } }}
  */
@@ -305,7 +330,13 @@ export function makeStoreToolbox(env) {
     mkdirSync(path.join(fresh, path.dirname(place)), { recursive: true });
     symlinkSync(real, path.join(fresh, place));
   }
-  const fonts = fontsConf(store);
+  // The slow steps are skipped when what they depend on is as it was for the last toolbox (stampOf).
+  const packages = isFolder(path.join(store, "store")) ? path.join(store, "store") : store;
+  const listing = readdirSync(packages).sort();
+  const stamp = stampOf(env, listing);
+  const last = lastMade(root);
+  const same = last?.stamp === stamp;
+  const fonts = same && last.fonts ? last.fonts : fontsConf(packages, listing);
   writeFileSync(path.join(fresh, "etc", "fonts", "fonts.conf"), fonts.text);
   writeFileSync(path.join(fresh, "etc", "passwd"), "root:x:0:0:root:/root:/bin/sh\nnobody:x:65534:65534:nobody:/nonexistent:/bin/false\n");
   writeFileSync(path.join(fresh, "etc", "group"), "root:x:0:\nnogroup:x:65534:\n");
@@ -315,7 +346,8 @@ export function makeStoreToolbox(env) {
     commandLine: COMMAND_LINE_PROGRAMS.filter((name) => !programs.has(name)),
     loader: LOADER_PROGRAMS.filter((name) => !programs.has(name))
   };
-  if (!missing.commandLine.length && !pythonHas(programs.get("python3"))) {
+  // Only python3 having the modules is kept: one lacking them is asked again, in case they've come.
+  if (!missing.commandLine.length && !(same && last.python) && !pythonHas(programs.get("python3"))) {
     missing.commandLine.push(`python3's ${COMMAND_LINE_PYTHON.join(", ")}`);
   }
   const commandLine = missing.commandLine.length === 0;
@@ -324,6 +356,7 @@ export function makeStoreToolbox(env) {
   if (exists(root)) renameSync(root, `${root}.old`);
   renameSync(fresh, root);
   rmSync(`${root}.old`, { recursive: true, force: true });
+  writeFileSync(`${root}.stamp`, JSON.stringify({ stamp, fonts, python: commandLine }));
   return {
     programs: programs.size,
     fonts: fonts.fonts,

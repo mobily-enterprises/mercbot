@@ -24,7 +24,8 @@ const FIND_LIMIT = 200;
  * A person's side of a chat (D-112): its messages listed and found, a message sent, the bots' replies asked for, the
  * status line, reactions, voice calls, and one answer a bot writes for another feature. The routes have opened the
  * chat for the caller (a private chat they aren't in is a 404) and refused writes to an archived one. Every method
- * takes the call's options last: the person and the home are its context.
+ * takes the call's options: the person and the home are its context. Listing, finding, sending and asking for the
+ * reply also take `known`, the chat's row as the route's guard read it for this request, and start from it.
  * @param {object} dependencies
  * @param {import("./types.js").BotRecords} dependencies.records mercbot.bots.records
  * @param {import("./types.js").ChatModel} dependencies.model
@@ -47,10 +48,11 @@ export function createBotChat({ records, model, integrations, goals, replies, se
    * A chat's messages (D-15). Without options, its newest page, whether older ones are left (`more`) and a cursor; with
    * `before` (the oldest message the page shows) the page before it, and no cursor, since it says nothing about news;
    * with an earlier cursor (`since`) only the messages written or changed since, so an open page catches up on news
-   * without reading the chat again.
-   * @returns {Promise<{ messages: object[], cursor?: string, more?: boolean }>}
+   * without reading the chat again; with `withChat` too, the chat as the chat route answers it (`chat`), its row
+   * after those messages (preview, the caller's unread and "@", a bot's waiting task), so a page's news is one read.
+   * @returns {Promise<{ messages: object[], cursor?: string, more?: boolean, chat?: object }>}
    */
-  async function messages(chatId, { since, before } = {}, options) {
+  async function messages(chatId, { since, before, withChat = false } = {}, options, known = null) {
     const given = (value) => value !== undefined && value !== null;
     if (given(since) && !isCursor(since)) {
       throw new BotsError(400, "That catch-up point isn't valid.", { code: "bots_cursor_invalid" });
@@ -58,14 +60,18 @@ export function createBotChat({ records, model, integrations, goals, replies, se
     if (given(before) && (!isMessageId(before) || given(since))) {
       throw new BotsError(400, "That place in the chat isn't valid.", { code: "bots_before_invalid" });
     }
-    const chat = await records.chats.get(String(chatId), options);
+    const chat = known ?? await records.chats.get(String(chatId), options);
     if (given(before)) return history.timeline(chat.id, { before }, options);
     // Read before the messages, so every transaction that read can't see (still running, or
     // started later) has an id at or above it, and the next catch-up includes what it wrote.
     // Messages sent twice are harmless: the page merges them by id.
     const cursor = await history.changeHorizon(options);
     if (!given(since)) return { ...(await history.timeline(chat.id, {}, options)), cursor };
-    return { messages: await history.catchUp(chat.id, since, options), cursor };
+    const [caught, view] = await Promise.all([
+      history.catchUp(chat.id, since, options),
+      withChat ? chats.get(chat.id, options, chat) : null
+    ]);
+    return { messages: caught, cursor, ...(view ? { chat: view.chat } : {}) };
   }
 
   /**
@@ -74,9 +80,9 @@ export function createBotChat({ records, model, integrations, goals, replies, se
    * itself and brings the pages down to one of these only when the person goes to it, so finding never reads the whole
    * chat.
    */
-  async function findOlder(chatId, { q, before } = {}, options) {
+  async function findOlder(chatId, { q, before } = {}, options, known = null) {
     // Whose chat it is first (a 404 for one the caller can't open), then what they asked for.
-    const chat = await records.chats.get(String(chatId), options);
+    const chat = known ?? await records.chats.get(String(chatId), options);
     const text = typeof q === "string" ? q : "";
     if (!isMessageId(before)) throw new BotsError(400, "That place in the chat isn't valid.", { code: "bots_before_invalid" });
     if (text.length > FIND_LIMIT) throw new BotsError(400, `That's too long to find: find up to ${FIND_LIMIT} characters at a time.`, { code: "bots_find_too_long", params: { limit: FIND_LIMIT } });
@@ -116,8 +122,8 @@ export function createBotChat({ records, model, integrations, goals, replies, se
    * @param {{ clientId?: string, text?: string, quotes?: string[], attachments?: object[], replyTo?: { id?: string } }} input
    * @returns {Promise<{ messages: object[], chat: object }>}
    */
-  async function sendMessage(chatId, input = {}, options) {
-    const chat = await records.chats.get(String(chatId), options);
+  async function sendMessage(chatId, input = {}, options, known = null) {
+    const chat = known ?? await records.chats.get(String(chatId), options);
     const { me, joining } = await messageWriter(chat, options);
     const [chatBots, people] = await Promise.all([records.chats.bots(chat.id, options), records.chats.people(chat.id, options)]);
     const others = people.filter((person) => String(person.user_id) !== me)
@@ -190,8 +196,8 @@ export function createBotChat({ records, model, integrations, goals, replies, se
    * The bots' replies to the chat's latest message, or after a card was answered (R3): what they said, or
    * { pending: true } while they're still going.
    */
-  async function reply(chatId, input = {}, _person, options) {
-    const answer = await replies.replyIn(String(chatId), input, options);
+  async function reply(chatId, input = {}, _person, options, known = null) {
+    const answer = await replies.replyIn(String(chatId), input, options, known);
     return answer.pending ? answer : { ...answer, chat: await chatOf(String(chatId), options) };
   }
 

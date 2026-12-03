@@ -1,6 +1,10 @@
 import { createHash } from "node:crypto";
-import postcss from "postcss";
-import selectorParser from "postcss-selector-parser";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+// The CSS parsers, loaded at the first style checked or served, not with every server's start.
+let parsers;
+const cssParsers = () => (parsers ??= { postcss: require("postcss"), selectorParser: require("postcss-selector-parser") });
 
 // An app's own style sheet (owner, 2026-10-30: the Builder has complete freedom to make apps look
 // totally different). It's ordinary CSS, with three fences, so an app restyles itself and nothing
@@ -33,6 +37,7 @@ const isAreaRoot = (node) =>
 
 /** Whether a selector picks the app's area itself (scopeStyle makes `:root`, `html` and `body` the area): no combinator after it. */
 function picksArea(selector) {
+  const { selectorParser } = cssParsers();
   let area = false;
   selectorParser((selectors) => {
     selectors.each((each) => {
@@ -81,7 +86,7 @@ export function checkStyle(css, { rails = false } = {}) {
   if (css.length > MAX_CHARS) return { errors: [{ path: "style", message: `at most ${MAX_CHARS} characters.` }] };
   let root;
   try {
-    root = postcss.parse(css);
+    root = cssParsers().postcss.parse(css);
   } catch (error) {
     return { errors: [{ path: "style", message: `CSS doesn't parse (line ${error.line ?? "?"}): ${error.reason || error.message}` }] };
   }
@@ -136,6 +141,7 @@ export function scopeStyle(appId, css) {
   if (cache.has(key)) return cache.get(key);
   const scope = `[data-app-style="${appId}"]`;
   const own = (name) => `a${appId}-${name}`.replace(/[^\w-]/gu, "");
+  const { postcss, selectorParser } = cssParsers();
   const root = postcss.parse(css);
   const animations = new Set();
   const fonts = new Set();

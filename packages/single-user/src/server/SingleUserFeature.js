@@ -5,7 +5,7 @@ import { defineFeature } from "@jskit-ai/kernel/server/features";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { SINGLE_USER_EMAIL } from "@local/account/this-copy";
 import { KEY_COOKIE, cookieOf } from "./gate.js";
-import { keyMatches, loadKey, passwordOf } from "./key.js";
+import { keyMatcher, loadKey, passwordOf } from "./key.js";
 
 // The browser keeps the key's cookie as long as browsers allow (400 days); `mercbot new-key` ends it sooner.
 const KEY_COOKIE_OPTIONS = Object.freeze({ path: "/", httpOnly: true, sameSite: "strict", maxAge: 400 * 24 * 60 * 60 });
@@ -58,10 +58,21 @@ const SingleUserFeature = defineFeature({
    */
   setup({ env, fastify, authService, profiles }) {
     const key = loadKey(env);
+    const matches = keyMatcher(key);
+
+    // A sign-in under way on this server, which requests arriving meanwhile without a session share: a page whose
+    // session ran out sends several at once, and each signing in would be a password check (scrypt) and a session.
+    let signingIn = null;
+    const login = () => {
+      signingIn ??= authService.login({ email: SINGLE_USER_EMAIL, password: passwordOf(key) }).finally(() => {
+        signingIn = null;
+      });
+      return signingIn;
+    };
 
     /** Signs the person in on this reply, and for the rest of this request. */
     async function signIn(request, reply) {
-      const { session } = await authService.login({ email: SINGLE_USER_EMAIL, password: passwordOf(key) });
+      const { session } = await login();
       const cookies = [];
       authService.writeSessionCookies({ setCookie: (...cookie) => cookies.push(cookie) }, session);
       for (const [name, value, options] of cookies) {
@@ -71,7 +82,7 @@ const SingleUserFeature = defineFeature({
     }
 
     fastify.get("/open", async (request, reply) => {
-      if (!keyMatches(key, request.query?.key)) return reply.code(401).type("text/plain").send("Open Mercbot with mercbot open.");
+      if (!matches(request.query?.key)) return reply.code(401).type("text/plain").send("Open Mercbot with mercbot open.");
       await signIn(request, reply);
       reply.setCookie(KEY_COOKIE, key, KEY_COOKIE_OPTIONS);
       return reply.header("cache-control", "no-store").header("referrer-policy", "no-referrer").type("text/html; charset=utf-8").send(OPENED);
@@ -79,7 +90,7 @@ const SingleUserFeature = defineFeature({
 
     // Before JSKIT's own checks (its auth hooks are added once its plugins load, after this).
     fastify.addHook("preHandler", async (request, reply) => {
-      if (authService.hasSessionCookie(request) || !keyMatches(key, cookieOf(request, KEY_COOKIE))) return;
+      if (authService.hasSessionCookie(request) || !matches(cookieOf(request, KEY_COOKIE))) return;
       await signIn(request, reply);
     });
     return { copyRunners: oneRunner(profiles) };

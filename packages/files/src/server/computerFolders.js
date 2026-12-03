@@ -42,8 +42,17 @@ export function createComputerFolders({ base, bucket, available, unavailable, bu
     return (await fs.lstat(file).catch(() => null))?.isFile() ? file : null;
   }
 
-  /** Sends a computer's files written here (its screenshots, its saved browser) to the bucket. */
-  const settleComputer = async (computerId) => pushFolder(computerRel(computerId));
+  /**
+   * Sends a computer's files written or removed here (its screenshots, its saved browser) to the bucket: the one `name`
+   * names ("screenshots/<file>"), alone, so sending it never looks again at every screenshot the computer took before;
+   * without one, the whole folder.
+   */
+  async function settleComputer(computerId, name = "") {
+    const rel = computerRel(computerId);
+    const parts = String(name).split("/");
+    if (name && !parts.every((part) => part && part !== "." && part !== "..")) throw new Error(`A computer's file has a plain name: got ${name}.`);
+    return pushFolder(name ? `${rel}/${name}` : rel);
+  }
 
   /** The chat ids whose computer has a folder, wherever they're kept. */
   async function computerIds() {

@@ -10,6 +10,7 @@ import { blankPasswords } from "./replyChecks.js";
 import { templateOf } from "./botTemplate.js";
 import { commonKnowledgeToolsFor } from "./commonKnowledge.js";
 import { roomsMemoryToolsFor } from "./roomsMemoryTools.js";
+import { leaderIn } from "./records/leader.js";
 
 /**
  * The state note's line naming the home's Builder (D-122): the bot itself, or another bot by name. A home always has one
@@ -139,9 +140,10 @@ export function createBotTurns({
    * no bot but theirs. The account whose address is the asker's own sign-in is theirs: "my calendar" means it.
    */
   async function connectedAccounts(seat, call) {
-    const reachable = await integrations.reachableAccounts(call);
+    // The accounts and the asker's own address together; the names of who connected them once the accounts are known.
+    const [reachable, profile] = await Promise.all([integrations.reachableAccounts(call), profiles.findById(seat.user_id, passedOn(call))]);
     // Grouped per app, so "Gmail: 2 accounts" is never read as three mailboxes.
-    const own = String((await profiles.findById(seat.user_id, passedOn(call)))?.email || "").toLowerCase();
+    const own = String(profile?.email || "").toLowerCase();
     const person = turnPerson(call);
     const connectedOnes = reachable.filter((entry) => entry.status === "connected");
     const names = await integrations.namesOf([...new Set(connectedOnes.map((entry) => entry.userId))], call);
@@ -189,8 +191,11 @@ export function createBotTurns({
   /** What this chat is, for the state note (R5): its name and kind, who's in it, and who asked. */
   async function chatLines(seat, present, call) {
     const { chat } = seat;
-    const people = present?.people ?? await records.chats.people(seat.chat_id, call);
-    const bots = (present?.bots ?? await records.chats.bots(seat.chat_id, call)).filter((bot) => !bot.archived_at);
+    const [people, inChat] = await Promise.all([
+      present?.people ?? records.chats.people(seat.chat_id, call),
+      present?.bots ?? records.chats.bots(seat.chat_id, call)
+    ]);
+    const bots = inChat.filter((bot) => !bot.archived_at);
     const asker = people.find((person) => String(person.user_id) === String(seat.user_id))?.name
       ?? (await records.chats.names([seat.user_id], call)).get(String(seat.user_id)) ?? "the person";
     const name = chat.direct_bot_id ? `the direct chat between ${asker} and you` : `"${chat.title || "Untitled chat"}"`;
@@ -220,18 +225,53 @@ export function createBotTurns({
    */
   async function currentState(seat, history, { timeZone, language = "", turnedOff = [], known = null, present = null, remembers = false, builder, leader }, call) {
     const latest = [...history].reverse().find((message) => message.role === "user" && message.kind === "text")?.body?.text || "";
-    // Only the chat's leader uses its computer and runs its routines (D-197).
-    const lead = leader === undefined ? await records.directory.leaderOf(seat.chat_id, call) : leader;
-    const leads = leadsIn(seat, lead);
-    const status = leads ? await computer.status(String(seat.chat_id)) : null;
-    const routines = leads ? await records.work.routinesOf(seat.chat_bot_id, call) : [];
-    const skills = await integrations.skillNames(call, { limit: SKILLS_SHOWN });
-    // An app's chat with the Builder (owner, 2026-10-30).
-    const chatApp = seat.chat.app_id ? await apps.apps.findApp(String(seat.chat.app_id), call) : null;
+    // Every read the note needs goes out at once, none waiting for another's answer: the turn waits for the longest of
+    // them, not for them one after another (each is a round trip to the database or another system).
+    // Only the chat's leader uses its computer and runs its routines (D-197): what it leads is read after who leads.
+    const leading = Promise.resolve(leader === undefined ? records.directory.leaderOf(seat.chat_id, call) : leader).then(async (lead) => {
+      const leads = leadsIn(seat, lead);
+      const [status, routines] = leads
+        ? await Promise.all([computer.status(String(seat.chat_id)), records.work.routinesOf(seat.chat_bot_id, call)])
+        : [null, []];
+      return { lead, leads, status, routines };
+    });
+    const [
+      { lead, leads, status, routines },
+      skills,
+      chatApp,
+      homeBots,
+      homeBuilder,
+      chatSaid,
+      windowSaid,
+      accounts,
+      recent,
+      planning,
+      knownLines,
+      commonLines,
+      memoryLines
+    ] = await Promise.all([
+      leading,
+      integrations.skillNames(call, { limit: SKILLS_SHOWN }),
+      // An app's chat with the Builder (owner, 2026-10-30).
+      seat.chat.app_id ? apps.apps.findApp(String(seat.chat.app_id), call) : null,
+      records.directory.listHomeBots(call),
+      // Which bot makes the home's apps (D-35, D-122): named here, never in the instructions, which stay the same in every chat.
+      builder === undefined ? apps.apps.builder(call) : builder,
+      chatLines(seat, present, call),
+      // A person's chat the bot joined after it started: how much of it it reads.
+      remembers ? windowLines(seat, timeZone, call) : [],
+      connectedAccounts(seat, call),
+      recentFiles(seat),
+      // The job's open to-do list and the bot's notes (D-48), so they outlast summaries and restarts.
+      seat.chat_bot_id ? planningNotes(records.turns.planning(call), seat.chat_bot_id) : [],
+      // As it changes with every message: what its searched knowledge says about the latest one (D-107).
+      knowledge.stateLines(seat, known, latest, call),
+      // Last: the home's common knowledge, and the bot's rooms memory of its other chats (D-113).
+      commonKnowledge.stateLines(call),
+      roomsMemory.stateLines(seat, { timeZone, remembers }, call)
+    ]);
     // An archived bot (D-108) isn't offered: it takes no requests.
-    const otherBots = (await records.directory.listHomeBots(call)).filter((bot) => String(bot.id) !== String(seat.id) && !bot.archived);
-    // Which bot makes the home's apps (D-35, D-122): named here, never in the instructions, which stay the same in every chat.
-    const homeBuilder = builder === undefined ? await apps.apps.builder(call) : builder;
+    const otherBots = homeBots.filter((bot) => String(bot.id) !== String(seat.id) && !bot.archived);
     const approvals = history
       .filter(
         (message) => message.kind === "choice" && message.body.purpose === "approval" && !message.body.chosen && !message.body.inactive &&
@@ -243,9 +283,8 @@ export function createBotTurns({
       : "/files/chat (this chat's), /files/bot (yours, in every chat you're in) and /files/shared (the home's)";
     return [
       "Current state, from the system. It is the truth; earlier messages may be out of date:",
-      ...(await chatLines(seat, present, call)),
-      // A person's chat the bot joined after it started: how much of it it reads.
-      ...(remembers ? await windowLines(seat, timeZone, call) : []),
+      ...chatSaid,
+      ...windowSaid,
       `- Their time zone: ${timeZone}. It's now ${describeRun(new Date(), timeZone)} there.`,
       ...(language ? [`- Their language: ${language}. Reply in it unless they write to you in another language.`] : []),
       ...(chatApp ? [`- This chat is for the app "${chatApp.name}" (slug ${chatApp.slug}); work on that app here.`] : []),
@@ -258,7 +297,7 @@ export function createBotTurns({
       }.`,
       `- The other bots in this home (ask_bot, message_bot): ${otherBots.map((bot) => bot.name).join(", ") || "none"}.`,
       ...(homeBuilder ? [builderLine(homeBuilder, seat)] : []),
-      `- The home's connected accounts, which you use for the person you're working for: ${await connectedAccounts(seat, call)}`,
+      `- The home's connected accounts, which you use for the person you're working for: ${accounts}`,
       ...(turnedOff.length
         ? [
             `- Switched off in Connect apps, so never do these, not with the app's ` +
@@ -276,7 +315,7 @@ export function createBotTurns({
       }.`,
       `- Your folders here: ${folders}.`,
       `- Recent files you can open, kept by Mercbot (not a Google Drive or ` +
-        `OneDrive; use list_drive_files for those): ${await recentFiles(seat)}.`,
+        `OneDrive; use list_drive_files for those): ${recent}.`,
       leads ? `- Your routines in this chat: ${
         routines.length
           ? routines
@@ -286,13 +325,10 @@ export function createBotTurns({
             .join("; ")
           : "none"
       }.` : `- Routines: only the chat's leader runs routines here${lead ? `; ask @${lead.botName} to set one up` : ""}.`,
-      // The job's open to-do list and the bot's notes (D-48), so they outlast summaries and restarts.
-      ...(seat.chat_bot_id ? await planningNotes(records.turns.planning(call), seat.chat_bot_id) : []),
-      // As it changes with every message: what its searched knowledge says about the latest one (D-107).
-      ...(await knowledge.stateLines(seat, known, latest, call)),
-      // Last: the home's common knowledge, and the bot's rooms memory of its other chats (D-113).
-      ...(await commonKnowledge.stateLines(call)),
-      ...(await roomsMemory.stateLines(seat, { timeZone, remembers }, call))
+      ...planning,
+      ...knownLines,
+      ...commonLines,
+      ...memoryLines
     ].join("\n");
   }
 
@@ -340,7 +376,8 @@ export function createBotTurns({
    * A bot's tools for one turn in one chat, for the person it works for (R4): the home's accounts, vault and apps in
    * any chat, and the chat's computer when it leads the chat (`leader`, D-197, which it answers). A turn that `remembers` searches and
    * reads its other chats (recall, read_chat), and one that `tells` (the person's own) may ask to tell everyone (D-113).
-   * One that doesn't `handsOver` has no ask_for_help (D-153).
+   * One that doesn't `handsOver` has no ask_for_help (D-153). With the chat's bots as the turn read them (`present`), its
+   * leader is found among them, by the chat the seat holds, with no read of its own.
    */
   async function turnTools(
     seat,
@@ -357,25 +394,30 @@ export function createBotTurns({
       inbox = null,
       remembers = false,
       tells = false,
-      handsOver = true
+      handsOver = true,
+      present = null
     },
     call
   ) {
-    // Actions switched off for an app in Connect apps: the home's (plugin_actions_off).
-    const toolSwitches = await integrations.toolSwitches(call);
+    // Each read goes out at once, none waiting for another's answer (a round trip each to the database).
+    const [toolSwitches, builder, template, known, app, leader, homeName] = await Promise.all([
+      // Actions switched off for an app in Connect apps: the home's (plugin_actions_off).
+      integrations.toolSwitches(call),
+      // The home's Builder gets the Apps tools and, in its instructions, what scripts can do.
+      apps.apps.builder(call),
+      // The template it points at (D-98), whose skills it reads with read_skill.
+      templateOf(seat, records.homeTemplates, call),
+      // What it knows (D-107): in its instructions, and searched with its tools and in the current state.
+      knowledge.forTurn(seat, call),
+      // A person's own chat with an app's bot (D-147): the app's name, guide and brief, for the cached start of its prompt.
+      seat.chat?.bot_app_id ? apps.appBots.forTurn(String(seat.chat.bot_app_id), call) : null,
+      // Only the chat's leader uses its computer (D-197).
+      present ? leaderIn(present.bots, seat.chat.lead_chat_bot_id) : records.directory.leaderOf(seat.chat_id, call),
+      tells ? roomsMemory.homeName(seat.workspace_id, call) : ""
+    ]);
     // A held computer's warning turn (D-153) can't hand its screen over again, which would hold it for another hour.
     const switches = handsOver ? toolSwitches : { ...toolSwitches, removed: [...toolSwitches.removed, "ask_for_help"] };
-    /** The home's Builder gets the Apps tools and, in its instructions, what scripts can do. */
-    const builder = await apps.apps.builder(call);
     const isBuilder = builder?.id === String(seat.id);
-    // The template it points at (D-98), whose skills it reads with read_skill.
-    const template = await templateOf(seat, records.homeTemplates, call);
-    // What it knows (D-107): in its instructions, and searched with its tools and in the current state.
-    const known = await knowledge.forTurn(seat, call);
-    // A person's own chat with an app's bot (D-147): the app's name, guide and brief, for the cached start of its prompt.
-    const app = seat.chat?.bot_app_id ? await apps.appBots.forTurn(String(seat.chat.bot_app_id), call) : null;
-    // Only the chat's leader uses its computer (D-197).
-    const leader = await records.directory.leaderOf(seat.chat_id, call);
     const run = buildTools({
       call,
       records,
@@ -411,7 +453,7 @@ export function createBotTurns({
       knowledgeTools: knowledge.toolsFor(seat, known, call),
       roomsMemoryTools: roomsMemoryToolsFor({ records, roomsMemory, seat, turn: { remembers, tells, timeZone }, call }),
       commonKnowledgeTools: commonKnowledgeToolsFor({
-        turn: { tells, home: tells ? await roomsMemory.homeName(seat.workspace_id, call) : "" },
+        turn: { tells, home: homeName },
         withoutSecrets: (text) => withoutSecrets(text, call)
       })
     });

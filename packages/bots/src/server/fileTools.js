@@ -56,6 +56,70 @@ const PAGE_NOTE =
 const REMOVED_NOTE =
   "These couldn't go on the page and were taken out. If one mattered (a picture, a library a script needs), say so plainly and offer another way, such as a picture you make.";
 
+// Each tool's input, made once as the module loads: every turn offers the same schema, which the agent converts once.
+const SEND_FILES_INPUT = z.object({ paths: z.array(z.string().min(8).max(500)).min(1).max(20) });
+const LIST_FILES_INPUT = z.object({});
+const READ_FILE_INPUT = z.object({
+  path: z.string().min(8).max(500),
+  question: z.string().max(500).optional().describe("For a picture: what you need to find out from it"),
+  from_line: z
+    .number()
+    .int()
+    .min(1)
+    .optional()
+    .describe("For a long text: the line to start from (1 is the first); a cut-off result says where to carry on")
+});
+const SEND_VOICE_MEMO_INPUT = z.object({ text: z.string().min(2).max(3000) });
+const MAKE_CHART_INPUT = z.object({
+  title: z.string().min(2).max(100),
+  type: z.enum(["column", "bar", "line", "pie", "doughnut", "area", "stackedColumn"]).optional(),
+  categories: z.array(z.string().min(1).max(40)).min(1).max(40),
+  series: z
+    .array(z.object({ name: z.string().min(1).max(60), values: z.array(z.number()).min(1).max(40) }))
+    .min(1)
+    .max(6),
+  caption: z.string().min(5).max(300).describe("One or two sentences describing what the chart shows")
+});
+const MAKE_PICTURE_INPUT = z.object({
+  acknowledgement: z.string().min(2).max(120).describe("One short line posted at once, e.g. I'll draw it now."),
+  prompt: z.string().min(5).max(2000).describe("What to draw, or what to change, in plain words, including the style"),
+  title: z.string().min(2).max(80).describe("A short descriptive title, for the Library"),
+  caption: z.string().min(5).max(200).describe("One line describing the picture, shown when it's opened"),
+  from: z.array(z.string().min(8).max(500)).max(3).optional().describe("Paths of pictures to edit or restyle (/files/chat/…)"),
+  variants: z.number().int().min(1).max(2).optional().describe("2 to offer two takes side by side")
+});
+const SAVE_PAGE_INPUT = z.object({
+  title: z.string().min(2).max(120),
+  content: z.string().min(20).max(300000).describe("The whole page in HTML: its content, and a <style> or <script> of its own if it needs them"),
+  path: z.string().max(500).optional().describe("The page's path, when updating it")
+});
+const KEEP_PAGE_COPY_INPUT = z.object({ path: z.string().min(8).max(500).describe("The page's path, from its card") });
+const MOVE_FILE_INPUT = z.object({ from: z.string().min(8).max(500), to: z.string().min(8).max(500) });
+const TRANSFER_FILE_INPUT = z.object({
+  mode: z.enum(["copy", "move"]).describe("copy keeps the original; move takes it away from where it is"),
+  from: z.object({
+    path: z.string().min(12).max(500).describe("The file or folder: /files/chat/… (this chat's, or the room's named in room), /files/bot/… or /files/shared/…"),
+    room: z.string().max(80).optional().describe("Another room or chat whose /files/chat it's in, by its name; leave out for this chat")
+  }),
+  to: z.object({
+    folder: z.string().min(10).max(500).describe("The folder it goes in: /files/chat, /files/bot, /files/shared, or a folder in one"),
+    room: z.string().max(80).optional().describe("Another room or chat whose /files/chat it goes in, by its name; leave out for this chat")
+  })
+});
+
+// The office apps a bot can open, by name.
+const apps = Object.keys(APPS);
+
+const APP_HELP_INPUT = z.object({
+  app: z.enum(apps),
+  tool: z.string().max(80).optional().describe("One tool's name, to see its parameters")
+});
+const USE_APP_INPUT = z.object({
+  app: z.enum(apps),
+  tool: z.string().min(1).max(80),
+  arguments: z.record(z.string(), z.any()).optional()
+});
+
 /**
  * The bot's files and the office apps on them (D-20, D-21): handing files over, reading them,
  * the apps' own tools, voice memos, charts, pictures and pages, moving files. What a reply saves or
@@ -101,7 +165,6 @@ export function buildFileTools({
   whose
 }) {
   const tools = {};
-  const apps = Object.keys(APPS);
   const failed = (error) => ({ error: error.message });
   /**
    * Handing existing files to the person (D-48): each found file becomes a card
@@ -137,7 +200,7 @@ export function buildFileTools({
       description:
         "Give the person files that already exist, in your folders or the shared one, as downloadable file cards under your reply. " +
         "This is the only way to send, attach or hand back a file: never say a file is attached unless this tool attached it. Use full paths (list_files shows them). Files you make or change in this reply get cards by themselves.",
-      inputSchema: z.object({ paths: z.array(z.string().min(8).max(500)).min(1).max(20) }),
+      inputSchema: SEND_FILES_INPUT,
       execute: (input, options) => sendFiles(input, options)
     })
   );
@@ -149,7 +212,7 @@ export function buildFileTools({
       id: "list_files",
       description:
         "List this chat's files (/files/chat), yours in every chat you're in (/files/bot) and the home's, shared with everyone in it and all its bots (/files/shared), newest first, at most 300 per folder; `left` says how many older ones a folder has beyond those, and a folder in `partial` has more than 5,000, so its 300 are the newest of the first 5,000 found.",
-      inputSchema: z.object({}),
+      inputSchema: LIST_FILES_INPUT,
       execute: (input, options) => listFiles(input, options)
     })
   );
@@ -188,16 +251,7 @@ export function buildFileTools({
       id: "read_file",
       description:
         "Read one of your files or the shared ones, such as a file the person attached (/files/chat/Uploads/…): documents, spreadsheets, presentations, PDFs, text files and pictures. For a picture, say what you want to know in question.",
-      inputSchema: z.object({
-        path: z.string().min(8).max(500),
-        question: z.string().max(500).optional().describe("For a picture: what you need to find out from it"),
-        from_line: z
-          .number()
-          .int()
-          .min(1)
-          .optional()
-          .describe("For a long text: the line to start from (1 is the first); a cut-off result says where to carry on")
-      }),
+      inputSchema: READ_FILE_INPUT,
       execute: (input, options) => readFileTool(input, options)
     })
   );
@@ -210,10 +264,7 @@ export function buildFileTools({
       description:
         `What an office app can do: without a tool, the list of its tools; with one, that tool's parameters. Apps: ` +
         `${apps.map((name) => `${name} (${APPS[name].use})`).join("; ")}.`,
-      inputSchema: z.object({
-        app: z.enum(apps),
-        tool: z.string().max(80).optional().describe("One tool's name, to see its parameters")
-      }),
+      inputSchema: APP_HELP_INPUT,
       execute: (input, options) => appHelp(input, options)
     })
   );
@@ -230,11 +281,7 @@ export function buildFileTools({
   tools.useApp = createTool(Object.freeze({
     id: "use_app",
     description: "Call one tool of an office app, with the parameters app_help shows. Paths are /files/chat/…, /files/bot/… or /files/shared/….",
-    inputSchema: z.object({
-      app: z.enum(apps),
-      tool: z.string().min(1).max(80),
-      arguments: z.record(z.string(), z.any()).optional()
-    }),
+    inputSchema: USE_APP_INPUT,
     execute: (input, options) => useApp(input, options)
   }));
   /** Voice memos: one spoken message, made on the server. */
@@ -253,7 +300,7 @@ export function buildFileTools({
       id: "send_voice_memo",
       description:
         "Send one voice memo when the person asks to hear something, or for something meant to be heard (a poem, a toast, a short summary). Do any looking up first. Write it for speaking: plain sentences, no lists, symbols or links, numbers and times said naturally.",
-      inputSchema: z.object({ text: z.string().min(2).max(3000) }),
+      inputSchema: SEND_VOICE_MEMO_INPUT,
       execute: (input, options) => sendVoiceMemo(input, options)
     })
   );
@@ -278,16 +325,7 @@ export function buildFileTools({
       id: "make_chart",
       description:
         "Draw a chart as a picture and show it in the chat: a title, categories and one or more series of numbers. Use real numbers only. The caption says in a sentence what it shows, including the highest or lowest point.",
-      inputSchema: z.object({
-        title: z.string().min(2).max(100),
-        type: z.enum(["column", "bar", "line", "pie", "doughnut", "area", "stackedColumn"]).optional(),
-        categories: z.array(z.string().min(1).max(40)).min(1).max(40),
-        series: z
-          .array(z.object({ name: z.string().min(1).max(60), values: z.array(z.number()).min(1).max(40) }))
-          .min(1)
-          .max(6),
-        caption: z.string().min(5).max(300).describe("One or two sentences describing what the chart shows")
-      }),
+      inputSchema: MAKE_CHART_INPUT,
       execute: (input, options) => makeChart(input, options)
     })
   );
@@ -354,14 +392,7 @@ export function buildFileTools({
       id: "make_picture",
       description:
         "Make one picture (illustration, invitation, artwork) and show it under your message, portrait. Call it once per reply, without writing anything before it. To change a picture you made, or restyle a photo the person sent, pass its path in from: it edits that picture, keeping what wasn't asked to change. Only when the person asks for options or other styles, make two in this one call with variants 2. Never pictures of real, named people or copies of logos: make an original alternative in this same call instead, and say in one line that you don't make the original; don't ask first. For a person the alternative has no person in it at all, not even a made-up one: only objects and symbols that suggest them (for a singer: a microphone, a guitar, stage lights). For a logo, an original design in the same spirit.",
-      inputSchema: z.object({
-        acknowledgement: z.string().min(2).max(120).describe("One short line posted at once, e.g. I'll draw it now."),
-        prompt: z.string().min(5).max(2000).describe("What to draw, or what to change, in plain words, including the style"),
-        title: z.string().min(2).max(80).describe("A short descriptive title, for the Library"),
-        caption: z.string().min(5).max(200).describe("One line describing the picture, shown when it's opened"),
-        from: z.array(z.string().min(8).max(500)).max(3).optional().describe("Paths of pictures to edit or restyle (/files/chat/…)"),
-        variants: z.number().int().min(1).max(2).optional().describe("2 to offer two takes side by side")
-      }),
+      inputSchema: MAKE_PICTURE_INPUT,
       execute: (input, options) => makePictureTool(input, options)
     })
   );
@@ -419,11 +450,7 @@ export function buildFileTools({
         "Put on the page what the person said or you found. When something essential is missing (a time, a place), ask, or show it plainly as \"to be confirmed\": a made-up detail misleads the person later, and whoever they share the page with. " +
         "Use the chat's pictures where they fit (an invitation opens with its picture), and choose a layout for the kind of page: an invitation, a plan, a guide and a checklist read differently. " +
         "To change a page, save it again with its path and the whole page; for a small change you can edit its file with a command instead, which keeps the rest as it is.",
-      inputSchema: z.object({
-        title: z.string().min(2).max(120),
-        content: z.string().min(20).max(300000).describe("The whole page in HTML: its content, and a <style> or <script> of its own if it needs them"),
-        path: z.string().max(500).optional().describe("The page's path, when updating it")
-      }),
+      inputSchema: SAVE_PAGE_INPUT,
       execute: (input, options) => savePage(input, options)
     })
   );
@@ -454,7 +481,7 @@ export function buildFileTools({
       id: "keep_page_copy",
       description:
         "Make a copy of one of your HTML pages that the person can keep outside Mercbot: a standalone web page file (.html) with everything inside it, shown as a file card. Use it when asked for a copy, an export or a download of a page.",
-      inputSchema: z.object({ path: z.string().min(8).max(500).describe("The page's path, from its card") }),
+      inputSchema: KEEP_PAGE_COPY_INPUT,
       execute: (input, options) => keepPageCopy(input, options)
     })
   );
@@ -477,7 +504,7 @@ export function buildFileTools({
       id: "move_file",
       description:
         "Move or rename a file or folder inside the folder it's in: /files/chat, /files/bot or /files/shared. To copy or move it to another of them, or to another room, use transfer_file.",
-      inputSchema: z.object({ from: z.string().min(8).max(500), to: z.string().min(8).max(500) }),
+      inputSchema: MOVE_FILE_INPUT,
       execute: (input, options) => moveFile(input, options)
     })
   );
@@ -510,17 +537,7 @@ export function buildFileTools({
       description:
         "Copy or move a file or folder to another place: another of your folders (/files/chat, /files/bot, /files/shared), or a room's or chat's files by its name. " +
         "It shows the person a card, and nothing is copied or moved unless they agree. A name already taken there gets a number.",
-      inputSchema: z.object({
-        mode: z.enum(["copy", "move"]).describe("copy keeps the original; move takes it away from where it is"),
-        from: z.object({
-          path: z.string().min(12).max(500).describe("The file or folder: /files/chat/… (this chat's, or the room's named in room), /files/bot/… or /files/shared/…"),
-          room: z.string().max(80).optional().describe("Another room or chat whose /files/chat it's in, by its name; leave out for this chat")
-        }),
-        to: z.object({
-          folder: z.string().min(10).max(500).describe("The folder it goes in: /files/chat, /files/bot, /files/shared, or a folder in one"),
-          room: z.string().max(80).optional().describe("Another room or chat whose /files/chat it goes in, by its name; leave out for this chat")
-        })
-      }),
+      inputSchema: TRANSFER_FILE_INPUT,
       execute: (input, options) => transferFile(input, options)
     })
   );

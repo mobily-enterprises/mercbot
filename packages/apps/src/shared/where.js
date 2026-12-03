@@ -16,11 +16,11 @@ const NUMERIC = new Set(["double", "int"]);
  * arithmetic, so a simple calculated field can be filtered on (D-140).
  * @param {Record<string, any>} variables
  * @param {string} source
- * @param {{ calculated?: Record<string, string> }} [options]
+ * @param {{ calculated?: Record<string, string>, environment?: object }} [options] `environment`: the variables' own,
+ *   when the caller has it (the save check's formulaChecker)
  */
-export function compileWhere(variables, source, { calculated = {} } = {}) {
+export function compileWhere(variables, source, { calculated = {}, environment = environmentFor(variables) } = {}) {
   const expression = source.slice(1);
-  const environment = environmentFor(variables);
   const ast = environment.parse(expression).ast;
   const text = (node) => balanced(expression, node.start, node.end);
 

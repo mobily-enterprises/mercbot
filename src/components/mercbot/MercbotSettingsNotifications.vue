@@ -27,8 +27,10 @@ const permission = ref(globalThis.Notification ? globalThis.Notification.permiss
 async function load() {
   loadFailed.value = false;
   try {
-    push.value = await accountApi.push();
-    thisEndpoint.value = (await app.currentSubscription())?.endpoint || "";
+    // The server's settings and this browser's subscription don't depend on each other: they're asked together.
+    const [read, subscription] = await Promise.all([accountApi.push(), app.currentSubscription()]);
+    push.value = read;
+    thisEndpoint.value = subscription?.endpoint || "";
     // The question and the bar at the top follow this device's notifications as they change here.
     notificationsChanged();
   } catch {
@@ -111,9 +113,12 @@ async function forget(device) {
   forgetting.value = device.id;
   problem.value = "";
   try {
-    if (device.id === thisDevice.value?.id) await app.stopNotifications(device.id);
-    else push.value = await accountApi.removePushDevice(device.id);
-    await load();
+    // This device's own Remove unsubscribes this browser too, so it reads both again; another device's answer is
+    // already what the server keeps (GET /push's shape).
+    if (device.id === thisDevice.value?.id) {
+      await app.stopNotifications(device.id);
+      await load();
+    } else push.value = await accountApi.removePushDevice(device.id);
   } catch (error) {
     problem.value = saidByServer(error, "That device couldn't be removed. Try again.");
   } finally {

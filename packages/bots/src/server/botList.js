@@ -71,13 +71,14 @@ export function createBotList({ records, apps, notices }) {
     return bot;
   }
 
-  /** Everyone in the home hears that some bots changed (`change`), on any server; a failure leaves it to their next read. */
+  /**
+   * Everyone in the home hears that some bots changed (`change`), on any server, in one statement however many bots (a
+   * team's several); a failure leaves it to their next read.
+   */
   async function tellHome(botIds, change, options) {
     const people = (await chats.everyoneIn(options)).map(String);
-    for (const botId of botIds) {
-      await notices.publishEach("bots", people, { type: "bot", botId: String(botId), change })
-        .catch((error) => console.warn("Telling the home about a bot failed; they see it on their next read.", error));
-    }
+    await notices.publishMany("bots", botIds.map((botId) => ({ keys: people, event: { type: "bot", botId: String(botId), change } })))
+      .catch((error) => console.warn("Telling the home about its bots failed; they see them on their next read.", error));
   }
 
   /** A chat's people hear it has new messages, as a turn tells them (chatSeats.js tell); a failure leaves it to their next read. */

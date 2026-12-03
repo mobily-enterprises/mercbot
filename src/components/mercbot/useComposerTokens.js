@@ -146,7 +146,7 @@ export function useComposerTokens({ draft, input, several, mentionBots, mentionP
     if (apps.value) return;
     apps.value = [];
     try {
-      const { plugins } = await pluginsApi.list();
+      const { plugins } = await pluginsApi.installed();
       apps.value = plugins.filter((plugin) => plugin.installed && !plugin.soon).map((plugin) => ({
         id: plugin.id,
         name: plugin.name,

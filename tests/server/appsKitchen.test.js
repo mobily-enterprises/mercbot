@@ -33,7 +33,8 @@ test("the kitchen's life: opened, opens at once, unopened, no limit, no open day
   const results = await runTests(kitchen, tables);
   assert.deepEqual(results.filter((result) => !result.passed), []);
   assert.deepEqual(results.map((result) => result.name.split(":")[0]), [
-    "opened", "opens at once", "unopened", "no limit", "no open days", "its last day", "past it", "the kitchen", "use first", "one item's things", "an empty kitchen", "a kitchen that isn't too full has no more"
+    "opened", "opens at once", "unopened", "no limit", "no open days", "its last day", "past it", "the kitchen", "use first", "one item's things", "an empty kitchen", "a kitchen that isn't too full has no more",
+    "the Kitchen screen's three lists from one run"
   ]);
 });
 
@@ -76,7 +77,8 @@ test("the Kitchen is a main screen: its things by Open and Unopened with their l
   assert.equal(screens.list.content.find((part) => part.type === "supporting").narrow, "below");
   assert.deepEqual(pane.content.find((part) => part.type === "list").rows, "=data.first");
   assert.deepEqual(pane.content.find((part) => part.type === "list").life, life);
-  assert.deepEqual(kitchen.data, { things: { script: "kitchen", input: { only: "things" } }, first: { script: "kitchen", input: { only: "first" } }, more: { script: "kitchen", input: { only: "more" } } });
+  // Its three lists come from one run of its script, which the screen picks them from by name.
+  assert.deepEqual(kitchen.data, { kitchen: { script: "kitchen", input: { only: "screen" } }, things: { of: "kitchen", pick: "things" }, first: { of: "kitchen", pick: "first" }, more: { of: "kitchen", pick: "more" } });
 });
 
 test("past what the Kitchen reads, its list and Use first each say so, in the words the script uses", () => {

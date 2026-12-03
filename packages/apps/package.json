@@ -7,6 +7,7 @@
   "description": "Apps (D-35): mini-apps built by bots on one shared AnyAPI database, with versions, a data gate and audit.",
   "exports": {
     "./shared": "./src/shared/index.js",
+    "./shared/appIcons": "./src/shared/appIcons.js",
     "./server/schema": "./src/server/schema.js",
     "./shared/sandbox": "./src/shared/sandbox.js",
     "./server/types": "./src/server/types.js",

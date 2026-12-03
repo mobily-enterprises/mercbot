@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { bareMount } from "./bareMount.js";
 import { PLACE_ALERT, buttonNamed, elements, keepsFocus, rendered } from "./ssrRendered.js";
 
 // The draft screen (MercbotTemplateDraft.vue) while a draft is written and when it couldn't be: the shape of the template
@@ -7,6 +8,12 @@ import { PLACE_ALERT, buttonNamed, elements, keepsFocus, rendered } from "./ssrR
 const server = vi.hoisted(() => ({ draft: null }));
 vi.mock("../../src/components/mercbot/botsApi.js", () => ({ botsApi: { draftTemplate: () => server.draft } }));
 vi.mock("../../src/components/templates/templatesApi.js", () => ({ templatesApi: { gallery: async () => ({ templates: [] }) } }));
+// Each word diff the screen works out, by the part's text after the change.
+const diffed = vi.hoisted(() => []);
+vi.mock("../../src/components/mercbot/templateDraft.js", async (importOriginal) => {
+  const real = await importOriginal();
+  return { ...real, wordDiff: (before, after) => (diffed.push(after), real.wordDiff(before, after)) };
+});
 
 const { default: MercbotTemplateDraft } = await import("../../src/components/mercbot/MercbotTemplateDraft.vue");
 
@@ -24,6 +31,7 @@ const waiting = () => new Promise(() => {});
 
 beforeEach(() => {
   server.draft = null;
+  diffed.length = 0;
 });
 
 describe("drafting a template from a bot", () => {
@@ -82,5 +90,29 @@ describe("Ask for changes", () => {
     const [box] = elements(html, /id="mb-tdraft-request"/u);
     expect(box["aria-label"]).toBe(undefined);
     expect(html).toMatch(/<label for="mb-tdraft-request" class="mb-tdraft__question">Ask for changes<\/label>/u);
+  });
+});
+
+describe("typing in the draft after a change", () => {
+  // The screen draws each changed long part's diff (diffOf) on every render, and it renders again with each key typed.
+  const SHOWN = ["greeting", "instructions"];
+  const render = (setup) => SHOWN.forEach((path) => setup.diffOf(path));
+
+  it("works out again only the diff of the part typed in", async () => {
+    server.draft = Promise.resolve({ draft: { ...DRAFT, greeting: "Hello {firstName}!", instructions: "You keep the garden and the pond watered." } });
+    const page = bareMount(MercbotTemplateDraft, EDIT);
+    page.setup.request = "Add the pond.";
+    await page.setup.askForChanges();
+    render(page.setup);
+    expect(diffed).toEqual(["Hello {firstName}!", "You keep the garden and the pond watered."]);
+    diffed.length = 0;
+    page.setup.state.edit("description", "Keeps the garden and the pond watered.");
+    render(page.setup);
+    expect(diffed, "typing in a part with no diff").toEqual([]);
+    page.setup.state.edit("instructions", "You keep the garden and the pond watered daily.");
+    render(page.setup);
+    expect(diffed, "typing in the instructions").toEqual(["You keep the garden and the pond watered daily."]);
+    expect(page.setup.diffOf("instructions").map((bit) => [bit.change, bit.text])).toEqual([["kept", "You keep the garden "], ["removed", "watered. Ask before buying anything."], ["added", "and the pond watered daily."]]);
+    page.unmount();
   });
 });

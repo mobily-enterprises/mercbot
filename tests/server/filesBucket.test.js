@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, readdir, rm, symlink, utimes, writeFile } from "node:fs/promises";
+import fs, { mkdir, mkdtemp, readFile, readdir, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
@@ -11,6 +11,7 @@ import { createFileStore } from "../../packages/files/src/server/fileStore.js";
 import { PIECE_BYTES, SealError, newSealedKey, openSealedKey, openStream, sealStream, sealedSize } from "../../packages/files/src/server/filesCipher.js";
 import { bucketId, createFilesVolume } from "../../packages/files/src/server/filesVolume.js";
 import { S3Error, createS3Bucket, s3Settings } from "../../packages/files/src/server/s3Bucket.js";
+import { createShell } from "../../packages/files/src/server/shell.js";
 import { PULL_FRESH_MS } from "../../packages/files/src/server/syncedTree.js";
 import { startS3Bucket } from "../support/s3Bucket.mjs";
 
@@ -129,6 +130,36 @@ test("the bucket is reached path-style at its own endpoint, as Garage and MinIO 
   await assert.rejects(wrong.read("deep/a/b/c.txt"), (error) => error instanceof S3Error && error.status === 403 && error.code === "SignatureDoesNotMatch");
 });
 
+// A listing's XML is read with one pattern for each tag it names, made once: never one per tag per object listed (a
+// sweep of the runs or a pull of a big folder reads thousands).
+test("reading a bucket listing makes no pattern for each object listed: none at 3 objects as at 300", async (context) => {
+  const s3 = await startS3Bucket(context);
+  const bucket = createS3Bucket(s3Settings(s3.env));
+  context.after(() => bucket.close());
+  const Real = globalThis.RegExp;
+  /** The tag patterns (`<Key>…</Key>`) made while `under` is listed. */
+  const madeWhile = async (under) => {
+    let made = 0;
+    globalThis.RegExp = new Proxy(Real, {
+      construct(target, args) {
+        if (/^<\w+>/u.test(String(args[0]))) made += 1;
+        return Reflect.construct(target, args);
+      }
+    });
+    try {
+      await bucket.list(under);
+    } finally {
+      globalThis.RegExp = Real;
+    }
+    return made;
+  };
+  for (let at = 0; at < 300; at += 1) await bucket.write(`many/${at}.txt`, Buffer.from("x"));
+  for (let at = 0; at < 3; at += 1) await bucket.write(`few/${at}.txt`, Buffer.from("x"));
+  await madeWhile("few/");
+  assert.equal((await bucket.list("many/")).length, 300);
+  assert.deepEqual([await madeWhile("few/"), await madeWhile("many/")], [0, 0]);
+});
+
 test("the bucket's settings come from the environment, naming each that's missing, never a value", () => {
   assert.equal(s3Settings({}), null);
   const aws = s3Settings({ MERCBOT_FILES_S3_BUCKET: "b", MERCBOT_FILES_S3_REGION: "eu-west-1", MERCBOT_FILES_S3_ACCESS_KEY_ID: "id", MERCBOT_FILES_S3_SECRET_ACCESS_KEY: "secret" });
@@ -206,6 +237,74 @@ test("two servers on one bucket see each other's files once they're settled, and
   nextPull();
   assert.deepEqual((await one.store.list(at(3, 12, 7))).chat, []);
   assert.deepEqual((await one.store.list(at(3, 13, 7))).chat.map((file) => file.path), ["/files/chat/minutes.txt"]);
+});
+
+// Changes made here that nothing settled (a command's files, a desktop app's) reach the bucket by the server's own push,
+// every 5 seconds (D-19). It sends the areas (a home, a computer, a chat's runs) whose files changed here, as the
+// working copy's watch tells it, never a walk of the whole working copy on every tick; a full walk every 5 minutes is
+// the backstop for a change the watch didn't tell.
+test("the bucket's push sends the areas changed here, looking at nothing while nothing changed; a whole walk every 5 minutes is its backstop", async (context) => {
+  context.mock.timers.enable({ apis: ["setInterval"] });
+  const s3 = await startS3Bucket(context);
+  const one = await server(context, s3);
+  // A working copy with three homes of 40 files each, all in the bucket.
+  for (const homeId of [3, 4, 5]) {
+    const { shared } = await one.store.prepare(at(homeId, 12, 7));
+    for (let file = 0; file < 40; file += 1) await writeFile(path.join(shared, `f${file}.txt`), "x");
+    await one.store.settle(homeId);
+  }
+  one.volume.startSyncing();
+  /**
+   * One tick of the push, run until the working copy has been quiet for 50 turns of the event loop: the files and
+   * folders it looked at, by home.
+   */
+  const tick = async (ms = 5000) => {
+    const lstat = context.mock.method(fs, "lstat");
+    const readdirCalls = context.mock.method(fs, "readdir");
+    try {
+      // The servers' shared clock moves with the timers.
+      clockMs += ms;
+      context.mock.timers.tick(ms);
+      let seen = -1;
+      for (let round = 0, quiet = 0; round < 5000 && quiet < 50; round += 1) {
+        await new Promise(setImmediate);
+        const calls = lstat.mock.callCount() + readdirCalls.mock.callCount();
+        quiet = calls === seen ? quiet + 1 : 0;
+        seen = calls;
+      }
+    } finally {
+      lstat.mock.restore();
+      readdirCalls.mock.restore();
+    }
+    const homes = {};
+    for (const call of [...lstat.mock.calls, ...readdirCalls.mock.calls]) {
+      const home = /[/\\]homes[/\\](\d+)/u.exec(String(call.arguments[0]))?.[1];
+      if (home) homes[home] = (homes[home] ?? 0) + 1;
+    }
+    return homes;
+  };
+  const add = (into, homes) => {
+    for (const [home, count] of Object.entries(homes)) into[home] = (into[home] ?? 0) + count;
+  };
+  await tick(); // its first push sends whatever was there before it watched
+  const idle = await tick();
+  console.log(`MEASURE idle tick looked at ${JSON.stringify(idle)}`);
+  assert.deepEqual(idle, {}, "an idle tick looks at none of the working copy");
+
+  // A command writes a file in home 4's folder: the next tick sends it, looking at home 4's alone.
+  const { shared } = await one.store.prepare(at(4, 12, 7));
+  await writeFile(path.join(shared, "written.txt"), "by a command");
+  let looked = {};
+  for (let round = 0; round < 200 && !s3.objects.has("homes/4/shared/written.txt"); round += 1) add(looked, await tick());
+  assert.ok(s3.objects.has("homes/4/shared/written.txt"), "the change reached the bucket");
+  assert.deepEqual(Object.keys(looked), ["4"], "only home 4's folder was looked at");
+
+  // Five minutes on, the whole working copy is walked once, whatever the watch told.
+  looked = {};
+  for (let second = 0; second < 300; second += 5) add(looked, await tick());
+  console.log(`MEASURE five minutes looked at ${JSON.stringify(looked)}`);
+  assert.deepEqual(Object.keys(looked).sort(), ["3", "4", "5"], "the backstop walked every home");
+  assert.ok(looked["3"] >= 40 && looked["3"] < 2 * 60, "once in those five minutes");
 });
 
 test("a file another server settled a moment ago is found at once, without waiting for the next pull", async (context) => {
@@ -369,6 +468,115 @@ test("archives of the usage kept older than seven years are deleted from the buc
   await createRetention({ resources: { usageJobs: {} }, systemContext: () => ({}), env: two.env, knex, archivedColumns: [], filesSync }).sweep();
   assert.deepEqual([...s3.objects.keys()].filter((key) => key.startsWith("usage-archive/daily/2001-02")), []);
   assert.deepEqual([...s3.objects.keys()].filter((key) => key.endsWith(".csv.gz")), ["usage-archive/daily/2099-01/homes-000000000000-000000099999.csv.gz"]);
+});
+
+// A folder that goes (a deleted chat's, a bot's emptied working folder, a home's old copy after a move) goes from the
+// bucket in batches: its list, then one request per 1,000 of its files and folders, however many it holds.
+test("a deleted chat's folder goes from the bucket in as many requests with 3 files as with 900: its list and one delete per 1,000 keys", async (context) => {
+  const s3 = await startS3Bucket(context);
+  const one = await server(context, s3);
+  assert.equal(await one.volume.available(), true);
+  /** `count` files in chat 12's folder, in two sub-folders, beside another chat's file that stays. */
+  const fill = (count) => {
+    for (let at = 0; at < count; at += 1) {
+      s3.objects.set(`homes/3/chats/12/${at % 2 ? "a" : "a/b"}/f-${at}.txt`, { body: Buffer.from("x"), etag: `"${at}"`, modified: new Date() });
+    }
+    s3.objects.set("homes/3/chats/13/kept.txt", { body: Buffer.from("kept"), etag: "\"k\"", modified: new Date() });
+  };
+  /** The bucket requests removing chat 12's folder sends, by kind. */
+  const removing = async () => {
+    const before = s3.requests.length;
+    await one.store.removeChatFolder(3, 12);
+    const sent = s3.requests.slice(before);
+    assert.ok(sent.every((request) => request.status < 300), "the bucket refused nothing");
+    assert.deepEqual([...s3.objects.keys()].filter((key) => key.startsWith("homes/3/")), ["homes/3/chats/13/kept.txt"]);
+    const kinds = sent.map((request) => (request.path.includes("list-type=2") ? "list" : request.method === "POST" && /\?delete\b/u.test(request.path) ? "delete many" : request.method));
+    return Object.fromEntries([...new Set(kinds)].map((kind) => [kind, kinds.filter((each) => each === kind).length]));
+  };
+  fill(3);
+  const few = await removing();
+  fill(900);
+  const many = await removing();
+  assert.deepEqual(few, { list: 1, "delete many": 1 });
+  assert.deepEqual(many, few, `3 files took ${JSON.stringify(few)}, 900 took ${JSON.stringify(many)}`);
+  // Past 1,000 keys, a request per 1,000: the bucket's list pages and DeleteObjects take no more.
+  fill(1500);
+  assert.deepEqual(await removing(), { list: 2, "delete many": 2 });
+});
+
+// A computer's screenshot, and its saved browser's files, reach the bucket alone as each is written (D-50, D-91): sending
+// one never looks again at every screenshot its computer took before.
+test("a computer's new screenshot reaches the bucket looking at as many files with 3 screenshots before it as with 400", async (context) => {
+  const s3 = await startS3Bucket(context);
+  const one = await server(context, s3);
+  const shots = path.join(await one.store.computerFolder(5), "screenshots");
+  await mkdir(shots, { recursive: true });
+  /** The files under the screenshots folder looked at here while one new screenshot is sent, with `count` sent before. */
+  const lookedAt = async (count) => {
+    for (let at = 0; at < count; at += 1) await writeFile(path.join(shots, `${count}-${at}.jpg`), "jpg");
+    await one.store.settleComputer(5);
+    await writeFile(path.join(shots, `new-${count}.jpg`), "new jpg");
+    const lstat = context.mock.method(fs, "lstat");
+    await one.store.settleComputer(5, `screenshots/new-${count}.jpg`);
+    const looked = lstat.mock.calls.filter((call) => String(call.arguments[0]).startsWith(shots)).length;
+    lstat.mock.restore();
+    assert.ok(s3.objects.has(`rooms/5/screenshots/new-${count}.jpg`), "the new screenshot is in the bucket");
+    return looked;
+  };
+  const few = await lookedAt(3);
+  const many = await lookedAt(400);
+  assert.equal(many, few, `with 3 screenshots before it ${few} files were looked at, with 400 ${many}`);
+  // A saved browser's file that goes is gone from the bucket the same way, alone.
+  await writeFile(path.join(await one.store.computerFolder(5), "profile-1.sealed"), "sealed");
+  await one.store.settleComputer(5, "profile-1.sealed");
+  assert.ok(s3.objects.has("rooms/5/profile-1.sealed"));
+  await rm(path.join(await one.store.computerFolder(5), "profile-1.sealed"));
+  await one.store.settleComputer(5, "profile-1.sealed");
+  assert.ok(!s3.objects.has("rooms/5/profile-1.sealed"));
+  assert.ok(s3.objects.has("rooms/5/screenshots/new-3.jpg"), "and nothing else of the computer's goes");
+});
+
+// check_command says whether a run's output was cut (D-48) from whether its whole output is kept, never by reading it:
+// that file holds up to 16 MB, and on the bucket the bot's folder of outputs would come down whole to find it.
+test("check_command says a run's output was cut with one list of the bot's outputs, reading none, with 3 kept as with 40", async (context) => {
+  const s3 = await startS3Bucket(context);
+  const [one, two] = [await server(context, s3), await server(context, s3)];
+  assert.equal(await two.volume.available(), true, "the second server has opened the bucket's key");
+  const rows = new Map();
+  const runs = { find: async (id) => rows.get(String(id)) ?? null };
+  const shell = createShell({ store: two.store, runs, env: {}, meter: {}, internet: { limits: {} } });
+  let next = 100;
+  /** The bucket's requests while check_command looks at a cut run and an uncut one, with `count` outputs kept. */
+  const checking = async (count) => {
+    const runsDir = await one.store.runsFolder(9);
+    for (let at = 0; at < count; at += 1) await writeFile(path.join(runsDir, `${next += 1}.log`), "x".repeat(64 * 1024));
+    await one.store.settleRuns(9);
+    const cut = String(next);
+    rows.set(cut, { id: cut, chatBotId: "9", status: "done", output: "the first part", changed: [] });
+    rows.set("99", { id: "99", chatBotId: "9", status: "done", output: "all of it", changed: [] });
+    nextPull();
+    const before = s3.requests.length;
+    const [whole, uncut] = [await shell.check(cut), await shell.check("99")];
+    assert.equal(whole.truncated, true, "the cut run says so");
+    assert.equal(uncut.truncated, undefined, "the uncut one doesn't");
+    const sent = s3.requests.slice(before);
+    return { lists: sent.filter((one) => one.path.includes("list-type=2")).length, reads: sent.filter((one) => !one.path.includes("list-type=2")).length };
+  };
+  assert.deepEqual(await checking(3), { lists: 2, reads: 0 });
+  assert.deepEqual(await checking(40), { lists: 2, reads: 0 });
+
+  // Without the bucket, the whole output's file is looked at, never read.
+  const dir = await mkdtemp(path.join(os.tmpdir(), "mercbot-runs-"));
+  context.after(() => rm(dir, { recursive: true, force: true }));
+  const store = createFileStore({ root: "", fallback: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  await writeFile(path.join(await store.runsFolder(9), "17.log"), "x".repeat(1024 * 1024));
+  rows.set("17", { id: "17", chatBotId: "9", status: "done", output: "the first part", changed: [] });
+  const local = createShell({ store, runs, env: {}, meter: {}, internet: { limits: {} } });
+  const readFileCalls = context.mock.method(fs, "readFile");
+  assert.equal((await local.check("17")).truncated, true);
+  assert.equal((await local.check("99")).truncated, undefined);
+  assert.equal(readFileCalls.mock.calls.filter((call) => String(call.arguments[0]).includes(`${path.sep}runs${path.sep}`)).length, 0, "no output read");
+  readFileCalls.mock.restore();
 });
 
 // A bot's working folder in a chat (D-184): kept from one command to the next on any server, and emptied everywhere when

@@ -1,11 +1,10 @@
-import { createHttpClient, isGenericHttpErrorMessage } from "@jskit-ai/http-runtime/client";
-import { AUTH_PATHS } from "@jskit-ai/auth-core/shared/authPaths";
+import { isGenericHttpErrorMessage } from "@jskit-ai/http-runtime/client";
+import { httpClient as client } from "@/components/mercbot/httpClient.js";
 import { homePath, requestInHome } from "@/components/mercbot/homeApi.js";
 import { uploadFile } from "./uploadFile.js";
 
 // Client for the Apps routes (packages/apps, D-35). Every app belongs to the current home (D-36);
 // writes carry the CSRF token through JSKIT's client.
-const client = createHttpClient({ credentials: "include", csrf: { sessionPath: AUTH_PATHS.SESSION } });
 const request = (path, options) => client.request(homePath(`/apps${path}`), options);
 const post = (path, body = {}) => request(path, { method: "POST", body });
 const app = (slug) => `/${encodeURIComponent(slug)}`;

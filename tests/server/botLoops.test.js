@@ -16,11 +16,11 @@ function startLoops() {
   const loops = createBotLoops({
     records: {
       work: { claimRoutine: async () => null, claimStalledRoutine: async () => null, now: () => new Date() },
-      pushQueue: { takeDue: async () => [] },
+      pushQueue: { takeDue: async () => ({ due: [], claimed: 0 }), nextDue: async () => null },
       directory: { seats: async (ids) => ids.map((id) => ({ id, botId: "21" })) }
     },
     systemContext,
-    notices: { subscribe: () => () => {} },
+    notices: { subscribe: () => () => {}, subscribeAll: () => () => {} },
     files: {
       shell: {
         startSweeping: () => {},
@@ -31,7 +31,7 @@ function startLoops() {
       }
     },
     apps: {
-      jobs: { withTransaction: (options, work) => work(options), claimNext: async () => null, claimStalled: async () => null },
+      jobs: { withTransaction: (options, work) => work(options), claimNext: async () => null, claimStalled: async () => null, nextDue: async () => null },
       apps: { queueTask: async (task, options) => queued.push({ task, options }) }
     },
     bots: {

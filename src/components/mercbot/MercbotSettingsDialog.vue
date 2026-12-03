@@ -1,22 +1,24 @@
 <script setup>
 import { useDisplay } from "vuetify";
-import { computed, ref, watch } from "vue";
+import { computed, defineAsyncComponent, ref, watch } from "vue";
 import { useOpenApp } from "../apps/useOpenApps.js";
 import extensions from "./extensions.js";
-import MercbotSettingsAbout from "./MercbotSettingsAbout.vue";
-import MercbotSettingsCommonKnowledge from "./MercbotSettingsCommonKnowledge.vue";
-import MercbotSettingsComputer from "./MercbotSettingsComputer.vue";
-import MercbotSettingsFiles from "./MercbotSettingsFiles.vue";
-import MercbotSettingsLink from "./MercbotSettingsLink.vue";
-import MercbotSettingsMainBot from "./MercbotSettingsMainBot.vue";
-import MercbotSettingsTemplates from "./MercbotSettingsTemplates.vue";
-import MercbotSettingsPermissions from "./MercbotSettingsPermissions.vue";
-import MercbotSettingsRecurringTasks from "./MercbotSettingsRecurringTasks.vue";
 import MercbotSettingsGeneral from "./MercbotSettingsGeneral.vue";
-import MercbotSettingsUsage from "./MercbotSettingsUsage.vue";
-import MercbotSettingsVault from "./MercbotSettingsVault.vue";
 import { SETTINGS_SECTIONS, listedSections } from "./settingsSections.js";
 import { useReturnFocus } from "./useReturnFocus.js";
+
+// General, which Settings opens on, comes with it; each other section loads the first time it shows (Speed pass).
+const MercbotSettingsAbout = defineAsyncComponent(() => import("./MercbotSettingsAbout.vue"));
+const MercbotSettingsCommonKnowledge = defineAsyncComponent(() => import("./MercbotSettingsCommonKnowledge.vue"));
+const MercbotSettingsComputer = defineAsyncComponent(() => import("./MercbotSettingsComputer.vue"));
+const MercbotSettingsFiles = defineAsyncComponent(() => import("./MercbotSettingsFiles.vue"));
+const MercbotSettingsLink = defineAsyncComponent(() => import("./MercbotSettingsLink.vue"));
+const MercbotSettingsMainBot = defineAsyncComponent(() => import("./MercbotSettingsMainBot.vue"));
+const MercbotSettingsTemplates = defineAsyncComponent(() => import("./MercbotSettingsTemplates.vue"));
+const MercbotSettingsPermissions = defineAsyncComponent(() => import("./MercbotSettingsPermissions.vue"));
+const MercbotSettingsRecurringTasks = defineAsyncComponent(() => import("./MercbotSettingsRecurringTasks.vue"));
+const MercbotSettingsUsage = defineAsyncComponent(() => import("./MercbotSettingsUsage.vue"));
+const MercbotSettingsVault = defineAsyncComponent(() => import("./MercbotSettingsVault.vue"));
 
 // Settings: a window over the app with a section list on the left and the
 // chosen section's cards on the right. Every control applies at once; ×, Escape or a click

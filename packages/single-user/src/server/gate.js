@@ -1,6 +1,6 @@
 import http from "node:http";
 import { isLoopbackHost } from "@local/account/this-copy";
-import { keyMatches } from "./key.js";
+import { keyMatcher } from "./key.js";
 
 // A person's own copy (D-81) answers this computer only, and only the person: every request and websocket, Socket.IO's
 // included, passes these checks before anything else in Mercbot sees it.
@@ -59,11 +59,13 @@ export function cookieOf(request, name) {
 
 /**
  * Why a request is refused (one of REFUSALS), or null to let it through.
- * @param {{ key: string, port: number }} copy the key and the port the server listens on
+ * @param {{ key: string, port: number, matches?: (given: unknown) => boolean }} copy the key and the port the server
+ *   listens on; `matches` is keyMatcher(key), made once by a server that checks every request with it
  * @param {import("node:http").IncomingMessage} request
  * @param {boolean} upgrade whether it asks for a websocket
  */
-export function refusalOf({ key, port }, request, upgrade) {
+export function refusalOf({ key, port, matches }, request, upgrade) {
+  const isKey = (given) => (matches ?? keyMatcher(key))(given);
   const host = String(request.headers.host || "").toLowerCase();
   const [, name, given] = /^(localhost|127\.0\.0\.1|\[::1\])(?::(\d+))?$/u.exec(host) || [];
   if (!name || Number(given || 80) !== port) return REFUSALS.host;
@@ -71,14 +73,15 @@ export function refusalOf({ key, port }, request, upgrade) {
   if (!url.startsWith("/")) return REFUSALS.target;
   if (OWN_PROOF.some((route) => route.test(url) && route.test(resolved(url)))) return null;
   if (/^\/open(?:\?|$)/u.test(url) && !upgrade) {
-    return keyMatches(key, new URL(url, "http://copy").searchParams.get("key")) ? null : REFUSALS.key;
+    return isKey(new URL(url, "http://copy").searchParams.get("key")) ? null : REFUSALS.key;
   }
   if ((upgrade || !SAFE_METHODS.has(String(request.method).toUpperCase())) && request.headers.origin !== `http://${host}`) {
     return REFUSALS.origin;
   }
-  if (!keyMatches(key, cookieOf(request, KEY_COOKIE))) return REFUSALS.key;
+  if (!isKey(cookieOf(request, KEY_COOKIE))) return REFUSALS.key;
   // Matched as the router finds the route, which decodes the address's escapes first (/api/%6Cogin is /api/login).
-  return NOT_ON_ONE_COMPUTER.some((route) => route.test(url) || route.test(decoded(url))) ? REFUSALS.absent : null;
+  const escaped = decoded(url);
+  return NOT_ON_ONE_COMPUTER.some((route) => route.test(url) || route.test(escaped)) ? REFUSALS.absent : null;
 }
 
 /**
@@ -131,18 +134,24 @@ export function singleUserServer(key) {
     const server = http.createServer(handler);
     if (options.keepAliveTimeout) server.keepAliveTimeout = options.keepAliveTimeout;
     const emit = server.emit.bind(server);
-    const copy = () => ({ key, port: server.address()?.port });
+    // What every check compares with, kept from when the server starts listening: the key, its digest made once
+    // (keyMatcher), and the port.
+    const matches = keyMatcher(key);
+    let listening = Object.freeze({ key, port: undefined, matches });
+    server.on("listening", () => {
+      listening = Object.freeze({ key, port: server.address()?.port, matches });
+    });
     server.emit = (event, ...args) => {
       if (event === "request") {
         const [request, response] = args;
-        const refusal = refusalOf(copy(), request, false);
+        const refusal = refusalOf(listening, request, false);
         if (!refusal) return emit(event, ...args);
         response.writeHead(refusal.status, HEADERS).end(request.method === "HEAD" ? undefined : page(refusal));
         return true;
       }
       if (event === "upgrade") {
         const [request, socket] = args;
-        const refusal = refusalOf(copy(), request, true);
+        const refusal = refusalOf(listening, request, true);
         if (!refusal) return emit(event, ...args);
         const body = page(refusal);
         const head = Object.entries({ ...HEADERS, "content-length": Buffer.byteLength(body), connection: "close" })

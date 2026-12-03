@@ -7,6 +7,7 @@ import { newestPeriods, periodTotals } from "./periodTotals.js";
 import { createCalculatedMeasure } from "./calculatedTotals.js";
 import { createEveryRead } from "./everyRead.js";
 import { createChangeRecords } from "./changeRecords.js";
+import { createManyRecords } from "./manyRecords.js";
 import { followRollups, rollupTables } from "./rollups.js";
 import { exprFields } from "../shared/where.js";
 import { bothWhere } from "./sqlPlan.js";
@@ -167,8 +168,7 @@ export function createDataGate({
     if (!table) throw new GateError(404, `No table "${tableIdOrKey}".`, { code: "apps_table_not_found", params: { table: tableIdOrKey } });
     if (forWrite && table.obsolete) {
       throw new GateError(409, `${table.label} has been removed and can't be changed.`, {
-        code: "apps_table_removed",
-        params: { table: table.label }
+        code: "apps_table_removed", params: { table: table.label }
       });
     }
     return { table, tables };
@@ -203,11 +203,9 @@ export function createDataGate({
     const found = new Map();
     for (let start = 0; start < wanted.length; start += PAGE_MAX) {
       const batch = wanted.slice(start, start + PAGE_MAX);
-      const result = await api.resources[table.id].query(
-        { queryParams: { page: { size: batch.length } } },
-        { ids: batch, where, includeObsolete }
-      );
-      for (const row of result.data) found.set(String(row.id), row);
+      const page = { queryParams: { page: { size: batch.length } } };
+      const { data } = await api.resources[table.id].query(page, { ids: batch, where, includeObsolete });
+      for (const row of data) found.set(String(row.id), row);
     }
     return found;
   }
@@ -697,6 +695,10 @@ export function createDataGate({
     return { imported: checked.length, errors };
   }
 
+  const reads = { guard, apiFor, linkTitles, membersByName, rowsById };
+  const checks = { checkLinks, checkPeople, checkNew, uniqueTakenIn, beforeSaveEach };
+  const writes = { withTransaction, within, auditEvents, auditRow, dataChanged, followed, toRecord, createdChanges };
+  const { createMany, updateMany, markObsoleteMany } = createManyRecords({ reads, checks, writes: { ...writes, files } });
   return Object.freeze({
     read,
     get,
@@ -715,11 +717,10 @@ export function createDataGate({
     activity,
     actors,
     importRecords,
-    changeRecords: createChangeRecords({
-      reads: { guard, apiFor, linkTitles, membersByName, rowsById },
-      checks: { checkLinks, checkPeople, uniqueTakenIn, beforeSaveEach },
-      writes: { withTransaction, auditEvents, auditRow, dataChanged, followed }
-    }),
+    createMany,
+    updateMany,
+    markObsoleteMany,
+    changeRecords: createChangeRecords({ reads, checks, writes }),
     attachFile: files.attach,
     makeDocument: files.document,
     recordFile: files.fileOf,

@@ -39,15 +39,16 @@ export function useChatEvents({ store, work, team, onDropped, onComputer, onRoom
   // A chat read again: its row as the server answers it, with its working bots' steps, or off the list once the person
   // can't open it (404). A public room the person isn't in joins the list only once it's open here (a visit); the faded
   // rooms take it in or out either way. News that comes quickly (renamed, then archived) reads it again each time; an
-  // older read that answers after a newer one is dropped, but for the archived chats it was for.
+  // older read that answers after a newer one is dropped, but for the archived chats it was for. `read` is how the row
+  // is read: on its own (chatsApi.get), or with the chat's new messages (chatNews).
   const readsOf = new Map();
-  async function readChat(chatId, change = "") {
-    const read = (readsOf.get(chatId) || 0) + 1;
-    readsOf.set(chatId, read);
-    const latest = () => readsOf.get(chatId) === read;
+  async function readChat(chatId, change = "", read = () => chatsApi.get(chatId)) {
+    const turn = (readsOf.get(chatId) || 0) + 1;
+    readsOf.set(chatId, turn);
+    const latest = () => readsOf.get(chatId) === turn;
     try {
       const sentAt = performance.now();
-      const { chat } = await chatsApi.get(chatId);
+      const { chat } = await read();
       // One of the person's chats archived or unarchived: the archived chats' count, and their first page, again.
       if (chat.place && (change === "archived" || change === "unarchived")) archived.changed().catch(() => {});
       if (!latest()) return;
@@ -71,11 +72,30 @@ export function useChatEvents({ store, work, team, onDropped, onComputer, onRoom
     work.chatFromServer(chats, { sentAt });
   });
 
-  // A chat's new messages: read only what changed, if it's loaded here; the row again. A chat the list doesn't have
-  // (someone started one with this person) brings the whole list.
+  // A chat's new messages: if they're loaded here, only what changed, with the chat's row in the same answer (its
+  // preview, the person's unread and "@", a bot's waiting task: what a message changes), so one send's news reads
+  // nothing whole again (Speed pass); else the row alone. A chat the list doesn't have (someone started one with this
+  // person) brings the whole list.
   async function chatNews(chatId) {
     if (!store.knowsChat(chatId)) return readList();
-    await Promise.all([store.catchUp(chatId), readChat(chatId)]);
+    if (!store.messagesByChat.value[chatId]) return readChat(chatId);
+    return readChat(chatId, "", async () => {
+      const chat = await store.catchUp(chatId, { withChat: true });
+      return chat ? { chat } : chatsApi.get(chatId);
+    });
+  }
+
+  // Some of the person's chats read again (a bot in them changed): their rows as the server answers them, a hundred ids to
+  // a read; the rest of the list, and its rows, stay as they are.
+  async function readChats(ids) {
+    const wanted = new Set(ids);
+    for (let at = 0; at < ids.length; at += 100) {
+      const sentAt = performance.now();
+      const { chats } = await chatsApi.list({ hidden: true, ids: ids.slice(at, at + 100) });
+      const read = chats.filter((chat) => wanted.has(String(chat.id)));
+      store.takeChats(read);
+      work.chatFromServer(read, { sentAt });
+    }
   }
 
   // After a reconnect, anything missed meanwhile: the list, each loaded chat from its cursor, and the team (D-19).
@@ -146,14 +166,16 @@ export function useChatEvents({ store, work, team, onDropped, onComputer, onRoom
       onComputer({ chatId: key, control: control?.userId == null ? null : String(control.userId) });
     });
     // The home's bots changed (made, changed, archived, unarchived, deleted): told to everyone in the home. A listed
-    // chat holding the bot shows its name and face too (its row, a direct chat's title), so then the list is read again.
+    // chat holding the bot shows its name and face too (its row, a direct chat's title), so those chats are read again,
+    // and only they: the rest of the list, and its rows in the sidebar, stay as they were (Speed pass).
     events.addEventListener("bot", (event) => {
       const { botId, change } = JSON.parse(event.data);
       const id = String(botId);
       if (change === "deleted") team.dropBot(id);
       else team.loadBots();
       const holds = (chat) => String(chat.directBotId) === id || (chat.bots || []).some((bot) => String(bot.botId) === id);
-      if (store.chatsNow().some(holds)) readList().catch(() => {});
+      const holding = store.chatsNow().filter((chat) => holds(chat) && !chat.archivedAt).map((chat) => chat.id);
+      if (holding.length) readChats(holding).catch(() => {});
     });
     // A home's people changed (D-36). If it changed this person's place in the home open here (removed, or a new role),
     // the page starts again so everything reflects it.

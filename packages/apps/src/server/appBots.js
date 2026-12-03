@@ -98,7 +98,9 @@ export function createAppBots({ resources, records, registry, apps, systemContex
     const tables = await registry.loadTables(options);
     const names = new Map((await records.directory.homeBotFaces(passedOn(options))).map((bot) => [String(bot.id), bot.name]));
     const definition = mapBots(toNames(version.definition, tables), (id) => names.get(String(id)) ?? "(removed bot)").definition;
-    const guide = versionGuide(app, definition, tables, version.scripts || []);
+    // Its scripts, read only for a version without its guide yet (forTurn reads none).
+    const { scripts } = (await appVersions.get(String(version.id), { fields: ["scripts"] }, { ...passedOn(options), missing: "skip" })) ?? {};
+    const guide = versionGuide(app, definition, tables, scripts || []);
     const home = { context: systemContext("an app's guide, written once for a version made before guides").forWorkspace(homeIdOf(options)) };
     await appVersions.patch(String(version.id), { guide }, { ...home, returning: "none" });
     return guide;
@@ -114,7 +116,7 @@ export function createAppBots({ resources, records, registry, apps, systemContex
     if (!app) return null;
     const about = { name: app.name, description: templateDescription(app.templateKey) };
     const version = app.liveVersionId
-      ? await appVersions.get(String(app.liveVersionId), { fields: ["definition", "guide", "scripts"] }, { ...passedOn(options), missing: "skip" })
+      ? await appVersions.get(String(app.liveVersionId), { fields: ["definition", "guide"] }, { ...passedOn(options), missing: "skip" })
       : null;
     if (!version) return { name: app.name, slug: app.slug, guide: "", brief: briefOf(null, about) };
     return { name: app.name, slug: app.slug, guide: await guideOf(app, version, options), brief: briefOf(version.definition, about) };

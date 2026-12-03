@@ -227,13 +227,18 @@ export function createBotDirectory(resources) {
     return new Set(records.map((record) => String(record.id)));
   }
 
-  /** The bots in one chat the caller may read, in their order: { id (the chat_bots id), botId, readsFrom (its seat's start) }. */
-  async function botsInChat(chatId, options) {
-    const records = await chatBots.queryAll({ filters: { conversationId: String(chatId) }, sort: ["position", "id"], fields: ["botId", "readsFromMessageId"] }, passedOn(options));
+  /**
+   * The bots in one chat the caller may read, in their order: { id (the chat_bots id), botId, readsFrom (its seat's
+   * start) }, and with `withHome` the chat's home too (`workspaceId`, a hidden field: one more read).
+   */
+  async function botsInChat(chatId, options, { withHome = false } = {}) {
+    const fields = ["botId", "readsFromMessageId", ...(withHome ? ["workspaceId"] : [])];
+    const records = await chatBots.queryAll({ filters: { conversationId: String(chatId) }, sort: ["position", "id"], fields }, passedOn(options));
     return records.map((record) => ({
       id: String(record.id),
       botId: String(record.botId),
-      readsFrom: record.readsFromMessageId == null ? null : String(record.readsFromMessageId)
+      readsFrom: record.readsFromMessageId == null ? null : String(record.readsFromMessageId),
+      ...(withHome ? { workspaceId: String(record.workspaceId) } : {})
     }));
   }
 

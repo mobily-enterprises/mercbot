@@ -6,6 +6,34 @@ import { MAIL } from "./mailTools.js";
 
 const withoutPerson = () => ({ error: "This run works without the person, so it never sends their draft: they press Send on its card." });
 
+// Each tool's input, made once as the module loads: every turn offers the same schema, which the agent converts once.
+const SHOW_DRAFT_INPUT = z.object({
+  replyTo: z
+    .object({
+      emailId: z.string().min(1).max(500).describe("The id of the email being answered, from search_email"),
+      account: z.string().max(200).optional().describe("The mailbox it's in, by address or label")
+    })
+    .optional(),
+  to: z
+    .string()
+    .max(400)
+    .optional()
+    .describe(
+      "Who it's for; email addresses when sending from a connected mailbox. For a reply, leave out to use the email's reply-to address"
+    ),
+  cc: z.string().max(400).optional().describe("Email addresses to copy in, only when the person asked"),
+  via: z
+    .string()
+    .max(100)
+    .optional()
+    .describe("Where it would be sent from when no mailbox is connected, e.g. a messaging site on your computer"),
+  from: z.string().max(200).optional().describe("The connected mailbox's address, to send the email straight from it"),
+  subject: z.string().max(200).optional(),
+  text: z.string().min(1).max(8000).describe("The message, starting with a greeting by first name and ending with a sign-off")
+});
+const SEND_DRAFT_INPUT = z.object({});
+const DISCARD_DRAFT_INPUT = z.object({});
+
 /**
  * Mail drafts: an editable card; nothing goes out until the person
  * presses Send or tells the bot in words to send it. A reply is filled from the email it answers:
@@ -92,30 +120,7 @@ export function buildDraftTools({ turns, call, conversationId, viaBot, routineRu
       description:
         "Show a message, email or post you wrote for the person to send as themselves, on an editable card with Send and Discard. " +
         "Nothing goes out until they press Send or tell you to send it. To reply to an email you read, give replyTo (its id and mailbox): From, To, subject and threading are filled from it. For a new email from a connected mailbox, set from to that mailbox's address (the person's own unless they say otherwise) and put the recipients' email addresses in to. For anything else, say in via where it would be sent from.",
-      inputSchema: z.object({
-        replyTo: z
-          .object({
-            emailId: z.string().min(1).max(500).describe("The id of the email being answered, from search_email"),
-            account: z.string().max(200).optional().describe("The mailbox it's in, by address or label")
-          })
-          .optional(),
-        to: z
-          .string()
-          .max(400)
-          .optional()
-          .describe(
-            "Who it's for; email addresses when sending from a connected mailbox. For a reply, leave out to use the email's reply-to address"
-          ),
-        cc: z.string().max(400).optional().describe("Email addresses to copy in, only when the person asked"),
-        via: z
-          .string()
-          .max(100)
-          .optional()
-          .describe("Where it would be sent from when no mailbox is connected, e.g. a messaging site on your computer"),
-        from: z.string().max(200).optional().describe("The connected mailbox's address, to send the email straight from it"),
-        subject: z.string().max(200).optional(),
-        text: z.string().min(1).max(8000).describe("The message, starting with a greeting by first name and ending with a sign-off")
-      }),
+      inputSchema: SHOW_DRAFT_INPUT,
       execute: (input, options) => showDraft(input, options)
     })
   );
@@ -143,7 +148,7 @@ export function buildDraftTools({ turns, call, conversationId, viaBot, routineRu
   tools.sendDraft = createTool(Object.freeze({
     id: "send_draft",
     description: "Send the draft card that's waiting, exactly as shown, only when the person has just told you in words to send it.",
-    inputSchema: z.object({}),
+    inputSchema: SEND_DRAFT_INPUT,
     execute: (input, options) => sendDraft(input, options)
   }));
   async function discardDraft() {
@@ -159,7 +164,7 @@ export function buildDraftTools({ turns, call, conversationId, viaBot, routineRu
   tools.discardDraft = createTool(Object.freeze({
     id: "discard_draft",
     description: "Throw away the draft card that's waiting, when the person says they don't want it sent.",
-    inputSchema: z.object({}),
+    inputSchema: DISCARD_DRAFT_INPUT,
     execute: (input, options) => discardDraft(input, options)
   }));
   return tools;

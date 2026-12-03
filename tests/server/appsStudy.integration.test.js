@@ -193,7 +193,7 @@ test("Study, as a person uses it once it's published with AI allowed", async (co
       [3, "Leaves make food", "Part 3 explains it simply."]
     ]);
     assert.deepEqual(parts.map((part) => part.text), BOOK.split("\n\n"), "a part is a chapter, cut where a paragraph ends");
-    const shelf = await record("book", "books_record", { id: book.id });
+    const shelf = await record("book", "book", { id: book.id });
     assert.deepEqual([shelf.contents_status, shelf.parts, shelf.parts_read], ["Reading", 3, 3]);
   });
 
@@ -205,7 +205,7 @@ test("Study, as a person uses it once it's published with AI allowed", async (co
     await work();
     const planPrompt = prompts.find((entry) => entry.system.includes("Plan a complete, fun course"));
     assert.match(planPrompt.item, /What I want to learn: How plants grow\\nHow much I know already: Just starting\\nThe book \\"Plants for Beginners\\" by Mira Green, part by part:\\n1\. Seeds wake up - Part 1 explains it simply\./u);
-    const planned = await record("course", "study_courses_record", { id: course.id });
+    const planned = await record("course", "course", { id: course.id });
     assert.deepEqual([planned.title, planned.status, planned.units, planned.lessons, planned.written], ["🌱 Plants 101", "Ready", 2, 3, 3]);
     const ready = "Your course \"🌱 Plants 101\" is ready: every lesson is written. Open it whenever you like! 🎉";
     assert.deepEqual(told, [{ appId: app.id, title: "Study", botId: learner, userId: home.userId, text: ready }], "its learner hears it once, in their chat with Learner");
@@ -231,7 +231,7 @@ test("Study, as a person uses it once it's published with AI allowed", async (co
     const drawn = await press("lesson", "content/9/content/1/buttons/0/do", { params: { id: water.id } });
     assert.deepEqual(drawn, [{ closeDialog: "lesson_picture" }, { notify: "Drawing a picture: it shows here in a moment." }]);
     await work();
-    const pictured = await record("lesson", "study_lessons_record", { id: water.id });
+    const pictured = await record("lesson", "lesson", { id: water.id });
     assert.equal(pictured.picture?.type, "image/png", "the picture is the lesson's");
     const drawing = await knex("app_jobs").where({ app_id: app.id, kind: "ai_picture" }).orderBy("id", "desc").first();
     assert.match(drawing.prompt, /^A bright, cheerful flat illustration for a lesson, .+ It shows what the lesson teaches: 💧 Water\. Why seeds need water\. All about 💧 Water\./u);
@@ -270,8 +270,8 @@ test("Study, as a person uses it once it's published with AI allowed", async (co
     ]);
     // A lesson's picture is its page's head image, and only the lesson that was drawn one has it.
     const head = (await apps.get(app.slug, { version: "live", running: true }, options)).definition.screens.lesson.content[0];
-    assert.deepEqual([head.type, head.image], ["header", "=data.study_lessons_record.picture"]);
-    const pictureOf = async (id) => (await record("lesson", "study_lessons_record", { id })).picture?.type ?? null;
+    assert.deepEqual([head.type, head.image], ["header", "=data.lesson.picture"]);
+    const pictureOf = async (id) => (await record("lesson", "lesson", { id })).picture?.type ?? null;
     assert.deepEqual([await pictureOf(water.id), await pictureOf(seedLessons[1].id)], ["image/png", null]);
   });
 
@@ -288,7 +288,7 @@ test("Study, as a person uses it once it's published with AI allowed", async (co
     assert.deepEqual(changed.map((lesson) => [lesson.id === water.id, lesson.title, lesson.status]), [[true, "💧 Water", "New"], [false, "🪱 Soil", "New"]]);
     const [kept] = await rows("lesson", "mine", { id: water.id });
     assert.deepEqual([kept.done, kept.stars], [true, 1], "the kept lesson keeps the person's progress");
-    const after = await record("course", "study_courses_record", { id: course.id });
+    const after = await record("course", "course", { id: course.id });
     assert.deepEqual([after.status, after.lessons, after.changes, ...(await mineOf(course.id))], ["Ready", 3, null, 1, 1]);
   });
 
@@ -296,7 +296,7 @@ test("Study, as a person uses it once it's published with AI allowed", async (co
     // ---- A lesson rewritten starts fresh as New, with a new quiz; the others keep theirs ----
     await press("lesson", "content/8/content/1/buttons/0/do", { params: { id: water.id }, values: { title: "💧 Water", goal: "Why seeds drink", request: "Shorter, please" } });
     await work();
-    const rewritten = await record("lesson", "study_lessons_record", { id: water.id });
+    const rewritten = await record("lesson", "lesson", { id: water.id });
     assert.deepEqual([rewritten.status, rewritten.goal, rewritten.questions, rewritten.request], ["New", "Why seeds drink", 2, null]);
     assert.deepEqual(await rows("lesson", "mine", { id: water.id }), [], "the person's progress in it is put away");
     assert.match(prompts.at(-1).item, /Change this time: Shorter, please/u);
@@ -457,7 +457,7 @@ test("Study: without AI a book's reading stops with why, and Try again reads it 
     await scripts.runDue({ matchChanges: watches.matchChanges });
   };
   const shelf = async (id = book.id) => {
-    const { record } = await runtime.query(ctx, { slug: app.slug, screen: "book", query: "books_record", params: { id } });
+    const { record } = await runtime.query(ctx, { slug: app.slug, screen: "book", query: "book", params: { id } });
     return [record.contents_status, record.contents_note];
   };
   await run();

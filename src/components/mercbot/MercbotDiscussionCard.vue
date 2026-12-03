@@ -25,20 +25,28 @@ const props = defineProps({
 const pressed = ref(null);
 watch(() => props.message.body, () => { pressed.value = null; });
 const body = computed(() => pressed.value?.body || props.message.body);
-// When the card as it stands came, and the time now, kept every few seconds while it's shown: a running round's lease.
+// When the card as it stands came, and the time now, taken again as a running round's lease lapses: the one moment its
+// state changes by itself. A card that isn't running on a lease keeps no timer (a long chat shows many).
 const arrived = ref(Date.now());
 const now = ref(arrived.value);
+let lapse = null;
+function watchLease() {
+  clearTimeout(lapse);
+  lapse = null;
+  const left = body.value?.leaseLeftMs;
+  if (body.value?.status !== "running" || typeof left !== "number") return;
+  lapse = setTimeout(() => {
+    lapse = null;
+    now.value = Date.now();
+  }, Math.max(0, arrived.value + left - Date.now()));
+}
 watch(body, () => {
   arrived.value = Date.now();
   now.value = arrived.value;
+  watchLease();
 });
-let ticking = null;
-onMounted(() => {
-  ticking = setInterval(() => {
-    now.value = Date.now();
-  }, 5000);
-});
-onBeforeUnmount(() => clearInterval(ticking));
+onMounted(watchLease);
+onBeforeUnmount(() => clearTimeout(lapse));
 const state = computed(() => discussionState(body.value, arrived.value, now.value));
 const awaitsPress = computed(() => state.value === "waiting" || state.value === "interrupted");
 const mine = computed(() => String(body.value.for?.id) === String(props.me));
