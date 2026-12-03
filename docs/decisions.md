@@ -8154,8 +8154,16 @@ launched", and "update all — but work the right way".*
 - **Update all** (`POST /api/w/:home/apps/template-update-all`, owners and admins; a member is refused): every app in
   the home with an update that isn't a fork takes it, as Has updates does for one; one that couldn't stays as it was,
   with its update still there, and is named. A fork keeps its own Has updates, merged by the Builder.
+- **Updating reads the repository first** (review, 3 Dec 2026). A server starts with the apps it shipped with, so an app
+  already on the repository's version showed Has updates back to the shipped one, and Update all moved it back. Update
+  and Update all now read the repository's version of each app and wait for it before deciding. Only when the
+  repository can't be read at that moment does a server go by the apps it shipped with.
+- **Update all works in rounds** (review, 3 Dec 2026). Pressed on a home with 50 apps to update, it took more than a
+  minute in one request, longer than a proxy waits, so the page said it failed while it worked. Each request now starts
+  updates for about 20 seconds and answers how many are `remaining`; the page asks again, sending the slugs it has
+  `tried`, which the server leaves out, so an app whose update fails is tried once. The button says "Updating…" meanwhile.
 - The apps in `packages/apps/templates/` stay the source and the fallback; the repository is their copy, which homes
   take without a redeploy.
 
 Proved by `appsCatalogue.test.js` (a stand-in for GitHub), `appsMemberRoutes.test.js` (Update all's guard, what it
-updates and skips) and `tests/client/appsHomeUpdateAll.vitest.js`.
+updates and skips, updating waiting for the repository, and the rounds) and `tests/client/appsHomeUpdateAll.vitest.js`.

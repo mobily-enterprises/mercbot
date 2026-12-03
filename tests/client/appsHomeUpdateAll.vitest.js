@@ -4,7 +4,7 @@ import { bareMount } from "./bareMount.js";
 
 // Update all (D-221): owners and admins update every app with an update at once; a forked app keeps its own Has
 // updates, and one that couldn't be updated is named. The apps routes are stand-ins.
-const calls = vi.hoisted(() => ({ canManage: true, updates: 0, results: [] }));
+const calls = vi.hoisted(() => ({ canManage: true, updates: 0, results: [], rounds: null, tried: [] }));
 vi.mock("vue-router", () => ({ useRoute: () => ({ params: { workspaceSlug: "home" }, query: {} }), useRouter: () => ({ replace: () => {}, push: () => {} }) }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => path }) }));
 vi.mock("@jskit-ai/shell-web/client/components/ShellUpButton", () => ({ default: { render: () => null } }));
@@ -30,9 +30,10 @@ vi.mock("../../src/components/apps/appsApi.js", () => ({
       canManage: calls.canManage
     }),
     retiredViews: async () => ({ views: [], apps: [] }),
-    updateAll: async () => {
+    updateAll: async (tried) => {
       calls.updates += 1;
-      return { results: calls.results };
+      calls.tried.push(tried);
+      return calls.rounds ? calls.rounds.shift() : { results: calls.results, remaining: 0 };
     }
   }
 }));
@@ -72,6 +73,20 @@ describe("Update all", () => {
     calls.results = [{ slug: "study", name: "Study", updated: true }, { slug: "other", name: "Other", updated: true }];
     await page.setup.updateAll();
     expect(page.setup.snackbar.text).toBe("2 apps are on their new versions.");
+    page.unmount();
+  });
+
+  it("asks again while apps are left, telling the server which it has tried, then says what happened to all of them", async () => {
+    const page = bareMount(AppsHome);
+    await settle();
+    Object.assign(calls, { tried: [], rounds: [
+      { results: [{ slug: "a", name: "A", updated: true }, { slug: "b", name: "B", updated: false }], remaining: 1 },
+      { results: [{ slug: "c", name: "C", updated: true }], remaining: 0 }
+    ] });
+    await page.setup.updateAll();
+    expect(calls.tried).toEqual([[], ["a", "b"]]);
+    expect(page.setup.snackbar.text).toBe("2 apps are on their new versions. Not updated: B. Open each one's Has updates to see why.");
+    calls.rounds = null;
     page.unmount();
   });
 });

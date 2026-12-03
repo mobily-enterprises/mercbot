@@ -154,24 +154,33 @@ async function updated(message) {
   await load();
 }
 
-// Update all (D-221): every app with an update takes it at once, for owners and admins; a forked app keeps its own
-// Has updates. One that couldn't is named, and stays as it was with its update still there.
+// Update all (D-221): every app with an update takes it, for owners and admins; a forked app keeps its own Has updates.
+// The server works in rounds of about 20 seconds, so the page asks again while apps are left, saying which it has
+// tried. One that couldn't be updated is named, and stays as it was with its update still there.
 const canUpdateAll = computed(() => state.canManage && state.apps.some((app) => app.templateUpdate && !app.forked));
 const updatingAll = ref(false);
 async function updateAll() {
   updatingAll.value = true;
+  const results = [];
   try {
-    const { results } = await appsApi.updateAll();
+    for (;;) {
+      const round = await appsApi.updateAll(results.map((result) => result.slug));
+      results.push(...round.results);
+      if (!round.remaining || !round.results.length) break;
+    }
     const done = results.filter((result) => result.updated).length;
     const stuck = results.filter((result) => !result.updated).map((result) => result.name);
     const said = done === 1 ? "1 app is on its new version." : `${done} apps are on their new versions.`;
     notify(stuck.length ? `${said} Not updated: ${stuck.join(", ")}. Open each one's Has updates to see why.` : said, stuck.length ? "error" : undefined);
-    window.dispatchEvent(new CustomEvent("mercbot:apps-changed"));
-    await load();
   } catch (error) {
-    notify(errorText(error, "The apps couldn't be updated. Try again."), "error");
+    const sofar = results.filter((result) => result.updated).length;
+    notify(errorText(error, sofar ? `${sofar} apps were updated before it stopped. Try again for the rest.` : "The apps couldn't be updated. Try again."), "error");
   } finally {
     updatingAll.value = false;
+  }
+  if (results.length) {
+    window.dispatchEvent(new CustomEvent("mercbot:apps-changed"));
+    await load();
   }
 }
 
@@ -249,7 +258,7 @@ async function newApp() {
           <v-skeleton-loader v-for="index in 4" :key="index" type="card" height="140" />
         </div>
         <div v-if="canUpdateAll && showing !== 'retired'" class="d-flex justify-end mb-2">
-          <v-btn color="primary" variant="tonal" prepend-icon="$sync" :loading="updatingAll" data-testid="apps-update-all" @click="updateAll">Update all</v-btn>
+          <v-btn color="primary" variant="tonal" prepend-icon="$sync" v-pending="updatingAll" data-testid="apps-update-all" @click="!updatingAll && updateAll()">{{ updatingAll ? "Updating…" : "Update all" }}</v-btn>
         </div>
         <v-chip-group v-if="(state.apps.length && hasViews) || state.retired.length" v-model="showing" mandatory class="mb-2" aria-label="Show">
           <v-chip value="all" size="small" filter>All</v-chip>

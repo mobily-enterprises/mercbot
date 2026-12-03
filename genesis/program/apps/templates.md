@@ -90,7 +90,10 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   unreachable file changes nothing and is logged. Reads are kept 5 minutes per server; a test copy never reads. Unset,
   `BUNDLED_TEMPLATES` are the apps. (`app_catalogues` and `app_catalogue_claims` are unused, to be dropped.)
 - **Update all (D-221):** `POST /api/w/:home/apps/template-update-all`, owners and admins: each app with an update that
-  isn't a fork takes it (`takeTemplateUpdate`); the answer lists each app, updated or with its problem.
+  isn't a fork takes it (`takeTemplateUpdate`); the answer lists each app, updated or with its problem. It and the
+  single update read the repository's version of each app first and wait for it, so a server just started never moves an
+  app back to the version it shipped with. One request starts updates for about 20 seconds and answers `{ results,
+  remaining }`; the client asks again with the slugs it has `tried` (body `{ tried }`), which are left out.
 - **Calendar (D-214, D-215):** events on the shared `events`, with `cal_calendars`, the one-to-one extensions
   `cal_event_links` and `cal_event_details`, and `cal_pushes` for Google's notices. `change_event` and `remove_event`
   change a linked event in Google first; the rule `linked_change_here` refuses any other change to it;

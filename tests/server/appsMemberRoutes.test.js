@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { registerRoutes } from "../../packages/apps/src/server/registerRoutes.js";
 import { WEBHOOK_BODY_LIMIT, WebhookError } from "../../packages/apps/src/server/appWebhooks.js";
-// The BotApps repository's reads, which these routes never wait on (D-216): none here.
+import { BUNDLED_TEMPLATES, __testables, templateVersionOf, useTemplate } from "../../packages/apps/src/server/templates.js";
+// The BotApps repository's reads (D-216): none here.
 const QUIET_CATALOGUE = Object.freeze({ freshen: async () => {}, freshenGallery: async () => {} });
 
 // Every member sees every app and view and changes every table (D-66): the routes that chose who may
@@ -140,7 +141,7 @@ test("only the home's owners and admins take an app's template update, and readi
   const appsRuntime = {
     takeTemplateUpdate: async (slug) => (taken.push(slug), { updated: true, forked: false }),
     starterApps: { ensure: async () => {} },
-    apps: { list: async () => ({ apps: [] }), builder: async () => null }
+    apps: { list: async () => ({ apps: [] }), find: async (slug) => ({ slug, templateKey: "study" }), builder: async () => null }
   };
   const handlers = new Map();
   registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { appsRuntime, notices: {}, streams: new Set(), catalogue: QUIET_CATALOGUE });
@@ -180,24 +181,25 @@ test("a screen's query, button, move and link choices never take an app the brow
   assert.deepEqual(asked, ["query", "action", "move", "linkChoices"].map((name) => [name, { screen: "list", path: "content/0/do", slug: "notes" }]));
 });
 
-// Update all (D-216, amended): every app in the home whose template has a newer version takes it, one after another, as
+// Update all (D-221): every app in the home whose template has a newer version takes it, one after another, as
 // Has updates does for one. Only owners and admins; a fork is left out, and an update that fails says why while the
-// others go on. Opening the apps list asks the BotApps repository about each app made from a template, never waiting.
-function updateAllRoutes(listed, take) {
+// others go on. Opening the apps list asks the BotApps repository about each app made from a template, never waiting;
+// updating waits for it (`read`, the repository's answer, a stand-in).
+function updateAllRoutes(listed, take, read = () => {}) {
   const taken = [];
   const freshened = [];
   const appsRuntime = {
     takeTemplateUpdate: async (slug) => (taken.push(slug), take(slug)),
     starterApps: { ensure: async () => {} },
-    apps: { list: async () => ({ apps: listed }), builder: async () => null }
+    apps: { list: async () => ({ apps: listed }), find: async (slug) => listed.find((app) => app.slug === slug), builder: async () => null }
   };
-  const catalogue = { freshen: async (keys) => { freshened.push(...keys); }, freshenGallery: async () => {} };
+  const catalogue = { freshen: async (keys) => { freshened.push(...keys); read(keys); }, freshenGallery: async () => {} };
   const handlers = new Map();
   registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { appsRuntime, notices: {}, streams: new Set(), catalogue });
-  async function call(key, permissions) {
+  async function call(key, permissions, params = {}, sent = undefined) {
     const answered = {};
-    const reply = { code(status) { answered.status = status; return reply; }, send(sent) { answered.body = sent; return reply; } };
-    const request = { workspace: { id: "3", slug: "home-3" }, user: { id: "2", displayName: "Ben" }, permissions, params: {}, callOptions: async () => ({}) };
+    const reply = { code(status) { answered.status = status; return reply; }, send(answer) { answered.body = answer; return reply; } };
+    const request = { workspace: { id: "3", slug: "home-3" }, user: { id: "2", displayName: "Ben" }, permissions, params, body: sent, callOptions: async () => ({}) };
     await handlers.get(key)(request, reply);
     return answered;
   }
@@ -228,12 +230,50 @@ test("Update all takes every app's template update, leaves a fork out, and says 
     { slug: "learn", name: "learn", updated: false, problem: "Its update doesn't fit this home's tables." }
   ]);
   assert.deepEqual(taken, ["study", "learn"], "the fork, the app of its own and the unknown template are left out");
+  assert.equal(owner.body.remaining, 0);
+});
+
+// A home's every app can take minutes, longer than a proxy waits for one answer: each request updates apps for about
+// 20 seconds, says how many are left, and the next request leaves out the ones already tried (a failed one keeps its
+// update, so it would otherwise be tried again and again).
+test("Update all works in rounds of about 20 seconds, each leaving out the apps already tried", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"] });
+  const listed = ["a", "b", "c", "d"].map((slug) => APP(slug, "study"));
+  const { call, taken } = updateAllRoutes(listed, (slug) => {
+    context.mock.timers.tick(8000);
+    return slug === "b" ? { updated: false, failed: true } : { updated: true };
+  });
+  const first = await call(UPDATE_ALL, ["workspace.settings.update"]);
+  assert.deepEqual([first.body.results.map((result) => result.slug), first.body.remaining], [["a", "b", "c"], 1]);
+  const second = await call(UPDATE_ALL, ["workspace.settings.update"], {}, { tried: ["a", "b", "c"] });
+  assert.deepEqual([second.body.results.map((result) => result.slug), second.body.remaining], [["d"], 0]);
+  assert.deepEqual(taken, ["a", "b", "c", "d"], "each app tried once, the failed one too");
 });
 
 test("opening the apps list asks the repository about each app made from a template, and updates none", async () => {
   const { call, taken, freshened } = updateAllRoutes([APP("study", "study"), APP("own", null)], () => ({ updated: true }));
   await call("GET /api/w/:workspaceSlug/apps", ["workspace.settings.update"]);
   assert.deepEqual([freshened, taken], [["study"], []]);
+});
+
+// A server just started has only the apps it shipped with until it reads the repository: an app already on the
+// repository's newer version would show an update back to the shipped one. Updating waits for the repository first.
+test("updating waits for the repository's version of each app first, so an app already on it never goes back", async (context) => {
+  const { TEMPLATES } = __testables;
+  context.after(() => TEMPLATES.splice(0, TEMPLATES.length, ...BUNDLED_TEMPLATES));
+  const study = structuredClone(BUNDLED_TEMPLATES.find((template) => template.key === "study"));
+  study.definition = { ...study.definition, brief: "Study, as the repository has it." };
+  const onIt = APP("study", "study", { templateVersion: templateVersionOf(study) });
+  const fromRepository = (keys) => keys.includes("study") && useTemplate(study);
+  const all = updateAllRoutes([onIt], () => ({ updated: true }), fromRepository);
+  const owner = await all.call(UPDATE_ALL, ["workspace.settings.update"]);
+  assert.deepEqual([owner.body.results, all.taken], [[], []], "nothing to update: it is on the repository's version");
+
+  TEMPLATES.splice(0, TEMPLATES.length, ...BUNDLED_TEMPLATES);
+  const order = [];
+  const one = updateAllRoutes([onIt], () => (order.push("update"), { updated: false }), (keys) => order.push(`read ${keys}`));
+  await one.call("POST /api/w/:workspaceSlug/apps/:slug/template-update", ["workspace.settings.update"], { slug: "study" });
+  assert.deepEqual(order, ["read study", "update"]);
 });
 
 test("the apps catalogue's timer routes are gone: each app is read when it is opened", () => {

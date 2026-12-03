@@ -92,22 +92,32 @@ const answerWebhook = (webhooks) => async (request, reply) => {
  * @param {Set<import("node:http").ServerResponse>} capabilities.streams the open live streams, closed on shutdown
  * @param {import("@jskit-ai/uploads-runtime/server/types").RuntimeUploads} capabilities.uploads a record's file, uploaded
  */
+/** How long one Update all request goes on starting updates: less than a proxy waits for an answer. */
+const UPDATE_ALL_MS = 20_000;
+
 /**
  * Update all (D-221): every app in the home whose template has a newer version takes it, one after another, as Has
  * updates does for one; a fork is left to its own Has updates, and an update that doesn't go through leaves its app as it
- * was, saying why.
+ * was, saying why. The repository is read first and waited for: a server just started has only the apps it shipped
+ * with, and an app already on the repository's version would otherwise "update" back to one of those. One request
+ * starts updates for about UPDATE_ALL_MS and says how many are `remaining`; the next leaves out the slugs `tried`.
  */
-async function updateEveryApp(apps, takeTemplateUpdate, ctx) {
-  const due = (await apps.list({}, ctx.options)).apps.map(withTemplateState).filter((app) => app.templateUpdate && !app.forked);
+async function updateEveryApp({ apps, takeTemplateUpdate, catalogue }, ctx, triedSlugs) {
+  const tried = new Set([triedSlugs].flat().filter((slug) => typeof slug === "string"));
+  const following = (await apps.list({}, ctx.options)).apps.filter((app) => app.templateKey && !app.forked && !tried.has(app.slug));
+  await catalogue.freshen(following.map((app) => app.templateKey));
+  const due = following.map(withTemplateState).filter((app) => app.templateUpdate);
   const results = [];
+  const started = Date.now();
   for (const app of due) {
+    if (results.length && Date.now() - started >= UPDATE_ALL_MS) break;
     try {
       results.push({ slug: app.slug, name: app.name, ...(await takeTemplateUpdate(app.slug, ctx.actor, ctx.options)) });
     } catch (error) {
       results.push({ slug: app.slug, name: app.name, updated: false, problem: String(error.message || error) });
     }
   }
-  return { results };
+  return { results, remaining: due.length - results.length };
 }
 
 export function registerRoutes(http, { appsRuntime, notices, streams, uploads, catalogue }) {
@@ -162,21 +172,22 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
     home,
     handle(async (_request, ctx) => ({ builder: await apps.builder(ctx.options), canManage: ctx.canManage }))
   );
-  // Has updates (D-162): an app that follows its template takes its latest version, with no AI. Owners and admins, as
-  // installing is theirs; a fork is refused (409 apps_template_forked), its update being the Builder's to merge.
+  // Has updates (D-162): an app that follows its template takes its latest version, the repository's read first (as in
+  // updateEveryApp), with no AI. Owners and admins; a fork is refused (409 apps_template_forked), the Builder's to merge.
   router.register(
     "POST",
     `${base}/:slug/template-update`,
     testsFirst,
     handle(async (request, ctx) => {
       if (!ctx.canManage) throw forbidden("Only the home's owners and admins can update an app.", "apps_template_update_forbidden");
+      await catalogue.freshen([(await apps.find(request.params.slug, ctx.options)).templateKey].filter(Boolean));
       return takeTemplateUpdate(request.params.slug, ctx.actor, ctx.options);
     })
   );
   // Update all (D-221): owners and admins.
-  router.register("POST", `${base}/template-update-all`, testsFirst, handle(async (_request, ctx) => {
+  router.register("POST", `${base}/template-update-all`, testsFirst, handle(async (request, ctx) => {
     if (!ctx.canManage) throw forbidden("Only the home's owners and admins can update apps.", "apps_template_update_forbidden");
-    return updateEveryApp(apps, takeTemplateUpdate, ctx);
+    return updateEveryApp({ apps, takeTemplateUpdate, catalogue }, ctx, body(request).tried);
   }));
   // Ask Builder: the app's chat with the Builder, made the first time (D-41). Any member, as every app is everyone's.
   router.register("POST", `${base}/:slug/chat`, home, handle(async (request, ctx) => ({ chat: await apps.appChat(request.params.slug, ctx.options) })));
