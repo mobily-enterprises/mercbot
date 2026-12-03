@@ -106,6 +106,9 @@ const signInName = (signIn) => (signIn.kind === "coding" ? `${signIn.label} (cod
       <p v-if="someoneElse" class="mb-chat-computer__wait">
         {{ waitLine }}
       </p>
+      <p v-if="canReset && !archived" class="mb-chat-computer__reset-note">
+        Reset signs this computer out of everything and closes its pages; the chat and its files stay.
+      </p>
     </div>
     <MercbotConfirmDialog
       v-model="askingReset"
@@ -118,6 +121,12 @@ const signInName = (signIn) => (signIn.kind === "coding" ? `${signIn.label} (cod
 </template>
 
 <style scoped>
+.mb-chat-computer__reset-note {
+  margin: 6px 0 0;
+  color: rgb(var(--v-theme-on-surface-variant));
+  font-size: 12px;
+}
+
 .mb-chat-computer {
   display: flex;
   gap: 12px;

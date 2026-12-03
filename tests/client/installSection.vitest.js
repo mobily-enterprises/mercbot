@@ -109,6 +109,21 @@ describe("the invitation to install, on a phone", () => {
   });
 });
 
+// Over an open chat the invitation is one short bar, so the conversation keeps the screen (User experience pass: the big
+// section took about 310 of a phone's 844 px above the chat); it's still there every visit, with the same button (D-157).
+describe("the invitation to install, over an open chat", () => {
+  it("is one line with its button, not the big section", async () => {
+    startIn();
+    const { default: MercbotInstallSection } = await import("../../src/components/mercbot/MercbotInstallSection.vue");
+    const app = createSSRApp({ render: () => h(MercbotInstallSection, { compact: true }) });
+    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+    const html = (await renderToString(app)).replace(/ data-v-[0-9a-f]+|<!--[^>]*-->/gu, "");
+    expect(html.startsWith('<section class="mb-install mb-install--compact"')).toBe(true);
+    expect(html.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim()).toBe("Put Mercbot on your phone Install");
+    expect(html).toMatch(/<button[^>]*class="mb-set-pill mb-set-pill--dark mb-install__button"[^>]*aria-label="Install Mercbot"|<button[^>]*aria-label="Install Mercbot"[^>]*class="mb-set-pill mb-set-pill--dark mb-install__button"/u);
+  });
+});
+
 describe("Install Mercbot", () => {
   it("opens the browser's own sheet where it offers one, and says whether it was installed", async () => {
     const { app, listeners } = startIn();

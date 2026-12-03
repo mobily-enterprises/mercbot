@@ -75,7 +75,7 @@ const shellDialog = (name: string, open: (page: Page) => Promise<void>): Screen 
 // the page; each next one is reached from it as a person reaches it (a section, a tab, a link, a dialog), so a group
 // loads Mercbot once. Each screen is read in each scheme and at each width all the same.
 const SETTINGS = [
-  ["general", "General"], ["computer", "Computer"], ["permissions", "Permissions"], ["files", "Files"], ["templates", "Templates"],
+  ["general", "General"], ["notifications", "Notifications"], ["computer", "Computer"], ["permissions", "Permissions"], ["files", "Files"], ["templates", "Templates"],
   ["main-bot", "Main bot and Builder"], ["common-knowledge", "Bots' common knowledge"], ["recurring-tasks", "Recurring tasks"],
   ["vault", "Vault"], ["usage", "Spending"], ["link", "Mercbot account"], ["about", "About"]
 ] as const;
@@ -202,7 +202,7 @@ const GROUPS: Array<{ name: string; screens: Screen[] }> = [
   },
   {
     // Settings, each section from its list, then account settings from General's Account details, as a person opens
-    // them, and each of its sections from the page's list: the Bots and Spending sections read the home the page is in.
+    // them, and each of its sections from the page's list.
     name: "Settings and account settings",
     screens: [
       ...SETTINGS.map(([section, title], at): Screen => ({
@@ -218,7 +218,7 @@ const GROUPS: Array<{ name: string; screens: Screen[] }> = [
           await expect(page).toHaveURL(/\/account(?:[?#].*)?$/u);
         }
       },
-      ...[["Profile", "profile"], ["Preferences", "preferences"], ["Bots", "bots"], ["Spending", "usage"]]
+      ...[["Profile", "profile"], ["Preferences", "preferences"]]
         .map(([section, path]): Screen => ({ name: `Account settings: ${section}`, open: (page) => accountSection(page, section, path) }))
     ]
   },

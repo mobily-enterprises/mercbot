@@ -6,7 +6,7 @@ import { KIND_MEANS } from "./chatView.js";
 import { useReturnFocus } from "./useReturnFocus.js";
 
 // New room (plan 4.3, D15), from Rooms' +: Public (the default) or Private, which can't change later, and its name,
-// which it needs. Create makes it with the person in it and no one else; what the server says of the name shows under
+// which it needs. Create room makes it with the person in it and no one else; what the server says of the name shows under
 // it. Opened by Continue with others (D-114), it says the direct chat's bot comes along with its note. On a phone it
 // fills the screen.
 const props = defineProps({
@@ -99,7 +99,7 @@ const continuedBot = computed(() => props.bots.find((bot) => String(bot.id) === 
         <div class="mb-ctemp__foot">
           <button type="button" class="mb-ctemp__button" :disabled="starting" @click="emit('close')">Cancel</button>
           <button v-pending="starting" type="submit" class="mb-ctemp__button mb-ctemp__button--primary">
-            {{ starting ? "Creating…" : "Create" }}
+            {{ starting ? "Creating…" : "Create room" }}
           </button>
         </div>
       </form>

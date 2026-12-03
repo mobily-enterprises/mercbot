@@ -110,3 +110,13 @@ describe("Connect apps reads the release's catalogue once a page and the home's 
     page.unmount();
   });
 });
+
+describe("Connect apps' words", () => {
+  // "The vault" is Mercbot's own (Settings → Vault, help/vault.md): an app that keeps logins in a vault of its own says
+  // whose, so a password manager's page never reads as the place Mercbot keeps them.
+  it("names whose vault an app means, as the vault alone is Mercbot's", () => {
+    const vaults = catalogue.filter((app) => /\bvault\b/iu.test(app.description));
+    expect(vaults.map((app) => app.id)).toEqual(["bitwarden"]);
+    for (const app of vaults) expect(app.description).toBe(`Let your bot sign in to sites with logins from your ${app.name} vault.`);
+  });
+});

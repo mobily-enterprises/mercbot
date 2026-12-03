@@ -37,6 +37,10 @@ export async function call(key, url, options = {}) {
   if (response.status === 403) {
     throw new ConnectedAppError(`Google refused: ${body.error?.message || "this isn't allowed for this account"}.`);
   }
-  if (!response.ok) throw new ConnectedAppError(body.error?.message || `Google answered ${response.status}.`);
+  // An answer with no words of its own is said plainly, never as its bare status code.
+  if (!response.ok) {
+    throw new ConnectedAppError(body.error?.message ||
+      (response.status >= 500 ? "Google had a problem just now. Try again in a few minutes." : "Google refused this without saying why."));
+  }
   return body;
 }

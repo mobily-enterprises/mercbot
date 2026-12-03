@@ -58,8 +58,9 @@ function choosePlace(key) {
   if (place.value) go(place.value);
 }
 
-// Each time it opens: at its start place (or the first offered) and with nothing chosen.
-watch(() => [open.value, Boolean(props.places)], ([isOpen, loaded]) => {
+// Each time it opens: at its start place (or the first offered) and with nothing chosen. Watched one by one, so a places
+// list read again while it's open (an upload's news) is not an opening, and never takes the person back from their choice.
+watch([() => open.value, () => Boolean(props.places)], ([isOpen, loaded]) => {
   if (!isOpen || !loaded) return;
   chosen.value = [];
   const first = offered.value.find((item) => item.key === props.start) || offered.value[0];

@@ -41,6 +41,17 @@ describe("who reads a chat, and which bots remember it", () => {
     expect(readersLine(chat("private", [bot("Chef", "1")]), where), "a private chat names its members only").toBe("Only you, Ben and Chef can read this");
   });
 
+  // A phone's message box shows about 22 letters (User experience pass, D-240): "Only its members can read this" was cut
+  // to "Only its members can".
+  it("names a private chat's members on a phone's composer in a line short enough to read whole", () => {
+    const short = { me: "1", homeName: "Rossi family", short: true };
+    const direct = { id: "6", kind: "private", people: [ANNA], bots: [bot("Remy", "1")] };
+    expect(readersLine(direct, short)).toBe("Only you and Remy");
+    expect(readersLine(chat("private", [bot("Chef", "1")]), short), "three fit too").toBe("Only you, Ben and Chef");
+    expect(readersLine(chat("private", [bot("Chef", "1"), bot("Ada", "2")]), short), "more than fits").toBe("Only its members");
+    expect(readersLine({ ...direct, bots: [bot("Bartholomew", "1")] }, short), "a long name").toBe("Only its members");
+  });
+
   it("says so once above a public chat's composer, and where a chat's kind is chosen", () => {
     expect(publicNotice("Rossi family", chat("public", [bot("Chef", "1")]))).toEqual({
       title: "This room is public",

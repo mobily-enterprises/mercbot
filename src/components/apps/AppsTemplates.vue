@@ -46,6 +46,18 @@ const ABILITIES = Object.freeze({
   sends: "Sends email",
   private: "Private details"
 });
+// Someone who can't install a template asks the Builder to, in their chat with it, the request begun (a message they'd
+// begun there stays, D-235).
+async function askToInstall(template) {
+  try {
+    const { builder } = await appsApi.builder();
+    const { askInChat } = await import("./askInChat.js");
+    await askInChat(router, { chat: paths.page("/"), botId: String(builder.id), line: `Please install the ready-made app ${template.name} for this home. `, keep: true });
+  } catch (error) {
+    emit("notify", errorText(error, "The Builder's chat couldn't open."), "error");
+  }
+}
+
 function clearFilters() {
   router.replace({ query: { ...route.query, audience: undefined, q: undefined } });
 }
@@ -88,13 +100,13 @@ function installCopy() {
 async function install(template, sample, copy = {}) {
   installing.value = template.key;
   try {
-    const { app, errors, skipped, aiOn } = await appsApi.installTemplate(template.key, sample, copy);
+    const { app, errors, skipped, aiOn, bot } = await appsApi.installTemplate(template.key, sample, copy);
     // The draft opens at once, the one way an app opens (D-202), and shows this note (left for its first load). What it
-    // needs is said, unless the install switched it on (its AI, D-136).
+    // needs is said, unless the install switched it on (its AI, D-136), and so is the bot it came with (D-148).
     const needs = aiOn ? " AI is switched on for it." : template.needs ? ` ${template.needs}` : "";
     const notice = errors.length
       ? { text: `${app.name} was added, but its draft needs the Builder: ${errors[0].message}`, color: "error" }
-      : { text: `${app.name} is ready as a draft.${needs} Preview it, then publish.${skipped ? ` ${skipped} sample record${skipped === 1 ? "" : "s"} didn't fit your existing tables and were left out.` : ""}` };
+      : { text: `${app.name} is ready as a draft${bot ? `, with its bot, ${bot.name}` : ""}.${needs} Preview it, then publish.${skipped ? ` ${skipped} sample record${skipped === 1 ? "" : "s"} didn't fit your existing tables and were left out.` : ""}` };
     leaveNotice(app.slug, notice);
     openApp(app, `/apps/${app.slug}?version=draft`);
   } catch (error) {
@@ -137,7 +149,7 @@ async function install(template, sample, copy = {}) {
     </div>
     <div v-if="!shown.length" class="text-on-surface-variant mb-4">
       No templates match.
-      <v-btn size="small" variant="text" @click="clearFilters">Clear</v-btn>
+      <v-btn size="small" variant="text" @click="clearFilters">Clear filters</v-btn>
     </div>
     <div class="apps-templates">
       <v-card v-for="template in shown" :key="template.key" flat class="pa-4 d-flex flex-column" :data-template="template.key">
@@ -151,10 +163,10 @@ async function install(template, sample, copy = {}) {
           <v-chip v-for="ability in template.abilities.slice(0, 3)" :key="ability" size="x-small" variant="tonal">{{ ABILITIES[ability] }}</v-chip>
         </div>
         <div v-if="template.needs" class="text-on-surface-variant mb-2">{{ template.needs }}</div>
-        <div class="text-on-surface-variant mb-3">{{ template.screens }} screens · tables: {{ template.tables.join(", ") }}</div>
+        <div class="text-on-surface-variant mb-3">{{ template.screens }} screens · tables: {{ (template.tableNames || template.tables).join(", ") }}</div>
         <v-spacer />
         <div v-if="template.inHome" class="d-flex flex-wrap align-center ga-2">
-          <v-chip size="small" variant="tonal" color="primary">In your home</v-chip>
+          <v-chip size="small" variant="tonal" color="primary">In this home</v-chip>
           <v-btn size="small" variant="text" @click="openApp({ slug: template.inHome, name: template.name })">Open</v-btn>
           <v-btn v-if="canManage" size="small" variant="text" :disabled="Boolean(installing)" @click="askCopy(template)">
             {{ installing === template.key ? "Installing…" : "Install another copy" }}
@@ -163,6 +175,10 @@ async function install(template, sample, copy = {}) {
         <div v-else-if="canManage" class="d-flex flex-wrap ga-2">
           <v-btn size="small" variant="flat" color="primary" :disabled="Boolean(installing)" @click="install(template, false)">{{ installing === template.key ? "Installing…" : "Install" }}</v-btn>
           <v-btn v-if="template.sample" size="small" variant="text" :disabled="Boolean(installing)" @click="install(template, true)">With sample data</v-btn>
+        </div>
+        <!-- Someone who can't install asks the Builder, in its chat, with the request begun. -->
+        <div v-else class="d-flex flex-wrap ga-2">
+          <v-btn size="small" variant="tonal" color="primary" @click="askToInstall(template)">Ask the Builder to install it</v-btn>
         </div>
       </v-card>
     </div>

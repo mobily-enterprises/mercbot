@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { rendered } from "./ssrRendered.js";
 
 // Settings → General's buttons a copy built on Mercbot adds (extensions.js generalActions) and Settings → About's Copy
 // version: a press that fails is told, never lost. An added action that fails is passed on as a failure (the shell's
@@ -111,5 +112,13 @@ describe("Settings → About's Copy version", () => {
     await page.setup.copy();
     expect([told, page.setup.copyProblem]).toEqual([["Version copied"], ""]);
     page.unmount();
+  });
+});
+
+describe("Settings → General's words", () => {
+  it("call the zone the bots' times are in a time zone, two words, as the bots and help do", async () => {
+    const { html, text } = await rendered(MercbotSettingsGeneral);
+    expect(text).toContain("Time zone");
+    expect(html).not.toContain("Timezone");
   });
 });

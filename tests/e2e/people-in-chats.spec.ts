@@ -121,9 +121,13 @@ test("a file attached in a room with people, or in a room just made, goes in the
     const newRoom = page.getByRole("dialog", { name: "New room" });
     await newRoom.getByRole("textbox", { name: "Name" }).fill(`Shed ${home.stamp}`);
     const started = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === `/api${home!.path}/chats`);
-    await newRoom.getByRole("button", { name: "Create", exact: true }).click();
+    await newRoom.getByRole("button", { name: "Create room", exact: true }).click();
     const { chat } = await (await started).json();
     await expect(page).toHaveURL(new RegExp(`[?&]chat=${chat.id}\\b`, "u"));
+    // Invite opens by itself after New room; closed, nobody is invited.
+    const inviting = page.getByRole("dialog", { name: "Invite", exact: true });
+    await inviting.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(inviting).toBeHidden();
     const later = uploads(String(chat.id));
     await shell.chat(page).locator("input[type=file]").setInputFiles({ name: "shed.md", mimeType: "text/markdown", buffer: Buffer.from("# Shed\n") });
     expect(await (await later).json()).toMatchObject({ path: "/files/chat/Uploads/shed.md" });
@@ -204,7 +208,7 @@ test("Continue with others takes a direct chat on into a new Public room, the bo
     // Create: the room, with its maker and Chef, opens with the note in its composer, which the owner adds a line to
     // and sends as their own message after the start line.
     const started = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === `/api${home!.path}/chats`);
-    await newRoom.getByRole("button", { name: "Create", exact: true }).click();
+    await newRoom.getByRole("button", { name: "Create room", exact: true }).click();
     const { chat } = await (await started).json();
     expect([chat.kind, chat.title]).toEqual(["public", `Dinner ${home.stamp}`]);
     expect(chat.people.map((person: { userId: string }) => String(person.userId))).toEqual([home.owner]);
@@ -245,7 +249,7 @@ test("on a phone, the composer is as tall as Continue with others' note needs", 
     await shell.chat(page).getByRole("button", { name: "Continue with others…" }).click();
     const newRoom = page.getByRole("dialog", { name: "New room" });
     await newRoom.getByRole("textbox", { name: "Name" }).fill(`Dinner ${home.stamp}`);
-    await newRoom.getByRole("button", { name: "Create", exact: true }).click();
+    await newRoom.getByRole("button", { name: "Create room", exact: true }).click();
     await expect(shell.composer(page)).toHaveValue("Continuing from my chat with Chef: we were on \"Dinner for six on Saturday\". Can you all help from here?");
     // On a wide window the box is as tall as the note needs there.
     await expect.poll(() => composerFits(page)).toBe(true);

@@ -177,7 +177,8 @@ const switchedOff = (apps) =>
   new ConnectedAppError(
     `This action is switched off for ${apps.join(" and ")} in this home's Connect apps, so it wasn't run; don't do it there, ` +
       `nor on its website. Say so plainly in one line, and that an owner or admin of the home can switch it on in Connect apps ` +
-      `(the app's Tools). Don't blame the account and don't ask which account.`
+      `(the app's Tools). Don't blame the account and don't ask which account.`,
+    { person: `This is switched off for ${apps.join(" and ")} in this home's Connect apps, so it wasn't done. An owner or admin can switch it on there.` }
   );
 
 /**
@@ -217,7 +218,8 @@ export async function connectedAccounts({ integrations, skip = [], call, own = f
     if (offAccounts.some((entry) => named(entry, match))) throw switchedOff(offApps());
     throw new ConnectedAppError(
       `There's no connected ${name} account called ${wanted}. Connected: ${accounts.map(titled).join("; ")}. Don't guess: ask ` +
-        `which with ask_with_options (a card), listing these.`
+        `which with ask_with_options (a card), listing these.`,
+      { person: `There's no connected ${name} account called ${wanted}. Connect apps lists the ones there are.` }
     );
   }
   return chosen.map((account) => ({
@@ -253,7 +255,8 @@ export async function connectedKey(app, pluginIds, name, wanted = "") {
   if (keys.length > 1) {
     throw new ConnectedAppError(
       `Several ${name} accounts are connected (${keys.map((entry) => entry.account).join("; ")}). Say which one by its address; ` +
-        `if the person didn't say, ask them with ask_with_options.`
+        `if the person didn't say, ask them with ask_with_options.`,
+      { person: `Several ${name} accounts are connected, and this didn't say which one to use. Ask the bot again, naming the account.` }
     );
   }
   return keys[0];

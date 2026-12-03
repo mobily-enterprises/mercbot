@@ -412,7 +412,7 @@
             ],
             "actions": [
               {
-                "label": "Watered",
+                "label": "Mark as watered",
                 "icon": "done",
                 "do": [
                   {

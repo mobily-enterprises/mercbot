@@ -16,7 +16,7 @@ vi.mock("vue", async (importOriginal) => {
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => path }) }));
 const watch = (id, name, extra) => ({ id, name, on: "create", table: "Orders", condition: null, enabled: true, canResume: false, ...extra });
 // Watches a test adds to the bot's list, for as long as it runs.
-const added = vi.hoisted(() => ({ watches: [], setWatch: null }));
+const added = vi.hoisted(() => ({ watches: [], setWatch: null, removeWatch: null }));
 const refusal = vi.hoisted(() => Object.assign(new Error("Only whoever set this watch up can resume it."), { status: 403 }));
 vi.mock("../../src/components/apps/appsApi.js", () => ({
   appsApi: {
@@ -25,7 +25,10 @@ vi.mock("../../src/components/apps/appsApi.js", () => ({
       if (added.setWatch) return added.setWatch(id, enabled);
       throw refusal;
     },
-    removeWatch: async () => { throw refusal; },
+    removeWatch: async (id) => {
+      if (added.removeWatch) return added.removeWatch(id);
+      throw refusal;
+    },
     watches: async () => ({
       watches: [
         watch("1", "New orders", {}),
@@ -92,5 +95,32 @@ describe("a bot's watches", () => {
     expect(failures).toEqual([refusal, refusal]);
     expect(kept.enabled).toBe(true);
     expect(html).toContain("aria-label=\"Pause New orders\"");
+  });
+  it("asks before removing a watch, naming it and that it can't come back, and removes it only once confirmed", async () => {
+    const removed = [];
+    added.removeWatch = async (id) => removed.push(id);
+    const app = createSSRApp({ render: () => h(MercbotAppsSection, { bot: { id: "7", name: "Chef" } }) });
+    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+    const seen = [];
+    app.mixin({
+      async serverPrefetch() {
+        if (this.$.type !== MercbotAppsSection) return;
+        const state = this.$.setupState;
+        // The section reads its watches beside this, as it renders.
+        for (let tick = 0; tick < 20 && !state.watches.length; tick += 1) await Promise.resolve();
+        state.askRemove(state.watches[0]);
+        seen.push([...removed], state.question);
+        await state.confirmRemove();
+        seen.push([...removed], state.watches.map((entry) => entry.name));
+      }
+    });
+    await renderToString(app);
+    added.removeWatch = null;
+    expect(seen).toEqual([
+      [],
+      { title: "Remove the watch New orders?", text: "Chef stops watching for good: this can't be undone. Its records stay. To stop it for a while, pause it instead." },
+      ["1"],
+      ["Big orders", "Late orders"]
+    ]);
   });
 });

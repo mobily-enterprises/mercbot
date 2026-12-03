@@ -15,8 +15,8 @@ import { keyMatcher } from "./key.js";
 //   3. /open?key=<the key> opens Mercbot (SingleUserFeature).
 //   4. Anything that changes something, and every websocket, comes from Mercbot's own page (its Origin), beside JSKIT's
 //      CSRF token.
-//   5. Everything else carries the key's cookie (KEY_COOKIE), or gets a plain page saying to open Mercbot with
-//      `mercbot open`.
+//   5. Everything else carries the key's cookie (KEY_COOKIE), or gets a plain page saying to run `mercbot open` in a
+//      terminal on this computer.
 //   6. There's no sign-in, registration, sign-out, password, members or invitations to reach, however their address is
 //      escaped or ended ("#" ends a path for the router as "?" does).
 // An address is asked for from / (origin-form): one written whole (absolute-form, as a proxy is sent) or "*" is refused
@@ -43,7 +43,7 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 const REFUSALS = Object.freeze({
   host: { status: 421, text: "Mercbot answers only at its own address on this computer, such as http://127.0.0.1." },
   origin: { status: 403, text: "Refused: this didn't come from Mercbot's own page." },
-  key: { status: 401, text: "Open Mercbot with mercbot open." },
+  key: { status: 401, text: "To open Mercbot, run mercbot open in a terminal on this computer." },
   target: { status: 400, text: "Refused: Mercbot answers only its own addresses, written from /." },
   absent: { status: 404, text: "Your own copy of Mercbot has no sign-in, accounts, members or invitations." }
 });

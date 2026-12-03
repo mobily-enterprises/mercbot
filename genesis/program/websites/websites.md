@@ -36,7 +36,8 @@ copy and `files.pages.follow` for its moves.
   access key and its secret. Keys left empty keep the saved ones for the same endpoint. The place is checked before
   it's saved: the folder is there and writable, or the bucket lists with the keys. `describe` never answers the keys,
   only `hasKeys`. While a page is published, the place can't change and the website can't be removed (409
-  `websites_pages_published`). A new place or base URL is confirmed again at its next first publish. A copy run on more
+  `websites_pages_published`, naming up to three of the pages by their files' names and saying each is unpublished
+  from its Share; one read of four publications at most). A new place or base URL is confirmed again at its next first publish. A copy run on more
   than one server sets `MERCBOT_WEBSITE_FOLDERS=off` (`websiteFoldersOn`): nobody is offered a folder there, and saving
   one, or publishing to one set up before, is refused (403 `websites_folders_off`), since its pages would be on one
   server alone.
@@ -87,9 +88,11 @@ publish to a folder someone who runs the copy chose.
 ## In the app
 
 `websiteParts.js` is the client's one registration: the Settings section Website (`MercbotSettingsWebsite.vue`,
-`?settings=website`, offering a folder only with `canUseFolder`) and the "Your website" row in a page's Share
-(`MercbotPageWebsite.vue`): Not set up, Not published with Publish (the first one confirmed in "Publish to your
-website?"), or Published with its address, Copy, Open, Publish again and Unpublish, and the answer check's warning
+`?settings=website`, offering a folder only with `canUseFolder`; its Remove website asks "Remove this website?" only
+when `hasPages` is false, and otherwise sends the removal at once and shows the server's 409 sentence naming the pages) and the "Your website" row in a page's Share
+(`MercbotPageWebsite.vue`): Not set up (its "Settings → Website" a link that opens Settings over the page, by
+Settings' address `?settings=website`, so the page is there when Settings closes, and read again then, so a website set up there shows at once), Not published with Publish (the first one confirmed in "Publish to your
+website?"), or Published (its date in British English, in the person's time zone: "Published 3 Dec 2026, 10:54") with its address, Copy, Open, Publish again and Unpublish, and the answer check's warning
 when the page doesn't answer at its address. Both show their shape while they're read, and a read that failed says
 so in place ("The website's settings didn't load.", "Where this page is published couldn't be read.", or the
 server's refusal) with Try again; Publish, Publish again and Unpublish are pending while they run, keeping their

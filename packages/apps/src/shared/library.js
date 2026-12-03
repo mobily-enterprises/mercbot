@@ -3,6 +3,7 @@ import { isRollup } from "./calculated.js";
 import { isFormula } from "./formulas.js";
 import { expandLines } from "./lines.js";
 import { fromScript } from "./listParts.js";
+import { UNDONE_REMOVES } from "./screenShape.js";
 
 // The library of ready-made pieces (D-177): an app's screens are composed freely of parts, and a ready-made piece does a
 // whole job from a few settings, drawn the same way in every app. The first piece shows a table's records in one of
@@ -10,7 +11,7 @@ import { fromScript } from "./listParts.js";
 //   { "type": "records", "kind": "list", "from": "plants", "name": "plant", "title": "=row.name",
 //     "supporting": "=row.room", "tick": "watered", "empty": "No plants yet." }
 // fetches its rows, opens a record in a dialog (or its own screen), adds through a dialog (or a quick add), ticks with
-// Undo, removes with a confirm, and says something when empty. Every screen that runs it, on the server and in the
+// Undo, removes with Undo in the snackbar (D-232), and says something when empty. Every screen that runs it, on the server and in the
 // browser, works with what it stands for: the parts screens already have, as a lines part does (lines.js). Each kind
 // fits some tables and not others (a calendar needs a date), and the save check says which kind fits instead.
 
@@ -199,7 +200,7 @@ function checkPiece(at, node, { screen, screens, tableNamed, refuse }) {
   if (node.preset !== undefined && !(presetFields.length && presetFields.every((key) => typed(table, key)))) {
     refuse(`${at}.preset`, 'is what every record added here is given, by field: { "<link field>": "=params.id" } on a record\'s page, so a new one belongs to it.');
   }
-  if (node.remove !== undefined && typeof node.remove !== "boolean") refuse(`${at}.remove`, "is true to offer Remove in a record's form (with a confirm).");
+  if (node.remove !== undefined && typeof node.remove !== "boolean") refuse(`${at}.remove`, "is true to offer Remove in a record's form (with Undo after it).");
   if (node.where !== undefined && !isFormula(node.where)) refuse(`${at}.where`, 'is a formula of the record\'s fields keeping some records, such as "=done != true".');
   const adds = node.add !== false;
   const opensDialog = node.open === undefined || node.open === "dialog";
@@ -326,7 +327,8 @@ function pieceParts(node, at, { table, data, state, tail, free, remember }) {
         fields,
         buttons: [
           { type: "button", label: "Save", icon: "save", emphasis: "primary", disabled: "=!form.valid || !form.changed", do: [{ update: { record, set: "=form.values" } }, { closeDialog: dialog }, { notify: "Saved." }] },
-          ...(node.remove ? [{ type: "button", label: "Remove", icon: "close", emphasis: "subtle", confirm: `Remove this ${name}?`, do: [{ markObsolete: { record } }, { closeDialog: dialog }, { notify: "Removed." }] }] : [])
+          // Remove asks nothing: the record can be brought back, so the snackbar says "Removed." with Undo (D-232).
+          ...(node.remove ? [{ type: "button", label: "Remove", icon: "close", emphasis: "subtle", do: [{ markObsolete: { record } }, { closeDialog: dialog }, { notify: "Removed." }] }] : [])
         ]
       }, at)]
     }, at));
@@ -392,6 +394,8 @@ function pieceParts(node, at, { table, data, state, tail, free, remember }) {
   return parts;
 }
 
+/** A record's page's own actions in its bar, at most: with Edit and Remove, the bar's MOST_BAR_ACTIONS (6). */
+const RECORD_ACTIONS = 4;
 const RECORD_SETTINGS = ["type", "from", "name", "title", "subtitle", "image", "focus", "fields", "chips", "notices", "actions", "edit", "remove", "showIf", "class"];
 
 /** The save check of a record page piece (D-177): its table, its screen's id, its fields, focal value, chips and notices. */
@@ -418,8 +422,9 @@ function checkRecordPiece(at, node, { screen, tableNamed, refuse }) {
     refuse(`${at}.name`, 'is one record in lowercase words, such as "plant", for its Edit and Remove ("Edit plant", "Remove this plant?").');
   }
   const action = (item) => isObject(item) && typeof item.label === "string" && Array.isArray(item.do) && item.do.length && Object.keys(item).every((key) => ["label", "icon", "do", "showIf"].includes(key));
-  if (node.actions !== undefined && !(Array.isArray(node.actions) && node.actions.length <= 3 && node.actions.every(action))) {
-    refuse(`${at}.actions`, 'is the record\'s own actions in the top bar, at most 3, each { "label": "Watered", "icon": "done", "do": [steps], "showIf"?: "=row.…" }: what a person does to this record (Edit and Remove come by themselves).');
+  // With Edit and Remove, the bar's six (MOST_BAR_ACTIONS): two as icons, the rest in its overflow menu.
+  if (node.actions !== undefined && !(Array.isArray(node.actions) && node.actions.length <= RECORD_ACTIONS && node.actions.every(action))) {
+    refuse(`${at}.actions`, `is the record's own actions in the top bar, at most ${RECORD_ACTIONS}, each { "label": "Watered", "icon": "done", "do": [steps], "showIf"?: "=row.…" }: what a person does to this record (Edit and Remove come by themselves).`);
   }
   const formEntry = (item) => typeof item === "string" || (isObject(item) && typeof item.field === "string");
   if (node.edit !== undefined && typeof node.edit !== "boolean" && !(Array.isArray(node.edit) && node.edit.length && node.edit.every(formEntry))) {
@@ -487,7 +492,12 @@ function recordParts(node, at, { table, screen, data, tail, free, remember, titl
       }, at)]
     }, at));
   }
-  if (node.remove) buttons.push({ type: "button", label: "Remove", icon: "close", confirm: `Remove this ${node.name}? It can be brought back from the Data tab.`, do: [{ markObsolete: { record } }, { notify: "Removed." }, { go: { screen: screen.parent } }] });
+  // Remove asks nothing: the record can be brought back, so the snackbar says "Removed." with Undo (D-232).
+  if (node.remove) {
+    const remove = { type: "button", label: "Remove", icon: "close", do: [{ markObsolete: { record } }, { notify: "Removed." }, { go: { screen: screen.parent } }] };
+    UNDONE_REMOVES.add(remove);
+    buttons.push(remove);
+  }
   if (buttons.length) parts.push(remember({ type: "actions", content: buttons }, at));
   return parts;
 }

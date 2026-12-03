@@ -7,7 +7,7 @@ import { connectTestDb, expect, expectRefusal, homeApi, openShell, seedChat, see
 // page here: what he makes is seeded as the server writes it, and "another person" is the owner looking at Ben's.
 // A public room made with New room has its maker in it and its start line, and its maker can leave it, empty and faded;
 // Ben's public room is faded in the owner's Rooms until they open it, which joins them; Ben's chat with a bot and his chats with
-// others aren't the owner's to open (404); a private room opens Invite at once, which brings a bot in; a person in
+// others aren't the owner's to open (404); a new room opens Invite at once, which brings a bot in; a person in
 // People opens the owner's private chat with them; Bots' + opens Add bots. Then the density the sidebar is for: at
 // 1280 by 800, a home of 8 people, 10 rooms and 20 bots shows most of itself on one screen, and folded sections show
 // only what needs the person; screenshots of both are the output, with the rows counted in the test's annotations.
@@ -91,7 +91,7 @@ async function newRoom(page: Page, home: Home, kind: "Public" | "Private", name:
   await dialog.getByRole("radiogroup", { name: "Who can open it" }).locator("label").filter({ hasText: kind }).click();
   await dialog.getByRole("textbox", { name: "Name" }).fill(name);
   const made = answered(page, "POST", `/api${home.path}/chats`);
-  await dialog.getByRole("button", { name: "Create", exact: true }).click();
+  await dialog.getByRole("button", { name: "Create room", exact: true }).click();
   const { chat } = await (await made).json();
   await expect(dialog).toBeHidden();
   await expect(page).toHaveURL(new RegExp(`[?&]chat=${chat.id}\\b`, "u"));
@@ -120,7 +120,12 @@ test("a public room starts with its maker and their start line, its maker leaves
     const row = shell.chatRow(page, title);
     await expect(row).toHaveAttribute("aria-current", "page");
     await expect(row).not.toHaveClass(FADED);
-    // Its people invite people and bots, in a public room too (8ccf7bd).
+    // Invite opens by itself, as after a private room, so the room gets who answers there; closed, it stays in the
+    // header: its people invite people and bots, in a public room too (8ccf7bd).
+    const inviting = page.getByRole("dialog", { name: "Invite", exact: true });
+    await expect(inviting.getByText(`Everyone in the home can open “${title}” already.`, { exact: false })).toBeVisible();
+    await inviting.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(inviting).toBeHidden();
     await expect(shell.chat(page).getByRole("button", { name: "Invite", exact: true })).toBeVisible();
 
     // Its maker leaves with the header's Leave room: the room stays, with nobody in it, faded in their Rooms, and stays
@@ -219,7 +224,7 @@ test("a private room opens Invite at once, which invites a bot; Bots' + opens Ad
     await page.getByRole("option", { name: /Chef/u }).click();
     await invite.locator(".mb-invite__note").click();
     const added = answered(page, "POST", `/api${home.path}/chats/${room.id}/members`);
-    await invite.getByRole("button", { name: "Add", exact: true }).click();
+    await invite.getByRole("button", { name: "Invite", exact: true }).click();
     expect((await added).ok()).toBe(true);
     await expect(invite).toBeHidden();
     await expect(chip(page, title)).toContainText("Private · You and Chef");

@@ -31,7 +31,7 @@ Record functions ` +
   `soonest due first, at most 100 (capped: there were more); only the tables this app's screens or rules use, and it only reads
 - await route.order(stops) → the stops [{ key, area, areaOrder, distance }] in walking order: by areaOrder, then the ` +
   `farthest from the exit (distance) first, stops without areaOrder last in their order
-- today() → "YYYY-MM-DD": today's date in the home's time zone (Apps → Look), the day screens' today() is, whatever runs ` +
+- today() → "YYYY-MM-DD": today's date in the home's time zone (BotApp Center → Look), the day screens' today() is, whatever runs ` +
   `the script (a button, a screen, a job, a bot's app_call); use it, never new Date(), for "today" (a function script has ` +
   `none: its formula passes today() in). A test gives its day as today: "2026-11-29" (else the day in UTC as it runs).
 - homeDay(value) → "YYYY-MM-DD": the day a date and time ("2026-12-01T20:30:00.000Z") falls on in the home's time zone, ` +
@@ -232,7 +232,7 @@ export async function writeScript({
       failures = [{
         error: unusable
           ? `the model's answer wasn't usable JSON: ${error.message}`
-          : `the model couldn't answer: ${error.message} Stopped after this round, as another would fail the same way: try script_write again later.`
+          : `the model couldn't answer: ${error.message} Stopped after this round, as another would fail the same way: try writing it again later.`
       }];
       await scripts.recordRound(appRow.id, key, round, { passed: 0, failed: 1, failures }, call);
       if (unusable) continue;

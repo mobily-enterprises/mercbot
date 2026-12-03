@@ -12,6 +12,13 @@ describe("account app placement composition", () => {
     expect(ids).not.toContain("users.account.settings.notifications");
   });
 
+  // Account details keeps what only it has (Profile, and the preferences Settings lacks): the bots' rules and Spending
+  // are Settings → Permissions' and Settings → Spending's, so they aren't here twice (UX pass, SR-Q1).
+  it("lists Profile and Preferences only, never Settings' Bots rules or Spending again", () => {
+    const sections = getPlacements().filter((placement) => placement.target === "settings.sections" && placement.owner === "account-settings");
+    expect(sections.map((placement) => placement.props.title)).toEqual(["Profile", "Preferences"]);
+  });
+
   // A person's own copy (D-81) is opened with its key: nobody signs in or out of it. A copy built on Mercbot adds its
   // own links (src/placementExtensions.js).
   it("offers no signing in or out", () => {

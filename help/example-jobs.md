@@ -16,7 +16,7 @@ A bot plans five dinners a week around everyone's tastes, the nights with footba
 
 ## The household paperwork keeper
 
-A bot keeps an eye on bills, renewals and warranties. It searches the mailbox for invoices, puts the amounts and due dates in a spreadsheet, and flags anything that has gone up since last year. A month before the car insurance renews, it compares a few quotes on the web and reports back. It never pays or switches anything itself.
+A bot keeps an eye on bills, renewals and warranties. It searches the mailbox for invoices, keeps the amounts and due dates in the home's tables, such as a **Bills and subscriptions** app, and flags anything that has gone up since last year. A month before the car insurance renews, it compares a few quotes on the web and reports back. It never pays or switches anything itself.
 
 ## The shop's stock keeper
 
@@ -51,7 +51,7 @@ A good scenario becomes a reliable bot when its job is clear and stays clear. To
 3. **Run the job by hand first.** Ask for it a few times in the chat and correct anything that's off, until the result is what you want.
 4. **Save the method.** Ask the bot to save what it did as a skill, or teach it by recording yourself doing the task on the computer of a chat it leads.
 5. **Then make it repeat.** Ask for a routine, such as "every Friday at 4", in the chat where the results should go, one the bot leads: only a chat's leader runs routines there. The bot tells you when it will run, with your time zone, and you can pause or edit it under **Routines** in **Chat details**, or on the bot's card.
-6. **Set your limits.** In **Settings**, add rules for what the bot may do on its own and what it should always ask about first.
+6. **Set your limits.** In **Settings** → **Permissions**, add rules for what the bot may do on its own and what it should always ask about first.
 
 You don't have to start from scratch. The **Bot templates** gallery at [/templates](/templates) has ready-made bots, each with one clear job, made by the Mercbot team for families, small businesses and companies. Each template shows you its full instructions, skills and routines before you add it. Once added, it says what it does and starts on what you ask, offers a routine only after a first piece of work you're happy with, and asks before it sends anything.
 

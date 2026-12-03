@@ -54,7 +54,7 @@ describe("Stop on the working line", () => {
     expect(html, "the row itself isn't read out").toMatch(/^<div class="mb-status mb-timeline__item mb-timeline__item--turn">/u);
     expect(html).toMatch(/<span class="mb-status__line" role="status">/u);
     expect(html.match(/role="status"/gu)).toHaveLength(1);
-    expect(html).toMatch(/Opening facebook\.com…<\/span><\/span><button/u);
+    expect(html.replaceAll("<!---->", "")).toMatch(/Opening facebook\.com…<\/span><\/span><button/u);
   });
 
   it("names every bot it stops", async () => {

@@ -88,14 +88,15 @@ function whenLine(task) {
   return parts.join(" · ");
 }
 
-async function act(task, work, done) {
+// What was done is said in the snackbar, with Undo when `undoOf` offers one for the task as it is now.
+async function act(task, work, done, undoOf = () => undefined) {
   const key = keyOf(task);
   if (busy.value.has(key)) return;
   busy.value = new Set([...busy.value, key]);
   try {
     await work();
     await load();
-    if (done) emit("notify", done);
+    if (done) emit("notify", done, undoOf(list.value?.tasks.find((entry) => keyOf(entry) === key)));
   } catch (error) {
     emit("failure", error);
   } finally {
@@ -110,7 +111,9 @@ function toggle(task) {
     watch: () => appsApi.setWatch(task.id, on),
     job: () => appsApi.setScriptEnabled(task.where.appSlug, task.key, on)
   }[task.kind];
-  return act(task, work, on ? `Resumed “${task.name}”` : `Paused “${task.name}”`);
+  // A pause offers Undo to whoever may resume it (D-237), which resumes it.
+  const undoOf = (paused) => (paused?.can.resume ? { label: "Undo", handler: () => toggle(paused) } : undefined);
+  return act(task, work, on ? `Resumed “${task.name}”` : `Paused “${task.name}”`, on ? undefined : undoOf);
 }
 
 function remove() {

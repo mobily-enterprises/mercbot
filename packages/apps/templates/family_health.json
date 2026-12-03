@@ -101,7 +101,7 @@
       "items": [
         {
           "screen": "people",
-          "label": "People",
+          "label": "Family",
           "icon": "person"
         },
         {
@@ -124,7 +124,7 @@
             "kind": "list",
             "from": "family_members",
             "sort": "name",
-            "name": "person",
+            "name": "family member",
             "title": "=row.name",
             "supporting": "=age_words(row.birthday)",
             "chip": {
@@ -146,7 +146,7 @@
               "allergies",
               "notes"
             ],
-            "empty": "No one yet: add each person in the family."
+            "empty": "No one yet: add each family member."
           },
           {
             "type": "supporting",
@@ -181,7 +181,7 @@
                   {
                     "field": "next_due",
                     "label": "Next due",
-                    "hint": "For a reminder"
+                    "hint": "Shows under Coming up"
                   },
                   "notes",
                   "document"
@@ -203,7 +203,7 @@
           {
             "type": "record",
             "from": "family_members",
-            "name": "person",
+            "name": "family member",
             "title": "=row.name",
             "subtitle": "=age_words(row.birthday)",
             "notices": [
@@ -283,7 +283,7 @@
               {
                 "field": "next_due",
                 "label": "Next due",
-                "hint": "For a reminder"
+                "hint": "Shows under Coming up"
               },
               "notes",
               "document"
@@ -321,12 +321,12 @@
               {
                 "field": "next_due",
                 "label": "Next due",
-                "hint": "For a reminder"
+                "hint": "Shows under Coming up"
               },
               "notes",
               "document"
             ],
-            "empty": "Nothing due: give a visit a next due date for a reminder."
+            "empty": "Nothing due: give a visit a next due date to see it here."
           }
         ]
       },
@@ -350,7 +350,7 @@
               {
                 "field": "next_due",
                 "label": "Next due",
-                "hint": "For a reminder"
+                "hint": "Shows under Coming up"
               },
               "notes",
               "document"

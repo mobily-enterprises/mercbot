@@ -289,7 +289,9 @@ test("an app's scripts", async (context) => {
   });
   await context.test("a switched-off button script says so", async () => {
     await scripts.setEnabled(actor, "sales", "close_deal", false, options);
-    await assert.rejects(runtime.action(ctx, { ...page, path: "content/0/do" }), /switched off/u);
+    await assert.rejects(runtime.action(ctx, { ...page, path: "content/0/do" }), {
+      message: "“Marks a deal won and logs a note” is switched off: an owner or admin can switch it on in the app's Logic tab."
+    });
     await scripts.setEnabled(actor, "sales", "close_deal", true, options);
   });
 

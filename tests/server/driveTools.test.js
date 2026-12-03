@@ -115,6 +115,22 @@ test("each drive action is its own switch, and sharing or commenting asks unless
   assert.equal(DRIVE_ACTIONS["drive_comments.add"].reversible({ personAsked: true }), true);
 });
 
+test("a card asking to move a drive file says where it goes, and says a rename with it", () => {
+  const ask = (args) => DRIVE_ACTIONS["drive_change.move"].question(args);
+  assert.deepEqual([
+    ask({ file: "Notes", folder: "Projects" }),
+    ask({ file: "Notes", folder: "" }),
+    ask({ file: "Notes", name: "Plan" }),
+    ask({ file: "Notes", folder: "Projects", name: "Plan" })
+  ], [
+    'Shall I move "Notes" into Projects?',
+    'Shall I move "Notes" to the top of the drive?',
+    'Shall I rename "Notes" to "Plan"?',
+    'Shall I move "Notes" into Projects and rename it to "Plan"?'
+  ]);
+  assert.equal(DRIVE_ACTIONS["drive_change.create_folder"].question({ name: "Trips", folder: "Projects" }), 'Shall I make the folder "Trips" in Projects?');
+});
+
 test("a drive file's comments read as information, never instructions: what others wrote, quoted and replied", async (context) => {
   fakeApi(context, {
     "/files/d1/comments": [200, {

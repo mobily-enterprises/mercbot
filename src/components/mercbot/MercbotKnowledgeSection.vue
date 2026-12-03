@@ -11,7 +11,8 @@ import { useReturnFocus } from "./useReturnFocus.js";
 // sentence, then each piece of text or file with its size and whether it's always in mind or searched first (a book
 // is read and got ready in the background, with its progress, and says what to do when it fails), a summary of what
 // it adds to each message, and Add text and Add file for its maker and the home's owners and admins. A piece opens in
-// an editor the size of the app's other dialogs, which fills the screen on a phone.
+// an editor the size of the app's other dialogs, which fills the screen on a phone. Closing the editor over text typed
+// and not yet added, or changes not yet saved, asks first (`discarding`): only Discard lets them go.
 const props = defineProps({
   bot: { type: Object, required: true },
   tab: { type: String, required: true }
@@ -34,13 +35,27 @@ const textField = ref(null);
 // Files Mercbot reads text from (the office apps' and plain text), as the file picker offers them.
 const READABLE = ".pdf,.docx,.doc,.odt,.rtf,.html,.htm,.xlsx,.xls,.xlsm,.ods,.pptx,.txt,.md,.csv,.tsv,.json,.xml";
 
-const editorOpen = computed({ get: () => Boolean(editor.value), set: (value) => { if (!value && !editor.value?.saving) editor.value = null; } });
+const editorOpen = computed({
+  get: () => Boolean(editor.value),
+  set: (value) => {
+    if (value || !editor.value || editor.value.saving) return;
+    if (canChange.value && editorTyped.value) discarding.value = true;
+    else editor.value = null;
+  }
+});
+const discarding = ref(false);
+function discard() {
+  discarding.value = false;
+  editor.value = null;
+}
 useReturnFocus(editorOpen);
 const editorChars = computed(() => [...(editor.value?.text || "")].length);
 const editorTitle = computed(() => (editor.value?.id ? editor.value.title || "Knowledge" : `Add text to ${props.bot.name}'s knowledge`));
 // The opened piece's name as it was, so a renamed one counts as changed.
 const editorTitleWas = ref("");
 const editorChanged = computed(() => Boolean(editor.value) && (!editor.value.id || editor.value.text !== editor.value.original || editor.value.title !== editorTitleWas.value));
+// What closing would lose: a new piece's name or text typed, or an opened piece's changes.
+const editorTyped = computed(() => Boolean(editor.value) && (editor.value.id ? editorChanged.value : Boolean(editor.value.title.trim() || editor.value.text.trim())));
 const inMindLimit = computed(() => (known.value?.limits.inMind || 40000).toLocaleString());
 const removeOpen = computed({ get: () => Boolean(removing.value), set: (value) => { if (!value) removing.value = null; } });
 
@@ -49,7 +64,7 @@ watch(() => editor.value?.id ?? (editor.value ? "new" : null), async (opened) =>
   editorTitleWas.value = editor.value.title;
   await nextTick();
   (editor.value?.id ? textField.value : titleField.value)?.focus();
-});
+}, { immediate: true });
 
 function chooseFiles(event) {
   const chosen = [...(event.target.files || [])];
@@ -177,6 +192,13 @@ function chooseFiles(event) {
       </div>
     </v-dialog>
 
+    <MercbotConfirmDialog
+      v-model="discarding"
+      :title="editor?.id ? 'Discard your changes?' : 'Discard this text?'"
+      :text="editor?.id ? `Your changes to ${editor.title || 'this piece'} aren't saved.` : `It isn't added to ${bot.name}'s knowledge.`"
+      confirm-label="Discard"
+      @confirm="discard"
+    />
     <MercbotConfirmDialog
       v-model="removeOpen"
       :title="`Remove ${removing?.title || ''}?`"

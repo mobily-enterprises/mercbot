@@ -9,8 +9,8 @@ import { useReturnFocus } from "./useReturnFocus.js";
 
 // Settings → Templates (D-98, amended 20 November): the home's own templates, each with its tag, its line and how many
 // bots use it, for everyone in the home. Its owners and admins Edit one on the draft screen, where Save warns that the
-// changes reach every bot using it from its next reply, and records what changed, and by whom, in their Instructions;
-// and Delete one no bot uses. Mercbot's library is in the gallery.
+// changes reach every bot using it from its next reply (one no bot uses saves at once), and records what changed, and by
+// whom, in their Instructions; and Delete one no bot uses. Mercbot's library is in the gallery.
 const emit = defineEmits(["failure", "notify"]);
 const display = useDisplay();
 const phone = computed(() => display.width.value < 600);
@@ -73,8 +73,13 @@ function closeEditor() {
   else editing.value = null;
 }
 
-async function save() {
-  const draft = pending.value;
+/** The draft screen's Save: at once for a template no bot uses, else once the question naming its reach is agreed. */
+function askToSave(draft) {
+  if (editing.value?.usedBy) pending.value = draft;
+  else return save(draft);
+}
+
+async function save(draft = pending.value) {
   const template = editing.value;
   saving.value = true;
   saveError.value = "";
@@ -166,7 +171,7 @@ async function remove() {
             :saving="saving"
             :save-error="saveError"
             :save-problems="saveProblems"
-            @save="pending = $event.draft"
+            @save="askToSave($event.draft)"
           />
         </div>
       </div>
@@ -177,7 +182,7 @@ async function remove() {
       :text="reach(asked.usedBy)"
       confirm-label="Save"
       :danger="false"
-      @confirm="save"
+      @confirm="save()"
     />
     <MercbotConfirmDialog
       v-model="deleting"

@@ -2,7 +2,7 @@
 import { ref } from "vue";
 import { useRouter } from "vue-router";
 import { currentHome } from "./homeApi.js";
-import { roleLabel, useHomes } from "./homesApi.js";
+import { switcherRole, useHomes } from "./homesApi.js";
 import MercbotNewHomeDialog from "./MercbotNewHomeDialog.vue";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import { HOME_TILES, ON_IDENTITY } from "@/theme/palettes.js";
@@ -81,7 +81,7 @@ function startNewHome() {
           </template>
           <span class="mb-home-menu__text">
             <span class="mb-home-menu__name">{{ home.name }}</span>
-            <span class="mb-home-menu__role">{{ roleLabel(home.role) }}</span>
+            <span v-if="switcherRole(home, homes)" class="mb-home-menu__role">{{ switcherRole(home, homes) }}</span>
           </span>
           <template #append>
             <v-icon v-if="home.slug === currentHome()" icon="$check" size="16" />

@@ -1,10 +1,44 @@
+// The tiny bot of D-229 (src/components/mercbot/tinyCloud.js) as one-colour icons: 24×24 path data made Vuetify aliases
+// below, for the icons of a bot (`smartToy`) and of reacting (`mood`, `addReaction`),
+// which drew a robot or a round face with two dot eyes. The cloud's outline is one path around the cumulus' puffs (D-44);
+// each eye is cut out of it (its white), with the iris filled back in and its two highlights cut out of the iris, so the
+// eyes shine in any one colour.
+const BODY = "M4.5 21.25H19.5A3.25 3.25 0 0 0 22.34 16.42A4.75 4.75 0 0 0 18.48 9.77A6.5 6.5 0 0 0 5.52 9.77A4.75 4.75 0 0 0 1.66 16.42A3.25 3.25 0 0 0 4.5 21.25Z";
+// An ellipse, clockwise (sweep 1) to cut out of the cloud, or anticlockwise (0) to fill back in.
+const ring = (cx, cy, rx, ry, sweep) => {
+  const [left, right, y] = [cx - rx, cx + rx, cy].map((value) => Number(value.toFixed(2)));
+  return `M${left} ${y}A${rx} ${ry} 0 1 ${sweep} ${right} ${y}A${rx} ${ry} 0 1 ${sweep} ${left} ${y}Z`;
+};
+// A manga eye: a tall white, nearly filled by a big iris resting on its lower edge (the white shows as a sliver above),
+// a large highlight and a small sparkle.
+const glyphEye = (cx, cy, { rx = 3.2, ry = 4.3 } = {}) => {
+  const irisRy = Number((ry - 0.75).toFixed(2));
+  const irisY = Number((cy + 0.75).toFixed(2));
+  return [
+    ring(cx, cy, rx, ry, 1),
+    ring(cx, irisY, Number((rx - 0.45).toFixed(2)), irisRy, 0),
+    ring(cx - 0.8, irisY - 1.1, 1.05, 1.25, 1),
+    ring(cx + 0.85, irisY + 1.3, 0.55, 0.55, 1)
+  ].join("");
+};
+
+/** The tiny bot: the cloud with its two big eyes. */
+const TINY_CLOUD_GLYPH = `${BODY}${glyphEye(8.2, 14.75)}${glyphEye(15.8, 14.75)}`;
+/** Reacting: the tiny cloud smiling, its eyes a little higher over a smile cut out of it. */
+const TINY_CLOUD_SMILE_GLYPH = `${BODY}${glyphEye(8.3, 13.8, { rx: 3.1, ry: 3.9 })}${glyphEye(15.7, 13.8, { rx: 3.1, ry: 3.9 })}M10 18.4Q12 19.2 14 18.4Q12 21.2 10 18.4Z`;
+/** Adding a reaction: the smiling tiny cloud with a plus beside its top. */
+const TINY_CLOUD_ADD_GLYPH = `${TINY_CLOUD_SMILE_GLYPH}M19.9 0.6h1.5v1.95h1.95v1.5h-1.95v1.95h-1.5v-1.95h-1.95v-1.5h1.95Z`;
+
 // Mercbot's own icons, as 24x24 SVG path data, each a Vuetify alias (`deployedCode` is `$deployedCode`): Material
-// Symbols Rounded glyphs (Apache-2.0, @iconify-json/material-symbols 1.2.97) that JSKIT's aliases lack.
+// Symbols Rounded glyphs (Apache-2.0, @iconify-json/material-symbols 1.2.97) that JSKIT's aliases lack, and Mercbot's
+// tiny cloud (above), which takes the place of JSKIT's own robot (`smartToy`).
 const icons = Object.freeze({
+  // A bot and reacting are Mercbot's tiny cloud with big manga eyes (D-229), never a robot or a round face.
+  addReaction: TINY_CLOUD_ADD_GLYPH,
+  mood: TINY_CLOUD_SMILE_GLYPH,
+  smartToy: TINY_CLOUD_GLYPH,
   // account-box
   accountBox: "M5 17.85q1.35-1.325 3.138-2.087T12 15t3.863.763T19 17.85V5H5zm9.475-5.875Q15.5 10.95 15.5 9.5t-1.025-2.475T12 6T9.525 7.025T8.5 9.5t1.025 2.475T12 13t2.475-1.025M5 21q-.825 0-1.412-.587T3 19V5q0-.825.588-1.412T5 3h14q.825 0 1.413.588T21 5v14q0 .825-.587 1.413T19 21zm1.725-2h10.55q-1.1-.975-2.488-1.487T12 17t-2.812.513T6.725 19m4.213-8.437Q10.5 10.125 10.5 9.5t.438-1.062T12 8t1.063.438T13.5 9.5t-.437 1.063T12 11t-1.062-.437m1.062.862",
-  // add-reaction
-  addReaction: "M12 22q-2.075 0-3.9-.788t-3.175-2.137T2.788 15.9T2 12t.788-3.9t2.137-3.175T8.1 2.788T12 2q.825 0 1.625.125t1.55.375q.575.2.725.588t.025.762t-.462.588t-.763.037q-.65-.225-1.312-.35T12 4Q8.675 4 6.337 6.338T4 12t2.338 5.663T12 20t5.663-2.337T20 12q0-.45-.05-.9t-.15-.875q-.125-.475.125-.775t.625-.375t.738.113t.487.712q.125.5.175 1.025T22 12q0 2.075-.787 3.9t-2.138 3.175t-3.175 2.138T12 22m8-17h-1q-.425 0-.712-.288T18 4t.288-.712T19 3h1V2q0-.425.288-.712T21 1t.713.288T22 2v1h1q.425 0 .713.288T24 4t-.288.713T23 5h-1v1q0 .425-.288.713T21 7t-.712-.288T20 6zm-4.5 6q.625 0 1.063-.437T17 9.5t-.437-1.062T15.5 8t-1.062.438T14 9.5t.438 1.063T15.5 11m-7 0q.625 0 1.063-.437T10 9.5t-.437-1.062T8.5 8t-1.062.438T7 9.5t.438 1.063T8.5 11m3.5 6.5q1.45 0 2.675-.7t1.975-1.9q.15-.3-.025-.6T16.1 14H7.9q-.35 0-.525.3t-.025.6q.75 1.2 1.988 1.9t2.662.7",
   // ads-click
   adsClick: "M12 8q-1.65 0-2.825 1.175T8 12q0 1.125.563 2.075t1.562 1.475q.4.2.563.587t-.013.788q-.175.35-.525.525t-.7 0q-1.575-.75-2.512-2.225T6 12q0-2.5 1.75-4.25T12 6q1.775 0 3.263.938T17.475 9.5q.15.35-.012.7t-.513.5q-.4.175-.8 0t-.6-.575q-.525-1-1.475-1.562T12 8m0-4Q8.65 4 6.325 6.325T4 12q0 3.15 2.075 5.4t5.2 2.55q.425.05.737.375t.288.75t-.313.7t-.712.25q-1.95-.125-3.638-.975t-2.95-2.213t-1.975-3.125T2 12q0-2.075.788-3.9t2.137-3.175T8.1 2.788T12 2q3.925 0 6.838 2.675t3.187 6.6q.05.4-.237.688t-.713.312t-.762-.275t-.388-.725q-.375-3-2.612-5.137T12 4m7.55 17.5l-3.3-3.275l-.75 2.275q-.125.35-.475.338t-.475-.363L12.275 12.9q-.1-.275.125-.5t.5-.125l7.575 2.275q.35.125.363.475t-.338.475l-2.275.75l3.3 3.3q.425.425.425.975t-.425.975t-.987.425t-.988-.425",
   // alternate-email
@@ -105,8 +139,6 @@ const icons = Object.freeze({
   minimize: "M7 21q-.425 0-.712-.288T6 20t.288-.712T7 19h10q.425 0 .713.288T18 20t-.288.713T17 21z",
   // mobile
   mobile: "M7 23q-.825 0-1.412-.587T5 21V3q0-.825.588-1.412T7 1h10q.825 0 1.413.588T19 3v3.1q.45.175.725.55T20 7.5v2q0 .475-.275.85T19 10.9V21q0 .825-.587 1.413T17 23zm0-2h10V3H7zm0 0V3zm5.713-15.288Q13 5.425 13 5t-.288-.712T12 4t-.712.288T11 5t.288.713T12 6t.713-.288",
-  // mood
-  mood: "M15.5 11q.625 0 1.063-.437T17 9.5t-.437-1.062T15.5 8t-1.062.438T14 9.5t.438 1.063T15.5 11m-7 0q.625 0 1.063-.437T10 9.5t-.437-1.062T8.5 8t-1.062.438T7 9.5t.438 1.063T8.5 11m-.4 10.213q-1.825-.788-3.175-2.138T2.788 15.9T2 12t.788-3.9t2.137-3.175T8.1 2.788T12 2t3.9.788t3.175 2.137T21.213 8.1T22 12t-.788 3.9t-2.137 3.175t-3.175 2.138T12 22t-3.9-.788m9.575-3.537Q20 15.35 20 12t-2.325-5.675T12 4T6.325 6.325T4 12t2.325 5.675T12 20t5.675-2.325M12 17.5q1.45 0 2.675-.7t1.975-1.9q.15-.3-.025-.6T16.1 14H7.9q-.35 0-.525.3t-.025.6q.75 1.2 1.988 1.9t2.662.7",
   // more-horiz
   moreHoriz: "M6 14q-.825 0-1.412-.587T4 12t.588-1.412T6 10t1.413.588T8 12t-.587 1.413T6 14m6 0q-.825 0-1.412-.587T10 12t.588-1.412T12 10t1.413.588T14 12t-.587 1.413T12 14m6 0q-.825 0-1.412-.587T16 12t.588-1.412T18 10t1.413.588T20 12t-.587 1.413T18 14",
   // open-in-full
@@ -155,4 +187,4 @@ const icons = Object.freeze({
   verifiedUser: "m10.95 12.7l-1.4-1.4q-.3-.3-.7-.3t-.7.3t-.3.713t.3.712l2.1 2.125q.3.3.7.3t.7-.3l4.25-4.25q.3-.3.3-.712t-.3-.713t-.712-.3t-.713.3zm.725 9.175q-.15-.025-.3-.075Q8 20.675 6 17.637T4 11.1V6.375q0-.625.363-1.125t.937-.725l6-2.25q.35-.125.7-.125t.7.125l6 2.25q.575.225.938.725T20 6.375V11.1q0 3.5-2 6.538T12.625 21.8q-.15.05-.3.075T12 21.9t-.325-.025M12 19.9q2.6-.825 4.3-3.3t1.7-5.5V6.375l-6-2.25l-6 2.25V11.1q0 3.025 1.7 5.5t4.3 3.3m0-7.9"
 });
 
-export { icons };
+export { TINY_CLOUD_ADD_GLYPH, TINY_CLOUD_GLYPH, TINY_CLOUD_SMILE_GLYPH, icons };

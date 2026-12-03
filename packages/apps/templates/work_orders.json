@@ -7,7 +7,7 @@
   "audiences": [
     "business"
   ],
-  "description": "Jobs for your crews on a timeline and a board, each with its address, parts and before and after photos.",
+  "description": "Jobs for your crews on a timeline, each with its address, parts and before and after photos.",
   "uses": [
     "contacts"
   ],
@@ -148,7 +148,7 @@
         },
         {
           "screen": "all",
-          "label": "All",
+          "label": "All jobs",
           "icon": "notes"
         }
       ]
@@ -176,7 +176,9 @@
             "open": "job",
             "preset": {
               "status": "Booked",
-              "priority": "Normal"
+              "priority": "Normal",
+              "starts": "=today()",
+              "finishes": "=today()"
             },
             "fields": [
               "title",
@@ -190,10 +192,6 @@
               {
                 "field": "before_photo",
                 "label": "Before"
-              },
-              {
-                "field": "after_photo",
-                "label": "After"
               },
               "notes"
             ],
@@ -242,7 +240,9 @@
             "open": "job",
             "preset": {
               "status": "Booked",
-              "priority": "Normal"
+              "priority": "Normal",
+              "starts": "=today()",
+              "finishes": "=today()"
             },
             "fields": [
               "title",
@@ -256,10 +256,6 @@
               {
                 "field": "before_photo",
                 "label": "Before"
-              },
-              {
-                "field": "after_photo",
-                "label": "After"
               },
               "notes"
             ]
@@ -373,7 +369,7 @@
                 ]
               },
               {
-                "label": "Done",
+                "label": "Mark as done",
                 "icon": "done",
                 "showIf": "=row.status == \"In progress\" || row.status == \"Waiting for parts\"",
                 "do": [
@@ -391,7 +387,7 @@
                 ]
               },
               {
-                "label": "Invoiced",
+                "label": "Mark as invoiced",
                 "icon": "money",
                 "showIf": "=row.status == \"Done\"",
                 "do": [
@@ -404,7 +400,7 @@
                     }
                   },
                   {
-                    "notify": "Invoiced."
+                    "notify": "Marked as invoiced."
                   }
                 ]
               }

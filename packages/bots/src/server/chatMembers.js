@@ -15,11 +15,12 @@ const EVERYONE_REFUSED = Object.freeze({
   delete: "The home's everyone chat can't be deleted: everyone in the home is in it, for as long as the home has people."
 });
 
-// The line in an archived chat naming the routines and watches its archiving paused.
+// The line in an archived chat naming the routines and watches its archiving paused, and where they're resumed: Settings →
+// Recurring tasks lists both (D-132).
 const ARCHIVED_LINE = Object.freeze({
   text: "Paused while archived",
   reason: "chat_archived",
-  detail: (paused) => `This chat was archived, so its ${paused} paused. They stay paused when it's unarchived: resume them here.`
+  detail: (paused) => `This chat was archived, so its ${paused} paused. They stay paused when it's unarchived: resume them in Settings → Recurring tasks.`
 });
 
 /**
@@ -287,7 +288,7 @@ export function createChatMembers({ records, notices, computer, systemContext, p
       throw new BotsError(404, "Bot not found.", { code: "bots_bot_not_found" });
     }
     if (withPerson && !(await chats.isHomeMember(withPerson, options))) {
-      throw new BotsError(404, "Person not found.", { code: "bots_person_not_found" });
+      throw new BotsError(404, "That person isn't in this home.", { code: "bots_person_not_found" });
     }
     const page = await chats.tuckedAwayWith(options, {
       botId: withBot ? String(withBot) : null,
@@ -362,7 +363,7 @@ export function createChatMembers({ records, notices, computer, systemContext, p
   }
 
   // People and bots added to a room at once, Invite's picks (chatInvites.js).
-  const addMembers = memberAdder({ records, notices, openChat, requireInChat, requireMayInviteBots, tell, told, get });
+  const addMembers = memberAdder({ records, notices, openChat, requireInChat, requireMayInviteBots, tell, get });
 
   /** A person of the home added to a chat by someone in it. */
   const addPerson = (chatId, userId, options) => addMembers(chatId, { people: [userId] }, options);

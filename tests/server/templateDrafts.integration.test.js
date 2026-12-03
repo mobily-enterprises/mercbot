@@ -282,7 +282,7 @@ test("Save and use in Change template points the bot at the new template; foldin
   // Folding goes with a draft: a template of the library's leaves the additions.
   await bots.changeTemplate(other.id, { library: "weekly-meal-planner", foldAdditions: true }, "Pat", as(pat));
   assert.deepEqual(await row(other.id), { library_template: "weekly-meal-planner", home_template_id: null, additions: "Stay." });
-  assert.equal((await patsChatWith(kept.id)).at(-2).body.text, `Now a ${first} bot`);
+  assert.equal((await patsChatWith(kept.id)).at(-2).body.text, `Now on the ${first} template`);
 });
 
 test("an edit records its change line and how many bots it reaches; a stale updatedAt gets 409", async (context) => {

@@ -116,6 +116,26 @@ export function websiteFoldersOn(env) {
   return !/^(?:off|false|no|0)$/iu.test(String(env.MERCBOT_WEBSITE_FOLDERS || "").trim());
 }
 
+// The most published pages a refusal names; past them it says "and others".
+const NAMED_PAGES = 3;
+
+/**
+ * The refusal of removing a website, or changing where it uploads (`doing`), while pages are on it: it names them by
+ * their files' names, NAMED_PAGES at most (`more`: there are others), and says where each is unpublished.
+ * @param {string[]} paths the pages' paths
+ * @param {boolean} more
+ * @param {string} doing
+ */
+function stillPublished(paths, more, doing) {
+  const names = paths.slice(0, NAMED_PAGES).map((pagePath) => `“${path.posix.basename(String(pagePath), ".html")}”`);
+  const one = names.length === 1 && !more;
+  const listed = more ? `${names.join(", ")} and others` : names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
+  return new WebsiteError(409, `${one ? "The page" : "The pages"} ${listed} ${one ? "is" : "are"} published on this website. ` +
+    `Unpublish ${one ? "it" : "them"} before ${doing}: open ${one ? "the" : "each"} page, select Share, then Unpublish.`, {
+    code: "websites_pages_published"
+  });
+}
+
 const foldersOff = () => new WebsiteError(403, "This copy of Mercbot runs on more than one server, so a website can't be a folder on one of them. Choose S3-compatible storage.", {
   code: "websites_folders_off"
 });
@@ -163,6 +183,11 @@ export function createWebsites({ resources, systemContext, env, pages, runsThisC
   async function anyPublished(options) {
     return (await pagePublications.query({ fields: ["slug"], page: { size: 1 } }, passedOn(options))).records.length > 0;
   }
+  /** The refusal of `doing` while pages are on the website (stillPublished), or null: one read of NAMED_PAGES + 1 at most. */
+  async function pagesOn(options, doing) {
+    const { records } = await pagePublications.query({ fields: ["path"], sort: ["id"], page: { size: NAMED_PAGES + 1 } }, passedOn(options));
+    return records.length ? stillPublished(records.map((record) => record.path), records.length > NAMED_PAGES, doing) : null;
+  }
 
   /** The home's website as Settings shows it: never its keys. */
   async function describe(options) {
@@ -202,9 +227,8 @@ export function createWebsites({ resources, systemContext, env, pages, runsThisC
         code: "websites_address_private", params: { host }
       });
     }
-    if (previous && !samePlace(previous, place) && (await anyPublished(options))) {
-      throw new WebsiteError(409, "Pages are published on this website. Unpublish them before changing where it uploads.", { code: "websites_pages_published" });
-    }
+    const moving = previous && !samePlace(previous, place) ? await pagesOn(options, "changing where the website uploads") : null;
+    if (moving) throw moving;
     await siteOf(place).check();
     const { kind, ...settings } = place;
     const stillConfirmed = previous && samePlace(previous, place) && found.baseUrl === baseUrl && found.confirmedAt;
@@ -217,9 +241,8 @@ export function createWebsites({ resources, systemContext, env, pages, runsThisC
 
   /** Forgets the home's website: only once no page is published on it, so none is left that Mercbot can't take back. */
   async function remove(homeId, options) {
-    if (await anyPublished(options)) {
-      throw new WebsiteError(409, "Pages are published on this website. Unpublish them first.", { code: "websites_pages_published" });
-    }
+    const published = await pagesOn(options, "removing the website");
+    if (published) throw published;
     await homeWebsites.deleteWhere({ workspaceId: String(homeId) }, { ...passedOn(options), returning: "none" });
     return { website: null };
   }
@@ -371,4 +394,4 @@ export function createWebsites({ resources, systemContext, env, pages, runsThisC
 }
 
 /** Pure helpers the tests reach directly (rule 64). */
-export const __testables = Object.freeze({ baseUrlOf, placeFrom, slugOf });
+export const __testables = Object.freeze({ baseUrlOf, placeFrom, slugOf, stillPublished });

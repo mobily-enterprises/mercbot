@@ -15,6 +15,7 @@ vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () 
 vi.mock("@jskit-ai/shell-web/client/error", () => ({ useShellWebErrorRuntime: () => ({ report: (entry) => api.reported.push(entry.message) }) }));
 vi.mock("../../src/components/mercbot/filesApi.js", async (original) => ({
   ...(await original()),
+  sendToFolder: async (botId, file, folder) => ({ path: `${folder}/${file.name}` }),
   filesApi: {
     places: async () => api.places(),
     list: async (botId, folder) => api.list(folder),
@@ -125,6 +126,17 @@ describe("a file's row", () => {
 });
 
 describe("New folder", () => {
+  it("names its button Make folder", async () => {
+    const said = [];
+    await browserText({}, {
+      work: async (setup) => {
+        setup.startDialog("folder");
+        said.push(setup.dialogAction);
+      }
+    });
+    expect(said).toEqual(["Make folder"]);
+  });
+
   it("makes one folder when it's sent again while the first is being made", async () => {
     const finishes = [];
     api.makeFolder = (path) => new Promise((resolve) => {
@@ -157,5 +169,47 @@ describe("New folder", () => {
       }
     });
     expect(api.reported).toEqual(["The folder couldn't be made."]);
+  });
+});
+
+// The folder's own buttons say what they do, an upload that went says so and where, and a folder's files are found by
+// name as they're typed (UX pass).
+describe("a folder's tools", () => {
+  const FILES = { path: "/files/shared", entries: [
+    { path: "/files/shared/Receipts", folder: true },
+    { path: "/files/shared/budget.xlsx", size: 2048, modified: "2026-12-01T10:00:00Z" },
+    { path: "/files/shared/recipes.md", size: 300, modified: "2026-12-01T10:00:00Z" }
+  ] };
+
+  it("names New folder and Upload in words", async () => {
+    api.list = async () => FILES;
+    const html = words(await browserText());
+    expect(html).toContain("New folder Upload");
+  });
+
+  it("says the files that went up, and where", async () => {
+    api.list = async () => FILES;
+    await browserText({}, {
+      work: async (setup) => {
+        setup.uploadChosen({ target: { files: [new File(["a"], "menu.md"), new File(["b"], "list.md")], value: "x" } });
+        await vi.waitFor(() => expect(setup.uploads).toEqual([]));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+    });
+    expect(api.reported).toEqual(["Uploaded 2 files to Home files."]);
+  });
+
+  it("finds a folder's files by the letters typed, and says when none has them", async () => {
+    api.list = async () => FILES;
+    const shown = [];
+    await browserText({}, {
+      work: async (setup) => {
+        setup.filter = "rec";
+        shown.push(setup.shownEntries.map((entry) => entry.path));
+        setup.filter = "zz";
+        shown.push(setup.shownEntries.length, setup.filterEmpty);
+      }
+    });
+    expect(shown).toEqual([["/files/shared/Receipts", "/files/shared/recipes.md"], 0, "Nothing in this folder matches “zz”."]);
   });
 });

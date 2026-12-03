@@ -57,6 +57,17 @@ const SORTING = {
   label: ["Labelled", "Took the label off"],
   move: ["Moved", "Moved back to the inbox"]
 };
+// What a card asks to do to `n` emails (`label`: the label or folder, as its owner wrote it), done and undone.
+const ASKED = {
+  archive: [(n) => `archive ${n}`, (n) => `move ${n} back to the inbox`],
+  bin: [(n) => `move ${n} to the bin`, (n) => `take ${n} out of the bin`],
+  spam: [(n) => `mark ${n} as spam`, (n) => `mark ${n} as not spam`],
+  mark_read: [(n) => `mark ${n} as read`, (n) => `mark ${n} as unread`],
+  star: [(n) => `star ${n}`, (n) => `unstar ${n}`],
+  label: [(n, label) => `label ${n} ${label}`, (n, label) => `take the label ${label} off ${n}`],
+  move: [(n, label) => `move ${n} to ${label}`, (n) => `move ${n} back to the inbox`]
+};
+const sortQuestion = ({ action, undo, label, ids }) => `Shall I ${ASKED[action][undo ? 1 : 0](emails(ids.length), label)}?`;
 const sorted = ({ action, undo, label }) => {
   const [done, undone] = SORTING[action];
   if (undo) return action === "label" ? `${undone} ${label}` : undone;
@@ -116,7 +127,7 @@ export const MAIL_ACTIONS = {
       {
         reversible: () => true,
         describe: (args) => `${sorted(args).toLowerCase()}: ${emails(args.ids.length)} in the person's mailbox`,
-        question: (args) => `Shall I do this to ${emails(args.ids.length)}: ${sorted(args).toLowerCase()}?`,
+        question: sortQuestion,
         async run(context, args) {
           const entry = await mailbox(context, args.account);
           const app = MAIL[entry.pluginId];

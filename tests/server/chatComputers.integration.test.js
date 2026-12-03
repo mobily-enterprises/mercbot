@@ -353,7 +353,7 @@ test("teaching a chat's leader takes over the chat's computer to record, and sto
 
   // Teaching is a person's in a chat they can open, for a bot in it that leads it.
   await assert.rejects(teaching.startTeaching(family.id, bots.Chef, as(ben)), (error) => error.statusCode === 409 && error.code === "bots_not_leader" &&
-    error.message === "Only Tripbot uses this chat's computer, so teach it there, or make this bot the leader in Chat details.");
+    error.message === "Only Tripbot uses this chat's computer, so teach Tripbot instead, or make this bot the leader in Chat details.");
   await assert.rejects(teaching.startTeaching(plans.id, bots.Tripbot, as(carla)), { statusCode: 404, code: "bots_bot_not_in_chat" });
   await assert.rejects(teaching.startTeaching(plans.id, bots.Chef, as(anna)), { statusCode: 404, code: "bots_bot_not_in_chat" });
   assert.equal((await computers.status(plans.id)).control, null, "nothing was taken over");
@@ -387,10 +387,10 @@ test("teaching a chat's leader takes over the chat's computer to record, and sto
   const fromTripbot = messages.filter((message) => message.role === "bot");
   assert.ok(fromTripbot.every((message) => message.authorBotId === bots.Tripbot));
   assert.deepEqual(fromTripbot.map((message) => message.body.text), [
-    "Got your demo, thanks. Pulling up the recording now.",
+    "Got your recording, thanks. Pulling it up now.",
     "You worked on example.com and ended up on \"Results for kittens\".",
     [
-      "I've saved your demo as a skill: [Search for kittens](skill:77)",
+      "I've saved your recording as a skill: [Search for kittens](skill:77)",
       "",
       "Here's what I learned:",
       "",
@@ -404,7 +404,7 @@ test("teaching a chat's leader takes over the chat's computer to record, and sto
     ].join("\n")
   ]);
   const stored = await knex("messages").where({ id: finished.id }).first("body");
-  assert.deepEqual({ chip: stored.body.chip, recording: stored.body.recording }, { chip: "Learn from demonstration", recording: undefined },
+  assert.deepEqual({ chip: stored.body.chip, recording: stored.body.recording }, { chip: "Learn from the recording", recording: undefined },
     "the recording is deleted once learned, the chip stays");
   assert.ok(messages.some((message) => message.id === finished.id));
   const working = told.filter((notice) => notice.topic === "bots" && notice.event.type === "working");

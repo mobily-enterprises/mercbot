@@ -261,7 +261,7 @@ onMounted(() => {
             type="number"
             min="1"
             max="500"
-            label="Each a day, at most"
+            label="Daily limit, notices and emails each"
             variant="outlined"
             density="compact"
             hide-details

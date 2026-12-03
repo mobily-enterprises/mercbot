@@ -50,7 +50,7 @@ describe("withAsleepNotes", () => {
     const messages = [mine(1, 0, "<@bot:7> hi"), twiddle(2, 1), mine(3, 40, "and Monday?")];
     expect(withAsleepNotes(messages, chat, messages, "1").map((item) => [item.id, item.kind, item.body.text])).toEqual([
       [1, undefined, "<@bot:7> hi"], [2, undefined, "Sure."], [3, undefined, "and Monday?"],
-      ["asleep-3", "asleep-note", "Twiddle is asleep. @Twiddle to wake them up."]
+      ["asleep-3", "asleep-note", "Twiddle is asleep. @Twiddle to wake it up."]
     ]);
   });
 });

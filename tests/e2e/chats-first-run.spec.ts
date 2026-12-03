@@ -2,6 +2,13 @@ import type { Knex } from "knex";
 import type { Locator, TestInfo } from "@playwright/test";
 import { connectTestDb, expect, homeApi, openShell, shell, sidebarEntry, skipPause, test, type Page, keepShot } from "./harness";
 
+/** What Add N bots says once they're added: each by name, and where they are (useNewBot.js). */
+function addedNote(body: { bots: Array<{ id: string, name: string }>, added: string[] }) {
+  const names = body.added.map((id) => body.bots.find((bot) => String(bot.id) === String(id))?.name);
+  const list = names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  return `Added ${list}. ${names.length === 1 ? "It's" : "They're"} under Bots in the sidebar.`;
+}
+
 // A person's first visit to a new home (plan 4.1, D4, D-109, D-112), on the Test Preview target, in a home of the test's
 // own. Their welcome chat is made at once: their direct chat with the home's main bot, Mercbot, made with it, Private,
 // and nothing else in the list. Mercbot greets them, asks to be named and is renamed, then asks what the home is for:
@@ -13,7 +20,7 @@ import { connectTestDb, expect, homeApi, openShell, shell, sidebarEntry, skipPau
 // output.
 // Not covered here: the intro slides of a person's very first home, as the Test Preview's one person has a home already
 // (D-81: a copy of one's own has one person, so no new person signs in); this home skips them, as a second home does.
-// The welcome chat's steps come at the pace a person reads them (chatsApi.js's ONBOARDING_TIMING, about 20 seconds in
+// The welcome chat's steps come at the pace a person reads them (chatsApi.js's ONBOARDING_TIMING, about 11 seconds in
 // all); the test skips each pause on the page's clock (skipPause) instead of waiting it out.
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/chats-first-run.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
@@ -74,8 +81,15 @@ async function noApps(dialog: Locator) {
 test("a new home's welcome chat names its main bot, picks a ready-made set, and a bot's row in Bots opens its direct chat", async ({ page }, testInfo) => {
   const knex = connectTestDb();
   let home: Awaited<ReturnType<typeof newHome>> | null = null;
+  // Someone who has met Mercbot in another home gets a short welcome (D-238): the person meets it here for the first
+  // time, so their welcome chats in other homes are put back before their naming card while the test runs.
+  let met: Array<{ id: string, onboarding_step: string | null }> = [];
   try {
     home = await newHome(page, knex);
+    met = await knex("conversations as c").join("bots as b", "b.id", "c.direct_bot_id")
+      .where({ "c.direct_user_id": home.owner, "b.is_main": true }).whereNot("c.workspace_id", home.homeId)
+      .select("c.id", "c.onboarding_step");
+    await knex("conversations").whereIn("id", met.map((chat) => chat.id)).update({ onboarding_step: "ask-name" });
     const api = await homeApi(page, home.path);
     await page.clock.install();
 
@@ -132,7 +146,7 @@ test("a new home's welcome chat names its main bot, picks a ready-made set, and 
     const added = await (await teamAdded).json();
     expect([added.added.length, added.skipped, String(added.chatId)]).toEqual([3, [], String(welcome.id)]);
     await expect(dialog).toBeHidden();
-    await expect(page.getByText("Added 3 bots to your home.")).toBeVisible();
+    await expect(page.getByText(addedNote(added))).toBeVisible();
 
     // The welcome chat introduces them, a [Message] for each, and they make no chats of their own.
     await expect(shell.chat(page).getByText("Your home's new bots are here: Restock, Chorus and Docket. Start a chat with one of them whenever you like."))
@@ -170,6 +184,7 @@ test("a new home's welcome chat names its main bot, picks a ready-made set, and 
     expect([String(row.direct_bot_id), String(row.direct_user_id)]).toEqual([restock, home.owner]);
   } finally {
     await home?.remove();
+    for (const chat of met) await knex("conversations").where({ id: chat.id }).update({ onboarding_step: chat.onboarding_step });
     await knex.destroy();
   }
 });

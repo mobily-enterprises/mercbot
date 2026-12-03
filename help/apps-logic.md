@@ -11,7 +11,7 @@ Formulas are short calculations inside an app. The Builder uses them for:
 - **filters**, so a list shows only matching records, such as open deals, or items whose quantity is at or below their reorder level (a filter can compare two of a record's fields)
 - **labels and messages**, such as "Saved Maria Rossi"
 
-Formulas are deliberately simple. They can compare, combine and format values, and use a few ready-made helpers: today's date, the current time, formatting a date or an amount, counting the days or years since a date, adding days or months to a date (31 January plus a month is the end of February), the days between two dates, and the Monday of a date's week or the first of its month. Today's date follows the home's time zone, which owners and admins choose under **Apps** → **Look**; until they do, it's UTC. An empty date or number is neither before nor after anything, so a list of tasks due before today leaves out the tasks with no due date, and so does an "overdue" label.
+Formulas are deliberately simple. They can compare, combine and format values, and use a few ready-made helpers: today's date, the current time, formatting a date or an amount, counting the days or years since a date, adding days or months to a date (31 January plus a month is the end of February), the days between two dates, and the Monday of a date's week or the first of its month. Today's date follows the home's time zone, which owners and admins choose under **BotApp Center** → **Look**; until they do, it's UTC. An empty date or number is neither before nor after anything, so a list of tasks due before today leaves out the tasks with no due date, and so does an "overdue" label.
 
 Totals and charts can group a date field by **day**, **week**, **month** or **year**, such as sales by month, in time order and named like "Nov 2026".
 
@@ -90,7 +90,7 @@ A home's owners and admins see **Turn off** on each script. Use it when a script
 
 ## Every script in the home
 
-The **Scripts** tab in **Apps** lists every script in the home, with its app, its kind and its last run (**OK**, **Failed** or **Not yet**). Formula functions say **Runs in formulas**. It's the quickest place to spot a failing script.
+The **Scripts** tab in **BotApp Center** lists every script in the home, with its app, its kind and its last run (**OK**, **Failed** or **Not yet**). Formula functions say **Runs in formulas**. It's the quickest place to spot a failing script.
 
 ## Safety limits
 
@@ -158,7 +158,7 @@ The app's **Logic** tab has **Connected apps its scripts may use**: a switch for
 - **Who it runs as.** A button uses the connected apps as the person who pressed it; a job, as the person who saved it or last turned it on. Connected accounts are the home's, so this mostly decides who the activity trail names. Sedna is the exception: it only ever sends as that person's own Sedna user. If that person leaves the home, the job stops using connected apps until someone turns it off and on again.
 - **Only a button changes anything.** A button's script can save drafts, send, add events and change files. A job only reads: anything else it tries is refused, with a reason.
 - **Not on a screen's data.** A screen's data runs as whoever opens the screen, so it could copy one person's mail into records everyone sees. Its script can't use connected apps; read them in a button's script or a job instead.
-- **Your approval rules still apply.** A change your rules would ask about (sending an email, deleting something) isn't made straight away. The app asks you to confirm, saying exactly what will happen, such as *Shall I send the draft "Weekly update" to sam@example.com from Gmail?* **Confirm** makes it, as you; **Cancel** leaves it. A confirmation waits 15 minutes.
+- **Your approval rules still apply.** A change your rules would ask about (sending an email, deleting something) isn't made straight away. The app asks you to confirm, saying exactly what will happen, such as *Shall I send the draft "Weekly update" to sam@example.com from Gmail?* **Go ahead** makes it, as you; **Cancel** leaves it. A confirmation waits 15 minutes.
 - **Never public.** An app that uses connected apps or AI stays inside the home: it can't be made public, and a public app can't be given either. Visitors never reach them.
 - **Limits.** Up to 5 connected-app calls a run, and up to 1 MB in each answer.
 - **Recorded.** Each change a script makes in a connected app is in the app's activity trail, with the app, the action and the person.

@@ -1,10 +1,12 @@
 <script setup>
 import { computed } from "vue";
 import MercbotAvatar from "./MercbotAvatar.vue";
+import { kindIcon, kindLabel } from "./chatView.js";
 import { initialsOf } from "./messageAuthors.js";
 
 // What a bot's start_room card proposes (D-122), inside its question card: the room's name, Private or Public, who is
-// in it and the brief that will be its first message; once the person said yes, the room to open.
+// in it and the brief that will be its first message; once the person said yes, the room to open. Public and Private
+// read, with their globe and lock, as every room's do (chatView.js).
 const props = defineProps({
   // The card's action arguments: { title, kind, bots: [{ id, name }], people: [{ id, name }], brief }.
   room: { type: Object, required: true },
@@ -15,7 +17,6 @@ const props = defineProps({
 });
 const emit = defineEmits(["open-chat"]);
 
-const isPublic = computed(() => props.room.kind === "public");
 const botFaces = computed(() => (props.room.bots || []).map((bot) => {
   const home = (props.bots || []).find((entry) => String(entry.id) === String(bot.id));
   return { id: String(bot.id), name: bot.name, face: { id: String(bot.id), name: bot.name, color: home?.color ?? null, shape: home?.shape ?? null } };
@@ -28,8 +29,8 @@ const people = computed(() => (props.room.people || []).map((person) => ({ id: S
     <div class="mb-room-card__head">
       <span class="mb-room-card__title">{{ room.title }}</span>
       <span class="mb-room-card__kind mb-text-12">
-        <v-icon :icon="isPublic ? '$group' : '$lock'" size="14" />
-        {{ isPublic ? "Public" : "Private" }}
+        <v-icon :icon="kindIcon(room)" size="14" />
+        {{ kindLabel(room) }}
       </span>
     </div>
     <ul class="mb-room-card__members" aria-label="In the room">

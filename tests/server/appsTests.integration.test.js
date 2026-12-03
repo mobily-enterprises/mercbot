@@ -162,7 +162,7 @@ test("Publish is refused while a test fails, naming it with its code, and goes t
   await assert.rejects(capability.publishDraft(ctx, "pantry", {}), (error) => {
     assert.equal(error.code, "apps_tests_failing");
     assert.equal(error.statusCode, 409);
-    assert.match(error.message, /^Not published: Test "Typing bread adds it", step 1: expected a create in items with name Bread; it saved a create in items \(got false and name milk\) instead\. Tests: 1 of 2 pass\. Fix the app or the test, then publish again\.$/u);
+    assert.match(error.message, /^Not published: Test "Typing bread adds it", step 1: expected a create in items with name Bread; it saved a create in items \(got false and name milk\) instead\. Tests: 1 of 2 pass\. Ask the Builder to fix the app or the test, then publish again\.$/u);
     assert.deepEqual(error.params, { test: "Typing bread adds it", step: 1, why: 'Test "Typing bread adds it", step 1: expected a create in items with name Bread; it saved a create in items (got false and name milk) instead.', line: "Tests: 1 of 2 pass" });
     return true;
   });

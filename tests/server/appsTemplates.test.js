@@ -134,6 +134,13 @@ test("each template's summary names the bot it comes with, or none", () => {
   assert.deepEqual([byKey.meal_planner.bot, byKey.recipes.bot, byKey.journal.bot], ["weekly-meal-planner", "weekly-meal-planner", null]);
 });
 
+// Get BotApps' cards name a template's tables as the home will see them, never their keys (UX pass).
+test("each template's summary names its tables by the names the home will see", () => {
+  const byKey = Object.fromEntries(templateSummaries().map((entry) => [entry.key, entry]));
+  assert.deepEqual(byKey.budget.tableNames, ["Budget categories", "Transactions"]);
+  assert.deepEqual(byKey.todos.tableNames, ["Departments", "To-do lists", "To-dos"]);
+});
+
 // The Templates tab learns each template's picture, kinds of use and what its screens do (D-141).
 test("each template's summary carries its picture, kinds of use and what its screens do", () => {
   const byKey = Object.fromEntries(templateSummaries().map((entry) => [entry.key, entry]));
@@ -295,7 +302,7 @@ test("Shopping's Settings: each item and shop opens its own page, each unit its 
   assert.deepEqual(editPlace.buttons.map((button) => [button.label, button.confirm ?? null]), [["Save", null], ["Remove", "Remove this from where to buy it?"]]);
 });
 
-test("Shopping's every swipe can be undone, and what can't be undone asks first", () => {
+test("Shopping's every swipe can be undone, and a Remove asks first unless Undo follows it", () => {
   const { definition } = shoppingRunning();
   const parts = Object.values(definition.screens).flatMap((screen) => partsIn(screen.content));
   for (const part of parts.filter((node) => node.swipe)) assert.ok(part.swipe.undo?.length, `${part.rows}'s swipe has an Undo`);
@@ -304,10 +311,10 @@ test("Shopping's every swipe can be undone, and what can't be undone asks first"
   assert.deepEqual(removing.map((button) => [button.label, button.confirm]), [
     ["Remove", "Remove this from where to buy it?"],
     ["Remove", "Remove this from where to buy it?"],
-    ["Remove", "Remove this unit?"],
-    ["Remove", "Remove this item? It can be brought back from the Data tab."],
-    ["Remove", "Remove this shop? It can be brought back from the Data tab."]
-  ], "each Remove asks first");
+    ["Remove", undefined],
+    ["Remove", undefined],
+    ["Remove", undefined]
+  ], "where to buy it asks first; a unit's, an item's and a shop's Remove say Removed. with Undo (D-232)");
 });
 
 test("Shopping's shops are picked by a chip that adds or takes a shop off the run", () => {
@@ -368,15 +375,15 @@ test("Shopping's fields name themselves, their examples in hints and their units
   assert.deepEqual(of("position"), [JSON.stringify(["Order", "1 comes first", undefined])]);
 });
 
-test("Shopping's item and shop pages put Edit and Remove in the bar's actions, Remove asking first", () => {
+test("Shopping's item and shop pages put Edit and Remove in the bar's actions, Remove offering Undo rather than asking", () => {
   const { screens } = shoppingRunning().definition;
-  for (const [key, record, dialog, back, thing] of [["item", "shopping_items_record", "edit_shopping_items_record", "items", "item"], ["shop_page", "shopping_shops_record", "edit_shopping_shops_record", "shops", "shop"]]) {
+  for (const [key, record, dialog, back] of [["item", "shopping_items_record", "edit_shopping_items_record", "items"], ["shop_page", "shopping_shops_record", "edit_shopping_shops_record", "shops"]]) {
     const actions = screens[key].content.filter((part) => part.type === "actions");
     assert.equal(actions.length, 1, key);
     const [edit, remove] = actions[0].content;
     assert.deepEqual([edit.label, edit.icon, edit.do, edit.emphasis], ["Edit", "edit", [{ openDialog: dialog }], undefined], `${key}: Edit opens its dialog`);
     assert.deepEqual([remove.label, remove.icon, remove.do[0], remove.do.at(-1)], ["Remove", "close", { markObsolete: { record: `=data.${record}` } }, { go: { screen: back } }], `${key}: Remove puts it away`);
-    assert.equal(remove.confirm, `Remove this ${thing}? It can be brought back from the Data tab.`, `${key}: Remove asks first`);
+    assert.deepEqual([remove.confirm, remove.do[1]], [undefined, { notify: "Removed." }], `${key}: Remove asks nothing and says so, with Undo (D-232)`);
     assert.deepEqual(screens[key].content.filter((part) => part.type === "row" && part.content.some((inner) => ["Edit", "Remove this item", "Remove this shop"].includes(inner.label))), [], `${key}: no Edit or Remove row`);
     assert.deepEqual(partsIn(screens[key].content).filter((part) => part.type === "field").map((part) => part.label), key === "item" ? ["Unit", "Usually buy", "Notes", "Keeps once open", "Keeps unopened", "Open once bought"] : ["Order", "Notes"], `${key}: its record's fields are field parts`);
   }
@@ -450,6 +457,13 @@ test("Habit tracker's and Budget's home screens add their records, so a first us
   }
 });
 
+// Mercbot itself has no control that makes an app public (D-81: nothing on one computer is; a copy built on Mercbot
+// that serves visitors adds it), so the gallery says where the form is public instead of sending people to look for one.
+test("Contact form's summary says where its form is public, never sends people to a control Mercbot lacks", () => {
+  const { description } = templateSummaries().find((app) => app.key === "contact_form");
+  assert.equal(description, "A get-in-touch form and a list of what came in. Visitors can send it where a copy of Mercbot serves public apps.");
+});
+
 test("Contact form's inbox, before anyone has written, says what fills it", () => {
   assert.equal(partOf(homeOf("contact_form"), (part) => part.type === "list").empty, "No new enquiries: what people send from the Public form shows here.");
 });
@@ -507,7 +521,7 @@ test("Car log and Supplier orders say how far off a date is as part of their sen
 test("Appointments and Visitor sign-in promise only the notices they send", () => {
   const appointments = TEMPLATES.find((template) => template.key === "appointments");
   assert.equal(appointments.description, "Clients sign in with their email, book a service on a public page and see their own appointments; you see what's coming up and confirm, and they see it confirmed there.");
-  const request = appointments.definition.screens.book.content.find((node) => node.type === "form").buttons.find((button) => button.label === "Request it");
+  const request = appointments.definition.screens.book.content.find((node) => node.type === "form").buttons.find((button) => button.label === "Request appointment");
   assert.deepEqual(request.do.filter((step) => step.notify).map((step) => step.notify), ["Thanks: your request is in. It shows as confirmed here once we've confirmed the time."]);
   const visitors = TEMPLATES.find((template) => template.key === "visitor_log");
   assert.equal(visitors.description, "A sign-in page for the reception tablet: visitors say who they're seeing, and the home's owners and admins are told.");
@@ -539,6 +553,163 @@ test("Study's Plan again can be pressed while the course is writing, and not whi
   assert.equal(evaluateFormula({ form: "map", data: "map" }, button.disabled, { form: { valid: false }, data: { course: { status: "Writing" } } }, functions), true);
 });
 
+/** Every value of `key` in a definition, wherever it is. */
+const valuesOf = (node, key, found = []) => {
+  if (Array.isArray(node)) node.forEach((entry) => valuesOf(entry, key, found));
+  else if (node && typeof node === "object") for (const [name, value] of Object.entries(node)) {
+    if (name === key && typeof value === "string") found.push(value);
+    else valuesOf(value, key, found);
+  }
+  return found;
+};
+
+// The UX pass: the desk's buttons say what they do, copying has one name, Settings names what it opens as Chorus and the
+// table do, the status hint says what leaving it empty does, and no suggestion asks its bot to approve, which only a
+// person may.
+test("Publishing desk's buttons say what they do, copying has one name, and no suggestion asks the bot to approve", () => {
+  const desk = TEMPLATES.find((template) => template.key === "content_calendar");
+  const labels = valuesOf(desk.definition, "label");
+  for (const label of ["Draft this week's newsletter", "Copy to another channel", "Kinds of channel", "Character limit"]) assert.ok(labels.includes(label), label);
+  for (const label of ["Gather the week", "Copy to a channel", "Kinds", "Characters"]) assert.ok(!labels.includes(label), label);
+  assert.deepEqual(valuesOf(desk.definition.screens, "title").filter((title) => /^Copy/u.test(title)), ["Copy to another channel"]);
+  assert.deepEqual([...new Set(valuesOf(desk.definition, "hint").filter((hint) => /Queued|queue it/u.test(hint)))], ["Leave it empty to queue it now, or pick Draft to approve it later"]);
+  assert.deepEqual(desk.definition.suggestions.queue, ["What goes out today?", "Why didn't this one go out?", "Which drafts are ready to approve?"]);
+  assert.match(desk.scripts.find((script) => script.key === "newsletter_roundup").code, /notify: `Newsletter drafted from \$\{/u);
+});
+
+// The UX pass: Learn to program names each thing once (the next lesson is Carry on wherever it's offered, the trained
+// model is your model), a quiz's way out says what it stops, and the gallery says what the server needs in the help's
+// words, not the sandbox's. The Change the course dialog's Plan it again stays apart from the notice's Plan again, which
+// the same screen shows: two buttons of one name there are one too many for its tests.
+test("Learn to program names each action once, and its needs in plain words", () => {
+  const course = TEMPLATES.find((template) => template.key === "learn_to_program");
+  const labels = valuesOf(course.definition, "label");
+  for (const label of ["Continue", "Stop"]) assert.ok(!labels.includes(label), label);
+  assert.deepEqual(labels.filter((label) => ["Carry on", "Stop the quiz"].includes(label)).sort(), ["Carry on", "Carry on", "Carry on", "Stop the quiz"]);
+  assert.equal(course.definition.screens.model.title, "Your model");
+  assert.doesNotMatch(course.needs.words, /gVisor|toolbox/u);
+  assert.match(course.needs.words, /Checking answers needs a server with the bots' command line\.$/u);
+  assert.doesNotMatch(course.scripts.find((script) => script.key === "llm_train").code, /I couldn't read the book/u);
+});
+
+// The UX pass: Quotes and invoices' buttons say what they do as its others do ("Mark as …"), a new invoice and quote
+// start due and valid for 30 days (as Make the invoice and Tender do), Drafts and All say what they hold, and making an
+// invoice from a quote says what it made and what's next.
+test("Quotes and invoices start with their 30 days, say what each button does, and say what Make the invoice made", () => {
+  const invoices = TEMPLATES.find((template) => template.key === "invoices");
+  const { screens } = invoices.definition;
+  const labels = valuesOf(invoices.definition, "label");
+  assert.ok(labels.includes("Mark as accepted") && !labels.includes("Accepted"));
+  assert.equal(invoices.definition.navigation.items.find((item) => item.screen === "all").label, "All invoices");
+  assert.equal(screens.invoices.content[0].preset.due, "=addDays(today(), 30)");
+  assert.equal(partOf(screens.quotes, (part) => part.type === "records" && part.from === "quotes").preset.valid_until, "=addDays(today(), 30)");
+  assert.equal(screens.invoices.content[1].content[0].empty, "No drafts: a new invoice waits here until you mark it as sent.");
+  assert.match(invoices.scripts.find((script) => script.key === "invoice_from_quote").code, /notify: "Made " \+ invoice\.number \+ " from this quote, as a draft: check it, then mark it as sent\."/u);
+});
+
+// The UX pass: an event added on Today or Agenda starts now, so it shows there; a Google calendar is added with what
+// linking needs in one go; Remove names the event it removes; and the linking message counts in words.
+test("Calendar's events start now, a Google calendar is added whole, and Remove names the event", () => {
+  const calendar = TEMPLATES.find((template) => template.key === "calendar");
+  const { screens } = calendar.definition;
+  for (const screen of ["day", "upcoming"]) assert.equal(partOf(screens[screen], (part) => part.type === "records").preset.starts, "=now()", screen);
+  const calendars = partOf(screens.calendars, (part) => part.type === "records");
+  assert.deepEqual(calendars.fields.map((field) => (typeof field === "string" ? field : field.field)), ["name", "account", "external_id"]);
+  assert.equal(screens.event.content.find((part) => part.type === "dialog" && part.key === "remove").title, "=\"Remove “\" + data.events_record.title + \"”?\"");
+  const link = calendar.scripts.find((script) => script.key === "link_calendar");
+  assert.doesNotMatch(link.code, /\+ " events read in/u);
+});
+
+// The UX pass: Canary's buttons say what they do (it judges only the mail still waiting, and draws a canary), and its
+// empty lists promise nothing Canary doesn't do.
+test("Canary's buttons say what they do and its empty lists promise only what it does", () => {
+  const canary = TEMPLATES.find((template) => template.key === "canary");
+  const labels = valuesOf(canary.definition, "label");
+  for (const label of ["Judge waiting mail", "Draw a canary"]) assert.ok(labels.includes(label), label);
+  assert.deepEqual(valuesOf(canary.definition, "empty"), ["Nothing urgent right now: urgent mail shows here within the hour.", "No mail yet: Canary reads your unread Gmail every hour and lists it here."]);
+});
+
+/** A screen part's actions (a record's bar), each with the values its steps set. */
+const actionsIn = (definition) => {
+  const found = [];
+  const walk = (node) => {
+    if (Array.isArray(node)) return node.forEach(walk);
+    if (!node || typeof node !== "object") return;
+    for (const action of Array.isArray(node.actions) ? node.actions : []) {
+      const sets = [];
+      JSON.stringify(action.do || [], (key, value) => (key === "set" && value && typeof value === "object" ? (sets.push(...Object.values(value)), value) : value));
+      found.push({ label: action.label, sets: sets.filter((value) => typeof value === "string" && !value.startsWith("=")) });
+    }
+    Object.values(node).forEach(walk);
+  };
+  walk(definition);
+  return found;
+};
+
+// The UX pass: a record's buttons sit in its bar as icons named by their labels and in its ⋮ menu, where a bare state
+// ("Paid", "Shipped", "Answered") reads as what the record is, not what the button does. Each says what it does, a
+// status one "Mark as …", as Quotes and invoices' did. These are the ready-made apps of both of the pass's templates chunks.
+const REVIEWED = ["appointments", "assets", "budget", "calendar", "canary", "car_log", "chores", "contact_form", "contacts", "content_calendar", "contracts", "crm",
+  "event_signups", "expenses", "family_calendar", "family_health", "feedback", "gift_ideas", "habits", "helpdesk", "hiring", "home_maintenance", "incidents",
+  "invoices", "job_applications", "journal", "learn_to_program", "leave", "meal_planner", "meetings", "memberships", "okrs", "onboarding", "orders", "pet_care",
+  "plants", "pocket_money", "policies", "projects", "purchase_requests", "reading_list", "recipes", "room_bookings", "school", "shifts", "shopping_list", "staff",
+  "stock", "study", "subscriptions", "supplier_orders", "takings", "timesheets", "todos", "training", "trips", "visitor_log", "watchlist", "work_orders", "workouts"];
+
+test("a ready-made app's record buttons say what they do, never the bare state they set, marking as Mark as", () => {
+  for (const key of REVIEWED) {
+    for (const { label, sets } of actionsIn(TEMPLATES.find((template) => template.key === key).definition)) {
+      assert.ok(!sets.some((value) => value.toLowerCase() === label.toLowerCase()), `${key}: "${label}" is the state it sets`);
+      assert.doesNotMatch(label, /^Mark (?!as )|^Cancel it$|^Request it$|^Signed out$|^Not answered$|^Planning it$|^Contacted today$|^Being repaired$|^Gave up$/u, `${key}: "${label}"`);
+    }
+  }
+});
+
+const templateNamed = (key) => TEMPLATES.find((template) => template.key === key);
+const recordsNames = (key) => valuesOf(templateNamed(key).definition.screens, "name");
+
+// The UX pass: one name for each thing, so the add button and Remove's question say the name the rest of the app does
+// (Contacts' people, Goals' goals, Takings' cash-ups), and empty lists point to the button by its name, not "the bar".
+test("Contacts, Goals and Takings add and remove by the name the rest of the app uses", () => {
+  assert.ok(recordsNames("contacts").includes("person") && !recordsNames("contacts").includes("contact"));
+  assert.ok(recordsNames("okrs").includes("goal") && !recordsNames("okrs").includes("objective"));
+  assert.ok(recordsNames("takings").includes("cash-up") && !recordsNames("takings").includes("day"));
+  const contacts = valuesOf(templateNamed("contacts").definition, "empty");
+  assert.ok(contacts.every((empty) => !/from the bar/u.test(empty)), contacts.join(" / "));
+  assert.ok(!valuesOf(templateNamed("contacts").definition, "notify").includes("Added."));
+  const takings = partOf(templateNamed("takings").definition.screens[templateNamed("takings").definition.home], (part) => part.type === "records");
+  assert.equal(takings.preset.counted_by, "=me.id");
+});
+
+// The UX pass: forms show the format and the unit before typing, the staff's forms name the visitor or client, not "you",
+// and a hint promises nothing the app doesn't do (Family health sends no reminders).
+test("ready-made forms show formats and units first, name whom they're about, and promise no reminder they don't send", () => {
+  assert.ok(!JSON.stringify(templateNamed("family_health").definition).includes("For a reminder"));
+  const numbers = [];
+  JSON.stringify(templateNamed("memberships").definition.screens, (key, value) => (value?.field === "member_number" ? (numbers.push(value.hint), value) : value));
+  assert.deepEqual(numbers, ["Like M-0042", "Like M-0042"]);
+  assert.ok(JSON.stringify(templateNamed("car_log").definition).includes('{"field":"odometer","label":"Odometer","suffix":"miles"}'));
+  assert.ok(JSON.stringify(templateNamed("visitor_log").definition).includes('{"field":"name","label":"Name"}'));
+  assert.equal(JSON.stringify(templateNamed("appointments").definition).split('{"field":"name","label":"Client\'s name"}').length - 1, 3);
+  assert.ok(!JSON.stringify(templateNamed("stock")).includes("SKU"));
+});
+
+// The UX pass: smaller word and default fixes from walking the ready-made apps.
+test("ready-made apps' words say what's there, and their defaults are what the software knows", () => {
+  const appointments = JSON.stringify(templateNamed("appointments").definition);
+  assert.ok(appointments.includes("Request appointment") && !appointments.includes("Request it") && !appointments.includes("Not offered"));
+  assert.deepEqual(templateNamed("shifts").definition.suggestions.today, ["Who's on today?", "Who's working Saturday?"]);
+  assert.ok(!JSON.stringify(templateNamed("hiring").definition).includes("applicant"));
+  assert.ok(!JSON.stringify(templateNamed("habits").definition).includes("Ticks each week"));
+  assert.ok(valuesOf(templateNamed("supplier_orders").definition, "label").includes("Items") && !valuesOf(templateNamed("supplier_orders").definition, "label").includes("Lines"));
+  const jobs = templateNamed("work_orders");
+  assert.doesNotMatch(jobs.description, /board/u);
+  assert.equal(jobs.definition.navigation.items.find((item) => item.label.startsWith("All")).label, "All jobs");
+  const presets = JSON.stringify(jobs.definition.screens).match(/"preset":\{[^}]*\}/gu);
+  assert.equal(presets.length, 2);
+  for (const preset of presets) assert.match(preset, /"starts":"=today\(\)","finishes":"=today\(\)"/u);
+  assert.ok(valuesOf(templateNamed("assets").definition, "notify").includes("Retired: it's under Retired now, and Back in use brings it back."));
+});
+
 // due_now hands a publishing bot every approved post (Queued or Typed in) due today or before; a sample's post is
 // someone else's words, so the sample's unposted posts wait as Drafts for the person's tick and never come due.
 test("Content calendar's sample has no approved post, so due_now never hands a publishing bot a sample", () => {
@@ -546,4 +717,20 @@ test("Content calendar's sample has no approved post, so due_now never hands a p
   const counts = {};
   for (const post of calendar.sample.publishing_posts) counts[post.status] = (counts[post.status] || 0) + 1;
   assert.deepEqual(counts, { Posted: 25, Failed: 1, Draft: 13 });
+});
+
+// Get BotApps' list on the help page (help/apps-templates.md) says what each ready-made app's card says, word for word, so
+// a card changed in the pass never leaves the help describing a button or a screen the app no longer has.
+test("help's list of ready-made apps says what each app's card says", () => {
+  const help = readFileSync(new URL("../../help/apps-templates.md", import.meta.url), "utf8");
+  const rows = [...help.matchAll(/^\| \*\*(.+?)\*\* \| (.+?) \| (?:.+?) \|$/gmu)].map(([, name, text]) => [name, text]);
+  assert.deepEqual(rows.map(([name]) => name).sort(), TEMPLATES.map((template) => template.name).sort(), "every app once");
+  assert.deepEqual(rows.filter(([name, text]) => templateNamed(TEMPLATES.find((template) => template.name === name).key).description !== text).map(([name]) => name), []);
+});
+
+// Home maintenance's card names its button as the app has it: Done today, not Done.
+test("Home maintenance's card names the button that plans the next job as the app has it", () => {
+  const maintenance = templateNamed("home_maintenance");
+  assert.ok(actionsIn(maintenance.definition).some((action) => action.label === "Done today"));
+  assert.equal(maintenance.description, "Boiler service, gutters, smoke alarms: what's due when, who does it, what it cost. Press Done today and the next one is planned.");
 });

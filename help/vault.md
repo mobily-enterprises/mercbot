@@ -20,9 +20,9 @@ The vault belongs to the home, like its connected accounts. Everyone in the home
 
 1. Open **Settings** > **Vault**.
 2. Select **New item** at the top, then **Login**, **Card** or **Contact info**.
-3. Fill in the form and select **Save**.
+3. Fill in the form and select **Save login**, **Save card** or **Save contact info**. **Cancel** closes the form without saving.
 
-**Save** only works once the required details are there:
+The save button only works once the required details are there:
 
 - **Login:** a website (such as example.com) and a password. Username and notes are optional.
 - **Card:** a valid card number and an expiry written as MM/YY. The security code, name, nickname and billing address are optional. Select **+ Add a billing address** to add one.
@@ -30,7 +30,7 @@ The vault belongs to the home, like its connected accounts. Everyone in the home
 
 While you type a card's security code, the eye button shows or hides it.
 
-The **Scan with camera** and **Upload a photo** buttons on the card form stay unavailable on purpose: reading a card from a photo would send its number to an AI, and a card's number never goes to one. Type the card in instead.
+A card is typed in: the card form has no photo buttons, because reading a card from a photo would send its number to an AI, and a card's number never goes to one.
 
 You can also save a login without opening Settings: when a bot shows you a secure form to sign in, leave **Save securely to *home*'s vault** ticked (see below). The login goes in the home's vault, like any other item.
 
@@ -41,7 +41,7 @@ The contact info form can be filled in from a photo of a business card, a letter
 1. Select **New item** > **Contact info**.
 2. Select **Upload a photo** and choose a picture, or select **Scan with camera**, point the camera at the document and select **Take photo**. The camera is only on while its view shows; **Cancel** turns it off.
 3. Mercbot fills in the details it could read and says **Filled in from the photo. Check each detail before saving.**
-4. Check and correct each detail, add a label if you like, and select **Save**.
+4. Check and correct each detail, add a label if you like, and select **Save contact info**.
 
 Google's Gemini reads the photo; it's sent once, as a smaller copy, and isn't kept by Mercbot. What reading it cost counts in the spending of the home you have open, like any AI call, and shows in **Settings** > **Spending**. Only contact details are read this way, never a login or a card. If a photo can't be read, the form says so and you can type the details in. If whoever runs your copy of Mercbot hasn't set up the picture service, the form says reading photos isn't set up and you type the details in.
 
@@ -85,7 +85,7 @@ When a website needs a login, a bot tries these in order:
 
 Bots never ask you to type a password, card number or code in the chat. If a bot ever reads one of the vault's passwords on a page, Mercbot blanks it out of the bot's reply, so it never appears in the chat.
 
-Each chat has one computer, used by the bot that leads the chat. Once the bot has signed in there, that browser usually stays signed in to the site, even after the computer sleeps. The sign-in belongs to the chat: everyone who can open the chat can use it, and the chat says so in one line, "Everyone who can open this chat can use this sign-in." In another chat, the bot signs in again, with the vault's login if there is one. **Reset** in **Settings** > **Computer** signs the computers out of every website in the chats only you are in, and leaves the vault untouched.
+Each chat has one computer, used by the bot that leads the chat. Once the bot has signed in there, that browser usually stays signed in to the site, even after the computer sleeps. The sign-in belongs to the chat: everyone who can open the chat can use it, and the chat says so in one line that names the site, such as "Signed in to GitHub on this chat's computer. Everyone who can open this chat can use it." In another chat, the bot signs in again, with the vault's login if there is one. **Reset** in **Settings** > **Computer** signs the computers out of every website in the chats only you are in, and leaves the vault untouched.
 
 ## The secure form
 
@@ -93,9 +93,9 @@ When a bot needs a login it doesn't have, it opens the sign-in page on the chat'
 
 1. Type your **Username or email** and **Password**, or the **Code**. The eye button shows or hides the password as you type.
 2. Leave **Save securely to *home*'s vault** ticked to keep the login for next time, or untick it to use it just this once.
-3. Select **Submit**.
+3. Select **Sign in** (or **Send code** for a code).
 
-The form says it plainly: your bot never sees what you type, and it's only filled in on that site. Mercbot types the values straight into the sign-in page on the chat's computer. If the browser has moved on in the meantime, Mercbot reopens the sign-in page first. A saved login appears in the vault under the site's name. The chat then gets the line "Everyone who can open this chat can use this sign-in.", since the sign-in stays on that chat's computer.
+The form says it plainly: your bot never sees what you type, and it's only filled in on that site. Mercbot types the values straight into the sign-in page on the chat's computer. If the browser has moved on in the meantime, Mercbot reopens the sign-in page first. A saved login appears in the vault under the site's name. The chat then gets the line "Signed in to *the site* on this chat's computer. Everyone who can open this chat can use it.", since the sign-in stays on that chat's computer.
 
 Select **Close** if you'd rather not sign in. The bot takes that as a no.
 

@@ -153,21 +153,21 @@ describe("finishing a sign-in with a pasted address", () => {
   }
 
   it("says the server's sentence when it refused with one", async () => {
-    expect(await refusedWith(Object.assign(new Error("That sign-in has expired. Start again with Sign in."), { status: 400 })))
-      .toBe("That sign-in has expired. Start again with Sign in.");
+    expect(await refusedWith(Object.assign(new Error("This sign-in has expired or was already finished. Sign in again from Connect apps."), { status: 400 })))
+      .toBe("This sign-in has expired or was already finished. Sign in again from Connect apps.");
   });
 
   it("is sent once while it's on its way, however often Finish is pressed", async () => {
     const { watch } = connectApps();
     server.calls = [];
-    server.finishRefusal = Object.assign(new Error("That sign-in has expired. Start again with Sign in."), { status: 400 });
+    server.finishRefusal = Object.assign(new Error("This sign-in has expired or was already finished. Sign in again from Connect apps."), { status: 400 });
     watch.pastedAddress.value = "http://localhost/api/connections/callback?code=1";
     await Promise.all([watch.finishSignIn(), watch.finishSignIn()]);
     expect(server.calls).toEqual(["finish"]);
   });
 
   it("says Mercbot's own words when the server said nothing a person can read", async () => {
-    expect(await refusedWith(Object.assign(new Error("Request failed with status 400."), { status: 400 }))).toBe("That didn't work. Start again with Sign in.");
-    expect(await refusedWith(new TypeError("Failed to fetch"))).toBe("That didn't work. Start again with Sign in.");
+    expect(await refusedWith(Object.assign(new Error("Request failed with status 400."), { status: 400 }))).toBe("That didn't work. Sign in again from Connect apps.");
+    expect(await refusedWith(new TypeError("Failed to fetch"))).toBe("That didn't work. Sign in again from Connect apps.");
   });
 });

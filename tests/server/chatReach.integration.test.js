@@ -3,7 +3,6 @@ import test from "node:test";
 import { resolveAuditActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { memberOptions, startBotRecordsWithAccount } from "../support/botRecords.mjs";
-import { SIGN_IN_LINE } from "../../packages/bots/src/server/signInCodes.js";
 import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
 
 // What a bot may use in a chat (D-112, R4): everything connected to the home, and the home's Vault, in any chat, as the
@@ -107,9 +106,11 @@ test("in a chat with others, codes and coding are offered, and a sign-in on the 
   assert.deepEqual(offered, ["startSignIn", "fillSignInCode", "startCoding"], "Kim's own turn in a chat with Pat");
   const computer = chatBotIds.get(ada);
   assert.deepEqual(noted, [[computer, { label: "Claude Code", kind: "coding" }], [computer, { label: "Claude Code", kind: "coding" }]], "the computer of Ada's seat in this chat");
-  const lines = await kit.knex("messages").where({ conversation_id: chat, kind: "event" }).whereRaw("body->>'text' = ?", [SIGN_IN_LINE]);
+  // The line names what was signed in to (D-112 rule 3's line, as amended on 3 Dec 2026).
+  const line = "Signed in to Claude Code on this chat's computer. Everyone who can open this chat can use it.";
+  const lines = await kit.knex("messages").where({ conversation_id: chat, kind: "event" }).whereRaw("body->>'text' = ?", [line]);
   assert.equal(lines.length, 1, "one line a turn");
-  assert.equal(lines[0].body.detail, `Signed in to Claude Code on this chat's computer. ${SIGN_IN_LINE}`);
+  assert.equal(lines[0].body.detail, line);
 });
 
 test("the Vault is the home's: everyone in it reads its items, and an item is deleted by who added it or an owner", async (context) => {

@@ -2,17 +2,25 @@ import { routinesTakenOver } from "./chatLeader.js";
 import { BotsError } from "./botsError.js";
 import { ADD_LIMIT } from "./records/chatRepository.js";
 import { BOT_WINDOW } from "./records/seatWindows.js";
+import { createCallerReaders } from "./records/recordRows.js";
+
+const { personOf } = createCallerReaders();
+
+/** Names as a line lists them: "Kim", "Kim and Ada", "Kim, Lee and Ada". */
+const listed = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
 /**
  * People of the home and bots (not an archived bot, D-108) added to a room at once, Invite's picks: people by someone
  * in it, bots by whoever may invite them (requireMayInviteBots), up to ADD_LIMIT of each, every one or none, in the
- * same statements however many. Each new bot reads the room's last BOT_WINDOW messages and what's said after; when
- * there were more, a line of Mercbot's own (no one's, so it marks nothing unread) says so, in the same transaction. Its
- * people hear once. The chat routes' service's (chatMembers.js), with its readers, checks and notices.
+ * same statements however many. Those new to it are named in one line by whoever added them, "Pat added Kim and Ada."
+ * (an event line of theirs, as a room's start line is, D-241), so the room says who was invited. Each new bot reads the
+ * room's last BOT_WINDOW messages and what's said after; when there were more, a line of Mercbot's own (no one's, so
+ * it marks nothing unread) says so. Both in the same transaction. Its people hear once of the members and once of the
+ * lines. The chat routes' service's (chatMembers.js), with its readers, checks and notices.
  * @param {{ records: object, notices: object, openChat: Function, requireInChat: Function, requireMayInviteBots: Function,
- *   tell: Function, told: Function, get: Function }} parts
+ *   tell: Function, get: Function }} parts
  */
-export function memberAdder({ records, notices, openChat, requireInChat, requireMayInviteBots, tell, told, get }) {
+export function memberAdder({ records, notices, openChat, requireInChat, requireMayInviteBots, tell, get }) {
   const { chats, messages } = records;
   /** @param {{ people?: string[], bots?: string[] }} picks */
   return async function addMembers(chatId, { people = [], bots = [] } = {}, options) {
@@ -25,25 +33,30 @@ export function memberAdder({ records, notices, openChat, requireInChat, require
     if (userIds.length) await requireInChat(chat, options);
     if (botIds.length) await requireMayInviteBots(chat, options);
     const peopleNew = await chats.withTransaction(options, async (txOptions) => {
+      const before = userIds.length ? new Set((await chats.people(chat.id, txOptions)).map((person) => String(person.user_id))) : new Set();
       const added = userIds.length > 0 && await chats.addPeople(chat.id, userIds, txOptions);
-      if (!botIds.length) return added;
-      const { seats, windowed } = await chats.addBots(chat.id, botIds, txOptions);
+      const newPeople = added ? userIds.filter((id) => !before.has(id)) : [];
+      const { seats, windowed } = botIds.length ? await chats.addBots(chat.id, botIds, txOptions) : { seats: [], windowed: false };
       // Routines waiting there with no bot become its leader's (D-197).
-      await routinesTakenOver(records, chat.id, txOptions);
-      if (!windowed) return added;
-      const named = new Map((await chats.bots(chat.id, txOptions)).map((entry) => [String(entry.chat_bot_id), entry.name]));
-      const line = (seat) => `${named.get(String(seat.id)) || "The bot"} joined. It reads the last ${BOT_WINDOW} messages; ask it to read further back.`;
-      await messages.append(chat.id, seats.map((seat) => ({ kind: "event", role: "system", body: { event: "bot_window", text: line(seat) } })), txOptions);
+      if (botIds.length) await routinesTakenOver(records, chat.id, txOptions);
+      if (!newPeople.length && !seats.length) return added;
+      const adder = String(personOf(txOptions));
+      const botsIn = async () => new Map((await chats.bots(chat.id, txOptions)).map((entry) => [String(entry.chat_bot_id), entry.name]));
+      const [names, botNames] = await Promise.all([chats.names([adder, ...newPeople], txOptions), seats.length ? botsIn() : new Map()]);
+      const adderName = names.get(adder) || "Someone";
+      const who = [...newPeople.map((id) => names.get(id) || "someone"), ...seats.map((seat) => botNames.get(String(seat.id)) || "a bot")];
+      const addedLine = { kind: "event", role: "user", body: { event: "members_added", text: `${adderName} added ${listed(who)}.`, authorName: adderName } };
+      const windowLine = (seat) => `${botNames.get(String(seat.id)) || "The bot"} joined. It reads the last ${BOT_WINDOW} messages; ask it to read further back.`;
+      const windows = windowed ? seats.map((seat) => ({ kind: "event", role: "system", body: { event: "bot_window", text: windowLine(seat) } })) : [];
+      await messages.append(chat.id, [addedLine, ...windows], txOptions);
       return added;
     });
-    if (botIds.length) {
+    if (botIds.length || peopleNew) {
       const inIt = (await chats.people(chat.id, options)).map((person) => person.user_id);
       await tell(inIt, chat.id, "members");
-      // Its people's open pages read the joined lines.
+      // Its people's open pages read the new lines.
       await notices.publishEach("bots", inIt, { type: "messages", chatId: String(chat.id) })
         .catch((error) => console.warn("Telling people about a chat's new line failed; they see it on their next read.", error));
-    } else if (peopleNew) {
-      await told(chat.id, "members", options);
     }
     return get(chat.id, options);
   };

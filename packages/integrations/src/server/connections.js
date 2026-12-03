@@ -37,6 +37,13 @@ const otherAddress = (app, kept, signedInAs) =>
     { code: "integrations_sign_in_different_account", params: { app, account: kept, signedInAs } }
   );
 
+/** A copy without its vault key can seal no sign-in, so no app can be connected (keys.js): who sets what. */
+const keyless = () => {
+  throw new ConnectionError(503, "Apps can't be connected on this copy of Mercbot yet: whoever runs it sets MERCBOT_VAULT_KEY, then starts it again.", {
+    code: "integrations_vault_key_missing"
+  });
+};
+
 /** A sign-in that is gone, ran out, or was finished already. */
 const linkExpired = () =>
   new ConnectionError(400, "This sign-in link has expired. Start again from Connect apps.", { code: "integrations_sign_in_link_expired" });
@@ -120,11 +127,7 @@ export function createConnections({
   githubApp = createGithubApp({ env })
 }) {
   const { oauthStates, bridgeLink } = resources;
-  const key = () => {
-    const found = vaultKey(env);
-    if (!found) throw new ConnectionError(503, "Connected accounts need MERCBOT_VAULT_KEY.", { code: "integrations_vault_key_missing" });
-    return found;
-  };
+  const key = () => vaultKey(env) || keyless();
   const sealed = (value) => seal(value, key());
   const opened = (value) => unseal(value, key());
   const pluginOf = (pluginId) => catalogue.find((entry) => entry.id === pluginId) || null;
@@ -216,10 +219,11 @@ export function createConnections({
    * The consent screen to send the person to: through this copy's own app, with the `cookie` for the browser that asked
    * (D-97), or the hub's (whose page the person begins it on, signed in there). An account is signed in by the person who
    * added it or the home's owners and admins (D-111). An account that already has an address suggests it to the
-   * provider, and only that address may sign it in again (finishSignIn).
+   * provider, and only that address may sign it in again (finishSignIn). Without the vault key nothing starts (keyless).
    */
   async function connect(accountId, options) {
     const account = await accounts.manageableAccount(accountId, options);
+    key();
     const { plugin, provider, scopes } = await signInFor(account.pluginId, options);
     // An app that hosts its own connection point is signed in to directly by every copy, never through the hub.
     if (plugin.mcp || credentials(provider, env)) {
@@ -519,7 +523,7 @@ export function createConnections({
       if (expired) {
         throw new ConnectionError(
           400,
-          `${provider.name} didn't accept the sign-in; it may have taken too long. Start again with Sign in.`,
+          `${provider.name} didn't accept the sign-in; it may have taken too long. Sign in again from Connect apps.`,
           {
             code: "integrations_sign_in_expired",
             params: { provider: provider.name }
@@ -592,7 +596,7 @@ export function createConnections({
     // A sign-in of an account of this home the person may change (accounts.mayChange).
     const [account] = signIn?.accountId ? await accounts.reachable(options, { filters: { id: String(signIn.accountId) } }) : [];
     if (!account || !accounts.mayChange(account, options)) {
-      throw new ConnectionError(400, "This sign-in has expired or was already finished. Start again with Sign in.", {
+      throw new ConnectionError(400, "This sign-in has expired or was already finished. Sign in again from Connect apps.", {
         code: "integrations_sign_in_state_unknown"
       });
     }

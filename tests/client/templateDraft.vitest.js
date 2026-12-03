@@ -118,9 +118,17 @@ describe("the draft screen", () => {
     state.edit("greeting", "Hi {firstName}.");
     state.addSkill({ setup: true });
     expect(state.draft.value.skills[0].name).toBe("Getting started");
+    // An empty part says what to write there; one too long, its limit.
+    expect([state.problemsAt.value.get("skills.0.description"), state.problemsAt.value.get("skills.0.instructions")])
+      .toEqual(["Say what this skill is for.", "Write the skill's steps."]);
+    state.edit("skills.0.description", "x".repeat(161));
     expect(state.problemsAt.value.get("skills.0.description")).toBe("Up to 160 characters.");
     state.edit("skills.0.description", "What to ask.");
     state.edit("skills.0.instructions", "1. Ask what grows.");
+    const instructions = state.draft.value.instructions;
+    state.edit("instructions", "");
+    expect(state.problemsAt.value.get("instructions")).toBe("Write the bot's instructions.");
+    state.edit("instructions", instructions);
     expect([state.problems.value, state.canSave.value]).toEqual([[], true]);
     // The server's own refusal shows at its part until the draft changes, and a failed call leaves the draft as it was.
     state.refuse([{ field: "tag", text: "Another template already has this tag." }]);

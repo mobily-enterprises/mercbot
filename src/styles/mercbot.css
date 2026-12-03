@@ -147,32 +147,17 @@
 ::highlight(mb-find) { background-color: rgb(var(--v-theme-warning-container)); color: rgb(var(--v-theme-on-warning-container)); }
 ::highlight(mb-find-current) { background-color: rgb(var(--v-theme-warning)); color: rgb(var(--v-theme-on-warning)); }
 
-/* A bot mentioned in a group reply: a small face and the name in the bot's colour. */
+/* A bot mentioned in a group reply: a tiny cloud with big manga eyes (D-229) and the name in the bot's colour. */
 .mb-rich .mb-mention-chip {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-weight: 500;
+  font-weight: 600;
   vertical-align: bottom;
 }
 
-.mb-rich .mb-mention-chip__face {
-  position: relative;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-}
-
-.mb-rich .mb-mention-chip__face::before {
-  content: "";
-  position: absolute;
-  top: 5px;
-  left: 4px;
-  width: 2px;
-  height: 3px;
-  border-radius: 1px;
-  background: var(--mb-face-eyes);
-  box-shadow: 4px 0 0 var(--mb-face-eyes);
+.mb-rich .mb-mention-chip .mb-tiny-cloud {
+  flex: none;
 }
 
 /* A message opened from the search palette is marked for a moment. */

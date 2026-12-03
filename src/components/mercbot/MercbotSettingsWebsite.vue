@@ -79,6 +79,14 @@ async function save() {
   }
 }
 
+// Remove website: asked first when no page is published on it; while pages are, nothing to ask, as the server refuses
+// it and its sentence names the pages and where each is unpublished.
+function askRemove() {
+  if (saved.value?.hasPages) return remove();
+  removing.value = true;
+  return undefined;
+}
+
 async function remove() {
   problem.value = "";
   try {
@@ -168,7 +176,7 @@ async function remove() {
     <p v-if="problem" class="mb-site-set__problem" role="alert">{{ problem }}</p>
     <p v-if="!canManage" class="mb-site-set__note mb-site-set__note--alone">The home's owners and admins set this up.</p>
     <div v-else class="mb-site-set__actions">
-      <button v-if="saved" type="button" class="mb-set-pill" :disabled="saving" @click="removing = true">Remove website</button>
+      <button v-if="saved" type="button" class="mb-set-pill" :disabled="saving" @click="askRemove">Remove website</button>
       <span v-else class="mb-site-set__note">Publishing a page puts it on the internet, for anyone.</span>
       <button type="button" class="mb-set-pill mb-set-pill--dark" :aria-disabled="saving ? 'true' : undefined" @click="save">
         {{ saving ? "Checking…" : "Save" }}
@@ -177,7 +185,7 @@ async function remove() {
     <MercbotConfirmDialog
       v-model="removing"
       title="Remove this website?"
-      text="Mercbot forgets where it publishes pages. Unpublish every page from it first."
+      text="Mercbot forgets where it publishes pages. You can set it up again at any time."
       confirm-label="Remove"
       @confirm="remove"
     />

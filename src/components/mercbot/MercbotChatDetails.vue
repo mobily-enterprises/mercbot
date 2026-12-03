@@ -6,7 +6,7 @@ import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotChatAvatar from "./MercbotChatAvatar.vue";
 import MercbotChatComputers from "./MercbotChatComputers.vue";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
-import { chatQuestion, chatRights } from "./chatMenus.js";
+import { chatQuestion, chatRights, chatWord, leaveLabel } from "./chatMenus.js";
 import { botFace, chatTitle, kindIcon, kindLabel, kindMeaning, leaderOf } from "./chatView.js";
 import { chatsApi } from "./chatsApi.js";
 import { shellPreferences } from "./shellPreferences.js";
@@ -161,7 +161,7 @@ function confirmAsked() {
         >
         <h2 v-else class="mb-chat-details__title">
           {{ title }}
-          <button v-if="may.rename" type="button" class="mb-chat-details__edit" aria-label="Rename chat" @click="startRename">
+          <button v-if="may.rename" type="button" class="mb-chat-details__edit" :aria-label="`Rename ${chatWord(chat)}`" @click="startRename">
             <v-icon icon="$edit" size="14" />
           </button>
         </h2>
@@ -287,7 +287,7 @@ function confirmAsked() {
 
       <section class="mb-chat-details__group mb-chat-details__actions" aria-label="This chat">
         <button v-if="may.leave && inIt" type="button" class="mb-chat-details__action" @click="asking = 'leave'">
-          <v-icon icon="$logout" size="16" /> Leave chat
+          <v-icon icon="$logout" size="16" /> {{ leaveLabel(chat) }}
         </button>
         <button v-if="may.archive && !chat.archivedAt" type="button" class="mb-chat-details__action" @click="asking = 'archive'">
           <v-icon icon="$archive" size="16" /> Archive
@@ -299,7 +299,7 @@ function confirmAsked() {
           <v-icon icon="$unarchive" size="16" /> Unarchive
         </button>
         <button v-if="may.remove" type="button" class="mb-chat-details__action mb-chat-details__action--danger" @click="asking = 'remove'">
-          <v-icon icon="$delete" size="16" /> Delete chat
+          <v-icon icon="$delete" size="16" /> Delete {{ chatWord(chat) }}
         </button>
         <p v-if="chat.everyone" class="mb-chat-details__none">Everyone in {{ homeName }} is in this chat, for as long as they're in the home.</p>
       </section>

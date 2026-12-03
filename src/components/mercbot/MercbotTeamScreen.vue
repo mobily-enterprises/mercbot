@@ -106,10 +106,6 @@ defineExpose({ back, add });
 
 <template>
   <div class="mb-ctemp__scroll">
-    <button type="button" class="mb-ctemp__step-link" :disabled="busy" @click="back">
-      <v-icon icon="$chevronLeft" size="16" /> {{ teamId ? "All sets" : "Add bots" }}
-    </button>
-
     <template v-if="!teamId">
       <p class="mb-team__intro">{{ TEAM_INTRO }}</p>
       <button type="button" class="mb-team__describe" @click="emit('describe')">

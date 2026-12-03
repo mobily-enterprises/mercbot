@@ -93,7 +93,8 @@ export function createSednaCredentials({ standIn = "", fetch: fetchImpl = (...ar
         params: { what, permission: PERMISSION[what] }
       });
     }
-    throw new ConnectionError(502, `Sedna answered ${response.status} to ${path}. Try again in a few minutes.`, { code: "integrations_sedna_failed", params: { status: response.status } });
+    // Its status stays in params, out of the words a person reads in Connect apps.
+    throw new ConnectionError(502, "Sedna had a problem answering just now. Try again in a few minutes.", { code: "integrations_sedna_failed", params: { status: response.status } });
   }
 
   function normalize(values) {
@@ -147,7 +148,7 @@ export function createSednaCredentials({ standIn = "", fetch: fetchImpl = (...ar
         params: { host: host(values) }
       });
     }
-    throw new ConnectionError(502, `Sedna didn't give a key (it answered ${response.status}). Try again in a few minutes.`, {
+    throw new ConnectionError(502, "Sedna didn't give a key just now. Try again in a few minutes.", {
       code: "integrations_sedna_token_failed",
       params: { status: response.status }
     });

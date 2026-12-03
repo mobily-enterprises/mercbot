@@ -22,7 +22,7 @@ vi.mock("../../src/components/mercbot/homesApi.js", async (original) => ({
   useHomes: () => ({ create: (...args) => api.createHome(...args), manages: computed(() => true), load: async () => [] })
 }));
 vi.mock("vuetify", async (original) => ({ ...(await original()), useDisplay: () => ({ width: { value: 1280 } }) }));
-vi.mock("vue-router", () => ({ useRouter: () => ({ push: async () => {} }) }));
+vi.mock("vue-router", () => ({ useRoute: () => ({ query: {} }), useRouter: () => ({ push: async () => {}, replace: async () => {} }) }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => path }) }));
 vi.mock("vuetify/components/VDialog", async () => {
   const { defineComponent, h } = await import("vue");

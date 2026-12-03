@@ -96,7 +96,7 @@ export function movedValues(node, table, record, to) {
   // The field a card is placed by (a calendar's date, a timeline's start) gone: nothing would move, and the card would
   // only spring back, so the move is refused in words.
   if (!id(MOVED_FIELDS[node.type][0])) {
-    throw new Error(`${table.label} no longer has the date field its cards are placed by, so they can't move: ask the Builder to give this part another.`);
+    throw new Error(`${table.label} no longer has the date field its cards are placed by, so they can't move: ask the Builder to give this ${node.type} another.`);
   }
   const moved = MOVED_FIELDS[node.type].map(id).filter((fieldId) => fieldId && record[fieldId]);
   return Object.fromEntries(moved.map((fieldId) => [fieldId, shiftDays(record[fieldId], days)]));

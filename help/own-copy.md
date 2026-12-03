@@ -40,7 +40,7 @@ Everything your copy keeps is in `~/.local/share/mercbot`: its releases, its dat
 | `mercbot status` | Says whether it's running, and where |
 | `mercbot open` | Opens it in your browser |
 | `mercbot new-key` | Makes a new key and signs every browser out |
-| `mercbot backup` | Saves the database, the data folder and the settings in one file. It holds the vault key: keep it where only you can read it |
+| `mercbot backup` | Saves the database, the data folder and the settings in one file, in the `backups` folder unless you name the file yourself. It holds the vault key: keep it where only you can read it |
 | `mercbot restore FILE` | Brings a backup back. What was there before is kept beside it |
 | `mercbot upgrade FILE` | Installs a newer release beside the one running, with a backup first. The release before is kept, and restoring that backup goes back to it |
 

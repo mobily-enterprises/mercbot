@@ -239,7 +239,7 @@
             ],
             "actions": [
               {
-                "label": "Signed out",
+                "label": "Mark as left",
                 "icon": "close",
                 "showIf": "=row.status == \"Here\"",
                 "do": [
@@ -253,16 +253,22 @@
                     }
                   },
                   {
-                    "notify": "Signed out."
+                    "notify": "=row.name + \" has left.\""
                   }
                 ]
               }
             ],
             "edit": [
-              "name",
+              {
+                "field": "name",
+                "label": "Name"
+              },
               "company",
               "email",
-              "visiting",
+              {
+                "field": "visiting",
+                "label": "Visiting"
+              },
               "purpose",
               "badge_number"
             ],

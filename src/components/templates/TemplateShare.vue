@@ -7,7 +7,8 @@ import { templatesApi } from "./templatesApi.js";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 
 // A template's share page, at its short link: what someone opening a shared bot sees.
-// Adding happens in Mercbot, which first shows everything the bot would be given (D-43).
+// Adding happens in Mercbot, which first shows everything the bot would be given (D-43). Whoever opens the link in a
+// person's own copy is its person (D-81), so it offers no account to create.
 const paths = usePaths();
 const route = useRoute();
 const template = ref(null);
@@ -50,12 +51,11 @@ onMounted(load);
         <p class="mb-share__fine">
           <template v-if="template.team">Made by the Mercbot team.</template>
           <template v-else>Made by {{ template.creator }}, not by Mercbot.</template>
-          Once added, it may act on your behalf with the apps you connect, and it always asks before sending anything. You'll see everything it's told to do before you add it. Adding it follows Mercbot's terms of use.
+          Once added, it may act on your behalf with the apps you connect, and it always asks before sending anything. You'll see everything it's told to do before you add it.
         </p>
         <router-link class="mb-share__add" :to="{ path: paths.page('/', { surface: 'start' }), query: { template: template.slug } }">Add to Mercbot</router-link>
       </div>
     </section>
-    <p v-if="!failed || retryable" class="mb-share__new">New to Mercbot? <router-link :to="paths.page('/login', { surface: 'auth' })">Create an account</router-link>, then come back to this link.</p>
   </div>
 </template>
 
@@ -138,7 +138,6 @@ onMounted(load);
   text-decoration: none;
 }
 
-.mb-share__new,
 .mb-share__problem {
   margin-top: 18px;
 }
@@ -147,9 +146,5 @@ onMounted(load);
   margin-top: 18px;
   font-size: 13px;
   color: rgb(var(--v-theme-on-surface-variant));
-}
-
-.mb-share__new a {
-  color: inherit;
 }
 </style>

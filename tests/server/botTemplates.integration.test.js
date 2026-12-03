@@ -140,7 +140,7 @@ test("changing a bot's template keeps its name, look and additions, and the bot 
   assert.deepEqual([row.library_template, row.home_template_id, row.additions], ["weekly-meal-planner", null, "We're vegetarian."], "its additions stay");
   const { chat: direct, messages } = await directOf(ben, helper);
   const [event, greeting] = messages.slice(-2);
-  assert.deepEqual([event.kind, event.body.text], ["event", "Now a meals bot"]);
+  assert.deepEqual([event.kind, event.body.text], ["event", "Now on the meals template"]);
   assert.equal(event.body.detail, "Kitchen helper now follows Mercbot's meals template, with its own additions on top.");
   assert.equal(greeting.body.text, `Hi Test, I'm Kitchen helper. ${PANTRY_DOES}`, "the new template's greeting, as the bot it is");
   assert.equal((await knex("messages").where({ conversation_id: kitchen.id })).length, 0, "the home's other chats are left alone");

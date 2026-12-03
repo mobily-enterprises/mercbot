@@ -608,7 +608,9 @@ fruit-like special shape, and every expression that moved the body or closed the
   up and down with pauses, on each bot's own rhythm; none with `still` or reduced motion. States
   show through the gaze (attention: centred, sparkles twinkling; thinking: looking up; working:
   glancing side to side; concentrating: looking down), happy ^ ^ eyes with rosy cheeks, and a
-  sleeping computer's dimmed cloud with a "z".
+  sleeping computer's dimmed cloud with a "z". *Since D-228 the cloud moves while its bot thinks or works on a reply:
+  it plays tricks (a backflip, a spin, a bounce, a wobble, a twirl, a hop), none with `still` or reduced motion. Since
+  D-229 a mark too small for a bot's own face is a tiny cloud with big manga eyes.*
 - **The Builder alone wears a hat**, a propeller beanie, and keeps its pondering face: a raised
   brow over one eye narrowed under a held lid, its gaze turning slowly from side to side.
 - **Mercbot's own cloud** replaces the citrus: an orange (#FD690F) cumulus with a little
@@ -3512,7 +3514,8 @@ The owner's decisions of 21 November, in the owner's words where there are some:
    person"). *Since D-197 a chat has one computer, run by its leader.* A chat's computer, with everything signed in on it, its files and its coding work, belongs to that chat
    under the two rules above: anyone who can open the chat can use what's signed in there. When a sign-in happens on
    it the bot says so in one plain line, "Everyone who can open this chat can use this sign-in.", with no pause and no
-   other rule. Sedna keeps acting as the asking person's own Sedna user (D-93); background work runs as the person who
+   other rule. *Amended by D-233 (2026-12-03): the line names what was signed in to, "Signed in to GitHub on this chat's
+   computer. Everyone who can open this chat can use it."* Sedna keeps acting as the asking person's own Sedna user (D-93); background work runs as the person who
    set it up. There is no "only person in the chat" check anywhere, and adding a person to a chat pauses nothing.
 
 Sign-in codes come only from a mailbox the asking person connected (the accounts build): account security, not chat
@@ -4182,7 +4185,7 @@ Decided:
   search, a link. Not the everyone chat, an archived room (409), a private or a direct chat. It follows the chat shown,
   so a room left while it's open stays left until it's opened again. A faded row's tip says "opening it joins you".
 - **Leave room**: a labelled, outlined button in the header of a public room the person is in ("Leave" on a phone),
-  asking first, as the details panel's Leave chat does; its question says "opening it again brings you back".
+  asking first, as the details panel's Leave room does; its question says "opening it again brings you back".
 - **No automatic leaving** after days away, for now.
 - **Proof:** `tests/client/roomJoin.vitest.js`, `tests/server/chatMembers.integration.test.js` (joining brings news, leaving
   and before joining none, an archived room refused), `tests/e2e/rooms-people-bots.spec.ts`,
@@ -4615,6 +4618,10 @@ Proved by `tests/server/recurringTasks.integration.test.js`, `tests/server/usage
 
 ## D-133 — Mercbot as an app people install from the website, with notifications (2026-11-24)
 
+*Amended 2026-12-03 by D-237: the **New chat** quick action is named **New room**, and a quick action or a share made
+while Mercbot is already open goes where its address says, through `launchQueue`. By D-240: this device's
+notifications are Settings' own **Notifications** section, no longer inside General.*
+
 *Amended 2026-11-29 (the owner, after a message to a person was never notified because no device had ever turned
 notifications on: "This is the most important thing that happens on mercbot"): the offer once after a first routine
 is gone. While notifications are off on a device, Mercbot asks as soon as it's opened (once a visit), then shows a bar
@@ -4883,7 +4890,7 @@ EVERYTHING." What apps can do now, each through the same data gate, checks and r
 - **Filters** compare two of a record's fields, and calculated numbers made of arithmetic filter and sort in the
   database.
 - **Parts:** line items (`lines`), boards, calendars and timelines where moving a card changes its record, and
-  pictures shown small.
+  pictures shown small. (Amended by D-232, 3 Dec: a line's Remove says "Line removed." with Undo.)
 - **Roll-up fields:** a stored sum, count, smallest or largest of linked records, kept up to date in the write's
   transaction by a fixed number of queries.
 - **Forms:** files and pictures when adding a record (a public form 3 files of 10 MB), taking a photo on a phone,
@@ -5565,6 +5572,9 @@ the one; a bot's message never carries it on, and the back-and-forth limit still
 
 ## D-157 — On a phone, the home page opens with an invitation to install Mercbot, every visit (2026-11-28)
 
+*Amended 2026-12-03 by D-242: over an open chat or page, the shell's invitation is one short bar (the small cloud, the
+title and **Install**), so the conversation keeps the screen; still every visit, with nothing to put it away.*
+
 The owner opened a copy built on Mercbot that has people sign in on a phone, signed out and in an incognito tab, saw
 nothing about installing, and asked: "On mobile, it should be a big section at the top, regardless of anything:
 something friendly with the mercbot cloud, that invites people to install it". The offer D-133 made was quiet: a
@@ -5613,7 +5623,9 @@ screens, the end of the content sat under the app's bottom bar.
   it opens a dialog that says apps are made by talking to the Builder, with four examples, and Talk to <Builder> opens
   the Builder's direct chat as New app did. Once the dialog is closed, either way, the tile goes on that device
   (`shellPreferences.appsIntroSeen`, like the public-rooms notice), except while the home has no apps, where it is the
-  only way in (`appsIntro.js` `showsCreateTile`). It isn't among views or removed apps.
+  only way in (`appsIntro.js` `showsCreateTile`). It isn't among views or removed apps. (Amended by D-235, 3 Dec: once
+  the tile has gone a compact Create an app stays above the apps, and both open the Builder's chat with a request
+  begun.)
 - **A close goes back one level.** An app's X leaves the app, not the whole apps area: for the nearest step of
   JSKIT's trail outside the app (`useAppExit(app)`, AppFrame giving its own address), so an app opened from App
   Center goes back to App Center ("Back to App Center"), and one opened from a chat to that chat. App Center's X still
@@ -6692,7 +6704,8 @@ free parts stay, for what no piece does. The first piece:
   field); calendar `date`, `end`; timeline `start`, `end`, `lane`; feed `time`, `by`, `text`, `image`; map `place`. Nine
   kinds after AppSheet, Glide, Airtable, Notion and Monday; feed was the one Mercbot lacked.
 - It fetches its rows (its own query, sorted by its title, or its date, or newest first for a feed), opens a record in
-  its form's dialog (Save, and Remove with a confirm when `remove`) or on its own screen (`open`), adds through the
+  its form's dialog (Save, and Remove when `remove`: with a confirm until D-232, 3 Dec, Undo in the snackbar since) or
+  on its own screen (`open`), adds through the
   screen's FAB and a form or a quick add (`add`), ticks with Undo (the tick's undo is setting the field back), finds by
   its title (`search`), and says `empty` when there are none.
 - `library.js` checks a piece by names before expanding it: each setting its kind takes (another kind's is refused,
@@ -6757,6 +6770,7 @@ is what I built into My Plants… it worked". So, generic rails:
   of the same script's rows as another main screen is refused, as it was for a table's.
 - **A record page's own actions.** A record piece's `actions` (at most 3, each label, icon, do, showIf, its steps over the
   shown record, `=row` the record) go in the top bar before Edit and Remove, never as buttons under its fields.
+  (Amended by D-239, 3 Dec: at most 4.)
 - **Say a fact once** (guidance): in the focal value, a notice or a chip, never all three.
 
 Proved by `tests/server/appsTests.integration.test.js` (a test's day in a list filter and a script, red without
@@ -8296,7 +8310,6 @@ Proved by `sednaTools.test.js` (the first ask, reading on, a week-old place, Sed
 beginning), `sednaCredentials.integration.test.js` (the place kept between asks in the database, other teams' mail left
 out) and `requestPace.integration.test.js`, and the departure by `integrationsQueryCounts.integration.test.js`.
 
-
 ## D-226 — A copy built on Mercbot can add actions to a message, a person and a page (2026-12-03)
 
 Mercbot already lets a copy built on it add to its screens (`src/components/mercbot/extensions.js`): Settings sections,
@@ -8317,3 +8330,338 @@ them: the lists are empty here, as the others are. The menus' items are made by 
 Proved by `tests/client/addedActions.vitest.js` (only the items that show, after Mercbot's own, each run with its
 message and chat) and `tests/client/memberCardPersonActions.vitest.js` (on another person's card, never on the person's
 own or on a bot's).
+
+## D-228 — A thinking bot plays tricks, and its status line rolls (2026-12-03)
+
+*The person's request: "Give more animations to bots while they are thinking. Other programs make them backflip, I am
+thinking rotating, etc." It changes D-44's "the cloud never moves" for this one state.*
+
+- **Tricks while thinking or working on a reply.** A bot's face whose state is thinking or working (the status line, the
+  sidebar, its card, a call, an app's chat) plays a trick soon after it starts, then one every 1.2 to 2.8 seconds: a
+  backflip, a spin, a bounce, a wobble, a twirl or a hop, chosen at random and never the same twice in a row, so they
+  don't repeat in a beat (`thinkingMotion.js` `useFaceTricks`, `MercbotAvatar.vue`'s `mb-face--trick-*`). The whole face
+  moves, in the bot's own colour, cloud and eyes; the eyes still never blink or close. A still face (the header chip,
+  pickers) plays none.
+- **"Thinking it over" rolls.** Before a bot's run names a step ("Thinking it over", the page's, or the run's own
+  "Thinking it over…", each rolled word then with its ellipsis), the status line's words roll up through "Pondering",
+  "Mulling it over", "Working it out", "Connecting the dots" and "Putting it together" every 2.4 seconds
+  (`useThinkingWords`). The words take the room of the longest, so Stop never moves; what a screen reader hears stays
+  "Thinking it over", said once. A step the run names shows as it is.
+- **Smooth, and off for less motion.** Only transforms and opacity move, so nothing around the face or the words shifts.
+  With reduced motion no trick starts and the words hold "Thinking it over" (checked before each trick and word), and
+  the CSS stops anything already playing.
+- Proved by `tests/client/thinkingTricks.vitest.js` and `tests/e2e/tiny-bots.spec.ts`.
+
+## D-229 — A tiny bot is a cloud with big manga eyes (2026-12-03)
+
+*The person's request: "Avoid at any cost to ever show two normal eyes on a sphere. This is happening right now when a
+bot marks a message as 'seen'. Must be VERY manga eyes", and, correcting: it is about icons that look like a tiny bot
+on a ball; "eyes must be big and bots need to look like tiny cloud still". Bots' own faces (D-44) are unchanged.*
+
+- **The tiny cloud** (`tinyCloud.js`, `MercbotTinyCloud.vue`): the bots' cumulus (D-44's first cloud) with two big manga
+  eyes, each a white half the cloud's height, a dark iris with the cloud's colour glinting low in it, a large and
+  a small highlight, and a lash from the top of each eye out past its outer corner (never across the inner corner,
+  where two lashes would meet as glasses); at 16px the two eyes still shine. A black cloud is Mercbot's black in the
+  light theme and the dark theme's light ink in the dark, as bots' faces are.
+- **Where it is.** The "seen" mark: a 👀 reaction is drawn as a tiny cloud on the reaction pill, in the colour of the
+  first bot that chose it ("Seen by Chef"), else Mercbot's orange, and in the More reactions picker. The first-run
+  intro's bots (Mercbot meeting you, Mercbot as the cursor on its computer, the team of three): tiny clouds in their
+  colours, where the bots' faces' lashes, meeting over the middle at that size, read as a pair of goggles. A bot mentioned in
+  a bot's reply: the tiny cloud in its colour, in place of the coloured ball with two dot eyes. The one-colour icons of a
+  bot (`$smartToy`, JSKIT's robot head, used for Add bots, Ask Builder, a bot's files) and of reacting (`$mood`,
+  `$addReaction`, round smileys) are the same cloud cut out in one colour, each eye's white cut out, its iris filled back
+  and two highlights cut from it (`src/theme/icons.js`).
+- **Not changed:** the logo and favicon are already Mercbot's orange cloud with its eyes (D-44); emoji other than 👀 are
+  the device's own.
+- Proved by `tests/client/tinyBots.vitest.js` and `tests/e2e/tiny-bots.spec.ts`.
+
+## D-230 — Photos are taken inside Mercbot (2026-12-03)
+
+*Amended 2026-12-03 by D-242: a camera that didn't start offers **Try again** beside its message, **Switch camera** wears
+a camera-switch icon, and a photo the chooser gave back but lost before it was sent, because the page started again,
+is told once too.*
+
+*The person's report: "When taking a photo, and picking 'camera', it goes to camera but after accepting the photo on
+android, it goes back to the 'loading' screen and back to the initial screen, without the image attached."*
+
+- **Why it happened.** Attach files opens the device's chooser, which on Android offers the phone's Camera app. While that
+  app is in front, Mercbot's page is in the background, where Android may close it to free memory (an installed app's
+  window too), or, in development, its connection to the development server drops and the server reloads the page on
+  return. Either way the page starts again (the loading screen, then the first screen) and the photo the camera app
+  hands back has no page to arrive in. Nothing in Mercbot reloads it: no reload on returning to the page, and the
+  service worker never navigates.
+- **Take a photo.** On a phone or tablet the composer's **+** offers **Take a photo**: the camera's view inside Mercbot
+  (`MercbotCameraDialog.vue`, `useCamera.js`), full screen on a phone, with Take photo, Cancel and Switch camera. The page
+  never leaves the screen, so nothing can close it; the photo is a JPEG at the camera's size, named for when it was taken,
+  and is attached like any file. The camera is on only while its view shows. An app's picture field's Take a photo
+  (D-140) opens the same view, instead of the phone's camera app.
+- **A lost photo is explained.** Attach files notes in the tab's session storage that the chooser is open, and forgets it
+  when the chooser answers or is cancelled; a page that starts again within ten minutes with the note still there says,
+  once, "Your photo didn't arrive. Your phone closed Mercbot while its camera app was open", with Take a photo
+  (`lostPhoto.js`). The draft's text was already kept (useDrafts); a file can't be, since it never reached the page.
+- **Chosen over** keeping the pending photo across a restart, which can't work (the photo never reaches the restarted
+  page), and over taking Camera out of Android's chooser, which a page can't do.
+- Proved by `tests/client/composerCamera.vitest.js`; a real Android phone is the last proof.
+
+
+## D-231 — An add form's preset field starts at its preset and keeps what was typed (2026-12-03)
+
+The User experience pass found a defect that lost what people typed: a records piece's `preset` (what every record
+added there is given, such as a meal's day `"=today()"`) was written over the add form's own value for that field, and
+the form showed the field empty. About 38 add forms show a preset field (Meal planner's This week, Budget, Journal,
+Timesheets…): a meal planned for Friday was saved for today. Settled by the person's standing rule's recommended answer.
+
+- **The form starts at the preset.** A form adding a record starts each field it shows at the preset its button gives
+  it, worked out in the browser (`AppForm.vue` `presets`), so the person sees the value the record will have and can
+  change it. A link's preset (a record's page, `"=params.id"`) isn't put in its picker, which has no title for it.
+- **What was typed is kept.** On the server a preset yields to the add form's own value for a field the form shows
+  (`runtime.action`); only a field left empty, or one the form doesn't show, takes the preset, as before.
+- **Public forms are unchanged.** On a public form the app's presets still win over anything a visitor sends: the fixed
+  ones are the app's to write, past the visitor fence (D-66, amended 2026-12-02).
+- Proved by `tests/server/appsRuntimePresets.test.js`, `tests/client/appForm.vitest.js` ("starts the field at its preset
+  and adds the record with it") and `tests/server/appsMealPlannerTemplate.integration.test.js` ("a meal added from This
+  week for another day and meal keeps the day and meal typed").
+
+## D-232 — Removing a record that can come back offers Undo, not a question (2026-12-03)
+
+Amends D-177 (a piece's Remove "with a confirm") and D-140 (a line's Remove, which acted at once with no way back). The
+User experience pass: a records piece's Remove (in its form's dialog and on its record page) asked "Remove this item? It
+can be brought back from the Data tab.", a question about something that can be undone; a line's Remove asked nothing
+and offered nothing. Settled by the person's standing rule's recommended answer: do it, and offer Undo.
+
+- **The answer names what was removed.** A button's answer lists the live records its steps put away (`removed` in
+  `runtime.action`); a draft's practice copy and a preview name none, since their records aren't the live ones.
+- **Undo in the app's snackbar.** The app frame's snackbar shows the button's notice with **Undo** for 5 seconds, as a
+  list's Undo (`removalUndo` in `appRuntime.js`): it restores each record, which anyone who could remove it may do, and
+  every screen on the page reads its table again. No new permission: restoring is the records route's own.
+- **No question first** for a piece's Remove ("Removed.") and a line's Remove ("Line removed."). The save check still
+  asks the Builder for a `confirm` on any other bar button that puts a record away (`UNDONE_REMOVES` in
+  `screenShape.js`); a removed app, a retired view (D-149) and what can't be undone keep their confirmation.
+- Proved by `tests/server/appsRuntimeUndo.test.js`, `tests/client/appRemovalUndo.vitest.js`, and the pieces' and lines'
+  tests (`appsLibrary.test.js`, `appsLines.test.js`, `appsTemplates.test.js`).
+
+## D-233 — A sign-in's line names what was signed in to (2026-12-03)
+
+Amends D-112 rule 3's line (the code's "D14"). The User experience pass: when a bot signed in on a chat's computer, the
+chat showed only "Everyone who can open this chat can use this sign-in.", so nobody could tell what had been signed in
+to; the site went to the bot alone, in the line's detail. Settled by the person's standing rule's recommended answer.
+
+- **The line says the site.** "Signed in to GitHub on this chat's computer. Everyone who can open this chat can use it."
+  (`signInLine` in `signInCodes.js`), for a site, a coding tool or Sedna (`botTools.js` `signedIn`), a filled login form
+  (`botCards.js`), and a sign-in code typed in (its detail). The rule is unchanged: one line, no pause, no other rule.
+- Proved by `tests/server/chatReach.integration.test.js` and `tests/server/signInCodes.test.js`; help/chats.md,
+  help/vault.md and help/computer-and-apps.md quote it.
+
+## D-234 — The ready-made apps' open questions take their recommended answers (2026-12-03)
+
+The user experience pass's templates reviewers left product questions about the ready-made BotApps. The person's
+standing rule ("YES TO YOUR RECOMMENDED ANSWER TO ANY FUTURE QUESTION") answers each; what stays within a template's own
+screens, words, defaults and order is built, and the rest is kept, with why.
+- **Built.** Customer orders marks a shipped order as delivered, from a button under the order (a record's own bar
+  actions are at most 3, all taken by Paid, Packed and Shipped, so it sits as Hiring's did; since D-239 it is the fourth
+  action in the order's bar). Assets lists retired assets
+  under Retired (beside Warranty ending, below it on a phone), and Back in use brings one back. Leave requests lists the
+  declined requests still to come under Declined, where Approve takes one back, and counts a request's working days,
+  Monday to Friday ("5 working days"), as leave is counted. Job applications shows Closed under its list on a phone too.
+  Contacts calls someone due a catch-up at 60 days everywhere (the Catch up list, the chip, the focal value's colour and
+  the bot's brief had 30, 60 and 90); the list shows "Last spoke N days ago" without the life ring, full for everyone
+  listed. Suppliers and orders adds a supplier on Suppliers, an organisation tagged "supplier", so it's listed there and
+  can be picked on an order. Contact form's message is long text. Family health keeps its family members under Family
+  ("Add a family member"), never "People", which are Mercbot's. The Publishing desk's Queue says, while there are no
+  channels, that posts go out on channels and where to add them, or to ask Chorus. Hiring's Turn down is Mark as rejected,
+  the stage it sets and the pipeline shows. Meeting actions open with their status, so one can be Dropped, and a dropped
+  one says so on its meeting. New starter onboarding moves a starter from the first week into the first month. Trip
+  planner's money is what the plan costs, "planned", so Booked names only a booked trip. Quotes and invoices titles each
+  invoice by its number with its customer above, as All invoices did, so one to a private customer is never blank.
+  Learn to program's Write them again is Write problem lessons again.
+- **Kept.** The Publishing desk's "Typed in": a stored status that its rules, due_now, its publishing script and the
+  publishing bots read; renaming it moves stored data, which a template's upgrade can't (D-169: it only fills empty
+  fields). An invoice titled by its contact's name when it has no customer: a formula can't read a link's name (only a
+  title that is the link itself shows it, D-177 amended), so it needs that first. An app installed before this keeps its
+  one-line Contact form message: an update adds missing fields and never changes a field's type. Three bot templates'
+  black (Longhand, Nest Egg, Patchwork): black is one of the bot palette's colours, drawn as the inverse surface (D-64's
+  Material roles); no decision keeps it for Mercbot.
+- Proved by `tests/server/appsTemplatesAnswers.test.js` (each answer, red before it) and the templates' own tests
+  (Customer orders, Assets, Leave requests, New starter onboarding, Suppliers and orders), run on a fresh install.
+
+## D-235 — BotApp Center always has a way to start an app, which opens the Builder's chat ready to finish (2026-12-03)
+
+Amends D-158. The User experience pass: once the "Create an app" tile's dialog was read on a device the tile went, and
+every home has apps, so a returning person found no way in BotApp Center to start one; and Talk to <Builder> opened an
+empty message box, so the person had to work out what to type. Settled by the person's standing rule's recommended
+answer.
+
+- **A compact Create an app.** Once the tile has gone, a tonal **Create an app** button sits above the apps in My
+  BotApps (`appsIntro.js` `showsCreateEntry`), beside Update all; not among views or removed apps. It is an entry to the
+  Builder's chat, not a New app form: apps are still made only by talking to the Builder (D-158).
+- **The chat opens ready.** It and the dialog's **Talk to** open the person's direct chat with the Builder with "I'd
+  like an app for " in its box (`askInChat` with `keep`); a message the person had begun there stays
+  (`useDrafts.js` `startDraft`).
+- Proved by `tests/client/appsIntro.vitest.js` ("the compact Create an app"), `tests/client/appsCreateEntry.vitest.js`
+  and `tests/client/askBuilder.vitest.js` ("starting an app with the Builder").
+
+## D-236 — A page's checklist Reset acts at once and offers Undo (2026-12-03)
+
+The User experience pass: a page's checklist **Reset** (D-74, `page-shell/helper.js`) unticked every item for
+everyone at once, saved, with no question and no way back: ticks aren't page versions, so Versions couldn't bring them
+back either. Settled by the person's standing rule's recommended answer: do it, and offer Undo.
+
+- **Reset acts at once**, then its button reads **Undo** for 8 seconds: pressing it ticks back exactly the items Reset
+  unticked, and saves them as any tick is saved. Any other tick, or the time running out, puts **Reset** back.
+- No new permission or stored data: Undo is the same ticks a person could press one by one.
+- Proved by `tests/e2e/page-tabs.spec.ts` ("a checklist's Reset unticks everything at once and offers Undo…").
+
+## D-237 — The shell's places have addresses, what can be put back offers Undo, and things are found and said once (2026-12-03)
+
+The User experience pass's follow-ups (group FB). Each settled by the person's standing rule's recommended answer; the
+path changes, never the product: no new permission, rule, limit or stored data.
+
+- **Invite opens after any new room** (amends the New room flow of D-112/D15): a Public room started alone had no one
+  to answer in a one-person copy until the person found Invite. Invite now opens after Create room, Public or Private;
+  not after Continue with others (D-114), whose bot comes along (`useNewChat.js` `onMade`).
+- **Settings has an address:** `?settings=<section>` stays while Settings is open, the section shown replacing it in
+  place and closing taking it out, so a reload, Back or a shared link keeps it (`useShellDialogs.js`); a bot's
+  `&bot=<id>` is still read once and dropped. **The Files page has one too:** `?place=<key>&folder=<path>`
+  (`FileBrowser` `addressed`, only on the home's Files page).
+- **Undo instead of nothing** for what can be put back: Hide from sidebar, taking a person or a bot out of a room,
+  deleting a sidebar section (made again in its place, folded as it was, with its chats) and deleting a permission
+  rule (added back) act at once and say so in the snackbar with Undo (`useSidebarCommands.js`,
+  `MercbotSettingsPermissions.vue`; the shell's `notify(message, action)`). A bot taken out and brought back gets a
+  fresh start in that chat, as any bot invited again does.
+- **Account details says each thing once** (its Spending and Bots sections were Settings' again): it
+  keeps Profile and the preferences Settings lacks; the Bots rules, Spending and Theme/Accent are Settings' alone.
+- **Remove website** asks only when no page is published; otherwise it sends at once and shows the server's sentence
+  naming the pages (D-84).
+- **The installed app opened again while open** (amends D-133): its quick actions and shares arrive in `launchQueue`
+  and go where their address says; the quick action is named **New room**, as the dialog it opens.
+- **Found where people look:** the home's BotApps in the Ctrl+K palette (the Blueprint's "finds apps"); help search
+  that finds nothing offers General questions and answers and Fixing common problems.
+- Proved by `tests/client/newChat.vitest.js`, `settingsAddress.vitest.js`, `filesAddress.vitest.js`,
+  `sidebarUndo.vitest.js`, `permissionsSettings.vitest.js`, `placements.vitest.js`, `accountPreferencesSection.vitest.js`,
+  `shellWords.vitest.js`, `appLaunchQueue.vitest.js`, `startPage.vitest.js`, `paletteBotApps.vitest.js` and
+  `helpNothingFound.vitest.js`.
+
+## D-238 — A new home's welcome is short for someone who has met Mercbot, and greets before it answers (2026-12-03)
+
+Amends the welcome chat's script (D-10, D-109, D-112). The User experience pass's walks: a person making a second home
+went through the whole script again (naming the main bot, how bots work, the Gmail card) as on their first day; and
+someone who asked for something in a new welcome chat's first seconds got the bot's answer before its hello, with the
+naming card arriving after it. Settled by the person's standing rule's recommended answer.
+
+- **Someone who has met Mercbot gets a short welcome.** When the person has a welcome chat with a main bot in another
+  home that is past its naming card (or was a greeting all along), a new home's welcome says "Welcome to Allotment club,
+  Anna. I'm Mercbot, this home's main bot: rename me on my card whenever you like." and asks only this home's own
+  questions (what it's for, whether anyone else will use it), then ends: no naming card, no "how I work", no Gmail card
+  (`makers.metMainBotElsewhere`, read across homes as the bots' system, of the person's own direct chats only). The intro
+  slides already show only for a first home (D-142's `showsIntroSlides`).
+- **The greeting comes first.** A person who writes before the welcome's first step gets the greeting written above
+  their message (`onboarding.beforeMessage`, in the message's transaction), and the script ends there: its cards would
+  arrive after the bot's answer and stay open. The bot keeps its name; renaming is on its card.
+- No new permission, rule or stored data. Proved by `tests/server/welcomeChat.integration.test.js` ("a person who has
+  met Mercbot in another home gets a short welcome…", "a person who writes before the welcome begins…").
+- *Amended by D-241:* having had a welcome chat in another home, its greeting written, is enough, whether or not its
+  naming card was answered.
+
+## D-239 — A record's page takes 4 actions of its own in its bar (2026-12-03)
+
+Amends D-177 (at most 3) and D-234 (Customer orders' Mark as delivered under the order). The User experience pass's
+templates follow-up: an order's four steps (Mark as paid, packed, shipped, delivered) didn't fit the record page's three
+actions, so the last sat as a button under the order, apart from the others. Settled by the person's standing rule's
+recommended answer.
+
+- **Four of its own.** A record piece's `actions` are at most 4 (`RECORD_ACTIONS` in `shared/library.js`): with Edit and
+  Remove, the bar's six (`MOST_BAR_ACTIONS`), two as icons and the rest in its overflow menu. A fifth is refused at the
+  piece, saying the limit.
+- **Customer orders** has Mark as delivered in the order's bar with the other three, each shown only for the status it
+  follows, and nothing under the order.
+- Proved by `tests/server/appsLibrary.test.js` ("a record page takes 4 actions of its own in its bar, never 5") and
+  `tests/server/appsTemplatesAnswers.test.js` ("Customer orders: a shipped order is marked as delivered from its page").
+
+## D-240 — What the walks found people missing is named, shown or said where they look (2026-12-03)
+
+The User experience pass's BEFORE walks, built as follow-ups (group FB, part 2). Each settled by the person's standing
+rule's recommended answer; the path changes, never the product: no new permission, rule, limit or stored data.
+
+- **Notifications are a Settings section of their own** (amends D-133's "Settings → General → Notifications"), after
+  General; Settings' sections and the palette find them, and every section has **Help** beside its title, opening its
+  heading of the help's Settings page in a tab of its own. The palette finds the help centre, each of the person's
+  homes and Settings by what's in its sections.
+- **Said once, in words:** Add N bots names the bots added and where they are, with what came of the apps, in one note;
+  uploads say what went where; Internet today says what it counts; a chat's computer says what Reset does beside it;
+  Connect apps' sidebar button shows its name at rest; an app that's coming is **Ask for it** / **Asked for**.
+- **Left out where it says nothing:** the General helper's "general" tag in lists and headers (shown on the bot's card,
+  where it's named in a sentence, and once it has additions); Beta on catalogue rows (on the app's page still); "Not
+  tested yet" in Add bots (the gallery still says it, D-43); Copy request ID except on a reply that failed; the role
+  under each home in the switcher unless the roles differ; the second, top Back on Add bots' inner screens.
+- **Defaults and pace:** Name your bot starts with a name no bot of the home has (a library template's own name first);
+  the welcome chat's own pauses are 1.5 s, 2.5 s before its two explaining steps (11 s, from 24 s); a phone's message
+  box gets a placeholder short enough to read whole; the chat keeps following its newest message unless the reader
+  scrolls up (a slow glide down never stops it).
+- **Rooms say room** on their buttons (Rename room, Copy room ID, Delete room); a home's own template shows as its tag
+  chip in the picker; a page's Share links Settings → Website, opened over the page by Settings' address (D-237); a
+  folder's files are found by name on screen.
+- Proved by the client tests named in `.git/genesis/passes/ux-pass/ledger-followups-FB.md` (part 2), each seen failing
+  first, and the browser specs run after.
+
+## D-241 — What the AFTER walks found missing in a room, a routine, a second home and an app is said, kept or started (2026-12-03)
+
+*Amends D-238 (who has met Mercbot), noted there.* The User experience pass's AFTER walks, built as follow-ups (group
+FE-A). Each settled by the person's standing rule's recommended answer; the path changes, never the product: no new
+permission, rule, limit or stored data.
+
+- **An open form survives the window's width.** An app's add form, open as the window crosses a phone's width (a tablet
+  turned), closed and lost what was typed: the frame read the screen again with a fresh runtime, and the dialog's
+  full-screen and basic shapes were two cards. The screen on show is kept on such a resize, only the list pane coming
+  or going (`AppFrame.vue` `openScreen({ resized })`), and the dialog is one card in either shape (`AppDialog.vue`).
+- **A room says who was invited:** one event line by whoever added them, naming those new to it, "Pat added Kim, Lee and
+  Chef." (`members_added`, `chatInvites.js`), theirs as a room's start line is (D-117), so it's news to the room's other
+  people; nobody new, no line. No decision ruled such lines out.
+- **Having had a welcome chat in another home is enough** for a new home's short welcome: its greeting written, whether
+  or not its naming card was answered (`makers.metMainBotElsewhere`; D-238 asked for the naming card passed).
+- **A routine's line says when it runs:** "Created routine ⏱ Weekly chores rota · Every Monday around 9:00
+  (Europe/London)", the bot's own words for its schedule after the name, while it will run (`botActions.js`
+  `routineEvent`); a paused one is named alone.
+- **To-dos' add form starts filled in:** Who does it at the person adding it (`"=me.id"`) and Priority at Normal, as the
+  records piece's presets (D-231: an emptied field takes them, as every preset does); List is remembered
+  (`remember: true`), and a remembered link with nothing remembered yet starts at the only record it can link to, when
+  there's one (`AppForm.vue`), so a home's one list is picked. A list's own page gives the same presets.
+- **One "Test" banner over an open app:** an app in a frame of the home's page removes JSKIT's environment banner from
+  its own document (`appEmbed.js` `withoutFramedBanner`); the page around it shows one.
+- Kept: Ask Builder opens the app's Public chat with the Builder (D-41).
+- Proved by `tests/client/appFrameResize.vitest.js`, `tests/e2e/app-dialog-focus.spec.ts` ("an open add form keeps
+  what was typed…"), `tests/server/rooms.integration.test.js` ("inviting people and bots writes one line…"),
+  `tests/server/welcomeChat.integration.test.js` ("…stopped at its naming card gets the short welcome…"),
+  `tests/server/chatRoutines.integration.test.js` ("a routine's line in the chat says when it runs…"),
+  `tests/server/appsTodosTemplate.integration.test.js`, `tests/client/appForm.vitest.js` and
+  `tests/client/appEmbed.vitest.js`, each seen failing first.
+
+## D-242 — What the AFTER walks still found cut, stale or loose is whole, current and close (2026-12-03)
+
+The User experience pass's AFTER walks, built as follow-ups (group FE-B). Each settled by the person's standing rule's
+recommended answer; the path changes, never the product: no new permission, rule, limit or stored data.
+
+- **Said whole where it's read:** a phone's message box in a Private chat says "Only you and Remy" while the names fit
+  its 22 letters, else "Only its members" (`chatView.js` `readersLine`); the sidebar's **Connect apps** keeps its whole
+  name, its app icons leaving when the pill is too narrow for both (a container query); Settings' header on a phone
+  shows **Help** as its icon and wraps rather than reach under Close (the Vault's New item at 390 px); the library's
+  General helper's "general" is left out beside its name in the sidebar too, as D-240 left it out in other lists.
+- **Current:** a page's Share reads where it's published again when Settings closes, so a website set up there shows
+  at once; its date is in British English, in the person's time zone ("Published 3 Dec 2026, 10:54").
+- **Undo for a pause** (D-237's rule, now for routines): pausing a routine on its bot's card or in Settings → Recurring
+  tasks (a watch or an app's job there too) says "Paused “<name>”" with **Undo**, which resumes it, for whoever may
+  resume it; anyone else is told without Undo.
+- **The search palette matches what was typed**, not stray letters (amends the palette's "letters in order"): a name
+  that starts with it first, then one with a word that does, then one that has it inside, then, for three letters or
+  more, its letters in order close together from a word's start ("mnn" for Morning news); "Ana" no longer finds
+  Main bot and Builder, nor "Otto" Notifications. **Nothing matches** offers ways on: "Search the help for “…”" (the
+  help centre at `?q=`, which its search starts with), Add bots and New room.
+- **The camera** (amends D-230): a camera that didn't start says why with **Try again** beside it; **Switch camera**
+  wears a camera-switch icon, not the circling arrow that reads as "try again"; and a photo the chooser gave back, then
+  lost because the page started again before it was sent, is told once too ("Mercbot started again before it was
+  sent."), with Take a photo on a phone or tablet. The note is the one D-230 already keeps in the tab's session
+  storage, kept until the photo is sent or taken away.
+- **Install over an open chat** (amends D-157's look in the shell): the invitation is one short bar (the small cloud,
+  "Put Mercbot on your phone", **Install**) over an open chat or page, so the conversation keeps the screen; the big
+  section stays at `/` and over the shell with nothing open. Still every visit, with nothing to put it away (D-157):
+  a way to put it away would be a remembered answer, which this pass doesn't add.
+- Proved by the client tests named in `.git/genesis/passes/ux-pass/ledger-followups-FE-B.md`, each seen failing first.

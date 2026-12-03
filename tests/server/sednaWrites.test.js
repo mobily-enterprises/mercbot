@@ -6,7 +6,7 @@ import test from "node:test";
 import { ACTIONS } from "../../packages/bots/src/server/botActions.js";
 import { buildTools } from "../../packages/bots/src/server/botTools.js";
 import { buildDraftTools } from "../../packages/bots/src/server/draftTools.js";
-import { sendSednaMessage } from "../../packages/bots/src/server/sednaActions.js";
+import { SEDNA_ACTIONS, sendSednaMessage } from "../../packages/bots/src/server/sednaActions.js";
 import { SEDNA_READS, SEDNA_WRITES } from "../../packages/bots/src/server/sednaTools.js";
 import { startFakeSedna } from "../support/fakeSedna.mjs";
 import { turnDoubles } from "../support/botDoubles.mjs";
@@ -337,7 +337,7 @@ test("a change Sedna didn't answer or failed on is never tried again; a brief 42
   const { tools } = turn();
   fake.state.failNext = 500;
   const failed = await tools.sednaMail.execute({ action: "send", to: "kim@brokers.example", text: "Hi", personAsked: true });
-  assert.equal(failed.error, "Sedna answered 500, so it isn't known whether the change was made. Say so plainly: the person checks in Sedna before anything is tried again. Don't try again by yourself.");
+  assert.equal(failed.error, "Sedna had a problem before confirming it, so it isn't known whether the change was made. Say so plainly: the person checks in Sedna before anything is tried again. Don't try again by yourself.");
   assert.equal(writes().length, 1, "never sent again by itself");
   fake.state.busy = 1;
   fake.state.retryAfter = "0";
@@ -404,4 +404,34 @@ test("a file past 10 MB is refused for a Sedna message before any of it is read,
     }
   );
   assert.equal(read.length, 1);
+});
+
+// A Sedna card reads as the person would say it: a draft without a subject named as such, never by its id; the bot's files
+// by their names, never their /files paths; and the person assigning a message to themselves told it's to them.
+test("a Sedna card names a draft without a subject as such, files by their names, and a message assigned to the person as theirs", () => {
+  const question = (id, args) => SEDNA_ACTIONS[id].question(args);
+  assert.equal(question("sedna_mail.update_draft", { id: "4417" }), "Shall I change your Sedna draft with no subject?");
+  assert.equal(question("sedna_mail.update_draft", { id: "4417", subject: "Laycan" }), 'Shall I change your Sedna draft "Laycan"?');
+  assert.equal(question("sedna_mail.send_draft", { id: "4417" }), "Shall I send your Sedna draft with no subject?");
+  assert.equal(question("sedna_mail.attach", { id: "4417", files: ["/files/chat/recap.pdf", "/files/bot/Rates/rates.xlsx"] }),
+    "Shall I attach recap.pdf and rates.xlsx to your Sedna draft?");
+  assert.equal(question("sedna_assign.assign", { subject: "Laycan", to: "me" }), 'Shall I assign "Laycan" to you in Sedna? Sedna tells you.');
+  assert.equal(question("sedna_assign.assign", { subject: "Laycan", to: "Sam" }), 'Shall I assign "Laycan" to Sam in Sedna? Sedna tells them.');
+});
+
+// Sedna made the draft, then turned down its attachment: the draft is there, so the person never reads "Nothing was
+// changed", only that it wasn't sent and where the draft is; and never Sedna's status code.
+test("an attachment Sedna turns down after making the draft says the draft is in Sedna Drafts, never that nothing changed", async (context) => {
+  const { contextOf, putFile } = await setup(context);
+  const notes = await putFile("/files/chat/notes.txt", "Laycan notes");
+  const card = contextOf();
+  const { accessToken } = card.integrations.connections;
+  card.integrations.connections.accessToken = async (...args) => {
+    const token = await accessToken(...args);
+    const refused = () => new Response(JSON.stringify({ errors: [{ status: "422", detail: "That kind of file isn't allowed" }] }), { status: 422 });
+    return { ...token, fetch: (url, options) => (String(url).endsWith("/document") ? Promise.resolve(refused()) : token.fetch(url, options)) };
+  };
+  const error = await sendSednaMessage(card, { to: "kim@brokers.example", subject: "Recap", text: "Attached", files: [notes] }).then(() => null, (failed) => failed);
+  assert.equal(error.person, "Sedna refused it: That kind of file isn't allowed. What was made so far is in your Sedna Drafts: finish or delete it there.");
+  assert.match(error.message, /^Sedna refused it: That kind of file isn't allowed\. What was made so far is a draft in the person's Sedna Drafts \(Sedna id \d+\): they finish or delete it there\.$/u);
 });

@@ -28,3 +28,40 @@ describe("the chat going to its newest message", () => {
     expect(scrolledWith(true)).toEqual(["auto"]);
   });
 });
+
+// Following stops only when the reader scrolls up themselves (useChatScroll's rule). A glide toward the newest message
+// that is still on its way after its expected time (a long way on a phone) moves down, never up, so it never stops the
+// following: the walk's phone saw the welcome's next messages arrive below the fold, behind the "new messages" arrow.
+describe("the chat following its newest message on a slow glide", () => {
+  const text = (id) => ({ id, kind: "text", role: "bot", authorBotId: "b1", body: { text: id } });
+  const flush = async () => {
+    const { nextTick } = await import("vue");
+    for (let turn = 0; turn < 4; turn += 1) await nextTick();
+  };
+
+  it("keeps following when the glide is still moving down after its time, and stops when the reader scrolls up", async () => {
+    vi.stubGlobal("window", { matchMedia: () => ({ matches: false }) });
+    const now = vi.spyOn(Date, "now");
+    now.mockReturnValue(0);
+    const list = ref([text("1")]);
+    const asked = [];
+    const element = { scrollHeight: 3000, scrollTop: 1000, clientHeight: 600, scrollTo: (options) => asked.push(options.top) };
+    const scroll = useChatScroll({ scroller: ref(element), column: ref(null), dock: ref(null), messages: () => list.value, status: () => "", me: () => "me" });
+    scroll.scrollToBottom();
+    // 2 s later the glide is still on its way down, short of the bottom.
+    now.mockReturnValue(2000);
+    element.scrollTop = 1800;
+    scroll.updateScrollState();
+    list.value = [...list.value, text("2")];
+    await flush();
+    expect([scroll.unseen.value, asked.length]).toEqual([0, 2]);
+    // The reader scrolls up, after that glide: what arrives now waits behind the arrow.
+    now.mockReturnValue(4000);
+    element.scrollTop = 900;
+    scroll.updateScrollState();
+    list.value = [...list.value, text("3")];
+    await flush();
+    expect([scroll.unseen.value, asked.length]).toEqual([1, 2]);
+    now.mockRestore();
+  });
+});

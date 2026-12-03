@@ -166,15 +166,15 @@ describe("copying and moving", () => {
     ]);
   });
 
-  it("asks before a private room's file goes wider, and sends it again confirmed on Continue", async () => {
+  it("asks before a private room's file goes wider, and sends it again confirmed on Move", async () => {
     api.transfer = async (request) => {
       if (!request.confirmed) throw Object.assign(new Error("Everyone who can open Home files will see it."), { status: 409, code: "files_wider_needs_confirm" });
       return { path: "/files/shared/budget.xlsx" };
     };
-    const { question, asking, confirm, transfer } = transferring();
+    const { question, asking, confirm, confirmLabel, transfer } = transferring();
     const done = transfer({ mode: "move", from: at("chat:9"), path: "/files/chat/budget.xlsx", to: at("home"), folder: "/files/shared" });
     await vi.waitFor(() => expect(asking.value).toBe(true));
-    expect(question.value).toBe("Everyone who can open Home files will see this file. Continue?");
+    expect([question.value, confirmLabel.value]).toEqual(["Everyone who can open Home files will see this file.", "Move"]);
     confirm();
     expect(await done).toBe("/files/shared/budget.xlsx");
     expect(api.calls.map(([, request]) => request.confirmed ?? false)).toEqual([false, true]);
@@ -328,6 +328,53 @@ describe("the browser on a wide screen and on a phone", () => {
     expect(html).toContain("mb-files__place-picker");
     expect(html).not.toContain("mb-files__places");
     expect(api.calls.find(([name]) => name === "list")).toEqual(["list", null, "/files/shared", null]);
+  });
+});
+
+// A copy or move to another place changes nothing on screen where the person is, so the browser says what went where,
+// with Open to go there; a refused one says why instead (UX pass).
+describe("what the browser says after Copy to… and Move to…", () => {
+  /** What the browser reported while `work(setup)` ran, once its places and first folder came. */
+  async function reportsOf(work) {
+    const reports = [];
+    const app = createSSRApp({ render: () => h(FileBrowser, { chat: KITCHEN }) });
+    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: { clientWidth: 1280 } }));
+    app.provide("jskit.shell-web.runtime.web-error.client", { report: (event) => reports.push(event) });
+    let setup = null;
+    app.mixin({
+      async serverPrefetch() {
+        if (this.$.type !== FileBrowser) return;
+        setup = this.$.setupState;
+        await listed(setup);
+        await work(setup);
+      }
+    });
+    await renderToString(app);
+    return { reports, setup };
+  }
+  const place = (setup, key) => setup.places.find((item) => item.key === key);
+
+  it("says what was copied where, with Open to go to that folder", async () => {
+    const { reports, setup } = await reportsOf((browser) => browser.send({ mode: "copy", from: place(browser, "chat:9"), path: "/files/chat/budget.xlsx", to: place(browser, "bot:3"), folder: "/files/bot/Invoices" }));
+    expect(reports.map(({ message, severity, intent, action }) => [message, severity, intent, action?.label])).toEqual([
+      ["Copied budget.xlsx to Invoices in Ledger's files.", "success", "action-feedback", "Open"]
+    ]);
+    api.calls = [];
+    await reports[0].action.handler();
+    expect([api.calls.at(-1), setup.at.item.key, setup.at.folder]).toEqual([["list", "3", "/files/bot/Invoices", null], "bot:3", "/files/bot/Invoices"]);
+  });
+
+  it("says what was moved where, a place's own folder named as the place", async () => {
+    const { reports } = await reportsOf((browser) => browser.send({ mode: "move", from: place(browser, "chat:9"), path: "/files/chat/budget.xlsx", to: place(browser, "home"), folder: "/files/shared" }));
+    expect(reports.map(({ message }) => message)).toEqual(["Moved budget.xlsx to Home files."]);
+  });
+
+  it("says nothing of a copy that was refused but why", async () => {
+    api.transfer = async () => {
+      throw Object.assign(new Error("This chat is archived."), { status: 409, code: "bots_chat_archived" });
+    };
+    const { reports } = await reportsOf((browser) => browser.send({ mode: "copy", from: place(browser, "chat:9"), path: "/files/chat/budget.xlsx", to: place(browser, "chat:21"), folder: "/files/chat" }));
+    expect(reports.map(({ message, severity }) => [message, severity])).toEqual([["This chat is archived.", "error"]]);
   });
 });
 

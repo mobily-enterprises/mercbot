@@ -144,8 +144,16 @@ test("a folder website: a page published, published again, followed as it moves 
   // Its place doesn't change while pages are on it, and the website isn't removed under them.
   const elsewhere = path.join(dir, "www2");
   await fs.mkdir(elsewhere);
-  assert.equal((await refused(() => websites.save({ kind: "folder", folder: elsewhere, baseUrl: web.url }, options))).code, "websites_pages_published");
-  assert.equal((await refused(() => websites.remove(home.homeId, options))).code, "websites_pages_published");
+  assert.deepEqual(await refused(() => websites.save({ kind: "folder", folder: elsewhere, baseUrl: web.url }, options)), {
+    status: 409,
+    code: "websites_pages_published",
+    message: "The page “party” is published on this website. Unpublish it before changing where the website uploads: open the page, select Share, then Unpublish."
+  });
+  assert.deepEqual(await refused(() => websites.remove(home.homeId, options)), {
+    status: 409,
+    code: "websites_pages_published",
+    message: "The page “party” is published on this website. Unpublish it before removing the website: open the page, select Share, then Unpublish."
+  });
 
   // The page moves: its publication goes with it, at the same address. It goes: its copy leaves the website.
   const moved = "/files/bot/Pages/party-time.html";

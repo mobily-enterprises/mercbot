@@ -5,7 +5,7 @@ import { EVERYONE_SECTIONS, SETTINGS_SECTIONS, listedSections } from "../../src/
 // Settings' section list: Mercbot's own sections, then the ones a copy built on Mercbot adds
 // (extensions.js), each listed when it's for everyone or its `visible` check said yes, right after the section its
 // `after` names; one with the value of a section of Mercbot's own takes that section's place. Mercbot adds none itself.
-const OWN = ["general", "computer", "permissions", "files", "website", "templates", "main-bot", "common-knowledge", "recurring-tasks", "vault", "usage", "link", "about"];
+const OWN = ["general", "notifications", "computer", "permissions", "files", "website", "templates", "main-bot", "common-knowledge", "recurring-tasks", "vault", "usage", "link", "about"];
 
 describe("Settings' sections", () => {
   it("are Mercbot's own, with no Home, and nothing added: a person's own copy has nobody to invite", () => {
@@ -27,6 +27,7 @@ describe("Settings' sections", () => {
     });
     expect(listedSections(extensions.settingsSections, new Set()).map((entry) => entry.title)).toEqual([
       "General",
+      "Notifications",
       "Computer",
       "Permissions",
       "Files",
@@ -77,5 +78,21 @@ describe("Settings' sections", () => {
     // Hidden while its check hasn't said yes, or said no: Mercbot's own shows in its place.
     expect(listed([checked], [])).toEqual(SETTINGS_SECTIONS);
     expect(listed([checked], ["vault"])[OWN.indexOf("vault")]).toBe(checked);
+  });
+});
+
+// Each of Mercbot's own sections has its place in the help, where its questions are answered (UX pass: help was only in
+// the account menu): its heading on the Settings and notifications page.
+describe("Settings' help", () => {
+  it("names each section's heading on the Settings and notifications page", async () => {
+    const { helpFor } = await import("../../src/components/mercbot/settingsSections.js");
+    expect(SETTINGS_SECTIONS.map((section) => [section.value, helpFor(section.value)])).toEqual([
+      ["general", "settings#general"], ["notifications", "settings#notifications"], ["computer", "settings#computer"],
+      ["permissions", "settings#permissions"], ["files", "settings#files"], ["website", "settings#website"],
+      ["templates", "settings#templates"], ["main-bot", "settings#main-bot-and-builder"],
+      ["common-knowledge", "settings#bots-common-knowledge"], ["recurring-tasks", "settings#recurring-tasks"],
+      ["vault", "settings#vault"], ["usage", "settings#spending"], ["link", "settings#mercbot-account"], ["about", "settings#about"]
+    ]);
+    expect(helpFor("added-by-a-copy")).toBe("settings");
   });
 });

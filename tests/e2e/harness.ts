@@ -449,7 +449,7 @@ export async function deleteBot(page: Page, botId: string, home = HOME) {
 
 /**
  * Skips one of the page's own timed pauses instead of waiting it out in real time: an onboarding step's (chatsApi.js's
- * ONBOARDING_TIMING, 1.5 to 6 s each), the phone's install banner, a few seconds in, or a snackbar's 5 s. The page's clock, installed with
+ * ONBOARDING_TIMING, 1.5 to 2.5 s each), the phone's install banner, a few seconds in, or a snackbar's 5 s. The page's clock, installed with
  * page.clock.install() before the page opened and otherwise running as usual, jumps `ms` ahead, which fires every timer
  * due by then, until `done` passes. A jump made before the page set its timer (its step was still being read) is made
  * again.
@@ -471,7 +471,8 @@ export async function openShell(page: Page, query = "", home = HOME) {
   const shown = page.locator(".mb-shell");
   await expect(shown.or(next).first()).toBeVisible();
   if (await next.isVisible()) {
-    for (let slide = 0; slide < 3; slide += 1) await next.click();
+    for (let slide = 0; slide < 2; slide += 1) await next.click();
+    await page.locator(".mb-intro").getByRole("button", { name: "Get started" }).click();
   }
   await expect(shown).toBeVisible();
 }

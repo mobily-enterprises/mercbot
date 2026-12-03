@@ -34,8 +34,8 @@ shows after installing the copy's GitHub App (`/api/connections/github/installed
 only when its address still names it after its dots resolve (`/api/pages/x/../../session` doesn't pass); `/open?key=<key>`
 signs the person in, sets the HttpOnly, SameSite=Strict `mercbot_key` cookie and moves to `/` from its own page, and the
 request log writes its address without the key; a change or websocket whose Origin isn't
-`http://<Host>` gets 403; anything else without the key's cookie gets 401 and a page saying "Open Mercbot with
-`mercbot open`"; sign-in, registration, sign-out, passwords, security settings, invitations and members' changes get
+`http://<Host>` gets 403; anything else without the key's cookie gets 401 and a page saying "To open Mercbot, run
+`mercbot open` in a terminal on this computer."; sign-in, registration, sign-out, passwords, security settings, invitations and members' changes get
 404, however their address is escaped (`/api/%6Cogin` is `/api/login`). A refused websocket its page then resets ends that socket alone, never the server. The person is signed in with JSKIT's own sessions, again whenever the key's cookie comes without one. Their
 password is derived from the key, so a restart with a new key changes it and ends every session of the old one. The
 browser has no Sign out, Add another account or Settings → Home; a copy built on Mercbot adds them (`extensions.js`).
@@ -46,8 +46,11 @@ browser has no Sign out, Add another account or Settings → Home; a copy built 
 mode-600 archive), `restore` (with the backup's release when it's still kept, keeping this computer's database
 settings and what was there beside; the database is dropped and restored in one transaction, so a backup that can't be read whole leaves it as it was) and `upgrade` (a release archive prepared beside the running one, a backup, the
 migration, the switch; a failed migration puts the database back and the release before runs on). Its settings are
-`NAME=value` lines that are read, never run. `mercbot --help` says what each command does; an unknown command is named
-and the usage follows (exit 2); `restore` and `upgrade` name a file that isn't there. Each long step (waiting for the
+`NAME=value` lines that are read, never run. `mercbot --help` says what each command does, how to begin and where backups
+go; an unknown command is named, with the closest one when it's a near miss (`strat`), and the usage follows (exit 2);
+`restore` and `upgrade` name a file that isn't there. `open` while the service runs but doesn't answer says it's starting;
+a backup from a newer release names the upgrade to run first, and an upgrade to an older release names the backup that
+goes back to it. Each long step (waiting for the
 server to answer, a backup, preparing a release, stopping, bringing the database up to date) is said as it starts on
 standard error, which every refusal goes to too (exit 1), so standard output keeps each command's answer (`backup`'s
 archive). A backup that fails during an upgrade stops it before anything changed, the release before running on; a

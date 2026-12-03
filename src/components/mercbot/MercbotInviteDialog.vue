@@ -11,7 +11,7 @@ import { useReturnFocus } from "./useReturnFocus.js";
 // Invite (plan 4.6), from a room's header and right after a private room is made: the home's people and bots not in it
 // yet, picked as chips in one field that filters as the person types. A room's people invite people and bots ("Invite"):
 // in a public room, which everyone in the home can open already, whoever they invite joins it and has it in their list.
-// Someone reading a public room without being in it invites bots only ("Invite a bot"). Add emits each pick, for the
+// Someone reading a public room without being in it invites bots only ("Invite a bot"). Its Invite emits each pick, for the
 // shell to add one by one.
 const open = defineModel({ type: Boolean, default: false });
 useReturnFocus(open);
@@ -115,7 +115,7 @@ function add() {
         </div>
         <div class="mb-ctemp__foot">
           <button type="button" class="mb-ctemp__button" @click="open = false">Cancel</button>
-          <button type="submit" class="mb-ctemp__button mb-ctemp__button--primary" :disabled="!picked.length">Add</button>
+          <button type="submit" class="mb-ctemp__button mb-ctemp__button--primary" :disabled="!picked.length">Invite</button>
         </div>
       </form>
     </div>

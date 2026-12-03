@@ -32,8 +32,8 @@ test("Pet care's line for a pet without a species starts with its breed, never a
   assert.deepEqual([line("", "Labrador"), line("Dog", "Labrador"), line("Dog", ""), line("", "")], ["Labrador", "Dog · Labrador", "Dog", ""]);
 });
 
-test("Policies' Reviewed says to set how often a policy is reviewed when it isn't set, as its next review stays", () => {
-  const reviewed = partOf("policies", "policy", (part) => part.type === "record").actions.find((action) => action.label === "Reviewed");
+test("Policies' Mark as reviewed says to set how often a policy is reviewed when it isn't set, as its next review stays", () => {
+  const reviewed = partOf("policies", "policy", (part) => part.type === "record").actions.find((action) => action.label === "Mark as reviewed");
   const words = (months) => said("policies", reviewed.do.find((step) => step.notify).notify, { row: { review_every_months: months } });
   assert.deepEqual([words(12), words(0)], ["Reviewed: moved to its next review.", "Reviewed. Set Review every to plan its next review."]);
 });
@@ -85,7 +85,7 @@ test("a public page's button that sends what a visitor typed waits until the for
       .flatMap((form) => (form.buttons || []).filter((button) => (button.do || []).some((step) => step.create?.values === "=form.values"))
         .map((button) => [`${template.key}/${key}/${button.label}`, button.disabled]))));
   assert.deepEqual(sending, [
-    ["appointments/book/Request it", "=!form.valid"],
+    ["appointments/book/Request appointment", "=!form.valid"],
     ["contact_form/contact/Send", "=!form.valid"],
     ["feedback/give/Send", "=!form.valid"],
     ["event_signups/join/Sign me up", "=!form.valid"],

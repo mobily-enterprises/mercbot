@@ -94,7 +94,7 @@
             "kind": "list",
             "from": "takings",
             "sort": "-day",
-            "name": "day",
+            "name": "cash-up",
             "title": "=formatDate(row.day, \"d MMM yyyy\")",
             "overline": "=row.till",
             "supporting": "=\"Cash \" + money(row.cash) + \" · card \" + money(row.card)",
@@ -108,7 +108,8 @@
             "open": "day",
             "preset": {
               "day": "=today()",
-              "till": "Main till"
+              "till": "Main till",
+              "counted_by": "=me.id"
             },
             "fields": [
               "day",
@@ -125,7 +126,7 @@
               },
               "summary"
             ],
-            "empty": "No days yet: cash up today with the button."
+            "empty": "No cash-ups yet: cash up today with the button."
           },
           {
             "type": "supporting",
@@ -186,7 +187,7 @@
           {
             "type": "record",
             "from": "takings",
-            "name": "day",
+            "name": "cash-up",
             "title": "=formatDate(row.day, \"d MMM yyyy\")",
             "subtitle": "=row.till",
             "focus": {
@@ -295,7 +296,7 @@
         "today": "2026-06-08",
         "steps": [
           {
-            "press": "Add a day"
+            "press": "Add a cash-up"
           },
           {
             "press": "Add",

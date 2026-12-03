@@ -125,6 +125,19 @@ test("the home's web list still lists its addresses without the vault key, each 
   assert.deepEqual((await otherKey.list({}))[0], { origin: "https://a.example", secretHeaders: [], secretHeadersUnavailable: true });
 });
 
+test("the Scripts tab's address list is refused with what to do next: too many, a header name, secret headers without the vault", async () => {
+  const resources = { appWebAccess: { queryAll: async () => [] }, auditEvents: {} };
+  const web = createWebAccess({ resources, env: {} });
+  const many = Array.from({ length: 51 }, (_, index) => ({ origin: `https://a${index}.example` }));
+  await assert.rejects(web.set({}, many, {}), { message: "Scripts may call at most 50 addresses: remove one you no longer use first." });
+  await assert.rejects(web.set({}, [{ origin: "https://a.example", headers: { X_API_KEY: "s" } }], {}), {
+    message: "\"X_API_KEY\" isn't a header name: use letters, digits and hyphens, such as X-Api-Key."
+  });
+  await assert.rejects(web.set({}, [{ origin: "https://a.example", headers: { "X-Api-Key": "s" } }], {}), {
+    message: "Secret headers can't be kept on this server: its vault isn't set up. Save the address without them; whoever runs this copy sets MERCBOT_VAULT_KEY."
+  });
+});
+
 // A call has 10 seconds in all (help/apps-logic.md), not 10 between bytes: an address that keeps sending a little
 // never holds the connection past them. The stand-in answers on this machine, so `insecure` lets it be listed.
 test("a script's call to an address that keeps answering a byte at a time ends at 10 seconds in all", async (context) => {

@@ -92,7 +92,11 @@ test("a routine pauses after five failed runs in a row, says how to resume it, a
   assert.deepEqual([stored.failures, stored.enabled, stored.next_run_at], [5, false, null], "the fifth pauses it");
   assert.deepEqual(await botTexts(knex, bot), [...Array(4).fill(FAILED_RUN), PAUSED_ROUTINE], "the fifth says it paused instead");
   const event = await knex("messages").where({ conversation_id: bot.conversation_id, kind: "event" }).orderBy("id", "desc").first();
-  assert.deepEqual([event.body.text, event.body.name], ["Paused routine", "Morning news"]);
+  assert.deepEqual([event.body.text, event.body.name, event.body.detail], [
+    "Paused routine",
+    "Morning news",
+    "\"Morning news\" paused itself after 5 failed runs in a row. The person who set it up can switch it back on under Routines in Chat details."
+  ], "the line says who resumes it, and where");
 
   // Resumed (the Routines switch, B's, starts the count again), four failures in: a run that works starts it again too.
   await knex("bot_routines").where({ id: routine.id }).update({ enabled: true, failures: 4 });

@@ -59,7 +59,7 @@ function close() {
       <p class="mb-secure__note">Your bot never sees this. It's only filled in on {{ site }}.</p>
       <div class="mb-secure__actions">
         <button type="button" class="mb-set-pill" @click="close">Close</button>
-        <button type="submit" class="mb-set-pill mb-set-pill--dark" :disabled="!ready">Submit</button>
+        <button type="submit" class="mb-set-pill mb-set-pill--dark" :disabled="!ready">{{ form === "code" ? "Send code" : "Sign in" }}</button>
       </div>
     </form>
   </v-dialog>

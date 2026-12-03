@@ -10,6 +10,7 @@ import { templateNeedsAi, templateSummaries } from "./templates.js";
 import { withTemplateState } from "./templateFollow.js";
 import { CATALOG, needsOf } from "./tableCatalog.js";
 import { GateError } from "./validate.js";
+import { filesUnavailable } from "./recordFiles.js";
 import { sendingOf } from "./appSending.js";
 import { WEBHOOK_BODY_LIMIT, WEBHOOK_PATH, bodyTypeRefusal } from "./appWebhooks.js";
 
@@ -132,7 +133,7 @@ async function updateEveryApp({ apps, takeTemplateUpdate, catalogue }, ctx, trie
   const { apps: listed } = await apps.list({ withPins: false }, ctx.options);
   const following = listed.filter((app) => app.templateKey && !app.forked && !tried.has(app.slug));
   await catalogue.freshen(following.map((app) => app.templateKey));
-  const due = following.map((app) => withTemplateState(app, catalogue.known)).filter((app) => app.templateUpdate);
+  const due = following.map((app) => withTemplateState(app, { known: catalogue.known })).filter((app) => app.templateUpdate);
   const results = [];
   for (const app of due) {
     if (results.length && Date.now() - started >= UPDATE_ALL_MS) break;
@@ -177,7 +178,7 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
   };
   const body = (request) => request.body || {};
   // Has updates shows once this server has read the app's template from the BotApps repository (D-221).
-  const templateState = (app) => withTemplateState(app, catalogue.known);
+  const templateState = (app) => withTemplateState(app, { known: catalogue.known });
   // What a screen asks of its app: never the app itself (`loaded`) or a saved test's row (`testRow`), which only the server's
   // own callers hand on, so a browser can't send a definition, tables or settings (an email switch, D-137) of its own making.
   const screenAsk = (request) => {
@@ -520,7 +521,7 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
     // Whether they may change the table comes first: a member who can't is refused before any of the upload is read.
     await gate.tableAs(dataCtx(ctx), request.params.key, { forWrite: true });
     const reader = recordUploads();
-    if (!reader) throw new GateError(503, "Files can't be added right now.", { code: "apps_files_unavailable" });
+    if (!reader) throw filesUnavailable();
     const part = await uploads.readSingleMultipartFile(request, { fieldName: "file", label: "File", maxBytes: reader.limit, required: true });
     const scratch = await fs.promises.mkdtemp(path.join(os.tmpdir(), "mercbot-record-file-"));
     try {

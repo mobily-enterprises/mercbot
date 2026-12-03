@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { accountTitle, connectedKey, connectedKeys, zoned } from "../../packages/bots/src/server/connectedApps.js";
+import { accountTitle, connectedKey, connectedKeys, personWords, zoned } from "../../packages/bots/src/server/connectedApps.js";
+import { binFile } from "../../packages/bots/src/server/googleDrive.js";
 import * as google from "../../packages/bots/src/server/googleApps.js";
 import { addCalendarEvent, bodyText, calendarEvents, readEmail, searchEmail, sendEmail } from "../../packages/bots/src/server/googleApps.js";
 import * as microsoft from "../../packages/bots/src/server/microsoftApps.js";
@@ -411,4 +412,46 @@ test("an app asks Google for a calendar's notices at its webhook, and stops them
   assert.deepEqual(calls[0].body, { id: "ch-1", type: "web_hook", address: "https://copy.test/api/hooks/1.x", token: "secret-1", params: { ttl: "604800" } });
   assert.deepEqual(await google.stopWatching(appKey("key-1"), { channelId: "ch-1", resourceId: "res-9" }), { stopped: true });
   assert.deepEqual([calls[1].method, calls[1].body], ["POST", { id: "ch-1", resourceId: "res-9" }]);
+});
+
+// A Drive file that isn't there (deleted, or a wrong id) is missing, and a person told to sign Drive in again would do it
+// for nothing: only Drive refusing a change for want of permission is the old access that signing in again mends (D-42).
+test("a Drive file that isn't there is said to be missing, never that Drive must be signed in again", async (context) => {
+  fakeGoogle(context, {
+    "/files/gone": [404, { error: { message: "File not found: gone." } }],
+    "/files/theirs": [403, { error: { message: "The user does not have sufficient permissions for this file." } }]
+  });
+  await assert.rejects(binFile(appKey("key"), "gone"), {
+    message: "There's no file with that id in this Drive: it was deleted or moved to the bin, or the id is wrong. Find it again with drive_find or list_drive_files. Nothing was changed.",
+    person: "That file isn't in your Google Drive any more, so nothing was changed."
+  });
+  await assert.rejects(binFile(appKey("key"), "theirs"), /connected before Mercbot asked for full Drive access/u, "a change Drive refuses for permission still says to sign in again");
+});
+
+// An answer Google or Microsoft gave no words for is said plainly, never as a bare status code.
+test("a Google or Microsoft answer with no words of its own says what happened, without its status code", async (context) => {
+  fakeGoogle(context, { "/calendarList": [503, {}], "/messages/m1": [400, {}], "graph.microsoft.com": [502, {}] });
+  await assert.rejects(microsoft.readEmail(appKey("key"), "m2"), { message: "Microsoft had a problem just now. Try again in a few minutes." });
+  await assert.rejects(calendarEvents(appKey("key"), { from: "2026-10-28", to: "2026-10-29", timeZone: "UTC" }), {
+    message: "Google had a problem just now. Try again in a few minutes."
+  });
+  await assert.rejects(readEmail(appKey("key"), "m1"), { message: "Google refused this without saying why." });
+});
+
+// After "It wasn't sent:" a person reads a connected app's refusal in their own words (personWords), never the bot's
+// instructions ("Say so plainly…", "ask with ask_with_options").
+test("a connected app's refusals give the person their own words: switched off, no such account, several accounts", async () => {
+  const rows = [
+    { id: 1, pluginId: "gmail", name: "", label: "pat@example.com", status: "connected" },
+    { id: 2, pluginId: "gmail", name: "work", label: "pat@work.example", status: "connected" }
+  ];
+  const reachableAccounts = async () => rows;
+  const app = (skip = []) => ({ integrations: { reachableAccounts, connections: { accessToken: async (id) => accessOf(`key-${id}`) } }, reach: { userId: 7 }, skip });
+  const said = async (work) => personWords(await work.then(() => null, (error) => error));
+  assert.equal(await said(connectedKey(app(["gmail"]), ["gmail"], "Gmail")),
+    "This is switched off for Gmail in this home's Connect apps, so it wasn't done. An owner or admin can switch it on there.");
+  assert.equal(await said(connectedKey(app(), ["gmail"], "Gmail", "home")),
+    "There's no connected Gmail account called home. Connect apps lists the ones there are.");
+  assert.equal(await said(connectedKey(app(), ["gmail"], "Gmail")),
+    "Several Gmail accounts are connected, and this didn't say which one to use. Ask the bot again, naming the account.");
 });

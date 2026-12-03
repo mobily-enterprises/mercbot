@@ -3,7 +3,9 @@
 // of its own, and the small Mercbot cloud when the template is from Mercbot's library, so a home's own is the plain one;
 // "setting up" until it has a template. Hovering shows the template's line and the additions' first line. With
 // `action` it's a button that opens the bot's Instructions; inside another button (a card's name, the chat header) it's
-// part of that button.
+// part of that button. The library's General helper has no job to name, so its plain "general" is left out in lists and
+// headers: it shows where it opens the Instructions (`action`, the bot's card), where a sentence or a preview names it
+// (`named`), or once the bot has additions.
 import { computed } from "vue";
 import MercbotTooltip from "./MercbotTooltip.vue";
 
@@ -13,13 +15,16 @@ const props = defineProps({
   size: { type: String, default: "small" },
   action: { type: Boolean, default: false },
   // Off where a hover card says it already (a pinned tile's).
-  tooltip: { type: Boolean, default: true }
+  tooltip: { type: Boolean, default: true },
+  // Named in a sentence or a template's preview ("This bot is a general bot"): shown whatever its template.
+  named: { type: Boolean, default: false }
 });
 const emit = defineEmits(["open"]);
 
 const template = computed(() => props.bot.template || null);
 const library = computed(() => template.value?.source === "library");
 const plus = computed(() => Boolean(template.value && props.bot.hasAdditions));
+const shown = computed(() => props.action || props.named || plus.value || !(library.value && template.value?.tag === "general"));
 const hoverText = computed(() => {
   if (!template.value) return "No template yet: it's finding out what it's for.";
   const from = library.value ? "Mercbot's template" : "Your home's template";
@@ -34,7 +39,7 @@ const label = computed(() => {
 </script>
 
 <template>
-  <MercbotTooltip v-if="tooltip" :text="hoverText">
+  <MercbotTooltip v-if="shown && tooltip" :text="hoverText">
     <template #default="{ props: tooltipProps }">
       <component
         :is="action ? 'button' : 'span'"
@@ -50,7 +55,7 @@ const label = computed(() => {
       </component>
     </template>
   </MercbotTooltip>
-  <span v-else class="mb-ttag" :class="[`mb-ttag--${size}`, { 'mb-ttag--waiting': !template }]" :aria-label="label">
+  <span v-else-if="shown" class="mb-ttag" :class="[`mb-ttag--${size}`, { 'mb-ttag--waiting': !template }]" :aria-label="label">
     <v-icon v-if="library" icon="$cloud" class="mb-ttag__cloud" :size="size === 'medium' ? 12 : 10" />
     <span class="mb-ttag__text">{{ template ? template.tag : "setting up" }}</span><span v-if="plus" class="mb-ttag__plus">+</span>
   </span>

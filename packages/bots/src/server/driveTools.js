@@ -18,6 +18,8 @@ const DRIVE_NAME = "Google Drive or OneDrive";
 const drive = ({ integrations, reach, call }, account) =>
   connectedKey({ integrations, reach, call }, Object.keys(DRIVES), DRIVE_NAME, account);
 const where = (folder) => (folder ? ` in ${folder}` : " at the top of the drive");
+// Where a moved file goes.
+const into = (folder) => (folder ? ` into ${folder}` : " to the top of the drive");
 // Making, changing, moving and copying files sends nothing to anyone, so a test copy makes them too.
 const sendsNothing = () => null;
 
@@ -43,12 +45,15 @@ const CHANGES = {
   move: {
     reversible: () => true,
     say: ({ file, folder, name }) =>
-      [folder !== undefined ? `move "${file}"${where(folder)}` : "", name ? `rename "${file}" to "${name}"` : ""]
+      [folder !== undefined ? `move "${file}"${into(folder)}` : "", name ? `rename ${folder !== undefined ? "it" : `"${file}"`} to "${name}"` : ""]
         .filter(Boolean)
         .join(" and "),
     run: (app, key, args) => app.moveFile(key, args.fileId, args),
+    // A move that renames too says both.
     done: (args, moved) =>
-      args.folder !== undefined ? `Moved ${moved.name}${where(args.folder)}` : `Renamed ${args.file} to ${moved.name}`
+      args.folder !== undefined
+        ? `Moved ${args.name ? args.file : moved.name}${into(args.folder)}${args.name ? ` and renamed it ${moved.name}` : ""}`
+        : `Renamed ${args.file} to ${moved.name}`
   },
   copy: {
     reversible: () => true,

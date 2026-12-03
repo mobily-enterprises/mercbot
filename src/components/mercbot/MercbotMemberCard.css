@@ -112,6 +112,7 @@
 .mb-card__chat:focus-visible,
 .mb-card__more:focus-visible,
 .mb-card__message:focus-visible,
+.mb-routine__more:focus-visible,
 .mb-switch:focus-visible {
   outline: 2px solid rgb(var(--v-theme-secondary));
   outline-offset: 2px;
@@ -352,7 +353,9 @@
   color: rgb(var(--v-theme-on-surface-variant));
 }
 
-.mb-library__more {
+/* A row's "…": a Library entry's, a routine's. */
+.mb-library__more,
+.mb-routine__more {
   display: inline-flex;
   flex: none;
   align-items: center;

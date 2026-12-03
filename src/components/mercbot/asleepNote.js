@@ -77,6 +77,6 @@ export function withAsleepNotes(items, chat, messages, me) {
   if (!notes.size) return items;
   return items.flatMap((item) => {
     const name = notes.get(String(item.id));
-    return name ? [item, { id: `asleep-${item.id}`, kind: "asleep-note", body: { text: `${name} is asleep. @${name} to wake them up.` } }] : [item];
+    return name ? [item, { id: `asleep-${item.id}`, kind: "asleep-note", body: { text: `${name} is asleep. @${name} to wake it up.` } }] : [item];
   });
 }

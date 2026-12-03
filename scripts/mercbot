@@ -144,7 +144,10 @@ mercbot_open() {
   local key page
   key="$(cat "$MERCBOT_DATA_DIR/mercbot.key" 2>/dev/null)" || true
   [[ "$key" =~ ^[0-9a-f]{64}$ ]] || mercbot_fail "Mercbot has no key yet: start it once with: mercbot start"
-  mercbot_healthy || mercbot_fail "Mercbot isn't running. Start it with: mercbot start"
+  if ! mercbot_healthy; then
+    mercbot_running && mercbot_fail "Mercbot is starting, or isn't answering at $(mercbot_address). $MERCBOT_LOGS"
+    mercbot_fail "Mercbot isn't running. Start it with: mercbot start"
+  fi
   page="$(mktemp "$MERCBOT_DATA_DIR/open.XXXXXX")"
   printf '<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=%s/open?key=%s"><title>Mercbot</title></html>\n' \
     "$(mercbot_address)" "$key" >"$page"
@@ -258,7 +261,7 @@ mercbot_restore() { # archive
   if [ ! -d "$MERCBOT_HOME/releases/$version" ] &&
     [ "$(printf '%s\n%s\n' "$version" "$(mercbot_version)" | sort -V | tail -n 1)" != "$(mercbot_version)" ]; then
     rm -rf "$work"
-    mercbot_fail "$archive comes from Mercbot $version, newer than this copy's $(mercbot_version). Upgrade first with: mercbot upgrade"
+    mercbot_fail "$archive comes from Mercbot $version, newer than this copy's $(mercbot_version). Upgrade first with: mercbot upgrade mercbot-$version.tar.gz"
   fi
   mercbot_step "Stopping Mercbot to bring back $archive."
   mercbot_running && was_running=1
@@ -310,7 +313,10 @@ mercbot_upgrade() { # release archive
   fi
   if [ "$(printf '%s\n%s\n' "$version" "$previous" | sort -V | tail -n 1)" = "$previous" ]; then
     rm -rf "$work"
-    mercbot_fail "$archive is Mercbot $version, older than this copy's $previous. To go back, restore the backup made before the upgrade."
+    # Going back is a restore: of the newest backup made while that release ran, which an upgrade from it made.
+    backup="$(find "$MERCBOT_HOME/backups" -maxdepth 1 -name "mercbot-$version-*.tar.gz" 2>/dev/null | sort | tail -n 1)" || true
+    [ -z "$backup" ] || mercbot_fail "$archive is Mercbot $version, older than this copy's $previous. To go back to $version, restore the backup made before the upgrade: mercbot restore $backup"
+    mercbot_fail "$archive is Mercbot $version, older than this copy's $previous. To go back, restore a backup made with Mercbot $version: mercbot restore FILE"
   fi
   release="$MERCBOT_HOME/releases/$version"
   rm -rf "$release"
@@ -349,23 +355,64 @@ mercbot_help() {
   cat <<HELP
 $MERCBOT_USAGE
 
-  start            Start Mercbot, and keep it running after this computer restarts
-  stop             Stop Mercbot until the next mercbot start
-  status           Say whether Mercbot is running and where: exit 0 running, 1 not answering, 3 stopped
-  open             Open Mercbot in your browser with its key
-  new-key          Give Mercbot a new key, which signs every browser out
-  backup [FILE]    Save the database, the data and the settings in one archive, for you alone
-  restore FILE     Bring a backup back, keeping what was there beside it
-  upgrade ARCHIVE  Move to a new release of Mercbot, backing up first
+  start                   Start Mercbot, and keep it running after this computer restarts
+  stop                    Stop Mercbot until the next mercbot start
+  status                  Say whether Mercbot is running and where: exit 0 running, 1 not answering, 3 stopped
+  open                    Open Mercbot in your browser with its key
+  new-key                 Give Mercbot a new key, which signs every browser out
+  backup [FILE]           Save the database, the data and the settings in one archive only you can read
+  restore FILE            Bring a backup back, keeping what was there beside it
+  upgrade RELEASE.tar.gz  Move to a new release of Mercbot, backing up first
 
+To begin: mercbot start, then mercbot open.
+Backups go in $MERCBOT_HOME/backups, unless you name a FILE.
 Mercbot lives in $MERCBOT_HOME.
 HELP
+}
+
+# How many single-letter changes (a letter added, taken out or replaced, or two side by side swapped) turn A into B.
+mercbot_distance() { # a b
+  local a="$1" b="$2" i j cost best
+  local -a before=() previous=() current=()
+  for ((j = 0; j <= ${#b}; j++)); do previous[j]=$j; done
+  for ((i = 1; i <= ${#a}; i++)); do
+    current=("$i")
+    for ((j = 1; j <= ${#b}; j++)); do
+      cost=1
+      [ "${a:i-1:1}" != "${b:j-1:1}" ] || cost=0
+      best=$((previous[j] + 1))
+      [ $((current[j - 1] + 1)) -ge "$best" ] || best=$((current[j - 1] + 1))
+      [ $((previous[j - 1] + cost)) -ge "$best" ] || best=$((previous[j - 1] + cost))
+      if [ "$i" -gt 1 ] && [ "$j" -gt 1 ] && [ "${a:i-1:1}" = "${b:j-2:1}" ] && [ "${a:i-2:1}" = "${b:j-1:1}" ] &&
+        [ $((before[j - 2] + 1)) -lt "$best" ]; then
+        best=$((before[j - 2] + 1))
+      fi
+      current[j]=$best
+    done
+    before=("${previous[@]}")
+    previous=("${current[@]}")
+  done
+  printf '%s' "${previous[${#b}]}"
+}
+
+# The command a mistyped one most likely meant (strat, backups, newkey): the nearest within two changes, and fewer
+# changes than half the word's letters, so a word too short or too far to tell (op, launch) gets none.
+mercbot_closest() { # word
+  local command distance nearest="" least=3
+  for command in start stop status open new-key backup restore upgrade help; do
+    distance="$(mercbot_distance "$1" "$command")"
+    if [ "$distance" -lt "$least" ] && [ $((distance * 2)) -lt "${#1}" ]; then
+      nearest="$command"
+      least="$distance"
+    fi
+  done
+  printf '%s' "$nearest"
 }
 
 mercbot_main() {
   set -euo pipefail
   umask 077
-  local command="${1:-}" archive
+  local command="${1:-}" archive closest
   shift || true
   case "$command" in
   --help | -h | help)
@@ -381,7 +428,10 @@ mercbot_main() {
     echo "Mercbot's backup is $archive. It holds the vault key and Mercbot's key: keep it where only you can read it."
     ;;
   *)
-    [ -z "$command" ] || printf 'mercbot has no command called "%s".\n' "$command" >&2
+    if [ -n "$command" ]; then
+      closest="$(mercbot_closest "$command")"
+      printf 'mercbot has no command called "%s".%s\n' "$command" "${closest:+ Did you mean \"mercbot $closest\"?}" >&2
+    fi
     printf '%s\nSee what each one does with: mercbot --help\n' "$MERCBOT_USAGE" >&2
     exit 2
     ;;

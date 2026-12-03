@@ -86,7 +86,7 @@ archived chats refuse every write, `genesis/program/bots/chats.md`):
   `bots_find_too_long`, saying to find up to 200 at a time).
 - `POST …/messages {clientId?, text, quotes?, attachments?, replyTo?}`: one of the chat's people writes; a person of the
   home who isn't in a Public room is seated in it by this message, in its transaction (no Join step, D-117), and
-  everyone in it hears; anyone else gets 403 `bots_chat_join_first` ("Join this chat to write in it."). A message holds
+  everyone in it hears; anyone else gets 403 `bots_chat_join_first` ("Join this room to write in it."). A message holds
   up to 8,000 characters (`botRows.js` `messageBody`): a longer one is 400 `bots_message_too_long`, saying its length
   and the limit, and to shorten it or attach the text as a file. The same `clientId` is stored once (D-19), even sent twice at once: the send holds its chat while it looks for the first. The message
   keeps its writer (`author_user_id`) and their name as written (`body.authorName`, R2), mentions of the chat's bots

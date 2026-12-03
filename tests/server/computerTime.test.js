@@ -67,6 +67,11 @@ test("a computer whose next block isn't allowed goes to sleep, saying so, and is
   assert.deepEqual(kept.events, ["2 opened", "2 renewed, 600 s", "2 0 s"], "its block recorded as it renewed, nothing after");
 });
 
+// The sleep's reason is what the chat's computer shows: who refused the time, and what the person can do.
+test("a computer put to sleep for want of time says who refused it and what to do", () => {
+  assert.equal(TIME_REFUSED, "It went to sleep because your copy of Mercbot allowed it no more time. Wake it to try again, or ask whoever runs your copy about its limits.");
+});
+
 test("a block whose renewal couldn't be recorded is still owed, and recorded when the computer sleeps", async (context) => {
   const kept = keptTime(context);
   await kept.time.withTime("3", async () => {});

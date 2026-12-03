@@ -264,6 +264,13 @@ test("upgrade prepares the new release beside the old, backs up, migrates and sw
   const backup = upgraded.stdout.match(/to go back to it, mercbot restore (\S+)\n/u)[1];
   assert.match(path.basename(backup), /^mercbot-0\.1\.0-\d{8}-\d{6}\.tar\.gz$/u);
 
+  // Going back by upgrading to the older release is refused, naming the backup that goes back to it.
+  const backwards = await mercbot(["upgrade", await release(root, "0.1.0")]);
+  assert.equal(backwards.status, 1);
+  assert.equal(backwards.stderr, `${path.join(root, "mercbot-0.1.0.tar.gz")} is Mercbot 0.1.0, older than this copy's 0.2.0. ` +
+    `To go back to 0.1.0, restore the backup made before the upgrade: mercbot restore ${backup}\n`);
+  assert.equal(readlinkSync(path.join(home, "current")), "releases/0.2.0");
+
   // Going back: the backup from before the upgrade brings back its release too.
   const back = await mercbot(["restore", backup]);
   assert.equal(back.status, 0, back.stderr);
@@ -273,7 +280,7 @@ test("upgrade prepares the new release beside the old, backs up, migrates and sw
   assert.match((await mercbot(["upgrade", await release(root, "0.1.0")])).stdout, /^Mercbot is already at 0\.1\.0\.\n$/u);
   const older = await mercbot(["upgrade", await release(root, "0.0.8")]);
   assert.equal(older.status, 1);
-  assert.match(older.stderr, /is Mercbot 0\.0\.8, older than this copy's 0\.1\.0\. To go back, restore the backup made before the upgrade\.\n$/u);
+  assert.match(older.stderr, /is Mercbot 0\.0\.8, older than this copy's 0\.1\.0\. To go back, restore a backup made with Mercbot 0\.0\.8: mercbot restore FILE\n$/u);
 });
 
 // A release's version names its folder under releases/, which an upgrade empties and `current` links, so an archive
@@ -319,6 +326,32 @@ test("the settings are NAME=value lines: anything else stops the command without
 
 const USAGE = "Usage: mercbot start | stop | status | open | new-key | backup [FILE] | restore FILE | upgrade RELEASE.tar.gz";
 
+test("open while Mercbot runs but doesn't answer yet says it's starting and where to see why, not that it isn't running", async (context) => {
+  const { address, server, mercbot, running } = await computer(context);
+  running(true);
+  server.healthy = false;
+  const opened = await mercbot(["open"]);
+  assert.deepEqual([opened.status, opened.stdout, opened.calls], [1, "", [IS_ACTIVE]]);
+  assert.equal(opened.stderr, `Mercbot is starting, or isn't answering at ${address}. See why with: journalctl --user -u mercbot.service -n 50\n`);
+});
+
+test("restore of a backup from a newer Mercbot names the upgrade to run first, with the release's archive", async (context) => {
+  const { root, home, state, mercbot } = await computer(context);
+  const made = path.join(root, "made");
+  mkdirSync(path.join(made, "data"), { recursive: true });
+  for (const [name, text] of [["version", "0.3.0\n"], ["mercbot.env", "MERCBOT_VAULT_KEY=x\n"], ["database.dump", "0.3.0's database"]]) {
+    writeFileSync(path.join(made, name), text);
+  }
+  const archive = path.join(root, "newer.tar.gz");
+  execFileSync("tar", ["-czf", archive, "-C", made, "version", "mercbot.env", "database.dump", "data"]);
+  const refused = await mercbot(["restore", archive]);
+  assert.equal(refused.status, 1);
+  assert.equal(refused.stderr, `${archive} comes from Mercbot 0.3.0, newer than this copy's 0.1.0. Upgrade first with: mercbot upgrade mercbot-0.3.0.tar.gz\n`);
+  assert.deepEqual(refused.calls, []);
+  assert.equal(readFileSync(path.join(state, "database"), "utf8"), "0.1.0's data");
+  assert.equal(readlinkSync(path.join(home, "current")), "releases/0.1.0");
+});
+
 test("--help, -h and help say what each command does on standard output, before Mercbot has any settings", async (context) => {
   const { home, mercbot } = await computer(context);
   rmSync(path.join(home, "mercbot.env"));
@@ -328,15 +361,17 @@ test("--help, -h and help say what each command does on standard output, before 
     assert.equal(helped.stdout, [
       USAGE,
       "",
-      "  start            Start Mercbot, and keep it running after this computer restarts",
-      "  stop             Stop Mercbot until the next mercbot start",
-      "  status           Say whether Mercbot is running and where: exit 0 running, 1 not answering, 3 stopped",
-      "  open             Open Mercbot in your browser with its key",
-      "  new-key          Give Mercbot a new key, which signs every browser out",
-      "  backup [FILE]    Save the database, the data and the settings in one archive, for you alone",
-      "  restore FILE     Bring a backup back, keeping what was there beside it",
-      "  upgrade ARCHIVE  Move to a new release of Mercbot, backing up first",
+      "  start                   Start Mercbot, and keep it running after this computer restarts",
+      "  stop                    Stop Mercbot until the next mercbot start",
+      "  status                  Say whether Mercbot is running and where: exit 0 running, 1 not answering, 3 stopped",
+      "  open                    Open Mercbot in your browser with its key",
+      "  new-key                 Give Mercbot a new key, which signs every browser out",
+      "  backup [FILE]           Save the database, the data and the settings in one archive only you can read",
+      "  restore FILE            Bring a backup back, keeping what was there beside it",
+      "  upgrade RELEASE.tar.gz  Move to a new release of Mercbot, backing up first",
       "",
+      "To begin: mercbot start, then mercbot open.",
+      `Backups go in ${home}/backups, unless you name a FILE.`,
       `Mercbot lives in ${home}.`,
       ""
     ].join("\n"), asked);
@@ -345,12 +380,23 @@ test("--help, -h and help say what each command does on standard output, before 
 
 test("a command mercbot doesn't have is named on standard error, with the usage, and exits 2", async (context) => {
   const { mercbot } = await computer(context);
-  const unknown = await mercbot(["strat"]);
+  const unknown = await mercbot(["launch"]);
   assert.deepEqual([unknown.status, unknown.stdout], [2, ""]);
-  assert.equal(unknown.stderr, `mercbot has no command called "strat".\n${USAGE}\nSee what each one does with: mercbot --help\n`);
+  assert.equal(unknown.stderr, `mercbot has no command called "launch".\n${USAGE}\nSee what each one does with: mercbot --help\n`);
+  // A word too short to tell what it meant gets no guess.
+  assert.equal((await mercbot(["op"])).stderr, `mercbot has no command called "op".\n${USAGE}\nSee what each one does with: mercbot --help\n`);
   const none = await mercbot([]);
   assert.deepEqual([none.status, none.stdout], [2, ""]);
   assert.equal(none.stderr, `${USAGE}\nSee what each one does with: mercbot --help\n`);
+});
+
+test("a mistyped command is answered with the closest one mercbot has, and nothing runs", async (context) => {
+  const { mercbot } = await computer(context);
+  for (const [typed, meant] of [["strat", "start"], ["stauts", "status"], ["backups", "backup"], ["newkey", "new-key"], ["opne", "open"], ["upgarde", "upgrade"]]) {
+    const mistyped = await mercbot([typed]);
+    assert.deepEqual([mistyped.status, mistyped.stdout, mistyped.calls], [2, "", []], typed);
+    assert.equal(mistyped.stderr, `mercbot has no command called "${typed}". Did you mean "mercbot ${meant}"?\n${USAGE}\nSee what each one does with: mercbot --help\n`, typed);
+  }
 });
 
 test("restore and upgrade name a file that isn't there as missing, before anything changes", async (context) => {

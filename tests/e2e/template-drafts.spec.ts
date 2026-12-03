@@ -135,7 +135,7 @@ test("Change template: Start from this bot drafts from it, folds its additions i
     expect([changed.template.tag, changed.template.source, changed.hasAdditions]).toEqual([draft.tag, "home", false]);
     await expect(dialog).toBeHidden();
     // It says so in the person's direct chat with it, the chat open here.
-    await expect(shell.chat(page).getByText(`Now a ${draft.tag} bot`)).toBeVisible();
+    await expect(shell.chat(page).getByText(`Now on the ${draft.tag} template`)).toBeVisible();
   } finally {
     await cleanUp(page, [bot.id], tags);
   }

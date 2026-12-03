@@ -76,7 +76,8 @@ test("a list piece runs as a list query, a list with its tick and Undo, an edit 
   assert.deepEqual(list.onOpen, [{ set: { state: "items_open", value: "=row.id" } }, { openDialog: "edit_items" }]);
   // Its form's fields are the ones people type: a calculated field is left out.
   assert.deepEqual(edit.content[0].fields, ["name", "qty", "aisle", "status", "bought_on", "done", "photo"]);
-  assert.deepEqual(edit.content[0].buttons.map((button) => [button.label, button.confirm ?? null]), [["Save", null], ["Remove", "Remove this item?"]]);
+  // Its Remove asks nothing, as a record page's: it says "Removed." with Undo, since the record can come back (D-232).
+  assert.deepEqual(edit.content[0].buttons.map((button) => [button.label, button.confirm ?? null, button.do.at(-1)]), [["Save", null, { notify: "Saved." }], ["Remove", null, { notify: "Removed." }]]);
   assert.deepEqual([fab.type, fab.label, add.title], ["fab", "Add an item", "Add an item"]);
   // A quick add types each record's title; a feed is newest first.
   assert.deepEqual(expandApp(app([piece({ add: "quick" })]), tables).screens.list.content[0].onEnter, [{ create: { table: "items", values: { name: "=input.value" } } }]);
@@ -220,7 +221,7 @@ test("a record page piece runs as its record's head, focal value, notices, chips
   assert.deepEqual(shown.content[0], { type: "header", title: "=data.item.name", subtitle: "=data.item.aisle" });
   assert.equal(shown.content[1].tone, '=data.item.qty < 1.0 ? "danger" : "primary"');
   assert.deepEqual(shown.content[4].content.map((row) => [row.label, row.value, row.icon ?? null]), [["aisle", "=data.item.aisle", "notes"], ["bought_on", "=data.item.bought_on", "clock"], ["Twice", "=data.item.qty * 2.0", "tag"]]);
-  assert.deepEqual(shown.content[5].content.map((button) => [button.label, button.confirm ?? null]), [["Edit", null], ["Remove", "Remove this item? It can be brought back from the Data tab."]]);
+  assert.deepEqual(shown.content[5].content.map((button) => [button.label, button.confirm ?? null]), [["Edit", null], ["Remove", null]], "Remove asks nothing: Undo follows (D-232)");
   assert.deepEqual(shown.content[6].content[0].fields, ["aisle", "bought_on"], "its edit form asks for the table fields it shows");
   // Its names go to ids and back with the rest, and a misspelt one is named at the piece.
   assert.deepEqual(toIds(definition(page()), tables).errors, []);
@@ -259,8 +260,19 @@ test("a record page's own actions go in its top bar before Edit and Remove, thei
   assert.deepEqual([bar[0].do, bar[0].showIf], [[{ update: { record: "=data.item", set: { done: true } } }], "=data.item.done != true"]);
   assert.deepEqual(toIds(definition({ actions }), tables).errors, []);
   assert.deepEqual(messages(definition({ actions: [{ label: "Watered", icon: "done" }] })), [
-    'screens.item.content[0].actions: is the record\'s own actions in the top bar, at most 3, each { "label": "Watered", "icon": "done", "do": [steps], "showIf"?: "=row.…" }: what a person does to this record (Edit and Remove come by themselves).'
+    'screens.item.content[0].actions: is the record\'s own actions in the top bar, at most 4, each { "label": "Watered", "icon": "done", "do": [steps], "showIf"?: "=row.…" }: what a person does to this record (Edit and Remove come by themselves).'
   ]);
+});
+
+// A record's page takes 4 actions of its own (UX pass): with Edit and Remove, the bar's 6 (MOST_BAR_ACTIONS); a 5th is refused.
+test("a record page takes 4 actions of its own in its bar, never 5", () => {
+  const step = (label) => ({ label, icon: "done", do: [{ update: { record: "=row", set: { done: true } } }] });
+  const screen = (actions) => ({ ...app([]).screens.item, content: [{ type: "record", from: "items", name: "item", fields: ["aisle"], remove: true, actions }] });
+  const definition = (actions) => ({ ...app([piece()]), screens: { ...app([piece()]).screens, item: screen(actions) } });
+  const four = ["Paid", "Packed", "Shipped", "Delivered"].map(step);
+  assert.deepEqual(messages(definition(four)), []);
+  assert.deepEqual(expandApp(definition(four), tables).screens.item.content.find((part) => part.type === "actions").content.map((button) => button.label), ["Paid", "Packed", "Shipped", "Delivered", "Edit", "Remove"]);
+  assert.ok(messages(definition([...four, step("Lost")])).some((message) => message.startsWith("screens.item.content[0].actions: is the record's own actions in the top bar, at most 4,")));
 });
 
 // A record's page may show only its head, focal value, chips and notices: with no rows of fields, it has no grid.

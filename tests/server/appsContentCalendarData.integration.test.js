@@ -87,14 +87,14 @@ test("the Publishing desk's scripts read every record they act on at a busy desk
     assert.deepEqual(await run("action", "approve_story", { story: String(big.id) }), { notify: "Nothing to approve in this story." });
   });
 
-  await context.test("Gather the week takes every post the brand put out this week, 51 of them, and no newsletter", async () => {
+  await context.test("Draft this week's newsletter takes every post the brand put out this week, 51 of them, and no newsletter", async () => {
     const yesterday = dayFrom(TODAY, -1);
     await load("publishing_posts", [
       ...Array.from({ length: 51 }, (_, index) => ({ channel: "Channel 005", title: `Out ${number(index + 1)}`, text: "Out.", status: "Posted", posted_on: yesterday, posted_at: at(yesterday, index) })),
       { channel: "Lantern newsletter", title: "Last issue", text: "Hello!", status: "Posted", posted_on: yesterday, posted_at: at(yesterday, 0) }
     ]);
     const made = await run("action", "newsletter_roundup", { brand: String(brand.id) });
-    assert.equal(made.notify, "A newsletter draft gathers 51 posts");
+    assert.equal(made.notify, "Newsletter drafted from 51 posts");
     const issue = await gate.get(ctx, "publishing_posts", made.go.params.id);
     const text = issue[ids["publishing_posts.text"]];
     assert.deepEqual([text.includes("• Out 001 (Channel 005)"), text.includes("• Out 051 (Channel 005)"), text.includes("Last issue")], [true, true, false]);

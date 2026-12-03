@@ -67,7 +67,7 @@ test("people and bots are added and removed; a direct chat takes no one else; th
   await assert.rejects(records.chats.addPeople(plans.id, [ben], asBen), { statusCode: 404 }, "Ben can't add himself to a private chat he can't open");
   assert.equal(await records.chats.addPeople(plans.id, [ben], asAnna), true);
   assert.equal(await records.chats.addPeople(plans.id, [ben], asAnna), false, "adding someone twice adds them once");
-  await assert.rejects(records.chats.addPeople(plans.id, [carla], asAnna), { statusCode: 404 });
+  await assert.rejects(records.chats.addPeople(plans.id, [carla], asAnna), { statusCode: 404, code: "bots_person_not_found", message: "That person isn't in this home." });
   await assert.rejects(records.chats.addPeople(plans.id, [ben, carla], asAnna), { statusCode: 404 }, "one who isn't the home's refuses them all");
   await assert.rejects(records.chats.addBots(plans.id, [pulse], asAnna), { statusCode: 409 });
   await assert.rejects(records.chats.addBots(plans.id, ["nope"], asAnna), { statusCode: 404, code: "bots_bot_not_found" });
@@ -429,7 +429,7 @@ test("leaving the home pauses the routines and watches the person made there, wi
   assert.deepEqual(await lines(), [{
     text: "Paused: its maker left",
     icon: "routine",
-    detail: 'Ben left the home, so the routine "Ben\'s routine", watch "Prices" they made paused.'
+    detail: 'Ben left the home, so the routine "Ben\'s routine" and watch "Prices" they made paused.'
   }]);
 });
 

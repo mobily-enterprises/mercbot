@@ -20,7 +20,7 @@ function cardOpen() {
   const messages = ref([]);
   const tab = ref("details");
   const news = () => detailsNews({ chat: chat.value, messages: messages.value });
-  useBotRoutines({ bot: () => ({ id: "7" }), chat: () => chat.value, tab, news, onEdit: () => {}, onFailure: () => {} });
+  useBotRoutines({ bot: () => ({ id: "7" }), chat: () => chat.value, tab, news, onEdit: () => {}, onFailure: () => {}, onNotify: () => {} });
   useBotInstructions({ bot: () => ({ id: "7" }), tab, activity: news, onSaved: () => {}, onFailure: () => {} });
   let at = 0;
   /** A message added, the chat's last activity with it. */

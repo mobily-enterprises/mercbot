@@ -116,7 +116,7 @@ another bot asked for (`genesis/program/files/shell.md`); a cut result says so a
 
 **Pages** (D-74, `genesis/program/files/pages.md`): `save_page` writes a page as HTML at `/files/bot/Pages/<slug>.html`
 (the same title, or the path given, updates it) and the reply gets a `page` card; in a Private chat it is kept at
-`/files/chat/Pages/<slug>.html` with a card asking "Make "<title>" a page in this bot's files?", and becomes a page only
+`/files/chat/Pages/<slug>.html` with a card asking "Share "<title>" as a page in my files?", and becomes a page only
 on the person's Yes. `keep_page_copy` saves a standalone copy in `/files/chat/Copies` as a file card.
 
 **Pictures, charts and voice memos.** `make_picture` draws portrait (3:4) pictures on the images kind of AI (D-72,
@@ -147,8 +147,9 @@ saved login to the page only on the same host or the same registered domain, by 
 with private suffixes, so a bare suffix such as com or github.io never matches every login under it; a page with no
 sign-in form has nothing typed, its screenshot reads "No sign-in form found" and the bot is told to open the site's
 sign-in page first), `ask_for_login` (a
-`secure_form` card), then `ask_for_help`. At each sign-in the chat gets D14's one line, "Everyone who can open this
-chat can use this sign-in.", and the computer notes it in its sign-ins list.
+`secure_form` card), then `ask_for_help`. At each sign-in the chat gets D14's one line, naming the site (D-233,
+`signInLine`): "Signed in to GitHub on this chat's computer. Everyone who can open this chat can use it.", and the
+computer notes it in its sign-ins list.
 
 **Sign-in codes** (`signInCodes.js`, D6, D-77): `fill_sign_in_code` first checks the computer's page is registered as
 the site the bot names (the Public Suffix List through `tldts`, with private suffixes, so two sites under ltd.uk or
@@ -278,8 +279,8 @@ bot's additions (`genesis/program/bots/templates.md`), offered on a person's own
 
 **Teaching a task** (`botTeaching.js`, `teaching.js`): `POST /api/w/:workspaceSlug/chats/:chatId/bots/:botId/teach/start`
 records the person on the chat's computer, for its leader alone (they take it over, D16; 404 `bots_bot_not_in_chat`,
-409 `bots_not_leader` "Only <Leader> uses this chat's computer, so teach it there, or make this bot the leader in Chat
-details."); `…/stop`
+409 `bots_not_leader` "Only <Leader> uses this chat's computer, so teach <Leader> instead, or make this bot the leader in
+Chat details."); `…/stop`
 with `discard: true` throws the recording away and posts nothing (409 `bots_recording_missing` with none), and
 otherwise posts the person's "finished" message and learns in the background: steps, input and instructions written
 by a model and saved as the person's own skill in the home, then the skill link, numbered steps, the input and an

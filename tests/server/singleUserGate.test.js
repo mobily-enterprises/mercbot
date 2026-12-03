@@ -35,7 +35,7 @@ test("only this computer's own address, on the server's own port, is answered", 
   assert.equal(refusalOf({ key, port: 80 }, request({ host: "localhost" }), false), null);
 });
 
-test("without the key's cookie, or with any other key, it says to open Mercbot with mercbot open", () => {
+test("without the key's cookie, or with any other key, it says to run mercbot open in a terminal on this computer", () => {
   for (const cookie of ["", `mercbot_key=${randomBytes(32).toString("hex")}`, `mercbot_key=${key.toUpperCase()}`, `mercbot_key=${key.slice(1)}`,
     `other=${key}`, `mercbot_keys=${key}`, `mercbot_key=${key}x`]) {
     assert.equal(refused({ cookie }), 401, cookie);
@@ -43,7 +43,7 @@ test("without the key's cookie, or with any other key, it says to open Mercbot w
   }
   assert.equal(refused({ cookie: `a=1; mercbot_key=${key}; b=2` }), null);
   const refusal = refusalOf(copy, request({ cookie: "" }), false);
-  assert.equal(refusal.text, "Open Mercbot with mercbot open.");
+  assert.equal(refusal.text, "To open Mercbot, run mercbot open in a terminal on this computer.");
 });
 
 test("/open takes the key itself, exactly", () => {

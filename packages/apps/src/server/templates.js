@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
 import { canShare, canStartFresh, ownCopy } from "./templateCopies.js";
 import { CATALOG } from "./tableCatalog.js";
+import { humanize } from "./registry.js";
 import { OWNER_KEY, isPersonal } from "../shared/tableAccess.js";
 import { homeShapes, pendingUpgrades, stepWords, upgradeIds, upgradesProblems } from "./dataUpgrades.js";
 import { actingPerson } from "./tableGuard.js";
@@ -153,7 +154,7 @@ export async function installTemplate(parts, ctx, key, { sample = false, again =
   // "Study copy 2". Both copies use the same tables, so they show the same records.
   const made = (await apps.templateApps(options, template.key)).get(template.key) || [];
   if (made.length && !again) {
-    throw new AppError(409, `This home has ${made[0].name} from this template already: open it in Apps, or install another copy.`, {
+    throw new AppError(409, `This home has ${made[0].name} from this template already: open it in BotApp Center, or install another copy.`, {
       code: "apps_template_installed",
       params: { key: template.key, slug: made[0].slug }
     });
@@ -228,7 +229,8 @@ export async function installTemplate(parts, ctx, key, { sample = false, again =
       }
     }
   }
-  return { app, errors, skipped, aiOn };
+  // The bot it came with, by name, so the page says so rather than adding it without a word.
+  return { app, errors, skipped, aiOn, bot: bot ? { id: String(bot.id), name: bot.name } : null };
 }
 
 /**
@@ -623,6 +625,11 @@ export const templateSummaries = () => TEMPLATES.map((template) => ({
   share: canShare(template),
   screens: Object.keys(template.definition.screens).length,
   tables: [...(template.uses || []), ...template.tables.map((table) => table.key)],
+  // The same tables as the home will name them (the registry's label from the key), for the card: never a key.
+  tableNames: [
+    ...(template.uses || []).map((key) => CATALOG.get(key)?.label || humanize(key)),
+    ...template.tables.map((table) => table.label || humanize(table.key))
+  ],
   public: Boolean(template.definition.public),
   sample: Object.values(template.sample || {}).some((rows) => rows.length)
 }));

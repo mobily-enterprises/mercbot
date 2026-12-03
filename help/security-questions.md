@@ -14,7 +14,7 @@ They can read Public rooms, as everyone in the home can: every new room is Publi
 
 ### Does a bot ever work on my own computer?
 
-No. Bots work on a computer in the cloud, a small desktop on one of Mercbot's servers: each chat has one, used by the bot that leads the chat. You can watch its screen and take over, but nothing runs on your device.
+Only inside a chat's computer. Each chat has one, used by the bot that leads the chat: a small desktop that runs where Mercbot runs (on your own copy, that's your computer), sealed off in a sandbox and reaching the internet only through Mercbot's gateway. It never sees your own files, browser or passwords, and nothing runs on the device you're reading Mercbot on. You can watch its screen and take over.
 
 ### What can a bot's browser reach?
 

@@ -86,3 +86,30 @@ describe("the search palette's archived chats", () => {
     palette.unmount();
   });
 });
+
+// What a search that finds nothing says, as every other search in Mercbot says it, and the ways on it offers: the help
+// centre searched for the same words, Add bots and New room (User experience pass).
+describe("the search palette with nothing found", () => {
+  it("says nothing matches what was typed, and offers the help centre's search, Add bots and New room", async () => {
+    search.answer = { messages: [], files: [], routines: [] };
+    const palette = await typed("how do I add a bot");
+    expect(palette.setup.emptyWords).toBe("Nothing matches “how do I add a bot”.");
+    expect(palette.setup.entries.map((entry) => [entry.id, entry.title])).toEqual([
+      ["help", "Search the help for “how do I add a bot”"],
+      ["newBot", "Add bots"],
+      ["newChat", "New room"]
+    ]);
+    expect(palette.setup.entries[0].search).toBe("how do I add a bot");
+    palette.unmount();
+  });
+
+  it("offers nothing while the server's search is still on its way", async () => {
+    vi.useFakeTimers();
+    const palette = bareMount(MercbotSearchPalette, { chats: [], modelValue: true });
+    await vi.advanceTimersByTimeAsync(0);
+    palette.setup.query = "zebra";
+    await nextTick();
+    expect([palette.setup.entries, palette.setup.loading]).toEqual([[], true]);
+    palette.unmount();
+  });
+});

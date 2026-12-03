@@ -3,12 +3,14 @@
 // D-185, D-202): the app's shape, as index.html's app look draws it before any script and AppFrame.vue while the app
 // loads (its top bar with the close and the title, then a heading and rows), so the frame goes from one to the next with
 // nothing jumping and never shows the shell's sidebar column. `label` is what a screen reader hears.
-defineProps({ label: { type: String, required: true } });
+// `inFrame`: only its heading and rows, in AppFrame's main area under the frame's own bar, while the app loads there,
+// so a first open shows one loading shape from the first paint to the screen (D-224).
+defineProps({ label: { type: String, required: true }, inFrame: { type: Boolean, default: false } });
 </script>
 
 <template>
-  <div class="app-opening" role="status" aria-busy="true">
-    <div class="app-opening__bar" aria-hidden="true"><span class="app-opening__bone app-opening__bone--close" /><span class="app-opening__bone app-opening__bone--title" /></div>
+  <div class="app-opening" :class="{ 'app-opening--in-frame': inFrame }" role="status" aria-busy="true">
+    <div v-if="!inFrame" class="app-opening__bar" aria-hidden="true"><span class="app-opening__bone app-opening__bone--close" /><span class="app-opening__bone app-opening__bone--title" /></div>
     <div class="app-opening__main" aria-hidden="true">
       <span class="app-opening__bone app-opening__bone--heading" />
       <div v-for="row in 6" :key="row" class="app-opening__row"><span v-for="cell in 4" :key="cell" class="app-opening__bone" /></div>
@@ -24,6 +26,13 @@ defineProps({ label: { type: String, required: true } });
   inset: 0;
   overflow: hidden;
   background: rgb(var(--v-theme-background));
+}
+.app-opening--in-frame {
+  position: static;
+  background: none;
+}
+.app-opening--in-frame .app-opening__main {
+  padding: 0;
 }
 .app-opening__bar {
   display: flex;

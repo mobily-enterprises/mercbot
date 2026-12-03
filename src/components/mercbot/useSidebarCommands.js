@@ -10,12 +10,13 @@ import { saidByServer } from "./accountApi.js";
  * open), `open` holds the account menu's dialogs, `copy` copies text to the clipboard and `reportFailure` explains a
  * command that failed: the server's own words where it refused (who may, D-112). `homeSlug` names it for the sidebar's folded sections, saved per device and home; `more`
  * holds each section's "N more" opened, for this visit. `archived` reads the person's archived chats as they're shown
- * (useArchivedChats).
+ * (useArchivedChats). What can be put back is done at once and said with Undo (`notify(message, action)`, the shell's
+ * snackbar): a chat hidden from the sidebar, a person or a bot taken out of a room, a section deleted.
  * @param {object} options
  * @param {import("vue").Ref<Array<import("../../types.js").ChatSection>>} options.sections The sidebar's sections.
  */
 export function useSidebarCommands({
-  sections, editingSectionId, store, team, dropChat, open, copy, reportFailure, homeSlug, more, archived
+  sections, editingSectionId, store, team, dropChat, open, copy, reportFailure, homeSlug, more, archived, notify
 }) {
   /** A chat change the server answers with the chat: its new fields go into the list. */
   const updated = ({ chat }) => store.updateChat(chat);
@@ -40,13 +41,49 @@ export function useSidebarCommands({
   // A refusal the server words (who may, a chat archived meanwhile, a direct chat taking no one else, the everyone chat,
   // which no one leaves, is taken out of, archives or deletes, O9; a bad name, a limit) is said as the server words it.
   const said = (error) => (error?.status < 500 ? saidByServer(error, "") : "");
+  /** Said in the snackbar with Undo, which runs `undo`; an Undo refused says why, as a command does. */
+  const withUndo = (message, undo) => notify(message, {
+    label: "Undo",
+    handler: async () => {
+      try {
+        await undo();
+      } catch (error) {
+        reportFailure(said(error) || "That didn't work. Try again.", error);
+      }
+    }
+  });
+  const titleOf = (chatId) => store.chatOf(chatId)?.title || "";
+  const nameIn = (chatId, list, key, id) => store.chatOf(chatId)?.[list]?.find((member) => String(member[key]) === String(id))?.name || "";
+  /** A person or bot taken out of a room: said by name with Undo, which brings them back in; one who left isn't. */
+  const takenOut = (chatId, name, result, undo) => {
+    if (!result?.chat) return;
+    const room = titleOf(chatId);
+    withUndo(`Took ${name || "them"} out${room ? ` of ${room}` : ""}.`, undo);
+  };
+  /** A deleted section made again from what it was: its name, its place among the others, folded or not, its chats. */
+  async function restoreSection({ name, collapsed, index, chatIds }) {
+    const known = new Set(sections.value.map((section) => section.id));
+    takeSections(await chatsApi.createSection(name));
+    const made = sections.value.find((section) => !known.has(section.id));
+    if (!made) return;
+    if (collapsed) {
+      const { section } = await chatsApi.updateSection(made.id, { collapsed: true });
+      sections.value = sections.value.map((entry) => (entry.id === section.id ? section : entry));
+    }
+    for (let at = sections.value.length - 1; at > index; at -= 1) takeSections(await chatsApi.moveSection(made.id, "up"));
+    for (const chatId of chatIds) await place(chatId, { sectionId: made.id });
+  }
 
   const COMMANDS = {
     pin: ({ chatId }) => place(chatId, { pinned: true }),
     unpin: ({ chatId }) => place(chatId, { pinned: false }),
     markUnread: ({ chatId }) => place(chatId, { unread: true }),
     markRead: ({ chatId }) => place(chatId, { unread: false }),
-    hide: ({ chatId }) => place(chatId, { hidden: true }),
+    hide: async ({ chatId }) => {
+      await place(chatId, { hidden: true });
+      const title = titleOf(chatId);
+      withUndo(`${title ? `${title} is hidden` : "Hidden"} from the sidebar: it's under Hidden chats.`, () => place(chatId, { hidden: false }));
+    },
     show: ({ chatId }) => place(chatId, { hidden: false }),
     mute: ({ chatId }) => place(chatId, { muted: true }),
     unmute: ({ chatId }) => place(chatId, { muted: false }),
@@ -65,9 +102,19 @@ export function useSidebarCommands({
       people: picks.filter((pick) => pick.kind === "person").map((pick) => pick.id),
       bots: picks.filter((pick) => pick.kind !== "person").map((pick) => pick.id)
     }).then(updated),
-    removePerson: ({ chatId, userId }) => chatsApi.removePerson(chatId, userId).then((result) => changed(result, chatId)),
+    removePerson: async ({ chatId, userId }) => {
+      const name = nameIn(chatId, "people", "userId", userId);
+      const result = await chatsApi.removePerson(chatId, userId);
+      changed(result, chatId);
+      takenOut(chatId, name, result, () => chatsApi.addPerson(chatId, userId).then(updated));
+    },
     addBot: ({ chatId, botId }) => chatsApi.addBot(chatId, botId).then(updated),
-    removeBot: ({ chatId, botId }) => chatsApi.removeBot(chatId, botId).then(updated),
+    removeBot: async ({ chatId, botId }) => {
+      const name = nameIn(chatId, "bots", "botId", botId);
+      const result = await chatsApi.removeBot(chatId, botId);
+      updated(result);
+      takenOut(chatId, name, result, () => chatsApi.addBot(chatId, botId).then(updated));
+    },
     makeLeader: ({ chatId, botId }) => chatsApi.chooseLeader(chatId, botId).then(updated),
     reorderPins: ({ chatIds }) => chatsApi.reorderPins(chatIds).then(takePins),
     // Made from a chat, the section holds it: the server answers that chat too.
@@ -97,11 +144,15 @@ export function useSidebarCommands({
       }
     },
     moveSection: ({ sectionId, direction }) => chatsApi.moveSection(sectionId, direction).then(takeSections),
-    // A deleted section's chats go back to the list's main part, as the server puts them.
-    deleteSection: ({ sectionId }) => chatsApi.removeSection(sectionId).then((result) => {
-      takeSections(result);
-      for (const chat of store.chatsNow().filter((entry) => entry.sectionId === sectionId)) store.updateChat({ id: chat.id, sectionId: null });
-    }),
+    // A deleted section's chats go back to the list's main part, as the server puts them; Undo makes it again.
+    deleteSection: async ({ sectionId }) => {
+      const index = sections.value.findIndex((section) => section.id === sectionId);
+      const { name = "", collapsed = false } = sections.value[index] || {};
+      const chatIds = store.chatsNow().filter((entry) => entry.sectionId === sectionId).map((chat) => chat.id);
+      takeSections(await chatsApi.removeSection(sectionId));
+      for (const chatId of chatIds) store.updateChat({ id: chatId, sectionId: null });
+      withUndo(`Deleted the section “${name}”. Its chats stay in your list.`, () => restoreSection({ name, collapsed, index, chatIds }));
+    },
     toggleHidden: () => {
       shellPreferences.hiddenExpanded = !shellPreferences.hiddenExpanded;
     },

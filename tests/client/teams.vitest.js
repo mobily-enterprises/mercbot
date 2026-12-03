@@ -96,7 +96,7 @@ describe("One bot", () => {
       ["POST", "/api/w/casa/apps-templates/meals/install", { sample: false, again: false, fresh: false }]
     ]);
     expect([done.updated, done.opened, made.newBotOpen.value, made.creating.value]).toEqual([["12"], ["12"], false, false]);
-    expect(done.notes).toEqual(["The Meals app is set up as a draft in Apps for you to review and publish."]);
+    expect(done.notes).toEqual(["The Meals app is set up as a draft in BotApp Center for you to review and publish."]);
   });
 
   it("adds a bot a person shared from its link, and says when it couldn't be made, opening nothing", async () => {
@@ -115,8 +115,8 @@ describe("One bot", () => {
 });
 
 describe("Add N bots", () => {
-  it("puts a set's bots among the home's as the server has them, opens no chat, says how many, then sets up the apps asked for", async () => {
-    const listed = { bots: [{ id: "1" }, { id: "8" }, { id: "9" }], added: ["8", "9"], skipped: ["social-post-calendar"] };
+  it("puts a set's bots among the home's as the server has them, opens no chat, sets up the apps asked for, and says it all once", async () => {
+    const listed = { bots: [{ id: "1", name: "Milo" }, { id: "8", name: "Restock" }, { id: "9", name: "Replies" }], added: ["8", "9"], skipped: ["social-post-calendar"] };
     answers.byUrl.set("POST /api/w/casa/teams/shop", listed);
     const { made, done } = newBot();
     made.openTeams();
@@ -127,20 +127,21 @@ describe("Add N bots", () => {
       ["POST", "/api/w/casa/apps-templates/stock/install", { sample: false, again: false, fresh: false }]
     ]);
     expect([done.updated, done.opened, made.newBotOpen.value]).toEqual([["1", "8", "9"], [], false]);
+    // Said once, by name, with where they are and what came of the apps: a second note would take the first's place.
     expect(done.notes).toEqual([
-      "Added 2 bots to your home. 1 already in this home was left out.",
-      "The Stock app is set up as a draft in Apps for you to review and publish."
+      "Added Restock and Replies. They're under Bots in the sidebar. 1 already in this home was left out. " +
+        "The Stock app is set up as a draft in BotApp Center for you to review and publish."
     ]);
   });
 
   it("adds a suggestion's bots ticked, with no section, and says a new template's problems when it's refused (D-109)", async () => {
-    answers.byUrl.set("POST /api/w/casa/bots/batch", { bots: [{ id: "8" }], added: ["8"], skipped: [] });
+    answers.byUrl.set("POST /api/w/casa/bots/batch", { bots: [{ id: "8", name: "Rota" }], added: ["8"], skipped: [] });
     const { made, done } = newBot();
     made.openNewBot();
     const chosen = [{ library: "shop-stock-keeper" }, { draft: { tag: "rota" }, name: "Rota", shape: "storm", color: "#F59312" }];
     await made.addBots({ bots: chosen, apps: [] });
     expect(calls).toEqual([["POST", "/api/w/casa/bots/batch", { bots: chosen }]]);
-    expect([made.newBotOpen.value, done.opened, done.notes]).toEqual([false, [], ["Added 1 bot to your home."]]);
+    expect([made.newBotOpen.value, done.opened, done.notes]).toEqual([false, [], ["Added Rota. It's under Bots in the sidebar."]]);
 
     made.openNewBot();
     answers.fail = Object.assign(new Error("The template isn't ready to save: tag: Another template already has this tag."), { status: 422 });

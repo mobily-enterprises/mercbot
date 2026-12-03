@@ -87,7 +87,7 @@ test("the Builder's coding loop", async (context) => {
       calls += 1;
       throw new Error("The AI service didn't answer.");
     } });
-    assert.deepEqual([down.status, down.rounds, calls, down.failures], ["not saved", 1, 1, [{ error: "the model couldn't answer: The AI service didn't answer. Stopped after this round, as another would fail the same way: try script_write again later." }]]);
+    assert.deepEqual([down.status, down.rounds, calls, down.failures], ["not saved", 1, 1, [{ error: "the model couldn't answer: The AI service didn't answer. Stopped after this round, as another would fail the same way: try writing it again later." }]]);
     const rounds = await knex("app_script_rounds").where({ workspace_id: workspaceId, script_key: "down" }).orderBy("id");
     assert.deepEqual(rounds.map((round) => [round.round, round.passed, round.failed]), [[1, 0, 1]]);
   });

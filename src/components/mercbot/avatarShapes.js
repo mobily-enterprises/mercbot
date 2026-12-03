@@ -192,8 +192,9 @@ export function shapeById(id) {
 // ink (iris), bead (solid eyes and lash lines: ink, or white on a black cloud), body (the cloud's
 // colour, for glints and eyelids), blush, tear, or fixed (its own `color`). `shine` marks sparkles
 // that twinkle on attention.
-// None of them ever close: a lid, where an eye has one, is held for good.
-const n = (value) => Math.round(value * 100) / 100;
+// None of them ever close: a lid, where an eye has one, is held for good. `n` writes a number to two
+// decimal places, as the drawings do (the tiny cloud's too, tinyCloud.js).
+export const n = (value) => Math.round(value * 100) / 100;
 const el = (tag, attrs, paint, extra = {}) => ({ tag, attrs, paint, ...extra });
 const oval = (cx, cy, rx, ry, paint, extra) => el("ellipse", { cx: n(cx), cy: n(cy), rx, ry }, paint, extra);
 const shine = (cx, cy, r) => el("circle", { cx: n(cx), cy: n(cy), r }, "white", { shine: true });

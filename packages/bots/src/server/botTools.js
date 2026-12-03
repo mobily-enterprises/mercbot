@@ -19,7 +19,7 @@ import { buildRoomTools } from "./roomTools.js";
 import { canMakePictures } from "./pictureMaker.js";
 import { buildSkillTools } from "./skillTools.js";
 import { buildRoutineTools } from "./routineTools.js";
-import { SIGN_IN_LINE, buildSignInCodeTools } from "./signInCodes.js";
+import { buildSignInCodeTools, signInLine } from "./signInCodes.js";
 import { buildWebTools } from "./webTools.js";
 
 // A step that hangs mustn't hang the reply: after two minutes the bot stops waiting for it and carries on or reports.
@@ -192,7 +192,8 @@ export function buildTools({
       console.warn(`Noting a sign-in on a chat's computer failed: ${error?.message}`));
     if (signInSaid) return;
     signInSaid = true;
-    await post([{ kind: "event", role: "bot", body: { text: SIGN_IN_LINE, detail: `Signed in to ${label || "a site"} on this chat's computer. ${SIGN_IN_LINE}` } }]);
+    const line = signInLine(label);
+    await post([{ kind: "event", role: "bot", body: { text: line, detail: line } }]);
   }
 
   /**

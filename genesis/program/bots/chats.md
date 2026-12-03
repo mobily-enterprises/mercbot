@@ -133,7 +133,7 @@ without a reload):
   the page's chats and the person's places in them, each a `ChatView` as the list's, the same reads for every page. A
   bot that isn't the home's answers 404 `bots_bot_not_found`, a person who isn't an active member of it 404
   `bots_person_not_found`.
-- `POST …/chats {kind?, title, people?, bots?}`: a new room (New room's Create), Public unless `kind` is `private`
+- `POST …/chats {kind?, title, people?, bots?}`: a new room (New room's Create room), Public unless `kind` is `private`
   (D15), named (trimmed, up to 80 characters; 400 `bots_chat_needs_title` "Give the room a name."), its maker among its
   people, with the people (active members of the home, else 404 `bots_person_not_found`) and bots named, up to 200 of
   each (400 `bots_chat_too_many`). In the same transaction its maker's start line is written: "<Name> started this
@@ -161,7 +161,9 @@ without a reload):
   and one coming back from the archive leaves the lead with the bot leading meanwhile (`leadershipStays`); the chats
   whose lead passed hear `chat` and `messages` (`tellLeadChanges`). A bot invited into a room reads it
   from its seat's start (`chat_bots.reads_from_message_id`, `records/seatWindows.js`): the room's 30th-newest message,
-  or its beginning (null) when it has 30 or fewer; when there were more, a line of Mercbot's own (no one's, so it marks
+  or its beginning (null) when it has 30 or fewer. Those new to the room are named in one event line by whoever added
+  them, "<Name> added Kim, Lee and Chef." (`members_added`, theirs as a room's start line is, so it's news to the
+  others; D-241, `chatInvites.js`); when the room had more than 30, a line of Mercbot's own (no one's, so it marks
   nothing unread) says "<Bot> joined. It reads the last 30 messages; ask it to read further back.", in the same
   transaction. A bot invited again after it left gets a fresh start (`genesis/program/bots/turns.md`). Each answers `{ chat }`, except leaving a Private chat (`{ left: true }`, it's
   no longer theirs to read) and a deletion (`{ deleted: true }`). Deleting a public chat makes its bots forget it at
@@ -172,7 +174,7 @@ without a reload):
   archived: everyone in the home is in it."), and a chat already as asked is
   answered unchanged. In one transaction, its bots' routines and watches there are paused, with a "Paused while
   archived" line naming them ("This chat was archived, so its … paused. They stay paused when it's unarchived: resume
-  them here.", `workPause.js` through the turns' `pauseWork`; each watch keeps that its chat was archived as why it's
+  them in Settings → Recurring tasks.", `workPause.js` through the turns' `pauseWork`; each watch keeps that its chat was archived as why it's
   paused, `genesis/program/apps/automation.md`), and then it is archived. Unarchiving leaves them paused.
   A chat archived before this rule, Private or not, can still be unarchived.
 - A Private chat whose last person goes is deleted with everything in it (nobody could open it any more); a Public
@@ -208,7 +210,7 @@ without a reload):
   Message), Private and readable only from itself, with no bot, made on first use: an insert that skips the pair when
   it's there, then a read of it, both seated in the same transaction, so two first uses at once make one; someone who
   left it is seated again. 404 `bots_person_not_found` for someone who isn't an active member of the home, 400
-  `bots_direct_self` "That's you." for themselves. Adding anyone to it, or renaming it, answers 409 `bots_chat_direct`;
+  `bots_direct_self` "You can't start a chat with yourself." for themselves. Adding anyone to it, or renaming it, answers 409 `bots_chat_direct`;
   either person may leave it, and it is deleted once both have. The chat view names the other person (`directPerson`,
   `{ userId, name }`, one read of names for any number of such chats).
 - A message by someone marks the chat unread for its other people and counts as its activity
@@ -226,7 +228,7 @@ without a reload):
   chat, never a transcript, trigger, summary or the bot's state there, in one billed call (`meter.track`, chat work);
   a chat with nothing said answers `""` without one (`handOverNotes.js`, an R12 row). A chat with a bot's header
   offers "Continue with others…" (a phone's too), which opens New room for it (`useNewChat.js` `continueWithOthers`):
-  Public, "<Bot> comes along, and its note for the others is ready to send.", and the room's name. Create makes the
+  Public, "<Bot> comes along, and its note for the others is ready to send.", and the room's name. Create room makes the
   room with the bot in it (its maker's start line first), opens it, and puts the note in the message box unless the
   person has typed there, to read, change and send as their first message. Nothing links the new room to the direct
   chat, which stays as it was.
@@ -262,12 +264,12 @@ palette). Title "New room". Two choices, Public chosen by default: "Public", "Ev
 bots remember what's said here in their other chats.", and "Private", "Only its members can open it, and nothing in it
 reaches other chats.", with "You can't change this once the room has started." under them (`chatView.js`
 `KIND_MEANS`); then a required "Name" (up to 80 characters, "For example, Kitchen renovation"), with the server's 400
-shown under it, keeping what was typed meanwhile, and Cancel and Create ("Creating…"). Create makes the room with only its maker in it and opens it (a refusal shows the server's words, any other failure
-"The room didn't start. Try again."); a
-Private room then opens Invite. On a phone it fills the screen.
+shown under it, keeping what was typed meanwhile, and Cancel and Create room ("Creating…"). Create room makes the room with only its maker in it and opens it (a refusal shows the server's words, any other failure
+"The room didn't start. Try again."), then
+opens Invite, Public or Private (none after Continue with others, whose bot comes along). On a phone it fills the screen.
 
-**Invite** (`MercbotInviteDialog.vue`, `chatMenus.js` `inviteChoices`; the room's header, and right after a Private room
-is made). In a Private room, "Invite": the home's people and active bots not in it yet ("People and bots", people
+**Invite** (`MercbotInviteDialog.vue`, `chatMenus.js` `inviteChoices`; the room's header, and right after New room makes a
+room). In a Private room, "Invite": the home's people and active bots not in it yet ("People and bots", people
 first, then bots, each by name), with "Whoever you invite to “<room>” sees everything said here, from its start."; in a
 Public room the person is in, "Invite" too, people and bots, with "Everyone in the home can open “<room>” already.
 Whoever you invite joins it, so it's in their list; a bot answers here." (the person added joins it: it's in their list,
@@ -275,7 +277,7 @@ not faded, and they hear what's said); someone reading a Public room without bei
 active bots not in it ("Bots"), with "Everyone in the home can open “<room>” already. A bot you invite answers here, and
 can be taken out again." Who may add a person is the room's own people, in any room but the everyone chat
 (`chatRights` `addPeople`; the server's `addPerson` requires the caller in the chat). Picks are chips in one field that filters on the page over
-the home's people and bots already loaded (`useTeam.js`); Add sends them all in one `POST …/chats/:chatId/members
+the home's people and bots already loaded (`useTeam.js`); its Invite button sends them all in one `POST …/chats/:chatId/members
 {people, bots}` (`chatInvites.js`): people by someone in the room, bots by whoever may invite them, up to 200 of each
 (400 `bots_chat_too_many`; none, 400 `bots_chat_add_none`), every one or none, in one transaction and the same
 statements however many, a line for each bot that reads only the latest messages, and one notice to the room's people.
@@ -288,16 +290,19 @@ with a rename pencil for whoever may, "Public" or "Private" (" · Archived") and
 "Files" (the chat's folder, labelled "This chat") and "Computers" (`genesis/program/computer/bot-computer.md`). The
 Chat tab lists "People" (each opens their card in Details, with an arrow back to Chat details in place of Close,
 `useShellAddress.js` `backToChat`; "(you)"), with an × for whoever may remove them, "Bots" (" ·
-archived", with an × for whoever may take a bot out: anyone in a Public room, its people in a Private one), "Routines" (`genesis/program/bots/routines.md`), and Leave chat (also a labelled, outlined **Leave room** button in the
+archived", with an × for whoever may take a bot out: anyone in a Public room, its people in a Private one), "Routines" (`genesis/program/bots/routines.md`), and Leave room (`chatMenus.js` `leaveLabel`; as the labelled, outlined **Leave room** button in the
 header of a Public room the person is in, "Leave" on a phone, asking the same question, D-125), Archive (a Public chat) or Unarchive,
-Hide from sidebar (a Private chat the person is in and hasn't hidden) and Delete chat for whoever may; the everyone chat says "Everyone in <home> is in this chat, for as long as they're in the home."
+Hide from sidebar (a Private chat the person is in and hasn't hidden) and Delete room (Delete chat for a direct chat, `chatMenus.js` `chatWord`) for whoever may. Taking a person
+or a bot out with its ×, Hide from sidebar (here or on a row) and a section's Delete act at once and say so in the
+snackbar with Undo, which adds them back, shows the chat again, or makes the section again in its place, folded as it
+was, with its chats (`useSidebarCommands.js`, the shell's `notify(message, action)`); the everyone chat says "Everyone in <home> is in this chat, for as long as they're in the home."
 Under Bots, a chat with bots shows **Bots join in when useful** (D-115, the chat view's `botsJoinIn`, on by default,
 D-129: every live bot reads every message and replies when it has something useful to say, `genesis/program/bots/turns.md`),
 a switch for whoever may rename it (`chatRights` `joinIn`), with "On: a bot may reply without being called. Off: only
 when called, then it listens for 30 minutes."; for anyone else it is shown but disabled, with "Only the person who
 started this chat and the home's owners and admins can change this." Off, in a chat of several people, a bot not awake
 (D-174, `asleepNote.js` `asleepBots`, from the messages the page has, the clock moving each minute) reads "· asleep"
-after its name, and the timeline says "<Name> is asleep. @<Name> to wake them up." once, centred, under the person's
+after its name, and the timeline says "<Name> is asleep. @<Name> to wake it up." once, centred, under the person's
 first message that calls no bot after the bot they were talking with fell asleep (`withAsleepNotes`; again only after
 it wakes and sleeps again).
 

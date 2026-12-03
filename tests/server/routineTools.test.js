@@ -23,3 +23,10 @@ test("a routine set up paused, or paused by a change, or changed while paused, i
   assert.match((await tools(paused).updateRoutine.execute({ acknowledgement: "Sure.", routine: "Digest", running: true })).nextRun, /^\w/u, "started, it runs next");
   assert.notEqual((await tools(paused).updateRoutine.execute({ acknowledgement: "Sure.", routine: "Digest", running: true })).nextRun, "none: it's paused");
 });
+
+test("update_routine tells the bot it also pauses and resumes a routine, as people ask for it", () => {
+  assert.equal(
+    tools().updateRoutine.description,
+    "Change one of your routines: rename it, reschedule it, change what it does, or pause or resume it. Leave out anything that stays the same."
+  );
+});

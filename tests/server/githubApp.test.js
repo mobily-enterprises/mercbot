@@ -152,3 +152,12 @@ test("a command signed in to GitHub has gh's key and git's way to it, and nothin
   assert.deepEqual(card.body.options, ["Just this task", "Always for this bot", "No"]);
   assert.deepEqual([card.body.purpose, GITHUB_OPTIONS.length], [GITHUB_CARD, 3]);
 });
+
+// The card asking to use a repository (D-128) says what the bot's commands may do there in the person's words, never
+// "as Mercbot's GitHub App, in its commands".
+test("the card asking to use a repository says what the bot's commands may do there, in plain words", () => {
+  assert.equal(githubCard("Ada", { id: "101", fullName: "pat/site", write: true, private: true }).body.subline,
+    "Its commands on this chat's computer can read it, push branches and open pull requests there. GitHub shows that work as Mercbot's.");
+  assert.equal(githubCard("Ada", { id: "102", fullName: "pat/notes", write: false, private: false }).body.subline,
+    "You can only read it, so its commands can only read it too.");
+});

@@ -259,7 +259,7 @@ export function turnDoubles(options) {
 const turnsNeutral = {
   approvals: () => ({ decide: async () => "allow" }),
   knowledge: () => ({ forTurn: async () => null, stateLines: async () => [], toolsFor: () => ({}) }),
-  onboarding: () => ({ afterMessage: async () => ({}), choiceAnswered: async () => ({}) })
+  onboarding: () => ({ beforeMessage: async () => [], afterMessage: async () => ({}), choiceAnswered: async () => ({}) })
 };
 
 /**

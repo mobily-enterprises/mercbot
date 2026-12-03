@@ -26,3 +26,27 @@ test("a calendar's Add a plan opens its form from the keyboard, and closing it g
     await knex.destroy();
   }
 });
+
+// An add form open as the window crosses a phone's width and back (a tablet turned): the dialog fills the phone's screen
+// there (D-167) and is the basic one again wider, and it stays open throughout with what was typed (AppFrame.vue keeps the
+// screen on show, AppDialog.vue the form in it). To-dos is installed for the test and taken away after it.
+test("an open add form keeps what was typed as the window crosses a phone's width and back", async ({ page }) => {
+  const knex = connectTestDb();
+  const additions = await homeAdditions(knex);
+  try {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const { app } = await (await homeApi(page)).post("/apps-templates/todos/install", { again: true });
+    await page.goto(`${HOME}/apps/${app.slug}?version=draft`);
+    await page.getByRole("button", { name: "Add a to-do" }).click();
+    const dialog = page.getByRole("dialog").filter({ hasText: "Add a to-do" });
+    await dialog.getByLabel("Title").fill("Buy compost");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(dialog.getByLabel("Title")).toHaveValue("Buy compost");
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(dialog.getByLabel("Title")).toHaveValue("Buy compost");
+  } finally {
+    for (const id of (await additions.made(knex)).bots) await deleteBot(page, id);
+    await additions.remove(knex);
+    await knex.destroy();
+  }
+});

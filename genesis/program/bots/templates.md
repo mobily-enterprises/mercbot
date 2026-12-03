@@ -126,7 +126,10 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
   each. Each one says what it does, starts on what you ask, and asks before it sends anything." (D-203,
   `TemplateGallery.vue`), never that a bot starts by asking about you. The gallery,
   a template's page and the preview show `TemplateTested.vue`: "Tested <date>" or "Not tested yet". A gallery row's
-  link to the template and its Add link sit side by side, never one inside the other (`TemplateBrowser.vue`). A
+  link to the template and its Add link sit side by side, never one inside the other (`TemplateBrowser.vue`). What a
+  template gives a bot reads as Instructions, Skills, Routines and Connected apps (`TemplateContents.vue`; Apps are the
+  home's own). The share page offers Add to Mercbot and nothing else: a person's own copy has no accounts to create
+  (D-81). A
   template's page or share page that couldn't load says so with Try again; one that isn't there says so instead ("There's
   no bot template here.", "There's no bot at this link. It may have been removed."), with a link to the gallery. While
   they load they show their shape (the head and contents, the share card), and a gallery search that finds nothing says
@@ -142,9 +145,10 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
   must-know facts, then does a first piece of work and offers its routine. It
   also says any bot's additions when asked, and changes them through `change_additions` when told
   to (D-98), for the browser suite.
-- **Adding:** the share page's button opens Mercbot at `/?template=<code>`, which carries on into the
+- **Adding:** a template page's Add to Mercbot, a gallery row's Add and the share page's button open Mercbot at
+  `/?template=<code>`, which carries on into the
   home and opens New bot with it chosen: everything opened out, then the name and look (the
-  template's own to start) and Create (`POST …/bots` with `{ library }`); a bot a person shared is
+  template's own to start) and **Create bot** (`POST …/bots` with `{ library }`); a bot a person shared is
   added with **Add bot** there, as they made it. Nothing is added before. Owners and admins may also
   install the paired app as a draft, offered only while the home has no app from its template (`teamChoice.js`
   `appOf`: a template makes one app in a home). `POST …/bots/from-template {slug}` makes the
@@ -166,7 +170,10 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
   and a template in use can't be deleted), never both; plus `additions`, its own text. Every
   template has a tag (2–10 lowercase letters or digits, unique across the library; a home's are
   unique in the home and never a library tag), which `templateChipOf` (`botTemplate.js`) gives every
-  listed bot as `template: { tag, source, description }` with `hasAdditions` and `additionsLine`;
+  listed bot as `template: { tag, source, description }` with `hasAdditions` and `additionsLine`
+  (`MercbotTemplateTag.vue` leaves the library's plain "general" out in lists and headers, showing it on the bot's
+  card, where it opens the Instructions, and once the bot has additions; the sidebar's rows the same, by
+  `chatDirectory.js` `templateOfRow`, their hover line kept);
   the list reads all its bots' home templates in one read (`withSummaries`). `templateOf` reads a
   bot's template in full, read with the call's options, and `instructionsFor` gives the template,
   then the additions, then the template's skills, below Mercbot's own rules (which win; the template
@@ -204,7 +211,8 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
   …/home-templates/:id` removes one no bot uses (409 `bots_template_in_use`). The draft screen
   (`MercbotTemplateDraft.vue`, `templateDraft.js`) serves a suggested new bot's Edit in Add bots (D-109), Change
   template (Make a new template, Start from this bot) and Settings → Templates (`MercbotSettingsTemplates.vue`, whose
-  list shows its shape while it loads and a failed read in place with Try again); a draft being written shows the
+  list shows its shape while it loads and a failed read in place with Try again, and whose Save asks first, naming how
+  many bots the change reaches, only when a bot uses the template); a draft being written shows the
   template's shape, and one that couldn't be is said in place with Try again, in the server's words when it refused; the
   stand-in model answers drafting calls with fixed drafts for the browser suite. Purpose `plan-bot` writes a suggested
   bot's template on the name, tag and job the plan gave it, told the others' jobs (at most 7; 400
@@ -261,7 +269,7 @@ them and taking no second press. Add bots' A ready-made set and the welcome
   `addBots`; each `{library}`, `{home, name, shape, color}` or `{draft, name, shape, color}`, at most 8 and 4 drafts,
   400 `bots_add_*`) makes them through `make` as a team's are, each draft checked whole (422).
   The page: `MercbotDescribeBox.vue` on Add bots' start, `useBotPlan.js` (the plan, each new bot's `plan-bot` draft
-  written at once, ticks, a change keeping drafts, the batch) and `MercbotPlanReview.vue` (the groups, View, which a Hide while it loads keeps hidden, Learns as it works: the Getting started skill's first
+  written at once, ticks, a change keeping drafts, the batch) and `MercbotPlanReview.vue` (the groups, a library bot's Read it all, which a Hide it while it loads keeps hidden, Learns as it works: the Getting started skill's first
   three facts, each up to its first colon or full stop, Read it all, Edit on the draft screen, Try again and Remove, Not quite right?, Add N bots); a
   plan or draft the server refused says its words, any other failure Mercbot's ("Mercbot couldn't suggest bots just
   now. Try again."), and Describe's and Add's buttons stay pending while they run. Add bots shows a chosen template's

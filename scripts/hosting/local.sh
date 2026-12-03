@@ -12,6 +12,12 @@
 # shellcheck source=lib/ubuntu.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib/ubuntu.sh"
 
+# A person running their own copy reads its help page, not the developers' README: lib/ubuntu.sh's refusal, pointing there.
+host_refuse() { # sentence, the error underneath
+  printf '%s See "What your computer needs" in help/own-copy.md (/help/own-copy in Mercbot).\n%s\n' "$1" "$2" >&2
+  exit 1
+}
+
 LOCAL_TRUSTED="${MERCBOT_TRUSTED_DIR:-/usr/local/lib/mercbot}"
 LOCAL_ROOT_STEP="Run Mercbot's installer again and agree to its root step."
 

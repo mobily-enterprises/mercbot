@@ -240,6 +240,9 @@ in a UI pass.
   rows, 11px for the Public or Private mark beside a name.
 - **Avatars:** bots are drawn faces in their colour (`MercbotAvatar.vue`), people are initials on
   `surface-container-highest`, a chat with several members a composite of them (`MercbotChatAvatar.vue`).
+  A mark too small for a bot's face (the "seen" mark, a bot mentioned in a reply) and the bot and reaction icons are
+  the tiny cloud with big manga eyes (`MercbotTinyCloud.vue`, `$smartToy`, `$mood`, `$addReaction`; D-229), never a
+  round face with two dot eyes.
 - **Pinned chats** are left out of this guide until the change to the home's everyone chat lands; then they are
   row-height chips.
 
@@ -295,6 +298,8 @@ current destination's 600).
 - **Short and plain:** 150 to 200ms for state changes [10 of 20 transitions]; tooltips 50ms; the phone drawer slides
   in and out in 200ms `cubic-bezier(0.4, 0, 0.2, 1)` (`MercbotDrawer.vue`), as Vuetify's drawers do.
 - **Only `transform` and `opacity` animate** for anything that moves on screen (the drawer, previews, toasts).
+- **A thinking bot is lively** (D-228): its face's tricks (0.6 to 1s each, a rest of 1.2 to 2.8s between) and the
+  status line's rolling words (300ms every 2.4s) are the one place motion runs longer, transforms and opacity only.
 - **Reduced motion is honoured:** each animation has a `@media (prefers-reduced-motion: reduce)` rule that removes it
   (8 places, e.g. `MercbotChatPanel.css`, `MercbotTimelineCards.css`, `MercbotAvatar.vue`, `MercbotDrawer.vue`).
 

@@ -224,3 +224,28 @@
   padding: 0;
   list-style: none;
 }
+
+/* The folder's own tools say what they do (UX pass): small text buttons beside the folders' trail. */
+.mb-files__tool {
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+/* Find in a folder: the files on screen found by name as they're typed. */
+.mb-files__filter {
+  width: 100%;
+  height: 36px;
+  margin: 4px 0;
+  padding: 0 12px;
+  border: 1px solid rgb(var(--v-theme-outline-variant));
+  border-radius: 18px;
+  background: rgb(var(--v-theme-surface));
+  color: rgb(var(--v-theme-on-surface));
+  font: inherit;
+  font-size: 13px;
+}
+
+.mb-files__filter:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: 1px;
+}

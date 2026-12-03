@@ -115,6 +115,9 @@ function changes(event) {
   });
 }
 
+// A field a change names, by its label as the table has it now, else (a field since removed) by its key.
+const fieldName = (event, change) => tableById.value.get(event.tableId)?.fields.find((field) => field.id === change.id)?.label || change.key;
+
 function summary(event) {
   const c = event.changes || {};
   if (event.action === "create") return `added ${recordLabel(event)}`;
@@ -122,8 +125,8 @@ function summary(event) {
   if (event.action === "obsolete") return `marked ${recordLabel(event)} obsolete`;
   if (event.action === "restore") return `restored ${recordLabel(event)}`;
   if (c.createdTable) return `created the table ${c.createdTable.label || c.createdTable.key}`;
-  if (c.addedField) return `added the field ${c.addedField.key} to ${tableById.value.get(event.tableId)?.label || "a table"}`;
-  if (c.changedFormula) return `changed how ${c.changedFormula.key} is calculated`;
+  if (c.addedField) return `added the field ${fieldName(event, c.addedField)} to ${tableById.value.get(event.tableId)?.label || "a table"}`;
+  if (c.changedFormula) return `changed how ${fieldName(event, c.changedFormula)} is calculated`;
   if (c.renamedField) return `renamed ${c.renamedField.from?.label} to ${c.renamedField.to?.label || c.renamedField.to?.key}`;
   if (c.removedField) return `removed the field ${c.removedField.label || ""}`;
   // A table everyone shared, made each person's own by its app's update (D-145).

@@ -25,6 +25,19 @@ export function embedMode({ search, view = globalThis.window }) {
   return { mode: "", on: "" };
 }
 
+// JSKIT's environment banner ("Test", "Development"), which the shell puts on every page it boots: its element's id.
+const ENVIRONMENT_BANNER_ID = "jskit-app-environment-banner";
+
+/**
+ * An app in a frame of the home's page (`mode` "panel") shows no environment banner of its own: the page around it shows
+ * one already, so an open app had two. A page of its own keeps it.
+ * @param {string} mode embedMode's
+ * @param {{ getElementById: (id: string) => { remove: () => void } | null } | undefined} [documentObject]
+ */
+export function withoutFramedBanner(mode, documentObject = globalThis.document) {
+  if (mode === "panel") documentObject?.getElementById(ENVIRONMENT_BANNER_ID)?.remove();
+}
+
 /** The address an embedded app keeps: its path with its query, the `in` and `on` of its embedding left out. */
 export function keptPath(path, query) {
   const kept = Object.entries(query || {}).filter(([key, value]) => key !== "in" && key !== "on" && value !== undefined && value !== null);

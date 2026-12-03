@@ -130,7 +130,7 @@ test("start_room asks on a card, makes the room with exactly its members and bri
   await kit.knex("bots").where({ id: mercbot }).update({ archived_at: new Date() });
   await kit.turns.chat.answerChoice(plans.id, String(later.id), ["Go ahead"], as(anna));
   let refused = await kit.knex("messages").where({ conversation_id: plans.id, kind: "event" }).orderBy("id", "desc").first();
-  assert.deepEqual([refused.body.text, refused.body.detail], ["The room wasn't started", "Mercbot is archived. Unarchive it to continue. The room wasn't started."]);
+  assert.deepEqual([refused.body.text, refused.body.detail], ["The room wasn't started", "Mercbot is archived. Resume it to continue. The room wasn't started."]);
   await kit.knex("bots").where({ id: mercbot }).update({ archived_at: null });
   const gone = await ask([["startRoom", { title: "Gone", people: ["Cleo"], brief: "Gone, please." }]]);
   await kit.knex("workspace_memberships").where({ workspace_id: homeId, user_id: cleo }).del();

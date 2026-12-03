@@ -1,8 +1,9 @@
 import { BotsError } from "./botsError.js";
+import { listInWords } from "./eventMessage.js";
 import { leaderIn } from "./records/leader.js";
 
-/** Routines as a line names them: `routine "A"` or `routines "A", "B"`. */
-const named = (routines) => `${routines.length === 1 ? "routine" : "routines"} ${routines.map((routine) => `"${routine.name}"`).join(", ")}`;
+/** Routines as a line names them: `routine "A"` or `routines "A" and "B"`. */
+const named = (routines) => `${routines.length === 1 ? "routine" : "routines"} ${listInWords(routines.map((routine) => `"${routine.name}"`))}`;
 
 /** The chat's line about its lead or its routines (`body`: its event and text). Run in the change's transaction. */
 const postLine = (messages, chatId, body, txOptions) => messages.append(String(chatId), [{ kind: "event", role: "system", body }], txOptions);

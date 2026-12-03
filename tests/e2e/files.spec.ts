@@ -53,19 +53,20 @@ test("a file moves from a chat's folder to Home files, is renamed, copied, dragg
   await keepShot(page, info.outputPath("chat-files.png"));
 
   // Move it to Home files: the place picker, then Move here. Out of a private chat it asks first (D-120, 905ca08): the
-  // server's 409 until Continue sends it again, confirmed.
+  // server's 409 until Move, the question's yes, sends it again, confirmed.
   expectRefusal(`409 POST /api${HOME}/files/transfer`);
   await chooseFromMenu(page, name, "Move to…");
   await pick(page, "Home files", "Move here");
   await expect(shell.question(page).locator(".mb-confirm__title")).toHaveText("Let more people see it?");
-  await expect(shell.question(page).locator(".mb-confirm__text")).toHaveText("Everyone who can open Home files will see this file. Continue?");
-  await shell.question(page).getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(shell.question(page).locator(".mb-confirm__text")).toHaveText("Everyone who can open Home files will see this file.");
+  await shell.question(page).getByRole("button", { name: "Move", exact: true }).click();
   await expect(row(page, name)).toHaveCount(0);
 
   // The home's Files page, from the sidebar's Files button: the places column, at Home files, with the file there.
   await card.getByRole("tab", { name: "Details" }).click();
   await page.locator(".mb-files-entry__link").click();
-  await expect(page).toHaveURL(new RegExp(`${HOME}/files$`, "u"));
+  // The place open is in its address, so a reload comes back to it.
+  await expect(page).toHaveURL(new RegExp(`${HOME}/files\\?place=home$`, "u"));
   await expect(place(page, "Home files")).toHaveAttribute("aria-current", "true");
   await expect(place(page, "Otto")).toBeVisible();
   await expect(row(page, name)).toBeVisible();

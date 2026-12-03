@@ -129,7 +129,7 @@ test("a reply that arrives while scrolled up shows in a new messages pill, which
   });
 });
 
-test("right-clicking a message offers Reply, Copy and Copy request ID, a bot's adds reactions, and a picture copies or saves", async ({ page }) => {
+test("right-clicking a message offers Reply and Copy, a bot's adds reactions, and a picture copies or saves", async ({ page }) => {
   // The page's clock, running as usual until it is held below. Each copy says so in a snackbar, one after another, 5 s
   // each: the clock skips those still ahead of the last.
   await page.clock.install();
@@ -147,14 +147,10 @@ test("right-clicking a message offers Reply, Copy and Copy request ID, a bot's a
 
     await message(answer).locator(".mb-bubble").click({ button: "right" });
     await expect(reactions).toHaveCount(6);
-    await expect(menuItems(page)).toHaveText(["Reply", "Copy", "Copy request ID"]);
+    await expect(menuItems(page)).toHaveText(["Reply", "Copy"]);
     await menuItems(page).filter({ hasText: /^Copy$/u }).click();
     await expect.poll(() => clipboardText(page)).toBe("Dinner\nSoup\nBread");
     await expect(page.getByText("Message copied")).toBeVisible();
-
-    await message(answer).locator(".mb-bubble").click({ button: "right" });
-    await menuItems(page).filter({ hasText: "Copy request ID" }).click();
-    await expect.poll(() => clipboardText(page)).toBe(`req_${answer}`);
 
     await message(answer).locator(".mb-bubble").click({ button: "right" });
     await page.getByRole("button", { name: "React with 🙏" }).click();
@@ -164,7 +160,7 @@ test("right-clicking a message offers Reply, Copy and Copy request ID, a bot's a
     await page.keyboard.press("Escape");
 
     await message(question).locator(".mb-bubble").click({ button: "right" });
-    await expect(menuItems(page)).toHaveText(["Reply", "Copy", "Copy request ID"]);
+    await expect(menuItems(page)).toHaveText(["Reply", "Copy"]);
     await expect(reactions, "the person's own message has no reactions row").toHaveCount(0);
     await menuItems(page).filter({ hasText: "Reply" }).click();
     await expect(chat(page).locator(".mb-composer__reply")).toHaveText("What's for dinner?");

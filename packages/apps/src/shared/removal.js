@@ -158,5 +158,18 @@ export function removeFieldFromApp(definition, fieldId) {
   return { definition: out, changes, widened };
 }
 
+/**
+ * Each screen of an app by the name people know it by, for what removing a field changes (FieldRemoval.vue): its
+ * navigation label, else its own title when that's plain words, else its key as words ("deal_page" → "Deal page").
+ */
+export function screenNames(definition) {
+  const labels = new Map((definition?.navigation?.items || []).filter((item) => item?.screen && typeof item.label === "string").map((item) => [item.screen, item.label]));
+  const words = (key) => key.replace(/_+/gu, " ").replace(/^./u, (letter) => letter.toUpperCase());
+  return Object.fromEntries(Object.entries(definition?.screens || {}).map(([key, screen]) => {
+    const title = typeof screen?.title === "string" && !screen.title.startsWith("=") ? screen.title : "";
+    return [key, labels.get(key) || title || words(key)];
+  }));
+}
+
 /** Pure helpers and data the tests reach directly (rule 64). */
 export const __testables = Object.freeze({ withoutCondition });

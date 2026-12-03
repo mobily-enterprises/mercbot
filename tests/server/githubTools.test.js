@@ -219,6 +219,9 @@ test("changes go through approvals, ask unless the person asked, and say what ch
   assert.equal((await tools.githubChange.execute({ action: "issue_create", repo: "pat/app" })).error, "Give title.");
   assert.deepEqual(asked, [["github_change.pr_merge", true]]);
   assert.equal(GITHUB_ACTIONS["github_change.pr_merge"].reversible({ personAsked: false }), false, "a change the bot thought of asks first");
+  assert.equal(GITHUB_ACTIONS["github_change.release_create"].question({ repo: "pat/app", tag: "v1.2" }), "Shall I publish the release v1.2 of pat/app?");
+  assert.equal(GITHUB_ACTIONS["github_change.release_create"].question({ repo: "pat/app", tag: "v1.2", draft: true }),
+    "Shall I draft the release v1.2 of pat/app?", "a draft release is drafted, not published");
 
   // The live copy's changes (a test copy's merge is only logged, D-69, D-87: testCopySends.test.js).
   const context2 = { integrations, reach: { userId: 7 }, env: { APP_ENV: "production" } };

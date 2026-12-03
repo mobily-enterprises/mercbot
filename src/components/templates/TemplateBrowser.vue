@@ -11,7 +11,8 @@ import { galleryChips, galleryView } from "./galleryView.js";
 // Browsing the bot template gallery (D-43, D-98), the one gallery both the public page (TemplateGallery.vue) and the
 // template pickers show: search finds a bot, tag or creator, chips pick a job area, four featured cards lead, then a
 // section per area, each template with its tag, its honest badge (D-79) and a cloud that looks at you when you point at
-// it. On the page a template opens its own page and Add its share page. In a picker (`picking`) a template is a button
+// it. On the page a template opens its own page, and Add opens Mercbot with it chosen, where Add bots shows all of it
+// before anything is added (D-43). In a picker (`picking`) a template is a button
 // that picks it ({ library: slug }, or { home: id } for one of `home`, the home's own, listed first): the search box has
 // the keyboard first, the arrows move through the templates in reading order (Up from the first goes back to the
 // search), and Enter picks the one focused, or the first found from the search box. A picker's `lead` slot comes first
@@ -68,7 +69,7 @@ const entryTag = computed(() => (props.picking ? "button" : RouterLink));
 const entryOf = (template) => (props.picking
   ? { type: "button", onClick: () => emit("pick", choiceOf(template)) }
   : { to: paths.page(`/${encodeURIComponent(template.slug)}`) });
-const shareLink = (slug) => paths.page(`/${encodeURIComponent(slug)}`, { surface: "share" });
+const addLink = (slug) => ({ path: paths.page("/", { surface: "start" }), query: { template: slug } });
 
 // A search that found nothing offers clearing it: the search box is emptied and keeps the keyboard.
 function clearSearch() {
@@ -110,7 +111,7 @@ defineExpose({ focusSearch: () => search.value?.focus(), searchWords: () => quer
   <div class="mb-tbrowse" :class="{ 'mb-tbrowse--picking': picking }" @keydown="onKeydown">
     <label class="mb-tbrowse__search">
       <v-icon icon="$search" :size="picking ? 16 : 18" />
-      <input ref="search" v-model="query" type="search" :placeholder="picking ? 'Search bots' : 'Search by bot, tag or creator'" aria-label="Search templates">
+      <input ref="search" v-model="query" type="search" :placeholder="picking ? 'Search templates' : 'Search by bot, tag or creator'" aria-label="Search templates">
     </label>
     <select v-if="picking" class="mb-tbrowse__area" :value="chip" aria-label="Area" @change="choose($event.target.value)">
       <option v-for="entry in chips" :key="entry.id" :value="entry.id">{{ entry.name }}</option>
@@ -145,7 +146,8 @@ defineExpose({ focusSearch: () => search.value?.focus(), searchWords: () => quer
       <template v-else>
         <!-- A picker's own first choice, before every template (Add bots' General helper). -->
         <slot v-if="!view.found" name="lead" />
-        <!-- The home's own templates (D-98), first in a picker: a tag and a line each, no look of their own. -->
+        <!-- The home's own templates (D-98), first in a picker: a tag and a line each, no look of their own; the tag shows as
+             the tag chip it is everywhere else, never as a bot's name. -->
         <section v-if="view.home.length" class="mb-tbrowse__section" aria-label="Your home's templates">
           <div class="mb-tbrowse__section-head">
             <component :is="heading" class="mb-tbrowse__section-title">Your home's templates</component>
@@ -160,7 +162,7 @@ defineExpose({ focusSearch: () => search.value?.focus(), searchWords: () => quer
             >
               <span class="mb-tbrowse__home-face"><v-icon icon="$home" size="20" /></span>
               <span class="mb-tbrowse__row-text">
-                <span class="mb-tbrowse__row-head"><strong>{{ entry.template.tag }}</strong> <span class="mb-tbrowse__by">{{ usedText(entry.template) }}</span></span>
+                <span class="mb-tbrowse__row-head"><span class="mb-ttag mb-ttag--small mb-tbrowse__home-tag">{{ entry.template.tag }}</span> <span class="mb-tbrowse__by">{{ usedText(entry.template) }}</span></span>
                 <span class="mb-tbrowse__description">{{ entry.template.description }}</span>
               </span>
               <v-icon icon="$chevronRight" size="18" class="mb-tbrowse__open" />
@@ -232,7 +234,7 @@ defineExpose({ focusSearch: () => search.value?.focus(), searchWords: () => quer
                 </span>
                 <v-icon v-if="picking" icon="$chevronRight" size="18" class="mb-tbrowse__open" />
               </component>
-              <RouterLink v-if="!picking" class="mb-tbrowse__add" :to="shareLink(entry.template.slug)" :aria-label="`Add ${entry.template.name}`">Add</RouterLink>
+              <RouterLink v-if="!picking" class="mb-tbrowse__add" :to="addLink(entry.template.slug)" :aria-label="`Add ${entry.template.name}`">Add</RouterLink>
             </div>
           </div>
         </section>

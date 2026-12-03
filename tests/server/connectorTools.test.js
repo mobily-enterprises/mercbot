@@ -160,6 +160,9 @@ test("the connect card offers to sign in to such an app, not to ask for it", asy
   const { suggestConnect } = buildCardTools({ integrations, reach: { personal: true }, notebook: null, after, call: {} });
   assert.equal((await suggestConnect.execute({ app: "Tasks", task: "add Buy a card" })).status, "card shown");
   assert.deepEqual([after[0].body.button, after[0].body.soon], ["Connect", undefined]);
+  assert.equal(after[0].body.footnote,
+    "Your bot asks before anything it can't undo, as Settings → Permissions says. You can remove the account in Connect apps at any time.",
+    "what the card promises is what approvals do: a change that can be undone, or one a rule allows, isn't asked about");
   const connected = buildCardTools({ integrations: { ...integrations, hasConnected: async () => true }, reach: {}, notebook: null, after: [], call: {} });
   assert.equal((await connected.suggestConnect.execute({ app: "Tasks", task: "x" })).error, "Tasks is already connected; use it with use_connected_app.");
 });

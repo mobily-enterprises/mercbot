@@ -76,8 +76,10 @@ add it to the Home Screen. It can tell the person on each device they allow, whi
 Mercbot is closed, when a routine or watch has results, when a bot is waiting for
 them, and about their direct messages and mentions: only if they haven't read the
 chat a few seconds later, never about a muted chat, as kinds, quiet hours and
-showing a message's text are set in Settings. Asking for that permission waits for
-Settings or the person's first routine. Installed on Android or a computer, other
+showing a message's text are set in Settings. While notifications are off on a device,
+Mercbot asks for that permission as soon as it opens (once a visit), then a bar reminds
+the person until they're on or the person says not to remind them on that device
+(D-133, amended 29 November). Installed on Android or a computer, other
 apps can share photos, files and links into a chat of the person's choosing.
 
 ## Bots and chat

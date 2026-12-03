@@ -22,8 +22,13 @@ import { CODE, PREFIXED } from "./signInSecrets.js";
 
 /** How far back a code can have come, and how long the bot waits for one still on its way. */
 const CODE_MAIL = Object.freeze({ minutes: 10, tries: 12, everyMs: 5000 });
-// D14's one line at a sign-in on a chat's computer: what it signs in to is the chat's.
-export const SIGN_IN_LINE = "Everyone who can open this chat can use this sign-in.";
+
+/**
+ * D14's one line at a sign-in on a chat's computer, whose sign-ins are the chat's (D-112 rule 3, as D-233 words it):
+ * what was signed in to, and that everyone who can open the chat can use it.
+ * @param {string} [site]
+ */
+export const signInLine = (site) => `Signed in to ${site || "a site"} on this chat's computer. Everyone who can open this chat can use it.`;
 
 const CODE_WORDS = /\b(codes?|passcode|otp|one[- ]time|verification|verify|security|pin|sign[- ]?in|log[- ]?in|login|confirm\w*)\b/iu;
 
@@ -402,8 +407,8 @@ export const SIGN_IN_CODE_ACTIONS = {
       }
       if (!result.filled.includes("code")) return couldnt(`The page ${url} has no field for a code right now. Open the page that asks for the code, then ask again.`);
       return typedIn(
-        `Typed in the sign-in code ${from} emailed to ${found.account}, without showing it, into ${url}, as they said yes, on ` +
-          `this chat's computer. ${SIGN_IN_LINE}`
+        `Typed in the sign-in code ${from} emailed to ${found.account}, without showing it, into ${url}, as they said yes. ` +
+          signInLine(site)
       );
     }
   }

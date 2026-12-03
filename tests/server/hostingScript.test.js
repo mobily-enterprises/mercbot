@@ -60,6 +60,13 @@ test("a host that lacks something stops with one plain sentence pointing at the 
   assert.equal(stderr, "This host lacks a thing Mercbot needs. See README → Hosting requirements.\nthing: not found\n");
 });
 
+// A person running their own copy is pointed at its help page (help/own-copy.md), not at the developers' README.
+test("on a person's own computer a refusal points at the own copy's help page, then the error", () => {
+  const { status, stderr } = bash(". scripts/hosting/local.sh; host_refuse 'This computer lacks a thing Mercbot needs.' 'thing: not found'");
+  assert.equal(status, 1);
+  assert.equal(stderr, "This computer lacks a thing Mercbot needs. See \"What your computer needs\" in help/own-copy.md (/help/own-copy in Mercbot).\nthing: not found\n");
+});
+
 test("a host without Xvfb, x11vnc or openbox is refused by name, never started without them", () => {
   const { status, stderr } = bash(". scripts/hosting/vibe64.sh; PATH=/nonexistent; host_display_programs");
   assert.equal(status, 1);
@@ -176,7 +183,7 @@ test("on a person's computer each missing piece is refused with the command that
       rmSync(shims, { recursive: true, force: true });
     }
   };
-  const rootStep = /Run Mercbot's installer again and agree to its root step\. See README → Hosting requirements\.\n/u;
+  const rootStep = /Run Mercbot's installer again and agree to its root step\. See "What your computer needs" in help\/own-copy\.md \(\/help\/own-copy in Mercbot\)\.\n/u;
   try {
     let refused = run("host_check", { uname: 'echo aarch64' });
     assert.equal(refused.status, 1);
@@ -212,7 +219,7 @@ test("on a person's computer each missing piece is refused with the command that
     // Only the shims are searched (the first folder on PATH), so a computer that has x11vnc and openbox can't answer.
     refused = run('PATH="${PATH%%:*}"; host_display_programs', { Xvfb: "exit 0" });
     assert.equal(refused.status, 1);
-    assert.match(refused.stderr, /^This computer lacks Xvfb, x11vnc or openbox, which Mercbot's bots' computers need\. Install them with: sudo apt-get install xvfb x11vnc openbox See README/u);
+    assert.match(refused.stderr, /^This computer lacks Xvfb, x11vnc or openbox, which Mercbot's bots' computers need\. Install them with: sudo apt-get install xvfb x11vnc openbox See "What your computer needs" in help\/own-copy\.md/u);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

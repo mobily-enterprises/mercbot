@@ -6,7 +6,8 @@
 // shutdown is done, as it puts them away without each going to sleep.
 
 /** What a computer whose next block isn't allowed says as it goes to sleep. */
-export const TIME_REFUSED = "Its time ran out: the next ten minutes weren't allowed.";
+export const TIME_REFUSED =
+  "It went to sleep because your copy of Mercbot allowed it no more time. Wake it to try again, or ask whoever runs your copy about its limits.";
 
 /**
  * @param {object} dependencies

@@ -243,7 +243,7 @@
             ],
             "actions": [
               {
-                "label": "Ordered",
+                "label": "Mark as ordered",
                 "icon": "mail",
                 "showIf": "=po_status(row.status) == \"Draft\"",
                 "do": [
@@ -257,12 +257,12 @@
                     }
                   },
                   {
-                    "notify": "Ordered."
+                    "notify": "Marked as ordered."
                   }
                 ]
               },
               {
-                "label": "All received",
+                "label": "Mark as received",
                 "icon": "done",
                 "showIf": "=row.status == \"Ordered\" || row.status == \"Part received\"",
                 "do": [
@@ -298,7 +298,7 @@
           },
           {
             "type": "lines",
-            "label": "Lines",
+            "label": "Items",
             "record": "=data.item",
             "table": "supplier_order_lines",
             "link": "supplier_order",
@@ -350,52 +350,33 @@
         ]
       },
       "suppliers": {
-        "data": {
-          "all": {
-            "from": "organisations",
-            "where": "=\"supplier\" in tags",
-            "sort": "name"
-          }
-        },
         "content": [
           {
-            "type": "text",
-            "value": "Organisations tagged \"supplier\". Tag one in its record to list it here.",
-            "size": "body"
-          },
-          {
-            "type": "table",
-            "rows": "=data.all",
-            "columns": [
-              {
-                "label": "Supplier",
-                "value": "=row.name"
-              },
-              {
-                "label": "Email",
-                "value": "=row.email"
-              },
-              {
-                "label": "Phone",
-                "value": "=row.phone"
-              },
-              {
-                "label": "Website",
-                "value": "=row.website"
-              }
+            "type": "records",
+            "kind": "list",
+            "from": "organisations",
+            "where": "=\"supplier\" in tags",
+            "sort": "name",
+            "name": "supplier",
+            "title": "=row.name",
+            "supporting": "=row.email",
+            "image": "=row.logo",
+            "open": "supplier",
+            "preset": {
+              "tags": [
+                "supplier"
+              ]
+            },
+            "fields": [
+              "name",
+              "email",
+              "phone",
+              "website",
+              "address",
+              "notes"
             ],
             "search": "Find a supplier",
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "supplier",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "empty": "No suppliers yet: tag an organisation as a supplier."
+            "empty": "No suppliers yet: add each one you order from."
           }
         ]
       },
@@ -621,7 +602,7 @@
             }
           },
           {
-            "press": "All received",
+            "press": "Mark as received",
             "expect": {
               "saved": [
                 {
@@ -631,6 +612,43 @@
                     "status": "Received"
                   }
                 }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A supplier added on Suppliers is listed there",
+        "today": "2026-06-08",
+        "steps": [
+          {
+            "screen": "suppliers",
+            "expect": {
+              "shows": [
+                "No suppliers yet: add each one you order from."
+              ]
+            }
+          },
+          {
+            "press": "Add a supplier"
+          },
+          {
+            "press": "Add",
+            "values": {
+              "name": "Bean Brothers"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "organisations",
+                  "action": "create",
+                  "values": {
+                    "name": "Bean Brothers"
+                  }
+                }
+              ],
+              "shows": [
+                "Bean Brothers"
               ]
             }
           }

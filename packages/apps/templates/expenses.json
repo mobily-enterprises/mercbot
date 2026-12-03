@@ -768,7 +768,7 @@
                 ]
               },
               {
-                "label": "Mark paid",
+                "label": "Mark as paid",
                 "icon": "check",
                 "showIf": "=row.status == \"Approved\"",
                 "do": [

@@ -64,7 +64,7 @@ Some details:
 Open the bot's card. On its **Details** tab, the **Watches** section lists its watches in the chats you can open, each with its name and what it watches, for example "new records in Enquiries". Each watch has:
 
 - a switch to **pause** or **resume** it. Anyone who can open its chat can pause it; only the person who set it up can resume it, because it runs as them. A resumed watch starts from that moment; changes made while it was paused don't set it off.
-- **Remove**, which deletes the watch. The records stay; only the watch goes.
+- **Remove**, which deletes the watch once you confirm with **Remove watch**: it can't be undone. The records stay; only the watch goes.
 
 You can also ask the bot in the watch's chat: "pause my enquiries watch", "what are you watching here?" In a chat, a bot only sees and changes its watches in that chat.
 
@@ -84,7 +84,7 @@ The Builder can give an app a button that asks a bot to do something, such as **
 
 1. Any other steps of the button run first, such as saving the form.
 2. If they succeed, the named bot gets a task, with the record attached.
-3. The task appears in your chat with that bot, the one **Message** opens on its card, headed **Task from** and the app's name, followed by the bot's work. The chat is made if you don't have one yet. Like any chat started that way it's Public, so everyone in the home can read it. The bot works as you, the person who pressed.
+3. The task appears in your chat with that bot, the one **Message** opens on its card, headed **Task from** and the app's name, followed by the bot's work. The chat is made if you don't have one yet. Like any chat with one bot, it's private to the two of you. The bot works as you, the person who pressed.
 
 The app says **Sent to** and the bot's name. If the bot has been archived, the button says so and sends nothing until the bot is resumed.
 

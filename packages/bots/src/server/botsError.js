@@ -16,11 +16,11 @@ class BotsError extends AppError {
 }
 
 /**
- * What writing to an archived bot answers (D-108): its chats are read-only until it's unarchived.
+ * What writing to an archived bot answers (D-108): its chats are read-only until someone resumes it (its card's Resume).
  * @param {{ name: string }} bot
  */
 const archivedBotRefusal = (bot) =>
-  new BotsError(409, `${bot.name} is archived. Unarchive it to continue.`, { code: "bots_bot_archived", params: { name: bot.name } });
+  new BotsError(409, `${bot.name} is archived. Resume it to continue.`, { code: "bots_bot_archived", params: { name: bot.name } });
 
 /**
  * What a direct chat answers to anyone added to it, and to a new title: a person's chat with a bot is theirs with that

@@ -63,7 +63,9 @@ publishes and can restore, and fields removed from every app in one save (D-35).
   the Builder. Its first tile, "Create an app" (`appsIntro.js` `showsCreateTile`), opens a dialog saying so, with
   examples, and Talk to <Builder> opens the person's direct chat with the Builder (an owner or admin picks one when
   the home has none). Once the dialog is read on the device (`shellPreferences.appsIntroSeen`) the tile goes, unless
-  the home has no apps, where it is the way in. When the apps or the tables can't be read, App Center says so ("The
+  the home has no apps, where it is the way in; then a compact Create an app button above the tiles (`showsCreateEntry`,
+  D-235) opens the Builder's chat straight away. Either opens it with "I'd like an app for " in its box (`askInChat`
+  with `keep`: a message already begun there stays, `startDraft`). When the apps or the tables can't be read, App Center says so ("The
   apps couldn't load.", "The tables couldn't load.") with Try again, never an empty home; an action there that fails
   reads the server's refusal or App Center's own sentence (`errorText`, screens.md).
 - One Builder bot per home (`app_settings.builder_bot_id`), else its main bot, the home's first (`apps.builder`, D-122); each
@@ -86,7 +88,8 @@ publishes and can restore, and fields removed from every app in one save (D-35).
 - `mercbot.apps`' `acrossHomes` reads every home the options reach (a system context's; a request's reads its own):
   `madeBy(userId, limit, options)`, the apps a person made, newest first, retired ones left out, each with its home
   and `publicAt`; `publicCounts(workspaceIds, options)`, how many public apps each home has, in one statement.
-- `fieldImpact` lists every app version that uses a field and which list filters would widen;
+- `fieldImpact` lists every app version that uses a field and which list filters would widen, with each screen's name
+  (`screenNames`), which FieldRemoval.vue says in plain words (`fieldUseLine`, `widenedLines` in `appRemoval.js`);
   `removeField` marks the field obsolete (data kept), gives each affected app a new version
   without it (drafts rewritten), audits it once, then retires the field in AnyAPI.
 - Routes under `/api/w/:workspaceSlug/apps` (list with pins and Builder, `pins`, `builder`,

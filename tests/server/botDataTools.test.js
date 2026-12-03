@@ -35,5 +35,12 @@ test("a bot's where matches records by id, as scripts' do: == or in, and nothing
     ]
   });
   assert.deepEqual(wherePlan(TABLE, 'id > "12"'), { error: 'A record\'s id is matched with == or in, like id in ["12", "15"] or id == "12".' });
-  assert.deepEqual(wherePlan(TABLE, 'titel == "x"'), { error: "The formula uses a field that doesn't exist." });
+});
+
+// A filter naming a field the table hasn't is refused naming that field and the ones it has, as a sort is: a filter, not a
+// formula, and never a field left for the bot to guess.
+test("a bot's filter on a field the table hasn't names that field and the ones it may filter on", () => {
+  assert.deepEqual(wherePlan(TABLE, 'titel == "x"'), { error: 'deals has no field "titel" to filter on. Filter on one of title or amount.' });
+  assert.deepEqual(wherePlan(TABLE, 'title == "price" && titel == "x"'), { error: 'deals has no field "titel" to filter on. Filter on one of title or amount.' },
+    "a word in quotes isn't a field");
 });

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { appsHome } from "../support/appsHome.mjs";
+import { cleanupStack } from "../support/cleanupStack.mjs";
 import { oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
 
 // To-dos, remade on the ready-made pieces (the reshape of D-174's Plant care): an app made from the old template (named
@@ -41,4 +43,23 @@ test("an app on the old To-dos takes the new one and keeps its to-dos, each wher
   const page = (await home.apps.runtime.query(ctx, { slug: app.slug, screen: "task", query: "todos_record", params: { id: String(mow.id) } })).record;
   assert.deepEqual([page.title, page.status, page.priority, page.notes], ["Mow the lawn", "Doing", "High", "Front and back"]);
   assert.deepEqual(await shown("task", "todos_shown", { id: String(mow.id) }), ["Fill the petrol can"]);
+});
+
+// To-dos' add form starts Who does it at the person adding the to-do and Priority at Normal (D-241): a to-do added with
+// only its title is theirs, at the usual priority, as the form showed it.
+test("a to-do added from To-dos with only its title is the person's own, at Normal priority", async (context) => {
+  const cleanup = cleanupStack(context);
+  const home = await appsHome(cleanup, { slug: "todos-add" });
+  await home.knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: home.userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
+  const ctx = home.ctx({ type: "person", id: String(home.userId), name: "Pat" });
+  const { app } = await home.apps.installTemplate(ctx, "todos");
+  await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
+  const { definition } = await home.apps.apps.get(app.slug, { running: true, botNames: false }, home.options);
+  const content = definition.screens.todos.content;
+  const dialog = content.findIndex((part) => part.type === "dialog" && part.title === "Add a to-do");
+  await home.apps.runtime.action(ctx, { slug: app.slug, screen: "todos", path: `content/${dialog}/content/0/buttons/0/do`, values: { title: "Buy compost" } });
+  const { fields } = (await home.apps.gate.tableFor("todos", home.options)).table;
+  const id = Object.fromEntries(fields.map((field) => [field.key, field.id]));
+  const records = (await home.apps.gate.read(ctx, "todos")).records;
+  assert.deepEqual(records.map((row) => [row[id.title], String(row[id.assignee]?.id), row[id.priority], row[id.status]]), [["Buy compost", String(home.userId), "Normal", "To do"]]);
 });

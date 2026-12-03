@@ -114,3 +114,30 @@ test("a checklist switch looks the same and is pressed anywhere in the 48 px squ
   await ticks(2);
   await expect(frame.getByRole("switch", { name: "Pack a towel" }), "the row above isn't pressed by either").not.toBeChecked();
 });
+
+// Reset unticks every item at once, for everyone, so it acts without asking and offers Undo for a few seconds instead
+// (D-236): Undo ticks back exactly what was ticked, and saves it.
+test("a checklist's Reset unticks everything at once and offers Undo, which ticks back what was ticked", async ({ page }) => {
+  const bot = await weekOpen(page);
+  const frame = sealed(page);
+  const towel = frame.getByRole("switch", { name: "Pack a towel" });
+  const bottle = frame.getByRole("switch", { name: "Fill the bottle" });
+  const watch = frame.getByRole("switch", { name: "Charge the watch" });
+  await towel.check();
+  await bottle.check();
+  await expect(frame.getByText("2 of 3 done")).toBeVisible();
+
+  await frame.getByRole("button", { name: "Reset" }).click();
+  await expect(frame.getByText("0 of 3 done")).toBeVisible();
+  for (const item of [towel, bottle, watch]) await expect(item).not.toBeChecked();
+  await expect(frame.getByRole("button", { name: "Reset" }), "Reset gives way to Undo").toHaveCount(0);
+
+  const saved = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith(`/bots/${bot.id}/pages/ticks`));
+  await frame.getByRole("button", { name: "Undo" }).click();
+  await expect(frame.getByText("2 of 3 done")).toBeVisible();
+  await expect(towel).toBeChecked();
+  await expect(bottle).toBeChecked();
+  await expect(watch).not.toBeChecked();
+  expect((await saved).ok(), "the ticks put back are saved").toBe(true);
+  await expect(frame.getByRole("button", { name: "Reset" }), "and Reset is back").toBeVisible();
+});

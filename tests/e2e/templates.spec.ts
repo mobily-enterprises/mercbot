@@ -65,7 +65,8 @@ async function openPreview(page: Page, slug: string) {
   const preview = page.getByRole("dialog", { name: "Add bots" });
   await expect(preview.or(next).first()).toBeVisible();
   if (await next.isVisible()) {
-    for (let slide = 0; slide < 3; slide += 1) await next.click();
+    for (let slide = 0; slide < 2; slide += 1) await next.click();
+    await page.locator(".mb-intro").getByRole("button", { name: "Get started" }).click();
   }
   await expect(preview.getByRole("button", { name: "Next" })).toBeEnabled();
   return preview;
@@ -77,8 +78,9 @@ test("the preview in Add bots shows the badge, and adding still works", async ({
   await page.goto("/templates");
   const { tested } = await gallery(page);
   const untested = await openPreview(page, UNTESTED);
-  // The template's own badge: the templates to choose from wait, hidden, behind its preview.
-  await expect(untested.locator("[data-tested-badge]:visible")).toHaveText("Not tested yet");
+  // An untested template shows no badge in Add bots: "Not tested yet" told a person nothing they could act on (UX pass,
+  // D-240); a tested one keeps its badge, below. The templates to choose from wait, hidden, behind its preview.
+  await expect(untested.locator("[data-tested-badge]:visible")).toHaveCount(0);
   await untested.getByRole("button", { name: "Close" }).click();
   await expect(untested).toBeHidden();
 

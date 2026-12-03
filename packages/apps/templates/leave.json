@@ -112,7 +112,7 @@
           },
           {
             "type": "supporting",
-            "label": "To approve",
+            "label": "To approve and declined",
             "narrow": "below",
             "content": [
               {
@@ -131,6 +131,23 @@
                 "open": "request",
                 "add": false,
                 "empty": "Nothing waiting for approval."
+              },
+              {
+                "type": "records",
+                "kind": "list",
+                "from": "leave_requests",
+                "where": "=status == \"Declined\" && to >= today()",
+                "sort": "from",
+                "label": "Declined",
+                "icon": "close",
+                "name": "leave request",
+                "title": "=row.person",
+                "supporting": "=dates(row.from, row.to)",
+                "image": "=row.person",
+                "colour": "red",
+                "open": "request",
+                "add": false,
+                "empty": "Nothing declined still to come."
               }
             ]
           }
@@ -208,7 +225,7 @@
               {
                 "label": "Approve",
                 "icon": "done",
-                "showIf": "=status_of(row.status) == \"Pending\"",
+                "showIf": "=status_of(row.status) == \"Pending\" || row.status == \"Declined\"",
                 "do": [
                   {
                     "update": {
@@ -286,7 +303,7 @@
           "from",
           "to"
         ],
-        "formula": "=string(daysBetween(from, to) + 1) + (daysBetween(from, to) == 0 ? \" day\" : \" days\")"
+        "formula": "=string(int(working_days(from, to))) + (working_days(from, to) == 1.0 ? \" working day\" : \" working days\")"
       },
       "dates": {
         "params": [
@@ -300,6 +317,19 @@
           "d"
         ],
         "formula": "=daysBetween(today(), d) < 0 ? \"Earlier\" : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : daysBetween(today(), d) <= 7 ? \"This week\" : \"Later\""
+      },
+      "working_days": {
+        "params": [
+          "from",
+          "to"
+        ],
+        "formula": "=double(daysBetween(startOfWeek(from), startOfWeek(to)) / 7 * 5) - weekday_count(double(daysBetween(startOfWeek(from), from))) + weekday_count(double(daysBetween(startOfWeek(to), to) + 1))"
+      },
+      "weekday_count": {
+        "params": [
+          "n"
+        ],
+        "formula": "=double(n) > 5.0 ? 5.0 : double(n)"
       }
     },
     "tests": [
@@ -324,7 +354,7 @@
               "shows": [
                 "This week",
                 "Ana",
-                "10 Jun – 12 Jun · 3 days",
+                "10 Jun – 12 Jun · 3 working days",
                 "Pending",
                 "To approve"
               ]
@@ -356,7 +386,7 @@
             "expect": {
               "screen": "request",
               "shows": [
-                "3 days",
+                "3 working days",
                 "Pending"
               ]
             }
@@ -396,6 +426,59 @@
             "expect": {
               "shows": [
                 "No leave coming up: add a request with the button."
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A declined request waits under Declined, and can be approved after all",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "leave_requests",
+            "values": {
+              "person": "Ana",
+              "from": "2026-06-15",
+              "to": "2026-06-19",
+              "kind": "Holiday",
+              "status": "Declined"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Declined",
+                "Ana"
+              ]
+            }
+          },
+          {
+            "press": "content/2/content/3/onOpen",
+            "row": {
+              "person": "Ana"
+            },
+            "expect": {
+              "screen": "request",
+              "shows": [
+                "5 working days",
+                "Declined"
+              ]
+            }
+          },
+          {
+            "press": "Approve",
+            "expect": {
+              "saved": [
+                {
+                  "table": "leave_requests",
+                  "action": "update",
+                  "values": {
+                    "status": "Approved"
+                  }
+                }
               ]
             }
           }

@@ -65,3 +65,24 @@ describe("Copy for AI", () => {
     page.unmount();
   });
 });
+
+describe("the help centre on a phone", () => {
+  // Help opens in a tab of its own (the account menu's Help centre), where a phone has no Back to Mercbot: its bar keeps
+  // Open Mercbot at every width, and on a phone the brand shows its picture alone, so the search still fits (UX pass).
+  it("keeps Open Mercbot in its bar, the way back from the tab help opens in, and only the brand's name makes room", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const { default: postcss } = await import("postcss");
+    const source = await readFile(new URL("../../src/components/help/HelpCentre.vue", import.meta.url), "utf8");
+    const css = /<style scoped>([\s\S]*?)<\/style>/u.exec(source)?.[1] || "";
+    const hidden = [];
+    postcss.parse(css).walkAtRules("media", (media) => media.walkDecls("display", (decl) => {
+      if (decl.value === "none") hidden.push(decl.parent.selector);
+    }));
+    const phone = [];
+    postcss.parse(css).walkAtRules("media", (media) => {
+      if (media.params.includes("760px")) media.walkRules((rule) => phone.push(rule.selector));
+    });
+    expect([hidden, phone.includes(".mb-help__brand-name"), source.includes('<span class="mb-help__brand-name">Mercbot help</span>')])
+      .toEqual([[".mb-help__outline"], true, true]);
+  });
+});

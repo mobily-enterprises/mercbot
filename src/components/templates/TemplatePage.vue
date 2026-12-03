@@ -73,7 +73,8 @@ onMounted(load);
             <v-icon v-if="template.team" icon="$verified" size="16" class="mb-tpage__verified" role="img" aria-hidden="false" aria-label="Made by Mercbot" />
           </p>
           <p class="mb-tpage__description">{{ template.description }}</p>
-          <router-link class="mb-tpage__add" :to="paths.page(`/${encodeURIComponent(template.slug)}`, { surface: 'share' })">Add to Mercbot</router-link>
+          <!-- Straight into Mercbot with it chosen, where Add bots shows all of it before anything is added (D-43). -->
+          <router-link class="mb-tpage__add" :to="{ path: paths.page('/', { surface: 'start' }), query: { template: template.slug } }">Add to Mercbot</router-link>
           <!-- Only the Mercbot team's templates are checked end to end (D-43, D-79). -->
           <p v-if="template.team" class="mb-tpage__tested"><TemplateTested :template="template" /></p>
           <component :is="part.component" v-for="(part, at) in parts" :key="at" :template="template" />

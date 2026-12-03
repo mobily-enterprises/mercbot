@@ -8,7 +8,7 @@
     "corporate",
     "business"
   ],
-  "description": "A public form anyone can send, and a list of what came in. Make it public from its details.",
+  "description": "A get-in-touch form and a list of what came in. Visitors can send it where a copy of Mercbot serves public apps.",
   "bot": "website-enquiries",
   "tables": [
     {
@@ -26,7 +26,7 @@
         },
         {
           "key": "message",
-          "type": "text",
+          "type": "longtext",
           "required": true
         },
         {
@@ -158,7 +158,7 @@
             ],
             "actions": [
               {
-                "label": "Answered",
+                "label": "Mark as answered",
                 "icon": "done",
                 "showIf": "=row.status != \"Answered\"",
                 "do": [
@@ -171,12 +171,12 @@
                     }
                   },
                   {
-                    "notify": "Marked answered."
+                    "notify": "Marked as answered."
                   }
                 ]
               },
               {
-                "label": "Not answered",
+                "label": "Mark as new",
                 "icon": "back",
                 "showIf": "=row.status == \"Answered\"",
                 "do": [
@@ -189,7 +189,7 @@
                     }
                   },
                   {
-                    "notify": "Back to new."
+                    "notify": "Marked as new."
                   }
                 ]
               }
@@ -309,7 +309,7 @@
             }
           },
           {
-            "press": "Answered",
+            "press": "Mark as answered",
             "expect": {
               "saved": [
                 {

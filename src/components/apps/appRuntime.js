@@ -95,6 +95,24 @@ export function chartData({ kind = "bar", rows = [], field = null, measureField 
   };
 }
 
+/**
+ * The snackbar's Undo after a button put records away (D-232): a removal that can be brought back asks nothing first,
+ * and Undo brings each record back, then every screen on the page reads their tables again. Null when the button
+ * removed none (a draft's practice copy names none: its records aren't the live ones).
+ * @returns {{ label: string, run: () => Promise<void> } | null}
+ */
+export function removalUndo(result, { tableNamed, restore = (table, id) => appsApi.restoreRecord(table, id), heard = heardOnThisPage }) {
+  const removed = result?.removed || [];
+  if (!removed.length) return null;
+  return {
+    label: "Undo",
+    run: async () => {
+      for (const { table, id } of removed) await restore(table, id);
+      heard([...new Set(removed.map(({ table }) => tableNamed(table)?.id).filter(Boolean))]);
+    }
+  };
+}
+
 // What a preview's button didn't do, for the snackbar, or "" when there's nothing to say. A draft's
 // practice data (D-71) saves for real, but nothing leaves the app, so it says what the live app would
 // have sent; an app without a draft to preview saves nothing at all.
@@ -180,6 +198,10 @@ export function emptyOf(runtime, name, empty) {
 // When something happened, and who did it ("Otto (bot)"), as the Apps screens show them.
 export const whenText = (at) => (at ? new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "");
 export const actorName = (actor, fallback = "Someone") => (actor?.type === "bot" ? `${actor.name} (bot)` : actor?.name || fallback);
+
+// A field's type in words, as a table's Fields list names it (never the type's stored code), shared with a bot's card
+// (shared/fieldTypes.js).
+export { FIELD_TYPE_WORDS } from "@local/apps/shared";
 
 // A script's kind, as an app's Logic tab and the home's Scripts tab name it.
 export const SCRIPT_KIND = Object.freeze({ action: "Button", source: "Screen data", rule: "Rule on saving", function: "Formula function", job: "Job" });

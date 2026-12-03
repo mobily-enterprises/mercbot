@@ -304,7 +304,7 @@ describe("a bot's routines on its card", () => {
     answers.byUrl.set("GET /api/w/casa/bots/7/routines", { routines: [routine("1"), routine("2", { chatId: "56", chatTitle: "Saturday party" })] });
     answers.byUrl.set("GET /api/w/casa/chats/55/routines?bot=7", { routines: [routine("1")] });
     const failures = [];
-    const options = (chat) => ({ bot: () => chef, chat: () => chat, tab: computed(() => "details"), onEdit: () => {}, onFailure: (error) => failures.push(error) });
+    const options = (chat) => ({ bot: () => chef, chat: () => chat, tab: computed(() => "details"), onEdit: () => {}, onFailure: (error) => failures.push(error), onNotify: () => {} });
     const onTeam = useBotRoutines(options(null));
     const inChat = useBotRoutines(options(kitchen));
     await settled();

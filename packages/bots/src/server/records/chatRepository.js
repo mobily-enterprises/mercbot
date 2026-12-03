@@ -34,7 +34,7 @@ export const chatNotFound = () => new BotsError(404, "That chat isn't there, or 
 const notFound = chatNotFound;
 export const archivedRefusal = () =>
   new BotsError(409, "This chat is archived. Unarchive it to continue.", { code: "bots_chat_archived" });
-const personNotFound = () => new BotsError(404, "Person not found.", { code: "bots_person_not_found" });
+const personNotFound = () => new BotsError(404, "That person isn't in this home.", { code: "bots_person_not_found" });
 /** Whether a chat is a direct one: a person's with a bot, or two people's. */
 export const isDirect = (chat) => Boolean(chat.direct_bot_id || chat.direct_person_id);
 
@@ -510,7 +510,7 @@ export function createChatRepository({ resources, systemContext, profiles, membe
   async function personDirect(userId, options) {
     const me = personOf(options);
     const other = String(userId ?? "");
-    if (other === String(me)) throw new BotsError(400, "That's you.", { code: "bots_direct_self" });
+    if (other === String(me)) throw new BotsError(400, "You can't start a chat with yourself.", { code: "bots_direct_self" });
     if (!isId(other)) throw personNotFound();
     const [low, high] = BigInt(me) < BigInt(other) ? [String(me), other] : [other, String(me)];
     // Read before the transaction, whose insert may wait on another first use of the same pair.

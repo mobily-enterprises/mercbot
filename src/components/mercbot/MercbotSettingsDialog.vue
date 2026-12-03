@@ -4,7 +4,8 @@ import { computed, defineAsyncComponent, ref, watch } from "vue";
 import { useOpenApp } from "../apps/useOpenApps.js";
 import extensions from "./extensions.js";
 import MercbotSettingsGeneral from "./MercbotSettingsGeneral.vue";
-import { SETTINGS_SECTIONS, listedSections } from "./settingsSections.js";
+import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
+import { SETTINGS_SECTIONS, helpFor, listedSections } from "./settingsSections.js";
 import { useReturnFocus } from "./useReturnFocus.js";
 
 // General, which Settings opens on, comes with it; each other section loads the first time it shows (Speed pass).
@@ -14,6 +15,7 @@ const MercbotSettingsComputer = defineAsyncComponent(() => import("./MercbotSett
 const MercbotSettingsFiles = defineAsyncComponent(() => import("./MercbotSettingsFiles.vue"));
 const MercbotSettingsLink = defineAsyncComponent(() => import("./MercbotSettingsLink.vue"));
 const MercbotSettingsMainBot = defineAsyncComponent(() => import("./MercbotSettingsMainBot.vue"));
+const MercbotSettingsNotifications = defineAsyncComponent(() => import("./MercbotSettingsNotifications.vue"));
 const MercbotSettingsTemplates = defineAsyncComponent(() => import("./MercbotSettingsTemplates.vue"));
 const MercbotSettingsPermissions = defineAsyncComponent(() => import("./MercbotSettingsPermissions.vue"));
 const MercbotSettingsRecurringTasks = defineAsyncComponent(() => import("./MercbotSettingsRecurringTasks.vue"));
@@ -84,6 +86,12 @@ function openApp(slug) {
 // import a CSV file.
 const vaultCreate = ref("");
 const current = computed(() => sections.value.find((entry) => entry.value === section.value) || SETTINGS_SECTIONS[0]);
+// The section's help, a tab of its own, as the account menu's Help opens.
+const paths = usePaths();
+const helpLink = computed(() => {
+  const [page, heading] = helpFor(current.value.value).split("#");
+  return `${paths.page(`/${page}`, { surface: "help" })}${heading ? `#${heading}` : ""}`;
+});
 </script>
 
 <template>
@@ -107,6 +115,9 @@ const current = computed(() => sections.value.find((entry) => entry.value === se
         <div class="mb-settings__head">
           <v-btn v-if="phone" variant="text" @click="listing = true">All settings</v-btn>
           <h2 class="mb-settings__title">{{ current.title }}</h2>
+          <a :href="helpLink" target="_blank" rel="noopener" class="mb-settings__help" :aria-label="`Help with ${current.title}`">
+            <v-icon icon="$help" size="16" /><span class="mb-settings__help-words">Help</span>
+          </a>
           <v-menu v-if="section === 'vault' && !current.component" location="bottom end" :offset="4" content-class="mb-popover">
             <template #activator="{ props: newProps }">
               <button v-bind="newProps" type="button" class="mb-set-pill mb-set-pill--dark">New item <v-icon icon="$expand" size="14" /></button>
@@ -134,8 +145,9 @@ const current = computed(() => sections.value.find((entry) => entry.value === se
             @failure="emit('failure', $event)"
             @notify="emit('notify', $event)"
           />
+          <MercbotSettingsNotifications v-else-if="section === 'notifications'" @notify="emit('notify', $event)" />
           <MercbotSettingsComputer v-else-if="section === 'computer'" @failure="emit('failure', $event)" @notify="emit('notify', $event)" />
-          <MercbotSettingsPermissions v-else-if="section === 'permissions'" @failure="emit('failure', $event)" />
+          <MercbotSettingsPermissions v-else-if="section === 'permissions'" @failure="emit('failure', $event)" @notify="(message, action) => emit('notify', message, action)" />
           <MercbotSettingsFiles v-else-if="section === 'files'" @failure="emit('failure', $event)" @notify="emit('notify', $event)" @connect="emit('connect', $event)" />
           <MercbotSettingsTemplates v-else-if="section === 'templates'" @failure="emit('failure', $event)" @notify="emit('notify', $event)" />
           <MercbotSettingsMainBot v-else-if="section === 'main-bot'" :manages="manages" @failure="emit('failure', $event)" @notify="emit('notify', $event)" @changed="emit('bots-changed')" />
@@ -144,7 +156,7 @@ const current = computed(() => sections.value.find((entry) => entry.value === se
             v-else-if="section === 'recurring-tasks'"
             :bot="taskBot"
             @failure="emit('failure', $event)"
-            @notify="emit('notify', $event)"
+            @notify="(message, action) => emit('notify', message, action)"
             @open-chat="emit('open-chat', $event)"
             @edit-routine="emit('edit-routine', $event)"
             @open-app="openApp"
@@ -238,6 +250,28 @@ const current = computed(() => sections.value.find((entry) => entry.value === se
   font-size: 13px;
 }
 
+/* The section's help, a quiet link beside its title. */
+.mb-settings__help {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 auto 0 8px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  color: rgb(var(--v-theme-on-surface-variant));
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.mb-settings__help:hover {
+  color: rgb(var(--v-theme-on-surface));
+}
+
+.mb-settings__help:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: 1px;
+}
+
 .mb-settings__close {
   position: absolute;
   top: 14px;
@@ -282,10 +316,17 @@ const current = computed(() => sections.value.find((entry) => entry.value === se
   font-size: 15px;
 }
 
+/* A phone's header keeps clear of Close: Help is its icon (named "Help with …"), and what still doesn't fit goes onto
+   a second line rather than under Close (the Vault's New item, at 390 px). */
 .mb-settings--phone .mb-settings__head {
+  flex-wrap: wrap;
   justify-content: flex-start;
   gap: 8px;
   padding: 18px 56px 14px 12px;
+}
+
+.mb-settings--phone .mb-settings__help-words {
+  display: none;
 }
 
 .mb-settings--phone .mb-settings__content {

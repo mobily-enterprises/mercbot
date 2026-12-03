@@ -85,22 +85,19 @@ provide(APP_DIALOG_KEY, {
 
 <template>
   <v-dialog v-model="open" :fullscreen="fullscreen" :max-width="fullscreen ? undefined : 560" :scrollable="keyboardSafe" :content-class="keyboardSafe ? 'app-dialog__content--keyboard' : undefined" class="app-dialog" :aria-labelledby="node.title ? titleId : undefined">
-    <v-card v-if="fullscreen" :rounded="0" class="app-dialog__full">
-      <header class="app-dialog__bar">
+    <!-- One card either way, its content one element throughout: as the window crosses a phone's width (a tablet turned)
+         the dialog changes its shape around the same form, which keeps what was typed. -->
+    <v-card :rounded="fullscreen ? 0 : undefined" :class="fullscreen ? 'app-dialog__full' : ['app-dialog__card', { 'app-dialog__card--keyboard': keyboardSafe }]" :style="keyboardSafe && visible ? { maxHeight: `${visible - 32}px` } : undefined">
+      <header v-if="fullscreen" class="app-dialog__bar">
         <v-btn icon="$close" variant="text" aria-label="Close" @click="open = false" />
         <span class="app-dialog__title mb-text-18 mb-text-strong" :id="titleId">{{ title }}</span>
         <v-btn v-if="main" v-pending="Boolean(action?.pending)" variant="text" color="primary" :disabled="!action || action.disabled" class="app-dialog__action" @click="!action.pending && action.press()">{{ barLabel }}</v-btn>
       </header>
-      <div class="d-flex flex-column ga-4 app-dialog__body">
+      <h2 v-else-if="node.title" class="app-dialog__headline mb-text-22" :id="titleId">{{ title }}</h2>
+      <div class="d-flex flex-column ga-4" :class="fullscreen ? 'app-dialog__body' : 'app-dialog__content'">
         <AppNode v-for="(child, index) in node.content" :key="index" :node="child" :path="`${path}/content/${index}`" :scope="scope" />
       </div>
-    </v-card>
-    <v-card v-else class="app-dialog__card" :class="{ 'app-dialog__card--keyboard': keyboardSafe }" :style="keyboardSafe && visible ? { maxHeight: `${visible - 32}px` } : undefined">
-      <h2 v-if="node.title" class="app-dialog__headline mb-text-22" :id="titleId">{{ title }}</h2>
-      <div class="d-flex flex-column ga-4 app-dialog__content">
-        <AppNode v-for="(child, index) in node.content" :key="index" :node="child" :path="`${path}/content/${index}`" :scope="scope" />
-      </div>
-      <div v-if="holdsForm" class="app-dialog__actions">
+      <div v-if="holdsForm && !fullscreen" class="app-dialog__actions">
         <v-btn variant="text" class="app-dialog__cancel" @click="open = false">Cancel</v-btn>
         <v-btn v-if="main" v-pending="Boolean(action?.pending)" variant="text" color="primary" :disabled="!action || action.disabled" class="app-dialog__action" @click="!action.pending && action.press()">{{ barLabel }}</v-btn>
       </div>

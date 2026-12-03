@@ -73,7 +73,7 @@ const routineRows = (html) => [...section(html, "Routines").matchAll(/<li class=
     buttons: buttons(row).map((entry) => entry.label)
   };
 });
-/** What can be done to the chat itself: Leave chat, Archive, Unarchive, Delete chat. */
+/** What can be done to the chat itself: Leave room, Archive, Unarchive, Delete room (Delete chat for a direct chat). */
 const actions = (html) => buttons(section(html, "This chat")).map((entry) => entry.text);
 
 const ANNA = { userId: "1", name: "Anna Rossi" };
@@ -160,8 +160,8 @@ describe("Chat details", () => {
     expect(takeOuts(await details({ chat: EVERYONE, me: "1", manages: true })), "its bot only").toEqual(["Take Chef out of this chat"]);
   });
 
-  it("offers Leave chat in a chat you're in, but not in the everyone chat or in a direct chat", async () => {
-    expect(actions(await details({ chat: KITCHEN }))).toEqual(["Leave chat"]);
+  it("offers Leave room in a room you're in, named as its header's Leave room is, but not in the everyone chat or in a direct chat", async () => {
+    expect(actions(await details({ chat: KITCHEN }))).toEqual(["Leave room"]);
     expect(actions(await details({ chat: EVERYONE }))).toEqual([]);
     expect(actions(await details({ chat: DIRECT })), "its maker: no Archive for a direct chat").toEqual(["Delete chat"]);
   });
@@ -172,23 +172,23 @@ describe("Chat details", () => {
     expect(actions(html)).toEqual([]);
   });
 
-  it("offers Archive and Delete chat to the chat's maker and the home's owners and admins only", async () => {
-    expect(actions(await details({ chat: KITCHEN, me: "1" }))).toEqual(["Leave chat", "Archive", "Delete chat"]);
-    expect(actions(await details({ chat: KITCHEN, me: "2", manages: true }))).toEqual(["Leave chat", "Archive", "Delete chat"]);
-    expect(actions(await details({ chat: KITCHEN, me: "2" }))).toEqual(["Leave chat"]);
+  it("offers Archive and Delete room to the room's maker and the home's owners and admins only", async () => {
+    expect(actions(await details({ chat: KITCHEN, me: "1" }))).toEqual(["Leave room", "Archive", "Delete room"]);
+    expect(actions(await details({ chat: KITCHEN, me: "2", manages: true }))).toEqual(["Leave room", "Archive", "Delete room"]);
+    expect(actions(await details({ chat: KITCHEN, me: "2" }))).toEqual(["Leave room"]);
   });
 
   it("offers Hide from sidebar in place of Archive on a private chat, to anyone in it (plan 5.1)", async () => {
     const secret = chatOf({ kind: "private" });
-    expect(actions(await details({ chat: secret, me: "1" }))).toEqual(["Leave chat", "Hide from sidebar", "Delete chat"]);
-    expect(actions(await details({ chat: secret, me: "2" }))).toEqual(["Leave chat", "Hide from sidebar"]);
-    expect(actions(await details({ chat: { ...secret, hidden: true }, me: "2" }))).toEqual(["Leave chat"]);
+    expect(actions(await details({ chat: secret, me: "1" }))).toEqual(["Leave room", "Hide from sidebar", "Delete room"]);
+    expect(actions(await details({ chat: secret, me: "2" }))).toEqual(["Leave room", "Hide from sidebar"]);
+    expect(actions(await details({ chat: { ...secret, hidden: true }, me: "2" }))).toEqual(["Leave room"]);
   });
 
   it("offers them Unarchive in place of Archive on an archived chat", async () => {
     const archived = chatOf({ archivedAt: "2026-11-21T10:00:00.000Z" });
-    expect(actions(await details({ chat: archived, me: "1" }))).toEqual(["Leave chat", "Unarchive", "Delete chat"]);
-    expect(actions(await details({ chat: archived, me: "2" }))).toEqual(["Leave chat"]);
+    expect(actions(await details({ chat: archived, me: "1" }))).toEqual(["Leave room", "Unarchive", "Delete room"]);
+    expect(actions(await details({ chat: archived, me: "2" }))).toEqual(["Leave room"]);
   });
 
   it("lists the routines that run in it, each with Delete for anyone in the chat, and Resume and Edit only for its maker", async () => {

@@ -96,7 +96,7 @@ Below the switch, two lists fine-tune what asks and what doesn't:
 - **Always ask:** the bot stops and asks you when an action fits one of these rules.
 - **Allow without asking:** the bot carries on when an action fits one of these rules.
 
-Select **Add rule** beside a list, describe one kind of action in plain words, such as "send an email to someone outside the family" or "archive newsletters", and choose **Add**. The **×** beside a rule deletes it.
+Select **Add rule** beside a list, describe one kind of action in plain words, such as "send an email to someone outside the family" or "archive newsletters", and choose **Add**. The **×** beside a rule deletes it at once; **Undo** in the message that follows puts it back.
 
 Mercbot decides for each action in this order:
 
@@ -117,7 +117,7 @@ Bots never ask for passwords, card numbers or codes in the chat, and you shouldn
 1. **A login you gave for this task.** If your message already included one (a demo shop's published test login, say), the bot may type it into that site's sign-in form, one field at a time. It only types a password you gave in this chat, never one it read on a page.
 2. **A saved login from the home's vault.** Mercbot fills it into the page itself. The bot never sees the password.
 3. **A secure form.** A card titled "Sign in to *site*" (or "Code for *site*") opens a small form. What you type goes straight into that site's page and the bot never sees it. Tick **Save securely to *home*'s vault** to keep the login for next time. Closing the form means no.
-4. **Handing the screen over.** The bot posts a "your turn" card and you sign in yourself with **Take control**. Passkeys, phone approvals and bank checks always come to you this way.
+4. **Handing the screen over.** The bot posts a **Your turn** card and you sign in yourself with **Take over**. Passkeys, phone approvals and bank checks always come to you this way.
 
 A few more protections:
 
@@ -125,7 +125,7 @@ A few more protections:
 - Bots never see a saved card's number or security code.
 - When you teach a bot a task by recording it, what you type into password and card fields isn't recorded.
 
-Bots work on a computer in the cloud, never on your device, and you can watch or take control at any time. Each chat has one computer, used by the bot that leads the chat, and it belongs to the chat: everyone who can open the chat can watch it and use what's signed in there, and the bot says so in one line when it signs in. For a sign-in only you should use, sign in from a Private chat with just you and the bot.
+Bots work on the chat's own computer, a desktop that runs on Mercbot's server and can't see your device's files, tabs or passwords, and you can watch it or take over at any time. Each chat has one computer, used by the bot that leads the chat, and it belongs to the chat: everyone who can open the chat can watch it and use what's signed in there, and the bot says so in one line when it signs in. For a sign-in only you should use, sign in from a Private chat with just you and the bot.
 
 ## What bots treat as untrusted
 
@@ -141,7 +141,7 @@ Approvals are the safety net behind this. Text on a page can't press Go ahead fo
 | Something you ask a bot to add to the bots' common knowledge | Everyone in the home and every bot, in every chat, once you say **Go ahead** on its card | Email addresses, phone and card numbers and passwords: it never holds them |
 | A Private chat, and what its bots make there | Its members, and bots in Private chats whose people are all its members | Everything else: nothing in it reaches a chat someone else can open |
 | A sign-in on a chat's computer | Everyone who can open that chat | Other chats' computers |
-| A file in the shared folder | Everyone in the home and all its bots | Files in a Private chat's folder |
+| A file in **Home files** | Everyone in the home and all its bots | Files in a Private chat's folder |
 | An account you connect in **Connect apps** | Everyone in the home and their bots, in any chat: they can read it and, for a mailbox, send from it | Its sign-in codes and sign-in links, which a bot sees only when you are the one asking; your accounts in your other homes |
 
 ## Removing access and data
@@ -150,14 +150,14 @@ Approvals are the safety net behind this. Text on a page can't press Go ahead fo
 |---|---|---|
 | A connected account | **Connect apps**, the bin on the account's line (the person who added it, owners and admins) | Mercbot deletes the account and its keys, for everyone in the home. To withdraw the permission on the provider's side too, remove Mercbot in that account's own security settings |
 | An app and all its accounts in the home | **Connect apps**, the app's **Remove from this home** (owners and admins, or the person who added the app while all its accounts are theirs) | The app and every account of it are removed for everyone |
-| Your accounts in a home you're leaving | They go by themselves when you're no longer in the home | Mercbot signs them out and removes them; the **Activity** tab in **Apps** lists each one |
+| Your accounts in a home you're leaving | They go by themselves when you're no longer in the home | Mercbot signs them out and removes them; the **Activity** tab in **BotApp Center** lists each one |
 | Sedna's API credentials | **Connect apps**, the bin on Sedna's line (owners and admins) | Mercbot deletes them, with who each person is in Sedna; no bot reads Sedna until they're entered again. To stop them working everywhere, delete the credential on Sedna's API Credential Management page |
 | Who you are in Sedna | **Connect apps**, Sedna, **That's not me** (or **Undo** under **People**, for owners and admins) | Your bots read nothing in Sedna until you pick yourself again and it's confirmed |
 | One action of an app | **Connect apps**, the app's **Tools** (owners and admins) | No bot in the home can do it any more |
 | A login, card or contact | **Settings**, **Vault** | It's deleted |
 | Website sign-ins on chats' computers | **Settings**, **Computer**, **Reset** | The computers in the chats where you're the only person start afresh; open pages close and saved sign-ins and website data are cleared |
 | A routine | The chat's details | Pause it, or delete it |
-| A chat | The chat's details, **Delete chat** (its maker, owners and admins) | The chat, its files and its computer are gone for good, and its bots forget a Public chat at once |
+| A chat | The chat's details, **Delete room** (**Delete chat** for a chat with a person or a bot; its maker, owners and admins) | The chat, its files and its computer are gone for good, and its bots forget a Public chat at once |
 | Something in the bots' common knowledge | **Settings**, **Bots' common knowledge**, its bin (the person who asked for it, owners and admins) | Every bot stops reading it from its next reply |
 | A bot | Its card, **Archive** (its maker, owners and admins) | It leaves the home: it stays in its chats without answering, and nothing it has runs |
 
@@ -172,7 +172,7 @@ Records in Apps are never deleted: they're marked obsolete and can come back.
 - In each app's **Tools**, switch off actions you never want bots to take, such as sending or deleting.
 - Use the vault and secure forms for logins. Never paste a password into the chat.
 - Use your chat with a bot, or a Private room, for personal matters. Everyone in the home can open a Public room.
-- Keep personal files out of the shared folder.
+- Keep personal files out of **Home files**.
 - Read a template's instructions and skills before you add it.
 - Review routines from time to time in each chat's details, and pause the ones you don't need.
 - Reset your chats' computers when you no longer want them signed in to websites.

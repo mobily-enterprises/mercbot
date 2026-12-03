@@ -68,7 +68,7 @@ async function openNewRoom(page: Page) {
 }
 
 /**
- * Picks `names` in an open Invite dialog's field, then Add. The field is found as the combobox it is: its loading bar
+ * Picks `names` in an open Invite dialog's field, then its Invite. The field is found as the combobox it is: its loading bar
  * is named "Loading options for <label>" (JSKIT's SelectField), which a label match would find as well.
  */
 async function invite(page: Page, dialog: ReturnType<Page["getByRole"]>, field: string, names: string[]) {
@@ -76,9 +76,9 @@ async function invite(page: Page, dialog: ReturnType<Page["getByRole"]>, field: 
     await dialog.getByRole("combobox", { name: field }).fill(name);
     await page.getByRole("option", { name: new RegExp(name, "u") }).click();
   }
-  // The field's menu closes, so it covers nothing, then Add.
+  // The field's menu closes, so it covers nothing, then Invite.
   await dialog.locator(".mb-invite__note").click();
-  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await dialog.getByRole("button", { name: "Invite", exact: true }).click();
   await expect(dialog).toBeHidden();
 }
 
@@ -108,7 +108,7 @@ test("the home's everyone chat is the first row under Rooms for everyone in it, 
     // Its menu has no Leave, Unpin, Archive or Delete.
     await first.click({ button: "right" });
     await expect(shell.menuItems(page).first()).toBeVisible();
-    for (const absent of ["Leave chat", "Unpin", "Archive", "Delete"]) await expect(shell.menuItems(page).filter({ hasText: new RegExp(`^${absent}$`, "u") })).toHaveCount(0);
+    for (const absent of ["Leave room", "Unpin", "Archive", "Delete"]) await expect(shell.menuItems(page).filter({ hasText: new RegExp(`^${absent}$`, "u") })).toHaveCount(0);
     await page.keyboard.press("Escape");
 
     // Chat details: everyone in the home, none of them to take out, and no Leave.
@@ -117,7 +117,7 @@ test("the home's everyone chat is the first row under Rooms for everyone in it, 
     await expect(details.getByText(`Everyone in ${home.name} is in this chat, for as long as they're in the home.`)).toBeVisible();
     await expect(memberNames(details, "People")).toHaveText([/ \(you\)$/u, "Ben Rossi"]);
     await expect(details.getByRole("button", { name: "Take Ben Rossi out of this chat" })).toHaveCount(0);
-    for (const absent of ["Leave chat", "Archive", "Delete chat"]) await expect(details.getByRole("button", { name: absent, exact: true })).toHaveCount(0);
+    for (const absent of ["Leave room", "Archive", "Delete room"]) await expect(details.getByRole("button", { name: absent, exact: true })).toHaveCount(0);
 
     // The server agrees: no one leaves it but by leaving the home.
     const left = await (await homeApi(page, home.path)).answer("POST", `/chats/${everyone.id}/leave`);
@@ -203,7 +203,7 @@ test("New room is Public unless Private is picked and needs a name; a private ro
 
     // A room needs a name: said under the field, and nothing is made; the server refuses one without a name too.
     const making = () => page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === `/api${home!.path}/chats`);
-    await newRoom.getByRole("button", { name: "Create", exact: true }).click();
+    await newRoom.getByRole("button", { name: "Create room", exact: true }).click();
     await expect(newRoom.getByRole("alert")).toHaveText("Give the room a name.");
     await expect(newRoom.getByRole("textbox", { name: "Name" })).toHaveAttribute("aria-invalid", "true");
     const unnamed = await (await homeApi(page, home.path)).answer("POST", "/chats", { kind: "public", title: "  ", people: [], bots: [] });
@@ -215,7 +215,7 @@ test("New room is Public unless Private is picked and needs a name; a private ro
     await expect(kinds.getByRole("radio", { name: /^Private/u })).toBeChecked();
     await newRoom.getByRole("textbox", { name: "Name" }).fill("Kitchen reno");
     const started = making();
-    await newRoom.getByRole("button", { name: "Create", exact: true }).click();
+    await newRoom.getByRole("button", { name: "Create room", exact: true }).click();
     const { chat } = await (await started).json();
     expect([chat.kind, chat.title, chat.people.map((person: { userId: string }) => String(person.userId)), chat.bots])
       .toEqual(["private", "Kitchen reno", [home.owner], []]);
@@ -254,7 +254,8 @@ test("New room is Public unless Private is picked and needs a name; a private ro
     await expect(shell.chat(page).locator(".mb-speaker")).toHaveText(["Ben Rossi", "Chef"]);
     await shots(page, testInfo, "group-chat", async () => {
       await expect(shell.chat(page).getByRole("button", { name: "Kitchen reno details" })).toContainText("You, Ben and Chef · Private");
-      await expect(shell.composer(page)).toHaveAttribute("placeholder", "Only its members can read this");
+      // A private room names who can read it while the names fit (UX pass: the longer sentence was cut on a phone).
+      await expect(shell.composer(page)).toHaveAttribute("placeholder", "Only you, Ben and Chef");
     });
 
     // Chat details: its name, Private and what that means, its people and bots, and Leave, Hide from sidebar and Delete.
@@ -268,7 +269,7 @@ test("New room is Public unless Private is picked and needs a name; a private ro
     await expect(details.getByRole("button", { name: "Take Ben Rossi out of this chat" })).toBeVisible();
     // Its one bot leads it: it uses the chat's computer and runs its routines (D-197).
     await expect(memberNames(details, "Bots")).toHaveText(["Chef · leads this chat"]);
-    for (const action of ["Leave chat", "Hide from sidebar", "Delete chat"]) await expect(details.getByRole("button", { name: action, exact: true })).toBeVisible();
+    for (const action of ["Leave room", "Hide from sidebar", "Delete room"]) await expect(details.getByRole("button", { name: action, exact: true })).toBeVisible();
     await expect(details.getByRole("button", { name: "Archive", exact: true })).toHaveCount(0);
     const detailsAtPhone = async () => {
       if (!(await details.isVisible())) await shell.chat(page).getByRole("button", { name: "Chat details" }).click();
@@ -441,7 +442,7 @@ test("leaving a public room leaves it faded, and writing there brings you back; 
 
     // Leave, asked first: a public room stays in Rooms, faded, and still open, with its composer.
     await chip(page, title).click();
-    await details.getByRole("button", { name: "Leave chat", exact: true }).click();
+    await details.getByRole("button", { name: "Leave room", exact: true }).click();
     await expect(question.locator(".mb-confirm__title")).toHaveText(`Leave “${title}”?`);
     await expect(question.locator(".mb-confirm__text")).toHaveText("It's public, so it stays in Rooms, faded, and opening it again brings you back.");
     const left = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === `/api${home!.path}/chats/${hello.id}/leave`);
@@ -479,7 +480,7 @@ test("leaving a public room leaves it faded, and writing there brings you back; 
     await expect.poll(async () => (await knex("chat_people").where({ conversation_id: hello.id }).pluck("user_id")).map(String).sort())
       .toEqual([home.owner, home.ben].sort());
     if (!(await details.isVisible())) await chip(page, title).click();
-    await details.getByRole("button", { name: "Delete chat", exact: true }).click();
+    await details.getByRole("button", { name: "Delete room", exact: true }).click();
     await expect(question.locator(".mb-confirm__title")).toHaveText(`Delete “${title}”?`);
     await expect(question.locator(".mb-confirm__text")).toHaveText("This chat goes for everyone in it, with its whole history, its files and its computer. Its bots stay in the home. This can't be undone.");
     const deleted = page.waitForResponse((response) => response.request().method() === "DELETE" && new URL(response.url()).pathname === `/api${home!.path}/chats/${hello.id}`);

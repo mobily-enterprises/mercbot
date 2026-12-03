@@ -163,7 +163,7 @@
           },
           {
             "type": "supporting",
-            "label": "Warranty ending",
+            "label": "Warranty ending and retired",
             "narrow": "below",
             "content": [
               {
@@ -186,6 +186,24 @@
                 "open": "asset",
                 "add": false,
                 "empty": "No warranty ends in the next three months."
+              },
+              {
+                "type": "records",
+                "kind": "list",
+                "from": "assets",
+                "where": "=status == \"Retired\"",
+                "sort": "name",
+                "label": "Retired",
+                "icon": "box",
+                "name": "asset",
+                "title": "=row.name",
+                "overline": "=row.asset_tag",
+                "supporting": "=row.assigned_to",
+                "image": "=row.photo",
+                "colour": "=kind_colour(row.kind)",
+                "open": "asset",
+                "add": false,
+                "empty": "Nothing retired: an asset you retire waits here, in case it comes back."
               }
             ]
           }
@@ -296,7 +314,7 @@
             ],
             "actions": [
               {
-                "label": "Being repaired",
+                "label": "Send for repair",
                 "icon": "alert",
                 "showIf": "=row.status == \"\" || row.status == \"In use\" || row.status == \"In storage\"",
                 "do": [
@@ -316,7 +334,7 @@
               {
                 "label": "Back in use",
                 "icon": "done",
-                "showIf": "=row.status == \"Being repaired\" || row.status == \"In storage\"",
+                "showIf": "=row.status == \"Being repaired\" || row.status == \"In storage\" || row.status == \"Retired\"",
                 "do": [
                   {
                     "update": {
@@ -345,7 +363,7 @@
                     }
                   },
                   {
-                    "notify": "Retired."
+                    "notify": "Retired: it's under Retired now, and Back in use brings it back."
                   }
                 ]
               }
@@ -478,7 +496,7 @@
             }
           },
           {
-            "press": "Being repaired",
+            "press": "Send for repair",
             "expect": {
               "saved": [
                 {
@@ -486,6 +504,53 @@
                   "action": "update",
                   "values": {
                     "status": "Being repaired"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A retired asset waits under Retired, and Back in use brings it back",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "assets",
+            "values": {
+              "name": "Old printer",
+              "kind": "Other",
+              "status": "Retired"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Retired",
+                "Old printer"
+              ]
+            }
+          },
+          {
+            "press": "content/2/content/3/onOpen",
+            "row": {
+              "name": "Old printer"
+            },
+            "expect": {
+              "screen": "asset"
+            }
+          },
+          {
+            "press": "Back in use",
+            "expect": {
+              "saved": [
+                {
+                  "table": "assets",
+                  "action": "update",
+                  "values": {
+                    "status": "In use"
                   }
                 }
               ]

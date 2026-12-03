@@ -4,6 +4,8 @@ import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotChatAvatar from "./MercbotChatAvatar.vue";
 import MercbotTemplateTag from "./MercbotTemplateTag.vue";
 import MercbotPluginLogo from "./MercbotPluginLogo.vue";
+import AppTile from "../apps/AppTile.vue";
+import { appsApi } from "../apps/appsApi.js";
 import { botsApi } from "./botsApi.js";
 import { chatsApi } from "./chatsApi.js";
 import { toChatRow } from "./chatDirectory.js";
@@ -14,8 +16,10 @@ import { initialsOf } from "./messageAuthors.js";
 import { useReturnFocus } from "./useReturnFocus.js";
 
 // The search palette: the person's chats, then commands, before you type (hidden and archived chats left out); while
-// typing, chats, the home's bots and people, apps, hidden and archived chats, commands, routines, made files and
-// messages, matched loosely (letters in order), the earliest first letter ranking first, with contiguous runs in bold.
+// typing, chats, the home's bots and people, the home's own apps (BotApps) and the apps it connects, hidden and archived
+// chats, commands, routines, made files and messages, a name that starts with what was typed first (paletteEntries.js
+// `score`), with the run typed in bold. A search that finds nothing says so and offers ways on: the help centre searched
+// for the same words, Add bots and New room.
 // No motion, nothing remembered between openings. It loads with its first opening (MercbotShell.vue): what was typed
 // meanwhile (`typed`, typeAhead.js) is its search as it shows, and Enter typed then runs its first result.
 const props = defineProps({
@@ -25,6 +29,8 @@ const props = defineProps({
   me: { type: String, default: "" },
   settingsSections: { type: Array, default: () => [] },
   theme: { type: String, default: "system" },
+  // The person's homes, each found by name and opened from here.
+  homes: { type: Array, default: () => [] },
   typed: { type: Object, default: () => ({ text: "", enter: false }) }
 });
 const open = defineModel({ type: Boolean, default: false });
@@ -37,6 +43,8 @@ const active = ref(0);
 const input = ref(null);
 const list = ref(null);
 const apps = ref([]);
+// The home's own apps (BotApps), read as the palette opens.
+const botApps = ref([]);
 const routines = ref([]);
 // The archived chats the server found by the typed letters: the shell's list leaves them out until shown.
 const archivedFound = ref([]);
@@ -44,7 +52,7 @@ const messages = ref([]);
 // Files, charts and pages bots made in the person's chats, found by name before messages.
 const files = ref([]);
 const searching = ref(false);
-// What the palette says when the server's search of messages and files didn't answer: not "No results".
+// What the palette says when the server's search of messages and files didn't answer: not that nothing matches.
 const searchProblem = ref("");
 
 watch(open, async (value) => {
@@ -57,11 +65,13 @@ watch(open, async (value) => {
   query.value = props.typed.text;
   input.value?.focus();
   if (list.value) list.value.scrollTop = 0;
+  // Enter typed while it loaded runs what was found, never a way on.
   if (props.typed.enter) {
-    choose(entries.value[active.value]);
+    choose(found.value[active.value]);
     return;
   }
   pluginsApi.installed().then((result) => { apps.value = result.plugins; }).catch(() => { apps.value = []; });
+  appsApi.list().then((result) => { botApps.value = result.apps || []; }).catch(() => { botApps.value = []; });
 }, { immediate: true });
 
 // Routines and archived chats (from the first letter), and message text and made files (from the second), are searched
@@ -96,9 +106,9 @@ watch(query, (text) => {
   }, 150);
 });
 
-const COMMANDS = computed(() => paletteCommands({ settingsSections: props.settingsSections, theme: props.theme }));
+const COMMANDS = computed(() => paletteCommands({ settingsSections: props.settingsSections, theme: props.theme, homes: props.homes }));
 
-const entries = computed(() => paletteEntries({
+const found = computed(() => paletteEntries({
   needle: query.value.trim().toLowerCase(),
   me: props.me,
   chats: [...props.chats, ...archivedFound.value.filter((found) => !props.chats.some((chat) => chat.id === found.id))],
@@ -106,10 +116,23 @@ const entries = computed(() => paletteEntries({
   people: props.people,
   commands: COMMANDS.value,
   apps: apps.value,
+  botApps: botApps.value,
   routines: routines.value,
   files: files.value,
   messages: messages.value
 }));
+
+// Nothing found, once the server's search has answered too: the ways on are the rows, the help's search first.
+const nothingFound = computed(() => Boolean(query.value.trim()) && !found.value.length && !searching.value && !searchProblem.value);
+const waysOn = computed(() => {
+  const words = query.value.trim();
+  const command = (id) => COMMANDS.value.find((entry) => entry.id === id);
+  return [
+    { key: "help-search", kind: "command", id: "help", title: `Search the help for “${words}”`, secondary: "Help", icon: "$help", search: words },
+    ...["newBot", "newChat"].map((id) => ({ key: `way-${id}`, kind: "command", ...command(id), secondary: command(id).category }))
+  ];
+});
+const entries = computed(() => (nothingFound.value ? waysOn.value : found.value));
 
 // For a screen reader the field is a combobox over the results; focus stays in it, and it names the row the arrows are on.
 const listId = `mb-palette-${useId().replace(/[^\w-]/gu, "")}`;
@@ -117,7 +140,9 @@ const optionId = (index) => `${listId}-${index}`;
 const activeId = computed(() => (entries.value[active.value] ? optionId(active.value) : undefined));
 
 // While messages are being searched and nothing else matches, five placeholder rows show.
-const loading = computed(() => searching.value && !entries.value.length);
+const loading = computed(() => searching.value && !found.value.length);
+// What a search that found nothing says, as Mercbot's other searches say it.
+const emptyWords = computed(() => `Nothing matches “${query.value.trim()}”.`);
 
 // A found message shows its author's initials, as search names them (authorName: "you" for the person's own).
 function messageInitials(message) {
@@ -185,6 +210,7 @@ function onKeydown(event) {
           @keydown="onKeydown"
         >
       </div>
+      <p v-if="nothingFound" class="mb-palette__nothing" role="status">{{ emptyWords }}</p>
       <ul :id="listId" ref="list" class="mb-palette__list" role="listbox" aria-label="Results">
         <li
           v-for="(entry, index) in entries"
@@ -201,6 +227,7 @@ function onKeydown(event) {
             <MercbotChatAvatar v-if="entry.kind === 'chat'" :chat="entry.chat" :me="me" :size="20" still />
             <MercbotAvatar v-else-if="entry.kind === 'bot'" :bot="entry.bot" :size="20" still />
             <span v-else-if="entry.kind === 'person'" class="mb-palette__person">{{ initialsOf(entry.person.name) }}</span>
+            <AppTile v-else-if="entry.kind === 'botApp'" :icon="entry.app.icon" :color="entry.app.color" :picture="entry.app.picture" :size="20" />
             <MercbotPluginLogo v-else-if="entry.kind === 'app'" :plugin="entry.plugin" :size="20" />
             <span v-else-if="entry.kind === 'routine'" class="mb-palette__clock"><v-icon icon="$schedule" size="12" /></span>
             <span v-else-if="entry.kind === 'message'" class="mb-palette__person">{{ messageInitials(entry.message) }}</span>
@@ -231,7 +258,6 @@ function onKeydown(event) {
           </li>
         </template>
         <li v-else-if="searchProblem" class="mb-palette__empty mb-palette__problem" role="alert">{{ searchProblem }}</li>
-        <li v-else-if="!entries.length" class="mb-palette__empty">No results</li>
       </ul>
     </div>
   </div>
@@ -427,6 +453,15 @@ function onKeydown(event) {
 
 .mb-palette__tick {
   flex: none;
+  color: rgb(var(--v-theme-on-surface-variant));
+}
+
+/* Nothing found: said above the ways on. */
+.mb-palette__nothing {
+  flex: none;
+  margin: 0;
+  padding: 12px 17px 4px;
+  font-size: 12px;
   color: rgb(var(--v-theme-on-surface-variant));
 }
 

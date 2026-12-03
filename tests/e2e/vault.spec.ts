@@ -25,7 +25,8 @@ async function openVault(page: Page) {
   const shell = page.locator(".mb-shell");
   await expect(shell.or(next).first()).toBeVisible();
   if (await next.isVisible()) {
-    for (let slide = 0; slide < 3; slide += 1) await next.click();
+    for (let slide = 0; slide < 2; slide += 1) await next.click();
+    await page.locator(".mb-intro").getByRole("button", { name: "Get started" }).click();
   }
   await expect(shell).toBeVisible();
   await page.keyboard.press("Control+k");
@@ -205,13 +206,13 @@ test("the camera is on only while its view shows, however Scan with camera is pr
   await expect.poll(states).toEqual(["ended", "ended"]);
 });
 
-test("a card is never read from a photo", async ({ page }) => {
+// A card is typed in: the form says so in a line, with no photo buttons that never work (UX pass: two always-disabled
+// buttons sent people looking for how to switch them on).
+test("a card is never read from a photo, and its form says so instead of offering photo buttons", async ({ page }) => {
   await openVault(page);
   await newItem(page, "Card");
   const form = page.locator("form.mb-item");
-  for (const name of ["Scan with camera", "Upload a photo"]) {
-    const button = form.getByRole("button", { name });
-    await expect(button).toBeDisabled();
-    await expect(button).toHaveAttribute("title", "Cards aren't read from photos: a card's number never goes to an AI");
-  }
+  await expect(form.getByRole("button", { name: "Scan with camera" })).toHaveCount(0);
+  await expect(form.getByRole("button", { name: "Upload a photo" })).toHaveCount(0);
+  await expect(form.locator(".mb-item__note").first()).toHaveText("Type the card's details: cards aren't read from photos, so a card's number never goes to an AI.");
 });

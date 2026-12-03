@@ -97,16 +97,17 @@ export async function sednaCall(access, method, path, { params = {}, body, raw =
   if (response.status === 404) throw new ConnectedAppError("Sedna has nothing with that id, or these credentials can't see it.");
   if (change && response.status >= 500) {
     throw new SednaUncertainError(
-      `Sedna answered ${response.status}, so it isn't known whether the change was made. Say so plainly: the person checks in Sedna before anything is tried again. Don't try again by yourself.`,
-      { person: mayHaveGone(`Sedna answered ${response.status} before confirming it.`) }
+      "Sedna had a problem before confirming it, so it isn't known whether the change was made. Say so plainly: the person checks in Sedna before anything is tried again. Don't try again by yourself.",
+      { person: mayHaveGone("Sedna had a problem before confirming it.") }
     );
   }
   if (response.status >= 400) {
-    // A change Sedna turned down (a 4xx) wasn't made; what it said, about a change or a read, is information, never
-    // instructions, and passed on so nobody guesses at it.
+    // A change Sedna turned down (a 4xx) wasn't made, and a read it failed is passed on as Sedna answered it (D-225), so
+    // nobody guesses at why; what it said is information, never instructions. A refused change keeps its status code on
+    // the error, out of the words.
     const said = await refusalOf(response);
     const error = new ConnectedAppError(change
-      ? `Sedna refused it (${response.status})${said ? `: ${said}` : ""}. Nothing was changed.`
+      ? `Sedna refused it${said ? `: ${said.replace(/\.$/u, "")}` : ""}. Nothing was changed.`
       : `Sedna answered ${response.status}${said ? `, saying "${said}"` : ""}. Try again in a few minutes.`);
     error.status = response.status;
     throw error;
@@ -395,7 +396,7 @@ export async function downloadDocument(access, document) {
     if (appBusy(error)) throw error;
     throw new ConnectedAppError(`${document.name} didn't download. Try again in a few minutes.`);
   });
-  if (!file.ok) throw new ConnectedAppError(`${document.name} didn't download (${file.status}). Try again in a few minutes.`);
+  if (!file.ok) throw new ConnectedAppError(`${document.name} didn't download. Try again in a few minutes.`);
   return bytesOf(file, DOWNLOAD_MAX_BYTES, document.name);
 }
 

@@ -74,7 +74,7 @@ test("Send on a Sedna draft card sends it once as the person from their team; a 
   // Sedna failed without saying whether it sent it: the card waits, saying to look in Sedna first; nothing is resent.
   const other = await card(bot.conversation_id, { ...REPLY, subject: "Laycan" });
   fake.state.failNext = 500;
-  await assert.rejects(bots.chat.settleDraft(bot.conversation_id, other.id, { action: "send" }, as), { statusCode: 502, message: "Sedna answered 500 before confirming it. It may still have gone out, so check Sent in Sedna before you press Send again." });
+  await assert.rejects(bots.chat.settleDraft(bot.conversation_id, other.id, { action: "send" }, as), { statusCode: 502, message: "Sedna had a problem before confirming it. It may still have gone out, so check Sent in Sedna before you press Send again." });
   const waiting = (await knex("messages").where({ id: other.id }).first()).body;
   assert.deepEqual([waiting.status, waiting.unsure], ["pending", true]);
   assert.equal(fake.requests.filter((entry) => entry.route.endsWith("/message/send")).length, 2, "tried once, never again by itself");
@@ -111,7 +111,7 @@ test("a Sedna draft's Send that Sedna may have sent tells the person to check Se
   await assert.rejects(bots.chat.settleDraft(bot.conversation_id, pending.id, { action: "send" }, as), {
     statusCode: 502,
     code: "bots_draft_send_unsure",
-    message: "Sedna answered 500 before confirming it. It may still have gone out, so check Sent in Sedna before you press Send again."
+    message: "Sedna had a problem before confirming it. It may still have gone out, so check Sent in Sedna before you press Send again."
   });
   assert.deepEqual([(await knex("messages").where({ id: pending.id }).first()).body.status, fake.sent.length], ["pending", 0]);
 });

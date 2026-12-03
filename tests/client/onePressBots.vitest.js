@@ -69,7 +69,7 @@ describe("a routine's switch on a bot's card pressed twice", () => {
   it("switches it once, and can be switched again once the answer came", async () => {
     const { ref } = await import("vue");
     const card = useBotRoutines({
-      bot: () => ({ id: "7" }), chat: () => ({ id: "9" }), tab: ref("details"), news: () => null, onEdit: () => {}, onFailure: () => {}
+      bot: () => ({ id: "7" }), chat: () => ({ id: "9" }), tab: ref("details"), news: () => null, onEdit: () => {}, onFailure: () => {}, onNotify: () => {}
     });
     await settled();
     const routine = card.routines.value[0];

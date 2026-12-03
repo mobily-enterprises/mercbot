@@ -68,7 +68,7 @@ const botCommand = (name, args = {}) => emit("command", { name, args: { botId: S
       @messages="emit('messages', $event)"
       @open-computer="emit('open-computer', $event)"
       @failure="emit('failure', $event)"
-      @notify="emit('notify', $event)"
+      @notify="(message, action) => emit('notify', message, action)"
       @open-settings="emit('command', { name: 'openSettings', args: typeof $event === 'string' ? { section: $event } : $event })"
     />
     <div v-else-if="chat" class="mb-details__scroll">

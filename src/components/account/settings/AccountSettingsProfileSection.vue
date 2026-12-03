@@ -82,7 +82,7 @@ const avatarWords = computed(() => {
               variant="outlined"
               density="comfortable"
               readonly
-              hint="Managed by your sign-in account"
+              hint="Can't be changed here"
               persistent-hint
             />
           </v-col>

@@ -316,7 +316,11 @@
             "fields": [
               "on",
               "kind",
-              "odometer",
+              {
+                "field": "odometer",
+                "label": "Odometer",
+                "suffix": "miles"
+              },
               "cost",
               "garage",
               "receipt",

@@ -23,10 +23,13 @@ describe("the items a copy adds to a menu", () => {
     expect(addedItems(actions, MESSAGE, { chat: CHAT, me: "5" }).map((item) => item.title), "not on the person's own message").toEqual(["Always"]);
   });
 
-  it("puts them after Reply, Copy and Copy request ID in a message's menu", () => {
+  // Copy request ID is on a reply that failed only (the user experience pass's messageMenus.js offersRequestId).
+  it("puts them after Reply and Copy in a message's menu, and after Copy request ID on a reply that failed", () => {
     const added = addedItems([{ title: "Report", icon: "$flag", run: () => {} }], MESSAGE);
     const items = messageMenuItems(MESSAGE, { reply: () => {}, copy: () => {}, added });
-    expect(items.map((item) => item.title)).toEqual(["Reply", "Copy", "Copy request ID", "Report"]);
-    expect(messageMenuItems(MESSAGE, { reply: () => {}, copy: () => {} }).map((item) => item.title)).toEqual(["Reply", "Copy", "Copy request ID"]);
+    expect(items.map((item) => item.title)).toEqual(["Reply", "Copy", "Report"]);
+    expect(messageMenuItems(MESSAGE, { reply: () => {}, copy: () => {} }).map((item) => item.title)).toEqual(["Reply", "Copy"]);
+    const failed = { ...MESSAGE, kind: "error" };
+    expect(messageMenuItems(failed, { reply: () => {}, copy: () => {}, added }).map((item) => item.title)).toEqual(["Reply", "Copy", "Copy request ID", "Report"]);
   });
 });

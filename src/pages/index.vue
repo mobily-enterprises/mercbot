@@ -17,11 +17,15 @@ import { useRoute, useRouter } from "vue-router";
 import MercbotShellLoading from "@/components/mercbot/MercbotShellLoading.vue";
 import { useHomes } from "@/components/mercbot/homesApi.js";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
+import { config } from "../../config/public.js";
 
 // Mercbot's main address: the person goes to the home they used last, or their first one (D-36). Nobody reaches it
 // signed out: the copy's key opens it, and signs the person in (D-81). A copy built on Mercbot that has people sign in
-// replaces this page with its own.
+// replaces this page with its own. The installed app's Files quick action (?go=files, D-133) goes on to that home's
+// Files page, every other address into the home.
 const paths = usePaths();
+// Without invitations (a person's own copy), a first home is made as Mercbot opens with its key: nobody invites anyone.
+const invitations = config.workspaceInvitations.enabled === true;
 const router = useRouter();
 const route = useRoute();
 const { load } = useHomes();
@@ -41,8 +45,14 @@ async function open() {
     const homes = await load({ fresh: true });
     const target = homes.find((home) => home.slug === lastHome()) || homes[0];
     // A shared bot's link (?template=) carries on into the home, where its preview opens.
-    if (target) router.replace({ path: paths.page("/", { surface: "home", params: { workspaceSlug: target.slug } }), query: route.query });
-    else state.value = "none";
+    if (!target) {
+      state.value = "none";
+      return;
+    }
+    const { go, ...rest } = route.query;
+    const params = { workspaceSlug: target.slug };
+    if (go === "files") router.replace({ path: paths.page("/files", { surface: "home", params }), query: rest });
+    else router.replace({ path: paths.page("/", { surface: "home", params }), query: route.query });
   } catch {
     state.value = "error";
   }
@@ -57,7 +67,8 @@ onMounted(open);
     <section class="mb-landing__card">
       <template v-if="state === 'none'">
         <p class="mb-landing__title">You're not in any home yet</p>
-        <p class="mb-landing__text">Ask someone in a home to invite you: their invitation brings you into it.</p>
+        <p v-if="invitations" class="mb-landing__text">Ask someone in a home to invite you: their invitation brings you into it.</p>
+        <p v-else class="mb-landing__text">Mercbot makes your first home as it opens. Open it again with <code>mercbot open</code> on this computer.</p>
       </template>
       <template v-else>
         <p class="mb-landing__title">Mercbot couldn't load your homes</p>

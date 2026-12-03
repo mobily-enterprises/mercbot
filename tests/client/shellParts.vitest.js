@@ -37,19 +37,19 @@ describe("chat list menus", () => {
 
   it("offers a row's actions in order, wherever the chat is listed", () => {
     expect(titles(menu(kitchen, "row"))).toEqual([
-      "Pin", "Move to new section", "Mark as unread", "—", "Rename chat", "—", "Copy chat ID", "—", "Hide from sidebar", "Leave chat", "Archive", "Delete"
+      "Pin", "Move to new section", "Mark as unread", "—", "Rename room", "—", "Copy room ID", "—", "Hide from sidebar", "Leave room", "Archive", "Delete"
     ]);
     const withSections = titles(menu({ ...kitchen, unread: true }, "row", { sections: [{ id: "s1", name: "Work" }] }));
     expect([withSections[1], withSections[2]]).toEqual(["Move to", "Mark as read"]);
-    expect(titles(menu(kitchen, "tile"))).toEqual(["Unpin", "Mark as unread", "—", "Rename chat", "—", "Copy chat ID", "—", "Hide from sidebar", "Leave chat", "Archive", "Delete"]);
-    expect(titles(menu(kitchen, "hidden"))).toEqual(["Mark as unread", "—", "Rename chat", "—", "Copy chat ID", "—", "Show in sidebar", "Leave chat", "Archive", "Delete"]);
-    expect(titles(menu(kitchen, "archived"))).toEqual(["Unarchive", "—", "Copy chat ID", "—", "Leave chat", "Delete"]);
+    expect(titles(menu(kitchen, "tile"))).toEqual(["Unpin", "Mark as unread", "—", "Rename room", "—", "Copy room ID", "—", "Hide from sidebar", "Leave room", "Archive", "Delete"]);
+    expect(titles(menu(kitchen, "hidden"))).toEqual(["Mark as unread", "—", "Rename room", "—", "Copy room ID", "—", "Show in sidebar", "Leave room", "Archive", "Delete"]);
+    expect(titles(menu(kitchen, "archived"))).toEqual(["Unarchive", "—", "Copy room ID", "—", "Leave room", "Delete"]);
     expect(menu(kitchen, "row").at(-1).danger).toBe(true);
   });
 
   it("lets only the chat's maker, or whoever manages the home, rename, archive and delete it", () => {
-    expect(titles(menu(kitchen, "row", { me: "2" }))).toEqual(["Pin", "Move to new section", "Mark as unread", "—", "Copy chat ID", "—", "Hide from sidebar", "Leave chat"]);
-    expect(titles(menu(kitchen, "archived", { me: "2" })), "nor unarchive it").toEqual(["Copy chat ID", "—", "Leave chat"]);
+    expect(titles(menu(kitchen, "row", { me: "2" }))).toEqual(["Pin", "Move to new section", "Mark as unread", "—", "Copy room ID", "—", "Hide from sidebar", "Leave room"]);
+    expect(titles(menu(kitchen, "archived", { me: "2" })), "nor unarchive it").toEqual(["Copy room ID", "—", "Leave room"]);
     expect(titles(menu(kitchen, "row", { me: "2", manages: true }))).toEqual(titles(menu(kitchen, "row")));
     expect(chatRights({ ...kitchen, madeBy: null }, { me: "1", manages: false }), "a chat no one made").toEqual({
       removeMembers: false, addPeople: true, addBots: true, removeBots: true, rename: false, joinIn: false, archive: false, unarchive: false, remove: false,
@@ -63,16 +63,16 @@ describe("chat list menus", () => {
 
   it("archives only a public chat: a private one is hidden by each person for themselves, and one archived before unarchives (plan 5.1)", () => {
     const secret = { ...kitchen, kind: "private" };
-    expect(titles(menu(secret, "row"))).toEqual(["Pin", "Move to new section", "Mark as unread", "—", "Rename chat", "—", "Copy chat ID", "—", "Hide from sidebar", "Leave chat", "Delete"]);
-    expect(titles(menu(secret, "tile"))).toEqual(["Unpin", "Mark as unread", "—", "Rename chat", "—", "Copy chat ID", "—", "Hide from sidebar", "Leave chat", "Delete"]);
-    expect(titles(menu(secret, "hidden"))).toEqual(["Mark as unread", "—", "Rename chat", "—", "Copy chat ID", "—", "Show in sidebar", "Leave chat", "Delete"]);
+    expect(titles(menu(secret, "row"))).toEqual(["Pin", "Move to new section", "Mark as unread", "—", "Rename room", "—", "Copy room ID", "—", "Hide from sidebar", "Leave room", "Delete"]);
+    expect(titles(menu(secret, "tile"))).toEqual(["Unpin", "Mark as unread", "—", "Rename room", "—", "Copy room ID", "—", "Hide from sidebar", "Leave room", "Delete"]);
+    expect(titles(menu(secret, "hidden"))).toEqual(["Mark as unread", "—", "Rename room", "—", "Copy room ID", "—", "Show in sidebar", "Leave room", "Delete"]);
     expect(titles(menu({ ...secret, archivedAt: "2026-11-02T10:00:00Z" }, "archived"))[0]).toBe("Unarchive");
   });
 
   it("offers no Unpin, Leave, Archive or Delete on the everyone chat, even to whoever manages the home", () => {
     const everyone = chatRow("c0", { title: "Rossi family", everyone: true, madeBy: null, people: [KIM, ADA] });
-    expect(titles(menu(everyone, "tile", { manages: true }))).toEqual(["Mark as unread", "—", "Rename chat", "—", "Copy chat ID", "—", "Hide from sidebar"]);
-    expect(titles(menu(everyone, "tile", { me: "2" }))).toEqual(["Mark as unread", "—", "Copy chat ID", "—", "Hide from sidebar"]);
+    expect(titles(menu(everyone, "tile", { manages: true }))).toEqual(["Mark as unread", "—", "Rename room", "—", "Copy room ID", "—", "Hide from sidebar"]);
+    expect(titles(menu(everyone, "tile", { me: "2" }))).toEqual(["Mark as unread", "—", "Copy room ID", "—", "Hide from sidebar"]);
   });
 
   it("offers a direct chat with a bot no Rename, Leave or Archive, and its row in Bots only Pin, read marks and its ID", () => {
@@ -81,7 +81,7 @@ describe("chat list menus", () => {
     expect(titles(menu(direct, "direct", { me: "2" }))).toEqual(["Pin", "Mark as unread", "—", "Copy chat ID"]);
     expect(titles(menu({ ...direct, pinned: true, pinPosition: 0 }, "direct")), "its chat pinned as a tile").toEqual(["Unpin", "Mark as unread", "—", "Copy chat ID", "—", "Delete"]);
     expect(titles(menu({ ...direct, pinned: true, pinPosition: 0 }, "tile")), "no Hide: Bots lists it anyway").toEqual(["Unpin", "Mark as unread", "—", "Copy chat ID", "—", "Delete"]);
-    expect(titles(menu(direct, "row", { manages: true })).filter((title) => ["Rename chat", "Leave chat", "Archive"].includes(title))).toEqual([]);
+    expect(titles(menu(direct, "row", { manages: true })).filter((title) => ["Rename chat", "Leave chat", "Leave room", "Archive"].includes(title))).toEqual([]);
   });
 
   it("treats a chat between two people like a chat with a bot: no rename, no one added, no archive, but Leave", () => {
@@ -89,7 +89,7 @@ describe("chat list menus", () => {
     const may = chatRights(pair, { me: "1", manages: true });
     expect([may.rename, may.addPeople, may.addBots, may.removeBots, may.archive, may.joinIn, may.removeMembers, may.leave])
       .toEqual([false, false, false, false, false, false, false, true]);
-    expect(titles(menu(pair, "direct", { me: "2" }))).toEqual(["Pin", "Mark as unread", "—", "Copy chat ID", "—", "Leave chat"]);
+    expect(titles(menu(pair, "direct", { me: "2" })), "a chat between two people is left as a chat, not a room").toEqual(["Pin", "Mark as unread", "—", "Copy chat ID", "—", "Leave chat"]);
   });
 
   it("lets anyone in the home bring a bot into a public room or take one out, its people invite people too, and only a private room's people do either there", () => {
@@ -108,7 +108,7 @@ describe("chat list menus", () => {
     items[0].run();
     expect(titles(items[1].submenu)).toEqual(["Work", "Unassigned", "—", "Create section"]);
     items[1].submenu[0].run();
-    for (const title of ["Mark as unread", "Rename chat", "Copy chat ID", "Hide from sidebar", "Leave chat", "Archive", "Delete"]) items.find((item) => item.title === title).run();
+    for (const title of ["Mark as unread", "Rename room", "Copy room ID", "Hide from sidebar", "Leave room", "Archive", "Delete"]) items.find((item) => item.title === title).run();
     menu({ ...kitchen, archivedAt: "2026-11-02T10:00:00Z" }, "archived")[0].run();
     expect(calls).toEqual([
       ["pin", { chatId: "c1" }], ["moveChat", { chatId: "c1", sectionId: "s1" }], ["markUnread", { chatId: "c1" }], ["rename", "c1"],
@@ -171,7 +171,7 @@ describe("search palette rows", () => {
   it("lists unread, pinned with the everyone chat first, then recent chats, then the commands, before typing", () => {
     expect(rows("").map((row) => row.title)).toEqual([
       "News", "Rossi family", "Pinned", "Budget", "Kitchen", "Ada and Otto",
-      "Add bots", "New room", "Keyboard shortcuts", "Settings: General", "Connect Apps", "Skills", "Theme: System", "Theme: Light", "Theme: Dark"
+      "Add bots", "New room", "Help centre", "Keyboard shortcuts", "Settings: General", "Connect apps", "Skills", "Theme: System", "Theme: Light", "Theme: Dark"
     ]);
     expect(rows("")[0]).toMatchObject({ kind: "chat", key: "chat-4", unread: true });
     expect(commands.find((command) => command.id === "theme:dark").checked).toBe(true);

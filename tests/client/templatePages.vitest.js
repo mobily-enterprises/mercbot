@@ -47,6 +47,23 @@ describe("a template's page", () => {
     expect([mark.includes('aria-label="Made by Mercbot"'), mark.includes('role="img"'), mark.includes('aria-hidden="true"')]).toEqual([true, true, false]);
   });
 
+  // Apps are the home's own apps, which its Builder makes; what a template may use from outside are connected apps, as
+  // help/bots.md names them (UX pass).
+  it("names what the bot may use from outside Mercbot Connected apps, never Apps, the home's own apps' name", async () => {
+    const html = await render(TemplatePage, { template: PANTRY });
+    const menu = /<nav class="mb-tcontents__menu"[\s\S]*?<\/nav>/u.exec(html)?.[0] || "";
+    expect(words(menu)).toBe("Instructions What it's told to do Skills Playbooks it can run Routines Jobs it runs on its own Connected apps What it can use");
+  });
+
+  // Its Add opens Mercbot with the template chosen, where Add bots shows all of it and the note that it may act on the
+  // person's behalf before anything is added (D-43); the share page in between only asked for Add to Mercbot again (UX
+  // pass).
+  it("adds to Mercbot in one press: its Add opens Mercbot with the template chosen", async () => {
+    const html = await render(TemplatePage, { template: PANTRY });
+    expect(/<a[^>]*href="([^"]*)"[^>]*class="mb-tpage__add"|<a[^>]*class="mb-tpage__add"[^>]*href="([^"]*)"/u.exec(html)?.slice(1).find(Boolean))
+      .toBe("/start?template=weekly-meal-planner");
+  });
+
   it("says a template that isn't there isn't, with the way to every template", async () => {
     const html = await render(TemplatePage, { failed: "There's no bot template here." });
     const main = /<main[\s\S]*<\/main>/u.exec(html)?.[0] || "";
@@ -58,6 +75,17 @@ describe("a template's share page", () => {
   it("holds the bot's card shape while it's read, and says what's loading to a screen reader", async () => {
     const html = await render(TemplateShare);
     expect([html.includes("Loading…"), /<div[^>]*v-skeleton-loader[^>]*aria-?label="Loading the bot"/u.test(html)]).toEqual([false, true]);
+  });
+
+  // A person's own copy has no accounts to create and no terms of use (D-81): whoever opens the link is its person, so the
+  // card offers Add to Mercbot and nothing that leads nowhere (UX pass).
+  it("offers adding the bot, with no account to create and no terms of use, which a person's own copy hasn't", async () => {
+    const html = await render(TemplateShare, { template: PANTRY });
+    expect(words(html)).toBe([
+      "Mercbot Pantry Plans the week's dinners. Made by the Mercbot team. Once added, it may act on your behalf with the apps you",
+      "connect, and it always asks before sending anything. You'll see everything it's told to do before you add it. Add to Mercbot"
+    ].join(" "));
+    expect(html).not.toContain('href="/auth/login"');
   });
 
   it("says a bot that isn't at the link isn't, with the way to the gallery, and no invitation to come back to it", async () => {

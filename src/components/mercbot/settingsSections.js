@@ -5,6 +5,8 @@ import WEBSITE_PARTS from "./websiteParts.js";
 // A section with its own `component` (Website, D-84) is shown by it, so leaving that part out leaves its section out.
 export const SETTINGS_SECTIONS = [
   { value: "general", title: "General", icon: "$settings" },
+  // This device's notifications (D-133), by their own name (UX pass): they were found only inside General.
+  { value: "notifications", title: "Notifications", icon: "$notifications" },
   { value: "computer", title: "Computer", icon: "$desktopWindows" },
   { value: "permissions", title: "Permissions", icon: "$verifiedUser" },
   { value: "files", title: "Files", icon: "$folder" },
@@ -22,6 +24,28 @@ export const SETTINGS_SECTIONS = [
   { value: "link", title: "Mercbot account", icon: "$link" },
   { value: "about", title: "About", icon: "$info" }
 ];
+
+// Each of Mercbot's own sections' heading on the help's Settings and notifications page (help/settings.md), where its
+// questions are answered; a section a copy adds opens the page itself.
+const HELP_HEADINGS = Object.freeze({
+  general: "general",
+  notifications: "notifications",
+  computer: "computer",
+  permissions: "permissions",
+  files: "files",
+  website: "website",
+  templates: "templates",
+  "main-bot": "main-bot-and-builder",
+  "common-knowledge": "bots-common-knowledge",
+  "recurring-tasks": "recurring-tasks",
+  vault: "vault",
+  usage: "spending",
+  link: "mercbot-account",
+  about: "about"
+});
+
+/** A Settings section's help, as the help centre's page and heading: "settings#vault". */
+export const helpFor = (value) => (HELP_HEADINGS[value] ? `settings#${HELP_HEADINGS[value]}` : "settings");
 
 /**
  * The sections Settings lists: Mercbot's own, each in its place or, when an added one (extensions.js) has its `value`

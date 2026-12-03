@@ -14,7 +14,7 @@ const BATCH = 100;
 const BATCHES_A_SWEEP = 20;
 const TEXT_CHARS = 160;
 /** What a notification says when its text isn't shown, by its kind. */
-const WITHOUT_TEXT = Object.freeze({ results: "A routine finished", waiting: "Waiting for you", messages: "New message" });
+export const WITHOUT_TEXT = Object.freeze({ results: "New result from a routine or watch", waiting: "Waiting for your answer", messages: "New message" });
 
 /** A message's words for a notification: its text, its question or its line, on one line and short. */
 export function noteText(message) {

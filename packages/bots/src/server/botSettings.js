@@ -73,7 +73,11 @@ export function createBotSettings({ records, computer, notices, tellHome, listed
           code: "bots_delete_forbidden"
         });
       }
-      if (bot.is_main) throw new BotsError(409, "Your main bot can't be deleted.", { code: "bots_main_bot_delete" });
+      if (bot.is_main) {
+        throw new BotsError(409, `${bot.name} is this home's main bot, so it can't be deleted. Make another bot the main bot in Settings first.`, {
+          code: "bots_main_bot_delete"
+        });
+      }
       // Every chat it's in, the private ones the person can't open too, read before they go.
       const everyone = archives.forEveryone(txOptions);
       const seats = await archives.seatsOf(bot.id, txOptions);

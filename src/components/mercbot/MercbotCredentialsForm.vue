@@ -60,7 +60,7 @@ async function save() {
     <span v-if="problem" class="mb-credentials__problem" role="alert">{{ problem }}</span>
     <div class="mb-credentials__actions">
       <button v-pending="saving" type="submit" class="mb-credentials__pill mb-credentials__pill--primary" :disabled="!filled">
-        {{ saving ? "Checking with " + plugin.name + "…" : "Save" }}
+        {{ saving ? "Checking with " + plugin.name + "…" : "Save credentials" }}
       </button>
       <button type="button" class="mb-credentials__pill" :disabled="saving" @click="emit('cancel')">Cancel</button>
     </div>

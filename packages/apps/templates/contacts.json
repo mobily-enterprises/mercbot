@@ -18,7 +18,7 @@
   "tables": [],
   "definition": {
     "home": "people",
-    "brief": "You help look after the home's address book. Answer who someone is, who works at an organisation, who hasn't been contacted for a while (last_contacted; more than 60 days is due a catch-up), whose birthday is coming up and what to-dos are about a person, from the app's own contacts, organisations and to-dos, never from memory. Offer to mark someone as contacted today, and to add a to-do about them.",
+    "brief": "You help look after the home's address book. Answer who someone is, who works at an organisation, who hasn't been contacted for a while (last_contacted; 60 days or more is due a catch-up), whose birthday is coming up and what to-dos are about a person, from the app's own contacts, organisations and to-dos, never from memory. Offer to mark someone as contacted today, and to add a to-do about them.",
     "suggestions": {
       "people": [
         "Who should I catch up with?",
@@ -104,7 +104,7 @@
             "from": "contacts",
             "where": "=(state.search == \"\" || name.lowerAscii().contains(state.search.lowerAscii()) || email.lowerAscii().contains(state.search.lowerAscii()) || state.search in tags) && (state.mine == \"\" || owner == me.id)",
             "sort": "name",
-            "name": "contact",
+            "name": "person",
             "title": "=row.name",
             "overline": "=row.role",
             "supporting": "=row.organisation",
@@ -131,21 +131,17 @@
                 "type": "records",
                 "kind": "list",
                 "from": "contacts",
-                "where": "=last_contacted != \"\" && last_contacted <= addDays(today(), -30)",
+                "where": "=last_contacted != \"\" && last_contacted <= addDays(today(), -60)",
                 "sort": "last_contacted",
-                "name": "contact",
+                "name": "person",
                 "label": "Catch up with",
                 "icon": "clock",
                 "title": "=row.name",
-                "supporting": "=row.organisation",
-                "life": {
-                  "used": "=daysSince(row.last_contacted) >= 60 ? 1.0 : double(daysSince(row.last_contacted)) / 60.0",
-                  "days": "=double(60 - daysSince(row.last_contacted))",
-                  "label": "=\"Last spoke \" + string(daysSince(row.last_contacted)) + \" days ago\""
-                },
+                "overline": "=row.organisation",
+                "supporting": "=\"Last spoke \" + string(daysSince(row.last_contacted)) + \" days ago\"",
                 "open": "person",
                 "add": false,
-                "empty": "You've spoken to everyone this month: people not heard from for 30 days show here."
+                "empty": "No one is due a catch-up: people not heard from for 60 days show here."
               }
             ]
           }
@@ -162,19 +158,19 @@
           {
             "type": "record",
             "from": "contacts",
-            "name": "contact",
+            "name": "person",
             "title": "=row.name",
             "subtitle": "=row.role",
             "image": "=row.photo",
             "focus": {
               "value": "=row.last_contacted == \"\" ? \"Not yet\" : (daysSince(row.last_contacted) == 0 ? \"Today\" : (daysSince(row.last_contacted) == 1 ? \"Yesterday\" : string(daysSince(row.last_contacted)) + \" days ago\"))",
               "label": "Last contacted",
-              "tone": "=row.last_contacted == \"\" ? \"neutral\" : (daysSince(row.last_contacted) > 90 ? \"danger\" : \"primary\")"
+              "tone": "=row.last_contacted == \"\" ? \"neutral\" : (daysSince(row.last_contacted) >= 60 ? \"danger\" : \"primary\")"
             },
             "chips": [
               {
-                "value": "=row.last_contacted == \"\" ? \"Never contacted\" : (daysSince(row.last_contacted) > 60 ? \"Due a catch-up\" : \"In touch\")",
-                "tone": "=row.last_contacted == \"\" ? \"neutral\" : (daysSince(row.last_contacted) > 60 ? \"warning\" : \"success\")"
+                "value": "=row.last_contacted == \"\" ? \"Never contacted\" : (daysSince(row.last_contacted) >= 60 ? \"Due a catch-up\" : \"In touch\")",
+                "tone": "=row.last_contacted == \"\" ? \"neutral\" : (daysSince(row.last_contacted) >= 60 ? \"warning\" : \"success\")"
               }
             ],
             "notices": [
@@ -230,7 +226,7 @@
             ],
             "actions": [
               {
-                "label": "Contacted today",
+                "label": "Mark as contacted today",
                 "icon": "done",
                 "showIf": "=row.last_contacted != today()",
                 "do": [
@@ -280,7 +276,7 @@
               {
                 "field": "last_contacted",
                 "label": "Last contacted",
-                "hint": "Contacted today on their page sets it"
+                "hint": "Mark as contacted today on their page sets it"
               },
               "address",
               "notes"
@@ -332,7 +328,7 @@
             ],
             "remove": true,
             "add": false,
-            "empty": "No to-dos about this person: add one from the bar."
+            "empty": "No to-dos about this person yet: add one with Add a to-do."
           },
           {
             "type": "dialog",
@@ -371,7 +367,7 @@
                         "closeDialog": "add_todo"
                       },
                       {
-                        "notify": "Added."
+                        "notify": "To-do added."
                       }
                     ]
                   }
@@ -486,14 +482,14 @@
             "from": "contacts",
             "where": "=organisation == params.id",
             "sort": "name",
-            "name": "contact",
+            "name": "person",
             "label": "People",
             "icon": "person",
             "title": "=row.name",
             "supporting": "=row.role",
             "open": "person",
             "add": false,
-            "empty": "No one here yet: add a person from the bar."
+            "empty": "No one here yet: add one with Add a person."
           },
           {
             "type": "dialog",
@@ -531,7 +527,7 @@
                         "closeDialog": "add_person"
                       },
                       {
-                        "notify": "Added."
+                        "notify": "Person added."
                       }
                     ]
                   }
@@ -547,7 +543,7 @@
         "name": "Adding a person",
         "steps": [
           {
-            "press": "Add a contact"
+            "press": "Add a person"
           },
           {
             "press": "Add",
@@ -687,7 +683,7 @@
             }
           },
           {
-            "press": "Contacted today",
+            "press": "Mark as contacted today",
             "expect": {
               "saved": [
                 {

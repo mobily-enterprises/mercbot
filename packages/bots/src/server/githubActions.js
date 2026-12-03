@@ -630,7 +630,7 @@ export const CHANGES = {
     },
     release_create: {
       need: ["tag"],
-      say: (args) => `publish the ${args.draft ? "draft " : ""}release ${args.tag} of ${args.repo}`,
+      say: (args) => `${args.draft ? "draft" : "publish"} the release ${args.tag} of ${args.repo}`,
       sends: seen("release", (args) => `${args.draft ? "drafting" : "publishing"} the release ${args.tag} of ${args.repo}`),
       simulated: (key, args) => ({
         text: `${args.draft ? "Drafted" : "Published"} release ${args.tag} of ${args.repo}`,

@@ -4,6 +4,7 @@ import { pageMatchesMedia } from "@/browser.js";
 import { fileUrl, formatSize } from "@/components/mercbot/filesApi.js";
 import UploadCard from "./UploadCard.vue";
 import AppPictureFailed from "./AppPictureFailed.vue";
+import MercbotCameraDialog from "@/components/mercbot/MercbotCameraDialog.vue";
 
 // A record's file or picture field in a form (D-130): what it holds now (a picture as a thumbnail, a file as a link with
 // its name and size), taken away with Remove, and a new one to choose. A chosen file shows as a card (UploadCard.vue)
@@ -35,9 +36,11 @@ const pictureFailed = () => (failedPath.value = props.current?.path || "");
 const pictureGone = computed(() => Boolean(props.current?.path) && failedPath.value === props.current.path);
 const label = computed(() => props.field.label + (props.field.options?.required ? " *" : ""));
 const chooser = ref(null);
-// A picture field on a phone or tablet also takes a photo with the camera (D-140).
+// A picture field on a phone or tablet also takes a photo with the camera (D-140), inside the page (D-230): the phone's
+// own camera app took the page to the background, where Android may close it, and the photo and the form were lost.
 const touch = pageMatchesMedia("(pointer: coarse)");
-const camera = ref(null);
+const photographing = ref(false);
+const photoTaken = (file) => emit("update:chosen", file);
 const picked = (event) => {
   const file = event.target.files?.[0] || null;
   event.target.value = "";
@@ -75,7 +78,7 @@ const picked = (event) => {
       <v-btn variant="tonal" :prepend-icon="picture ? '$image' : '$attachFile'" :disabled="busy || disabled" @click="chooser?.click()">
         {{ picture ? "Choose a picture" : "Choose a file" }}
       </v-btn>
-      <v-btn v-if="picture && touch" variant="text" prepend-icon="$photoCameraFilled" :disabled="busy || disabled" @click="camera?.click()">Take a photo</v-btn>
+      <v-btn v-if="picture && touch" variant="text" prepend-icon="$photoCameraFilled" :disabled="busy || disabled" @click="photographing = true">Take a photo</v-btn>
     </div>
     <div v-if="errorMessages" class="record-file__problem mb-text-12 text-error" role="alert">{{ errorMessages }}</div>
     <input
@@ -86,7 +89,7 @@ const picked = (event) => {
       class="d-none"
       @change="picked"
     >
-    <input v-if="picture && touch" ref="camera" type="file" accept="image/*" capture="environment" class="d-none" @change="picked">
+    <MercbotCameraDialog v-if="picture && touch" v-model="photographing" @photo="photoTaken" />
   </div>
 </template>
 

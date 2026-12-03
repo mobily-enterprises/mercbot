@@ -8,7 +8,7 @@ import { sendSednaMessage } from "./sednaActions.js";
 import { SednaUncertainError } from "./sednaApi.js";
 import { BotsError } from "./botsError.js";
 import { SHARE_YES, shareFile } from "./fileTools.js";
-import { SIGN_IN_LINE } from "./signInCodes.js";
+import { signInLine } from "./signInCodes.js";
 import { GITHUB_ALWAYS, GITHUB_CARD, GITHUB_NO } from "./githubCommands.js";
 
 /** Every email address in a draft's To or Cc, as it's sent to. */
@@ -346,7 +346,8 @@ export function createBotCards({
         ? await saveLogin(account, env, message.body.site, values.username, values.password, options).catch(() => null)
         : null;
       body = { ...message.body, status: "submitted", filled: result.filled, ...(saved ? { vaultItem: saved.label } : {}) };
-      lines.push({ kind: "event", role: "bot", body: { text: SIGN_IN_LINE, detail: `Signed in to ${message.body.site} on this chat's computer. ${SIGN_IN_LINE}` } });
+      const line = signInLine(message.body.site);
+      lines.push({ kind: "event", role: "bot", body: { text: line, detail: line } });
     }
     // Closing claims the form as it closes it; a submitted one was claimed before it was filled.
     if (input.action !== "submit" && !(await messages.claimBody(message.id, "pending", body, options))) throw formClosed();

@@ -55,4 +55,29 @@ describe("the compact rail", () => {
     expect(loading).toContain('aria-label="Loading people and bots"');
     expect(loading.match(/v-skeleton-loader /gu)).toHaveLength(2);
   });
+
+  it("keeps the sidebar's places and buttons in the order the full sidebar has them: BotApp Center, Home files; Skills, Connect apps", async () => {
+    const order = async (compact) => {
+      const app = createSSRApp({ render: () => h(MercbotSidebar, {
+        model: buildSidebarModel({ publicRooms: [], chats: [], sections: [], people: [], bots: [], me: "1" }), sections: [], me: "1", width: compact ? 72 : 280,
+        displayName: "Anna Rossi", initials: "AR", compact
+      }) });
+      app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+      const html = await renderToString(app);
+      return {
+        places: [...html.matchAll(/data-stub="(MercbotAppsEntry|MercbotFilesEntry)"/gu)].map(([, name]) => name),
+        buttons: [...html.matchAll(/aria-label="(Skills|Connect apps)"/gu)].map(([, label]) => label)
+      };
+    };
+    const full = await order(false);
+    // Connect apps says its name at rest, not only on a hover a touch screen never has (UX pass).
+    const app = createSSRApp({ render: () => h(MercbotSidebar, {
+      model: buildSidebarModel({ publicRooms: [], chats: [], sections: [], people: [], bots: [], me: "1" }), sections: [], me: "1", width: 280,
+      displayName: "Anna Rossi", initials: "AR", compact: false
+    }) });
+    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+    expect(await renderToString(app)).toMatch(/<span class="mb-apps__label"[^>]*>Connect apps<\/span>/u);
+    expect(full).toEqual({ places: ["MercbotAppsEntry", "MercbotFilesEntry"], buttons: ["Skills", "Connect apps"] });
+    expect(await order(true), "the rail as the full sidebar").toEqual(full);
+  });
 });

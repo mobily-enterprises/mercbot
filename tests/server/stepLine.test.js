@@ -47,6 +47,33 @@ test("each tool's step names what it works on, from its input, and what comes af
   assert.equal(stepWords("runCommand", { command: "rm -rf /tmp/secret" }).doing, "Running a command…", "never the command itself");
   assert.equal(stepWords("sednaAssign", {}).doing, "Working in Sedna…");
   assert.equal(stepWords("lookUpTrains", {}).doing, "Using look up trains…");
+});
+
+test("Mercbot's own tools say what they do in the person's words, never the tool's name", () => {
+  const doing = (tool) => stepWords(tool, {}).doing;
+  assert.deepEqual(
+    ["dataQuery", "dataTables", "dataExport", "dataCreate", "dataUpdate", "dataChangeMany", "dataMarkObsolete", "dataImport"].map(doing),
+    ["Looking in the home's tables…", "Looking in the home's tables…", "Exporting from the home's tables…", "Updating the home's tables…",
+      "Updating the home's tables…", "Updating the home's tables…", "Updating the home's tables…", "Updating the home's tables…"]
+  );
+  assert.deepEqual(["tableEnsure", "tableCreate", "tableExtend", "tableFieldAdd", "fieldRename", "fieldFormula"].map(doing),
+    Array(6).fill("Changing a table…"));
+  assert.deepEqual(["createRoutine", "updateRoutine"].map(doing), ["Setting up a routine…", "Changing a routine…"]);
+  assert.deepEqual(["watchCreate", "watchList", "watchPause"].map(doing), Array(3).fill("Working on a watch…"));
+  assert.deepEqual(["viewSave", "viewGet", "viewList"].map(doing), Array(3).fill("Working on a view…"));
+  assert.deepEqual(["scriptWrite", "scriptSave", "scriptList", "scriptRemove"].map(doing), Array(4).fill("Working on a script…"));
+  assert.deepEqual(["templateCheck", "templateInstall", "templateUpdate"].map(doing), Array(3).fill("Working on an app template…"));
+  assert.deepEqual(["startCoding", "checkCoding", "connectCodingAccount"].map(doing), Array(3).fill("Working on the code…"));
+  assert.deepEqual(["searchKnowledge", "readKnowledge"].map(doing), Array(2).fill("Looking in what it knows…"));
+  assert.equal(doing("shareCommonKnowledge"), "Telling every bot in the home…");
+  assert.deepEqual(["recall", "readChat", "readFurtherBack"].map(doing), Array(3).fill("Looking back through its chats…"));
+  assert.equal(doing("findContact"), "Looking up a contact…");
+  assert.equal(doing("suggestConnect"), "Suggesting an app to connect…");
+  assert.deepEqual(["useConnectedApp", "connectedAppActions"].map(doing), Array(2).fill("Working in a connected app…"));
+  assert.equal(doing("startRoom"), "Setting up a room…");
+  assert.equal(doing("changeAdditions"), "Suggesting a change to its additions…");
+  assert.equal(doing("sendVoiceMemo"), "Recording a voice memo…");
+  assert.equal(doing("nothingNew"), "Nothing new to report…");
   assert.deepEqual(stepWords("runCommand", {}), { doing: "Running a command…", waiting: "Still running a command", after: "Reading what the command said…" });
 });
 

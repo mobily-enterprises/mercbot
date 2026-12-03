@@ -30,6 +30,7 @@ test("removing a field asks, then removes it everywhere in one save", async (con
   const impact = await apps.fieldImpact(status.id, options);
   assert.deepEqual(impact.uses.map((use) => use.version).sort(), ["draft", "live"]);
   assert.deepEqual(impact.uses[0].widened, [{ screen: "list", query: "open" }]);
+  assert.deepEqual(impact.uses[0].screens, { list: "List" }, "each screen a change is on, by its name");
 
   const result = await apps.removeField(person, status.id, options);
   assert.deepEqual(result.affected.map((entry) => entry.version).sort(), [2, "draft"].sort());

@@ -5,8 +5,6 @@ personal preferences.
 
 ## Sources
 
-- `src/components/account/settings/AccountSettingsBotsSection.vue`
-
 - Main: `src/pages/account/index.vue`
 - `src/pages/account/[section].vue`
 - `src/placement.js`
@@ -16,20 +14,18 @@ personal preferences.
 
 ## Public contract
 
-A Bots section holds the Auto-review switch and the person's
-plain-language rules (Action / Behaviour, with inline edit and delete), the same
-ones as in Settings → Permissions; settings that couldn't load say so, with Try again. A change that didn't save
-says the server's words when it refused, else "That didn't save. Try again."; one pressed again while another saves
-sends nothing more, and the switch, disabled while it saves, keeps the keyboard's focus. What belongs to the home rather than the person, such as its main bot and Builder
-and the bots' common knowledge, is in the shell's Settings dialog (`genesis/program/application/shell-navigation.md`,
-D-119), not here.
-
+Account details keeps what only it has: Profile, and the preferences Settings doesn't have (language, time zone,
+date and number formats, currency, avatar size). The bots' rules (Settings → Permissions), the month's spending
+(Settings → Spending) and the theme and accent colour (Settings → General → Appearance) are the Settings dialog's
+alone, never here twice (UX pass, SR-Q1, D-237); the Preferences form keeps the theme it read, so saving it never
+changes the theme. What belongs to the home rather than the person, such as its main bot and Builder and the bots'
+common knowledge, is in the shell's Settings dialog (`genesis/program/application/shell-navigation.md`, D-119), not here.
 
 The page sits under JSKIT's top app bar, titled Account settings, with the Up
 arrow back the way the person came (or to Mercbot's start, which opens their
 home) and the settings' Done action in the bar where Up can't go back (D-64).
-Each section is a page of its own, `/account/<section>` (Profile, Preferences,
-Bots, Usage), whose parent is the section list at `/account`: on a phone or a
+Each section is a page of its own, `/account/<section>` (Profile, Preferences),
+whose parent is the section list at `/account`: on a phone or a
 medium window the list leads to one section and Up returns to the list; a wide
 window shows the list beside the open section, or beside the first section on
 the list's own page.

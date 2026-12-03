@@ -8,7 +8,12 @@ import { useAppInstall } from "./appInstall.js";
 // The invitation to install Mercbot (D-157): on a phone, a big section at the top of the home page, for everyone,
 // signed in or not, on every visit until Mercbot runs as the installed app here; nothing puts it away. Its one button
 // installs as Install app does (appInstall.js): the browser's own sheet where it offers one, else the guide for this
-// device, which the app shows (MercbotInstallGuide.vue).
+// device, which the app shows (MercbotInstallGuide.vue). Over an open chat it's one short bar (`compact`): the small
+// cloud, the title and Install, so the conversation keeps the screen (D-242; the big section took about
+// 310 px of a phone's 844 above the chat).
+defineProps({
+  compact: { type: Boolean, default: false }
+});
 const app = useAppInstall();
 const titleId = `mb-install-${useId()}`;
 // Mercbot's own cloud, its logo (D-44), looking happy to be asked.
@@ -20,7 +25,12 @@ function install() {
 </script>
 
 <template>
-  <section v-if="app.invitesInstall.value" class="mb-install" :aria-labelledby="titleId">
+  <section v-if="app.invitesInstall.value && compact" class="mb-install mb-install--compact" :aria-labelledby="titleId">
+    <MercbotAvatar class="mb-install__cloud" :bot="MERCBOT" :size="28" state="happy" />
+    <p :id="titleId" class="mb-install__title">Put Mercbot on your phone</p>
+    <MercbotPill tone="dark" class="mb-install__button" aria-label="Install Mercbot" @click="install">Install</MercbotPill>
+  </section>
+  <section v-else-if="app.invitesInstall.value" class="mb-install" :aria-labelledby="titleId">
     <MercbotAvatar class="mb-install__cloud" :bot="MERCBOT" :size="96" state="happy" />
     <p :id="titleId" class="mb-install__title">Put Mercbot on your phone</p>
     <p class="mb-install__line">Install it right from here: no app store, nothing to download. It opens from its own icon and tells you when your bots have news.</p>
@@ -74,5 +84,33 @@ function install() {
   border-radius: 24px;
   font-size: 15px;
   font-weight: 600;
+}
+
+/* Over an open chat: one row, its title beside the cloud and Install at the end. */
+.mb-install--compact {
+  flex-direction: row;
+  gap: 10px;
+  padding: 8px 12px;
+  text-align: left;
+}
+
+.mb-install--compact .mb-install__title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mb-install--compact .mb-install__button {
+  width: auto;
+  height: 32px;
+  margin: 0;
+  padding: 0 16px;
+  border-radius: 16px;
+  font-size: 13px;
 }
 </style>

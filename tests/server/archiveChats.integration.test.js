@@ -238,7 +238,7 @@ test("archiving pauses a chat's routines and watches with a line, nothing runs t
   assert.deepEqual(watchReasons, ["chat_archived"], "because its chat was archived, which they say where they're listed");
   const line = await knex("messages").where({ conversation_id: plans, kind: "event" }).orderBy("id", "desc").first();
   assert.equal(line?.body.text, "Paused while archived");
-  assert.equal(line.body.detail, "This chat was archived, so its routine \"Morning brief\", watch \"New deals\" paused. They stay paused when it's unarchived: resume them here.");
+  assert.equal(line.body.detail, "This chat was archived, so its routine \"Morning brief\" and watch \"New deals\" paused. They stay paused when it's unarchived: resume them in Settings → Recurring tasks.");
 
   // A claimed run there ends unrun: the model isn't asked and nothing is posted.
   const asked = turns.length;

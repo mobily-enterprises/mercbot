@@ -8,7 +8,7 @@ Mercbot gives you bots that do real work for you. You ask in plain words, and a 
 
 ## How is a bot different from a chat assistant?
 
-A bot doesn't just answer. It works on a computer in the cloud with a web browser and office apps, it can use your connected email, calendar and files, and it can do things on a schedule. It works with you and your family or team in chats, asks before anything risky, and can hand work to other bots in the home.
+A bot doesn't just answer. It works on a computer of its own, with a web browser and office apps, it can use your connected email, calendar and files, and it can do things on a schedule. It works with you and your family or team in chats, asks before anything risky, and can hand work to other bots in the home.
 
 ## Who is Mercbot for?
 
@@ -16,7 +16,7 @@ Families, small businesses and companies. Everyone gets their own home, and can 
 
 ## Where do my bots run?
 
-On Mercbot's servers, not on your device. A bot works on a small cloud computer: a desktop with a browser and office apps. Each chat has one, "This chat's computer", which belongs to that chat and is used by the bot that leads it, and everyone who can open the chat can watch it and take over. See [The bots' computer and connected apps](/help/computer-and-apps).
+Where Mercbot runs, not in your browser. A bot works on a small computer of the chat's own: a desktop with a browser and office apps. Each chat has one, "This chat's computer", which belongs to that chat and is used by the bot that leads it, and everyone who can open the chat can watch it and take over. See [The bots' computer and connected apps](/help/computer-and-apps).
 
 ## Do bots keep working when I close Mercbot?
 
@@ -40,7 +40,7 @@ Bots do safe steps on their own, such as reading and looking things up. They ask
 
 ## Which AI model do my bots use?
 
-Mercbot's own. You don't need to choose a model or enter any keys; **Settings** → **Spending** shows what it costs.
+One AI model, at the AI providers your copy of Mercbot's settings name. You don't choose a model in Mercbot: whoever runs your copy sets the providers' keys (see [Running your own copy of Mercbot](/help/own-copy#settings)). **Settings** → **Spending** shows what it costs.
 
 ## Who can see my chats?
 
@@ -64,7 +64,7 @@ Each piece of work is counted once it's done. An AI call counts what the AI prov
 
 ## Do I need my own AI account or key?
 
-No. Your bots run on Mercbot's own AI service, so there's nothing to set up.
+Yes, for your own copy: it runs on the AI providers' keys you set in its settings, and your bots say so if they're missing. See [Running your own copy of Mercbot](/help/own-copy#do-i-need-my-own-ai-keys). On a copy someone else runs, they set them.
 
 ## Can I have more than one home?
 
@@ -76,7 +76,7 @@ Small apps your bots build on your home's own data, such as a customer list, a s
 
 ## Is there a desktop or phone app?
 
-Mercbot runs in your web browser, on a computer or a phone, so there's nothing to install. On a phone it uses a layout made for small screens, and you can add it to your home screen.
+Mercbot runs in your web browser, on a computer or a phone, with a layout made for small screens. It also installs from its own address as an app, with its own icon and window and no app store. See [Install Mercbot as an app](/help/install).
 
 ## Can I change the language?
 
@@ -110,7 +110,7 @@ For a skill, ask the bot to save what it just did as a skill, or teach it by rec
 
 Inside a home, every bot is already everyone's: it's a member of the home, under **Bots** in the sidebar, and anyone can start a chat with it or invite it into a room. See [Rooms, people and bots](/help/chats).
 
-Outside your home, you can share one of the ready-made bots in the [template gallery](/templates). A template's **Add to Mercbot** opens its share page: send someone that link, and its **Add to Mercbot** shows them everything the bot would be given before they add it to their own home. The gallery is curated by the Mercbot team, who alone add templates to it, so a bot you've made yourself can't go there, and Mercbot has no way to send your own bot to someone outside your home.
+Outside your home, you can share one of the ready-made bots in the [template gallery](/templates). Send someone the link to its page: its **Add to Mercbot** shows them everything the bot would be given before they add it to their own home. The gallery is curated by the Mercbot team, who alone add templates to it, so a bot you've made yourself can't go there, and Mercbot has no way to send your own bot to someone outside your home.
 
 ## Can I take a bot off my team?
 
@@ -118,8 +118,8 @@ Yes: archive it. Open its card and, on its **Details** tab, select **Archive** a
 
 ## How do I delete a chat?
 
-Right-click the chat in the sidebar, or open its **Chat details**, and choose **Delete** (in Chat details, **Delete chat**). It goes for everyone in it, with its whole history, its files and its computer; its bots stay in the home. This can't be undone. The chat's maker and the home's owners and admins can delete it. To keep a Public room readable for everyone instead, choose **Archive**. To take any chat out of your own list, a Private chat included, choose **Hide from sidebar**.
+Right-click the chat in the sidebar, or open its **Chat details**, and choose **Delete** (in Chat details, **Delete room**, or **Delete chat** for a chat with a person or a bot). It goes for everyone in it, with its whole history, its files and its computer; its bots stay in the home. This can't be undone. The chat's maker and the home's owners and admins can delete it. To keep a Public room readable for everyone instead, choose **Archive**. To take any chat out of your own list, a Private chat included, choose **Hide from sidebar**.
 
 ## How do I delete my account?
 
-There's no button for this in Mercbot yet. Ask whoever runs your copy of Mercbot to delete it.
+There's no button for this in Mercbot. Your own copy has one person, you, and keeps everything on your computer (see [Running your own copy of Mercbot](/help/own-copy)). On a copy someone else runs, ask them to delete it.

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { appsHome } from "../support/appsHome.mjs";
 import { oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
 
 // Meal planner, remade on the ready-made pieces: an app made from the old template (a week calendar and a table of every
@@ -27,4 +28,20 @@ test("an app on the old Meal planner takes the new one and keeps every meal and 
   assert.deepEqual((await shown("calendar", "meals_shown")).sort(), ["Chicken tacos", "Old roast", "Porridge"]);
   assert.deepEqual(await shown("meal", "needs", { id: String(tacos.id) }), ["Taco shells"]);
   assert.deepEqual(await shown("shopping", "toGet"), ["Taco shells"]);
+});
+
+// This week's Add a meal (TF-1): the form starts the day at today and the meal at Dinner, and a meal planned for another
+// day and meal is added on the day and meal the person chose, never moved to tonight's dinner.
+test("a meal added from This week for another day and meal keeps the day and meal typed", async (context) => {
+  const { apps: capability, ctx: ctxOf, options } = await appsHome(context, { slug: "meals-add" });
+  const { apps, runtime } = capability;
+  const ctx = ctxOf({ type: "person", id: "1", name: "Pat" });
+  const installed = await capability.installTemplate(ctx, "meal_planner");
+  assert.deepEqual(installed.errors, []);
+  await apps.publish(ctx.actor, installed.app.slug, {}, options);
+  const friday = new Date(Date.now() + 4 * 86400000).toISOString().slice(0, 10);
+  const added = await runtime.action(ctx, { slug: installed.app.slug, screen: "week", path: "content/2/content/0/buttons/0/do", values: { dish: "Fish pie", day: friday, meal: "Lunch" } });
+  assert.deepEqual(added.effects.at(-1), { notify: "Added." });
+  const [pie] = (await runtime.query(ctx, { slug: installed.app.slug, screen: "calendar", query: "meals_shown" })).records.filter((meal) => meal.dish === "Fish pie");
+  assert.deepEqual([pie.day, pie.meal], [friday, "Lunch"]);
 });

@@ -12,7 +12,7 @@ test("an app on the old Contacts takes the new one and keeps its people and orga
   // Installed while the template was the old one, then published, with an organisation, two people and a to-do on it.
   const day = (offset) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
   const bakery = await home.apps.gate.create(ctx, "organisations", { name: "Harbour Bakery", kind: "Company", website: "https://harbourbakery.example.com" });
-  const ana = await home.apps.gate.create(ctx, "contacts", { name: "Ana Ruiz", organisation: String(bakery.id), role: "Owner", email: "ana@harbourbakery.example.com", birthday: "1988-03-02", last_contacted: day(-45) });
+  const ana = await home.apps.gate.create(ctx, "contacts", { name: "Ana Ruiz", organisation: String(bakery.id), role: "Owner", email: "ana@harbourbakery.example.com", birthday: "1988-03-02", last_contacted: day(-75) });
   await home.apps.gate.create(ctx, "contacts", { name: "Ben Okafor", role: "Teacher", last_contacted: day(-3) });
   await home.apps.gate.create(ctx, "todos", { title: "Send Ana the quote", status: "To do", contact: String(ana.id) });
 
@@ -21,11 +21,11 @@ test("an app on the old Contacts takes the new one and keeps its people and orga
   const query = async (screen, name, params) => await home.apps.runtime.query(ctx, { slug: app.slug, screen, query: name, ...(params ? { params } : {}) });
   const names = async (screen, name) => (await query(screen, name)).records.map((row) => row.name);
   assert.deepEqual(await names("people", "contacts_shown"), ["Ana Ruiz", "Ben Okafor"], "both people are on the list, by name");
-  assert.deepEqual(await names("people", "contacts_shown_2"), ["Ana Ruiz"], "only the one not spoken to for over a month is in Catch up");
+  assert.deepEqual(await names("people", "contacts_shown_2"), ["Ana Ruiz"], "only the one not spoken to for 60 days or more is in Catch up");
   assert.deepEqual(await names("organisations", "organisations_shown"), ["Harbour Bakery"]);
   // Their pages: as they were, with the organisation, its people and the to-do they came with.
   const page = (await query("person", "contacts_record", { id: String(ana.id) })).record;
-  assert.deepEqual([page.name, page.role, page.email, page.birthday, page.last_contacted], ["Ana Ruiz", "Owner", "ana@harbourbakery.example.com", "1988-03-02", day(-45)]);
+  assert.deepEqual([page.name, page.role, page.email, page.birthday, page.last_contacted], ["Ana Ruiz", "Owner", "ana@harbourbakery.example.com", "1988-03-02", day(-75)]);
   assert.deepEqual((await query("person", "todos_shown", { id: String(ana.id) })).records.map((row) => row.title), ["Send Ana the quote"]);
   assert.equal((await query("organisation", "organisations_record", { id: String(bakery.id) })).record.name, "Harbour Bakery");
   assert.deepEqual((await query("organisation", "contacts_shown", { id: String(bakery.id) })).records.map((row) => row.name), ["Ana Ruiz"]);

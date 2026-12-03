@@ -5,10 +5,10 @@ Settings is where you choose how Mercbot looks and behaves for you, manage your 
 ## Open and close Settings
 
 - Open the account menu and choose **Settings**, or press **Ctrl+,**.
-- In the search palette (**Ctrl+K**), type "Settings" to jump straight to a section, such as **Settings: Vault**.
+- In the search palette (**Ctrl+K**), type "Settings" to jump straight to a section, such as **Settings: Vault**, or what you're looking for, such as "notifications" or "passwords".
 - **See spending** in the account menu opens **Spending**.
 
-Settings opens over the app, with the sections listed on the left: **General**, **Computer**, **Permissions**, **Files**, **Website**, **Templates**, **Main bot and Builder**, **Bots' common knowledge**, **Vault**, **Spending**, **Mercbot account** and **About**. Close it with **×**, **Escape** or a click outside. On a phone, Settings fills the screen and shows one section at a time; **All settings** at the top returns to the list.
+Settings opens over the app, with the sections listed on the left: **General**, **Notifications**, **Computer**, **Permissions**, **Files**, **Website**, **Templates**, **Main bot and Builder**, **Bots' common knowledge**, **Recurring tasks**, **Vault**, **Spending**, **Mercbot account** and **About**. Close it with **×**, **Escape** or a click outside. On a phone, Settings fills the screen and shows one section at a time; **All settings** at the top returns to the list. The section open is in the page's address, so reloading or going back to it opens the same section. **Help** beside each section's title (on a phone, its **?** icon) opens its part of this page in a new tab.
 
 Most controls apply as soon as you change them. The exceptions say so: forms in **Files** and the **Vault** have their own **Save** button.
 
@@ -29,7 +29,19 @@ Your name and email address, with a button to copy the email. **Account details*
 
 **Microphone:** the microphone used for dictation and voice conversations.
 
-### Notifications
+### Home
+
+The home you're in:
+
+- **Home name:** owners and admins type a new name and select **Save**; **Escape** puts back the name it has. Everyone in the home sees the new name at once, in the sidebar and the list of homes. Members see the name, and that owners and admins change it. A name can't be empty, and has at most 160 characters. See [Homes](/help/homes).
+
+### Bots
+
+- **Time zone:** used for routines and the times your bots mention. The list can be searched and shows the time now in each zone.
+
+Language, accent, timezone, spell check and microphone are kept on the device you're using. The home's name is kept for the whole home. Set them on each computer or phone you use.
+
+## Notifications
 
 Notifications on this device when a bot has news, while Mercbot is closed (see [Install Mercbot as an app](/help/install)). Each change applies at once.
 
@@ -44,18 +56,6 @@ Notifications on this device when a bot has news, while Mercbot is closed (see [
 - **Your devices:** each device that gets them, with **Remove**.
 
 A notification waits about 15 seconds and goes only if you haven't read the chat in Mercbot by then. A chat's notifications show as one, and opening it goes straight to the chat. A muted chat never notifies. Your settings are the same on every device; which devices get them is up to each one.
-
-### Home
-
-The home you're in:
-
-- **Home name:** owners and admins type a new name and select **Save**; **Escape** puts back the name it has. Everyone in the home sees the new name at once, in the sidebar and the list of homes. Members see the name, and that owners and admins change it. A name can't be empty, and has at most 160 characters. See [Homes](/help/homes).
-
-### Bots
-
-- **Timezone:** used for routines and the times your bots mention. The list can be searched and shows the time now in each zone.
-
-Language, accent, timezone, spell check and microphone are kept on the device you're using. The home's name is kept for the whole home. Set them on each computer or phone you use.
 
 ## Permissions
 
@@ -72,10 +72,10 @@ Select **Add rule** beside a list, describe one kind of action in plain words (f
 Where the home keeps its bots' files:
 
 - **On Mercbot:** Mercbot keeps the files for you.
-- **In Google Drive:** choose one of the Google Drive accounts connected in the home in Connect apps, and select **Save**. Mercbot makes one folder there, named after the home, and keeps the files in it. With no account connected yet, **Connect Google Drive** opens Connect apps. If the account needs signing in again, this section says so and, for whoever can (the person who connected it, and owners and admins), shows **Sign in again**. It also shows the Drive's free space and warns when less than 1 GB is free. If Mercbot's folder is in Drive's bin (or was deleted), it says so: what the bots save goes to the bin with it, and Google deletes the bin's files after 30 days. Take the folder out of the bin in Google Drive, or select **Choose again** to have Mercbot make a new folder in the same Drive and move the files into it.
-- **In the home's own storage:** Nextcloud or any storage with a WebDAV address. Fill in the **Address**, **Username** and **Password**, tick **It's Nextcloud** if it is, and select **Save**. Mercbot checks the storage before saving the choice, and the files live there in a Mercbot folder.
+- **In Google Drive:** choose one of the Google Drive accounts connected in the home in Connect apps, and select **Save and move the files**. Mercbot makes one folder there, named after the home, and keeps the files in it. With no account connected yet, **Connect Google Drive** opens Connect apps. If the account needs signing in again, this section says so and, for whoever can (the person who connected it, and owners and admins), shows **Sign in again**. It also shows the Drive's free space and warns when less than 1 GB is free. If Mercbot's folder is in Drive's bin (or was deleted), it says so: what the bots save goes to the bin with it, and Google deletes the bin's files after 30 days. Take the folder out of the bin in Google Drive, or select **Choose again** to have Mercbot make a new folder in the same Drive and move the files into it.
+- **In the home's own storage:** Nextcloud or any storage with a WebDAV address. Fill in the **Address**, **Username** and **Password**, tick **It's Nextcloud** if it is, and select **Save and move the files** (just **Save** when the files are there already). Mercbot checks the storage before saving the choice, and the files live there in a Mercbot folder.
 
-Saving another place moves all the home's files there, every time, and the new place becomes an exact copy of them: whatever was there before is replaced. This section shows the move as it goes, with **Cancel** until it's done. Meanwhile the files can be read but not changed, and the chats' computers sleep; a command a bot started before the move is waited for (at most 30 minutes), as it may still save files. Once it's done, a Google Drive folder left behind goes to that Drive's bin, where Google keeps it for 30 days, and Mercbot's own copy is deleted; a copy in the home's own storage stays. A move that's cancelled or fails leaves the files where they were and says why. If the files can't be read where they are, for example in a Google Drive that needs signing in again, Mercbot says so and offers **Switch without the files**, which leaves them there.
+Saving another place moves all the home's files there (its button says **Save and move the files**), every time, and the new place becomes an exact copy of them: whatever was there before is replaced. This section shows the move as it goes, with **Cancel** until it's done. Meanwhile the files can be read but not changed, and the chats' computers sleep; a command a bot started before the move is waited for (at most 30 minutes), as it may still save files. Once it's done, a Google Drive folder left behind goes to that Drive's bin, where Google keeps it for 30 days, and Mercbot's own copy is deleted; a copy in the home's own storage stays. A move that's cancelled or fails leaves the files where they were and says why. If the files can't be read where they are, for example in a Google Drive that needs signing in again, Mercbot says so and offers **Switch without the files**, which leaves them there.
 
 Only owners and admins can change this. See [Files, documents and pictures](/help/files).
 
@@ -88,7 +88,7 @@ Where the home's pages are published, if you have a website of your own:
 
 Then enter **Its address on the web**: where the web server serves that folder, such as `https://example.com/pages/`. Select **Save**: Mercbot checks the folder or the bucket before saving, and says what's wrong if it can't use it. The access key and secret are kept locked with the vault's key and never shown again; leave them empty to keep the saved ones.
 
-Each page you publish goes in a folder of its own there, at the address followed by the page's name. Mercbot only ever replaces or removes folders it put there itself. While pages are published, the folder or bucket can't be changed and **Remove website** is refused: unpublish them first. A new address or place asks for confirmation again at its next first publish. Only owners and admins set this up. See [Publish a page to your website](/help/files#publish-a-page-to-your-website).
+Each page you publish goes in a folder of its own there, at the address followed by the page's name. Mercbot only ever replaces or removes folders it put there itself. While pages are published, the folder or bucket can't be changed and **Remove website** doesn't ask anything: it says which pages are published and that each is unpublished from the page's **Share**. With none published, it asks first, then forgets the website. A new address or place asks for confirmation again at its next first publish. Only owners and admins set this up. See [Publish a page to your website](/help/files#publish-a-page-to-your-website).
 
 ## Computer, Templates and Vault
 
@@ -179,8 +179,10 @@ The version, with a button to copy it. Mercbot on your own computer is updated w
 
 **Settings** > **General** > **Account details** opens your account page. It has:
 
-- **Profile:** your picture (upload or **Remove avatar**) and **Display name**. Your email is shown but managed by your sign-in account. Your picture also shows on the account button at the bottom of the sidebar; without one, the button shows your initials.
-- **Preferences**, **Bots** (the same **Auto-review** switch and rules as **Permissions**) and **Spending** (this month's figure).
+- **Profile:** your picture (upload or **Remove avatar**) and **Display name**. Your email is shown but can't be changed here. Your picture also shows on the account button at the bottom of the sidebar; without one, the button shows your initials.
+- **Preferences:** your language, time zone, date and number formats, currency and avatar size, saved with **Save preferences**.
+
+The theme and accent colour, your bots' rules and this month's spending are in **Settings** itself (**General**, **Permissions** and **Spending**), so they aren't repeated here.
 
 Mercbot doesn't send product, activity or security emails yet, so there are no notification switches.
 
@@ -201,7 +203,7 @@ A bot's own options are on its card: select the bot under **Bots** in the sideba
   - **Archive**, for the bot's maker and the home's owners and admins.
 - **Files** (the file browser, open at the bot's own files, with every other place you can open beside them), **Library** and **Computer** (the chat's computer in your chat with the bot, else the chats you share and those it leads) tabs.
 
-A room's own options are in its **Chat details**: its people and bots, whether it's Public or Private, its files, its computer, which of its bots leads it, and its routines, and **Leave chat**, **Archive** (a Public room) or **Hide from sidebar** (a Private one), and **Delete chat**. See [Rooms, people and bots](/help/chats).
+A room's own options are in its **Chat details**: its people and bots, whether it's Public or Private, its files, its computer, which of its bots leads it, and its routines, and **Leave room**, **Archive** (a Public room) or **Hide from sidebar** (a Private one), and **Delete room**. See [Rooms, people and bots](/help/chats).
 
 Connected apps, their accounts and their tool switches are in **Connect apps**, in the sidebar.
 
@@ -223,7 +225,7 @@ Mercbot shows news inside the app:
 
 Right-click a chat and choose **Mark as unread** to keep it in view for later.
 
-Mercbot can also tell you on your phone or computer, with notifications you turn on in [General → Notifications](#notifications): a routine's or a watch's result, a bot waiting for you, and messages and mentions. It doesn't send emails when a bot replies or a routine runs. Everything waits in the chat, marked unread, whether or not a notification went.
+Mercbot can also tell you on your phone or computer, with notifications you turn on in [Notifications](#notifications): a routine's or a watch's result, a bot waiting for you, and messages and mentions. It doesn't send emails when a bot replies or a routine runs. Everything waits in the chat, marked unread, whether or not a notification went.
 
 ## How errors appear
 

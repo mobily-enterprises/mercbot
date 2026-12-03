@@ -19,7 +19,7 @@ When you ask a bot something, it reads, besides the chat you're in:
 - **its Rooms memory** of the Public chats it's in;
 - **what was said since**, in its other chats that this chat may read: the newest lines of each, newest chats first.
 
-It can also search what was said with **recall**, in its own chats, in one chat by name, or in every chat this chat may read, the home's Public chats it isn't in too, and read more of one chat around a line it found.
+It can also search what was said, in its own chats, in one chat by name, or in every chat this chat may read, the home's Public chats it isn't in too, and read more of one chat around a line it found.
 
 A bot says where something came from ("Priya said in Trip planning that…"), and brings up another chat only when it helps.
 
@@ -68,7 +68,7 @@ Only in a chat whose people are all in that Private chat too, such as your chat 
 
 ### Why doesn't a bot know what I said a minute ago in another chat?
 
-Its Rooms memory is made in the background. What came after it is in "what was said since", for chats this chat may read; a bot can also search for it with recall.
+Its Rooms memory is made in the background. What came after it is in "what was said since", for chats this chat may read, and a bot can also search for it. Ask it to look in that chat by name.
 
 ### Does remembering cost anything?
 

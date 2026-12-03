@@ -18,13 +18,13 @@ const add = (choice) => emit("continue", { plugin: props.plugin, ...choice });
 </script>
 
 <template>
-  <v-dialog v-model="open" width="380" :aria-label="plugin ? `Link ${plugin.name} to Mercbot` : undefined">
+  <v-dialog v-model="open" width="380" :aria-label="plugin ? `Connect ${plugin.name} to Mercbot` : undefined">
     <div v-if="plugin" class="mb-explainer">
       <button type="button" class="mb-explainer__close" aria-label="Close" @click="open = false">
         <v-icon icon="$close" size="18" />
       </button>
       <MercbotPluginLogo :plugin="plugin" :size="56" />
-      <h2 class="mb-explainer__title">Link {{ plugin.name }} to Mercbot</h2>
+      <h2 class="mb-explainer__title">Connect {{ plugin.name }} to Mercbot</h2>
       <p class="mb-explainer__subtitle">So {{ botName }} can work in {{ plugin.name }} for you.</p>
       <ul class="mb-explainer__points">
         <li><v-icon icon="$check" size="16" />Nothing gets changed or sent without a yes on its card first.</li>

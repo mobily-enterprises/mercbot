@@ -603,7 +603,7 @@ export function createScripts({
   /** A script's run as runNamed's: refused when switched off, and its failure said as the caller's error. */
   async function runRow(row, input, via, reach, options, out = null) {
     if (!row.enabled) {
-      throw new GateError(409, `“${row.summary}” is switched off (the app's Logic tab).`, {
+      throw new GateError(409, `“${row.summary}” is switched off: an owner or admin can switch it on in the app's Logic tab.`, {
         code: "apps_script_switched_off",
         params: { script: row.summary }
       });

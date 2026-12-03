@@ -113,7 +113,7 @@ test("an archived chat is read-only for everyone in it, sits in Archived chats, 
     await expect(banner(page)).toBeVisible();
     await archivedChats(page).getByRole("button", { name: `${title}, archived`, exact: true }).click({ button: "right" });
     await expect(shell.menuItems(page).filter({ hasText: /^Unarchive$/u })).toBeVisible();
-    await expect(shell.menuItems(page).filter({ hasText: /^(Archive|Pin|Rename chat)$/u })).toHaveCount(0);
+    await expect(shell.menuItems(page).filter({ hasText: /^(Archive|Pin|Rename room)$/u })).toHaveCount(0);
     const again = answered(page, "POST", `${path}/unarchive`);
     await shell.menuItems(page).filter({ hasText: /^Unarchive$/u }).click();
     expect((await again).ok()).toBe(true);

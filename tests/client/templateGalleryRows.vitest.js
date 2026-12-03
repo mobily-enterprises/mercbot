@@ -7,8 +7,9 @@ import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
 
-// The template gallery's page (TemplateBrowser.vue, D-43): each template's row opens its page, and its Add opens its
-// share page. They're two links side by side, never one inside the other (a link can't hold another, and a screen
+// The template gallery's page (TemplateBrowser.vue, D-43): each template's row opens its page, and its Add opens Mercbot
+// with it chosen, where Add bots shows all of it before anything is added (UX pass: the share page in between asked for
+// Add to Mercbot a second time). They're two links side by side, never one inside the other (a link can't hold another, and a screen
 // reader or the keyboard would reach only one). Rendered as the server renders the page, with the gallery as it loaded.
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({
   usePaths: () => ({ page: (path, { surface } = {}) => `/${surface || "templates"}${path}` })
@@ -41,14 +42,14 @@ async function galleryPage(page = TemplateBrowser, { query = "" } = {}) {
 }
 
 describe("the template gallery's rows", () => {
-  it("are each a link to the template's page beside an Add link to its share page, neither inside the other", async () => {
+  it("are each a link to the template's page beside an Add link that opens Mercbot with it chosen, neither inside the other", async () => {
     const html = await galleryPage();
     const rows = html.slice(html.indexOf('aria-label="Home"'));
     const links = [...rows.matchAll(/<a\b[^>]*class="([^"]*)"[^>]*href="([^"]*)"[^>]*>|<a\b[^>]*href="([^"]*)"[^>]*class="([^"]*)"[^>]*>|<\/a>/gu)]
       .map((match) => (match[0] === "</a>" ? "end" : `${(match[1] || match[4]).split(" ")[0]} ${match[2] || match[3]}`));
     expect(links).toEqual([
-      "mb-tbrowse__row /templates/weekly-meal-planner", "end", "mb-tbrowse__add /share/weekly-meal-planner", "end",
-      "mb-tbrowse__row /templates/bill-tracker", "end", "mb-tbrowse__add /share/bill-tracker", "end"
+      "mb-tbrowse__row /templates/weekly-meal-planner", "end", "mb-tbrowse__add /start/?template=weekly-meal-planner", "end",
+      "mb-tbrowse__row /templates/bill-tracker", "end", "mb-tbrowse__add /start/?template=bill-tracker", "end"
     ]);
   });
 });

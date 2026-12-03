@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { embedMode, embeddedAddress, keptPath, leaveNotice, listenToApps, pathToGo, takeNotice, tellParent } from "../../src/components/apps/appEmbed.js";
+import { embedMode, embeddedAddress, keptPath, leaveNotice, listenToApps, pathToGo, takeNotice, tellParent, withoutFramedBanner } from "../../src/components/apps/appEmbed.js";
 
 // An app kept open (D-185, D-202): the same app page in a frame of the home's page, on its own screen above the bar or
 // beside the chats, told where it runs by its address, talking to the home's page around it with small messages from its
@@ -70,5 +70,26 @@ describe("an embedded app's messages", () => {
     const view = { location: { origin: "https://here.test" } };
     view.parent = view;
     expect(tellParent({ action: "go", slug: "crm", path: "/w/home" }, view)).toBe(false);
+  });
+});
+
+// The page around an app kept open already says which copy this is ("Test", "Development"): the app's frame shows no
+// second one of its own (JSKIT's environment banner, on every page the shell boots), and a page of its own keeps it.
+describe("the environment's banner on an app page", () => {
+  const page = () => {
+    const banner = { remove: vi.fn() };
+    return { banner, document: { getElementById: (id) => (id === "jskit-app-environment-banner" ? banner : null) } };
+  };
+
+  it("goes from an app in a frame of the home's page, so the page shows one", () => {
+    const { banner, document } = page();
+    withoutFramedBanner("panel", document);
+    expect(banner.remove).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays on an app opened as a page of its own", () => {
+    const { banner, document } = page();
+    withoutFramedBanner("", document);
+    expect(banner.remove).not.toHaveBeenCalled();
   });
 });

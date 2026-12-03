@@ -11,7 +11,7 @@ Mercbot makes your first home, called "*your first name*'s home", with you as it
 | Its people and bots, under **People** and **Bots** in the sidebar | Your Private rooms, shared only with their members, and your private chats with a person or a bot |
 | Its Public rooms, which everyone in it can open | Your own skills |
 | What each chat's bots make there, with the chat | Your **Auto-review** switch and your rules |
-| The shared files folder | Your pins, sections, folded sections and unread marks |
+| **Home files**, its shared folder | Your pins, sections, folded sections and unread marks |
 | Every account connected in the home, and the vault | |
 | Apps, their tables and records | |
 | Where the home keeps its files, and its spending | |
@@ -25,7 +25,7 @@ The current home's name sits at the top of the sidebar, with a small coloured ti
 To switch homes:
 
 1. Click the home's name at the top of the sidebar.
-2. Choose a home from the list. Each one shows your role there, and a tick marks the one you're in.
+2. Choose a home from the list. A tick marks the one you're in; when your role differs between your homes, each shows your role there.
 
 To create a home:
 
@@ -34,7 +34,7 @@ To create a home:
 3. Under **Name your home**, type its name (for example, "The Smiths").
 4. Press **Create home**.
 
-The new home opens with Mercbot's welcome chat, which helps you add the bots you need, or use **+** beside **Bots** in the sidebar (see [Start with a ready-made set](#start-with-a-ready-made-set)).
+The new home opens with Mercbot's welcome chat, which helps you add the bots you need, or use **+** beside **Bots** in the sidebar (see [Start with a ready-made set](#start-with-a-ready-made-set)). Since you've met Mercbot already, it doesn't ask for a name again or explain how it works: it welcomes you to the new home by name and asks only what's this home's own. You can rename it on its card.
 
 You're the owner of every home you create. The sidebar's rooms, people and bots, Connect apps and Apps all change to the home you're in. Each home keeps its own pinned chats, sections, folded sections and pinned apps for you.
 
@@ -42,7 +42,7 @@ You're the owner of every home you create. The sidebar's rooms, people and bots,
 
 Pick what you need help with, and Mercbot adds a few bots that work well together: the six that help run a busy household, say, or the five a small shop needs. Since each home has its own bots, files and Apps, a set usually goes with a home of its own:
 
-- **A new home's welcome chat:** once you've named Mercbot, while the home has no bot but it, Mercbot asks "What's this home for? I can suggest a few bots to help with it." **Describe what I need** opens **Add bots** on **Describe what you need**, and **Show me ready-made teams** opens it on its ready-made sets; nothing is added until you say so there. **Not now**, or typing a message instead, skips the question.
+- **A new home's welcome chat:** once you've named Mercbot (in a later home, straight after its welcome), while the home has no bot but it, Mercbot asks "What's this home for? I can suggest a few bots to help with it." **Describe what I need** opens **Add bots** on **Describe what you need**, and **Show me ready-made sets** opens it on its ready-made sets; nothing is added until you say so there. **Not now**, or typing a message instead, skips the question.
 - **Add bots**, the **+** beside **Bots**, adds a set to the home you're in at any time with **A ready-made set**, for example when a company adds another part of its work. See [A ready-made set](/help/bots#a-ready-made-set).
 - When no set fits, **Describe what you need** in **Add bots**, and Mercbot suggests bots for it, including new ones written for your home. See [Describe what you need](/help/bots#describe-what-you-need).
 
@@ -91,13 +91,13 @@ Every account connected in **Connect apps** belongs to the home it was connected
 - **Who changes it:** the person who added it, and the home's owners and admins, rename it, sign it in again, choose its pace and remove it. Removing asks "Remove it for everyone in *home*?" first.
 - **Emails still say whose they are.** A draft card shows which mailbox it's sent from, and nothing goes until someone answers it, as with any card.
 - **Sign-in codes stay with their owner.** A bot that reads a mailbox someone else connected doesn't see the sign-in codes or sign-in links in it.
-- **Someone who leaves takes their accounts.** When a person is removed from the home, the accounts they connected there are removed too, and the **Activity** tab in **Apps** lists each one. Who they were in Sedna is forgotten too, so that Sedna user is free for someone else in the home.
+- **Someone who leaves takes their accounts.** When a person is removed from the home, the accounts they connected there are removed too, and the **Activity** tab in **BotApp Center** lists each one. Who they were in Sedna is forgotten too, so that Sedna user is free for someone else in the home.
 
 When several accounts fit a request (two Gmail accounts), the bot asks which one and keeps to your answer in that chat. Switching actions on and off in an app's **Tools** applies to the whole home, and only its owners and admins can.
 
 ## Files, computers and the vault
 
-**Files.** Each chat has its own folder, where its bots keep what they make there; everyone who can open the chat can open it. Each bot also has a folder of its own, and the home has a shared folder that everyone in the home and all its bots can see. From a Private chat, a bot asks you on a card before putting something in its own folder or the shared one.
+**Files.** Each chat has its own folder, where its bots keep what they make there; everyone who can open the chat can open it. Each bot also has a folder of its own, and the home has a shared folder, **Home files**, that everyone in the home and all its bots can see. A bot asks you on a card before it copies or moves a file to its own folder or **Home files**.
 
 **Where files are kept.** Owners and admins choose in **Settings**, under **Files**: **On Mercbot**, **In Google Drive** (a Google Drive account connected in Connect apps, where Mercbot makes one folder for the home), or **In the home's own storage** (Nextcloud or any storage with a WebDAV address, with a username and password). Mercbot checks the storage before saving the choice and never shows the password again. Changing it moves all the home's files to the new place, which becomes an exact copy of them; meanwhile they can be read but not changed.
 
@@ -120,7 +120,7 @@ Nothing in a home's Apps is private: everyone in the home uses every app and vie
 |---|---|
 | The Builder | Which bot of the home builds its apps |
 | How apps look | The home's colour, light or dark, font, corners, spacing and logo |
-| Templates | Installed straight from **Templates**, or by asking the Builder |
+| Templates | Installed straight from **Get BotApps** in **BotApp Center**, or by asking the Builder |
 | Scripts | Switched off and on; which outside addresses they may call |
 
 Every change to the home's records is recorded in **Activity**, with who made it.
@@ -139,7 +139,7 @@ Spending is only reported: the home's bots never stop because of it.
 A checklist for a new family or team home:
 
 1. Create the home and give it a name everyone will recognise.
-2. In the welcome chat, answer **Me and other people**, so the home has a chat for everyone. Then invite the people and add the bots you need, with the **+** beside **People** and **Bots** in the sidebar.
+2. In the welcome chat, answer **Me and other people**, so the home has a chat for everyone. Then add the bots you need with the **+** beside **Bots** in the sidebar. Where your copy of Mercbot lets people join a home, the **+** beside **People** invites them.
 3. Connect the accounts the home will share (the family calendar, the shared inbox). Remind everyone that an account they connect here is used by everyone in the home.
 4. Choose where the home keeps its files, if you'd rather use your own storage.
 5. Pick a Builder for Apps. Everyone in the home sees all of its apps and data, so keep anything some members mustn't read out of them.

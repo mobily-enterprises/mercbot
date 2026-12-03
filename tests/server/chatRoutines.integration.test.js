@@ -107,10 +107,30 @@ test("asked in chat, a bot resumes or changes a routine only for the person it r
     assert.equal(answer.body.text, refusal, `Ben's ${Object.keys(change)[0]}`);
   }
   assert.deepEqual(await stored(), { enabled: false, instructions: "", name: "Weekly menu" }, "Anna's routine is as it was");
+  // A card answered after its routine was renamed or deleted names the routine it looked for, in quotes, and says nothing changed.
+  assert.equal((await ACTIONS.update_routine.run(askedBy(anna), { routine: "Party plan", running: "true" })).body.text,
+    'There\'s no routine called "Party plan" here now, so nothing was changed.');
 
   assert.equal((await ACTIONS.update_routine.run(askedBy(anna), { routine: "Weekly menu", running: "true" })).body.text, "Started routine");
   assert.equal((await ACTIONS.update_routine.run(askedBy(ben), { routine: "Weekly menu", running: "false" })).body.text, "Paused routine");
   assert.equal((await stored()).enabled, false, "Ben has it paused");
+});
+
+// A routine switched back on by asking a bot says what happened to it: "Started" for one set up paused that never ran,
+// "Resumed" for one that ran before it was paused, as its switch's Resume says.
+test("asked in chat to run a paused routine, a bot says Started for one that never ran and Resumed for one that ran", async (context) => {
+  const { kit, homeId, anna, chef, kitchenChat, menu } = await kitchen(context);
+  const asAnna = {
+    work: kit.records.work,
+    call: { context: kit.records.readers.forBot({ homeId, botId: chef, chatId: kitchenChat.id, askerId: anna }) },
+    chatBotId: kitchenChat.chatBotIds.get(chef),
+    userId: anna
+  };
+  const running = async (value) => (await ACTIONS.update_routine.run(asAnna, { routine: "Weekly menu", running: value })).body.text;
+  assert.equal(await running("true"), "Started routine", "set up paused, it never ran");
+  assert.equal(await running("false"), "Paused routine");
+  await knex("bot_routines").where({ id: menu }).update({ last_run_at: new Date("2026-11-29T16:00:00Z") });
+  assert.equal(await running("true"), "Resumed routine", "it ran before it was paused");
 });
 
 test("a bot's routines read the same statements across 2 chats as across 12", async (context) => {
@@ -137,6 +157,23 @@ test("a bot's card in a chat reads that bot's routines there in the query, never
   assert.deepEqual(await read(shared.id, chef), [chefs]);
   assert.deepEqual(await read(kitchenChat.id, chef), [menu]);
   assert.deepEqual((await read(shared.id)).sort((a, b) => a - b), [chefs, souss].sort((a, b) => a - b), "without a bot, the chat's every routine");
+});
+
+// The line a routine's setting up writes says when it runs, in the bot's words with the time zone, so the chat shows it
+// without opening Chat details (D-241); one set up paused, which doesn't run yet, names it alone.
+test("a routine's line in the chat says when it runs, after its name", async (context) => {
+  const { kit, homeId, anna, chef, kitchenChat } = await kitchen(context);
+  const asked = {
+    work: kit.records.work,
+    call: { context: kit.records.readers.forBot({ homeId, botId: chef, chatId: kitchenChat.id, askerId: anna }) },
+    chatBotId: kitchenChat.chatBotIds.get(chef),
+    userId: anna
+  };
+  const plan = { name: "Weekly chores rota", schedule: "Every Monday around 9:00 (Europe/London)", cron: "0 9 * * 1", timezone: "Europe/London", instructions: "Share the rota." };
+  const made = await ACTIONS.create_routine.run(asked, plan);
+  assert.deepEqual([made.body.text, made.body.name], ["Created routine", "Weekly chores rota · Every Monday around 9:00 (Europe/London)"]);
+  const paused = await ACTIONS.create_routine.run(asked, { ...plan, name: "Later", paused: "true" });
+  assert.deepEqual([paused.body.text, paused.body.name], ["Created routine, paused", "Later"]);
 });
 
 test("two routines of one name set up at once for a bot in a chat make one, and the second is refused plainly", async (context) => {

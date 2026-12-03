@@ -5,12 +5,18 @@ import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
 
-// A bot's secure form, opened from its card in the timeline: Submit and Close each answer that card, so the bot carries
+// A bot's secure form, opened from its card in the timeline: Sign in (or Send code) and Close each answer that card, so the bot carries
 // on, or hears no. The app cards read the apps' routes as they show; none is in this chat.
 vi.mock("../../src/components/apps/MercbotViewCard.vue", () => ({ default: { render: () => null } }));
 vi.mock("../../src/components/apps/MercbotViewViewer.vue", () => ({ default: { render: () => null } }));
 vi.mock("../../src/components/apps/MercbotAppDraftCard.vue", () => ({ default: { render: () => null } }));
 vi.mock("../../src/components/apps/MercbotFieldRemovalCard.vue", () => ({ default: { render: () => null } }));
+// The form's dialog renders its content in place, as it does once it's open in a browser (on the server Vuetify's
+// overlays render nothing).
+vi.mock("vuetify/components/VDialog", async () => {
+  const { defineComponent, h: render } = await import("vue");
+  return { VDialog: defineComponent({ name: "VDialog", setup: (_props, { slots }) => () => render("div", { class: "v-dialog" }, slots.default?.()) }) };
+});
 const { default: MercbotTimeline } = await import("../../src/components/mercbot/MercbotTimeline.vue");
 const { default: MercbotSecureForm } = await import("../../src/components/mercbot/MercbotSecureForm.vue");
 
@@ -44,7 +50,7 @@ async function answersAfter(steps) {
 }
 
 describe("a secure form", () => {
-  it("answers its card with what was typed on Submit", async () => {
+  it("answers its card with what was typed on Sign in", async () => {
     const answers = await answersAfter((form) => {
       form.username = " anna@rossi.it ";
       form.password = "hunter2";
@@ -56,5 +62,20 @@ describe("a secure form", () => {
   it("answers its card with no on Close, so the bot isn't left waiting", async () => {
     const answers = await answersAfter((form) => form.close());
     expect(answers).toEqual([{ message: FORM, answer: { action: "close" } }]);
+  });
+});
+
+describe("a secure form's buttons", () => {
+  /** The form's buttons' words, in order, rendered open for `form`. */
+  async function buttonWords(form) {
+    const app = createSSRApp({ render: () => h(MercbotSecureForm, { modelValue: true, site: "ikea.com", form, homeName: "Rossi family" }) });
+    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+    const html = await renderToString(app);
+    return [...html.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/gu)].map(([, inside]) => inside.replace(/<[^>]*>/gu, "").trim()).filter(Boolean);
+  }
+
+  it("names what the main one does: Sign in on a sign-in form, Send code on a code's", async () => {
+    expect(await buttonWords("login")).toEqual(["Close", "Sign in"]);
+    expect(await buttonWords("code")).toEqual(["Close", "Send code"]);
   });
 });

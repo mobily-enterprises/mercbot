@@ -80,7 +80,7 @@ test("fields and one-to-one extensions wait for the person's yes, then are made 
   const [{ actionId, input }] = tess.asked;
   assert.equal(actionId, "table_extend");
   assert.deepEqual(input.as, { type: "bot", id: "1", name: "Tess" });
-  assert.equal(TABLE_ACTIONS.table_extend.question(input), "Shall I add a \"VIP details\" table that holds more about each record of Contacts, with tier?");
+  assert.equal(TABLE_ACTIONS.table_extend.question(input), "Shall I add a \"VIP details\" table that holds more about each record of Contacts, with Tier?");
   assert.equal(TABLE_ACTIONS.table_extend.alwaysAsks, true);
   const made = await TABLE_ACTIONS.table_extend.run({ apps, call }, input);
   assert.deepEqual([made.result.table, made.body.detail], ["vip_details", "Added the table \"VIP details\", one row per record of Contacts."]);
@@ -94,7 +94,12 @@ test("fields and one-to-one extensions wait for the person's yes, then are made 
   await run(tess.tools.tableFieldAdd, { table: "contacts", field: { key: "shoe_size", type: "number" } });
   const fieldInput = tess.asked[1].input;
   assert.equal(tess.asked[1].actionId, "table_field_add");
-  assert.equal(TABLE_ACTIONS.table_field_add.question(fieldInput), "Shall I add a \"shoe_size\" field (number) to Contacts?");
+  // The card names the field as it will be called ("Shoe size"), and its kind in words, never the key or the type's code.
+  assert.equal(TABLE_ACTIONS.table_field_add.question(fieldInput), "Shall I add a \"Shoe size\" field (number) to Contacts?");
+  assert.equal(
+    TABLE_ACTIONS.table_field_add.question({ table: "contacts", tableName: "Contacts", field: { key: "notes", type: "longtext" } }),
+    "Shall I add a \"Notes\" field (long text) to Contacts?"
+  );
   const added = await TABLE_ACTIONS.table_field_add.run({ apps, call }, fieldInput);
   assert.deepEqual([added.result.field, added.body.detail], ["shoe_size", "Added the field \"Shoe size\" to Contacts."]);
   assert.match((await run(tess.tools.tableFieldAdd, { table: "contacts", field: { key: "email", type: "email" } })).error, /already has a field "email"/u);

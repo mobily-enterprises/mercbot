@@ -24,7 +24,7 @@ const glide = () => (typeof window !== "undefined" && window.matchMedia("(prefer
 
 /**
  * Following the newest message: the chat follows while the reader is at the bottom, and
- * stops only when they scroll up themselves. The chat's own gliding never counts as that, and
+ * stops only when they scroll up themselves (a move up, outside the chat's own glide). The chat's own gliding never counts as that, and
  * content that grows afterwards (a picture, a reply landing) is followed too. The space under the
  * last message matches the message box, whatever its height. While the reader is scrolled up,
  * what arrives leaves the view where it is and is counted in `unseen`, for the "new messages" pill;
@@ -44,15 +44,21 @@ export function useChatScroll({ scroller, column, dock, messages, status, me, ch
   const following = ref(true);
   const unseen = ref(0);
   let gliding = 0;
+  // Where the chat was at its last scroll: only a move up is the reader's own. A glide toward the newest message that
+  // takes longer than expected (a long way on a phone) still moves down, and never stops the following. Unknown at
+  // first, so a first look away from the bottom is the reader's.
+  let lastTop = Number.POSITIVE_INFINITY;
 
   function updateScrollState() {
     const element = scroller.value;
     if (!element) return;
+    const movedUp = element.scrollTop < lastTop - 1;
+    lastTop = element.scrollTop;
     awayFromBottom.value = element.scrollHeight - element.scrollTop - element.clientHeight > 4;
     if (!awayFromBottom.value) {
       following.value = true;
       unseen.value = 0;
-    } else if (Date.now() > gliding) following.value = false;
+    } else if (movedUp && Date.now() > gliding) following.value = false;
   }
 
   function scrollToBottom(behavior = glide()) {
@@ -60,6 +66,7 @@ export function useChatScroll({ scroller, column, dock, messages, status, me, ch
     gliding = Date.now() + 900;
     following.value = true;
     unseen.value = 0;
+    lastTop = scroller.value.scrollTop;
     scroller.value.scrollTo({ top: scroller.value.scrollHeight, behavior });
   }
 

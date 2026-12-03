@@ -19,7 +19,8 @@ async function openHome(page: Page, query = "") {
   const shell = page.locator(".mb-shell");
   await expect(shell.or(next).first()).toBeVisible();
   if (await next.isVisible()) {
-    for (let slide = 0; slide < 3; slide += 1) await next.click();
+    for (let slide = 0; slide < 2; slide += 1) await next.click();
+    await page.locator(".mb-intro").getByRole("button", { name: "Get started" }).click();
   }
   await expect(shell).toBeVisible();
   return home;

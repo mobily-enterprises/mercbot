@@ -169,14 +169,14 @@ export const chatsApi = {
 };
 
 // Delay before each step of the welcome chat (and of a bot's first chat with a person) runs, and the status line shown
-// while waiting; the steps waiting on the person's answer (ask-name, home-for, home-people) have none (onboarding.js).
+// while waiting: only long enough for each line to arrive as a person reads (UX pass: 24 s of them became 11 s); the steps waiting on the person's answer (ask-name, home-for, home-people) have none (onboarding.js).
 export const ONBOARDING_TIMING = {
-  start: { delay: 6000, status: "Getting things started" },
-  confirm: { delay: 3000, status: "Thinking it over" },
-  rename: { delay: 5000, status: "Wrapping up" },
-  about: { delay: 2000, status: "Wrapping up" },
-  connect: { delay: 4000, status: "Explaining how I work" },
-  settle: { delay: 4000, status: "Setting up your apps" },
+  start: { delay: 1500, status: "Getting things started" },
+  confirm: { delay: 1500, status: "Thinking it over" },
+  rename: { delay: 1500, status: "Wrapping up" },
+  about: { delay: 1500, status: "Wrapping up" },
+  connect: { delay: 2500, status: "Explaining how I work" },
+  settle: { delay: 2500, status: "Setting up your apps" },
   "await-nudge": { delay: 180000, status: "" },
   "intro-greet": { delay: 2500, status: "Typing" },
   "intro-ask": { delay: 1500, status: "Typing" },

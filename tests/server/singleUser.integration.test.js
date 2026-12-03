@@ -152,7 +152,7 @@ test("a person's own copy opens with its key, and refuses whatever breaks a rule
   for (const headers of [{}, { cookie: `mercbot_key=${randomBytes(32).toString("hex")}` }, { cookie: `mercbot_key=${key.toUpperCase()}` }]) {
     const refused = await send(port, { url: "/api/session", headers });
     assert.equal(refused.status, 401, JSON.stringify(headers));
-    assert.match(refused.body, /Open Mercbot with <code>mercbot open<\/code>\./u);
+    assert.match(refused.body, /To open Mercbot, run <code>mercbot open<\/code> in a terminal on this computer\./u);
     assert.equal(refused.headers["cache-control"], "no-store");
   }
   for (const given of [key.toUpperCase(), randomBytes(32).toString("hex")]) {
@@ -230,7 +230,7 @@ test("a person's own copy opens with its key, and refuses whatever breaks a rule
     for (const headers of [{}, { cookie: `mercbot_key=${key.toUpperCase()}` }]) {
       const refused = await websocket(port, url, headers);
       assert.equal(refused.status, 401, url);
-      assert.match(refused.body, /Open Mercbot with/u);
+      assert.match(refused.body, /To open Mercbot, run <code>mercbot open<\/code>/u);
     }
     assert.equal((await websocket(port, url, { cookie: `mercbot_key=${key}`, origin: "http://evil.example" })).status, 403, url);
   }

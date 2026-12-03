@@ -60,7 +60,7 @@ async function inChat(act) {
       await act(this.$.setupState);
     }
   });
-  await renderToString(app);
+  return renderToString(app);
 }
 
 describe("an app's chat", () => {
@@ -129,7 +129,17 @@ describe("an app's chat when a request fails", () => {
     expect(calls.answers).toEqual([["36", "632", ["A"]]]);
   });
 
-  it("says older messages didn't load, keeping those shown, and reads them on Retry", async () => {
+  it("offers Try again where older messages didn't load, in the words the chats use", async () => {
+    calls.olderFails = 1;
+    const html = await inChat(async (chat) => {
+      chat.messages = [{ id: "630", kind: "text", role: "bot", body: { text: "Hello." } }];
+      await chat.loadOlder();
+    });
+    const alert = /data-testid="app-bot-chat-older-problem"[\s\S]*?<\/button>/u.exec(html)?.[0] ?? "";
+    expect(alert.replace(/<[^>]+>/gu, " ").replace(/\s+/gu, " ").replace(/^.*?>/u, "").replaceAll("&#39;", "'").trim()).toBe("Older messages didn't load. Try again");
+  });
+
+  it("says older messages didn't load, keeping those shown, and reads them on Try again", async () => {
     calls.olderFails = 1;
     const seen = [];
     await inChat(async (chat) => {

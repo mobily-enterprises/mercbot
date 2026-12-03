@@ -7,9 +7,9 @@ import { theme } from "../../src/theme/index.js";
 
 // New room (plan 4.3, D15): Public (the default) or Private, each with what it means and fixed once the room has
 // started, and a Name it needs, with no To: line, no bots and no first message. Create makes the room with the person
-// alone in it and opens it; a private room then opens Invite; what the server says of the name shows under it. Continue
+// alone in it and opens it, then Invite, public or private; what the server says of the name shows under it. Continue
 // with others (D-114) opens it from a direct chat: Public, the bot coming along, and its note put in the new room's
-// composer unless the person wrote there. The chat routes are a stand-in that notes each call and answers what the
+// composer unless the person wrote there, with no Invite (its bot is there already). The chat routes are a stand-in that notes each call and answers what the
 // server would.
 const log = vi.hoisted(() => []);
 // The chat a create makes (or the error it answers), and the hand-over note.
@@ -86,7 +86,7 @@ describe("New room", () => {
     expect(html).toMatch(/<label class="mb-new-chat__label" for="mb-new-chat-name">Name<\/label>/u);
     expect(html).toMatch(/<input id="mb-new-chat-name"[^>]*aria-required="true"/u);
     for (const gone of ["To:", "Title (optional)", "Or join a public chat", "First message", "Start"]) expect(text(html)).not.toContain(gone);
-    expect(buttons(html).map((entry) => entry.text).filter(Boolean)).toEqual(["Cancel", "Create"]);
+    expect(buttons(html).map((entry) => entry.text).filter(Boolean)).toEqual(["Cancel", "Create room"]);
   });
 
   it("shows what the server said of the name under it, and Creating… while it's made", async () => {
@@ -125,7 +125,7 @@ describe("making a room", () => {
         log.push(["showChat", chatId]);
         open.value = { ...MADE, id: chatId };
       },
-      onPrivate: (chat) => log.push(["invite", chat.id]),
+      onMade: (chat) => log.push(["invite", chat.id]),
       reportFailure: (words, cause) => log.push(["reportFailure", words, cause])
     });
     return { ...flow, drafts, currentDraft };
@@ -148,7 +148,7 @@ describe("making a room", () => {
     expect(flow.newChat.value.problem, "typing clears it").toBe("");
   });
 
-  it("makes the room with the person alone in it, once, and opens it; a public one opens nothing else", async () => {
+  it("makes a public room with the person alone in it, once, opens it, then opens Invite", async () => {
     const flow = newChatFlow();
     flow.openNewChat();
     flow.changeNewChat({ name: "  Kitchen reno " });
@@ -156,7 +156,8 @@ describe("making a room", () => {
     expect(log).toEqual([
       ["create", { kind: "public", title: "Kitchen reno", people: [], bots: [] }],
       ["addChat", "55"],
-      ["showChat", "55"]
+      ["showChat", "55"],
+      ["invite", "55"]
     ]);
     expect(flow.newChat.value).toBeNull();
   });
@@ -239,7 +240,7 @@ describe("Continue with others", () => {
         log.push(["showChat", chatId]);
         open.value = { ...MADE, id: chatId };
       },
-      onPrivate: (chat) => log.push(["invite", chat.id]),
+      onMade: (chat) => log.push(["invite", chat.id]),
       reportFailure: (words, cause) => log.push(["reportFailure", words, cause])
     });
     return { ...flow, drafts, currentDraft };
@@ -252,7 +253,7 @@ describe("Continue with others", () => {
     expect(log).toEqual([["handOverNote", "31"]]);
   });
 
-  it("makes the room with the bot, opens it and puts the note in its composer; the direct chat isn't changed", async () => {
+  it("makes the room with the bot, opens it and puts the note in its composer, with no Invite; the direct chat isn't changed", async () => {
     const flow = flowWith("Continuing from my chat with Chef: dinner for six.");
     flow.continueWithOthers(DIRECT);
     flow.changeNewChat({ name: "Dinner" });

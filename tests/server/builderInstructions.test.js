@@ -11,7 +11,7 @@ import { SCRIPT_GUIDE } from "../../packages/bots/src/server/scriptWriter.js";
 // 2026-10-29); other bots don't get them.
 test("only the Builder's instructions describe scripts", () => {
   const builder = instructionsFor({ id: "1", name: "Bea", isBuilder: true });
-  for (const phrase of ["script_write", "script_save", "- rule:", "- function:", "- job:", "- source:", "- action:", "Apps → Scripts"]) assert.ok(builder.includes(phrase), phrase);
+  for (const phrase of ["script_write", "script_save", "- rule:", "- function:", "- job:", "- source:", "- action:", "BotApp Center → Scripts"]) assert.ok(builder.includes(phrase), phrase);
   assert.ok(!instructionsFor({ id: "2", name: "Otto" }).includes("script_write"));
 });
 

@@ -1,9 +1,10 @@
-import { ref } from "vue";
+import { onScopeDispose, ref, watch } from "vue";
 import { closestElement } from "@/browser.js";
 
 /**
  * Point and ask (D-41) in an app's frame: while `pointing`, the part under the pointer is outlined (`highlight`, its box
- * in the window) and a click on it asks the Builder about it, its place, type and label, instead of pressing it.
+ * in the window) and a click on it asks the Builder about it, its place, type and label, instead of pressing it; Escape
+ * stops it.
  * @param {(part: { path: string, type: string, label: string }) => void} ask
  */
 export function usePointAndAsk(ask) {
@@ -30,5 +31,14 @@ export function usePointAndAsk(ask) {
     pointing.value = on;
     highlight.value = null;
   }
+  // Escape stops pointing, as the button does: the page hears keys only while pointing.
+  function onPointKey(event) {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    point(false);
+  }
+  const listening = (on) => (on ? window.addEventListener("keydown", onPointKey) : window.removeEventListener("keydown", onPointKey));
+  watch(pointing, listening);
+  onScopeDispose(() => pointing.value && listening(false));
   return { pointing, highlight, onPointMove, onPointClick, point };
 }

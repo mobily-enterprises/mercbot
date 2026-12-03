@@ -199,6 +199,16 @@ function rowWhere(table, row) {
  * @param {{ referenced: Function, scope: object, txOptions: object }} at the step's records, the formulas' scope and the
  *   group's transaction
  */
+/**
+ * A create step's presets (values the app sets, fixed or like "=today()") that apply over what its form sent (D-231):
+ * a field the person's add form shows starts at its preset and keeps what they typed there, so only a field they left
+ * empty, or one the form doesn't show, takes it. `typed` is the form's values on a member's add form, else {}: on a
+ * public form every preset wins over anything sent, a fixed one written past the visitor fence (D-66, amended
+ * 2026-12-02), so the visitor rules never list it in write and no visitor's request sets it; a page's param
+ * ("=params.id") is still held to them.
+ */
+const presetsOver = (typed, presets) => Object.fromEntries(Object.entries(presets).filter(([key]) => [null, undefined, ""].includes(typed[key])));
+
 async function readLocked(gate, actx, group, { referenced, scope, txOptions }) {
   const references = new Set(group.filter((step) => step.update).map((step) => String(step.update.record)));
   for (const reference of references) {
@@ -585,7 +595,7 @@ export function createRuntime({ apps, gate, scripts, practices }) {
     if (formNode) {
       const target = formNode.table ? { table: loaded.tableNamed(formNode.table), id: null } : referenced(formNode.record);
       if (formNode.table && !target.table) {
-        throw new GateError(409, "This form's table has been removed.", { code: "apps_form_table_removed" });
+        throw new GateError(409, "This form's table has been removed: ask the Builder to fix the form.", { code: "apps_form_table_removed" });
       }
       if (!target) throw new GateError(404, "This form's record is missing.", { code: "apps_form_record_missing" });
       // Only the fields this form shows can be written through it; a calculated one only shows (D-78).
@@ -617,6 +627,7 @@ export function createRuntime({ apps, gate, scripts, practices }) {
     // The records the steps made, and for its form's own, the file and picture fields it shows, which the browser
     // fills in once the record exists (D-140).
     const created = [];
+    const removed = []; // the live records the steps put away, for the snackbar's Undo (D-232)
     const handoffs = [];
     const scriptsRun = [];
     // A visitor's writes are held to the app's visitor access by the gate, which also sets and keeps
@@ -625,11 +636,9 @@ export function createRuntime({ apps, gate, scripts, practices }) {
       const [kind] = Object.keys(step);
       if (kind === "create") {
         const table = loaded.tableNamed(step.create.table);
-        if (!table) throw new GateError(409, "This button's table has been removed.", { code: "apps_button_table_removed" });
-        // A preset is a value the app sets (fixed, or like "=today()"); it wins over anything sent. On a public form a
-        // fixed one is written past the visitor fence (D-66, amended 2026-12-02), so the visitor rules never list it in
-        // write and no visitor's request sets it; a page's param ("=params.id") is still held to them.
-        const input = { ...valuesOf(step.create.values), ...valuesOf(step.create.preset || {}) };
+        if (!table) throw new GateError(409, "This button's table has been removed: ask the Builder to fix the button.", { code: "apps_button_table_removed" });
+        const typed = !publicOnly && formNode?.table === table.key && step.create.values === "=form.values" ? formValues : {}; // D-231
+        const input = { ...valuesOf(step.create.values), ...presetsOver(typed, valuesOf(step.create.preset || {})) };
         writes.push({ create: table.key, values: input });
         if (dryRun) return;
         const fixed = Object.entries(step.create.preset || {}).filter(([, value]) => isFixedPreset(value) && !pageParamOf(value, screen));
@@ -649,6 +658,7 @@ export function createRuntime({ apps, gate, scripts, practices }) {
         } else {
           writes.push({ markObsolete: target.table.key, id: target.id });
           if (!dryRun) await gate.markObsolete(actx, target.table.id, target.id, { txOptions });
+          if (!dryRun && !practice) removed.push({ table: target.table.key, id: String(target.id) });
         }
       }
     };
@@ -714,7 +724,7 @@ export function createRuntime({ apps, gate, scripts, practices }) {
         effects.push(...out.confirms.map((confirm) => ({ confirmConnected: confirm })));
       } else if (kind === "askBot") {
         const bot = await apps.botOf(step.askBot.bot, ctx.options);
-        if (!bot) throw new GateError(409, "That bot no longer exists.", { code: "apps_bot_gone" });
+        if (!bot) throw new GateError(409, "The bot this button asks no longer exists: ask the Builder to fix the button.", { code: "apps_bot_gone" });
         // An archived bot takes no tasks (D-108) until someone resumes it.
         if (bot.archivedAt) {
           throw new GateError(409, `${bot.name} is archived, so it can't take this task. Whoever made it, or an owner or admin, can resume it under Archived bots in Bots.`, {
@@ -751,6 +761,7 @@ export function createRuntime({ apps, gate, scripts, practices }) {
     return {
       effects,
       ...(created.length ? { created: created.map(({ values: _values, ...entry }) => entry) } : {}),
+      ...(removed.length ? { removed } : {}),
       ...(dryRun ? { dryRun: true, wouldWrite: writes, wouldSend, wouldRun: scriptsRun } : {}),
       ...(practice ? { practice: { changes: practice.changes, wouldSend, simulated: practice.simulated } } : {})
     };
@@ -810,7 +821,8 @@ export function createRuntime({ apps, gate, scripts, practices }) {
       throw new GateError(404, "That isn't a board, calendar or timeline whose cards move.", { code: "apps_move_not_found" });
     }
     const table = loaded.tableNamed(loaded.screen.data?.[DATA_REFERENCE.exec(String(node.rows))?.[1]]?.from);
-    if (!table) throw new GateError(409, "This part's table has been removed.", { code: "apps_form_table_removed" });
+    // Named as boards.js names it ("this board"), never the Builder's word "part".
+    if (!table) throw new GateError(409, `This ${node.type}'s table has been removed: ask the Builder to fix it.`, { code: "apps_form_table_removed" });
     const record = await gate.get(actx, table.id, String(rowId ?? ""));
     let values;
     try {

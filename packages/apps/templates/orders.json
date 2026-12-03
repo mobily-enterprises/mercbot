@@ -24,7 +24,7 @@
           "key": "sku",
           "type": "text",
           "unique": true,
-          "label": "SKU"
+          "label": "Code"
         },
         {
           "key": "price",
@@ -269,7 +269,7 @@
             ],
             "actions": [
               {
-                "label": "Paid",
+                "label": "Mark as paid",
                 "icon": "money",
                 "showIf": "=order_status(row.status) == \"New\"",
                 "do": [
@@ -282,12 +282,12 @@
                     }
                   },
                   {
-                    "notify": "Paid."
+                    "notify": "Marked as paid."
                   }
                 ]
               },
               {
-                "label": "Packed",
+                "label": "Mark as packed",
                 "icon": "check",
                 "showIf": "=row.status == \"Paid\"",
                 "do": [
@@ -300,12 +300,12 @@
                     }
                   },
                   {
-                    "notify": "Packed."
+                    "notify": "Marked as packed."
                   }
                 ]
               },
               {
-                "label": "Shipped",
+                "label": "Mark as shipped",
                 "icon": "open",
                 "showIf": "=row.status == \"Packed\"",
                 "do": [
@@ -318,7 +318,25 @@
                     }
                   },
                   {
-                    "notify": "Shipped."
+                    "notify": "Marked as shipped."
+                  }
+                ]
+              },
+              {
+                "label": "Mark as delivered",
+                "icon": "done",
+                "showIf": "=row.status == \"Shipped\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Delivered"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Marked as delivered."
                   }
                 ]
               }
@@ -427,7 +445,7 @@
               "name",
               {
                 "field": "sku",
-                "label": "SKU"
+                "label": "Code"
               },
               "price",
               "unit",
@@ -549,7 +567,7 @@
             }
           },
           {
-            "press": "Packed",
+            "press": "Mark as packed",
             "expect": {
               "saved": [
                 {
@@ -573,6 +591,56 @@
               "shows": [
                 "No orders yet: add each customer's order with the button."
               ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A shipped order is marked as delivered",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "contacts",
+            "values": {
+              "name": "Jonas Weber"
+            }
+          },
+          {
+            "table": "orders",
+            "values": {
+              "number": "1001",
+              "customer": "Jonas Weber",
+              "ordered_on": "2026-06-01",
+              "status": "Shipped"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "number": "1001"
+            },
+            "expect": {
+              "screen": "order",
+              "shows": [
+                "Shipped"
+              ]
+            }
+          },
+          {
+            "press": "Mark as delivered",
+            "expect": {
+              "saved": [
+                {
+                  "table": "orders",
+                  "action": "update",
+                  "values": {
+                    "status": "Delivered"
+                  }
+                }
+              ],
+              "notify": "Marked as delivered."
             }
           }
         ]

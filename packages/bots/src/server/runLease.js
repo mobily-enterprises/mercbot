@@ -180,7 +180,7 @@ function pausedMessages(routine) {
         text: "Paused routine",
         icon: "routine",
         name: routine.name,
-        detail: `Paused routine "${routine.name}" by itself after ${FAILURES_BEFORE_PAUSE} failed runs in a row; it runs again once resumed.`
+        detail: `"${routine.name}" paused itself after ${FAILURES_BEFORE_PAUSE} failed runs in a row. The person who set it up can switch it back on under Routines in Chat details.`
       }
     }
   ];

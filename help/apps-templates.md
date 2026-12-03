@@ -4,7 +4,7 @@ Templates are ready-made apps you can add to your home in a moment and then shap
 
 ## Browse the templates
 
-Open **BotApp Center** and choose **Get BotApps**. There are 63 templates. Each one shows:
+Open **BotApp Center** and choose **Get BotApps**. There are 60 templates. Each one shows:
 
 - its picture, colour and name
 - a **Public** badge if it's made to be used by people outside your home
@@ -25,9 +25,9 @@ Each template is listed once, under the kind of use it's mainly for.
 | **Asset register** | Laptops, phones, furniture and tools: who has each one, where it is and when its warranty ends. | Small business |
 | **CRM** | Your pipeline on the home's contacts: each contact's stage, value and next step, and the deals you're working on. | Small business |
 | **Canary** | Reads new Gmail every hour, has the home's main bot judge each email, and shows only the urgent ones. | Small business, Personal |
-| **Contact form** | A public form anyone can send, and a list of what came in. Make it public from its details. | Small business |
-| **Contacts** | The home's people and organisations in one place: find anyone, see their organisation and what's linked to them. | Small business, Family, Personal |
-| **Content calendar** | Posts, newsletters and blog pieces on a calendar and a board, from idea to published, with their pictures. | Small business |
+| **Contact form** | A get-in-touch form and a list of what came in. Visitors can send it where a copy of Mercbot serves public apps. | Small business |
+| **Contacts** | The home's people and organisations in one place: find anyone, see who you haven't spoken to for a while, and keep each person's to-dos and organisation together. | Small business, Family, Personal |
+| **Publishing desk** | Blog articles, newsletters and social posts for each of your brands, from draft to posted: a queue, a board, a calendar and each channel's week. | Small business |
 | **Contracts and renewals** | Supplier, customer and software contracts: what they're worth, when they end and when to give notice. | Small business |
 | **Customer feedback** | A public page where customers rate you and say why; you read, follow up and watch the scores. | Small business |
 | **Event sign-ups** | A public page of your events; people sign up for one, get a confirmation email, and you see who's coming. | Small business, Family |
@@ -54,16 +54,16 @@ Each template is listed once, under the kind of use it's mainly for.
 
 | Template | What it's for | Also for |
 |---|---|---|
-| **Appointments** | Clients sign in with their email, book a service on a public page and see their own appointments; you see what's coming up and confirm. | — |
+| **Appointments** | Clients sign in with their email, book a service on a public page and see their own appointments; you see what's coming up and confirm, and they see it confirmed there. | — |
 | **Car log** | Each vehicle's fuel, services, repairs and costs, with its insurance, tax and service due dates. | Family, Personal |
 | **Customer orders** | Orders from your customers, line by line from your product list, moved from New to Delivered. | — |
 | **Daily takings** | Cash up at the end of each day: card and cash takings, the float, and the trend week by week. | — |
 | **Quotes and invoices** | Quotes and invoices with their lines and totals: a quote from draft to accepted, then its invoice in one press, from sent to paid, with what's overdue flagged. | — |
-| **Learn to program** | Say what you want to learn, Python or JavaScript, and how much you know: its coach writes you a course of lessons, quizzes and exercises, your code checked by tests on a real computer. Needs AI. | Family, Personal |
-| **Jobs and work orders** | Jobs for your crews on a timeline and a board, each with its address, parts and before and after photos. | — |
+| **Learn to program** | Learn Python or JavaScript your way: say what you want to learn, how much you know and what you'd like to make, and its coach writes you a course of short lessons, quizzes and exercises. Your code is checked by tests on a real computer, and when it fails the coach explains why. Comes with Make your own LLM, a ready-made course that builds a tiny language model by hand. | Family, Personal |
+| **Jobs and work orders** | Jobs for your crews on a timeline, each with its address, parts and before and after photos. | — |
 | **Members and renewals** | Your members, their plans and renewal dates; see who renews this month and renew them in one press. | — |
 | **Stock** | Items, how many you have and where; each shows when it's time to reorder. | — |
-| **Bills and subscriptions** | Rent, energy, phone and insurance, and every subscription: what each costs a month, what's due or renewing next, and a tick when a bill is paid that moves it on. | Business, Family, Personal |
+| **Bills and subscriptions** | Rent, energy, phone and insurance, and every subscription: what each costs a month, what's due or renewing next, and a tick when a bill is paid that moves it on. | Family, Personal |
 | **Suppliers and orders** | What you've ordered from each supplier, line by line, when it's due and what has arrived. | — |
 
 ### Family
@@ -71,23 +71,22 @@ Each template is listed once, under the kind of use it's mainly for.
 | Template | What it's for | Also for |
 |---|---|---|
 | **Budget** | What comes in and goes out, by category against a monthly limit, month by month. | Personal |
-| **Calendar** | Your own events and your Google calendars side by side, on Today, Week, Month and Agenda. Change a linked event here and it changes in Google too; if Google says no, nothing changes. | Personal, Small business |
 | **Chores and points** | Chores on a board for each child; a grown-up approves what's done, and the points add up. | — |
-| **Calendar** | Your own events and your Google calendars side by side, on the home's shared events. Change or remove a linked event here and it changes in Google first: if Google says no, nothing changes here, and you're told why. | Business, Personal |
-| **Family calendar** | Everyone's plans on one month and week calendar, on the home's shared events, so other apps see them too. | — |
+| **Calendar** | Your own events and your Google calendars side by side, on the home's shared events: change a linked event here and it changes in Google too. | Small business, Personal |
+| **Family calendar** | Everyone's plans on one calendar and a coming-up list, on the home's shared events, so other apps see them too. | — |
 | **Family health** | Each person's appointments, vaccinations, prescriptions and results, with what's due next. A family shares it: everyone in the home sees it. | Personal |
 | **Family recipes** | The family's recipes with photos, ingredients, method and ratings, searchable and sorted by course. | Personal |
 | **Films and shows** | Films and series to watch, where to watch them, who suggested them and what you thought. | Personal |
 | **Gift ideas** | Gift ideas for the people in your contacts, from idea to bought, wrapped and given, everyone's wishes beside them, and what you spent. | Personal |
-| **Home maintenance** | Boiler service, gutters, smoke alarms: what's due when, who does it, what it cost. Press Done to plan the next. | Personal |
-| **Meal planner and shopping list** | Plan the week's meals on a calendar; what each needs goes onto your Shopping list, typed in one line. | Personal |
+| **Home maintenance** | Boiler service, gutters, smoke alarms: what's due when, who does it, what it cost. Press Done today and the next one is planned. | Personal |
+| **Meal planner and shopping list** | Plan the week's meals on a calendar; what each needs goes onto the home's shopping list, Shopping's, typed in one line. | Personal |
 | **Pet care** | Your pets, their vet visits, jabs, flea and worm treatments and weight, with what's due next. | Personal |
-| **Plant care** | Your plants and how often each needs water; today's list shows who's thirsty, and Watered plans the next. | Personal |
+| **Plant care** | Your plants and when each needs water: tick off the thirsty ones with Undo, see what's coming up, and it learns how often each one really gets watered. | Personal |
 | **Pocket money** | Each child's pocket money: allowance in, spending out, their balance and what they're saving for. | — |
 | **Reading list** | Books you want to read, are reading and have read, with ratings, notes and who you lent them to. | Personal |
-| **School and activities** | Homework, trips, forms to sign, payments and clubs for each child, on a calendar and a to-do list. | — |
-| **Shopping** | The home's whole shopping: your shops, your usual things and where each shop keeps them. Add in one line, tick off in the shop, see what's running low, plan a shop run and walk each shop to the tills. | Personal |
-| **Study** | Upload your books and say what you want to learn: it reads them, writes their contents and makes you a fun course of units, short lessons and quizzes, with stars and progress, that you can change any time. Needs AI. | Personal |
+| **School and activities** | Homework, trips, forms to sign, payments and clubs for each child: what's due when, ticked off as it's done, on a calendar too. | — |
+| **Shopping** | The home's whole shopping: your shops, your usual things and where each shop keeps them. Add by typing one line, tick off in the shop, see what's running low, plan a shop run across your shops and walk each one to the tills. What you buy goes into the Kitchen, which shows what's open and what to use first. Meal planner adds to it. | Personal |
+| **Study** | Upload your books and say what you want to learn: it reads them, writes their contents and makes you a fun course of units, short lessons and quizzes, with stars and progress, that you can change any time. | Personal |
 | **Trip planner** | Each trip's plan day by day, its costs against the budget, and a packing list to tick off. | Personal |
 
 ### Personal
@@ -99,7 +98,7 @@ Each template is listed once, under the kind of use it's mainly for.
 | **Journal** | A private diary: a few lines a day, your mood and what you're grateful for, on a calendar. Each person's entries are their own. | — |
 | **Workouts** | Runs, rides, swims and gym sessions: minutes and distance week by week, and how hard each felt. Each person's workouts are their own. | — |
 
-Every home already has **Contacts** and **To-dos**, ready to use. Contacts, To-dos and CRM are built on the home's shared tables, so they share one list of contacts, and the CRM keeps each contact's sales details beside it rather than in a copy. **Gift ideas** keeps its wishes in the shared **List items** table, as its own kind of list. **Shopping** keeps its shops, items, list and purchases in shared tables of its own, and **Meal planner** adds to the same list. Below the templates, **Shared tables** lists every shared table, what it's for and whether your home has it.
+Every home already has **Contacts** and **To-dos**, ready to use. A new to-do starts as yours, at **Normal** priority, on the list you last added one to on this device (or on the home's only list), so often its title is all you type. Contacts, To-dos and CRM are built on the home's shared tables, so they share one list of contacts, and the CRM keeps each contact's sales details beside it rather than in a copy. **Gift ideas** keeps its wishes in the shared **List items** table, as its own kind of list. **Shopping** keeps its shops, items, list and purchases in shared tables of its own, and **Meal planner** adds to the same list. Below the templates, **Shared tables** lists every shared table, what it's for and whether your home has it.
 
 ## Install a template
 
@@ -107,8 +106,8 @@ A home's owners and admins install templates from Get BotApps:
 
 1. Find the template you want.
 2. Press **Install**. Where a template offers it, press **With sample data** instead to add a couple of example records, so you can see how it looks in use.
-3. The new app opens as a draft, with a note such as "CRM is ready as a draft. Preview it, then publish.", which also says what it needs switched on, if anything.
-4. Look around the draft. A draft preview works on practice data, a copy of your records: you can add and change records there freely, and none of it reaches your real records. **Reset** starts the copy again. With **With sample data**, the sample records are added to your real tables when you install, so the preview shows them too.
+3. The new app opens as a draft, with a note such as "CRM is ready as a draft. Preview it, then publish.", which also says what it needs switched on, if anything, and names the bot it comes with, if it has one: "Stock is ready as a draft, with its bot, Restock."
+4. Look around the draft. A draft preview works on practice data, a copy of your records: you can add and change records there freely, and none of it reaches your real records. **Reset practice data** starts the copy again. With **With sample data**, the sample records are added to your real tables when you install, so the preview shows them too.
 5. Press **Publish** when you're happy, or ask the Builder for changes first.
 
 Everyone else in the home can ask the Builder instead: "Install the Leave requests template." The Builder installs it in the same way and posts the usual draft card with **Preview** and **Publish**.
@@ -146,13 +145,13 @@ Many templates come with the bot from Mercbot's bot library that naturally does 
 | Stock | Restock |
 | Appointments | Slotwise |
 | Contact form | Porchlight |
-| Content calendar | Chorus |
+| Publishing desk | Chorus |
 | Hiring pipeline | Shortlist |
 | Leave requests | Leeway |
 | New starter onboarding | Doorstep |
 | Meeting notes and actions | Minute Hand |
 
-A bot keeps its records in its app's tables, so what it does shows in the app and what you do in the app is what it reads: Sweep's rota is the Chores and points app's chores, Streak logs each habit's tick in the Habit tracker, Nest Egg puts each transaction from your statements in the Budget app, against each category's monthly limit. Where the app has no place for something the bot keeps, it has a table of its own beside the app's: Nest Egg's savings goals, Docket's bills and receipts (Quotes and invoices keeps the invoices you send), Shortlist's job openings.
+A bot keeps its records in its app's tables, so what it does shows in the app and what you do in the app is what it reads: Sweep's rota is the Chores and points app's chores, Streak logs each habit's tick in the Habit tracker, Nest Egg puts each transaction from your statements in the Budget app, against each category's monthly limit, and Shortlist's job openings are the Hiring pipeline's **Roles**. Where the app has no place for something the bot keeps, it has a table of its own beside the app's: Nest Egg's savings goals, and Docket's bills and receipts (Quotes and invoices keeps the invoices you send).
 
 The other templates use your home's main bot. An app gets its template's bot when it's updated to a version that brings one, and the app's **Activity** says so ("Contact form now comes with Porchlight"). The bot introduces itself as it joins each person's chat with the app.
 
@@ -176,7 +175,7 @@ If your home had the old **Shopping list**, its things still to get come in once
 **Study** turns the books you learn from into a course of your own. It comes with its own bot, **Learner**, a friendly tutor: installing Study adds Learner to your home's bots (or uses the Learner your home already has), and Learner does all of Study's reading and writing. You can also chat with Learner about a lesson. Once an owner or admin has switched on **AI: bots and pictures** for Study in its **Logic** tab and it's published:
 
 1. **Books.** Add a book with its file (a text, Word or PDF file). Learner reads it in parts and writes the book's contents: a heading and a short summary for every part. A long book is read up to about its first 280 pages. The shelf says where each book is: **Waiting for its file** (none yet), **Opening its file…**, **Reading: 3 of 12**, **Ready**, or **Problem**. A book whose reading stopped (AI not switched on for the app, say) says why on its page, with **Try again**, which reads it again without adding the file again. A book you no longer want goes with **Put this book away** on its page, its contents with it.
-2. **Learn.** The **Learn** screen lists your courses first; **New course** opens the form for another. While you have no course, the form is open by itself. Say what you want to learn, in your own words, pick one of your books if you like and how much you know already, and press **Make my course**. Only books whose contents are written are offered. The course page shows how far it has got: first **Planning the units and lessons**, then a bar counting the lessons as they're written ("4 of 12 lessons written") with a rough time left, filling in by itself. In a few minutes the course is there: units, each with a few short lessons written from your book, each lesson with a quiz, and a picture on its cover.
+2. **Learn.** The **Learn** screen lists your courses first; **Make a course** opens the form for another. While you have no course, the form is open by itself. Say what you want to learn, in your own words, pick one of your books if you like and how much you know already, and press **Make my course**. Only books whose contents are written are offered. The course page shows how far it has got: first **Planning the units and lessons**, then a bar counting the lessons as they're written ("4 of 12 lessons written") with a rough time left, filling in by itself. In a few minutes the course is there: units, each with a few short lessons written from your book, each lesson with a quiz, and a picture on its cover.
 3. **Lessons and quizzes.** Courses, their lessons and quizzes are the whole home's, but each person's answers, stars and progress are their own, so two people can take the same course and each sees only how they're doing. **Continue** opens your next lesson. Each quiz shows one question at a time; a right answer gets a cheer, and finishing a lesson celebrates your score. Every right answer is a star. Your progress shows on the course, each unit and the **Progress** screen.
 4. **Pictures in lessons.** On a lesson, **Add a picture** lets you put in a picture of your own, or press **Draw one for me** and Learner draws one for that lesson. It shows under the lesson's title for everyone taking the course. **Change the picture** swaps it. Pictures are drawn only when you ask, as each one costs a little AI.
 5. **Archive a course.** A course you're done with goes off **Learn** with **Archive**, on its card or on its page, and your progress in it is kept. **Archived courses**, at the end of Learn, lists them, and **Unarchive** brings one back.
@@ -191,7 +190,7 @@ Study keeps its books in the same **Books** table as **Reading list**, so a book
 **Learn to program** comes with its own bot, **Coach**, a patient coding coach (installing it adds Coach to your home's bots, or uses the Coach your home already has). Once an owner or admin has switched on **AI: bots and pictures** for it in its **Logic** tab and it's published:
 
 1. **Say what you want.** What you'd like to learn and make, **Python** or **JavaScript**, and how much you know already, from never having programmed to quite good. Press **Write a course**, then **Write my course**.
-2. **Coach writes it.** First the units and lessons, then each lesson: a short explanation, a quiz, and an exercise with its starting code and the tests that check it. Before a lesson opens, Coach's own solution has to pass its tests on the computer, and the starting code has to fail them; a lesson that doesn't is sent back to Coach with what the computer said, up to twice. One that still can't be made to pass shows a problem, as does one Coach couldn't write at all (opening it says why), and **Write them again** on the course page writes those lessons again.
+2. **Coach writes it.** First the units and lessons, then each lesson: a short explanation, a quiz, and an exercise with its starting code and the tests that check it. Before a lesson opens, Coach's own solution has to pass its tests on the computer, and the starting code has to fail them; a lesson that doesn't is sent back to Coach with what the computer said, up to twice. One that still can't be made to pass shows a problem, as does one Coach couldn't write at all (opening it says why), and **Write problem lessons again** on the course page writes those lessons again.
 3. **Your turn.** Each lesson has your code in a large box, starting from the lesson's starting code. **Check my answer** runs it against the lesson's tests and shows which passed. A pass celebrates; when something fails, Coach explains what went wrong in plain words, with a hint rather than the answer.
 4. **Change it.** **Change the course** on the course page plans it again with what you say should change; lessons that keep their title keep everyone's progress.
 
@@ -204,7 +203,7 @@ Study keeps its books in the same **Books** table as **Reading list**, so a book
 The **Calendar** app shows your home's events on **Today**, **Week**, **Month** and **Agenda**. Its events are the home's shared events, so other apps see them too.
 
 - **Your own events.** Add them with the button. They live in the app.
-- **A Google calendar.** Under **Settings → Calendars**, add a calendar, give it your Google account and the calendar's id, then press **Link to Google**. Its events come in, and when something changes in Google it comes in as it happens (and at least every hour). Your Google Calendar must be connected in **Connect apps**, and the app allowed to use it.
+- **A Google calendar.** Under **Settings → Calendars**, add a calendar, give it your Google account and the calendar's id, then press **Link to Google**. Its events come in, and when something changes in Google it comes in as it happens (and at least every 15 minutes). Your Google Calendar must be connected in **Connect apps**, and the app allowed to use it.
 - **Changing a linked event.** Use **Change** or **Remove** on its page: Google changes first, and only then does the app. If Google refuses, nothing changes and you're told why. Other ways of editing a linked event are refused, so the two never disagree.
 - **Your own details.** Each event can carry what only your home needs: whom it's for, tags and what to get ready.
 - **Unlinking.** **Unlink from Google** stops the changes coming in. The events stay, as your own.
@@ -253,10 +252,10 @@ You can also ask the Builder at any time, for example "Is my CRM up to date with
 ## Questions
 
 ### Can I install the same template twice?
-Yes, as a copy. Once you have an app from a template, its card on Get BotApps says **In your home**, with
+Yes, as a copy. Once you have an app from a template, its card on Get BotApps says **In this home**, with
 **Open** and **Install another copy**. A copy is named apart, such as "Study copy 2", and you choose how it starts:
 
-- **Share with the first one:** both show the same things.
+- **Share with** *the first app's name*: both show the same things.
 - **Start fresh:** it keeps its own things, separate from the first.
 
 You choose once: it can't be changed later. To see where an app keeps its data, open it, then its details and the
@@ -276,7 +275,7 @@ picture, colour or name doesn't make it a fork.
 Yes. While a file or picture goes up, its field shows a bar and how much has gone, such as "Uploading… 42%".
 
 ### Why can't I see Install?
-Only a home's owners and admins install templates from this tab. Ask the Builder to install one for you.
+Only a home's owners and admins install templates from this tab. Anyone else sees **Ask the Builder to install it** on each template, which opens your chat with the Builder with the request already written.
 
 ### Can I remove the sample records?
 Yes. Mark them obsolete in **My data**, like any record.

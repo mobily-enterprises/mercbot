@@ -314,7 +314,7 @@
           },
           {
             "type": "text",
-            "value": "Only the people chosen in this table's \"Who can see it\" (Data tab) see these.",
+            "value": "Everyone in the home sees these until an owner or admin makes them private in App details → Data → Staff private details.",
             "size": "body"
           },
           {
@@ -358,7 +358,7 @@
         "content": [
           {
             "type": "text",
-            "value": "Salaries and HR notes. Everyone in the home sees them until an owner or admin makes this table private (Data → Who can see it).",
+            "value": "Everyone sees salaries and HR notes until an owner or admin makes them private in App details → Data → Staff private details.",
             "size": "body"
           },
           {

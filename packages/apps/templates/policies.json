@@ -222,7 +222,7 @@
             ],
             "actions": [
               {
-                "label": "Reviewed",
+                "label": "Mark as reviewed",
                 "icon": "done",
                 "showIf": "=row.status != \"Retired\"",
                 "do": [
@@ -349,7 +349,7 @@
             }
           },
           {
-            "press": "Reviewed",
+            "press": "Mark as reviewed",
             "expect": {
               "saved": [
                 {

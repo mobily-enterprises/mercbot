@@ -46,7 +46,7 @@ The bot posts a short summary of the sites it saw, then writes up the skill. Its
 A few things to know:
 
 - The computer belongs to the chat, so everyone who can open the chat can watch while you record. Teach a task in a Private chat if the task is only for you.
-- Only the chat's leader can be taught. If another bot leads the chat, Mercbot says so: "Only Ada uses this chat's computer, so teach it there, or make this bot the leader in Chat details."
+- Only the chat's leader can be taught. If another bot leads the chat, Mercbot says so: "Only Ada uses this chat's computer, so teach Ada instead, or make this bot the leader in Chat details."
 - Recording stops by itself after 10 minutes.
 - Passwords and card numbers you type are never recorded.
 - Select **×** on the banner during a recording to throw it away. No skill is made.
@@ -72,7 +72,7 @@ A routine is a job a bot repeats on a schedule. Ask for one in plain words in a 
 - "Every weekday at 8am, summarise my unread email."
 - "Every Friday afternoon, check the school website for new letters and only tell me if there's something new."
 
-The bot adds a **Created routine** line with the routine's name, then tells you in plain words when it runs, in which time zone, and when the next run is. At that time it does the job on its own, even when you're away, posts the result in the chat where you set it up and marks the chat unread.
+The bot adds a **Created routine** line with the routine's name and when it runs, for example "Created routine Weekly chores rota · Every Monday around 9:00 (Europe/London)", then tells you in plain words when it runs, in which time zone, and when the next run is. At that time it does the job on its own, even when you're away, posts the result in the chat where you set it up and marks the chat unread.
 
 A routine belongs to its chat and runs as the person who asked for it, with their approvals. Only the bot that leads the chat runs routines there, so ask that bot (see [The chat's computer](/help/chats#the-chat-s-computer)). When another bot comes to lead the chat, because someone chose it or the leader left, the chat's routines move to it, with a line in the chat. When the last bot leaves the chat, its routines stay there, paused: the chat shows that they won't run, and the next bot that joins takes them over, still paused, so you resume them when you want. If that person leaves the home, or can no longer open the chat, the routine pauses, with a line in the chat.
 
@@ -94,7 +94,7 @@ To end a run that's under way, select **Stop** on the bot's status line in the c
 
 ### Time zones
 
-Routines use your time zone, which you can set in **Settings** > **General** > **Timezone**. You can name another one ("9am New York time"), and the bot confirms the zone each time it sets up or changes a routine.
+Routines use your time zone, which you can set in **Settings** > **General** > **Time zone**. You can name another one ("9am New York time"), and the bot confirms the zone each time it sets up or changes a routine.
 
 ### Once-only reminders
 
@@ -110,7 +110,7 @@ A chat's routines are listed in **Chat details**, the **ⓘ** button in the chat
 
 A bot's card lists its routines in every chat you can open, each naming its chat. Right-click one there for **Pause** and **Delete**, and on the ones you set up, **Resume** and **Edit**. You can also find a routine by name in the search palette (**Ctrl+K**), which opens its chat and the chat's details.
 
-- **Pause or resume:** use the switch. Anyone who can open the chat can pause a routine; only the person who set it up can resume it, because it runs as them. A paused routine shows **Paused**. When it's resumed, the next run is counted from now; it doesn't catch up on runs it missed while paused.
+- **Pause or resume:** use the switch. Anyone who can open the chat can pause a routine; only the person who set it up can resume it, because it runs as them. A paused routine shows **Paused**, and Mercbot says so with **Undo** if you can resume it. When it's resumed, the next run is counted from now; it doesn't catch up on runs it missed while paused.
 - **Edit:** only the person who set the routine up can change it. The message box of the routine's chat fills with **Edit your routine "<name>":**. Type the change in plain words and send it. The bot confirms the new schedule.
 - **Delete:** confirm **Delete** on the question that follows. The routine stops for good.
 
@@ -131,7 +131,7 @@ A watch tells a bot to act by itself when records in one of your home's tables c
 
 A watch can look for **new records**, **changes**, or both, and can have a condition, such as a total over 500 or a status of Won. Each time it fires, the chat where you set it up shows **Watch:** with its name, followed by the bot's reply. One run covers up to 20 records and counts the rest.
 
-Watches are listed on the bot's card: open its **Details** tab, and the **Watches** section lists each of its watches in the chats you can open, such as "new records in Orders". Use the switch to pause one, or to resume it if you set it up (it runs as you), or **Remove** to delete it. In a chat, you can also ask the bot "What are you watching here?": it knows its watches in that chat.
+Watches are listed on the bot's card: open its **Details** tab, and the **Watches** section lists each of its watches in the chats you can open, such as "new records in Orders". Use the switch to pause one, or to resume it if you set it up (it runs as you), or **Remove** to delete it, which asks first because it can't be undone. In a chat, you can also ask the bot "What are you watching here?": it knows its watches in that chat.
 
 - A new or resumed watch only sees changes from that moment on.
 - Changes the watch's own run makes never set it off again.
@@ -169,7 +169,7 @@ Check these in order:
 1. **Is it paused?** Under **Routines**, a paused routine shows **Paused**; on the bot's card, a paused watch's switch is off. A routine pauses itself after 5 failed runs in a row, and its bot will have said so; a watch pauses itself after firing more than 30 times in an hour, with one line from Mercbot in its chat. Routines and watches also pause when the bot is archived (in a chat with another bot to lead it, its routines move to that bot instead), or when the person who set them up leaves the home. A routine pauses, too, when the person who set it up can no longer open its chat.
 2. **Was it a one-off?** One-off routines remove themselves after running. Look for **Routine finished and removed** in the chat.
 3. **Was there nothing new?** If the instructions say "only tell me if something changed", a run with no changes posts nothing.
-4. **Check the time zone.** The bot confirmed the zone when it set up the routine. If it's wrong, check **Settings** > **General** > **Timezone** and ask the bot to change the routine.
+4. **Check the time zone.** The bot confirmed the zone when it set up the routine. If it's wrong, check **Settings** > **General** > **Time zone** and ask the bot to change the routine.
 5. **Did it fail?** A run that couldn't finish posts a short message saying so, and tries again at the next scheduled time. After 5 failures in a row the routine pauses until the person who set it up resumes it.
 6. **Is it waiting for you?** A run that needs a sign-in, a payment or your approval stops and tells you, or leaves a card in the chat.
 7. **Was Mercbot unavailable?** Runs missed while Mercbot was down are caught up with a single run once it's back.
@@ -186,9 +186,9 @@ Check these in order:
 
 ## Questions
 
-### Can my routine run while I'm signed out?
+### Can my routine run while Mercbot is closed?
 
-Yes. Routines and watches run on Mercbot's servers. Results wait in the chat, marked unread.
+Yes. Routines and watches run on Mercbot's servers, as long as Mercbot itself is running. Results wait in the chat, marked unread.
 
 ### Can a routine send email without asking me?
 

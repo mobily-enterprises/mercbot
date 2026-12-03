@@ -15,9 +15,9 @@ import { UpdateDoesntFit, templateVersionNow, updateFromTemplate } from "./templ
  * An app as the home sees it, with whether its template has improved since it was made or last updated (`templateUpdate`):
  * only once `known` says this server has the template's version to offer (appCatalogue.js known, D-221).
  * @param {object} app
- * @param {(templateKey: string) => boolean} [known]
+ * @param {{ known?: (templateKey: string) => boolean }} [how] Named, so `apps.map(withTemplateState)` stays safe.
  */
-export function withTemplateState(app, known = () => true) {
+export function withTemplateState(app, { known = () => true } = {}) {
   const version = app.templateKey ? templateVersionNow(app.templateKey) : null;
   return { ...app, templateUpdate: Boolean(version && version !== app.templateVersion && known(app.templateKey)) };
 }

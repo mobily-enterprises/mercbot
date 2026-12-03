@@ -145,7 +145,7 @@ test("an archived bot is read-only: its reads answer, and only the routes that t
   for (const key of writes) {
     const answer = await archived.call(key, params, { seconds: 30, name: "Notes", text: "Hi" });
     assert.equal(answer.status, 409, key);
-    assert.deepEqual(answer.body, { error: "Ledger is archived. Unarchive it to continue.", code: "bots_bot_archived", params: { name: "Ledger" } }, key);
+    assert.deepEqual(answer.body, { error: "Ledger is archived. Resume it to continue.", code: "bots_bot_archived", params: { name: "Ledger" } }, key);
   }
   assert.deepEqual(ran, [], "none of their work ran");
   for (const key of [...taking, ...reads]) assert.equal((await archived.call(key, params, {})).status, 200, key);

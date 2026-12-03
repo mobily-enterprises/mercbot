@@ -29,7 +29,7 @@ const draft = ref("");
 const status = ref("");
 const problem = ref("");
 const hasOlder = ref(false);
-// Older messages that didn't load: said at the chat's top, where they go, with Retry; what's shown stays.
+// Older messages that didn't load: said at the chat's top, where they go, with Try again; what's shown stays.
 const olderProblem = ref("");
 const readingOlder = ref(false);
 let cursor = null;
@@ -270,7 +270,7 @@ watch(() => props.slug, () => {
     <!-- Older messages that didn't load: at the chat's top, where they'd have gone, over what's shown. -->
     <v-alert v-if="olderProblem && chat" type="error" variant="tonal" density="compact" class="ma-3 app-bot-chat__older" data-testid="app-bot-chat-older-problem">
       {{ olderProblem }}
-      <template #append><v-btn v-pending="readingOlder" variant="text" size="small" @click="loadOlder">Retry</v-btn></template>
+      <template #append><v-btn v-pending="readingOlder" variant="text" size="small" @click="loadOlder">Try again</v-btn></template>
     </v-alert>
     <v-alert v-if="problem" type="error" variant="tonal" density="compact" class="ma-3">
       {{ problem }}

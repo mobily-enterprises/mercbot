@@ -28,8 +28,9 @@ import MercbotLightbox from "./MercbotLightbox.vue";
 import MercbotContextMenu from "./MercbotContextMenu.vue";
 import MercbotStatusLine from "./MercbotStatusLine.vue";
 import MercbotWorkingScreen from "./MercbotWorkingScreen.vue";
+import MercbotTinyCloud from "./MercbotTinyCloud.vue";
 import extensions from "./extensions.js";
-import { ONBOARDING_BLACK, ON_IDENTITY, PAPER } from "@/theme/palettes.js";
+import { ONBOARDING_BLACK, PAPER } from "@/theme/palettes.js";
 import { choiceColor, isBlack, mixColor, onChoiceColor } from "./accent.js";
 import { botFace } from "./chatView.js";
 import { withAsleepNotes } from "./asleepNote.js";
@@ -39,8 +40,9 @@ import { mentionParts } from "./mentions.js";
 import { screenshotUrl } from "./computerApi.js";
 import { fileKind, fileUrl, formatSize } from "./filesApi.js";
 import { renderRichText } from "./richText.js";
+import { tinyCloudMarkup } from "./tinyCloud.js";
 import { closestElement } from "@/browser.js";
-import { MENU_REACTIONS, MORE_REACTIONS, QUICK_REACTIONS, messageMenuItems, pictureMenuItems, plainText, savePictureAsFile } from "./messageMenus.js";
+import { MENU_REACTIONS, MORE_REACTIONS, QUICK_REACTIONS, messageMenuItems, offersRequestId, pictureMenuItems, plainText, savePictureAsFile } from "./messageMenus.js";
 import { addedItems } from "./addedActions.js";
 
 // A file or a view open on its own loads as it first opens, not with the page (Speed pass).
@@ -122,9 +124,22 @@ function withMentionChips(text, mentions) {
       const bot = mentions.find((entry) => entry.id === id);
       if (!bot) return "@someone";
       const color = labelColor(bot.color);
-      return `<span class="mb-mention-chip" style="color:${escapeHtml(color)}"><span class="mb-mention-chip__face" style="background:${escapeHtml(isBlack(bot.color) ? ONBOARDING_BLACK : bot.color)};--mb-face-eyes:${ON_IDENTITY}"></span>${escapeHtml(bot.name)}</span>`;
+      // The bot as a tiny cloud with big manga eyes in its colour (D-229).
+      const scheme = theme.current.value;
+      const face = tinyCloudMarkup({ color: isBlack(bot.color) ? (scheme.dark ? scheme.colors["inverse-surface"] : ONBOARDING_BLACK) : bot.color, size: 14 });
+      return `<span class="mb-mention-chip" style="color:${escapeHtml(color)}">${face}${escapeHtml(bot.name)}</span>`;
     });
 }
+// The "seen" mark (👀) a bot or a person puts on a message is a tiny cloud with big manga eyes (D-229), never the eyes
+// emoji on the round reaction pill: in the colour of the first bot that chose it, else Mercbot's own orange.
+const SEEN = "👀";
+function seenMark(message) {
+  const botKey = Object.entries(message.body?.reactions || {}).find(([who, emoji]) => emoji === SEEN && who.startsWith("bot:"))?.[0];
+  if (!botKey) return { label: "Seen" };
+  const { bot, name } = authorOf({ authorBotId: botKey.slice("bot:".length), role: "bot" }, props);
+  return { color: bot.color || undefined, label: `Seen by ${name}` };
+}
+
 // The commands a bot ran in one reply (D-47) open to show each script and its output. Lines
 // saved before commands were grouped carry a single `command`.
 const commandsOf = (message) => message.body.commands || (message.body.command ? [message.body.command] : null);
@@ -503,7 +518,7 @@ const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
 
           <!-- Everyone's reactions (D-114): each emoji once, with how many, the person's own ringed. -->
           <span v-if="reactionsOf(message, me).length" class="mb-reaction" :class="sideFor(message) === 'user' ? 'mb-reaction--left' : 'mb-reaction--right'">
-            <span v-for="reaction in reactionsOf(message, me)" :key="reaction.emoji" class="mb-reaction__one" :class="{ 'mb-reaction__one--mine': reaction.mine }">{{ reaction.emoji }}<span v-if="reaction.count > 1" class="mb-reaction__count">{{ reaction.count }}</span></span>
+            <span v-for="reaction in reactionsOf(message, me)" :key="reaction.emoji" class="mb-reaction__one" :class="{ 'mb-reaction__one--mine': reaction.mine }"><MercbotTinyCloud v-if="reaction.emoji === SEEN" v-bind="seenMark(message)" :size="18" /><template v-else>{{ reaction.emoji }}</template><span v-if="reaction.count > 1" class="mb-reaction__count">{{ reaction.count }}</span></span>
           </span>
         </div>
 
@@ -824,7 +839,8 @@ const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
               :aria-label="`React with ${emoji}`"
               @click="emit('react', { message: actionMenu.message, emoji })"
             >
-              {{ emoji }}
+              <MercbotTinyCloud v-if="emoji === SEEN" :size="20" />
+              <template v-else>{{ emoji }}</template>
             </button>
           </div>
         </v-menu>
@@ -833,7 +849,7 @@ const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
         <v-list-item min-height="32" class="px-3" @click="emit('copy', { text: plainText(actionMenu.message), what: 'Message' })">
           <span class="mb-menu-text">Copy</span>
         </v-list-item>
-        <v-list-item min-height="32" class="px-3" @click="emit('copy', { text: `req_${actionMenu.message.id}`, what: 'Request ID' })">
+        <v-list-item v-if="offersRequestId(actionMenu.message)" min-height="32" class="px-3" @click="emit('copy', { text: `req_${actionMenu.message.id}`, what: 'Request ID' })">
           <span class="mb-menu-text">Copy request ID</span>
         </v-list-item>
         <v-list-item v-for="item in moreAdded" :key="item.title" min-height="32" class="px-3" @click="item.run()">

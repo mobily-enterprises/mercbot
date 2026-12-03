@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  BADGES, BADGE_WORDS, accountLine, actionLabel, addAccountStep, availability, removeAppQuestion, sharedWith, signInName, signsIn
+  BADGES, BADGE_WORDS, accountLine, actionLabel, addAccountStep, availability, parts, removeAppQuestion, rowBadge, sharedWith, signInName, signsIn
 } from "../../src/components/mercbot/appsCatalogue.js";
 
 // Connect apps' words for an app people sign in to: through Google, Microsoft or GitHub (`oauth`), or through the
@@ -56,10 +56,22 @@ describe("an account's line", () => {
   it("signs in again to the address it has", () => {
     expect(accountLine({ ...yours, status: "needs-auth" }, gmail, where)).toMatchObject({ status: "Needs sign-in", signIn: "Sign in again" });
     expect(accountLine({ ...yours, status: "needs-auth", label: null }, gmail, where).signIn).toBe("Sign in");
-    expect(accountLine({ ...yours, status: "failed" }, gmail, where).signIn).toBe("Retry");
+    expect(accountLine({ ...yours, status: "failed" }, gmail, where).signIn).toBe("Try again");
     expect(accountLine({ ...yours, status: "more-access" }, gmail, where)).toMatchObject({ status: "Needs more access", signIn: "Sign in again" });
     const sednas = { addedByYou: true, canChange: true, status: "needs-auth", label: null, name: "" };
     expect(accountLine(sednas, sedna, where)).toMatchObject({ canRemove: true, status: "Not connected", signIn: "Enter API credentials" });
+  });
+});
+
+describe("an added app's row in Your apps", () => {
+  const gmail = { id: "gmail", name: "Gmail", description: "Read, search and send email.", oauth: { provider: "google" }, connectors: ["gmail"] };
+  it("counts its accounts and skills in words people use, never its connectors", () => {
+    expect(parts({ ...gmail, accounts: [{ status: "connected" }, { status: "needs-auth" }], skills: [{ name: "triage" }] })).toBe("2 accounts, 1 skill");
+    expect(parts({ ...gmail, accounts: [{ status: "connected" }], skills: [] })).toBe("1 account");
+  });
+
+  it("says what the app does when it has no account or skill to count", () => {
+    expect(parts({ ...gmail, accounts: [], skills: [] })).toBe("Read, search and send email.");
   });
 });
 
@@ -99,5 +111,19 @@ describe("an app's badge", () => {
   it("is Beta, Tested or Works well, never the glyph the catalogue keeps", () => {
     expect(BADGE_WORDS).toEqual({ b: "Beta", "✓": "Tested", "★": "Works well" });
     expect(Object.keys(BADGES)).toEqual(Object.keys(BADGE_WORDS));
+  });
+});
+
+// A catalogue row's words (UX pass): an app that's coming is asked for ("Ask for it", then "Asked for"), never a bare
+// "Request"; and a row shows a badge only when it tells apart (Tested, Works well), not the Beta every row has, which
+// stays on the app's own page.
+describe("a catalogue row", () => {
+  it("asks for an app that's coming, and says it was asked for", () => {
+    expect([actionLabel({ soon: true }), actionLabel({ soon: true, wanted: true }), actionLabel({}), actionLabel({ installed: true })])
+      .toEqual(["Ask for it", "Asked for", "Add", "Added"]);
+  });
+
+  it("shows Tested or Works well, and no Beta", () => {
+    expect([rowBadge({ badge: "b" }), rowBadge({ badge: "✓" }), rowBadge({ badge: "★" })]).toEqual(["", "Tested", "Works well"]);
   });
 });

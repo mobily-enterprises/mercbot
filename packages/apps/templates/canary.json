@@ -1230,7 +1230,7 @@
             "content": [
               {
                 "type": "button",
-                "label": "Judge again",
+                "label": "Judge waiting mail",
                 "icon": "search",
                 "do": [
                   {
@@ -1261,7 +1261,7 @@
               "value": "Urgent",
               "tone": "danger"
             },
-            "empty": "Nothing urgent: Canary will say when something is."
+            "empty": "Nothing urgent right now: urgent mail shows here within the hour."
           }
         ]
       },
@@ -1285,7 +1285,7 @@
               "tone": "danger"
             },
             "search": "Find an email",
-            "empty": "No mail yet: Canary lists the emails it reads here."
+            "empty": "No mail yet: Canary reads your unread Gmail every hour and lists it here."
           }
         ]
       },
@@ -1337,7 +1337,7 @@
             ],
             "actions": [
               {
-                "label": "Draw it",
+                "label": "Draw a canary",
                 "icon": "picture",
                 "do": [
                   {

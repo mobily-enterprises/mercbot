@@ -1,12 +1,8 @@
 <script setup>
 import { computed } from "vue";
-import { shellPreferences } from "@/components/mercbot/shellPreferences.js";
 
-// Accent is kept per device (shellPreferences).
-const accentOptions = [
-  { title: "Bot colour", value: "bot" },
-  { title: "Black", value: "black" }
-];
+// The preferences Settings doesn't have. The theme and the accent colour are Settings → General → Appearance's, so they
+// aren't here twice (UX pass, SR-Q1); the form keeps the theme it read, so saving here never changes it.
 
 const props = defineProps({
   runtime: {
@@ -27,36 +23,6 @@ const busy = computed(() => preferences.isSaving.value || preferences.isRefreshi
     <div class="pa-4">
       <v-form @submit.prevent="preferences.submit" novalidate>
         <v-row>
-          <v-col cols="12" md="4">
-            <!-- readable-check: allow selection-field - data: the account settings runtime holds these as fixed lists, so nothing loads -->
-            <v-select
-              v-model="preferences.form.theme"
-              label="Theme"
-              :items="preferences.options.theme"
-              item-title="title"
-              item-value="value"
-              variant="outlined"
-              density="comfortable"
-              :disabled="busy"
-              :error-messages="preferences.fieldErrors.theme"
-            />
-          </v-col>
-
-          <v-col cols="12" md="4">
-            <!-- readable-check: allow selection-field - data: the account settings runtime holds these as fixed lists, so nothing loads -->
-            <v-select
-              v-model="shellPreferences.accent"
-              label="Accent colour"
-              :items="accentOptions"
-              item-title="title"
-              item-value="value"
-              variant="outlined"
-              density="comfortable"
-              hint="Saved on this device straight away"
-              persistent-hint
-            />
-          </v-col>
-
           <v-col cols="12" md="4">
             <!-- readable-check: allow selection-field - data: the account settings runtime holds these as fixed lists, so nothing loads -->
             <v-select

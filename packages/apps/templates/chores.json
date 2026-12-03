@@ -470,7 +470,7 @@
             ],
             "actions": [
               {
-                "label": "Done",
+                "label": "Mark as done",
                 "icon": "done",
                 "showIf": "=row.status == \"\" || row.status == \"To do\"",
                 "do": [
@@ -506,7 +506,7 @@
                 ]
               },
               {
-                "label": "Not done yet",
+                "label": "Mark as not done",
                 "icon": "back",
                 "showIf": "=row.status == \"Done\" || row.status == \"Approved\"",
                 "do": [

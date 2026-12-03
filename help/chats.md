@@ -24,9 +24,9 @@ A room is a shared place to talk, with any of the home's people and bots in it.
 1. Select **+** beside **Rooms**, or press **Ctrl+Alt+G**. **New room** opens.
 2. Leave it **Public**, or choose **Private** (see below). Under the two choices it says: "You can't change this once the room has started."
 3. Give it a **Name**. A room needs one.
-4. Select **Create**.
+4. Select **Create room**.
 
-The room opens with you in it and a first line, for example "Anna started this room." Nobody else is in it and no bot answers until you invite them (see [Invite people and bots](#invite-people-and-bots)). A Private room opens **Invite** straight away.
+The room opens with you in it and a first line, for example "Anna started this room." Nobody else is in it and no bot answers until you invite them (see [Invite people and bots](#invite-people-and-bots)). **Invite** opens straight away, so you can bring them in at once.
 
 **Writing in a Public room joins it.** A Public room you aren't in is listed faded in **Rooms** (when there are more than three, under **N more public rooms**). Open it to read it; when you write in it, you're in it, and it stops being faded. There's no Join step.
 
@@ -53,7 +53,7 @@ Every new room is **Public** unless you choose **Private** when you make it. New
 
 The rule behind this is simple: **a bot in a chat uses only what everyone who can open that chat can also open.** It doesn't matter who has actually looked. Your private chats with a person or a bot are reached from no other chat at all.
 
-The room's header shows a globe and **Public**, or a lock and **Private**. The message box says who can read what you write: "Everyone in Rossi family can read this · Chef remembers it" in a Public room, naming the bots in it, or "Only you and Ben can read this" in a Private one. What the bots remember, and the bots' common knowledge, are in [What bots remember](/help/memory). The first time you write in a Public room, a note above the message box explains what Public means; select **Got it** to dismiss it.
+The room's header shows a globe and **Public**, or a lock and **Private**. The message box says who can read what you write: "Everyone in Rossi family can read this · Chef remembers it" in a Public room, naming the bots in it, or "Only you and Ben can read this" in a Private one. On a phone the line is shorter: "Everyone can read this", or "Only you and Ben" (or "Only its members" when the names don't fit). What the bots remember, and the bots' common knowledge, are in [What bots remember](/help/memory). The first time you write in a Public room, a note above the message box explains what Public means; select **Got it** to dismiss it.
 
 An app's chat with the Builder and the home's everyone chat are Public rooms too.
 
@@ -96,14 +96,14 @@ In a chat with two or more bots, the bots can talk a question over together.
 
 What a bot makes in a chat belongs to that chat: the files it saves go in the chat's folder, and the routines and watches it sets up there run in that chat. Anyone who can open the chat can open them, and nobody else can.
 
-A bot never puts something where more people can open it by itself. From a Private chat, it asks you on a card before it saves anything in its own folder or the home's shared folder. See [Files, documents and pictures](/help/files).
+A bot never puts something where more people can open it by itself: it asks you on a card before it copies or moves a file to its own folder or **Home files**, and, from a Private chat, before it makes a page in its own folder. See [Files, documents and pictures](/help/files).
 
 ## The chat's computer
 
 Each chat has one computer, and one of its bots leads the chat and uses it. Select the chat's name at the top of the chat (or press **Ctrl+Alt+B**) to open **Chat details**, then its **Computer** tab: it shows "This chat's computer", with "Run by" and the bot that leads the chat. A chat with no bots says "No bots in this chat, so its computer isn't used."
 
 - **Who can use it.** It says it belongs to this chat. In a Public chat: "It belongs to this chat. The chat is public, so everyone in *your home* can watch it and use what's signed in on it." In a Private chat: "It belongs to this chat. Only the chat's members can watch it and use what's signed in on it."
-- **Signed in on it** lists the sites and accounts signed in on that computer, or **Nothing yet**. When a bot signs in to a site there, it says so in the chat: "Everyone who can open this chat can use this sign-in."
+- **Signed in on it** lists the sites and accounts signed in on that computer, or **Nothing yet**. When a bot signs in to a site there, the chat says so, naming the site: "Signed in to GitHub on this chat's computer. Everyone who can open this chat can use it."
 - **Watch** opens the computer's screen to follow what the bot does.
 - **Take over** gives you control. While you have it, no bot acts on that computer, and the screen says "You have control. Chef waits until you hand it back." Select **Hand back** when you're done (or press **Escape**).
 - The chat shows a line when someone takes over ("Anna took over the chat's computer.") and when they hand it back ("Anna handed the chat's computer back.").
@@ -118,17 +118,18 @@ In your chat with one bot, the bot's card has the same on its **Computer** tab: 
 
 Open **Chat details** to see who's in a room: **People** and **Bots**, each opening their card.
 
-- **In a Private room,** select **Invite** in its header to add people and bots of the home. Pick them in the list (type to find one), then select **Add**. "Whoever you invite to “*the room*” sees everything said here, from its start." Any of the room's people can invite.
+- **In a Private room,** select **Invite** in its header to add people and bots of the home. Pick them in the list (type to find one), then select **Invite** at the foot of the list. "Whoever you invite to “*the room*” sees everything said here, from its start." Any of the room's people can invite.
 - **In a Public room,** everyone in the home can open it already, but you can still **Invite** people and bots: whoever you invite joins it, so it's in their list and they hear what's said. If you're reading a Public room without being in it, its header has **Invite a bot**: anyone in the home can invite a bot into a Public room, or take one out again in **Chat details**.
 - **A person's card** opens from **People** in **Chat details**. Its arrow at the top goes back to **Chat details**. Your own card shows how everyone in the home sees you, and where to change your name and picture.
+- **The room says who was invited.** A line in it names them, by whoever invited them: "Anna added Ben Rossi and Chef."
 - **A bot invited into a room with a long history** reads only its last 30 messages and what's said after, so it stays quick. A line in the room says so: "Chef joined. It reads the last 30 messages; ask it to read further back." Ask it to read further back, and it reads up to 100 more messages each time.
-- The person who started the room, and the home's owners and admins, can take people out of it, rename it and delete it, and archive it when it's Public.
-- Anyone can **Leave chat**. A Public room you leave stays in **Rooms**, faded, and writing there again brings you back. A Private room you leave is gone from your list unless someone invites you back. When the last person leaves a Private room, it's deleted, and Mercbot says so first: "You're the last one here, so this room and everything in it will be deleted." A Public room stays even with nobody in it.
+- The person who started the room, and the home's owners and admins, can take people out of it (the **×** beside them in **Chat details**; **Undo** in the message that follows brings them back), rename it and delete it, and archive it when it's Public.
+- Anyone can **Leave room**. A Public room you leave stays in **Rooms**, faded, and writing there again brings you back. A Private room you leave is gone from your list unless someone invites you back. When the last person leaves a Private room, it's deleted, and Mercbot says so first: "You're the last one here, so this room and everything in it will be deleted." A Public room stays even with nobody in it.
 - Your private chats with a person or a bot take nobody else, so they have no **Invite**.
 
 ### Continue with others
 
-In your chat with a bot, select **Continue with others…** at the top of the chat. **New room** opens, Public, and says: "Chef comes along, and its note for the others is ready to send." Give the room a name and select **Create**. The room opens with the bot in it, and the bot's short note of your chat ("Continuing from my chat with Chef: …") is in the message box. Read it, change anything you like, invite who you need, and send it as your own message. Your chat with the bot stays as it was. The note uses only what was said in that chat, never what the bot looked up for it.
+In your chat with a bot, select **Continue with others…** at the top of the chat. **New room** opens, Public, and says: "Chef comes along, and its note for the others is ready to send." Give the room a name and select **Create room**. The room opens with the bot in it, and the bot's short note of your chat ("Continuing from my chat with Chef: …") is in the message box. Read it, change anything you like, invite who you need, and send it as your own message. Your chat with the bot stays as it was. The note uses only what was said in that chat, never what the bot looked up for it.
 
 ## The everyone chat
 
@@ -142,14 +143,14 @@ When a home's owner or admin answers **Me and other people** to Mercbot's "Will 
 
 The chats you pin are at the top, each on one line, two to a line once you have two or more; point at one to see its latest message. **Rooms** lists the everyone chat first, then your rooms in your own sections if you have any, then **Unassigned**, sorted by latest activity, and **Hidden chats** and **Archived chats** come last. An unsent draft stays with each chat on your device.
 
-Right-click a room for **Pin** or **Unpin**, **Move to** one of your sections (or **Move to new section**), **Mark as read** or **Mark as unread**, **Hide from sidebar** (**Show in sidebar** brings it back), and **Copy chat ID**, plus **Rename chat**, **Leave chat**, **Archive** (on a Public room) and **Delete** where you may. Drag a room to another section, or a pinned chat to reorder your pins. Right-click a person or a bot you've chatted with for **Pin**, **Mark as read** or **Mark as unread** and **Copy chat ID**. Pins, sections, folded sections, hidden chats and unread marks are yours alone: other people organise their own sidebars.
+Right-click a room for **Pin** or **Unpin**, **Move to** one of your sections (or **Move to new section**), **Mark as read** or **Mark as unread**, **Hide from sidebar** (**Undo** in the message that follows, or **Show in sidebar** later, brings it back), and **Copy room ID**, plus **Rename room**, **Leave room**, **Archive** (on a Public room) and **Delete** where you may. Drag a room to another section, or a pinned chat to reorder your pins. Right-click a person or a bot you've chatted with for **Pin**, **Mark as read** or **Mark as unread** and **Copy chat ID**. A section's menu has **Rename**, **Move up**, **Move down** and **Delete**: deleting one leaves its chats in your list, and **Undo** in the message that follows makes it again with them. Pins, sections, folded sections, hidden chats and unread marks are yours alone: other people organise their own sidebars.
 
 To jump between chats, press **Ctrl+Alt+1** to **9** for the chats in sidebar order (only what's shown counts), **Alt+↑** and **Alt+↓** for the previous or next one, or **Ctrl+K** to search.
 
 ## Archive and delete
 
 - **Archive** a Public room to put it away for everyone in it. Mercbot asks first: "It stays readable for everyone in it, and no one can write in it until it's unarchived." The chat moves to **Archived chats**, marked read-only.
-- Archiving pauses the routines and watches its bots run there, and the chat gets a line, **Paused while archived**: "This chat was archived, so its … paused. They stay paused when it's unarchived: resume them here." They can be resumed there once the chat is back in use; a routine only by whoever set it up.
+- Archiving pauses the routines and watches its bots run there, and the chat gets a line, **Paused while archived**: "This chat was archived, so its … paused. They stay paused when it's unarchived: resume them in Settings → Recurring tasks." They can be resumed there, or a routine in the chat's details, once the chat is back in use; a routine only by whoever set it up.
 - **Unarchive**, from the chat's row under **Archived chats** or its **Chat details**, brings it back.
 - **A Private room isn't archived,** and neither is a private chat with a person or a bot. Each of a Private room's members puts it away for themselves with **Hide from sidebar**, on the room's row or in its **Chat details**, and it moves to their **Hidden chats**; the others' lists don't change. Your chat with a person or a bot isn't hidden: it's their row under **People** or **Bots**, which stays in your sidebar. Mercbot offers no **Archive** there, and asked to archive one, it answers: "A Private room isn't archived: hide it from your sidebar instead." or "A chat with a person or a bot isn't archived: it stays in your sidebar."
 - **The everyone chat** can't be archived at all.

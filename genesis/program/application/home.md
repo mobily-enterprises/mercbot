@@ -59,17 +59,19 @@ Mercbot has no sign-in page and no signed-out front page (`genesis/program/authe
 it and signs its one person in (D-81). A copy built on Mercbot that has people sign in replaces `/` with its own page.
 The shell itself is private. It shows one
 home at a time at `/w/<home>`; `/` opens the home used last (else the first),
-and a home the person doesn't belong to shows a not-yours card. While the homes load, `/` and a home's address show
+and a home the person doesn't belong to shows a not-yours card that offers their own homes ("Open one of your homes:";
+with invitations on, "Ask someone in it to invite you, or go back to a home you're in."). While the homes load, `/` and a home's address show
 the shell's loading look (the background and the sidebar's column, `MercbotShellLoading.vue`), never a blank page, as
 the home's first page does while its chats load; a chats read that fails says "Mercbot couldn't load your chats." on
-that look, with Try again. A person in no home reads "You're not in any home yet" and "Ask someone in a home to invite
-you: their invitation brings you into it.". The home layout joins JSKIT's navigation
+that look, with Try again. A person in no home reads "You're not in any home yet" and, in a person's own copy, which has no invitations (D-81),
+"Mercbot makes your first home as it opens. Open it again with `mercbot open` on this computer."; with invitations on,
+"Ask someone in a home to invite you: their invitation brings you into it.". The home layout joins JSKIT's navigation
 trail (D-64): its inner pages (Apps, an app, a table, Files) declare their parent in route meta and show
 shell-web's Up arrow first in their own top bar, which an app makes its close (D-106,
 `genesis/program/apps/screens.md`), and the chat, the home's top-level page, has none. Ctrl+[ does what the arrow does,
 or a page's close (`useShellPageClose`) where it has one, as an app's.
 In-app links are resolved by `usePaths().page()`. The switcher at
-the top of the sidebar lists the person's homes with their role, and Create a home opens New home
+the top of the sidebar lists the person's homes, each with their role only when their roles differ between homes (`switcherRole`), and Create a home opens New home
 (`MercbotNewHomeDialog.vue`): only its name (D-109), and it opens on the person's welcome chat there. A person with
 no chats in a home sees the intro slides (each said to a screen reader as it comes, "Slide 2 of 3: …"; Previous on the way back to the first gives
 its focus to Next; fitted to a phone) and a short transition while their welcome chat is made
@@ -82,7 +84,7 @@ each onboarding step's delay, then asks the server to advance; a reload resumes 
 
 The chat shows rich bot replies (markdown with raw HTML disabled), accent
 user bubbles, timestamps after 20-minute gaps, a "new" divider above unread
-messages, routine event lines, a "Learn from demonstration" chip on the
+messages, routine event lines, a "Learn from the recording" chip on the
 taught-task message, skill links that open the skill in Connect apps, a link into a connected app as a chip with
 its logo (served by Mercbot) and any other link as its words alone (no site icon is fetched, so opening a chat
 contacts no linked site), and in
@@ -94,7 +96,7 @@ in the message box as one-piece tokens, reactions, hover actions (react,
 reply, more) beside the bubble at every width, so nothing but "Not sent." ever
 takes a line under a message (a message refused says the server's words, as do a reaction, a card's answer and
 the other chat actions, `accountApi.js` `saidByServer`; a card answered twice before the server has the first sends
-once, and a request's Cancel is asked once), right-click menus (on a message Reply, Copy and Copy request ID,
+once, and a request's Cancel is asked once), right-click menus (on a message Reply and Copy, with Copy request ID only on a reply that failed (`offersRequestId`),
 under a row of six reactions on a bot's or another person's; on a picture or chart Copy image, as PNG, and Save
 image; a link or selected text keeps the browser's own menu; each menu takes the keyboard as it
 opens, holding an arrow typed before it shows for its first or last row, and gives focus back as it closes), a growing composer with attachments (each a file card whose remove cross shows on hover or focus, and always on a
@@ -111,16 +113,24 @@ avatar changes expression (attention, thinking, working, concentrating, happy). 
 a bot may stay quiet (R3, D-129), the sender's page shows a bot working only once the server says it started
 (`useChatWork.js` `requestReply` `untilStarted`, `workStarted`). Everyone else in the chat sees it too (`working`
 events, `useChatEvents.js` `onWorking`; `useChatWork.js` `chatFromServer` for a page opened, or back, mid-run): the
-step with the working bots' faces until the last of them stops, "Thinking it over" until the first step is named. Under the composer a line says who can read the chat
+step with the working bots' faces until the last of them stops, "Thinking it over" until the first step is named, its words rolling through other thinking words ("Pondering",
+"Mulling it over"…, `thinkingMotion.js` `useThinkingWords`, D-228) while the screen reader hears it once. Under the composer a line says who can read the chat
 (`chatView.js` `readersLine`): "Everyone in <home> can read this · Chef remembers it" in a Public chat, naming its
 bots, which remember it (D-113; "Chef, Ada and 2 more remember it" past three, no second part with no bots; "Everyone
 can read this" on a phone), "Only <names> can read this" in a Private one ("Only this chat's members
-can read this" past four); a direct chat is Private, its line naming the two of them. The first time a person is in a
+can read this" past four; on a phone "Only you and Remy" while it fits 22 letters, else "Only its members"); a direct chat is Private, its line naming the two of them. The first time a person is in a
 Public room a notice says "This room is public. …" ("… For something only some of you should see, start a private
 room.") with Got it. While a question card waits for the person looking, the composer's placeholder invites an answer.
 Avatars (D-44) are clouds, never balls, each shape with its own kind of manga
-eyes; the cloud never moves and the eyes never blink: only the irises glance
-around inside them. The home's Builder alone wears a propeller beanie (`builderBot.js`, updated when another bot becomes the Builder). The
+eyes; the eyes never blink: the irises glance around inside them, and while a bot thinks or works on a reply its
+face plays tricks, a backflip, a spin, a bounce, a wobble, a twirl or a hop, never the same twice in a row and none
+with reduced motion (`thinkingMotion.js` `useFaceTricks`, D-228). A mark too small for a bot's own face (the 👀 "seen"
+reaction, a bot mentioned in a reply) and the bot and reaction icons (`$smartToy`, `$mood`, `$addReaction`) are a tiny
+cloud with big manga eyes (`tinyCloud.js`, `MercbotTinyCloud.vue`, D-229). The composer's + offers Take a photo on a
+phone or tablet, a camera view inside the page (`MercbotCameraDialog.vue`, `useCamera.js`), so Android never closes
+the page behind its camera app; a camera that didn't start says why, with Try again, and Switch camera wears a
+camera-switch icon. A page that starts again while Attach files' chooser was open, or before a photo it gave was sent,
+says once that the photo didn't arrive, with Take a photo on a phone or tablet (`lostPhoto.js`, D-230). The home's Builder alone wears a propeller beanie (`builderBot.js`, updated when another bot becomes the Builder). The
 favicon, Mercbot's logo, is its own orange cloud.
 
 Add bots (D-109, which was New bot) opens from the sidebar's Bots + ("Add bots"), Ctrl+Alt+N or the search

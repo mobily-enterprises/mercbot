@@ -38,9 +38,9 @@ async function standInPush(page: Page, permission: "default" | "granted" = "defa
   }, permission);
 }
 
-/** Settings → General, at its Notifications group. */
+/** Settings → Notifications, a section of its own (UX pass). */
 async function openNotifications(page: Page) {
-  await openShell(page, "?settings=general");
+  await openShell(page, "?settings=notifications");
   const settings = page.getByRole("dialog", { name: "Settings" });
   await expect(settings.getByText("Notifications on this device")).toBeVisible();
   return settings;
@@ -50,7 +50,7 @@ test("Mercbot installs from its address: the manifest, a service worker over the
   const manifest = await (await page.request.get("/manifest.webmanifest")).json();
   expect(manifest).toMatchObject({ name: "Mercbot", start_url: "/", scope: "/", display: "standalone" });
   expect(manifest.icons.map((icon: { purpose: string }) => icon.purpose)).toEqual(["any", "any", "maskable"]);
-  expect(manifest.shortcuts.map((shortcut: { name: string }) => shortcut.name)).toEqual(["New chat", "Recurring tasks", "Files"]);
+  expect(manifest.shortcuts.map((shortcut: { name: string }) => shortcut.name)).toEqual(["New room", "Recurring tasks", "Files"]);
   expect(manifest.share_target).toMatchObject({ action: "/share", method: "POST", enctype: "multipart/form-data" });
   expect(manifest.screenshots.map((shot: { form_factor: string }) => shot.form_factor)).toEqual(["narrow", "wide"]);
   for (const image of [...manifest.icons, ...manifest.screenshots]) expect((await page.request.get(image.src)).headers()["content-type"]).toBe("image/png");

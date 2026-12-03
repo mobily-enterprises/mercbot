@@ -98,13 +98,17 @@ export async function createDocument(key, { name, html }) {
 // that only lets Mercbot change files it made, until it's signed in again.
 const OLD_ACCESS =
   "This Drive was connected before Mercbot asked for full Drive access, so it can only change files Mercbot made. Ask the person to sign Google Drive in again in Connect apps.";
+// A file Drive doesn't find was deleted or binned, or its id is wrong: signing in again wouldn't bring it back. (The old
+// access, drive.readonly with drive.file, saw every file, so it never answered "not found" for one it couldn't change.)
+const MISSING =
+  "There's no file with that id in this Drive: it was deleted or moved to the bin, or the id is wrong. Find it again with drive_find or list_drive_files. Nothing was changed.";
 async function changing(work) {
   try {
     return await work();
   } catch (error) {
-    if (error instanceof ConnectedAppError && /sufficient permissions|insufficient|didn't allow|not found/iu.test(error.message)) {
-      throw new ConnectedAppError(OLD_ACCESS);
-    }
+    if (!(error instanceof ConnectedAppError)) throw error;
+    if (/sufficient permissions|insufficient|didn't allow/iu.test(error.message)) throw new ConnectedAppError(OLD_ACCESS);
+    if (/not found/iu.test(error.message)) throw new ConnectedAppError(MISSING, { person: "That file isn't in your Google Drive any more, so nothing was changed." });
     throw error;
   }
 }

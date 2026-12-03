@@ -70,11 +70,12 @@ async function setup(context, { writeMemory } = {}) {
 test("a bot invited into a room reads its last 30 messages and what's said after, and a line says so only when there was more", async (context) => {
   const { kit, ada, as, room, ids, startOf, ask } = await setup(context);
 
-  // 30 messages: Ada reads them all, and no line is written.
+  // 30 messages: Ada reads them all, and only Pat's line saying Ada was added is written.
   const thirty = await room("Thirty", 30);
   await kit.chats.addBot(thirty, ada, as);
   assert.equal(await startOf(thirty), null);
-  assert.equal((await ids(thirty)).length, 30, "no joined line");
+  const added = await kit.knex("messages").where({ conversation_id: thirty }).orderBy("id", "desc").first();
+  assert.deepEqual([(await ids(thirty)).length, added.body.event], [31, "members_added"], "no joined line");
 
   // 31: Ada reads from the 30th newest, and Mercbot's own line says so, marking nothing unread.
   const longer = await room("Longer", 31);
@@ -82,25 +83,26 @@ test("a bot invited into a room reads its last 30 messages and what's said after
   await kit.chats.markRead(longer, before.at(-1), as);
   await kit.chats.addBot(longer, ada, as);
   assert.equal(await startOf(longer), before.at(-30));
-  const line = await kit.knex("messages").where({ conversation_id: longer }).orderBy("id", "desc").first();
+  const [line, addedLine] = await kit.knex("messages").where({ conversation_id: longer }).orderBy("id", "desc").limit(2);
   assert.deepEqual(
     { kind: line.kind, role: line.role, author: [line.author_user_id, line.author_bot_id], body: line.body },
     { kind: "event", role: "system", author: [null, null], body: { event: "bot_window", text: JOINED } }
   );
   assert.equal((await kit.chats.get(longer, as)).chat.place.unread, false, "Mercbot's line is no one's news");
 
-  // Its turn reads from there: the joined line and what follows, never the first message; its state note says so.
+  // Its turn reads from there: the added and joined lines and what follows, never the first message; its state note says so.
   const turn = await ask(longer);
   const read = turn.timeline.map((message) => message.id);
   assert.equal(read[0], before.at(-30), "from its start");
-  assert.deepEqual(read, [...before.slice(-30), line.id, read.at(-1)].map(String), "the 30 newest, the joined line and Pat's message, never the room's first");
-  assert.match(turn.state, /- You read this chat from \w+, \w+ \d+ at [^:]+:\d+ [AP]M UTC: 1 earlier message isn't in your view\. If someone asks you to read further back, call read_further_back\./u);
+  assert.deepEqual(read, [...before.slice(-30), addedLine.id, line.id, read.at(-1)].map(String),
+    "the 30 newest, the added and joined lines and Pat's message, never the room's first");
+  assert.match(turn.state, /- You read this chat from \w+ \d+ \w+ at \d{2}:\d{2} UTC: 1 earlier message isn't in your view\. If someone asks you to read further back, call read_further_back\./u);
   assert.equal(typeof turn.tools.readFurtherBack?.execute, "function", "its person's turn has read_further_back");
 
   // A room it reads whole says nothing of it.
   const whole = await ask(thirty);
   assert.doesNotMatch(whole.state, /You read this chat from/u);
-  assert.equal(whole.timeline.length, 31, "all 30 and Pat's message");
+  assert.equal(whole.timeline.length, 32, "all 30, the added line and Pat's message");
 });
 
 test("read_further_back moves the start back 100 at a time, 200 at most, until the whole chat; invited again, a bot starts afresh", async (context) => {
@@ -134,7 +136,7 @@ test("read_further_back moves the start back 100 at a time, 200 at most, until t
   await kit.chats.removeBot(chat, ada, as);
   await kit.chats.addBot(chat, ada, as);
   const now = await ids(chat);
-  assert.equal(await startOf(chat), now.at(-31), "the 30 newest before it joined, then its joined line");
+  assert.equal(await startOf(chat), now.at(-32), "the 30 newest before it joined, then its added and joined lines");
   assert.equal((await kit.knex("messages").where({ conversation_id: chat }).orderBy("id", "desc").first()).body.text, JOINED);
 });
 

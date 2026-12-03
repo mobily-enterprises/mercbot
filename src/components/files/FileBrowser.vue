@@ -1,6 +1,6 @@
 <script setup>
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { useDisplay } from "vuetify";
 import { useShellWebErrorRuntime } from "@jskit-ai/shell-web/client/error";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
@@ -27,7 +27,10 @@ const props = defineProps({
   chat: { type: Object, default: null },
   // The bot whose card it's on: it opens at that bot's files, and the chat's folder is reached through it.
   botId: { type: String, default: null },
-  refreshKey: { type: [String, Number], default: 0 }
+  refreshKey: { type: [String, Number], default: 0 },
+  // The home's Files page: the place and folder open are in the address (?place=<key>&folder=<path>), so a reload,
+  // Back or a shared link comes back to them.
+  addressed: { type: Boolean, default: false }
 });
 
 const errorRuntime = useShellWebErrorRuntime();
@@ -35,13 +38,17 @@ const errorRuntime = useShellWebErrorRuntime();
 const report = (error, fallback) => {
   errorRuntime.report({ source: "mercbot.files", message: saidByServer(error, fallback), cause: error, intent: "action-feedback", severity: "error" });
 };
+/** Said in the shared snackbar: what was done, and where. */
+const say = (message) => {
+  errorRuntime.report({ source: "mercbot.files", message, intent: "action-feedback", severity: "success" });
+};
 const chatBotId = () => props.botId ?? (props.chat?.bots?.[0]?.botId == null ? null : String(props.chat.bots[0].botId));
 const { places, more: morePlaces, searching, problem: placesProblem, load: loadPlaces, search: searchPlaces } = useFilePlaces({
   chat: () => props.chat,
   chatBotId
 });
 const { at, current, failure, crumbs, go, reload } = useFolderListing();
-const { question, asking, busy: moving, confirm, transfer } = useFileTransfer({ report });
+const { question, asking, busy: moving, confirm, confirmLabel, transfer } = useFileTransfer({ report });
 
 const place = computed(() => at.value?.item || null);
 // Older chats than the newest the places list are found by name, on the server, as the person types.
@@ -82,7 +89,22 @@ function openPlace(key) {
   if (item) go(item);
 }
 
+// The place and folder the address names (the Files page), or none: a folder outside its place's own is its root.
+function addressedStart() {
+  const query = props.addressed ? route?.query || {} : {};
+  const item = typeof query.place === "string" ? (places.value || []).find((entry) => entry.key === query.place) : null;
+  if (!item) return null;
+  const folder = typeof query.folder === "string" && (query.folder === item.root || query.folder.startsWith(`${item.root}/`)) ? query.folder : item.root;
+  return { item, folder };
+}
+
 async function openStart() {
+  if (props.addressed && typeof route?.query?.place === "string") {
+    await loadPlaces();
+    const named = addressedStart();
+    if (named) return go(named.item, named.folder);
+    return openPlace("home");
+  }
   // The start place's folder is asked for alongside the places, not once they've come: one wait before it shows, not two.
   const first = startFolder({ botId: props.botId, chat: props.chat, chatBotId: chatBotId() });
   const firstListing = filesApi.list(first.botId, first.folder, first.chat);
@@ -96,6 +118,14 @@ async function openStart() {
 
 // The places are read as it starts, then it opens at its start place.
 openStart();
+// On the Files page the address follows the place and folder open, in place.
+const router = props.addressed ? useRouter() : null;
+watch(at, (open) => {
+  if (!router || !open || !route) return;
+  const { place: _place, folder: _folder, ...rest } = route.query;
+  const query = { ...rest, place: open.item.key, ...(open.folder === open.item.root ? {} : { folder: open.folder }) };
+  if (route.query.place !== query.place || route.query.folder !== query.folder) router.replace({ query });
+});
 onMounted(() => {
   if (typeof ResizeObserver !== "function" || !root.value) return;
   observer = new ResizeObserver(([entry]) => { width.value = entry.contentRect.width; });
@@ -111,10 +141,23 @@ const viewing = ref(null);
 const deleting = ref(null);
 const deleteOpen = ref(false);
 const dialog = reactive({ open: false, mode: "", entry: null, name: "", error: "" });
+// The dialog's button says what it does.
+const dialogAction = computed(() => (dialog.mode === "folder" ? "Make folder" : "Rename"));
 useReturnFocus(() => dialog.open);
 const picker = reactive({ open: false, mode: "copy", from: null, path: "" });
 const uploadInput = ref(null);
 const entries = computed(() => current.value?.entries || []);
+// The folder's files found by the letters typed (its name), on screen; a new folder starts unfiltered.
+const filter = ref("");
+watch(() => at.value, () => {
+  filter.value = "";
+});
+const shownEntries = computed(() => {
+  const words = filter.value.trim().toLowerCase();
+  return words ? entries.value.filter((entry) => nameOf(entry.path).toLowerCase().includes(words)) : entries.value;
+});
+const filterEmpty = computed(() => (filter.value.trim() && entries.value.length && !shownEntries.value.length
+  ? `Nothing in this folder matches “${filter.value.trim()}”.` : ""));
 const failureText = computed(() => saidByServer(failure.value, "The files couldn't load."));
 // Whether new files can go in the place open: never Database files (D-130) or an archived chat.
 const takesFiles = computed(() => Boolean(place.value) && !place.value.locked && !place.value.archived);
@@ -162,6 +205,7 @@ async function sendUploads() {
   if (sendingUploads) return;
   sendingUploads = true;
   let sent = 0;
+  let lastSent = null;
   try {
     for (let next = uploads.value.find((upload) => !upload.going && !upload.problem); next; next = uploads.value.find((upload) => !upload.going && !upload.problem)) {
       const upload = next;
@@ -173,6 +217,7 @@ async function sendUploads() {
         });
         uploads.value = uploads.value.filter((entry) => entry !== upload);
         sent += 1;
+        lastSent = upload;
       } catch (error) {
         Object.assign(upload, { problem: error?.cancelled ? "Cancelled." : error?.message || "That file didn't upload." });
       } finally {
@@ -182,7 +227,12 @@ async function sendUploads() {
   } finally {
     sendingUploads = false;
   }
-  if (sent) await reload().catch((error) => report(error, "The folder didn't load."));
+  if (!sent) return;
+  // Said once they've all gone: how many, or the one by name, and where.
+  const { item, folder, file } = lastSent;
+  const where = folder && folder !== item.root ? `${nameOf(folder)} in ${pickerLabel(item)}` : pickerLabel(item);
+  say(`Uploaded ${sent === 1 ? file.name : `${sent} files`} to ${where}.`);
+  await reload().catch((error) => report(error, "The folder didn't load."));
 }
 function retryUpload(upload) {
   upload.problem = "";
@@ -221,8 +271,19 @@ async function confirmDelete() {
 function startPicker(mode, entry) {
   Object.assign(picker, { open: true, mode, from: place.value, path: entry.path });
 }
+// Where a copy or move went, as a sentence names it: a folder in a place, or the place itself for its own folder.
+const whereTo = ({ to, folder }) => (folder === to.root ? to.title : `${nameOf(folder)} in ${to.title}`);
 async function send(request) {
-  if (await transfer(request)) await reload();
+  if (!(await transfer(request))) return;
+  await reload();
+  // A copy, or a move to another folder, shows nothing new here: it says what went where, with Open to go there.
+  errorRuntime.report({
+    source: "mercbot.files",
+    message: `${request.mode === "copy" ? "Copied" : "Moved"} ${nameOf(request.path)} to ${whereTo(request)}.`,
+    intent: "action-feedback",
+    severity: "success",
+    action: { label: "Open", handler: () => go(request.to, request.folder) }
+  });
 }
 const picked = ({ to, folder }) => send({ mode: picker.mode, from: picker.from, path: picker.path, to, folder });
 
@@ -353,8 +414,8 @@ function endDrag() {
               <button type="button" class="mb-files__crumb" :class="{ 'mb-files__crumb--here': crumb.path === at.folder }" @click="go(place, crumb.path)">{{ crumb.label }}</button>
             </template>
           </nav>
-          <v-btn v-if="!place.locked" icon="$createNewFolder" size="x-small" variant="text" :disabled="place.archived" :loading="busy" :aria-label="`New folder in ${pickerLabel(place)}`" @click="startDialog('folder')" />
-          <v-btn v-if="!place.locked" icon="$uploadArrow" size="x-small" variant="text" :disabled="place.archived" :loading="busy" :aria-label="`Upload to ${pickerLabel(place)}`" @click="uploadInput.click()" />
+          <v-btn v-if="!place.locked" prepend-icon="$createNewFolder" size="small" variant="text" class="mb-files__tool" :disabled="place.archived" :loading="busy" :aria-label="`New folder in ${pickerLabel(place)}`" @click="startDialog('folder')">New folder</v-btn>
+          <v-btn v-if="!place.locked" prepend-icon="$uploadArrow" size="small" variant="text" class="mb-files__tool" :disabled="place.archived" :loading="busy" :aria-label="`Upload to ${pickerLabel(place)}`" @click="uploadInput.click()">Upload</v-btn>
         </div>
         <ul v-if="uploads.length" class="mb-files__uploads" aria-label="Files going up">
           <li v-for="upload in uploads" :key="upload.id">
@@ -386,24 +447,28 @@ function endDrag() {
             <v-btn size="small" variant="text" prepend-icon="$uploadArrow" @click="uploadInput.click()">Upload files</v-btn>
           </template>
         </p>
-        <ul v-else class="mb-files__list">
-          <li v-for="entry in entries" :key="entry.path" class="mb-files__row" :draggable="!narrow" @dragstart="startDrag($event, entry)" @dragend="endDrag">
-            <button type="button" class="mb-files__open" @click="open(entry)">
-              <v-icon :icon="entry.folder ? '$folder' : fileKind(entry.path).icon" size="18" class="mb-files__icon" />
-              <span class="mb-files__name" :title="nameOf(entry.path)">{{ nameOf(entry.path) }}</span>
-              <span v-if="!entry.folder" class="mb-files__meta">{{ formatSize(entry.size) }} · {{ when(entry.modified) }}</span>
-            </button>
-            <v-menu content-class="mb-popover" location="bottom end">
-              <template #activator="{ props: menu }">
-                <v-btn v-bind="menu" icon="$moreVert" size="x-small" variant="text" :loading="moving" :aria-label="`More for ${nameOf(entry.path)}`" />
-              </template>
-              <v-list density="compact" role="menu">
-                <!-- readable-check: allow optional-call - optional operation: Download has only an href, which the link follows -->
-                <v-list-item v-for="item in menuFor(entry)" :key="item.title" role="menuitem" :title="item.title" :href="item.href" :download="item.href ? nameOf(entry.path) : undefined" @click="item.action?.()" />
-              </v-list>
-            </v-menu>
-          </li>
-        </ul>
+        <template v-else>
+          <input v-model="filter" type="search" class="mb-files__filter" :placeholder="`Find in ${crumbs.at(-1)?.label || pickerLabel(place)}`" :aria-label="`Find in ${crumbs.at(-1)?.label || pickerLabel(place)}`">
+          <p v-if="filterEmpty" class="mb-files__empty" role="status">{{ filterEmpty }}</p>
+          <ul class="mb-files__list">
+            <li v-for="entry in shownEntries" :key="entry.path" class="mb-files__row" :draggable="!narrow" @dragstart="startDrag($event, entry)" @dragend="endDrag">
+              <button type="button" class="mb-files__open" @click="open(entry)">
+                <v-icon :icon="entry.folder ? '$folder' : fileKind(entry.path).icon" size="18" class="mb-files__icon" />
+                <span class="mb-files__name" :title="nameOf(entry.path)">{{ nameOf(entry.path) }}</span>
+                <span v-if="!entry.folder" class="mb-files__meta">{{ formatSize(entry.size) }} · {{ when(entry.modified) }}</span>
+              </button>
+              <v-menu content-class="mb-popover" location="bottom end">
+                <template #activator="{ props: menu }">
+                  <v-btn v-bind="menu" icon="$moreVert" size="x-small" variant="text" :loading="moving" :aria-label="`More for ${nameOf(entry.path)}`" />
+                </template>
+                <v-list density="compact" role="menu">
+                  <!-- readable-check: allow optional-call - optional operation: Download has only an href, which the link follows -->
+                  <v-list-item v-for="item in menuFor(entry)" :key="item.title" role="menuitem" :title="item.title" :href="item.href" :download="item.href ? nameOf(entry.path) : undefined" @click="item.action?.()" />
+                </v-list>
+              </v-menu>
+            </li>
+          </ul>
+        </template>
         <p v-if="current?.partial" class="mb-files__empty">This folder has more than 5,000 files; the newest 300 of the first 5,000 found are shown.</p>
         <p v-else-if="current?.left" class="mb-files__empty">The newest 300 are shown; {{ current.left }} older ones aren't.</p>
       </section>
@@ -418,12 +483,12 @@ function endDrag() {
         <v-card-actions>
           <v-spacer />
           <v-btn variant="text" @click="dialog.open = false">Cancel</v-btn>
-          <v-btn color="primary" variant="flat" :loading="busy" @click="saveDialog">{{ dialog.mode === "folder" ? "Make" : "Rename" }}</v-btn>
+          <v-btn color="primary" variant="flat" :loading="busy" @click="saveDialog">{{ dialogAction }}</v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
     <MercbotPlacePicker v-model="picker.open" :mode="picker.mode" :places="places" :more="searchable" @search="searchPlaces" :start="picker.from?.key || ''" :from="picker.from?.key || ''" :path="picker.path" @choose="picked" />
-    <MercbotConfirmDialog v-model="asking" title="Let more people see it?" :text="question" confirm-label="Continue" :danger="false" @confirm="confirm" />
+    <MercbotConfirmDialog v-model="asking" title="Let more people see it?" :text="question" :confirm-label="confirmLabel" :danger="false" @confirm="confirm" />
     <MercbotConfirmDialog
       v-model="deleteOpen"
       :title="`Delete ${deleting ? nameOf(deleting.path) : ''}?`"

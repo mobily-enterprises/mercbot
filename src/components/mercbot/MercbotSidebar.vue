@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from "vue";
+import { computed } from "vue";
 import MercbotAccountMenu from "./MercbotAccountMenu.vue";
 import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotChatAvatar from "./MercbotChatAvatar.vue";
@@ -49,11 +49,10 @@ const railName = (item) => (item.entry === "bot" ? item.bot.name : item.entry ==
 // A button's name is all a screen reader reads of it, so a face with news says so there, not only in its dot.
 const railLabel = (item) => `${railName(item)}${item.unread ? ", unread" : ""}`;
 
-// The footer: at rest the account's name and square Skills and Connect apps buttons; while
-// the footer is hovered, or Connect apps has focus, the avatar, Skills and a wide Connect apps pill with app icons.
-const footerHovered = ref(false);
-const appsFocused = ref(false);
-const appsWide = computed(() => footerHovered.value || appsFocused.value);
+// The footer: the account's avatar, a square Skills button and a wide Connect apps pill with its name and app icons,
+// always: a name shown only on hover is never seen on a touch screen (UX pass). The name always shows whole: the icons
+// leave when the pill is too narrow for both (D-242). The account's name is in its menu.
+const appsWide = true;
 const appIcons = ["$calendarToday", "$mail", "$description"];
 // The person's pinned apps, the list's Apps section above People (the person, 28 Nov: not in the top row, which keeps
 // the home's name its room).
@@ -80,8 +79,8 @@ const paths = usePaths();
         <MercbotHomeSwitcher rail />
       </div>
       <div class="mb-sidebar__rail-entries">
-        <MercbotFilesEntry rail />
         <MercbotAppsEntry rail />
+        <MercbotFilesEntry rail />
       </div>
     </template>
 
@@ -141,7 +140,7 @@ const paths = usePaths();
       </ul>
     </div>
 
-    <div v-if="!compact" class="mb-sidebar__bottom" @mouseenter="footerHovered = true" @mouseleave="footerHovered = false">
+    <div v-if="!compact" class="mb-sidebar__bottom">
       <MercbotAccountMenu
         :display-name="displayName"
         :initials="initials"
@@ -165,11 +164,9 @@ const paths = usePaths();
             v-bind="tooltipProps"
             type="button"
             class="mb-apps"
-            :class="{ 'mb-apps--square': !appsWide }"
+            :class="appsWide ? 'mb-apps--named' : 'mb-apps--square'"
             aria-label="Connect apps"
             @click="emit('connect-apps')"
-            @focus="appsFocused = true"
-            @blur="appsFocused = false"
           >
             <template v-if="appsWide">
               <span class="mb-apps__label">Connect apps</span>
@@ -183,20 +180,21 @@ const paths = usePaths();
       </MercbotTooltip>
     </div>
 
+    <!-- The rail's Skills and Connect apps, in the full sidebar's order. -->
     <div v-else class="mb-sidebar__rail-bottom">
-      <MercbotIconButton
-        icon="$dashboardCustomize"
-        label="Connect apps"
-        tone="bare"
-        size="small"
-        @click="emit('connect-apps')"
-      />
       <MercbotIconButton
         icon="$menuBook"
         label="Skills"
         tone="bare"
         size="small"
         @click="emit('skills')"
+      />
+      <MercbotIconButton
+        icon="$dashboardCustomize"
+        label="Connect apps"
+        tone="bare"
+        size="small"
+        @click="emit('connect-apps')"
       />
       <MercbotAccountMenu
         :display-name="displayName"
@@ -269,7 +267,7 @@ const paths = usePaths();
   z-index: 1;
 }
 
-/* The rail's Files and Apps, under the home switcher. */
+/* The rail's BotApp Center and Home files, in the full sidebar's order, under the home switcher. */
 .mb-sidebar__rail-entries {
   padding-top: 52px;
 }
@@ -434,10 +432,14 @@ const paths = usePaths();
   margin-left: 0;
 }
 
+/* Connect apps measures itself, so its icons leave before its name is cut (at the default sidebar width). */
+.mb-apps--named {
+  container-type: inline-size;
+}
+
 .mb-apps__label {
-  overflow: hidden;
+  flex: none;
   font-size: 15px;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -445,6 +447,12 @@ const paths = usePaths();
   display: inline-flex;
   gap: 2px;
   color: rgb(var(--v-theme-on-surface-variant));
+}
+
+@container (max-width: 160px) {
+  .mb-apps__icons {
+    display: none;
+  }
 }
 
 .mb-sidebar__rail-bottom {

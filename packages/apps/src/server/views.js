@@ -147,7 +147,7 @@ export function createViews({ resources, records, systemContext, registry, apps,
 
   function checkNotShared(uses, what) {
     if (!uses.shared.length) return;
-    throw new RegistryError(409, `${names(uses.shared)} shows this view, so it can't ${what}.`, { code: "apps_view_in_use", params: { apps: names(uses.shared) } });
+    throw new RegistryError(409, `${names(uses.shared)} shows this view, so it can't ${what}. Ask the Builder to take it out of ${names(uses.shared)} first.`, { code: "apps_view_in_use", params: { apps: names(uses.shared) } });
   }
 
   /** People's Restore: refused when it would change the parameters of a view an app shows. */
@@ -161,7 +161,7 @@ export function createViews({ resources, records, systemContext, registry, apps,
       );
       const { version } = await read(row, options);
       if (old && !sameParams(old.definition?.screens?.main?.params, version?.definition?.screens?.main?.params)) {
-        throw new RegistryError(409, `${names(uses.shared)} shows this view, and that version has different parameters.`, { code: "apps_view_params_in_use" });
+        throw new RegistryError(409, `${names(uses.shared)} shows this view, and that version opens with other settings, so ${names(uses.shared)} couldn't show it. Ask the Builder to make a new view from it instead.`, { code: "apps_view_params_in_use" });
       }
     }
     return apps.restore(actor, row.id, versionId, {}, options);

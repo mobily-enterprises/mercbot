@@ -14,7 +14,8 @@ vi.mock("@jskit-ai/shell-web/client/navigation/useShellNavigation", () => ({
   useShellNavigationRuntime: () => ({ pageClose: { value: null } })
 }));
 vi.mock("../../src/components/mercbot/homeApi.js", () => ({ setCurrentHome: () => {} }));
-vi.mock("../../src/components/mercbot/homesApi.js", () => ({ useHomes: () => ({ homes: { value: null }, load: () => new Promise(() => {}) }) }));
+const homes = vi.hoisted(() => ({ value: null }));
+vi.mock("../../src/components/mercbot/homesApi.js", () => ({ useHomes: () => ({ homes, load: () => new Promise(() => {}) }) }));
 const { default: HomeGate } = await import("../../src/pages/w/[workspaceSlug].vue");
 
 describe("a home's gate while the homes load", () => {
@@ -38,6 +39,24 @@ describe("a home's gate while the homes load", () => {
       ].join(""));
     } finally {
       route.query = {};
+    }
+  });
+});
+
+describe("a home that isn't one of the person's", () => {
+  // A person's own copy has no invitations (D-81, config/public.js): the card offers their own homes and nothing to ask
+  // anyone for (UX pass).
+  it("says so and offers the person's own homes, with no invitation to ask for in a copy without invitations", async () => {
+    homes.value = [{ id: "1", slug: "rossi", name: "Rossi" }];
+    try {
+      const app = createSSRApp({ render: () => h(HomeGate) });
+      app.component("RouterLink", { props: { to: { type: String, required: true } }, setup: (props, { slots }) => () => h("a", { href: props.to }, slots.default?.()) });
+      app.mixin({ serverPrefetch() { if (this.$.type === HomeGate) this.$.setupState.state = "missing"; } });
+      const html = (await renderToString(app)).replaceAll("&#39;", "'");
+      expect([html.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim(), /<a href="\/"[^>]*>/u.test(html)])
+        .toEqual(["This home isn't one of yours Open one of your homes: R Rossi", true]);
+    } finally {
+      homes.value = null;
     }
   });
 });

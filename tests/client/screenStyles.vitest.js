@@ -87,3 +87,26 @@ describe("phone widths", () => {
     expect(rule(narrow, ".mb-intro__title").padding).toBe("0 16px");
   });
 });
+
+/** The rules inside the stylesheet's `@container <query>` blocks, as one stylesheet. */
+const container = (css, query) => [...css.matchAll(/@container\s*([^{]+)\{((?:[^{}]*\{[^{}]*\})*)\s*\}/gu)]
+  .filter(([, condition]) => condition.replace(/\s+/gu, " ").trim() === query)
+  .map(([, , body]) => body)
+  .join("\n");
+
+// What the walks found cut or covered at their widths (User experience pass, D-240 and its follow-ups).
+describe("words that show whole", () => {
+  it("the sidebar's Connect apps keeps its whole name, its app icons leaving when the button is too narrow for both", () => {
+    const css = styles("MercbotSidebar.vue");
+    const label = rule(css, ".mb-apps__label");
+    expect([label.flex, label["text-overflow"], label["white-space"]]).toEqual(["none", undefined, "nowrap"]);
+    expect(rule(css, ".mb-apps--named")["container-type"]).toBe("inline-size");
+    expect(rule(container(css, "(max-width: 160px)"), ".mb-apps__icons").display).toBe("none");
+  });
+
+  it("Settings' header on a phone shows Help as its icon and wraps rather than reach under Close", () => {
+    const css = styles("MercbotSettingsDialog.vue");
+    expect(rule(css, ".mb-settings--phone .mb-settings__head")["flex-wrap"]).toBe("wrap");
+    expect(rule(css, ".mb-settings--phone .mb-settings__help-words").display).toBe("none");
+  });
+});

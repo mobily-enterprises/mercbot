@@ -37,10 +37,10 @@ function buttonOf(file, pick) {
 }
 
 describe("a button while its request runs", () => {
-  it("is Reset and Publish on a draft, each pending while it runs, its label unchanged", () => {
+  it("is Reset practice data and Publish on a draft, each pending while it runs, its label unchanged", () => {
     const reset = buttonOf("AppFrame.vue", (button) => button.props["@click"] === "resetPractice");
     const publish = buttonOf("AppFrame.vue", (button) => button.props["@click"] === "publish");
-    expect([reset.props["v-pending"], reset.words]).toEqual(["resetting", "Reset"]);
+    expect([reset.props["v-pending"], reset.words]).toEqual(["resetting", "Reset practice data"]);
     expect([publish.props["v-pending"], publish.words]).toEqual(["publishing", "Publish"]);
     // Neither runs while the other does: the other one is the one that can't run then.
     expect([reset.props[":disabled"], publish.props[":disabled"]]).toEqual(["publishing", "resetting"]);

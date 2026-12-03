@@ -12,7 +12,7 @@ const HOME = "/w/you";
 const APP = "google-drive";
 const ADDRESS = "pat@example.com";
 // The controls that would start a sign-in, by what they say; the breadcrumb "Connect apps" only goes back.
-const STARTS_SIGN_IN = /^(Sign in\b|Authorize$|Connect$|Reconnect$|Retry$)/u;
+const STARTS_SIGN_IN = /^(Sign in\b|Authorize$|Connect$|Reconnect$|Try again$)/u;
 test.describe.configure({ mode: "serial" });
 // Any refused API call from the page, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });

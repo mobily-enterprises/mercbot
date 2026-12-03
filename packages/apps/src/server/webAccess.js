@@ -38,7 +38,7 @@ export function createWebAccess({ resources, env, insecure = false }) {
   const { appWebAccess, auditEvents } = resources;
   const key = () => {
     const found = vaultKey(env);
-    if (!found) throw new GateError(503, "Secret headers need MERCBOT_VAULT_KEY on the server.", { code: "apps_web_vault_key_missing" });
+    if (!found) throw new GateError(503, "Secret headers can't be kept on this server: its vault isn't set up. Save the address without them; whoever runs this copy sets MERCBOT_VAULT_KEY.", { code: "apps_web_vault_key_missing" });
     return found;
   };
 
@@ -72,7 +72,7 @@ export function createWebAccess({ resources, env, insecure = false }) {
     // No list at all clears it, as an empty one does.
     const entries = given ?? [];
     if (!Array.isArray(entries) || entries.length > MAX_ORIGINS) {
-      throw new GateError(400, `A list of at most ${MAX_ORIGINS} addresses.`, {
+      throw new GateError(400, `Scripts may call at most ${MAX_ORIGINS} addresses: remove one you no longer use first.`, {
         code: "apps_web_origins_too_many",
         params: { max: MAX_ORIGINS }
       });
@@ -93,7 +93,7 @@ export function createWebAccess({ resources, env, insecure = false }) {
       const headers = {};
       for (const [name, value] of Object.entries(entry.headers || {})) {
         if (!HEADER.test(name)) {
-          throw new GateError(400, `"${name}" isn't a header name.`, { code: "apps_web_header_invalid", params: { name } });
+          throw new GateError(400, `"${name}" isn't a header name: use letters, digits and hyphens, such as X-Api-Key.`, { code: "apps_web_header_invalid", params: { name } });
         }
         if (value === null || value === undefined) {
           if (kept[name] !== undefined) headers[name] = kept[name];
@@ -121,7 +121,7 @@ export function createWebAccess({ resources, env, insecure = false }) {
     const origin = originOf(target);
     if (!origin || (!insecure && !origin.startsWith("https://"))) throw new Error(`"${target}" isn't an https address`);
     const [row] = await appWebAccess.queryAll({ filters: { origin }, fields: ["headers"] }, passedOn(options));
-    if (!row) throw new Error(`${origin} isn't on this home's list of addresses scripts may call (Apps → Scripts)`);
+    if (!row) throw new Error(`${origin} isn't on this home's list of addresses scripts may call (BotApp Center → Scripts)`);
     const url = new URL(target);
     // An IPv6 address is written in brackets ([::1]), which isIP doesn't take; node connects to it without a lookup.
     const host = url.hostname.replace(/^\[|\]$/gu, "");

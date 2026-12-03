@@ -103,7 +103,7 @@ render across compact, medium, and expanded layouts.
 - Pressing an app's row in the sidebar, or an open app's button in the bar whose page isn't kept loaded, starts its
   frame hidden before the click, which then shows that same frame; a press the browser cancels, or that isn't a click
   within a second, lets it go (`useOpenApps` `press`/`letGo`, `tests/client/appOpenEarly.vitest.js`).
-- An address that is no page shows "Page not found" with Go home (`NotFound.vue`). Failures reach the person through
+- An address that is no page shows "Page not found", "There's nothing at this address. Check the link, or open Mercbot and find it from there." and Open Mercbot, to the start page (`NotFound.vue`). Failures reach the person through
   JSKIT's error runtime (`src/error.js`): an action's in a snackbar, a recoverable one in a banner, a blocking one in a
   dialog, and a resource that didn't load silently, for its own place to say. A request refused reads in the server's
   own words (a 4xx with a message, or a 5xx Mercbot gave its own code), else the place's own sentence, never the
@@ -122,9 +122,8 @@ render across compact, medium, and expanded layouts.
   widths, dragged with the pointer or, the edge focused, moved 16 px by the left and right arrows, `pointerDrag.js`, details open, accent, each home's folded sections). Other surfaces keep the JSKIT shell.
 - The account menu offers Settings (the account page); a copy built on Mercbot adds its own entries, such as Sign
   out (`extensions.js` `accountMenu`).
-- The sidebar footer shows the account's name and square Skills (a book) and
-  Connect apps buttons at rest; while hovered, the avatar alone, Skills and a wide
-  Connect apps pill with app icons. The rail has both above the account button. Skills, also
+- The sidebar footer shows the account's avatar (its name in its menu), a square Skills (a book) and a wide
+  Connect apps pill with its name and app icons, always, so a touch screen sees the name too (UX pass); the name always shows whole, the icons leaving when the pill is too narrow for both (a container query, D-242). The rail has both above the account button. Skills, also
   Ctrl+Alt+W and the palette's Skills, opens Connect apps on Your apps and skills
   (`startPage: "manage"`), scrolled to Private skills. The account button's avatar, there and in
   the rail, is the picture the person uploaded in account settings
@@ -224,11 +223,11 @@ render across compact, medium, and expanded layouts.
   previous/next (Alt+Up/Down) and Switch chats follow the visual order of what's shown (pins, the everyone chat, rooms, faded rooms,
   people, bots, then hidden and archived when open); the rail shows the same faces in groups with dividers. A room's
   menu (`chatMenus.js`, on right-click) has Pin, Move to (the sections, Unassigned, Create section) or Move to new
-  section, Mark as read or unread, Rename chat (its maker and the home's owners and admins; the name becomes a field in
-  place, on a row or a pin: Enter keeps it, Escape doesn't), Copy chat ID, Hide from
-  sidebar, Leave chat (not the everyone chat), Archive (a Public room only) and Delete (its maker and the home's owners
+  section, Mark as read or unread, Rename room (its maker and the home's owners and admins; the name becomes a field in
+  place, on a row or a pin: Enter keeps it, Escape doesn't), Copy room ID, Hide from
+  sidebar, Leave room (not the everyone chat), Archive (a Public room only) and Delete (its maker and the home's owners
   and admins; not the everyone chat; `chatMenus.js` `chatRights`); a person's or a bot's row, once its chat is made, has
-  Pin, Mark as read or unread, Copy chat ID, Leave (a chat between two people only) and Delete. Each change is on the
+  Pin, Mark as read or unread, Copy chat ID, Leave chat (a chat between two people only) and Delete. Each change is on the
   person's own place or the chat (`genesis/program/bots/chats.md`); Archive ("Archive “<title>”?", "It stays readable
   for everyone in it, and no one can write in it until it's unarchived."), Leave (a Public room: "It's public, so it
   stays in Rooms, faded, and writing there again brings you back."; the last person of a private chat: "You're the
@@ -280,8 +279,9 @@ render across compact, medium, and expanded layouts.
   template browser, then a confirm with the template in full and the additions
   that stay; Escape goes back), then the Additions box: its maker and the
   home's owners and admins select it to edit in a text box
-  with Cancel and Save (pills, as Settings' forms); a refusal shows under the box
-  in the server's words, Save staying pending while it saves, and a note says who
+  with Cancel and Save additions (pills, as Settings' forms; Escape closes it, asking "Discard what you typed?" with
+  Keep editing and Discard when it changed); a refusal shows under the box
+  in the server's words, Save additions staying pending while it saves, and a note says who
   can change them. They're read again when Mercbot's own line comes in the open chat
   (`chatView.js` `detailsNews`: an approved change, a routine set up or moved), never for each message, so an
   approved change card shows there too; the bot's routines below are read again on the same lines and on a routine's run. An approval card that carries a
@@ -291,7 +291,7 @@ render across compact, medium, and expanded layouts.
   a chat (the sidebar's Bots) they are its routines in every chat the person can open, each row naming its chat. A late
   answer for the bot before a quick switch never shows on the bot now open, nor do its instructions or Library
   (`genesis/program/bots/routines.md`). A click only highlights a row; a switch pressed again while its change is saved waits for the answer
-  (`useBotRoutines.js`); right-click offers Pause
+  (`useBotRoutines.js`); right-click, or the row's "…" ("More for <name>", under it), offers Pause
   or Resume, Edit (puts `Edit your routine "<name>": ` in the composer and
   focuses it) and Delete (after a confirmation). Right-click menus and delete
   confirmations share one menu and one dialog component with the chat list.
@@ -319,18 +319,22 @@ render across compact, medium, and expanded layouts.
   it), Ctrl+Shift+F or the sidebar's search button, with no motion and nothing
   remembered. It's a fixed 560×453 panel at 20% from the top over a 50% scrim.
   Empty, it lists the person's chats, then commands: Add bots, New room,
-  Keyboard shortcuts, Settings: <section>, Connect Apps, Skills, and Theme: System, Light or Dark (ticked, applied
-  at once and saved to the account). Typing matches loosely, letters in order,
-  ranking by where the first letter falls, and lists chats (by name or who's in them), the home's bots (by name or
-  template tag; opens the direct chat) and people (with their role; opens their card), apps (by name or description; opens the app's
+  Keyboard shortcuts, Settings: <section>, Connect apps, Skills, and Theme: System, Light or Dark (ticked, applied
+  at once and saved to the account). Typing matches a name that starts with what was typed first, then one with a word
+  that does, then one that has it inside, then (three letters or more) its letters in order close together from a
+  word's start ("mnn" for Morning news), never letters scattered across a name (`paletteEntries.js` `score`), keywords
+  and second lines after, and lists chats (by name or who's in them), the home's bots (by name or
+  template tag; opens the direct chat) and people (with their role; opens their card), the home's own apps (`GET …/apps`
+  as it opens; by name, "BotApp"; opens the app the one way an app opens, D-202), connected apps (by name or description; opens the app's
   page), hidden chats, archived chats (the loaded ones, and those `GET …/chats?archived=only&q=` finds by the same
   letters a moment after typing stops), commands, then from `GET …/search?q=` up to 20 routines (the server matches their
   names the same way, from the first letter), made files and up to 5 messages (each in its chat: "In <chat> · <when>", days counted by the calendar, so
   yesterday is the day before today; opens the chat with the message at the top, ringed;
   `genesis/program/bots/chats.md`). Contiguous
   runs are bold; five placeholder rows show while only messages are pending, then
-  results or "No results"; a search that failed says "Routines, archived chats, messages and files couldn't be searched
-  just now. Try again.", never No results, and a found message whose older pages didn't load says "Older messages
+  results, or "Nothing matches “<what was typed>”." over its ways on: "Search the help for “<what was typed>”" (the help
+  centre in a tab of its own at `?q=`, which its search starts with), Add bots and New room; a search that failed says "Routines, archived chats, messages and files
+  couldn't be searched just now. Try again.", never that nothing matches, and a found message whose older pages didn't load says "Older messages
   didn't load.". Up and Down stop at the ends. For a screen reader its field is a combobox over the results, naming the row
   the arrows are on, and the focus stays in it.
 
@@ -340,7 +344,7 @@ up to five skills (book icon, name, grey description; one- or two-letter queries
 longer ones the start of the name). Arrow keys, Enter or Tab choose; the chosen skill becomes a
 `/Name` token in the bot's colour that is deleted as one unit. The Settings dialog has a Files section (D-26).
 
-Settings' sections, in order (`settingsSections.js`): General, Computer, Permissions, Files, Website (when a copy has
+Settings' sections, in order (`settingsSections.js`): General, Notifications (this device's, its own section since the UX pass), Computer, Permissions, Files, Website (when a copy has
 it), Templates, Main bot and Builder, Bots' common knowledge, Vault, Spending, Mercbot account, About. The home's main
 bot and Builder and its common knowledge are the home's, not a bot's (D-119), so they live in Settings, and each bot's
 card links there: its Details shows a "Main bot" or "Builder" chip when it is one and, for the home's owners and

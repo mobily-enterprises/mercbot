@@ -286,7 +286,7 @@
             ],
             "actions": [
               {
-                "label": "Started",
+                "label": "Mark as started",
                 "icon": "open",
                 "showIf": "=row.status == \"\" || row.status == \"Preparing\"",
                 "do": [
@@ -299,12 +299,30 @@
                     }
                   },
                   {
-                    "notify": "Welcome aboard!"
+                    "notify": "=row.name + \" has started: welcome aboard!\""
                   }
                 ]
               },
               {
-                "label": "Settled in",
+                "label": "Move to first month",
+                "icon": "hourglass",
+                "showIf": "=row.status == \"First week\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "First month"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "=row.name + \" is into the first month.\""
+                  }
+                ]
+              },
+              {
+                "label": "Mark as settled in",
                 "icon": "done",
                 "showIf": "=row.status == \"First week\" || row.status == \"First month\"",
                 "do": [
@@ -569,6 +587,46 @@
               "hides": [
                 "· starts"
               ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A starter in their first week moves into the first month",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "starters",
+            "values": {
+              "name": "Sam",
+              "start_date": "2026-06-01",
+              "status": "First week"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Sam"
+            },
+            "expect": {
+              "screen": "starter"
+            }
+          },
+          {
+            "press": "Move to first month",
+            "expect": {
+              "saved": [
+                {
+                  "table": "starters",
+                  "action": "update",
+                  "values": {
+                    "status": "First month"
+                  }
+                }
+              ],
+              "notify": "Sam is into the first month."
             }
           }
         ]

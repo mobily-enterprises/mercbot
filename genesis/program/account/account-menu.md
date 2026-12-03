@@ -276,10 +276,12 @@ items open Settings → Spending (D-73). When the month's spending can't be read
 read just now. Open this menu again to retry." instead of checking forever, and opening the menu asks again. Above the composer the shell shows the parts a copy built on
 Mercbot adds there (`extensions.js` `shellParts` whose `place` is `notice`): each gets `pulse`, the open chat's
 message count, and may emit `open-settings` with a section's `value` to open it. Mercbot adds none. The shell opens a
-Settings section for `?settings=<section>` (a link in an email, or back from another site), takes `settings` out of the
-address and leaves the rest for the section to read (`useShellDialogs.js`). The sidebar shows no bot's price, with
+Settings section for `?settings=<section>` (a link in an email, back from another site, a reload), and the address
+names the section shown for as long as Settings is open (another section replaces it in place, closing takes it out),
+leaving the rest for the section to read; a bot's `&bot=<id>` is read once and taken out (`useShellDialogs.js`). The sidebar shows no bot's price, with
 the pointer over it or not (D-73, the owner, 2026-11-20).
-Settings → Permissions holds the auto-review switch and the Always ask and Allow without asking rule lists; a rule the
+Settings → Permissions holds the auto-review switch and the Always ask and Allow without asking rule lists; a rule's ×
+deletes it at once, said in the snackbar ("Deleted the rule “<rule>” from <list>.") with Undo, which adds it back; a rule the
 server refuses keeps its words in the field, to put right or try again, and rules that didn't load say so with Try
 again.
 Settings' on/off switches are `MercbotSwitch.vue`. One disabled, for good or while its change saves (Notifications on
@@ -306,7 +308,9 @@ the shell's `notify` and `failure`, and holding the shell's shortcuts while its 
 (`help/extensions.json`, which `helpGroups.js` adds to Mercbot's group of the same name or as a group after
 Mercbot's, refusing a page listed twice) and what About says about updates (`aboutUpdates`, null for `updatesLine`).
 The Help centre's search reads the pages the first time something is typed, one read at a time; pages that couldn't
-load say so ("The help pages couldn't load. Type again to try again."), and "Searching…" shows while they're read.
+load say so ("The help pages couldn't load. Type again to try again."), and "Searching…" shows while they're read; a
+search that finds nothing says "Nothing matches “<words>”. These pages may help:" over General questions and answers
+and Fixing common problems, chosen as results are.
 A help page whose text can't be read says "This help page couldn't load. Check the connection and try again." with
 Try again. It works by keyboard as a combobox: Down and
 Up choose a result, Enter opens it, Escape clears the search. Copy for AI says "Couldn't copy" when the browser
@@ -315,7 +319,7 @@ About shows the version and build date from the build (a reproducible build's fr
 saying so, or in place when the browser won't copy.
 
 Settings is a 900×655 window over the app, with a section
-list on the left (General, Computer, Permissions, Files, Website where a copy has it, Templates, Vault, Spending,
+list on the left (General, Notifications, Computer, Permissions, Files, Website where a copy has it, Templates, Vault, Spending,
 Mercbot account, About; `settingsSections.js`, with a copy's own sections in their place) and grouped
 cards on the right. Every control applies at once. Its dropdowns (`MercbotSettingsSelect.vue`) work by keyboard as a
 listbox: the arrows, Home and End move, Enter and Space choose, Escape closes without choosing, and focus goes back to
@@ -323,7 +327,10 @@ the button; a search in one that matches nothing says "Nothing matches “<typed
 the server's words, else the section's own sentence (`accountApi.js` `saidByServer`, D-220), and a button that starts
 work (a copy's General action, Home name's Save, a Permissions rule's Add or delete, Reset, a Vault save) is pending
 while it runs, keeping its focus, and sends once. Ctrl+, and the menu's Settings
-open General; the palette's section commands and See spending open their section.
+open General; the palette's section commands (found by their titles and by what's in them: notifications, passwords,
+budget…) and See spending open their section. Beside each section's title, Help opens its heading of the help's
+Settings and notifications page in a tab of its own (`settingsSections.js` `helpFor`). The palette also offers the
+Help centre and each of the person's homes ("Home: <name>", which opens it).
 ×, Escape or a click outside closes it. The sections:
 - **General:** the account (name, email with copy, Account details to the JSKIT
   account page, and the actions a copy built on Mercbot adds, `extensions.js`
@@ -333,7 +340,7 @@ open General; the palette's section commands and See spending open their section
   Language (searchable, own name plus English name), Spell check (the message box)
   and Microphone (the browser's inputs); Home, for everyone in it: Home name (`MercbotHomeName.vue`, D-103: its
   owners and admins rename the home with Save, on JSKIT's `PATCH /api/w/:workspaceSlug` through `homesApi.js`
-  `rename`, and the sidebar and the home switcher show the kept name at once; members see it read-only); Timezone
+  `rename`, and the sidebar and the home switcher show the kept name at once; members see it read-only); Time zone
   (searchable, with the time now);
   and the approval rules. Language, timezone, spell check and microphone are kept on the
   device. Replies send the language and time zone, and bots reply in that language.
@@ -399,8 +406,8 @@ Try again. Its rules and
     `account_vault_photo_busy`, its other failures 502 `account_vault_photo_failed`
     (logged in one line, without the photo), and nothing read is 422. Cards are never
     read from a photo: a card's number never goes into an AI's prompt
-    (docs/architecture.md §3.1 rule 2), so the card form's two photo buttons stay
-    disabled and say why.
+    (docs/architecture.md §3.1 rule 2), so the card form has no photo buttons and says
+    in a line that a card is typed in.
 - **Spending (D-73, D-76):** this month (`AccountSettingsUsageSection.vue`, which the account page's Spending shows
   too), a report of a Day, a Week, a Month or a Custom range of up to a year with a chart by day and the totals by kind
   (one **AI** line, then Pictures, Computer time and Commands; `kindRows` adds up kinds of one name), bot and, for

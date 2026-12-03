@@ -9,7 +9,7 @@ import { useReturnFocus } from "./useReturnFocus.js";
 
 // While notifications are off on this device (notifyNudge.js): the question as soon as the signed-in person opens
 // Mercbot, then the bar at the top of the shell, back an hour after it's put away, until they're on here or the person
-// says not to remind them (Settings → General → Notifications).
+// says not to remind them (Settings → Notifications).
 const emit = defineEmits(["failure"]);
 const app = useAppInstall();
 

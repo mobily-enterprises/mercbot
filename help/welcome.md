@@ -1,6 +1,6 @@
 # Welcome to Mercbot
 
-Mercbot gives you bots that take on real work for you. You tell a bot what you need in plain words, and it gets on with it: it looks things up, works in websites, reads and drafts email, checks your calendar, makes documents and spreadsheets, and keeps going on a computer in the cloud while you do something else. When the work is done, the result arrives in your chat. This page explains what Mercbot is, what makes it different, and how to hand over a first job that goes well.
+Mercbot gives you bots that take on real work for you. You tell a bot what you need in plain words, and it gets on with it: it looks things up, works in websites, reads and drafts email, checks your calendar, makes documents and spreadsheets, and keeps going on a computer of its own while you do something else. When the work is done, the result arrives in your chat. This page explains what Mercbot is, what makes it different, and how to hand over a first job that goes well.
 
 ## What Mercbot does
 
@@ -19,9 +19,9 @@ You can have several bots, each with a clear job. One might plan the family's me
 
 ### A computer for each chat
 
-Each chat has one computer in the cloud: a small desktop with a web browser and office apps, "This chat's computer". The bot that leads the chat works on it, and the other bots in the chat ask that bot when a step needs it. Open it from the chat's details to watch the bot work. It belongs to the chat: everyone who can open the chat can watch it, take it over and use what's signed in there. When a step needs you, such as signing in to a website, the bot hands you the screen. You do that step yourself, then hand it back. Your password goes straight to the website and the bot never sees it.
+Each chat has one computer, running with Mercbot rather than on the device you're using: a small desktop with a web browser and office apps, "This chat's computer". The bot that leads the chat works on it, and the other bots in the chat ask that bot when a step needs it. Open it from the chat's details to watch the bot work. It belongs to the chat: everyone who can open the chat can watch it, take it over and use what's signed in there. When a step needs you, such as signing in to a website, the bot hands you the screen. You do that step yourself, then hand it back. Your password goes straight to the website and the bot never sees it.
 
-Because the computer lives in the cloud, the bot keeps going when you close the tab. A long errand carries on in the background, and a routine runs at its time whether you're there or not.
+Because the computer runs with Mercbot, not in your browser, the bot keeps going when you close the tab. A long errand carries on in the background, and a routine runs at its time whether you're there or not.
 
 ### Homes
 
@@ -52,7 +52,7 @@ When the bot replies, read what it did. If something isn't right, say so in the 
 
 ### Does my bot keep working when I'm offline?
 
-Yes. A bot's work runs on Mercbot's servers, not in your browser. You can close the tab or switch off your computer. Routines run at their set time, and the bot posts the result in the chat and marks it unread, so you'll see it next time you look.
+Yes. A bot's work runs where Mercbot runs, not in your browser. You can close the tab, or switch off the phone or computer you're using, as long as the computer that runs Mercbot stays on. Routines run at their set time, and the bot posts the result in the chat and marks it unread, so you'll see it next time you look.
 
 ### Does it remember things?
 

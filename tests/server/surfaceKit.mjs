@@ -31,7 +31,7 @@ export async function startSurfaces(knex, context, {
   const parts = await startBotParts(knex, context);
   const { records, profiles, workspaces, systemContext } = parts;
   const meter = track ? { ...parts.meter, track: (who, work) => (track(who), parts.meter.track(who, work)) } : parts.meter;
-  const calls = { told: [], sleeps: [], removed: [], paused: [], pauseReasons: [], files: [], tables: [], tableActors: [] };
+  const calls = { told: [], sleeps: [], removed: [], paused: [], pauseReasons: [], pauseDetails: [], files: [], tables: [], tableActors: [] };
   const builder = { id: null };
   const notices = {
     publish: async (topic, key, event) => { calls.told.push({ topic, keys: [String(key)], event }); },
@@ -70,11 +70,13 @@ export async function startSurfaces(knex, context, {
   const pauseWork = async (seats, line) => {
     calls.paused.push({ seats: seats.map((seat) => ({ id: String(seat.id), chatId: String(seat.chatId) })), text: line.text });
     calls.pauseReasons.push(line.reason ?? null);
+    // The line's words for what a chat names as paused, as workPause.js lists it.
+    calls.pauseDetails.push(line.detail('routine "Prices" and watch "Stock"'));
   };
 
   // A deleted public chat's bots forget it (roomsMemory.js); the surfaces' tests read no memory.
   const chats = createChatMembers({ records, notices, computer, systemContext, pauseWork, forget: async () => {} });
-  const onboarding = createOnboarding({ records, chats, model, meter, notices, workspaces });
+  const onboarding = createOnboarding({ records, chats, model, meter, notices, workspaces, systemContext });
   const botList = createBotList({ records, apps, notices });
   const templates = createBotTemplates({ records, profiles, integrations, env: testFeatureEnv, templateLinks, botList, apps });
   const settings = createBotSettings({ records, computer, notices, tellHome: botList.tellHome, listedBot: botList.listedBot });

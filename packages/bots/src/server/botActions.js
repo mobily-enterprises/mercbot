@@ -282,7 +282,7 @@ export const ACTIONS = {
     question: ({ routine }) => `Shall I change "${routine}"?`,
     async run({ work, call, chatBotId, userId }, args) {
       const routine = await work.routineNamed(chatBotId, args.routine, call);
-      if (!routine) return { kind: "event", role: "system", body: { text: `Couldn't find the routine ${args.routine}` } };
+      if (!routine) return { kind: "event", role: "system", body: { text: `There's no routine called "${args.routine}" here now, so nothing was changed.` } };
       const refusal = routineChangeRefusal(routine, args, userId);
       if (refusal) return { kind: "event", role: "system", body: { text: refusal, detail: `${refusal} Nothing was changed.` } };
       const update = {};
@@ -297,7 +297,10 @@ export const ACTIONS = {
       const enabled = update.enabled ?? routine.enabled;
       update.nextRunAt = enabled && next.cron ? nextRunAt(next.cron, next.timezone) : null;
       await work.changeRoutine(routine.id, update, call);
-      const said = update.enabled === true ? "Started routine" : update.enabled === false ? "Paused routine" : "Updated routine";
+      // Switched back on: "Started" for one set up paused that never ran, "Resumed" for one that ran before its pause.
+      const said = update.enabled === true
+        ? (routine.lastRunAt ? "Resumed routine" : "Started routine")
+        : update.enabled === false ? "Paused routine" : "Updated routine";
       return routineEvent(said, next, update.nextRunAt);
     }
   },
@@ -386,7 +389,11 @@ export function routineChangeRefusal(routine, args, userId) {
   return `Only the person who set up "${routine.name}" can resume or change it: it runs as them. Anyone in this chat can pause it.`;
 }
 
-/** The centred event line shows the words and the name; the model also gets the schedule and next run. */
+/**
+ * The centred event line shows the words and, after its icon, the name, with when it runs while it will (D-241: "Created
+ * routine ⏱ Weekly chores rota · Every Monday around 9:00 (Europe/London)", the bot's own words for its schedule, which
+ * carry the time zone); the model also gets the cron pattern and the next run.
+ */
 function routineEvent(text, routine, nextRun) {
   const when = nextRun ? describeRun(nextRun, routine.timezone) : "not scheduled";
   return {
@@ -395,7 +402,7 @@ function routineEvent(text, routine, nextRun) {
     body: {
       text,
       icon: "routine",
-      name: routine.name,
+      name: nextRun && routine.schedule ? `${routine.name} · ${routine.schedule}` : routine.name,
       detail: `${text} "${routine.name}": ${routine.schedule} (cron ${routine.cron} in ${routine.timezone}); next run ${when}.`
     }
   };

@@ -368,7 +368,8 @@ widened, the person's own doing):
   startedAt, finishedAt}`, `from` and `to` as `{kind, label}`) or null; Settings → Files follows a running one every
   2 s until the move ends or the section closes (the section loads in its shape, and a read that failed says "Where
   this home keeps its files didn't load." or the server's refusal, with Try again), with Cancel for owners and admins (Cancelling… until the move ends), and the Files page says the files are
-  read-only meanwhile.
+  read-only meanwhile. Its button reads "Save and move the files" while another place than the current one is chosen
+  (another kind, or another Drive account), else "Save" ("Checking…" while it's checked).
   `PUT …/files/storage` (owners and admins, else 403 `files_storage_manage_forbidden`, nothing changed) chooses one: `{kind:
   "drive", accountId}` makes or reuses Mercbot's folder (400
   `files_storage_drive_account_unknown` for an account the person doesn't
@@ -409,10 +410,19 @@ signed in again, the Sign in again offer follows only the latest read's answer. 
 `MercbotPlacePicker` (a place, then a folder in it, then "Copy here" or "Move here"; it refuses an archived chat, a
 folder into itself and a move to where it already is). Rows drag onto the places in the left column: a move, or a copy
 with Ctrl held (⌥ on a Mac), the place saying "Move to <place>" or "Copy to <place>" while something is over it.
+On the home's Files page (`HomeFiles.vue`, `FileBrowser` `addressed`) the place and folder open are in the address
+(`?place=<key>&folder=<path>`, the folder left out at the place's root, replaced in place as they change), which a reload
+or a shared link opens; a place it doesn't list opens Home files. New folder's dialog says "Make folder". The folder's
+tools are worded buttons, New folder and Upload; uploads that went are said once, "Uploaded <name or N files> to
+<folder in place>."; "Find in <folder>" filters the folder's files on screen by name, saying "Nothing in this folder
+matches “<words>”." when none has them (no server search).
 `useFileTransfer` runs all of them alike: a move inside one place is the place's own `POST …/files/move`; anything else
-is `POST …/files/transfer`, and its 409 `files_wider_needs_confirm` asks "Everyone who can open <place> will see this
-file. Continue?", sending it again with `confirmed: true` on Continue. Refusals go to the shared snackbar, in the
-server's words, never the transport's (`accountApi.js` `saidByServer`). The message box's + has Add from files…: the same picker over every other place, choosing files, each
+is `POST …/files/transfer`, and its 409 `files_wider_needs_confirm` asks "Let more people see it?", "Everyone who can
+open <place> will see this file.", sending it again with `confirmed: true` on its yes, which says what it does: Copy or
+Move (`confirmLabel`; Continue for a file added to a chat). In the browser, one that went says what went
+where in the shared snackbar ("Copied budget.xlsx to Invoices in Ledger's files.", "Moved notes.txt to Home files."),
+with Open, which opens that folder. Refusals go to the shared snackbar, in the server's words, never the transport's
+(`accountApi.js` `saidByServer`). The message box's + has Add from files…: the same picker over every other place, choosing files, each
 copied into the chat's `Uploads` by the same transfer and attached to the message being written as an attached upload
 is (`useComposerFiles` `addCopies`: its name, size and path in the chat's folder); a file not copied is left out. A file
 chosen with Attach files shows above the message box at once and goes up through `sendToFolder` (XMLHttpRequest, so its

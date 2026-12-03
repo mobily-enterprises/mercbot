@@ -40,7 +40,7 @@
   "changes": [
     {
       "date": "2026-12-02",
-      "text": "Hands calendar changes to Planner, the home's one bot that adds, moves and removes events; it still reads calendars to spot clashes."
+      "text": "Hands calendar changes to Planner, the home's one bot that adds, moves and removes events; it still reads calendars."
     },
     {
       "date": "2026-12-02",

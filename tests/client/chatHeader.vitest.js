@@ -23,8 +23,12 @@ async function panel(chat) {
   app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
   return (await renderToString(app)).replaceAll("&#39;", "'").replaceAll("&quot;", "\"");
 }
-const labels = (html) => [...html.matchAll(/aria-label="([^"]*)"/gu)].map(([, label]) => label);
 const text = (html) => html.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim();
+// What a screen reader names: each aria-label, and each button named by its own words (Invite and Leave room say theirs).
+const labels = (html) => [
+  ...[...html.matchAll(/aria-label="([^"]*)"/gu)].map(([, label]) => label),
+  ...[...html.matchAll(/<button\b(?![^>]*aria-label)[^>]*>([\s\S]*?)<\/button>/gu)].map(([, inner]) => text(inner)).filter(Boolean)
+];
 
 const ANNA = { userId: "1", name: "Anna Rossi" };
 const BEN = { userId: "2", name: "Ben Rossi" };

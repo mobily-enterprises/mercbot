@@ -71,7 +71,10 @@ test("the home's main bot can't be deleted either, even by an owner; another bot
   const { as, bot } = await seedHome(knex, context);
   const main = await bot("Mercbot", { is_main: true });
   const chef = await bot("Chef");
-  await assert.rejects(kit.settings.deleteBot(main, as("anna")), { statusCode: 409, code: "bots_main_bot_delete" });
+  await assert.rejects(kit.settings.deleteBot(main, as("anna")), {
+    statusCode: 409, code: "bots_main_bot_delete",
+    message: "Mercbot is this home's main bot, so it can't be deleted. Make another bot the main bot in Settings first."
+  });
   assert.ok(await knex("bots").where({ id: main }).first(), "the main bot is kept");
   await kit.settings.deleteBot(chef, as("anna"));
   assert.equal(await knex("bots").where({ id: chef }).first(), undefined, "an ordinary bot is deleted");
@@ -88,6 +91,9 @@ test("archiving pauses its work in every chat it's in, private ones too, once, a
 
   await kit.archive.archiveBot(chef, as("anna"));
   assert.deepEqual(kit.calls.paused, [{ seats, text: "Paused while archived" }], "every chat with it, Ben's private one too");
+  assert.deepEqual(kit.calls.pauseDetails, [
+    'Chef was archived, so its routine "Prices" and watch "Stock" paused. They stay paused when Chef is resumed: resume them in Settings → Recurring tasks.'
+  ], "the line says where to resume what paused");
   assert.deepEqual(kit.calls.pauseReasons, ["bot_archived"], "its watches say they paused because their bot was archived");
   assert.deepEqual(kit.calls.sleeps, [], "a chat's computer is the chat's: nothing puts it to sleep");
 
@@ -191,6 +197,8 @@ test("a bot unarchived where another bot led meanwhile doesn't take the lead bac
   assert.equal(await lead(), await seatOf(first));
   const lines = (await knex("messages").where({ conversation_id: porch.id, kind: "event" }).orderBy("id")).map((row) => row.body.text);
   assert.deepEqual(lines, [
+    "Test User 1 added Second.",
+    "Test User 1 added Third.",
     "First leads this chat now: it uses the chat's computer and runs its routines.",
     'The routine "Sweep" runs as First now, as it leads this chat.'
   ], "the chat hears who leads it now, and whose its routine is");

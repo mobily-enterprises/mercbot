@@ -370,7 +370,7 @@
             ],
             "actions": [
               {
-                "label": "Qualified",
+                "label": "Mark as qualified",
                 "icon": "done",
                 "showIf": "=row.stage == \"\" || row.stage == \"Lead\"",
                 "do": [
@@ -388,7 +388,7 @@
                 ]
               },
               {
-                "label": "Customer",
+                "label": "Mark as customer",
                 "icon": "star",
                 "showIf": "=row.stage == \"Qualified\"",
                 "do": [
@@ -406,7 +406,7 @@
                 ]
               },
               {
-                "label": "Lost",
+                "label": "Mark as lost",
                 "icon": "close",
                 "showIf": "=row.stage != \"Lost\" && row.stage != \"Customer\"",
                 "do": [
@@ -481,7 +481,7 @@
             ],
             "actions": [
               {
-                "label": "Proposal sent",
+                "label": "Mark as proposal sent",
                 "icon": "mail",
                 "showIf": "=row.stage == \"\" || row.stage == \"New\"",
                 "do": [
@@ -499,7 +499,7 @@
                 ]
               },
               {
-                "label": "Won",
+                "label": "Mark as won",
                 "icon": "star",
                 "showIf": "=row.stage == \"Proposal\"",
                 "do": [
@@ -517,7 +517,7 @@
                 ]
               },
               {
-                "label": "Lost",
+                "label": "Mark as lost",
                 "icon": "close",
                 "showIf": "=row.stage == \"New\" || row.stage == \"Proposal\"",
                 "do": [
@@ -675,7 +675,7 @@
             }
           },
           {
-            "press": "Won",
+            "press": "Mark as won",
             "expect": {
               "saved": [
                 {

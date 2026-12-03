@@ -196,7 +196,7 @@ test("Learn to program: a course written to the person's wishes, every lesson's 
   await run("answer", { question: quiz.go.params.id, pick: "A" });
   const answers = await rows("quiz", "answers", { lesson: doubles.id, id: quiz.go.params.id, mine });
   assert.deepEqual(answers.map((answer) => [answer.picked, answer.correct]), [["A", true]]);
-  assert.deepEqual((await run("open", { course: course.id })).go.params.id, greet.id, "Continue opens the next lesson");
+  assert.deepEqual((await run("open", { course: course.id })).go.params.id, greet.id, "Carry on opens the next lesson");
 });
 
 // Both languages a course may be in (Python or JavaScript): on the computer, each harness passes a right answer, fails a

@@ -248,7 +248,7 @@ test("a bot's decision whether to join in, a discussion's turns and Continue wit
       for (const turn of turns) {
         assert.deepEqual(canaries(turn.text).filter((canary) => !allowed.has(canary)), [], `a discussion's turn in ${chat.name} holds only what D12 grants`);
         assert.ok(canaries(turn.text).includes(`CANARY-${chat.name}-message`), `and reads ${chat.name}'s own words`);
-        assert.ok(!String(turn.state).includes("What you remember of the home's public chats"), `and none of the memory in ${chat.name}`);
+        assert.ok(!String(turn.state).includes("What you remember of the home's public rooms"), `and none of the memory in ${chat.name}`);
         assert.deepEqual(turn.tools, [], "and has no tools");
       }
     }

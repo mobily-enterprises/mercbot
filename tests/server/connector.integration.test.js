@@ -162,8 +162,8 @@ test("an app is found from what it says about itself, registered once, signed in
   assert.deepEqual([switched.tools.some((tool) => tool.name === "delete-task"), switched.off], [false, ["Delete a task"]]);
   await assert.rejects(integrations.connectors.use(accountId, "delete-task", { content: "Buy milk" }, as), { code: "integrations_connector_action_off" });
   await assert.rejects(integrations.connectors.use(accountId, "delete-task", { content: "Buy milk" }, as), {
-    message: "The delete-task action of Tasks is switched off for this home in Connect apps, so it wasn't run. An owner or admin of the home can switch it on there."
-  }, "the bot reads who switched it off and who can switch it on: the home's owners and admins (D-112), not the person");
+    message: "The action \"Delete a task\" of Tasks is switched off for this home in Connect apps, so it wasn't run. An owner or admin of the home can switch it on there."
+  }, "the bot reads the action by the name its switch shows, and who can switch it on: the home's owners and admins (D-112), not the person");
   await assert.rejects(integrations.switchAction(pluginId, "no-such-action", false, as), { code: "integrations_action_not_found" });
 
   // Each of the test's eight conversations with the app ends its session there, once it's over.

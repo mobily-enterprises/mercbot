@@ -331,9 +331,9 @@ describe("a form's remembered field", () => {
       { key: "channel", label: "Channel", type: "link", options: { target: "t3" } }
     ]
   };
-  async function renderPosts(node, storage) {
+  async function renderPosts(node, storage, choices = []) {
     const runs = [];
-    const adding = { ...runtime, slug: "publishing", queryTable: () => posts, tableNamed: () => posts, linkChoices: async () => [], run: async (steps, options) => { runs.push(options.formValues); return { created: [{ table: "posts", id: "9" }] }; } };
+    const adding = { ...runtime, slug: "publishing", queryTable: () => posts, tableNamed: () => posts, linkChoices: async () => choices, run: async (steps, options) => { runs.push(options.formValues); return { created: [{ table: "posts", id: "9" }] }; } };
     vi.stubGlobal("window", { localStorage: storage });
     const app = createSSRApp({ render: () => h(AppForm, { node, path: "content/0" }) });
     app.provide(APP_SCREEN_KEY, adding);
@@ -359,6 +359,32 @@ describe("a form's remembered field", () => {
     }
   });
 
+  // The only choice is a default the software knows (D-241): a to-do's List in a home with one list, a post's channel
+  // with one channel. With several to pick from, it waits for the person.
+  it("starts a remembered link field at the only record it can link to, when nothing was remembered", async () => {
+    const storage = { items: {}, getItem: vi.fn(() => null), setItem: vi.fn() };
+    try {
+      const { runs } = await renderPosts({ type: "form", table: "posts", fields: ["title", { field: "channel", remember: true }], buttons: [{ type: "button", label: "Add" }] }, storage, [{ value: "7", title: "Lantern on X" }]);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await calls.form.submit("content/0/buttons/0/do");
+      expect(runs).toEqual([{ title: null, channel: "7" }]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("leaves a remembered link field empty when there are several records to pick from", async () => {
+    const storage = { items: {}, getItem: vi.fn(() => null), setItem: vi.fn() };
+    try {
+      const { runs } = await renderPosts({ type: "form", table: "posts", fields: ["title", { field: "channel", remember: true }], buttons: [{ type: "button", label: "Add" }] }, storage, [{ value: "7", title: "Lantern on X" }, { value: "8", title: "Lantern on Instagram" }]);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await calls.form.submit("content/0/buttons/0/do");
+      expect(runs).toEqual([{ title: null, channel: null }]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("leaves a field without remember, and an edit form, as they are", async () => {
     const storage = kept();
     try {
@@ -368,5 +394,42 @@ describe("a form's remembered field", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+// A form adding a record whose button gives a field a preset (a meal's day, "=today()"): the field starts at it, so the
+// person sees the day the meal will have and can change it; a field without one starts empty.
+describe("a form adding a record with a preset field", () => {
+  it("starts the field at its preset and adds the record with it", async () => {
+    const meals = {
+      id: "t4",
+      key: "meals",
+      label: "Meals",
+      fields: [
+        { key: "dish", label: "Dish", type: "text", options: {} },
+        { key: "day", label: "Day", type: "date", options: {} },
+        { key: "meal", label: "Meal", type: "choice", options: { choices: ["Lunch", "Dinner"] } }
+      ]
+    };
+    const runs = [];
+    const adding = {
+      ...runtime,
+      queryTable: () => meals,
+      tableNamed: () => meals,
+      evaluate: (setting) => (setting === "=today()" ? "2026-12-03" : setting),
+      run: async (steps, options) => {
+        runs.push(options.formValues);
+        return { created: [{ table: "meals", id: "9" }] };
+      }
+    };
+    const preset = { day: "=today()", meal: "Dinner" };
+    const node = { type: "form", table: "meals", fields: ["dish", "day", "meal"], buttons: [{ type: "button", label: "Add", do: [{ create: { table: "meals", values: "=form.values", preset } }] }] };
+    const app = createSSRApp({ render: () => h(AppForm, { node, path: "content/0" }) });
+    app.provide(APP_SCREEN_KEY, adding);
+    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+    const html = await renderToString(app);
+    expect(html).toContain('value="2026-12-03"');
+    await calls.form.submit("content/0/buttons/0/do");
+    expect(runs).toEqual([{ dish: null, day: "2026-12-03", meal: "Dinner" }]);
   });
 });

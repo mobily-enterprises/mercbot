@@ -8,6 +8,8 @@ Bots don't just talk: they read the files you send and make real ones for you, s
 2. Choose one or more files. Each appears above the message box straight away, with its name, its size and how much has uploaded ("Uploading 37%"); select its cross to remove it, which also stops its upload. Choosing the same file again doesn't upload it twice, and **Send** waits until every file is up.
 3. Add a note if you like ("Summarise the second section"), or just send.
 
+On a phone or tablet, select **+** then **Take a photo** to take one with your camera without leaving Mercbot: point the camera, select **Take photo**, and the photo is attached like any file (**Switch camera** turns to the other camera). If the camera can't start, Mercbot says why, with **Try again**. Use it rather than your phone's own camera app from **Attach files**: while that app is open your phone may close Mercbot, and the photo then doesn't arrive; so may a photo that was attached but not yet sent when Mercbot started again. If that happens, Mercbot says so when it opens again, with **Take a photo**.
+
 To attach a file that's already in Mercbot, in another room, a bot's files or Home files, select **+** then **Add from files…**, choose a place, then the file or files, and select **Add**. Each is copied into this chat's **Uploads** folder (the original stays where it was) and attached to your message.
 
 Each file you attach is kept in the chat's **Uploads** folder, whoever else is in the chat: other people, bots, or people only. Everyone who can open the chat can open it there, and nobody else. The bots in the chat are told where it is and can open it now, or later in the chat when you ask about it again. If a file with the same name is already there, the new one gets a number added.
@@ -47,14 +49,11 @@ Every home keeps its bots' files in three kinds of folder.
 | --- | --- | --- |
 | **The chat's folder** | **This chat** | Everyone who can open the chat, and the bots in it. Files you attach, and the files, charts and pictures bots make in the chat, go here. |
 | **The bot's folder** | The bot's name, such as **Ledger's files** | Everyone in the home, and that bot in every chat it's in. It holds the bot's Knowledge files and its pages, and suits its working material, such as a bookkeeping bot's invoices. |
-| **The home's folder** | The home's name | Everyone in the home, and all the home's bots. |
+| **The home's folder** | **Home files** | Everyone in the home, and all the home's bots. |
 
-So a document a bot makes belongs to the chat it was made in. To use a file in other chats, ask: "Put the budget in the home's folder so Ledger can use it."
+So a document a bot makes belongs to the chat it was made in. To use a file in other chats, ask: "Put the budget in Home files so Ledger can use it." The bot asks on a card first, such as "Copy budget.xlsx from this chat to Home files?", with **Go ahead** and **Don't do it**, and copies or moves the file only if you select **Go ahead**. You can also do it yourself with **Copy to…** in the file browser (see [Copy or move a file to another place](#copy-or-move-a-file-to-another-place)).
 
-- **In a Public chat,** the bot moves it there.
-- **In a Private chat,** a bot only reads its own folder and the home's: it can't put anything where more people can open it by itself. It asks on a card instead, such as "Put budget.xlsx in the home's shared files?", with **Share it** and **Keep it in this chat**, and copies the file there only if **Share it** is chosen.
-
-Remember that the home's folder is seen by everyone in your home.
+Remember that Home files is seen by everyone in your home.
 
 Inside the chat's folder, a bot keeps things tidy: **Uploads** for what you attached, **Charts** and **Pictures** for what it drew, and clear names for documents.
 
@@ -70,9 +69,11 @@ There's one file browser, wherever you open it:
 
 On the left the browser lists every place you can open: **This room** (or **This chat**) when you opened it from one, **Home files**, **Database files**, each bot's files under **Bots**, and your rooms and chats under **Rooms and chats**. Select a place to see its files. On a phone, or in the narrow details panel, the places are a list at the top instead.
 
+On the home's Files page the place and folder you're in are in the page's address, so reloading it, going back to it or sharing its link opens the same folder.
+
 Each folder shows its newest 300 files and says how many older ones it leaves out. A folder with more than 5,000 files shows the newest 300 of the first 5,000 it finds, and says so.
 
-You can upload files and make a folder in the folder you're in. Each file you upload shows as a card above the list, with how much has gone up and **Cancel**; several go up one at a time. One that can't go up keeps its card with the reason, **Try again** and **Remove**, and a cancelled one leaves nothing in the folder. Each file and folder has a **⋮** menu with **Open**, **Download**, **Rename**, **Copy to…**, **Move to…** and **Delete**. Deleting asks first and can't be undone; a folder can only be deleted when it's empty.
+You can upload files (**Upload**) and make a folder (**New folder**, then a name and **Make folder**) in the folder you're in. Once the files have gone up, a message says how many and where, such as "Uploaded 2 files to Home files." To find a file in a long folder, type part of its name in **Find in** *folder* above the list. Each file you upload shows as a card above the list, with how much has gone up and **Cancel**; several go up one at a time. One that can't go up keeps its card with the reason, **Try again** and **Remove**, and a cancelled one leaves nothing in the folder. Each file and folder has a **⋮** menu with **Open**, **Download**, **Rename**, **Copy to…**, **Move to…** and **Delete**. Deleting asks first and can't be undone; a folder can only be deleted when it's empty.
 
 #### Copy or move a file to another place
 
@@ -84,7 +85,7 @@ Copying keeps the original; moving takes it away from where it was. If a file wi
 
 You can also drag a file or folder onto a place in the left column: dragging moves it. Hold **Ctrl** (**⌥** on a Mac) while you drag to copy it instead. The place says **Move to…** or **Copy to…** while you hold the file over it.
 
-If the file comes from a private room or chat and the place you chose can be opened by more people, such as **Home files**, a bot's files or a public room, Mercbot asks first, naming the place, for example "Everyone who can open Home files will see this file. Continue?" Nothing is copied or moved unless you select **Continue**.
+If the file comes from a private room or chat and the place you chose can be opened by more people, such as **Home files**, a bot's files or a public room, Mercbot asks first, naming the place, for example "Everyone who can open Home files will see this file." Nothing is copied or moved unless you select **Copy** or **Move** there (adding a file to a chat from your files asks the same, with **Continue**).
 
 ### Database files
 
@@ -181,7 +182,7 @@ A page is something to keep or come back to that a bot writes for you: a plan fo
 
 A page arrives as a card under the bot's message, with a look at its top. Select the card, or the page's name in the bot's message, and the page opens in place of the chat. The message box stays at the bottom, so you can keep talking to the bot while you read. **Close** takes you back to the same place in the chat.
 
-- **Tick off** a checklist's items. Ticks are saved in the page, so everyone who opens it sees them; **Reset** clears them.
+- **Tick off** a checklist's items. Ticks are saved in the page, so everyone who opens it sees them; **Reset** clears them at once, and **Undo** in its place for a few seconds ticks them back.
 - **Links** open in a new tab.
 - **App buttons** open one of your home's apps in its own view, such as a quiz for the lesson you're reading. A page can only open apps in your home.
 
@@ -269,7 +270,7 @@ Files stay in the chat they were made in, but it's wise to keep your own copy of
 
 - **Download it** from the viewer or the full-size picture view.
 - **Save it to a drive** by asking the bot.
-- **Put it in the home's folder** if other chats will need it.
+- **Put it in Home files** if other chats will need it.
 - **Pin it in the Library** so it's easy to find.
 
 Deleting a chat deletes its files with it, for everyone in it, and can't be undone, so download anything you want to keep first. Archiving a chat keeps everything, read-only.
@@ -278,7 +279,7 @@ Deleting a chat deletes its files with it, for everyone in it, and can't be undo
 
 ### Can bots in other chats see files I sent in one chat?
 
-Not unless you ask. Files you attach stay in that chat's folder, for everyone who can open the chat. To make a file available to every bot in the home, ask a bot in the chat to put it in the home's folder; from a Private chat, it asks first on a card.
+Not unless you ask. Files you attach stay in that chat's folder, for everyone who can open the chat. To make a file available to every bot in the home, ask a bot in the chat to put it in **Home files**: it asks first on a card. Or copy it there yourself with **Copy to…**.
 
 ### The bot says it can't open my photo.
 

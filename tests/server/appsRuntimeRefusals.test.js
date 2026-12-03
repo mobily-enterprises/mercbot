@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createRecordFiles } from "../../packages/apps/src/server/recordFiles.js";
 import { createRuntime } from "../../packages/apps/src/server/runtime.js";
 import { GateError } from "../../packages/apps/src/server/validate.js";
 
@@ -60,4 +61,60 @@ test("totals too many to work out tell a person viewing the screen to ask the Bu
     const builder = { ...ctx, actor: { type: "bot", id: "7", name: "Bea" } };
     await assert.rejects(runtime.query(builder, asked), { code: refusal.code, message: refusal.message }, `${refusal.code}, for the Builder`);
   }
+});
+
+// An app whose table the Builder removed (AP-4): a person pressing its form's or button's, or moving a board's card, is
+// told only the Builder can fix it, naming what to ask them to fix.
+const gone = (screen) => createRuntime({
+  apps: { get: async () => ({ app: { id: "a_1", slug: "shop", name: "Shop", kind: "app" }, version: { id: "v_1", draft: false }, definition: { home: "main", screens: { main: screen } }, tables: [items] }) },
+  gate: { withTransaction: async (ctx, work) => work(null) },
+  scripts: { functionsFor: async () => [] },
+  practices: {}
+});
+test("a form whose table was removed says to ask the Builder to fix the form", async () => {
+  const runtime = gone({ content: [{ type: "form", table: "parcels", fields: ["name"], buttons: [{ type: "button", label: "Add", do: [{ create: { table: "parcels", values: "=form.values" } }] }] }] });
+  await assert.rejects(runtime.action(ctx, { slug: "shop", version: "live", screen: "main", path: "content/0/buttons/0/do", values: { name: "Box" } }), {
+    code: "apps_form_table_removed",
+    message: "This form's table has been removed: ask the Builder to fix the form."
+  });
+});
+
+test("a button whose table was removed says to ask the Builder to fix the button", async () => {
+  const runtime = gone({ content: [{ type: "button", label: "Log", do: [{ create: { table: "parcels", values: { name: "Box" } } }] }] });
+  await assert.rejects(runtime.action(ctx, { slug: "shop", version: "live", screen: "main", path: "content/0/do" }), {
+    code: "apps_button_table_removed",
+    message: "This button's table has been removed: ask the Builder to fix the button."
+  });
+});
+
+test("a calendar whose table was removed names the calendar and says to ask the Builder to fix it", async () => {
+  const runtime = gone({ data: { due: { from: "parcels" } }, content: [{ type: "calendar", rows: "=data.due", date: "on", title: "=row.name" }] });
+  await assert.rejects(runtime.move(ctx, { slug: "shop", version: "live", screen: "main", path: "content/0", row: "1", to: 1 }), {
+    code: "apps_form_table_removed",
+    message: "This calendar's table has been removed: ask the Builder to fix it."
+  });
+});
+
+test("a button asking a bot that no longer exists says to ask the Builder to fix the button", async () => {
+  const runtime = createRuntime({
+    apps: {
+      get: async () => ({ app: { id: "a_1", slug: "shop", name: "Shop", kind: "app" }, version: { id: "v_1", draft: false }, definition: { home: "main", screens: { main: { content: [{ type: "button", label: "Ask", do: [{ askBot: { bot: "7", task: "Look" } }] }] } } }, tables: [items] }),
+      botOf: async () => null
+    },
+    gate: {},
+    scripts: { functionsFor: async () => [] },
+    practices: {}
+  });
+  await assert.rejects(runtime.action(ctx, { slug: "shop", version: "live", screen: "main", path: "content/0/do" }), {
+    code: "apps_bot_gone",
+    message: "The bot this button asks no longer exists: ask the Builder to fix the button."
+  });
+});
+
+test("adding a record's file before files are ready says to try again in a minute", async () => {
+  const files = createRecordFiles({ impl: () => null, homeOf: () => "1", tableFor: async () => null, tableAs: async () => null, get: async () => null, update: async () => null });
+  await assert.rejects(files.removeAll(ctx, ["/files/db/x.png"]), {
+    code: "apps_files_unavailable",
+    message: "Files can't be added right now: Mercbot is still starting. Try again in a minute."
+  });
 });

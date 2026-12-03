@@ -10,7 +10,8 @@ async function openSettings(page: Page) {
   const shell = page.locator(".mb-shell");
   await expect(shell.or(next).first()).toBeVisible();
   if (await next.isVisible()) {
-    for (let slide = 0; slide < 3; slide += 1) await next.click();
+    for (let slide = 0; slide < 2; slide += 1) await next.click();
+    await page.locator(".mb-intro").getByRole("button", { name: "Get started" }).click();
   }
   await expect(shell).toBeVisible();
   await page.keyboard.press("Control+k");
@@ -47,6 +48,7 @@ test("a home's owner gets Mercbot's own Settings sections, and General has no Si
   // of their own after Templates (D-119), and so does every recurring task in the home (D-132).
   await expect(sections.getByRole("button")).toHaveText([
     "General",
+    "Notifications",
     "Computer",
     "Permissions",
     "Files",

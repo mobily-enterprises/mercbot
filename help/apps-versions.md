@@ -50,7 +50,7 @@ If a field has been removed since the old version, the restored app can't use it
 
 ## The activity trail
 
-The **Activity** tab in **Apps** shows every change in your home's apps and data, newest first. Each entry says:
+The **Activity** tab in **BotApp Center** shows every change in your home's apps and data, newest first. Each entry says:
 
 - **who**: a person, a named bot, a script (by its summary) or a public visitor
 - **what**: for example "added Contacts #12", "changed Deals #3" or "marked Items #40 obsolete"

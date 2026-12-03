@@ -1,3 +1,5 @@
+import { listInWords } from "./eventMessage.js";
+
 /**
  * Work paused where nobody sees it or can stop it (D-99, D-101, D-112): the routines and watches of the bots' seats
  * given (an archived bot), or those a person made in a home they left (a routine and a watch run as their maker, R4),
@@ -22,7 +24,7 @@ export function createWorkPause({ records, apps, seats }) {
     await records.messages.appendLines(byChat.map(([chatId, list]) => ({
       chatId,
       kind: "event",
-      body: { text: line.text, icon: "routine", detail: line.detail(list.map((entry) => entry.name).join(", ")) }
+      body: { text: line.text, icon: "routine", detail: line.detail(listInWords(list.map((entry) => entry.name))) }
     })), txOptions);
     await seats.tellEach(byChat.map(([chatId]) => chatId), { type: "messages" }, txOptions);
   }

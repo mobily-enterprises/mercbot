@@ -277,7 +277,7 @@ export function createAppTests({ apps, trial, gate, practices, now = () => perfo
     const outcome = await run(ctx, { slug });
     if (outcome.passed) return;
     const failing = outcome.results.find((entry) => !entry.ok);
-    throw new GateError(409, `Not published: ${failureOf(outcome)} ${outcome.line}. Fix the app or the test, then publish again.`, {
+    throw new GateError(409, `Not published: ${failureOf(outcome)} ${outcome.line}. Ask the Builder to fix the app or the test, then publish again.`, {
       code: "apps_tests_failing",
       params: { test: failing.name, step: failing.step ?? null, why: failing.why, line: outcome.line }
     });

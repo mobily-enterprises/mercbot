@@ -317,7 +317,7 @@ test("a page the sign-in didn't lead to gets a card with its full address and th
   const said = await outside.approve(card.body.action.args);
   assert.equal(said.body.text, "Typed in the sign-in code from your email");
   assert.equal(said.body.detail, `Typed in the sign-in code someone@example.com emailed to Gmail: Pat · pat@example.org, without showing it, into ${url}, ` +
-    "as they said yes, on this chat's computer. Everyone who can open this chat can use this sign-in.", "the sign-in is the chat's (D14)");
+    "as they said yes. Signed in to example.com on this chat's computer. Everyone who can open this chat can use it.", "the sign-in is the chat's (D14)");
   assert.deepEqual(outside.typed, [{ site: "example.com", code: "111222", onlyAt: url }]);
   assert.ok(!JSON.stringify(said).includes("111222"));
   // A yes for one sender never types another sender's code from the same site.

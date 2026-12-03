@@ -107,7 +107,6 @@
             },
             "open": "book",
             "add": false,
-            "search": "Find a book",
             "empty": "Nothing on the go: start one from Want to read below."
           },
           {
@@ -140,6 +139,7 @@
               "cover",
               "notes"
             ],
+            "search": "Find a book",
             "empty": "Nothing waiting: add the next book you'd like to read."
           },
           {
@@ -279,7 +279,7 @@
                 ]
               },
               {
-                "label": "Finished",
+                "label": "Mark as finished",
                 "icon": "done",
                 "showIf": "=row.status == \"Reading\"",
                 "do": [

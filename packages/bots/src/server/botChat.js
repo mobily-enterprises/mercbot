@@ -35,8 +35,8 @@ const FIND_LIMIT = 200;
  * @param {import("./chatSeats.js").ChatSeats} dependencies.seats
  * @param {{ get: (chatId: string, options: object) => Promise<{ chat: object }> }} dependencies.chats chatMembers, for the chat's row
  * @param {(bot: object, userMessage: object) => Promise<{ status: string, emoji: string | null }>} dependencies.activity
- * @param {{ afterMessage: (chat: object, txOptions: object) => Promise<object> }} dependencies.onboarding the
- *   welcome chat's steps (B), told of a message in a chat with an onboarding step
+ * @param {{ beforeMessage: (chat: object, name: string, txOptions: object) => Promise<object[]>, afterMessage: (chat: object, txOptions: object) => Promise<object> }} dependencies.onboarding the
+ *   welcome chat's steps (B), told of a message in a chat with an onboarding step, before and after it is written
  * @param {{ noticedLater: (homeId: string, chatId: string) => void }} dependencies.roomsMemory the bots' rooms memory (D-113), told
  *   of a message in a public chat
  */
@@ -94,7 +94,7 @@ export function createBotChat({ records, model, integrations, goals, replies, se
   async function writer(chatId, options) {
     const me = String(resolveActorId(options.context) ?? "");
     if (!me || !(await records.chats.isPerson(chatId, me, options))) {
-      throw new BotsError(403, "Join this chat to write in it.", { code: "bots_chat_join_first" });
+      throw new BotsError(403, "Join this room to write in it.", { code: "bots_chat_join_first" });
     }
     return me;
   }
@@ -168,6 +168,8 @@ export function createBotChat({ records, model, integrations, goals, replies, se
         if (first) return { sent: first, changed: [], resent: true };
       }
       if (joining) await records.chats.joinByWriting(chat.id, txOptions);
+      // A welcome chat written in before its greeting has it first, above the person's message (D-238).
+      const greeted = chat.onboarding_step === "start" ? await onboarding.beforeMessage(chat, body.authorName, txOptions) : [];
       const [userMessage] = await history.append(chat.id, [{ kind: "text", role: "user", body }], txOptions);
       if (body.mentionedPeople) await records.chats.markMentioned(chat.id, body.mentionedPeople.map((person) => person.id), txOptions);
       // Typing while one's own choice card is open makes the card inactive; another person's card stays theirs (R4).
@@ -176,9 +178,9 @@ export function createBotChat({ records, model, integrations, goals, replies, se
       const inactive = mine && !openChoice.body.chosen && !openChoice.body.inactive
         ? [await history.setBody(openChoice.id, { ...openChoice.body, inactive: true }, txOptions)]
         : [];
-      // The welcome chat's steps move on as the person writes (B's onboarding).
-      if (chat.onboarding_step) await onboarding.afterMessage(chat, txOptions);
-      return { sent: userMessage, changed: inactive };
+      // The welcome chat's steps move on as the person writes (B's onboarding); one just greeted has ended.
+      if (chat.onboarding_step && !greeted.length) await onboarding.afterMessage(chat, txOptions);
+      return { sent: userMessage, changed: [...greeted, ...inactive] };
     });
     if (resent) return { messages: [toMessage(sent)], chat: await chatOf(chat.id, options) };
     // The person writing again resumes a goal its bot paused to wait for them (D-48), for the bots it's for.

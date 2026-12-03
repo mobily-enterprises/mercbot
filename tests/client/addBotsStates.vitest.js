@@ -33,7 +33,10 @@ const none = vi.hoisted(() => ({ default: { render: () => null } }));
 vi.mock("../../src/components/templates/TemplateAvatar.vue", () => none);
 vi.mock("../../src/components/templates/TemplateBrowser.vue", () => none);
 vi.mock("../../src/components/templates/TemplateContents.vue", () => none);
-vi.mock("../../src/components/templates/TemplateTested.vue", () => none);
+vi.mock("../../src/components/templates/TemplateTested.vue", async () => {
+  const { defineComponent, h } = await import("vue");
+  return { default: defineComponent({ props: { template: { type: Object, required: true } }, setup: (props) => () => h("span", { "data-tested-badge": "" }, props.template.tested ? "Tested" : "Not tested yet") }) };
+});
 vi.mock("../../src/components/mercbot/MercbotAvatar.vue", () => none);
 vi.mock("../../src/components/mercbot/MercbotDescribeBox.vue", () => none);
 vi.mock("../../src/components/mercbot/MercbotPlanReview.vue", () => none);
@@ -64,7 +67,7 @@ describe("a template chosen in Add bots", () => {
     server.template = async () => { throw GONE; };
     const { html, text } = await addBots({ templateSlug: "shared-chef" }, settle);
     expect(html).toMatch(PLACE_ALERT);
-    expect(text).toContain("All templates There's no bot at that link. It may have been removed. Back");
+    expect(text).toContain("There's no bot at that link. It may have been removed. Back");
   });
 
   it("from a link that didn't load for another reason, says that, with Try again, which loads it", async () => {
@@ -137,5 +140,75 @@ describe("Create while the bot is made", () => {
     const [field] = elements(html, /aria-label="Bot name"/u);
     expect(["disabled" in field, "readonly" in field]).toEqual([false, true]);
     expect(created).toEqual([]);
+  });
+});
+
+// The last step's button says what it makes, as Add bot and Add N bots do (User experience pass).
+describe("the last step of One bot", () => {
+  it("names its button Create bot", async () => {
+    const { html } = await addBots({}, (setup) => {
+      setup.choose({ general: true });
+      setup.name = "Chef";
+    });
+    expect([Boolean(buttonNamed(html, "Create bot")), Boolean(buttonNamed(html, "Create"))]).toEqual([true, false]);
+  });
+});
+
+// A library bot that works with an app, for someone who can't add apps: it names where an owner or admin adds it, by
+// the names BotApp Center shows (D-207).
+describe("a template that works with an app, for a member", () => {
+  it("says an owner or admin adds the app from BotApp Center → Get BotApps", async () => {
+    server.template = async () => ({ tag: "meals", name: "Meal planner", description: "Plans the week.", appTemplate: "meals", skills: [] });
+    const { text } = await addBots({}, async (setup) => {
+      setup.chosen = { library: "meals" };
+      setup.step = "preview";
+      setup.detail = { tag: "meals", name: "Meal planner", description: "Plans the week.", appTemplate: "meals", skills: [] };
+      setup.appChoice = { key: "meals", name: "Meals", canManage: false };
+    });
+    expect(text).toContain("It works with a Meals app, which an owner or admin of this home can add from BotApp Center → Get BotApps.");
+  });
+});
+
+// Name your bot starts with a name, as the welcome offers names, so Create bot is one press away: a library template's
+// own name, else a name no bot of the home has yet, chosen so typing replaces it (UX pass).
+describe("Name your bot", () => {
+  it("suggests a name no bot of the home has for the General helper", async () => {
+    const { setup } = await addBots({ bots: [{ id: "1", name: "Juno" }, { id: "2", name: "milo" }] }, (page) => {
+      page.choose({ general: true });
+    });
+    expect([setup.step, setup.name]).toEqual(["look", "Iris"]);
+  });
+});
+
+// One way back on each inner screen (UX pass): the Back at its foot, beside what goes on, never a second link at the top.
+// (One bot's own way back, its "Add bots" link, is its only one: it stays in the page, hidden, while another screen shows.)
+describe("the inner screens of Add bots", () => {
+  const backs = (html) => [...html.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/gu)].map(([whole, inside]) => [whole, inside.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim()])
+    .filter(([whole, words]) => (/mb-ctemp__step-link/u.test(whole) && !/mb-newbot__back/u.test(whole)) || words === "Back").map(([, words]) => words);
+
+  it("have one Back each: a template chosen, and naming the bot", async () => {
+    server.template = async () => ({ tag: "meals", name: "Pantry", description: "Plans the week.", skills: [] });
+    const preview = await addBots({}, async (setup) => {
+      setup.choose({ library: "weekly-meal-planner" });
+      await settle();
+    });
+    expect(backs(preview.html)).toEqual(["Back"]);
+    const look = await addBots({}, (setup) => setup.choose({ general: true }));
+    expect(backs(look.html)).toEqual(["Back"]);
+  });
+});
+
+// A template chosen in Add bots shows Tested once Mercbot's team checked it, and nothing otherwise: "Not tested yet"
+// read as a warning on a bot of Mercbot's own (UX pass); the gallery's page still says it (D-43).
+describe("a library template chosen in Add bots", () => {
+  const chosen = async (tested) => (await addBots({}, async (setup) => {
+    server.template = async () => ({ tag: "meals", name: "Pantry", description: "Plans the week.", creator: "the Mercbot team", skills: [], team: true, tested });
+    setup.choose({ library: "weekly-meal-planner" });
+    await settle();
+  })).html;
+
+  it("says Tested when it was checked, and nothing when it wasn't", async () => {
+    expect(await chosen("2026-11-30")).toContain("<span data-tested-badge>Tested</span>");
+    expect(await chosen(null)).not.toContain("data-tested-badge");
   });
 });

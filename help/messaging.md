@@ -15,7 +15,7 @@ You don't need to stay on the page. The bot keeps working on Mercbot's servers, 
 
 ### Attach files
 
-Select **+** beside the message box, then **Attach files**. You can attach several files at once. Each file appears above the message box; remove one with its cross, which shows when you point at the file on a computer and is always there on a phone or tablet. You can send files on their own or add a note.
+Select **+** beside the message box, then **Attach files**. You can attach several files at once. Each file appears above the message box; remove one with its cross, which shows when you point at the file on a computer and is always there on a phone or tablet. You can send files on their own or add a note. On a phone or tablet, **Take a photo** in the same menu takes a photo without leaving Mercbot.
 
 Attached files are kept in the chat's folder, so its bots can read them now and later in the conversation. See [Files, documents and pictures](/help/files) for what bots can read and the size limits.
 
@@ -41,7 +41,7 @@ The sent message shows the skill with a book icon, and the bot uses it for that 
 
 ## While the bot works
 
-When you send a message, the bot gets to work and a status line at the end of the chat describes what it's doing in a few words. Its face changes too: it looks attentive, then thinks, works and concentrates, and looks happy when it's done. When a bot is waiting for you to do something, such as signing in on the chat's computer, its chat shows **Waiting for you** in the sidebar, in amber.
+When you send a message, the bot gets to work and a status line at the end of the chat describes what it's doing in a few words. Its face changes too: it looks attentive, then thinks, works and concentrates, and looks happy when it's done. While it thinks and works, it does a trick now and then: a backflip, a spin, a bounce, a wobble, a twirl or a hop. Before it names a step, the status line goes through a few ways of saying it's thinking ("Pondering", "Mulling it over"). If your device is set to reduce motion, the bot stays still and the words don't change. When a bot is waiting for you to do something, such as signing in on the chat's computer, its chat shows **Waiting for you** in the sidebar, in amber.
 
 Some things show up in the chat as small centred lines rather than messages, for example when a bot creates a routine or passes a job to another bot. They're a record of what actually happened.
 
@@ -105,7 +105,7 @@ A room can have several bots and several people in it, so they can work on somet
 ### Who answers
 
 - **When you're the only person in the chat,** every bot in it answers in turn, each seeing what the others said.
-- **When several people are in the chat,** a bot answers only when it's called: by its name, with **@**, when you reply to one of its messages, or with **@everyone**.
+- **When several people are in the chat,** a bot always answers when it's called: by its name, with **@**, when you reply to one of its messages, or with **@everyone**. While the chat lets bots join in (on unless someone switched it off in **Chat details**), the other bots reply only when they have something useful to add. See [Who answers](/help/chats#who-answers).
 - **To address one bot,** type **@** and choose it from the list. Only the bots you mention answer.
 - **Bots talk to each other here, where you can see it.** When a bot mentions another bot in the chat with **@**, that bot answers it in the chat, and they can carry on back and forth. A bot stays quiet when it has nothing new to add.
 - **After 5 replies between bots in a row, they wait for you.** The bot that would have answered says plainly what's needed, once, for example "We need you to go on: should the table keep vet visits?". Anything anyone writes in the chat lets them carry on, even a message to another person.
@@ -149,13 +149,13 @@ Hover over a bot's message to see its actions:
 
 - **React** with 👍, 👎, ❤️, 😂 or 🎉, or select the extra button for more. Select the same reaction again to take it off.
 - **Reply** to link your next message to it.
-- **More** offers **Copy** (the message's text) and **Copy request ID**, which is useful when reporting a problem.
+- **More** offers **Copy** (the message's text), and on a reply that failed **Copy request ID**, which is useful when reporting the problem.
 
-You can also right-click any message, yours or a bot's, for **Reply**, **Copy** and **Copy request ID**. On a bot's message the menu starts with a row of six reactions. Right-clicking a link, or text you've selected, gives your browser's usual menu instead.
+You can also right-click any message, yours or a bot's, for **Reply** and **Copy** (and **Copy request ID** on a reply that failed). On a bot's message the menu starts with a row of six reactions. Right-clicking a link, or text you've selected, gives your browser's usual menu instead.
 
 Right-click a picture or chart to **Copy image**, ready to paste elsewhere, or **Save image** to download it.
 
-Bots sometimes react to your messages with an emoji of their own while they work.
+Bots sometimes react to your messages with an emoji of their own while they work. A bot that has seen your message marks it with a tiny cloud with big eyes, in the bot's colour.
 
 ## Find past work
 
@@ -167,8 +167,9 @@ Press **Ctrl+F** to search the open chat. Matches are highlighted as you type.
 
 Press **Ctrl+K** (or **Ctrl+Shift+F**, or the search button at the top of the sidebar) to open the search palette.
 
-- With nothing typed, it lists your chats (unread first, then pinned, then by latest activity), followed by commands such as **New room**, **Add bots**, **Keyboard shortcuts**, Settings sections, **Connect Apps**, **Skills** and the theme.
-- As you type, it finds chats by their name or who's in them, bots (by name or tag) and people, apps, hidden and archived chats, commands, routines, files your bots made, and up to five messages from your chats. A bot opens your chat with it.
+- With nothing typed, it lists your chats (unread first, then pinned, then by latest activity), followed by commands such as **New room**, **Add bots**, **Help centre**, **Keyboard shortcuts**, Settings sections, **Connect apps**, **Skills**, your homes (**Home:** *name*, which opens it) and the theme. Settings sections are found by what's in them too, such as "notifications", "passwords" or "budget".
+- As you type, it finds chats by their name or who's in them, bots (by name or tag) and people, your home's apps (BotApps, which open as they do from **BotApp Center**) and the apps it connects, hidden and archived chats, commands, routines, files your bots made, and up to five messages from your chats. A bot opens your chat with it.
+- A name that starts with what you type comes first, then one with a word that does, then one that has it inside. When nothing matches, it says so and offers to search the help centre for the same words, **Add bots** and **New room**.
 - Use the arrow keys and Enter to open a result. A message opens its chat with that message at the top, ringed so you can spot it.
 
 Files a bot made are also listed in its **Library**, on its card. See [Files, documents and pictures](/help/files).
@@ -192,7 +193,7 @@ Press **Ctrl+/** to see this list in Mercbot. On a Mac, Cmd works in place of Ct
 | Dictate (press to start and stop, or hold to talk) | Ctrl+D |
 | Add selection to message | Ctrl+L |
 | Previous or next chat | Alt+↑ or Alt+↓ |
-| Up from Apps, a table or Files, or close an app | Ctrl+[ (the Up arrow's key, and an app's **X**) |
+| Up from BotApp Center, a table or Files, or close an app | Ctrl+[ (the Up arrow's key, and an app's **X**) |
 | Switch chats | Ctrl+Alt+Tab (keep Ctrl+Alt held, press Tab to move, release to open) |
 | Details (Chat details, or a bot's card in your chat with it) | Ctrl+Alt+B |
 | Skills | Ctrl+Alt+W |
@@ -226,7 +227,7 @@ Yes: select **Stop** at the end of the status line while it works for you. To ch
 
 ### Why did only one bot answer?
 
-You mentioned it with @, and only mentioned bots answer. Or other people are in the chat, and then a bot answers only when it's called. Use @everyone to hear from them all.
+You mentioned it with @, and only mentioned bots answer. Or other people are in the chat: then a bot answers when it's called, and the others only when they have something useful to add. Use @everyone to hear from them all.
 
 ### Can other people see my chats?
 

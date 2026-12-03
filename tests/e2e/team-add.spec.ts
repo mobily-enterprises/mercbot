@@ -1,6 +1,13 @@
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import { connectTestDb, expect, homeApi, openShell, shell, test, keepShot } from "./harness";
 
+/** What Add N bots says once they're added: each by name, and where they are (useNewBot.js). */
+function addedNote(body: { bots: Array<{ id: string, name: string }>, added: string[] }) {
+  const names = body.added.map((id) => body.bots.find((bot) => String(bot.id) === String(id))?.name);
+  const list = names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  return `Added ${list}. ${names.length === 1 ? "It's" : "They're"} under Bots in the sidebar.`;
+}
+
 // Add bots' A ready-made set (D-105, D-109) as a person meets it, on the Test Preview target, in a home of the test's
 // own. Bots' + (Add bots) opens on its two ways to choose; A ready-made set lists the sets under For home and life and
 // For work; Small shop shows its five bots, all ticked, and adds the three left ticked to the home, in the set's order,
@@ -107,7 +114,7 @@ test("A ready-made set adds the bots ticked to the home in the set's order, intr
     await expect(dialog).toBeHidden();
     const nameOf = (id: string) => shopBody.bots.find((bot: { id: string }) => String(bot.id) === String(id))?.name;
     expect(shopBody.added.map(nameOf), "in the set's order").toEqual(["Restock", "Chorus", "Docket"]);
-    await expect(page.getByText("Added 3 bots to your home.")).toBeVisible();
+    await expect(page.getByText(addedNote(shopBody))).toBeVisible();
     // No chat with them yet, and still shown: a section of seven or fewer shows every entry, with no "N more" (4c94837).
     await expect(shell.section(page, "Bots").getByRole("button", { name: /^\d+ more$/u })).toHaveCount(0);
     await expect(await botNames(page), "Mercbot, then the three by name").toHaveText(["Mercbot", "Chorus", "Docket", "Restock"]);
@@ -143,7 +150,7 @@ test("A ready-made set adds the bots ticked to the home in the set's order, intr
     await again.getByRole("button", { name: "Add 2 bots" }).click();
     const restBody = await (await rest).json();
     expect([restBody.added.length, restBody.skipped]).toEqual([2, []]);
-    await expect(page.getByText("Added 2 bots to your home.")).toBeVisible();
+    await expect(page.getByText(addedNote(restBody))).toBeVisible();
     await expect(await botNames(page)).toHaveCount(6);
     for (const botName of SHOP) await expect((await botNames(page)).filter({ hasText: new RegExp(`^${botName}$`, "u") })).toHaveCount(1);
 

@@ -26,6 +26,7 @@ const SETTINGS_SECTIONS = [
   "src/components/mercbot/MercbotSettingsFiles.vue",
   "src/components/mercbot/MercbotSettingsLink.vue",
   "src/components/mercbot/MercbotSettingsMainBot.vue",
+  "src/components/mercbot/MercbotSettingsNotifications.vue",
   "src/components/mercbot/MercbotSettingsPermissions.vue",
   "src/components/mercbot/MercbotSettingsRecurringTasks.vue",
   "src/components/mercbot/MercbotSettingsTemplates.vue",
@@ -54,12 +55,11 @@ describe("a home's page as it loads", () => {
     expect(staticImports(HOME_PAGE).filter((file) => shownLater.includes(file))).toEqual([]);
   });
 
-  it("brings Settings with only its General section (with its notifications); each other section loads as it shows", () => {
+  it("brings Settings with only its General section; each other section, Notifications too, loads as it shows", () => {
     const settings = staticImports(["src/components/mercbot/MercbotSettingsDialog.vue"]);
     expect(settings.filter((file) => /MercbotSettings[A-Z]\w*\.vue$/u.test(file))).toEqual([
       "src/components/mercbot/MercbotSettingsDialog.vue",
       "src/components/mercbot/MercbotSettingsGeneral.vue",
-      "src/components/mercbot/MercbotSettingsNotifications.vue",
       "src/components/mercbot/MercbotSettingsSelect.vue"
     ]);
     expect(settings.filter((file) => SETTINGS_SECTIONS.includes(file))).toEqual([]);

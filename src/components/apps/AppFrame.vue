@@ -1,5 +1,5 @@
 <script setup>
-import { computed, defineAsyncComponent, getCurrentScope, nextTick, onBeforeUnmount, provide, ref, shallowRef, watch } from "vue";
+import { computed, defineAsyncComponent, getCurrentScope, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from "vue-router";
 import { useShellNavigation, useShellNavigationRuntime } from "@jskit-ai/shell-web/client/navigation/useShellNavigation";
@@ -16,10 +16,10 @@ import { screenSnapshot } from "@/components/apps/appSnapshot.js";
 import { followChatNews, offersChat } from "@/components/apps/appBotChat.js";
 import MercbotConfirmDialog from "@/components/mercbot/MercbotConfirmDialog.vue";
 import { appsApi, errorText } from "@/components/apps/appsApi.js";
-import { createScreenRuntime, previewNotice, recordTrouble as troubleOf, screenLocation as addressOf, screenParams, shownField } from "@/components/apps/appRuntime.js";
+import { createScreenRuntime, previewNotice, recordTrouble as troubleOf, removalUndo, screenLocation as addressOf, screenParams, shownField } from "@/components/apps/appRuntime.js";
 import { expandApp, expandLines, suggestionsFor, useTimeZoneSource, withNamedFormulas } from "@local/apps/shared";
 import { browserFunctions } from "@/components/apps/scriptFunctions.js";
-import { askBuilder as openBuilderChat } from "@/components/apps/askInChat.js";
+import { builderLine, askBuilder as openBuilderChat } from "@/components/apps/askInChat.js";
 import { useLiveData } from "@/components/apps/useLiveData.js";
 import ViewActions from "@/components/apps/ViewActions.vue";
 import AppNavigation from "@/components/apps/AppNavigation.vue";
@@ -32,6 +32,7 @@ import AppAskBot from "@/components/apps/AppAskBot.vue";
 import AppNeedsAi from "@/components/apps/AppNeedsAi.vue";
 import AppCopyUpdate from "@/components/apps/AppCopyUpdate.vue";
 import { usePointAndAsk } from "@/components/apps/usePointAndAsk.js";
+import AppOpening from "@/components/apps/AppOpening.vue";
 import { useAppPanes } from "@/components/apps/useAppPanes.js";
 import { BAR_ICONS, COMPACT_BAR_ICONS, PANES, platformEntries } from "@/components/apps/appPanes.js";
 import { MOVES, SETTINGS, belowTop, destinationOf, navigationKind, returnsToTop, sameScreenStep, screenAt, upInstead } from "@/components/apps/appNavigation.js";
@@ -45,7 +46,7 @@ import AppStyleArea from "@/components/apps/AppStyleArea.vue";
 import { APP_LAYER_KEY, APP_SCREEN_KEY } from "@/components/apps/screenKeys.js";
 import { useSnackbar } from "@/components/apps/useSnackbar.js";
 import { forWhatTheyMayChange } from "@/components/apps/appReadOnly.js";
-import { embedMode, followShown, keptPath, takeNotice, tellParent } from "@/components/apps/appEmbed.js";
+import { embedMode, followShown, keptPath, takeNotice, tellParent, withoutFramedBanner } from "@/components/apps/appEmbed.js";
 
 // An app in its own frame (D-35): /w/<home>/apps/<app>/<screen>/<record id>. Its navigation is
 // the platform's, chosen by the window (D-168): a bottom bar on a phone's main screens, a rail wider, and its Settings
@@ -69,6 +70,8 @@ const home = computed(() => String(route.params.workspaceSlug || ""));
 const slug = computed(() => String(route.params.slug || ""));
 // Kept open, on its own screen above the bar or beside the chats (D-185, D-202): read once, as the page loads.
 const embed = { ...embedMode({ search: globalThis.window?.location?.search || "" }), slug: slug.value };
+// In a frame of the home's page, whose own "Test" banner shows above it: one, not two.
+onMounted(() => withoutFramedBanner(embed.mode));
 const version = computed(() => (route.query.version === "draft" ? "draft" : "live"));
 const loaded = shallowRef(null);
 const functions = shallowRef(null);
@@ -78,7 +81,7 @@ const retryable = ref(false);
 const runtime = shallowRef(null);
 // The params of the screen on show.
 const shownParams = ref({});
-const { snackbar, notify } = useSnackbar();
+const { snackbar, notify, timeout: snackbarTimeout } = useSnackbar();
 // How long a celebration plays before it goes (D-143).
 const CELEBRATION_MS = 2600;
 
@@ -227,7 +230,7 @@ function carryOut(result, made) {
     // the list beside a detail (D-170) it shows another of its items in the detail's place, so Up still closes it. A go
     // back to the screen the person came from (a quiz's Finish to its lesson) leaves this one, so Up goes on from there.
     else if (effect.go) moveTo(effect.go.screen, screenLocation(effect.go.screen, effect.go.params), made);
-    else if (effect.notify) notify(effect.notify);
+    else if (effect.notify) notify(effect.notify, undefined, undoing(removalUndo(result, { tableNamed: made.tableNamed })));
     else if (effect.celebrate !== undefined) celebrate(effect.celebrate);
     else if (effect.set) made.state[effect.set.state] = effect.set.value;
     else if (effect.openDialog) made.dialogs[`dialog:${effect.openDialog}`] = true;
@@ -237,6 +240,8 @@ function carryOut(result, made) {
   if (notice) notify(notice);
 }
 const onError = (error) => notify(errorText(error, "That didn't work. Try again."), "error");
+// Undo in the snackbar for a removal that can be brought back (D-232): pressed, the snackbar goes; one that fails says so.
+const undoing = (undo) => (undo ? { label: undo.label, run: () => { snackbar.open = false; undo.run().catch(onError); } } : null);
 
 // After a restore or a saved change: the app is read again and its screen opens afresh.
 const reopenApp = () => loadApp().then(openScreen);
@@ -300,7 +305,12 @@ function screenRuntime(key, params) {
   const made = createScreenRuntime({ slug: slug.value, version: version.value, tables: loaded.value.tables, screen: expandLines(definition.value.screens[key]), screens: definition.value.screens, screenKey: key, params, onEffects: (result) => carryOut(result, made), onError, functions: functions.value, me: loaded.value.me ?? null, people: loaded.value.people ?? [] });
   return made;
 }
-async function openScreen() {
+/**
+ * Shows the screen the address names. `resized`: the window crossed the expanded width, and the screen on show stays the
+ * same screen, its runtime and parts as they are, so a dialog open on it (an add form) stays open with what was typed;
+ * only the list pane beside it comes or goes.
+ */
+async function openScreen({ resized = false } = {}) {
   const turn = ++opening;
   stopFollowing?.();
   stopFollowing = null;
@@ -316,7 +326,8 @@ async function openScreen() {
   const key = screenKey.value;
   const params = screenParams(definition.value.screens, key, pathParts.value, route.query);
   // Up from a detail to the list beside it shows that list's own runtime, as it is: nothing reads again (D-161).
-  const kept = paneShowing(key, params);
+  const same = resized && runtime.value?.screenKey === key && JSON.stringify(shownParams.value || {}) === JSON.stringify(params || {}) ? runtime.value : null;
+  const kept = same || paneShowing(key, params);
   const next = kept || screenRuntime(key, params);
   const pane = paneFor(key, params);
   stillOpening = [kept ? null : next, pane?.fresh ? pane.made : null].filter(Boolean);
@@ -335,9 +346,10 @@ async function openScreen() {
   runtime.value = next;
   shownParams.value = params;
   shownPage.value = null;
-  runs.value += 1;
   switching.value = false;
   stopFollowing = frameScope.run(() => next.followState());
+  if (same) return;
+  runs.value += 1;
   // The page stays where it was until now, and shows the new screen from its top (appScroll.js).
   nextTick(screenShown);
 }
@@ -381,8 +393,7 @@ const { scrolled, height: barHeight } = useTopAppBar(bar);
 // (D-169), so there's always one to ask.
 async function askBuilder(part = null, about = "") {
   point(false);
-  const where = part ? `, the ${part.type}${part.label ? ` "${part.label}"` : ""} (${part.path})` : "";
-  const line = about ? `About the app "${loaded.value.app.name}" (${slug.value}), ${about}` : `About the app "${loaded.value.app.name}" (${slug.value}), screen "${screenKey.value}"${where}: `;
+  const line = builderLine({ app: loaded.value.app.name, screen: screenTitle.value, part, about });
   await openBuilderChat(router, { chat: paths.page("/"), appSlug: slug.value, line })
     .catch((error) => notify(errorText(error, "The app's chat with the Builder couldn't open. Try again."), "error"));
 }
@@ -468,7 +479,7 @@ useLiveData(computed(() => paneRuntime.value), shownNow);
 const paneLayer = ref(null);
 // A resize across the expanded width shows the list beside the detail, or the detail alone, without a reload (D-161).
 watch(expanded, () => {
-  if (runtime.value) openScreen();
+  if (runtime.value) openScreen({ resized: true });
 });
 // An address without an app is the one leaving it (Back to a chat or a page): this view is going,
 // and asks nothing of an app with no name, even when the app it was loading answers after that.
@@ -593,7 +604,7 @@ async function publish() {
                 <div v-if="loaded.version.summary" class="text-on-surface-variant">Draft: {{ loaded.version.summary }}</div>
               </div>
               <v-spacer />
-              <v-btn v-pending="resetting" variant="text" size="small" :disabled="publishing" @click="resetPractice">Reset</v-btn>
+              <v-btn v-pending="resetting" variant="text" size="small" :disabled="publishing" @click="resetPractice">Reset practice data</v-btn>
               <v-btn v-pending="publishing" color="primary" variant="flat" size="small" :disabled="resetting" @click="publish">Publish</v-btn>
             </div>
           </v-alert>
@@ -617,7 +628,7 @@ async function publish() {
             </AppPane>
 
             <main ref="mainArea" class="app-frame__main" :class="{ 'app-frame__main--pointing': pointing, 'app-frame__main--above-bar': navKind === 'bar', 'app-frame__main--fab': hasFab, 'app-frame__main--beside': supportingBeside }" @click.capture="onPointClick" @mousemove="onPointMove">
-              <v-alert v-if="pointing" type="info" variant="tonal" density="compact" class="mb-4">Click the part of the screen you want to ask the Builder about.</v-alert>
+              <v-alert v-if="pointing" type="info" variant="tonal" density="compact" class="mb-4">Click the part of the screen you want to ask the Builder about, or press Esc to stop.</v-alert>
 
               <v-card v-if="problem" flat class="pa-6" data-testid="app-frame-problem">
                 {{ problem }}
@@ -629,10 +640,8 @@ async function publish() {
                 <div v-if="retryable"><v-btn variant="text" class="mt-2 ml-n4" data-testid="app-frame-retry" @click="reopenApp">Try again</v-btn></div>
               </v-card>
               <AppSettingsPage v-else-if="settingsShown" :items="navigation.settings" :location-of="screenLocation" />
-              <div v-else-if="!loaded || (screen && !runtime)" class="d-flex flex-column ga-4">
-                <v-skeleton-loader type="heading" width="280" />
-                <v-skeleton-loader type="table-tbody" />
-              </div>
+              <!-- The same bones as the page's first paint (AppOpening.vue, index.html): one loading shape (D-224). -->
+              <AppOpening v-else-if="!loaded || (screen && !runtime)" in-frame label="Opening the app…" />
               <v-card v-else-if="!screen" flat class="pa-6">That screen doesn't exist in this app.</v-card>
               <div v-else :key="runs" class="app-frame__parts d-flex flex-column ga-4" :class="{ 'app-frame__parts--reading': reading }">
                 <v-alert v-for="trouble in recordTrouble" :key="trouble.text" type="error" variant="tonal" density="compact" data-testid="app-record-trouble">
@@ -680,14 +689,14 @@ async function publish() {
     </v-navigation-drawer>
 
     <v-navigation-drawer v-if="loaded?.app" v-model="details" location="right" temporary width="440">
-      <AppDetailsPanel v-if="details || detailsOpened" :loaded="loaded" :home="home" @restored="(result) => { notify(`Restored as version ${result.number}.`); reopenApp(); }" @narrowed="(result) => { notify(`Saved as version ${result.number}.`); reopenApp(); }" @failed="(message) => notify(message, 'error')" @themed="() => { notify('Saved.'); reopenApp(); }" @ask="(about) => askBuilder(null, about)" @updated="(message) => { notify(message); details = false; reopenApp(); }" @removed="(name) => router.push({ path: paths.page('/apps'), query: { removed: name } })" />
+      <AppDetailsPanel v-if="details || detailsOpened" :loaded="loaded" :home="home" @restored="(result) => { notify(`Restored as version ${result.number}.`); reopenApp(); }" @narrowed="(result) => { notify(`Saved as version ${result.number}.`); reopenApp(); }" @failed="(message) => notify(message, 'error')" @themed="() => { notify('Saved.'); reopenApp(); }" @ask="(about) => askBuilder(null, about)" @said="notify" @updated="(message) => { notify(message); details = false; reopenApp(); }" @removed="(name) => router.push({ path: paths.page('/apps'), query: { removed: name } })" />
     </v-navigation-drawer>
 
     <MercbotConfirmDialog
       v-model="askingConfirm"
       :title="confirming[0]?.question || ''"
       text="It's done as you, in this app's connected account."
-      confirm-label="Confirm"
+      confirm-label="Go ahead"
       :danger="false"
       @confirm="confirmConnected"
     />
@@ -701,7 +710,12 @@ async function publish() {
       @confirm="leave"
     />
     <!-- Above the phone's navigation bar and a FAB, never over them (D-170). -->
-    <v-snackbar v-model="snackbar.open" :color="snackbar.color" timeout="3000" :style="{ marginBottom: 'calc(8px + var(--app-snackbar-bottom, 0px))' }" data-testid="app-snackbar">{{ snackbar.text }}</v-snackbar>
+    <v-snackbar v-model="snackbar.open" :color="snackbar.color" :timeout="snackbarTimeout" :style="{ marginBottom: 'calc(8px + var(--app-snackbar-bottom, 0px))' }" data-testid="app-snackbar">
+      {{ snackbar.text }}
+      <template v-if="snackbar.action" #actions>
+        <v-btn variant="text" @click="snackbar.action.run()">{{ snackbar.action.label }}</v-btn>
+      </template>
+    </v-snackbar>
   </div>
 </template>
 

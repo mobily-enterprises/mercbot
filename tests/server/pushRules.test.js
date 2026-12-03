@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { inQuietHours, pushKeysOf } from "../../packages/account/src/server/push.js";
-import { noteText } from "../../packages/bots/src/server/pushSweep.js";
+import { WITHOUT_TEXT, noteText } from "../../packages/bots/src/server/pushSweep.js";
 import { pushRecipients } from "../../packages/bots/src/server/records/pushQueueRepository.js";
 
 // The rules of people's notifications (D-133) that need no database: the server's keys, quiet hours, who a chat's new
@@ -64,4 +64,10 @@ test("a notification's words are the message's, on one line and short", () => {
   assert.equal(noteText({ body: {} }), "");
   assert.equal(noteText({ body: null }), "");
   assert.equal(noteText({ body: { text: "word ".repeat(100) } }), `${"word ".repeat(32).trim()}…`, "cut at a word, within 160 characters");
+});
+
+// With the text hidden, a notification still says what it is: a result from a routine or a watch (both post as
+// background work), a card waiting for the person's answer, or a message.
+test("a notification whose text is hidden says what kind it is: a routine's or watch's result, a wait for an answer, or a message", () => {
+  assert.deepEqual(WITHOUT_TEXT, { results: "New result from a routine or watch", waiting: "Waiting for your answer", messages: "New message" });
 });

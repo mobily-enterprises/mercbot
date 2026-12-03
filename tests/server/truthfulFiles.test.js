@@ -115,6 +115,8 @@ test("in a private chat save_page keeps the page in the chat with a card, and th
   assert.deepEqual([saved.status, saved.path, saves], ["waiting_for_approval", "/files/chat/Pages/trip-plan.html", []]);
   const card = run.after.find((message) => message.body?.purpose === "share-file");
   assert.deepEqual(card.body.share, { from: "/files/chat/Pages/trip-plan.html", to: "/files/bot/Pages/trip-plan.html", page: { title: "Trip plan" } });
+  // The bot asks in its own words, as its transfer cards do ("my files"), with the verb of the card's Yes.
+  assert.deepEqual([card.body.question, card.body.subline], ['Share "Trip plan" as a page in my files?', "This chat is private. Everyone in the home will be able to open it."]);
   assert.deepEqual(card.body.options, ["Share it", "Keep it in this chat"]);
   await assert.rejects(store.existingFile(place, "/files/bot/Pages/trip-plan.html"), { code: "files_file_gone" });
 

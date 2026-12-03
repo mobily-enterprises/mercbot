@@ -28,7 +28,7 @@ To give the role to another bot, pick it under **Builder** in **Settings** > **M
 
 ## Ask for a new app
 
-1. Open your chat with the Builder, the one **Message** opens on its card. In **BotApp Center**, the **Create an app** tile explains this, and its **Talk to** button opens that chat.
+1. Open your chat with the Builder, the one **Message** opens on its card. In **BotApp Center**, the **Create an app** tile explains this, and its **Talk to** button opens that chat, with "I'd like an app for" ready for you to finish; once you've read the tile, the **Create an app** button above your apps opens it straight away.
 2. Describe what you want, in your own words. For example: "I'd like a simple customer list with each customer's name, email, phone and whether they're a lead or a customer, and a screen of deals with a chart by stage."
 3. The Builder looks at the tables your home already has and reuses them where it can. If you already have a customers table, a new app uses it rather than making a second one.
 4. It makes any new tables and fields, then saves the app as a draft.
@@ -47,11 +47,11 @@ You don't need to know which parts an app is made of. Say what you want to see a
 
 ### Line items
 
-Ask for line items wherever one record holds a list of others: an invoice or a quote and its lines, an order and its items, a trip and its stops. The record's screen then lists its own lines, with **Edit** (a small form in a dialog) and **Remove** on each, and **Add line**, which opens a small form to add one, already linked to the record.
+Ask for line items wherever one record holds a list of others: an invoice or a quote and its lines, an order and its items, a trip and its stops. The record's screen then lists its own lines, with **Edit** (a small form in a dialog) and **Remove** on each, and **Add line**, which opens a small form to add one, already linked to the record. **Remove** takes a line away at once and says **Line removed.**, with **Undo** to bring it back.
 
 ### Forms that do more
 
-- **Files and pictures when adding a record.** Choose them in the form; they go on as soon as the record is saved. On a phone, a picture field also offers **Take a photo**. A public form can take up to 3 files of 10 MB each, if its app lets visitors add them.
+- **Files and pictures when adding a record.** Choose them in the form; they go on as soon as the record is saved. On a phone, a picture field also offers **Take a photo**, which takes the photo without leaving Mercbot. A public form can take up to 3 files of 10 MB each, if its app lets visitors add them.
 - **"Are you sure?"** A button can ask first, in its own words, before it does anything, such as marking a record obsolete.
 - **Buttons that branch.** A button can do one thing or another depending on what's in the form, such as asking for approval only for large orders.
 
@@ -92,7 +92,7 @@ Apps follow Material 3, Google's design for phone and computer screens, so every
 
 - **A tap opens.** Tapping something in a list opens its own page; a **›** at the end of a row says so. Other actions on a row are its own buttons, or a **⋮** menu.
 - **Back is always there.** On every page below an app's main screens, the app's bar starts with a **←** back arrow and the page's title, such as the item's name. It goes back to where you came from, else to the app's first screen; on the main screens the same place holds the **×** that leaves the app. Apps don't draw their own Back buttons. When a step returns you to the page you came from, such as a quiz's **Finish the lesson**, the back arrow then goes on from there: from the lesson to its unit, never back into the quiz. Every page below the main ones says which page it sits under, and the Builder can't save one that doesn't.
-- **One thing a page.** A record's page shows the record, each value with its name under it. Its **Edit** (✎) is in the app's bar, and **Remove** is in the bar's **⋮** menu, in red, asking first. Edit opens its form in a dialog: on a phone it fills the screen, with **×**, its title and its **Save** at the top; on a computer it's a dialog with **Cancel** and **Save** at its foot. Adding is a round **+** button at the bottom right, or a button beside the list.
+- **One thing a page.** A record's page shows the record, each value with its name under it. Its **Edit** (✎) is in the app's bar, and **Remove** is in the bar's **⋮** menu, in red: it removes the record at once and says **Removed.**, with **Undo** to bring it back. Edit opens its form in a dialog: on a phone it fills the screen, with **×**, its title and its **Save** at the top; on a computer it's a dialog with **Cancel** and **Save** at its foot. Adding is a round **+** button at the bottom right, or a button beside the list.
 - **Wide screens use the room.** On a computer, a record's page opens beside the list it came from, with that item marked, and a screen's extras (such as a shopping list's Running low and Got today) sit in a column on its right. On a phone each is one screen, the extras under the list.
 - **Checklists have checkboxes.** Ticking the box does just that; it never opens the item.
 - **Choosing several** things, such as the shops of a trip, is a row of chips you tap on and off.
@@ -107,7 +107,7 @@ The Builder keeps to this: when an app breaks one of these rules, saving it says
 
 Every change to an app goes through two stages: draft, then publish.
 
-**Preview** opens the draft in the app's own frame, on **practice data**, with a banner saying **Practice data: changes here are thrown away when you publish.** The banner has two buttons, **Reset** and **Publish**.
+**Preview** opens the draft in the app's own frame, on **practice data**, with a banner saying **Practice data: changes here are thrown away when you publish.** The banner has two buttons, **Reset practice data** and **Publish**.
 
 Practice data is a copy of your home's records, made when the draft is first opened, usually by the Builder as it checks the draft it saved. It holds the newest 1,000 records of each table the draft uses. The draft works on that copy just as the live app works on your records:
 
@@ -116,13 +116,13 @@ Practice data is a copy of your home's records, made when the draft is first ope
 - Nothing leaves the app. A button that asks a bot doesn't send the task, and a script's web call that would change something elsewhere is only pretended. A note says what the live app would have done, for example "Practice data: nothing was sent. Once published, this would ask Otto."
 - Your real records, the live app and **Activity** never see practice changes.
 
-Press **Reset** to throw away every practice change and start again from a fresh copy of your records as they are now.
+Press **Reset practice data** to throw away every practice change and start again from a fresh copy of your records as they are now.
 
 The practice data goes when you publish the draft, and when nobody has used it for 7 days. A new copy is made the next time someone opens the preview. Visitors to a public app never see practice data: they only ever see the live app.
 
-When you're happy, press **Publish**, either on the banner or on the chat card. The draft becomes the next numbered version, and everyone who uses the app sees it. The card then says **Published as version 3**, or whichever number it is.
+When you're happy, press **Publish**, either on the banner or on the chat card. The draft becomes the next numbered version, and everyone who uses the app sees it. The card then says **Published as version 3**, or whichever number it is, with a button that opens the app, such as **Open Pantry**.
 
-An app has at most one draft. If you ask for more changes before publishing, the Builder updates the same draft. A tile in **Apps** shows **Draft** while a change is waiting, and the tile's **⋮** menu has **Preview the draft**.
+An app has at most one draft. If you ask for more changes before publishing, the Builder updates the same draft. A tile in **BotApp Center** shows **Draft** while a change is waiting, and the tile's **⋮** menu has **Preview the draft**.
 
 The Builder never publishes anything itself. Publishing, like restoring an older version, is always a person's choice. Anyone in the home who can use the app can publish it.
 
@@ -136,7 +136,7 @@ Press **Ask Builder** on any screen. The app's own chat with the Builder opens (
 
 ### Point and ask
 
-Press the pointer button next to **Ask Builder**. A note says **Click the part of the screen you want to ask the Builder about.** As you move the mouse, the part under it is outlined. Click a table, a form, a chart or a button, and the app's chat opens with that exact part named in the first line. This is the quickest way to say "change this".
+Press the pointer button next to **Ask Builder**. A note says **Click the part of the screen you want to ask the Builder about, or press Esc to stop.** As you move the mouse, the part under it is outlined. Click a table, a form, a chart or a button, and the app's chat opens with that exact part named in the first line. This is the quickest way to say "change this".
 
 ### The app's details
 
@@ -163,12 +163,12 @@ Everyone in the home can do all of this in every app and table: apps and their d
 
 - choose the Builder
 - set an app's own colour and spacing in **Overview**, then **Save look**
-- set the look of every app in the home in **Apps → Look**: colour, light or dark, font, corners, spacing and a logo. Colours that would make text hard to read are refused.
+- set the look of every app in the home in **BotApp Center → Look**: colour, light or dark, font, corners, spacing and a logo. Colours that would make text hard to read are refused.
 - install templates, switch scripts off and on, and choose which web addresses scripts may call
 
 ### An app's picture
 
-Every app and view has a picture on its tile, drawn white on its colour: on the Apps home, in its own bar, in the sidebar and in its details. To change it, open the app's **⋮** menu on the Apps home and choose **Change picture**, or press **Change** beside **Picture** in the app's details. Pick a colour and a picture (**Search pictures** finds one by name, such as "receipt" or "pets"), then **Save**. Anyone in the home can change it, and the change is in the activity trail.
+Every app and view has a picture on its tile, drawn white on its colour: in BotApp Center, in its own bar, in the sidebar and in its details. To change it, open the app's **⋮** menu in BotApp Center and choose **Change picture**, or press **Change** beside **Picture** in the app's details. Pick a colour and a picture (**Search pictures** finds one by name, such as "receipt" or "pets"), then **Save**. Anyone in the home can change it, and the change is in the activity trail.
 
 For a picture of the app's own, press **Ask the Builder to draw one**: the app's chat with the Builder opens with the request ready to send. The Builder draws it and puts it on the tile, where it replaces the set picture until you choose one again. Drawing a picture is a bot's work like any other picture it makes.
 
@@ -208,7 +208,7 @@ The Builder checks every draft before saving it. If something is wrong, such as 
 
 - **"This app hasn't been published yet."**: the app only has a draft. Open it with **Preview the draft** and publish it.
 - **"This app has no draft."**: the draft was already published, or there wasn't one. You're looking at the live app.
-- **"This practice data was just reset or cleared. Reload the preview to start again."**: someone pressed **Reset**, or the practice data was cleared after a week unused. Reload the page.
+- **"This practice data was just reset or cleared. Reload the preview to start again."**: someone pressed **Reset practice data**, or the practice data was cleared after a week unused. Reload the page.
 - **A record you added in the preview isn't in the live app**: that's expected. Practice changes stay in the practice data. Add the record again in the live app.
 - **The card says "This draft has been published or replaced."**: someone published it, or the Builder saved a newer draft. Use the latest card or the app's tile.
 
@@ -221,7 +221,7 @@ No. Apps and tables are always made by the Builder. You can start from a templat
 No. Changing screens never changes records. Removing a field asks a person first and keeps its data. When the Builder tries a draft, it only adds or changes practice data.
 
 ### Where are the example records the Builder made while trying the draft?
-They are in the draft's practice data, so they show in the preview but not in the live app. Press **Reset** in the preview to remove them. They never reach your records.
+They are in the draft's practice data, so they show in the preview but not in the live app. Press **Reset practice data** in the preview to remove them. They never reach your records.
 
 ### Can two people ask the Builder for changes at the same time?
 Yes, but every change goes into the app's one draft, so check the preview before you publish.

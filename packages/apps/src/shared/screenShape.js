@@ -290,8 +290,15 @@ const PANE_PARTS = {
 };
 
 /**
+ * The Remove buttons a records piece makes (library.js), which ask nothing first: the app's snackbar says "Removed." with
+ * Undo, which brings the record back (D-232). Any other button that puts a record away in a bar asks first.
+ */
+export const UNDONE_REMOVES = new WeakSet();
+
+/**
  * The save check of a screen's `actions` part's buttons: icon buttons named by their labels, a destructive one asking
- * first. `placeOf` names a button a records piece made at what the piece wrote for it.
+ * first (or a piece's own Remove, offering Undo). `placeOf` names a button a records piece made at what the piece wrote
+ * for it.
  */
 function checkBarButtons(path, buttons, { report, icons, placeOf }) {
   if (!Array.isArray(buttons) || !buttons.length) return report(`${path}.content`, 'is the bar\'s buttons, e.g. [{ "type": "button", "label": "Edit", "icon": "edit", "do": [{ "openDialog": "edit" }] }].');
@@ -302,7 +309,7 @@ function checkBarButtons(path, buttons, { report, icons, placeOf }) {
     if (typeof button.label !== "string" || !/^[^=\s].{0,39}$/su.test(button.label)) report(`${at}.label`, 'is the action\'s name in plain words, 1 to 40 characters, such as "Edit": its icon\'s name and tooltip.');
     if (button.emphasis !== undefined) report(`${at}.emphasis`, "the bar's actions are icon buttons: leave emphasis out (the screen's one main action is its FAB).");
     if (putsAway(button.do)) {
-      if (button.confirm === undefined) report(`${at}.confirm`, 'puts a record away, so it asks first: give it "confirm", such as "Remove this item?". It shows in the bar\'s overflow menu, in red.');
+      if (button.confirm === undefined && !UNDONE_REMOVES.has(button)) report(`${at}.confirm`, 'puts a record away, so it asks first: give it "confirm", such as "Remove this item?". It shows in the bar\'s overflow menu, in red.');
     } else if (!icons.includes(button.icon)) {
       report(`${at}.icon`, `shows as an icon button in the bar: one of ${icons.join(", ")}.`);
     }

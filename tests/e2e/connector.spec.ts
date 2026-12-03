@@ -64,8 +64,8 @@ test("a read of Connect apps that lands late never undoes what was done meanwhil
     await search.fill("Dropbox");
     await modal.getByRole("listbox").getByRole("button", { name: "Dropbox", exact: true }).click();
     const head = modal.locator(".mb-detail__head");
-    await head.getByRole("button", { name: "Request", exact: true }).click();
-    await expect(head.getByRole("button", { name: "Requested", exact: true })).toBeVisible();
+    await head.getByRole("button", { name: "Ask for it", exact: true }).click();
+    await expect(head.getByRole("button", { name: "Asked for", exact: true })).toBeVisible();
 
     release();
     await modal.getByRole("button", { name: "Connect apps", exact: true }).click();
@@ -75,7 +75,7 @@ test("a read of Connect apps that lands late never undoes what was done meanwhil
     await modal.getByRole("button", { name: "Connect apps", exact: true }).click();
     await search.fill("Dropbox");
     await modal.getByRole("listbox").getByRole("button", { name: "Dropbox", exact: true }).click();
-    await expect(head.getByRole("button", { name: "Requested", exact: true })).toBeVisible();
+    await expect(head.getByRole("button", { name: "Asked for", exact: true })).toBeVisible();
   } finally {
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await knex("app_interest").where({ plugin_id: "dropbox" }).del();

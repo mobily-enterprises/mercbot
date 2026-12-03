@@ -30,6 +30,11 @@ export function saveDraft(chatId, line) {
   }
 }
 
+/** Starts a chat's draft from outside the shell (BotApp Center's Create an app, D-235), unless one is begun there. */
+export function startDraft(chatId, line) {
+  if (!String(readDrafts()[chatId] ?? "").trim()) saveDraft(chatId, line);
+}
+
 /**
  * Unsent messages, one per chat, kept on this device. `currentChatId` names the open chat, whose draft `currentDraft`
  * reads and writes. `listed` forgets the drafts of chats the person no longer has, so the drafts kept never outgrow

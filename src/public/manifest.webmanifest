@@ -21,9 +21,9 @@
     { "src": "/app-screens/desktop.png", "sizes": "1280x800", "type": "image/png", "form_factor": "wide", "label": "Your rooms, people and bots beside the chat" }
   ],
   "shortcuts": [
-    { "name": "New chat", "url": "/?go=new-chat", "icons": [{ "src": "/app-icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "New room", "url": "/?go=new-chat", "icons": [{ "src": "/app-icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Recurring tasks", "url": "/?settings=recurring-tasks", "icons": [{ "src": "/app-icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Files", "url": "/?settings=files", "icons": [{ "src": "/app-icons/icon-192.png", "sizes": "192x192" }] }
+    { "name": "Files", "url": "/?go=files", "icons": [{ "src": "/app-icons/icon-192.png", "sizes": "192x192" }] }
   ],
   "share_target": {
     "action": "/share",

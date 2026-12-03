@@ -1,7 +1,9 @@
 <script setup>
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { errorText } from "@/components/apps/appsApi.js";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
+import { currentTimeZone } from "./shellPreferences.js";
 import { websitesApi } from "./websitesApi.js";
 
 // A page's place on the home's own website (D-84), in its Share: where it's published, with Publish (again) and
@@ -9,12 +11,19 @@ import { websitesApi } from "./websitesApi.js";
 // is confirmed first, as it puts the page on the internet; then Mercbot reads the page back at its address and says
 // plainly when it doesn't answer there. Owners and admins publish; anyone in the home unpublishes (the server decides).
 // While it's read, its row's shape shows; a read that failed says so in place, with Try again. While Publish or
-// Unpublish runs, its buttons say they're unavailable but keep the keyboard's focus, and nothing is sent twice.
+// Unpublish runs, its buttons say they're unavailable but keep the keyboard's focus, and nothing is sent twice. Settings
+// → Website, opened from here, may set the website up: it's read again when Settings closes.
 const props = defineProps({
   botId: { type: String, required: true },
   path: { type: String, required: true }
 });
 const emit = defineEmits(["copied"]);
+const route = useRoute();
+const router = useRouter();
+/** Settings → Website, opened over the page by Settings' address: closing Settings leaves the page as it was. */
+function openWebsiteSettings() {
+  router.replace({ query: { ...route.query, settings: "website" } });
+}
 const state = ref(null);
 const busy = ref(false);
 const problem = ref("");
@@ -26,7 +35,11 @@ const loadProblem = ref("");
 const website = computed(() => state.value?.website || null);
 const publication = computed(() => state.value?.publication || null);
 const canPublish = computed(() => state.value?.canPublish === true);
-const when = computed(() => (publication.value ? new Date(publication.value.publishedAt).toLocaleString() : ""));
+// When it was published, in British English as Mercbot's words are, in the person's time zone: "3 Dec 2026, 10:54".
+const when = computed(() => (publication.value
+  ? new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: currentTimeZone() })
+    .format(new Date(publication.value.publishedAt))
+  : ""));
 
 async function read() {
   loadProblem.value = "";
@@ -37,6 +50,9 @@ async function read() {
   }
 }
 onMounted(read);
+watch(() => route.query.settings, (now, before) => {
+  if (before && !now) read();
+});
 
 async function publish(confirmed = false) {
   if (busy.value) return;
@@ -112,7 +128,9 @@ async function copyAddress() {
         {{ busy ? "Publishing…" : "Publish" }}
       </button>
     </div>
-    <p v-if="state && !website" class="mb-page-site__aside">Set one up in Settings → Website to publish pages there.</p>
+    <p v-if="state && !website" class="mb-page-site__aside">
+      Set one up in <button type="button" class="mb-page-site__link" @click="openWebsiteSettings">Settings → Website</button> to publish pages there.
+    </p>
     <p v-else-if="state && !canPublish && !publication" class="mb-page-site__aside">Only the home's owners and admins can publish to it.</p>
     <div v-if="publication" class="mb-page-site__place">
       <input class="mb-page-site__address" :value="publication.url" readonly aria-label="Address on your website" @focus="$event.target.select()">
@@ -183,6 +201,23 @@ async function copyAddress() {
   margin: -6px 0 0 44px;
   color: rgb(var(--v-theme-on-surface-variant));
   font-size: 12px;
+}
+
+/* Settings → Website, a link in the sentence: it opens Settings over the page. */
+.mb-page-site__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: rgb(var(--v-theme-primary));
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.mb-page-site__link:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: 2px;
+  border-radius: 2px;
 }
 
 .mb-page-site__place {

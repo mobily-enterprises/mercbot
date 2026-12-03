@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
-import { DESCRIBE, JUST_ME, NO_BOTS, SHOW_TEAMS, WITH_OTHERS } from "../../packages/bots/src/server/onboarding.js";
+import { createBotChat } from "../../packages/bots/src/server/botChat.js";
+import { DEFAULT_BOT_NAME, DESCRIBE, JUST_ME, NO_BOTS, SHOW_TEAMS, WITH_OTHERS, firstNameOf } from "../../packages/bots/src/server/onboarding.js";
 import { LIBRARY } from "../../packages/bots/src/server/templates.js";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
@@ -142,6 +143,79 @@ test("the script names the bot, asks what the home is for, then whether anyone e
   const bots = (await knex("chat_bots").where({ conversation_id: everyone[0].id })).map((row) => String(row.bot_id));
   assert.deepEqual(bots, [chat.directBotId], "and the main bot");
   assert.equal((await kit.onboarding.advance(chat.id, "about", anne, asAnna)).chat.onboardingStep, "connect");
+});
+
+// A person who has met Mercbot in another home (their welcome chat there is past its naming) isn't taken through the
+// whole script again in a new one (D-238): the home's main bot greets them by the home's name, then asks only what is
+// this home's own (what it's for, whether anyone else will use it), and says nothing more.
+test("a person who has met Mercbot in another home gets a short welcome in a new one: the home's name and its own questions only", async (context) => {
+  const kit = await startSurfaces(knex, context);
+  const before = await seedHome(knex, context, { name: "Rossi family" });
+  const met = await kit.onboarding.welcome(before.as("anna"));
+  await knex("conversations").where({ id: met.chat.id }).update({ onboarding_step: null });
+  const { as } = await seedHome(knex, context, { name: "Allotment club" });
+  const asAnna = as("anna");
+  const { chat } = await kit.onboarding.welcome(asAnna);
+  const anne = { displayName: "anna rossi" };
+
+  const started = await kit.onboarding.advance(chat.id, "start", anne, asAnna);
+  assert.deepEqual(started.messages.map((message) => [message.kind, message.body.text ?? message.body.purpose]), [
+    ["text", `Welcome to Allotment club, Anna. I'm ${DEFAULT_BOT_NAME}, this home's main bot: rename me on my card whenever you like.`],
+    ["choice", "home-for"]
+  ], "no naming card");
+  assert.equal(started.chat.onboardingStep, "home-for");
+  assert.equal((await knex("bots").where({ id: chat.directBotId }).first()).name, DEFAULT_BOT_NAME);
+
+  // Its questions answered (or typed over), the script ends: no "how I work" and no Gmail card again.
+  await knex("conversations").where({ id: chat.id }).update({ onboarding_step: "about" });
+  const about = await kit.onboarding.advance(chat.id, "about", anne, asAnna);
+  assert.deepEqual([about.messages, about.chat.onboardingStep], [[], null]);
+});
+
+// Having had a welcome chat in another home is enough (D-241): someone who met Mercbot there but never answered its
+// naming card isn't taken through the whole script again either.
+test("a person whose welcome chat in another home stopped at its naming card gets the short welcome in a new one", async (context) => {
+  const kit = await startSurfaces(knex, context);
+  const before = await seedHome(knex, context, { name: "Rossi family" });
+  const met = await kit.onboarding.welcome(before.as("anna"));
+  await kit.onboarding.advance(met.chat.id, "start", { displayName: "anna rossi" }, before.as("anna"));
+  assert.equal(await stepOf(met.chat.id), "ask-name", "greeted there, the naming card never answered");
+  const { as } = await seedHome(knex, context, { name: "Allotment club" });
+  const { chat } = await kit.onboarding.welcome(as("anna"));
+  const started = await kit.onboarding.advance(chat.id, "start", { displayName: "anna rossi" }, as("anna"));
+  assert.deepEqual(started.messages.map((message) => [message.kind, message.body.text ?? message.body.purpose]), [
+    ["text", `Welcome to Allotment club, Anna. I'm ${DEFAULT_BOT_NAME}, this home's main bot: rename me on my card whenever you like.`],
+    ["choice", "home-for"]
+  ]);
+});
+
+// Someone who writes in a new welcome chat before its greeting arrives (asking the Builder for an app at once) gets the
+// greeting first, above their message, so the bot's answer never comes before its hello; the script's cards would
+// arrive after the answer and stay open, so it ends there (D-238).
+test("a person who writes before the welcome begins gets its greeting first, above their message, and no cards after", async (context) => {
+  const kit = await startSurfaces(knex, context);
+  const { anna, as } = await seedHome(knex, context);
+  const asAnna = as("anna");
+  // Her first name as the chat has it (the test database's user's own name).
+  const firstName = firstNameOf((await knex("users").where({ id: anna }).first()).display_name);
+  const { chat } = await kit.onboarding.welcome(asAnna);
+  const botChat = createBotChat({
+    records: kit.records,
+    chats: kit.chats,
+    onboarding: kit.onboarding,
+    goals: { resume: async () => {} },
+    seats: { tell: async () => {} },
+    roomsMemory: { noticedLater: () => {} }
+  });
+  await botChat.sendMessage(chat.id, { text: "Make me an app to track when I water my plants" }, asAnna);
+  const rows = await knex("messages").where({ conversation_id: chat.id }).orderBy("id");
+  assert.deepEqual(rows.map((row) => [row.kind, row.role, row.body.text ?? null]), [
+    ["timestamp", "system", null],
+    ["text", "bot", `Good to have you here, ${firstName}. From now on I'll be looking after things for you, at work and at home.`],
+    ["text", "user", "Make me an app to track when I water my plants"]
+  ]);
+  assert.equal(await stepOf(chat.id), null);
+  assert.deepEqual((await kit.onboarding.advance(chat.id, "start", { displayName: "Anna" }, asAnna)).messages, [], "the page's own step adds nothing");
 });
 
 test("what the home is for is asked only while it has no other bot, and whether others will use it only of its owners", async (context) => {

@@ -299,7 +299,7 @@
             ],
             "actions": [
               {
-                "label": "Ending it",
+                "label": "Mark as ending",
                 "icon": "close",
                 "showIf": "=row.status == \"Active\"",
                 "do": [
@@ -317,7 +317,7 @@
                 ]
               },
               {
-                "label": "Ended",
+                "label": "Mark as ended",
                 "icon": "done",
                 "showIf": "=row.status == \"Ending\"",
                 "do": [
@@ -330,7 +330,7 @@
                     }
                   },
                   {
-                    "notify": "Ended."
+                    "notify": "Marked as ended."
                   }
                 ]
               }

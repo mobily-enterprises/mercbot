@@ -35,3 +35,28 @@ describe("what an app sends by itself", () => {
     logic.unmount();
   });
 });
+
+// The daily limit says what it limits (UX pass): notices and emails, each counted on its own (appSending.js), never
+// "Each a day, at most".
+describe("an app's daily sending limit", () => {
+  it("is labelled with what it limits", async () => {
+    const { createSSRApp, h } = await import("vue");
+    const { renderToString } = await import("vue/server-renderer");
+    const { createVuetify } = await import("vuetify");
+    const { createMaterialVuetifyOptions } = await import("@jskit-ai/material-web/client");
+    const { theme } = await import("../../src/theme/index.js");
+    const app = createSSRApp({ render: () => h(AppLogic, { slug: "trips" }) });
+    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+    app.mixin({
+      async serverPrefetch() {
+        if (this.$.type === AppLogic) {
+          await this.$.setupState.loadSending();
+          this.$.setupState.sending.sending.notify = true;
+        }
+      }
+    });
+    const html = await renderToString(app);
+    expect(html).toContain("Daily limit, notices and emails each");
+    expect(html).not.toContain("Each a day, at most");
+  });
+});

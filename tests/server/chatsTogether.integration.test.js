@@ -19,7 +19,7 @@ assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match 
 
 // What the digest writer's stand-in answers for every bot, and the state note's line that says a turn remembers.
 const MEMORY = "MEMORY-of-Family: dinner at eight on Saturday";
-const REMEMBERED = "What you remember of the home's public chats";
+const REMEMBERED = "What you remember of the home's public rooms";
 const MARKER = /<@person:/u;
 
 /**

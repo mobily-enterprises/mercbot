@@ -76,3 +76,27 @@ test("no help page speaks of the chat model chats replaced", () => {
   }
   assert.deepEqual(found, []);
 });
+
+// The names Mercbot retired, which a page using them would send a reader looking for something that isn't there. The
+// release notes tell what each was renamed to, so they alone keep them.
+const RETIRED_NAMES = [
+  [/(?<!Bot)App Center\b/u, "App Center (now BotApp Center)"],
+  [/\bGet apps\b/u, "Get apps (now Get BotApps)"],
+  [/\bready-made teams?\b/iu, "ready-made teams (now ready-made sets)"],
+  [/\bTake control\b/u, "Take control (now Take over)"],
+  [/\bin the cloud\b/iu, "a computer in the cloud (a chat's computer is the copy's own)"],
+  [/\bown AI service\b/iu, "Mercbot's own AI service (the AI runs on the copy's provider keys)"],
+  [/\bContent calendar\b/u, "Content calendar (now Publishing desk)"]
+];
+
+test("no help page uses a name Mercbot retired, except the release notes that record the change", () => {
+  const found = [];
+  for (const [slug, text] of pages) {
+    if (slug === "release-notes") continue;
+    for (const [pattern, what] of RETIRED_NAMES) {
+      const match = pattern.exec(text);
+      if (match) found.push(`${slug}: "${match[0]}", ${what}`);
+    }
+  }
+  assert.deepEqual(found, []);
+});

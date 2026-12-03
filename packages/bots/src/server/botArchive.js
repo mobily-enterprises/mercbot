@@ -68,7 +68,8 @@ export function createBotArchive({ records, apps, notices, pauseWork, tellHome, 
       await pauseWork(seats, {
         text: "Paused while archived",
         reason: "bot_archived",
-        detail: (paused) => `${found.name} was archived, so its ${paused} paused. They stay paused when it's resumed: resume them here.`
+        detail: (paused) => `${found.name} was archived, so its ${paused} paused. They stay paused when ${found.name} is resumed: ` +
+          "resume them in Settings → Recurring tasks."
       }, archives.forEveryone(txOptions));
       return { bot: found, passed };
     });

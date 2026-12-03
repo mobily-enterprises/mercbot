@@ -27,8 +27,12 @@ Brief for the writers of `help/*.md`. The page set, order and target lengths are
 - Most pages end with `## Questions` (each question a `### ` heading with a short answer), then
   `## Related pages`, a bullet list of links like `[Bots](/help/bots)` using slugs from `help/index.json`.
 - Name things the way the app does (Rooms, People and Bots, a bot's card, Chat details, Public and Private rooms, Connect
-  apps, Settings, the vault, Apps, the Builder, homes). Bold a button or menu item the first time it's
-  mentioned, and quote its words exactly as the app has them.
+  apps, Settings, the vault, BotApp Center with its tabs My BotApps and Get BotApps, the sidebar's Apps section, Home
+  files, the Builder, homes). Bold a button or menu item the first time it's mentioned, and quote its words exactly as
+  the app has them.
+- Mercbot is a person's own copy: no sign-in or sign-out, and its AI runs on the provider keys whoever runs the copy
+  sets. Don't describe "Mercbot's own AI service", accounts to create, or a computer "in the cloud": the chats'
+  computers run where Mercbot runs.
 - Links between pages are `/help/<slug>` or `/help/<slug>#<heading id>` (the heading lower-cased, each run
   of other characters a hyphen), never a file name like `views.md`; `tests/server/helpPages.test.js` checks
   every link, and that no page names the chat model that version 0 replaced.

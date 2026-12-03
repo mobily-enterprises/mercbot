@@ -42,10 +42,10 @@ describe("Mercbot's dialogs, for a screen reader", () => {
     expect(dialogOf(html)).toContain('aria-label="Delete “Morning news”?"');
   });
 
-  it("names Link an app to Mercbot by its heading", async () => {
+  it("names Connect an app to Mercbot by its heading", async () => {
     const plugin = { id: "gmail", name: "Gmail", oauth: true, accounts: [], logo: "" };
     const html = await rendered(MercbotConnectExplainer, { modelValue: true, plugin, botName: "Chef" });
-    expect(dialogOf(html)).toContain('aria-label="Link Gmail to Mercbot"');
+    expect(dialogOf(html)).toContain('aria-label="Connect Gmail to Mercbot"');
   });
 
   it("names the shared dialog frame by its title, once: the frame inside is no second dialog", async () => {

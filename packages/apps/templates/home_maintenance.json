@@ -8,7 +8,7 @@
     "family",
     "personal"
   ],
-  "description": "Boiler service, gutters, smoke alarms: what's due when, who does it, what it cost. Press Done to plan the next.",
+  "description": "Boiler service, gutters, smoke alarms: what's due when, who does it, what it cost. Press Done today and the next one is planned.",
   "bot": "home-maintenance-log",
   "uses": [
     "contacts"

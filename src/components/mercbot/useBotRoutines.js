@@ -22,19 +22,21 @@ export function routineMenuItems(routine, { toggle, edit, remove }) {
 /**
  * A bot card's routines (D-112: a routine belongs to a bot in a chat), with on/off switches. From a chat, this bot's
  * routines in that chat; beside another chat, its routines in every chat the person can open, each naming its chat. A click only
- * highlights a row; right-click offers what routineMenuItems allows. Edit goes through the routine's chat, so the
+ * highlights a row; right-click, or its "…", offers what routineMenuItems allows. Edit goes through the routine's chat, so the
  * composer gets a request naming it. Routines are made, changed and run in chats, so they're read again when the open
- * chat's `news` changes (chatView.js detailsNews: Mercbot's own lines and routines' runs, never each message).
+ * chat's `news` changes (chatView.js detailsNews: Mercbot's own lines and routines' runs, never each message). A switch
+ * says what it did in the snackbar (`onNotify`); a pause offers Undo to whoever may resume it (D-237).
  * @param {{
  *   bot: () => import("../../types.js").Bot,
  *   chat: () => import("../../types.js").Chat | null,
  *   tab: import("vue").ComputedRef<string>,
  *   news: () => string | null,
  *   onEdit: (routine: Record<string, any>) => void,
- *   onFailure: (error: unknown) => void
+ *   onFailure: (error: unknown) => void,
+ *   onNotify: (message: string, action?: { label: string, handler: () => void }) => void
  * }} options
  */
-export function useBotRoutines({ bot, chat, tab, news, onEdit, onFailure }) {
+export function useBotRoutines({ bot, chat, tab, news, onEdit, onFailure, onNotify }) {
   const routines = ref([]);
   const routinesLoaded = ref(false);
 
@@ -81,6 +83,11 @@ export function useBotRoutines({ bot, chat, tab, news, onEdit, onFailure }) {
     try {
       const { routine: changed } = await chatsApi.switchRoutine(routine.id, enabled);
       routines.value = routines.value.map((entry) => (entry.id === changed.id ? changed : entry));
+      const name = `“${changed.name || routine.name}”`;
+      if (enabled) onNotify(`Resumed ${name}`);
+      else if (canSwitchRoutine({ ...changed, enabled: false })) {
+        onNotify(`Paused ${name}`, { label: "Undo", handler: () => toggleRoutine(routines.value.find((entry) => entry.id === changed.id) || changed) });
+      } else onNotify(`Paused ${name}`);
     } catch (error) {
       routines.value = routines.value.map((entry) => (entry.id === routine.id ? routine : entry));
       onFailure(error);
@@ -93,11 +100,13 @@ export function useBotRoutines({ bot, chat, tab, news, onEdit, onFailure }) {
   const routineMenu = ref({ open: false, target: [0, 0], items: [] });
   const pendingRoutineDelete = ref(null);
 
+  /** Its menu, at the pointer for a right-click, under the row's "…" for a press of it. */
   function openRoutineMenu(event, routine) {
     highlightedRoutineId.value = routine.id;
+    const box = event.type === "contextmenu" ? null : event.currentTarget.getBoundingClientRect();
     routineMenu.value = {
       open: true,
-      target: [event.clientX, event.clientY],
+      target: box ? [box.left, box.bottom] : [event.clientX, event.clientY],
       items: routineMenuItems(routine, {
         toggle: () => toggleRoutine(routine),
         edit: () => onEdit(routine),

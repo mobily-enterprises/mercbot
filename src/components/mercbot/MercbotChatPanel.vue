@@ -29,6 +29,9 @@ import MercbotTypingDots from "./MercbotTypingDots.vue";
 import { typingLine, typingNames, useTypingSignal } from "./useChatTyping.js";
 import MercbotArchivedBotBanner from "./MercbotArchivedBotBanner.vue";
 import MercbotPageView from "./MercbotPageView.vue";
+import MercbotCameraDialog from "./MercbotCameraDialog.vue";
+import { choosingAnswered, choosingDone, lostAtStart, lostNotice, noteChoosing } from "./lostPhoto.js";
+import { pageMatchesMedia } from "@/browser.js";
 
 // Chat panel (D-112, plan 4.4, 4.6): the open chat's header (who's in it, whether it's Public or Private, and a room's
 // Invite), timeline and composer, whose line says who can read what's written; and with no chat open, where to start
@@ -278,7 +281,7 @@ function focusComposer() {
 
 // Add from files: the place picker over every place the person can open (read as it opens), copying what's chosen into
 // this chat and attaching it.
-const { question: widerQuestion, asking: widerAsking, confirm: confirmWider, transfer } = useFileTransfer({ report: (error, words) => emit("failure", error, words) });
+const { question: widerQuestion, asking: widerAsking, confirm: confirmWider, confirmLabel: widerConfirmLabel, transfer } = useFileTransfer({ report: (error, words) => emit("failure", error, words) });
 const { places: filePlaces, more: morePlaces, searching: searchingPlaces, problem: placesProblem, load: loadPlaces, search: searchPlaces } = useFilePlaces({ chat: () => props.chat, chatBotId: () => null });
 const addingFromFiles = ref(false);
 // The places are read again each time the picker opens: until that read comes, the picker shows its loading state,
@@ -307,6 +310,30 @@ async function startAddFromFiles() {
   emit("failure", new Error(placesProblem.value), placesProblem.value);
 }
 const addPicked = ({ files }) => addCopies(files, (filePlaces.value || []).find((item) => item.group === "here"));
+// Take a photo (D-230), on a phone or tablet: the camera's view inside Mercbot, so the page never goes behind the
+// phone's camera app, where Android may close it and the photo is lost. Attach files opens the device's chooser, which
+// offers that camera app too: a page that starts again while it was open, or before a photo it gave was sent, says the
+// photo didn't arrive (lostPhoto.js).
+const touch = pageMatchesMedia("(pointer: coarse)");
+const photographing = ref(false);
+const photoLost = ref(lostAtStart());
+const lostWords = computed(() => (photoLost.value ? lostNotice(photoLost.value, { touch }) : null));
+function chooseFiles() {
+  noteChoosing();
+  fileInput.value.click();
+}
+function filesChosen(event) {
+  choosingAnswered(event.target.files);
+  return addFiles(event);
+}
+// The photo the chooser gave is sent, taken away or refused: nothing is waiting any more.
+watch(() => attachments.value.length, (count) => {
+  if (!count) choosingDone();
+});
+function takePhoto() {
+  photoLost.value = "";
+  photographing.value = true;
+}
 
 function startReply(message) {
   replyTarget.value = { id: message.id, text: message.body.text || message.body.heading || "" };
@@ -357,7 +384,9 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
         <span class="mb-chat__phone-name">{{ title }}</span>
         <span class="mb-chat__phone-sub">{{ chatSubtitle(chat, me) }}</span>
       </button>
-      <MercbotIconButton v-if="inviteLabel" icon="$personAdd" :label="inviteLabel" tone="surface" @click="emit('invite')" />
+      <button v-if="inviteLabel" type="button" class="mb-set-pill mb-chat__invite" @click="emit('invite')">
+        <v-icon icon="$personAdd" size="16" /> <span>{{ inviteLabel }}</span>
+      </button>
       <MercbotIconButton v-else-if="canContinue" icon="$forkRight" label="Continue with others…" tone="surface" @click="emit('continue-with-others')" />
       <MercbotIconButton icon="$info" label="Chat details" tone="surface" @click="emit('open-details')" />
       <button v-if="canLeave" type="button" class="mb-set-pill mb-chat__leave" @click="leaving = true">
@@ -471,7 +500,9 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
         </span>
         <v-icon icon="$info" size="16" class="mb-chip__info" />
       </button>
-      <MercbotIconButton v-if="inviteLabel" icon="$personAdd" :label="inviteLabel" tone="surface" @click="emit('invite')" />
+      <button v-if="inviteLabel" type="button" class="mb-set-pill mb-chat__invite" @click="emit('invite')">
+        <v-icon icon="$personAdd" size="16" /> <span>{{ inviteLabel }}</span>
+      </button>
       <MercbotIconButton v-else-if="canContinue" icon="$forkRight" label="Continue with others…" tone="surface" @click="emit('continue-with-others')" />
       <button v-if="canLeave" type="button" class="mb-set-pill mb-chat__leave" @click="leaving = true">
         <v-icon icon="$logout" size="16" /> <span>Leave room</span>
@@ -571,6 +602,14 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
         <div v-if="typingText" class="mb-chat__typing" role="status"><MercbotTypingDots />{{ typingText }}</div>
       </Transition>
       <slot name="notice" />
+      <!-- A photo lost while the phone's camera app was in front, or before it was sent (D-230): said once, with the way
+           that keeps Mercbot open. -->
+      <div v-if="lostWords && writing" class="mb-public-notice" role="status">
+        <v-icon icon="$photoCameraFilled" size="18" class="mb-public-notice__icon" />
+        <p class="mb-public-notice__text"><strong>{{ lostWords.title }}</strong> {{ lostWords.text }}</p>
+        <button v-if="touch" type="button" class="mb-public-notice__dismiss" @click="takePhoto">Take a photo</button>
+        <button type="button" class="mb-public-notice__dismiss" @click="photoLost = ''">Got it</button>
+      </div>
       <!-- What public means, the first time (plan 8). -->
       <div v-if="notice" class="mb-public-notice" role="note">
         <v-icon icon="$language" size="18" class="mb-public-notice__icon" />
@@ -652,9 +691,13 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
               />
             </template>
             <v-list density="compact" class="py-1" width="200">
-              <v-list-item min-height="32" class="px-3" @click="fileInput.click()">
+              <v-list-item min-height="32" class="px-3" @click="chooseFiles">
                 <template #prepend><v-icon icon="$attachFile" size="14" /></template>
                 <span class="mb-composer__menu-text">Attach files</span>
+              </v-list-item>
+              <v-list-item v-if="touch" min-height="32" class="px-3" @click="takePhoto">
+                <template #prepend><v-icon icon="$photoCameraFilled" size="14" /></template>
+                <span class="mb-composer__menu-text">Take a photo</span>
               </v-list-item>
               <!-- Files already in Mercbot, from any place the person can open, copied into this chat. -->
               <v-list-item min-height="32" class="px-3" @click="startAddFromFiles">
@@ -673,13 +716,14 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
               </v-list-item>
             </v-list>
           </v-menu>
-          <input ref="fileInput" type="file" multiple hidden @change="addFiles">
+          <input ref="fileInput" type="file" multiple hidden @change="filesChosen" @cancel="choosingDone">
+          <MercbotCameraDialog v-model="photographing" @photo="addFileList([$event])" />
           <MercbotPlacePicker v-model="addingFromFiles" mode="add" :places="pickerPlaces" :more="morePlaces || Boolean(searchingPlaces)" :exclude="`chat:${chat.id}`" @choose="addPicked" @search="searchPlaces" />
           <MercbotConfirmDialog
             v-model="widerAsking"
             title="Let more people see it?"
             :text="widerQuestion"
-            confirm-label="Continue"
+            :confirm-label="widerConfirmLabel"
             :danger="false"
             @confirm="confirmWider"
           />

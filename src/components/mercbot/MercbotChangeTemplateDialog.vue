@@ -244,7 +244,7 @@ function onKeydown(event) {
                   <div class="mb-ctemp__who-text">
                     <h3 class="mb-ctemp__name">
                       {{ library ? detail.name : detail.tag }}
-                      <MercbotTemplateTag :bot="chosenTag" size="medium" :tooltip="false" />
+                      <MercbotTemplateTag :bot="chosenTag" size="medium" :tooltip="false" named />
                     </h3>
                     <p class="mb-ctemp__by">
                       {{ library ? `Mercbot's library, by ${detail.creator}` : `Your home's template · ${detail.usedBy === 1 ? "used by 1 bot" : `used by ${detail.usedBy} bots`}` }}

@@ -79,7 +79,11 @@ test("a button hands a task to a bot once its steps succeed", async (context) =>
   await assert.rejects(runtime.action(ctx, { slug: "companies", screen: "list", path: "content/0/rowActions/0/do", row: acme.id }),
     (error) => error.code === "apps_bot_archived" && /Otto Builder is archived, so it can't take this task\./u.test(error.message));
   assert.equal((await jobs()).length, 1, "nothing more is sent");
-  await assert.rejects(apps.setBuilder(person, botId, options), (error) => error.code === "apps_builder_archived", "nor is it made the Builder");
+  // Said with the bots' own word for bringing one back, and where: Resume, under Archived bots.
+  await assert.rejects(apps.setBuilder(person, botId, options), {
+    code: "apps_builder_archived",
+    message: "Otto Builder is archived: resume it under Archived bots in Bots, then make it the Builder."
+  }, "nor is it made the Builder");
   await knex("bots").where({ id: botId }).update({ archived_at: null, archived_by: null });
 
   await knex("bots").where({ id: botId }).del();

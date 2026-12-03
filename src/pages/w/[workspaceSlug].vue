@@ -19,6 +19,7 @@ import { setCurrentHome } from "@/components/mercbot/homeApi.js";
 import { useHomes } from "@/components/mercbot/homesApi.js";
 import MercbotShellLoading from "@/components/mercbot/MercbotShellLoading.vue";
 import AppOpening from "@/components/apps/AppOpening.vue";
+import { config } from "../../../config/public.js";
 
 // A home (D-36): everything inside talks to this home's API. Changing home remounts the whole
 // chat, so every screen reloads with the new home's bots and nothing from the old one lingers.
@@ -70,6 +71,8 @@ async function settle(value, fresh = false) {
 watch(slug, (value) => settle(value), { immediate: true });
 
 const others = computed(() => homes.value || []);
+// Without invitations (a person's own copy, D-81) nobody can be asked to bring the person in: their own homes are the way.
+const invitations = config.workspaceInvitations.enabled === true;
 </script>
 
 <template>
@@ -80,7 +83,8 @@ const others = computed(() => homes.value || []);
     <section class="mb-home-missing__card">
       <template v-if="state === 'missing'">
         <p class="mb-home-missing__title">This home isn't one of yours</p>
-        <p class="mb-home-missing__text">Ask someone in it to invite you, or go back to a home you're in.</p>
+        <p v-if="invitations" class="mb-home-missing__text">Ask someone in it to invite you, or go back to a home you're in.</p>
+        <p v-else class="mb-home-missing__text">Open one of your homes:</p>
         <div class="mb-home-missing__homes">
           <RouterLink v-for="home in others" :key="home.id" :to="paths.page('/', { params: { workspaceSlug: home.slug } })" class="mb-home-missing__home">
             <span class="mb-home-missing__badge">{{ home.name.slice(0, 1).toUpperCase() }}</span>

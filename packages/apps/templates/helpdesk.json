@@ -273,7 +273,7 @@
                 ]
               },
               {
-                "label": "Waiting",
+                "label": "Mark as waiting",
                 "icon": "clock",
                 "showIf": "=row.status == \"In progress\"",
                 "do": [
@@ -291,7 +291,7 @@
                 ]
               },
               {
-                "label": "Resolved",
+                "label": "Mark as resolved",
                 "icon": "done",
                 "showIf": "=row.status != \"Resolved\"",
                 "do": [
@@ -399,7 +399,7 @@
             }
           },
           {
-            "press": "Resolved",
+            "press": "Mark as resolved",
             "expect": {
               "saved": [
                 {

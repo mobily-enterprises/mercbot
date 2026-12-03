@@ -10,6 +10,8 @@ const read = (url) => client.request(url, { headers: { accept: JSON_API.accept }
 
 // "Owner", "Admin" or "Member", as config/roles.js names them.
 export const roleLabel = (roleSid) => roleCatalog.roles[roleSid]?.label || roleCatalog.roles.member.label;
+/** A home's role in the home switcher: said only when the person's roles differ between their homes, else "". */
+export const switcherRole = (home, homes) => (new Set(homes.map((entry) => entry.role)).size > 1 ? roleLabel(home.role) : "");
 
 const toHome = (entry) => ({
   id: String(entry.id),

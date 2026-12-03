@@ -83,10 +83,36 @@ export function stepWords(tool, input, seen = { site: "" }) {
   }
 }
 
-/** A tool with no words of its own: its family's, else its own name in words ("sednaAssign": "Using sedna assign…"). */
+/**
+ * A tool with no words of its own: its family's, else its own name in words ("lookUpTrains": "Using look up trains…"),
+ * which only a tool Mercbot doesn't know (a connected app's own) reaches: every one of Mercbot's has its words here.
+ */
 function familyWords(tool) {
   const name = String(tool);
   const families = [
+    // The home's tables, routines, watches, views, scripts and app templates (D-122, D-130).
+    [/^data(?:Query|Tables)$/u, "Looking in the home's tables…"],
+    [/^dataExport$/u, "Exporting from the home's tables…"],
+    [/^data[A-Z]/u, "Updating the home's tables…"],
+    [/^(?:table|field)[A-Z]/u, "Changing a table…"],
+    [/^createRoutine$/u, "Setting up a routine…"],
+    [/Routine$/u, "Changing a routine…"],
+    [/^watch[A-Z]/u, "Working on a watch…"],
+    [/^view[A-Z]/u, "Working on a view…"],
+    [/^script[A-Z]/u, "Working on a script…"],
+    [/^template[A-Z]/u, "Working on an app template…"],
+    [/Coding/u, "Working on the code…"],
+    // What it knows and remembers (D-107, D-113).
+    [/^shareCommonKnowledge$/u, "Telling every bot in the home…"],
+    [/Knowledge$/u, "Looking in what it knows…"],
+    [/^(?:recall|readChat|readFurtherBack)$/u, "Looking back through its chats…"],
+    [/^findContact$/u, "Looking up a contact…"],
+    [/^suggestConnect$/u, "Suggesting an app to connect…"],
+    [/^(?:useConnectedApp|connectedAppActions)$/u, "Working in a connected app…"],
+    [/^startRoom$/u, "Setting up a room…"],
+    [/^changeAdditions$/u, "Suggesting a change to its additions…"],
+    [/^sendVoiceMemo$/u, "Recording a voice memo…"],
+    [/^nothingNew$/u, "Nothing new to report…"],
     [/^(sedna)/u, "Working in Sedna…"],
     [/^drive|Drive/u, "Working in Google Drive…"],
     [/Calendar|^calendar/u, "Working on the calendar…"],

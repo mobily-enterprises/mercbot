@@ -28,7 +28,7 @@ const props = defineProps({
 // "failed" carries a message for the frame's snackbar; "themed" asks the frame to show the new look;
 // "narrowed", that visitor access was narrowed into a new live version. An added part may emit "failed" and
 // "narrowed", which are passed on.
-const emit = defineEmits(["restored", "narrowed", "failed", "themed", "ask", "removed", "updated"]);
+const emit = defineEmits(["restored", "narrowed", "failed", "themed", "ask", "removed", "updated", "said"]);
 // Has updates (D-162): its template's update, offered in a dialog.
 const updating = ref(false);
 
@@ -139,6 +139,30 @@ async function saveIcon(look) {
 
 const by = (version) => actorName(version.by, "");
 
+// Pinning it to the sidebar from the app itself, as BotApp Center's tile menu does (D-35): the person's pins, read as
+// the panel opens (null until then, or when they couldn't be read: no button), each pin added after the others.
+const pins = ref(null);
+appsApi.list().then((answer) => {
+  pins.value = (answer.pins || []).map(String);
+}).catch(() => {});
+const pinnedHere = computed(() => Boolean(pins.value?.includes(String(app.value.id))));
+const pinning = ref(false);
+async function togglePin() {
+  if (pinning.value || !pins.value) return;
+  const id = String(app.value.id);
+  const unpin = pinnedHere.value;
+  pinning.value = true;
+  try {
+    pins.value = (await appsApi.setPins(unpin ? pins.value.filter((pin) => pin !== id) : [...pins.value, id])).pins.map(String);
+    window.dispatchEvent(new CustomEvent("mercbot:apps-changed"));
+    emit("said", unpin ? `${app.value.name} is no longer pinned to the sidebar.` : `${app.value.name} is pinned to the sidebar.`);
+  } catch (error) {
+    emit("failed", errorText(error, "Pinning didn't work."));
+  } finally {
+    pinning.value = false;
+  }
+}
+
 // Removing the app (D-149): owners and admins, once they've confirmed; the frame then leaves for Apps.
 const removing = ref(false);
 async function removeApp() {
@@ -192,6 +216,13 @@ async function restore() {
           <v-btn v-if="loaded.canManage && app.kind !== 'view'" size="small" variant="text" data-testid="app-rename" @click="renaming = true">Rename</v-btn>
         </div>
         <AppRenameDialog :app="renaming ? app : null" @close="renaming = false" @renamed="() => { renaming = false; emit('themed'); }" />
+        <template v-if="pins">
+          <div class="text-on-surface-variant">Sidebar</div>
+          <div class="d-flex align-center flex-wrap ga-2 mb-3">
+            <span>{{ pinnedHere ? "Pinned" : "Not pinned" }}</span>
+            <v-btn size="small" variant="text" :prepend-icon="pinnedHere ? '$keepOffFilled' : '$keepFilled'" v-pending="pinning" data-testid="app-pin" @click="togglePin">{{ pinnedHere ? "Unpin from sidebar" : "Pin to sidebar" }}</v-btn>
+          </div>
+        </template>
         <div class="text-on-surface-variant">Address</div>
         <div class="mb-3 app-details__address" data-testid="app-address">{{ paths.page(`/apps/${app.slug}`) }}</div>
         <div class="text-on-surface-variant">Live version</div>
@@ -225,7 +256,7 @@ async function restore() {
         <AppIconPicker v-model:open="picking" :name="app.name" :slug="app.slug" :icon="app.icon" :color="app.color" :picture="app.picture" :saving="savingIcon" @save="saveIcon" @failed="(message) => emit('failed', message)" />
         <v-divider class="mb-3" />
         <div class="text-on-surface-variant">Look</div>
-        <div class="mb-2">The home's look (Apps → Look), with this app's own colour and spacing if you set them.</div>
+        <div class="mb-2">The home's look (BotApp Center → Look), with this app's own colour and spacing if you set them.</div>
         <div v-if="!loaded.canManage" class="mb-4 text-on-surface-variant">An owner or admin of the home can change its look.</div>
         <template v-else>
           <div class="d-flex flex-wrap ga-2 mb-2">
@@ -243,9 +274,9 @@ async function restore() {
         <template v-if="loaded.canManage">
           <v-divider class="mb-3" />
           <div class="text-on-surface-variant">Remove</div>
-          <div class="mb-2">It leaves Apps and the sidebar; its records stay, and it comes back as it was from Removed, in Apps.</div>
+          <div class="mb-2">It leaves BotApp Center and the sidebar; its records stay, and it comes back as it was from Removed, in BotApp Center.</div>
           <v-btn size="small" variant="text" color="error" prepend-icon="$archive" class="ml-n2" @click="removing = true">Remove app</v-btn>
-          <MercbotConfirmDialog v-model="removing" v-bind="removeQuestion(app)" confirm-label="Remove" @confirm="removeApp" />
+          <MercbotConfirmDialog v-model="removing" v-bind="removeQuestion(app)" @confirm="removeApp" />
         </template>
       </template>
 

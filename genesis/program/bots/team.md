@@ -54,10 +54,10 @@ number of bots. `GET …/bots/:botId` answers one bot the same way (`{ bot }`). 
 for its maker and the home's owners and admins (403 `bots_rename_forbidden` "Only the person who made <Bot> and the
 home's owners and admins can rename it.", 403 `bots_additions_forbidden`); `main: true` makes
 it the home's main bot, only for owners and admins (403 `bots_main_bot_manage_forbidden` "Only the home's owners and
-admins can replace the main bot."). An archived bot is refused (409 `bots_bot_archived` "<Bot> is archived. Unarchive
+admins can replace the main bot."). An archived bot is refused (409 `bots_bot_archived` "<Bot> is archived. Resume
 it to continue."). `DELETE …/bots/:botId` deletes it for everyone in the home, by its maker and the home's owners and
-admins (403 `bots_delete_forbidden`), never the main bot (409 `bots_main_bot_delete` "Your main bot can't be
-deleted."). Its seats in every chat go with it, and so does each person's direct chat with it (those chats' computers
+admins (403 `bots_delete_forbidden`), never the main bot (409 `bots_main_bot_delete` "<Bot> is this home's main bot,
+so it can't be deleted. Make another bot the main bot in Settings first."). Its seats in every chat go with it, and so does each person's direct chat with it (those chats' computers
 and folders are removed; where it led another chat, the next bot leads, with its routines there, D-197); what it wrote elsewhere stays, its author gone. Everyone
 in the home hears it, and each person who had a direct chat with it that the chat is gone. The page offers neither
 Delete nor Make main bot today.

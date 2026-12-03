@@ -110,14 +110,26 @@ const toStored = (field, value) => {
 const typedIn = (entry) => !isFileField(entry.def) && !isWorkedOut(entry.def);
 
 // A create form's remembered fields ({ field, remember: true }): each starts at the value the last record was added with,
-// kept on this device for the app's table, so a channel picked once stays picked across reloads.
+// kept on this device for the app's table, so a channel picked once stays picked across reloads. A link with nothing
+// remembered starts at the only record it can link to, when there's one (D-241): a home's one to-do list.
 const rememberedKey = (entry) => `mercbot.app.${runtime.slug}.${table.value?.key}.${entry.field}`;
 const remembering = () => (creating.value && typeof window !== "undefined" ? entries.value.filter((entry) => entry.remember === true && typedIn(entry)) : []);
+/** A remembered link with nothing remembered: the only record it can link to, once its choices answer, unless typed. */
+async function onlyChoice(entry) {
+  const items = await runtime.linkChoices(props.path, entry.field, "").catch(() => []);
+  if (items.length !== 1 || ![null, undefined, ""].includes(draft[entry.field])) return;
+  links.now[entry.field] = items[0];
+  links.choices[entry.field] = items;
+  draft[entry.field] = items[0].value;
+}
 function recall() {
   for (const entry of remembering()) {
     try {
       const kept = JSON.parse(window.localStorage.getItem(rememberedKey(entry)) || "null");
-      if (!kept || kept.value === undefined) continue;
+      if (!kept || kept.value === undefined) {
+        if (entry.def.type === "link" && runtime.linkChoices) onlyChoice(entry);
+        continue;
+      }
       if (entry.def.type === "link") links.now[entry.field] = { value: String(kept.value), title: String(kept.title ?? `#${kept.value}`) };
       draft[entry.field] = entry.def.type === "link" ? String(kept.value) : kept.value;
     } catch {
@@ -138,6 +150,25 @@ function keep() {
   }
 }
 
+// A create form's presets (D-231): what its buttons give every record added here, by field ("=today()", "Dinner"). A
+// field the form shows starts at its preset, so the person sees the value the record will have and can change it, and
+// the server keeps what they typed there. A link's preset (a record's page, "=params.id") isn't shown in its picker,
+// which has no title for it: left empty, the server gives it.
+const presets = computed(() => {
+  if (!creating.value) return {};
+  const steps = (list) => (list || []).flatMap((step) => (step?.if ? [...steps(step.if.then), ...steps(step.if.else)] : [step]));
+  const adding = (props.node.buttons || []).flatMap((button) => steps(button?.do))
+    .filter((step) => step?.create?.table === props.node.table && step.create.values === "=form.values");
+  return Object.assign({}, ...adding.map((step) => step.create.preset || {}));
+});
+function preset() {
+  for (const entry of entries.value) {
+    if (!typedIn(entry) || entry.def.type === "link" || !Object.hasOwn(presets.value, entry.field)) continue;
+    const value = runtime.evaluate(presets.value[entry.field]);
+    if (value !== undefined && value !== null) draft[entry.field] = toInput(entry.def, value);
+  }
+}
+
 // A new record's empty fields aren't wrong yet: their problems show once the person has typed there.
 const touched = reactive(new Set());
 function reset(next = record.value) {
@@ -145,6 +176,7 @@ function reset(next = record.value) {
   for (const key of Object.keys(pending)) delete pending[key];
   for (const key of Object.keys(draft)) delete draft[key];
   for (const field of table.value?.fields || []) draft[field.key] = toInput(field, next?.[field.key]);
+  preset();
   recall();
 }
 // Read again while open (a live screen, D-144): what the person typed stays, the rest shows the record as it is now.

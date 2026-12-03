@@ -195,8 +195,10 @@ export async function sendMessage(access, person, team, message, files = [], com
       for (const file of files) await upload(access, id, file);
       await sednaCall(access, "POST", `/message/${id}/send`, { params });
     } catch (error) {
-      error.person = `${error.person || error.message} What was made so far is in your Sedna Drafts: finish or delete it there.`;
-      error.message = `${error.message} What was made so far is a draft in the person's Sedna Drafts (Sedna id ${id}): they finish or delete it there.`;
+      // The draft was made, so a refusal's "Nothing was changed." would contradict where it is.
+      const made = (words) => String(words).replace(/\s*Nothing was changed\.$/u, "");
+      error.person = `${made(error.person || error.message)} What was made so far is in your Sedna Drafts: finish or delete it there.`;
+      error.message = `${made(error.message)} What was made so far is a draft in the person's Sedna Drafts (Sedna id ${id}): they finish or delete it there.`;
       throw error;
     }
     return { id };

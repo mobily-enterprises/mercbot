@@ -2,6 +2,7 @@
 import { onMounted, ref } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { appsApi, errorText } from "./appsApi.js";
+import { fieldUseLine, widenedLines } from "./appRemoval.js";
 
 // Removing a field (D-35): shows exactly what will change, warns when a list will show more, and
 // applies everything in one save when the person confirms. The data itself is kept.
@@ -21,12 +22,8 @@ onMounted(async () => {
   }
 });
 
-// Each kind of change reads as itself, but sorting.
-const kinds = { sort: "sorting" };
-const describe = (use) => {
-  const parts = [...new Set(use.changes.map((change) => kinds[change.kind] || change.kind))];
-  return `${use.app}${use.version === "draft" ? " (draft)" : ""}: ${parts.join(", ")}`;
-};
+// Each app's changes by screen, in the screens' names and plain words (appRemoval.js).
+const widened = (use) => widenedLines(use, impact.value.field.label);
 
 async function remove() {
   if (removing.value) return;
@@ -56,14 +53,14 @@ async function remove() {
       <template v-else>
         <div v-if="!impact.uses.length" class="mb-2">No app uses it.</div>
         <ul v-else class="mb-2 field-removal__list">
-          <li v-for="use in impact.uses" :key="use.slug + use.version">{{ describe(use) }}</li>
+          <li v-for="use in impact.uses" :key="use.slug + use.version">{{ fieldUseLine(use) }}</li>
         </ul>
         <v-alert v-if="impact.calculated?.length" type="warning" variant="tonal" density="compact" class="mb-2">
           {{ impact.calculated.map((field) => field.label).join(", ") }} {{ impact.calculated.length === 1 ? "is" : "are" }} worked out from it, and will show “—” until the Builder changes {{ impact.calculated.length === 1 ? "its formula" : "their formulas" }}.
         </v-alert>
         <template v-for="use in impact.uses" :key="`w-${use.slug}-${use.version}`">
-          <v-alert v-for="entry in use.widened" :key="entry.screen + entry.query" type="warning" variant="tonal" density="compact" class="mb-2">
-            {{ use.app }} › {{ entry.screen }}: the list “{{ entry.query }}” filters on {{ impact.field.label }}. Without that condition, it will show more records.
+          <v-alert v-for="line in widened(use)" :key="line" type="warning" variant="tonal" density="compact" class="mb-2">
+            {{ line }}
           </v-alert>
         </template>
         <div class="text-on-surface-variant mb-3">The data is kept, and every changed app gets a new version you can restore.</div>

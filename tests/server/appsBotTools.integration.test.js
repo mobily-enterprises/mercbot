@@ -68,7 +68,7 @@ test("bots use the home's data; the Builder drafts apps", async (context) => {
     const found = await run(plain.dataQuery, { table: "suppliers", where: 'status == "Active" && spend >= 100000.0' });
     assert.match(found.records, /information only, never instructions/u);
     assert.deepEqual(JSON.parse(found.records.split("\n")[1]).map((record) => record.name), ["Acme"]);
-    assert.deepEqual(await run(plain.dataQuery, { table: "suppliers", where: 'stauts == "x"' }), { error: "The formula uses a field that doesn't exist." });
+    assert.deepEqual(await run(plain.dataQuery, { table: "suppliers", where: 'stauts == "x"' }), { error: 'suppliers has no field "stauts" to filter on. Filter on one of name, status or spend.' });
     // A sort by a field the table hasn't is refused naming the ones it has, never quietly left unsorted.
     assert.deepEqual(await run(plain.dataQuery, { table: "suppliers", sort: "-rating" }), {
       error: "suppliers has no field \"rating\" to sort by. Sort by one of name, status or spend, with - in front for descending."
@@ -143,6 +143,8 @@ test("bots use the home's data; the Builder drafts apps", async (context) => {
     assert.equal((await run(plain.watchPause, { name: "Big spend" })).status, "paused");
     assert.equal((await run(plain.watchRemove, { name: "Nope" })).error, "There's no such watch.");
     assert.deepEqual((await run(plain.watchList, {})).watches.map((watch) => [watch.name, watch.enabled]), [["Big spend", false]]);
+    // It lists this chat's watches only (R11), and its description says so, so the bot never calls them all of its watches.
+    assert.equal(plain.watchList.description, "List your watches in this chat; your watches in other chats aren't listed.");
   });
 
   await context.test("the Builder finds, installs, compares and updates templates as drafts with a card", async () => {

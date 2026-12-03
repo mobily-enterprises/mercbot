@@ -12,11 +12,11 @@ const { matchShortcut } = await import("../../src/components/mercbot/shortcuts.j
 const { paletteCommands } = await import("../../src/components/mercbot/paletteEntries.js");
 
 describe("Skills", () => {
-  it("is Ctrl+Alt+W, and a search palette command after Connect Apps", () => {
+  it("is Ctrl+Alt+W, and a search palette command after Connect apps", () => {
     // A key event as a browser gives it: typed without AltGr.
     expect(matchShortcut({ code: "KeyW", ctrlKey: true, altKey: true, shiftKey: false, getModifierState: () => false })).toEqual({ action: "skills" });
     const titles = paletteCommands({ currentBot: null, settingsSections: [], theme: "system" }).map((command) => command.title);
-    expect(titles.slice(titles.indexOf("Connect Apps"), titles.indexOf("Connect Apps") + 2)).toEqual(["Connect Apps", "Skills"]);
+    expect(titles.slice(titles.indexOf("Connect apps"), titles.indexOf("Connect apps") + 2)).toEqual(["Connect apps", "Skills"]);
   });
 
   it("opens Connect apps on Your apps and skills; closed, it opens on the catalogue or an app again", async () => {

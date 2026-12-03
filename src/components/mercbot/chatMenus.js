@@ -1,3 +1,5 @@
+import { isRoom } from "./chatDirectory.js";
+
 /** "Move to": each section, Unassigned, then Create section. */
 function moveToItems(chat, sections, command) {
   return [
@@ -11,6 +13,11 @@ function moveToItems(chat, sections, command) {
     { title: "Create section", icon: "$createNewFolder", run: () => command("createSection", { chatId: chat.id }) }
   ];
 }
+
+/** What a chat is called on its buttons: "room" for a room (the everyone chat too), "chat" for a direct chat. */
+export const chatWord = (chat) => (isRoom(chat) ? "room" : "chat");
+/** Leave's words for a chat: "Leave room" for a room, "Leave chat" for a chat between two people. */
+export const leaveLabel = (chat) => `Leave ${chatWord(chat)}`;
 
 /**
  * Who may change a chat (D-112): its maker and the home's owners and admins rename, archive and delete it. A direct
@@ -66,9 +73,10 @@ export function chatMenuItems({ chat, place, sections, me, manages, command, sta
   const unread = chat.unread
     ? { title: "Mark as read", icon: "$drafts", run: () => command("markRead", { chatId: chat.id }) }
     : { title: "Mark as unread", icon: "$markEmailUnread", run: () => command("markUnread", { chatId: chat.id }) };
-  const rename = may.rename ? [{ divider: true }, { title: "Rename chat", icon: "$edit", run: () => startRename(chat) }] : [];
-  const copy = { title: "Copy chat ID", icon: "$contentCopy", run: () => command("copyId", { chatId: chat.id }) };
-  const leave = may.leave ? [{ title: "Leave chat", icon: "$logout", run: askLeave }] : [];
+  const rename = may.rename ? [{ divider: true }, { title: `Rename ${chatWord(chat)}`, icon: "$edit", run: () => startRename(chat) }] : [];
+  const copy = { title: `Copy ${chatWord(chat)} ID`, icon: "$contentCopy", run: () => command("copyId", { chatId: chat.id }) };
+  // A room is left as the room it is, as its header's Leave room says (D-125); a chat between two people as a chat.
+  const leave = may.leave ? [{ title: leaveLabel(chat), icon: "$logout", run: askLeave }] : [];
   const archive = may.archive ? [{ title: "Archive", icon: "$archive", run: askArchive }] : [];
   const remove = may.remove ? [{ title: "Delete", icon: "$delete", danger: true, run: askDelete }] : [];
   // A direct chat isn't hidden: People and Bots list everyone, its person or bot with it.

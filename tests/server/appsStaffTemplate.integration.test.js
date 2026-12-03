@@ -37,5 +37,5 @@ test("Staff records says its private details are everyone's until an owner or ad
   const staff = TEMPLATES.find((template) => template.key === "staff");
   assert.doesNotMatch(staff.description, /only chosen people/u);
   assert.match(staff.description, /an owner or admin makes (it|that table) private/u);
-  assert.equal(staff.definition.screens.private.content[0].value, "Salaries and HR notes. Everyone in the home sees them until an owner or admin makes this table private (Data → Who can see it).");
+  assert.equal(staff.definition.screens.private.content[0].value, "Everyone sees salaries and HR notes until an owner or admin makes them private in App details → Data → Staff private details.");
 });

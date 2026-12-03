@@ -79,7 +79,7 @@ You don't need to watch to know what happened. When a bot has used its browser, 
 
 If the live view shows **Couldn't reach the screen**, select **Try again**. While the screen is still starting you'll see **Starting the desktop…** or **Connecting to the screen…** for a few seconds.
 
-## Take control and hand-overs
+## Take over and hand back
 
 ### Take over yourself
 
@@ -110,7 +110,7 @@ Bots never ask for passwords, card numbers or codes in the chat. When a website 
 3. A secure form card in the chat, where you type the login (or a one-time code) yourself. Mercbot fills it into the page, and you can tick a box to save it to the home's vault.
 4. Only then, a **Your turn** card so you can sign in on the screen yourself.
 
-Once it's signed in, the bot says so in one line: "Everyone who can open this chat can use this sign-in." The sign-in stays on that computer, in this chat.
+Once it's signed in, the chat says so in one line, naming the site: "Signed in to GitHub on this chat's computer. Everyone who can open this chat can use it." The sign-in stays on that computer, in this chat.
 
 When a site emails you a sign-in or verification code, a bot signing in for you can fetch it itself, in any chat you ask in, as long as you've connected that mailbox (Gmail or Outlook). Mercbot looks only at mail that came in the last few minutes from the site the bot is signing in to: the bot never sees the code, and it never appears in the chat. A **Typed in the sign-in code from your email** line shows it happened. Only mailboxes you connected are used for this, never one someone else in the home connected. If no code turns up, for example because the site sent it by text message, the bot posts a secure form for you to type it in. It does the same in a routine or a task from an app, which run while you're away.
 
@@ -149,11 +149,11 @@ Open **Settings** > **Computer**:
 
 Reset is useful when a website is stuck in a strange state, or when you want your chats' computers to forget every website they're signed in to.
 
-A single chat's computer has its own **Reset**, under **Computer** in **Chat details**. The person who started the chat and the home's owners and admins can reset it, and in your chat with one bot, you can.
+A single chat's computer has its own **Reset**, under **Computer** in **Chat details**, with a line beside it saying what it does: it signs the computer out of everything and closes its pages, and the chat and its files stay. The person who started the chat and the home's owners and admins can reset it, and in your chat with one bot, you can.
 
 ## Connect apps
 
-**Connect apps** is where you choose which outside apps your home's bots can use. Apps and accounts you add belong to the home you're in: everyone in it, and their bots, can use them. Apps the Builder makes can use them too, once a home's owner or admin allows it for that app (see [Logic: formulas, scripts and automations](/help/apps-logic)). Open it from the sidebar, or type "Connect Apps" in the search palette (**Ctrl+K**). On a phone it fills the screen. **Skills**, the book beside it in the sidebar, opens it straight on your private skills.
+**Connect apps** is where you choose which outside apps your home's bots can use. Apps and accounts you add belong to the home you're in: everyone in it, and their bots, can use them. Apps the Builder makes can use them too, once a home's owner or admin allows it for that app (see [Logic: formulas, scripts and automations](/help/apps-logic)). Open it from the sidebar, or type "Connect apps" in the search palette (**Ctrl+K**). On a phone it fills the screen. **Skills**, the book beside it in the sidebar, opens it straight on your private skills.
 
 The catalogue shows:
 
@@ -163,7 +163,7 @@ The catalogue shows:
 - A summary at the top right, such as "3 connected", which opens **Your apps and skills**: the apps added to the home with their state, and your private skills.
 - **Bot templates**, which opens the template gallery in a new tab.
 
-Each app has a small badge: **Beta** means built but not yet tested by hand, **Tested** means tested, and **Works well** means it has worked well in everyday use. Hover over the badge to see what it means.
+Each app has a small badge: **Beta** means built but not yet tested by hand, **Tested** means tested, and **Works well** means it has worked well in everyday use. The list shows **Tested** and **Works well**; **Beta**, which most apps have, shows on the app's own page. Hover over the badge to see what it means.
 
 Select an app to open its page. It shows a description, the home's accounts, the app's tools, **What your bots learn** from it, and an Information table (capabilities, developer, category, website and availability). **Share** copies a link to the app, and **View source** shows the app's definition.
 
@@ -197,7 +197,7 @@ Some apps have no sign-in for other apps. Sedna, the shared email for shipping t
 
    If another program of yours already uses Sedna's API with a **username and password** (Sedna calls that Basic auth), that pair is one of these credentials: paste its username as the **Client ID** and its password as the **Client secret**. Mercbot first asks Sedna for a key with them; if Sedna gives none, it uses them as a username and password, as your other program does.
 2. In Connect apps, open **Sedna** and select **Add to this home**. A form opens on the page instead of a sign-in window.
-3. Type your **Sedna address** (the first part of the address you open Sedna at, the *acme* of acme.sednanetwork.com), the **Client ID** and the **Client secret**, and select **Save**. Once you've typed the address, the form also links to your Sedna's API Credential Management page.
+3. Type your **Sedna address** (the first part of the address you open Sedna at, the *acme* of acme.sednanetwork.com), the **Client ID** and the **Client secret**, and select **Save credentials**. Once you've typed the address, the form also links to your Sedna's API Credential Management page.
 
 Mercbot checks the credentials with Sedna before keeping them: a wrong ID or secret is refused in the form, and nothing is saved. Once they're accepted, the account shows your company's name and **Connected**, and a note says how many of the home's people Sedna knows by their email address. **Change credentials** enters new ones; the bin on its line (after **Remove it for everyone in** your home?) deletes them from Mercbot, with who each person is in Sedna.
 
@@ -210,7 +210,7 @@ Every account connected in a home is the home's. Everyone in the home, and every
 - **Sending stays clear.** A draft card shows which mailbox the email goes from, and it's answered like any other card: only by the person whose message started the work (see [Approval cards](/help/approvals-and-privacy#approval-cards)).
 - **Sign-in codes stay with whoever connected the mailbox.** When a bot reads a mailbox someone else connected, Mercbot hides the sign-in codes and sign-in links in it, so a bot sees them only when the person who connected it is the one asking. This is worked out from the wording of each email, so now and then it hides a code that isn't a sign-in code, such as a discount code.
 - **Who can change an account.** The person who added it and the home's owners and admins can rename it, sign it in again, choose its pace and remove it. Everyone else sees its status.
-- **Your accounts go with you.** If you're no longer in a home, for example because an owner or admin removed you, the accounts you connected there are signed out and removed, and the **Activity** tab in **Apps** says so. Your accounts in your other homes stay.
+- **Your accounts go with you.** If you're no longer in a home, for example because an owner or admin removed you, the accounts you connected there are signed out and removed, and the **Activity** tab in **BotApp Center** says so. Your accounts in your other homes stay.
 
 To keep an account to yourself, connect it in a home only you are in, such as the one Mercbot made for you.
 
@@ -218,7 +218,7 @@ Sedna works in any chat, always as the asking person's own Sedna user: its API c
 
 ### More than one account
 
-You can connect several accounts of the same app, such as a work and a personal Gmail. Select **+ Add account**, type a label if you like (for example "work"), and select **Sign in with Google** (or the app's own). Account lines read "label · address", or just the address. Select an account's name to rename it.
+You can connect several accounts of the same app, such as a work and a personal Gmail. Select **+ Add account**, type a label if you like (for example "work"), and select **Sign in with Google** (or the app's own). Account lines read "label · address", or just the address. Select an account's label to change it.
 
 With several accounts, a bot reads all of them unless you name one, and groups its answer by account. You can name an account by its label, its address, or its app ("the Google one"). "My calendar" means the account with your own address. When a bot has to choose one account for a change, it asks once and keeps to your answer in that chat.
 
@@ -244,7 +244,7 @@ Each account on an app's page shows where it stands:
 | **Needs sign-in**, with **Sign in again** | The account's sign-in has lapsed, or the app stopped accepting it. | Select **Sign in again** and pick the same account. |
 | **Needs sign-in**, with **Sign in** | The account was added but hasn't been signed in yet. | Select **Sign in**. |
 | **Needs sign-in**, with **Reconnect** | A sign-in was started but not finished. | Select **Reconnect** and finish signing in. |
-| **Needs sign-in**, with **Retry** | The sign-in was cancelled or refused. | Select **Retry**. |
+| **Needs sign-in**, with **Try again** | The sign-in was cancelled or refused. | Select **Try again**. |
 | **Needs more access**, with **Sign in again** | The account was connected before the app asked for more access. It still works with what it has. | Select **Sign in again** when convenient. |
 
 **Your apps and skills** shows each app with its worst state, such as **Needs sign-in** or **No account yet**, so an app that needs you stands out. Select it to open its page, where the account's button is. Six apps show at first; **Show all** lists the rest.
@@ -259,7 +259,7 @@ Some organisations only let their staff connect apps that an administrator has a
 
 1. Select **Copy the link** under **Approval link for your IT department**.
 2. Send the link to your IT department.
-3. Once they've approved Mercbot, select **Retry** or **Sign in** on the account's line and sign in again.
+3. Once they've approved Mercbot, select **Try again** or **Sign in** on the account's line and sign in again.
 
 ### Remove an account or an app
 
@@ -370,7 +370,7 @@ Reading goes ahead. A change goes ahead only when you asked for exactly that and
 
 ## Apps on their way
 
-The catalogue lists hundreds of apps, and most of them aren't connected to Mercbot yet. An app that's coming has a **Request** button that tells Mercbot you want it. It then reads **Requested**, and the app's page says **Coming soon**. That includes apps such as Slack and Bitwarden, which have a page of their own but can't be signed in to yet.
+The catalogue lists hundreds of apps, and most of them aren't connected to Mercbot yet. An app that's coming has an **Ask for it** button that tells Mercbot's team your home wants it. It then reads **Asked for**, and the app's page says **Coming soon**. That includes apps such as Slack and Bitwarden, which have a page of their own but can't be signed in to yet.
 
 When a bot needs an app that isn't ready, it still shows you the app's card in the chat, with an **Ask for it** button, and offers to do the job on the app's website in its browser meanwhile.
 

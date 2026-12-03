@@ -265,16 +265,21 @@ test("the search palette lists chats then commands, and runs what is chosen", as
   const palette = page.getByRole("dialog", { name: "Search" });
   const options = palette.getByRole("listbox", { name: "Results" }).getByRole("option");
   const commands = [
-    "Add bots", "New room", "Keyboard shortcuts", "Settings: General", "Settings: Computer",
+    "Add bots", "New room", "Help centre", "Keyboard shortcuts", "Settings: General", "Settings: Notifications", "Settings: Computer",
     "Settings: Permissions", "Settings: Files", "Settings: Website", "Settings: Templates",
     // The home's main bot and Builder and its common knowledge are Settings sections (D-119: dfc16f7, 4c94837), and so
     // are its recurring tasks (D-132).
     "Settings: Main bot and Builder", "Settings: Bots' common knowledge", "Settings: Recurring tasks", "Settings: Vault",
-    "Settings: Spending", "Settings: Mercbot account", "Settings: About", "Connect Apps", "Skills",
+    "Settings: Spending", "Settings: Mercbot account", "Settings: About", "Connect apps", "Skills",
     "Theme: System", "Theme: Light", "Theme: Dark"
   ];
   await expect(options.filter({ hasText: "Theme: Dark" })).toBeVisible();
-  const all = await options.allTextContents();
+  // Each of the person's homes follows Skills ("Home: <name>"); other files' homes come and go meanwhile, so they're
+  // checked apart: at least the person's own one.
+  const listed = await options.allTextContents();
+  const homes = listed.filter((entry) => entry.trim().startsWith("Home: "));
+  expect(homes.length, "the person's homes are listed").toBeGreaterThan(0);
+  const all = listed.filter((entry) => !entry.trim().startsWith("Home: "));
   const texts = all.slice(-commands.length);
   expect(texts.map((entry, index) => entry.includes(commands[index]) ? commands[index] : entry)).toEqual(commands);
   // Before typing, the person's chats come first: Otto's direct chat is named after its bot.
@@ -286,18 +291,19 @@ test("the search palette lists chats then commands, and runs what is chosen", as
   await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
   await page.keyboard.press("Escape");
 
-  // A chat by its name comes first, then the bot of that name, which carries its template's tag (D-98).
+  // A chat by its name comes first, then the bot of that name; the General helper's own tag isn't shown (UX pass,
+  // D-241), another template's would be (D-98).
   await page.keyboard.press("Control+k");
   await page.keyboard.type("Otto");
   await expect(options.first()).toHaveText(/^\s*Otto\s*$/u);
-  await expect(options.filter({ hasText: /^\s*Otto\s*general\s*Bot\s*$/u })).toHaveCount(1);
+  await expect(options.filter({ hasText: /^\s*Otto\s*Bot\s*$/u })).toHaveCount(1);
   await page.keyboard.press("Enter");
   await expect(palette).toBeHidden();
   await expect(shell.chatRow(page, "Otto")).toHaveAttribute("aria-current", "page");
   // A bot's row opens the person's direct chat with it.
   await page.keyboard.press("Control+k");
   await page.keyboard.type("Vera");
-  await options.filter({ hasText: /^\s*Vera\s*general\s*Bot\s*$/u }).click();
+  await options.filter({ hasText: /^\s*Vera\s*Bot\s*$/u }).click();
   await expect(palette).toBeHidden();
   await expect(shell.chatRow(page, "Vera")).toHaveAttribute("aria-current", "page");
 
@@ -321,7 +327,7 @@ test("Connect apps and skills searches its catalogue and opens an app's page", a
   await expect(modal.getByRole("heading", { name: "Connect apps", level: 2 })).toBeVisible();
   await modal.getByRole("textbox", { name: "Search apps and skills" }).fill("mail");
   const results = modal.getByRole("listbox");
-  await expect(results).toContainText("Plugins");
+  await expect(results).toContainText("Apps");
   await expect(results.getByRole("button").first()).toHaveText("Gmail");
   await results.getByRole("button", { name: "Gmail" }).click();
   await expect(modal.getByRole("heading", { name: /^Gmail/u, level: 2 })).toBeVisible();
@@ -383,7 +389,7 @@ test("New room starts Public, asks for a name, and makes nothing when it's close
   await expect(name).toBeFocused();
   await expect(name).toHaveAttribute("placeholder", "For example, Kitchen renovation");
   await expect(newRoom.getByRole("textbox", { name: "Add people and bots" })).toHaveCount(0);
-  await expect(newRoom.getByRole("button", { name: "Create", exact: true })).toBeVisible();
+  await expect(newRoom.getByRole("button", { name: "Create room", exact: true })).toBeVisible();
   await name.fill("Pinned nobody");
   await newRoom.getByRole("button", { name: "Close", exact: true }).click();
   await expect(newRoom).toBeHidden();
@@ -571,7 +577,7 @@ test("signing in from a connect card marks it for the bot to carry on, and a con
         app: "Google Drive",
         plugin: { id: "google-drive", logo: "googledrive", color: "#4285F4", icon: "folder" },
         subtitle: "Let your bot use Google Drive for you",
-        footnote: "Your bot always checks with you before changing anything, and you can remove the account at any time.",
+        footnote: "Your bot asks before anything it can't undo, as Settings → Permissions says. You can remove the account in Connect apps at any time.",
         button: "Authorize",
         status,
         task,

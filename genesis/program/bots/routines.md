@@ -44,8 +44,9 @@ Resume answers 409 `bots_routine_no_bot`, and the next bot that joins takes them
 
 **From chat** (`routineTools.js`): the bot creates and changes routines with `create_routine` and `update_routine`,
 for itself in this chat, each an approval action (reversible: it asks only when a rule says so), each carrying a short
-acknowledgement posted before its "Created routine", "Updated routine", "Started routine" or "Paused routine" line;
-the bot then confirms the schedule in plain words with the time zone and the next run as a clock time (a routine
+acknowledgement posted before its "Created routine", "Updated routine", "Started routine" (one set up paused that never ran), "Resumed routine" (one that ran before its pause) or "Paused routine" line,
+which names the routine and, while it will run, its schedule in the bot's words ("Created routine ⏱ Weekly chores rota ·
+Every Monday around 9:00 (Europe/London)", D-241); the bot then confirms the schedule in plain words with the time zone and the next run as a clock time (a routine
 left paused has none: "none: it's paused"). Runs are at most
 every 10 minutes ("Routines can run at most every 10 minutes."). A routine's name is the bot's own in the chat, in any
 case: `create_routine` refuses a taken one before its card, and its run checks again with the bot's seat locked
@@ -97,7 +98,7 @@ watches they made are paused first with a "Paused: its maker left" line (`workPa
 
 **On the page** (`useBotRoutines.js`): Chat details → Routines lists the chat's routines, each with its name, schedule
 or "Paused" and its bot, a switch (anyone pauses; only its maker resumes; one press at a time, a second waiting for
-the answer), Edit and Delete ("It stops for good, in
+the answer; "Paused “<name>”" in the snackbar, with Undo for its maker, which resumes it, D-237), Edit and Delete ("It stops for good, in
 this chat and everywhere."); with none, "No routines run in this chat. Ask a bot here to do something on a
 schedule." While they load the list shows placeholders in its shape, and a read that failed says so with Try again;
 only the chat opened last shows its answer. A bot's card lists its routines, each naming its chat. Search finds, among the routines in the chats the person
@@ -137,7 +138,8 @@ release; earlier runs show none.
 attention" and the last 30 days' cost the person sees), filter chips (All, Routines, Watches, App jobs, Paused, Needs
 attention; each shown when it has tasks), By bot or By cost, the tasks grouped under each bot's face (apps' jobs last),
 each row with its name, kind, where (a link that opens its chat or app), when, why, cost, a switch (disabled with a
-tooltip saying who may; pending while its change goes, a second press sending nothing) and a menu (Open chat or Open app, Edit, Delete, confirmed); then the unseen and no-longer-listed
+tooltip saying who may; pending while its change goes, a second press sending nothing; a pause said with Undo for
+whoever may resume it) and a menu (Open chat or Open app, Edit, Delete, confirmed); then the unseen and no-longer-listed
 lines and how costs are counted. Reads may overlap (the page opening, a change, the home's news): only the latest
 one's answer shows. With none: "No recurring tasks yet" and an example to ask for. A bot's card links to it
 under its routines, opening it at that bot ("Only Scout", closable); `?settings=recurring-tasks&bot=<id>` does the same.

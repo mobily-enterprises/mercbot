@@ -290,7 +290,7 @@
             ],
             "actions": [
               {
-                "label": "Done",
+                "label": "Mark as done",
                 "icon": "done",
                 "showIf": "=row.done != true",
                 "do": [
@@ -308,7 +308,7 @@
                 ]
               },
               {
-                "label": "Not done",
+                "label": "Mark as not done",
                 "icon": "back",
                 "showIf": "=row.done == true",
                 "do": [
@@ -511,7 +511,7 @@
             }
           },
           {
-            "press": "Done",
+            "press": "Mark as done",
             "expect": {
               "saved": [
                 {

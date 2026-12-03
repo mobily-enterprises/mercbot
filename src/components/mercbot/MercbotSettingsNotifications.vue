@@ -8,7 +8,7 @@ import { notificationsOutcome, useAppInstall } from "./appInstall.js";
 import { currentTimeZone } from "./shellPreferences.js";
 import { notificationsChanged, notifyNudge, setNoReminders } from "./notifyNudge.js";
 
-// Settings → General → Notifications (D-133): this device allowed or not, which news notifies the person (a routine's
+// Settings → Notifications (D-133; in General until the UX pass): this device allowed or not, which news notifies the person (a routine's
 // or watch's result, a bot waiting for them, messages and mentions), whether the message's text shows, quiet hours,
 // the devices that receive them, and a test notification. Muted chats never notify. Each change saves at once. A test
 // notification and a device's Remove are sent once: the button is pending (v-pending) and says so until the answer.

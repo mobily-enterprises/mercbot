@@ -128,7 +128,7 @@ test("Change template points the bot at another template, keeps its additions, a
     await expect(dialog).toBeHidden();
     await expect(page.getByText(`${bot.name} is now a meals bot`)).toBeVisible();
     // In the person's direct chat with it, the chat open here: the line, then the new template's greeting, as itself.
-    await expect(shell.chat(page).getByText("Now a meals bot")).toBeVisible();
+    await expect(shell.chat(page).getByText("Now on the meals template")).toBeVisible();
     await expect(shell.chat(page).getByText(`I'm ${bot.name}. I plan the week's dinners`, { exact: false }), "the new template's greeting, as itself").toBeVisible();
     await expect(panel.locator(".mb-instructions__sentence")).toHaveText("This bot is a meals bot, plus its own additions.");
     await expect(panel.locator(".mb-instructions__template")).toContainText("Skills: Getting started");
@@ -150,7 +150,7 @@ test("Instructions, the tag and Change template look like the rest of the app, o
     // One load: each width and scheme is the same page, resized and repainted in place.
     await page.setViewportSize({ width: 1440, height: 900 });
     await openShell(page, `?chat=${bot.chatId}`);
-    await expect(shell.chat(page).getByText("Now a meals bot")).toBeVisible();
+    await expect(shell.chat(page).getByText("Now on the meals template")).toBeVisible();
     for (const [width, height, device] of [[1440, 900, "desktop"], [390, 844, "phone"]] as const) {
       await page.setViewportSize({ width, height });
       for (const scheme of ["light", "dark"] as const) {

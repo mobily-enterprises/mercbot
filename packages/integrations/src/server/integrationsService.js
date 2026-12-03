@@ -358,7 +358,7 @@ export function createIntegrationsService({ resources, accounts, catalogue, conn
 
   async function renameAccount(accountId, name, options) {
     const clean = String(name || "").trim().slice(0, 80);
-    if (!clean) throw new IntegrationsError(400, "Give the account a name.", { code: "integrations_account_name_missing" });
+    if (!clean) throw new IntegrationsError(400, "Give the account a label, such as work or family.", { code: "integrations_account_name_missing" });
     const found = await accounts.manageableAccount(accountId, options);
     await accounts.patchAccount(found, { name: clean }, options);
     return list(options);
@@ -599,9 +599,11 @@ export function createIntegrationsService({ resources, accounts, catalogue, conn
     const found = await accounts.reachableAccount(accountId, options);
     const entry = plugin(found.pluginId);
     if ((await actionsOff(options)).get(entry.id)?.has(name)) {
-      throw new IntegrationsError(403, `The ${name} action of ${entry.name} is switched off for this home in Connect apps, so it wasn't run. An owner or admin of the home can switch it on there.`, {
+      // Named as its switch on the app's page shows it, so the bot's words match what the person finds there.
+      const shown = actionsOf(entry, await connectorActionLists(options))?.find((action) => action.id === name)?.name || name;
+      throw new IntegrationsError(403, `The action "${shown}" of ${entry.name} is switched off for this home in Connect apps, so it wasn't run. An owner or admin of the home can switch it on there.`, {
         code: "integrations_connector_action_off",
-        params: { app: entry.name, action: name }
+        params: { app: entry.name, action: shown }
       });
     }
     const result = await connections.connectorCall(found.id, name, input, options);

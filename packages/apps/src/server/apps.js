@@ -9,7 +9,7 @@ import { scriptWrites } from "../shared/listParts.js";
 import { checkTheme, appLook, effectiveTheme } from "../shared/theme/index.js";
 import { checkStyle } from "./appStyle.js";
 import { mapBots, mapViews, toNames, viewsIn } from "../shared/definitions.js";
-import { removeFieldFromApp } from "../shared/removal.js";
+import { removeFieldFromApp, screenNames } from "../shared/removal.js";
 import { listedStored } from "../shared/visitorAccess.js";
 import { createAppVisitorAccess } from "./appVisitorAccess.js";
 import { homeIdOf } from "./callOptions.js";
@@ -205,6 +205,14 @@ const templateAppsOf = (appRows) => async (options, key = null) => {
   const filters = { retired: false, ...(key ? { templateKey: String(key) } : { fromTemplate: true }) };
   return Map.groupBy(await appRows.queryAll({ filters, sort: ["createdAt"] }, passedOn(options)), (app) => app.templateKey);
 };
+
+/** An app's use of a field as its removal shows it, with each screen it changes by the name people know it by, never its key. */
+function usedWithScreens({ app, slug, version, definition, changes, widened }) {
+  const names = screenNames(definition);
+  const keys = new Set([...changes, ...widened].map((entry) => entry.screen));
+  const screens = Object.fromEntries([...keys].map((key) => [key, names[key] ?? key]));
+  return { app, slug, version, screens, changes, widened };
+}
 
 /**
  * A home's apps: their versions, their look and the Builder (D-35). Everyone in the home uses every one (D-66).
@@ -579,7 +587,7 @@ export function createApps({ resources, records, registry, anyapi, practices, no
     const bot = botId == null ? null : await records.directory.findBot(String(botId), passedOn(options));
     if (!bot) throw new RegistryError(404, "That bot isn't in this home.", { code: "apps_bot_not_in_home" });
     if (bot.archivedAt) {
-      throw new RegistryError(409, `${bot.name} is archived. Unarchive it to make it the Builder.`, { code: "apps_builder_archived", params: { name: bot.name } });
+      throw new RegistryError(409, `${bot.name} is archived: resume it under Archived bots in Bots, then make it the Builder.`, { code: "apps_builder_archived", params: { name: bot.name } });
     }
     const changed = await appSettings.withTransaction(options, async (txOptions) => {
       const before = await builder(txOptions);
@@ -663,7 +671,7 @@ export function createApps({ resources, records, registry, anyapi, practices, no
       field: { id: field.id, key: field.key, label: field.label, obsolete: Boolean(field.obsoleteAt) },
       table: { key: table.key, label: table.label },
       calculated: calculatedUsing({ ...table, fields }, field.id).map(({ key, label }) => ({ key, label })),
-      uses: uses.map(({ app, slug, version, changes, widened }) => ({ app, slug, version, changes, widened }))
+      uses: uses.map(usedWithScreens)
     };
   }
 

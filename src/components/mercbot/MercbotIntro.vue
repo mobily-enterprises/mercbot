@@ -1,9 +1,9 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
-import MercbotAvatar from "./MercbotAvatar.vue";
+import MercbotTinyCloud from "./MercbotTinyCloud.vue";
 import { BOT_COLOURS, INTRO_SCENE, ONBOARDING_BLACK } from "@/theme/palettes.js";
 
-// First-run intro slides: Enter or → goes on, ← goes back. Each slide is said as it comes ("Slide 2 of 3: …"); Previous,
+// First-run intro slides: Enter or → goes on, ← goes back. Its bots are tiny clouds with big manga eyes (D-229). Each slide is said as it comes ("Slide 2 of 3: …"); Previous,
 // pressed back to the first slide (which has none), gives its focus to Next instead of dropping it on the page.
 const emit = defineEmits(["finish"]);
 const slide = ref(0);
@@ -14,6 +14,8 @@ const SLIDES = [
   { key: "team", label: "Give each bot a job", lines: ["Give each bot a job"] }
 ];
 const current = computed(() => SLIDES[slide.value]);
+// The last slide's button finishes the intro and opens Mercbot, so it says so.
+const nextLabel = computed(() => (slide.value < SLIDES.length - 1 ? "Next" : "Get started"));
 const announced = computed(() => `Slide ${slide.value + 1} of ${SLIDES.length}: ${current.value.label}`);
 const nextButton = shallowRef(null);
 const previousButton = shallowRef(null);
@@ -102,7 +104,7 @@ onBeforeUnmount(() => {
       <section :key="current.key" class="mb-intro__slide" :aria-label="current.label">
         <h1 class="mb-intro__title" :class="current.lines.length > 1 ? 'mb-intro__title--three-lines' : 'mb-intro__title--one-line'"><template v-for="(line, index) in current.lines" :key="index"><br v-if="index">{{ line }}</template></h1>
         <template v-if="slide === 0">
-          <div class="mb-intro__meet-avatar"><MercbotAvatar :bot="mainBot" :size="58" /></div>
+          <div class="mb-intro__meet-avatar"><MercbotTinyCloud :color="mainBot.color" :size="58" /></div>
           <Transition name="mb-fade">
             <div v-if="demoVisible" class="mb-intro__demo" aria-hidden="true">
               <Transition name="mb-fade" mode="out-in">
@@ -120,7 +122,7 @@ onBeforeUnmount(() => {
               <div class="mb-intro__window-bar" />
               <div class="mb-intro__window-line" />
               <div class="mb-intro__window-line mb-intro__window-line--short" />
-              <div class="mb-intro__cursor"><MercbotAvatar :bot="mainBot" :size="22" /></div>
+              <div class="mb-intro__cursor"><MercbotTinyCloud :color="mainBot.color" :size="22" /></div>
             </div>
             <div class="mb-intro__window mb-intro__window--second">
               <div class="mb-intro__window-bar" />
@@ -133,7 +135,7 @@ onBeforeUnmount(() => {
         <template v-else>
           <div class="mb-intro__team">
             <div v-for="member in TEAM" :key="member.name" class="mb-intro__member" :class="`mb-intro__member--${member.place}`">
-              <MercbotAvatar :bot="member" :size="74" />
+              <MercbotTinyCloud :color="member.color" :size="74" />
               <Transition name="mb-fade">
                 <span v-if="labelsVisible" class="mb-intro__job">{{ member.job }}</span>
               </Transition>
@@ -142,7 +144,7 @@ onBeforeUnmount(() => {
         </template>
       </section>
 
-      <button ref="nextButton" type="button" class="mb-intro__button mb-intro__button--next" @click="next">Next</button>
+      <button ref="nextButton" type="button" class="mb-intro__button mb-intro__button--next" @click="next">{{ nextLabel }}</button>
       <button v-if="slide > 0" ref="previousButton" type="button" class="mb-intro__button mb-intro__button--previous" @click="previous">Previous</button>
     </div>
     <p class="d-sr-only" aria-live="polite">{{ announced }}</p>

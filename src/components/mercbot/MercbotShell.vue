@@ -5,6 +5,7 @@ import { useRoute, useRouter } from "vue-router";
 import { useWebPlacementContext } from "@jskit-ai/shell-web/client/placement";
 import { useAuthStore } from "@jskit-ai/auth-web/client";
 import { useShellWebErrorRuntime } from "@jskit-ai/shell-web/client/error";
+import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import MercbotChatPanel from "./MercbotChatPanel.vue";
 import { refusedWork, saidByServer } from "./accountApi.js";
 import extensions from "./extensions.js";
@@ -31,6 +32,7 @@ import { MERCBOT_INITIALS_KEY, uploadedPicture } from "./shellInitials.js";
 import { MERCBOT_CHAT_KEY, checkExtensions, createKeyHolds } from "./shellChat.js";
 import MercbotIconButton from "./MercbotIconButton.vue";
 import { useAppDock } from "./useAppDock.js";
+import { useOpenApp } from "../apps/useOpenApps.js";
 import { useChatEvents } from "./useChatEvents.js";
 import { useRoomJoin } from "./useRoomJoin.js";
 import { useChatMessages } from "./useChatMessages.js";
@@ -98,7 +100,7 @@ const router = useRouter();
 const auth = useAuthStore();
 const { context: placementContext } = useWebPlacementContext();
 const me = computed(() => String(placementContext.value?.user?.id || ""));
-const { current: currentHomeEntry, manages } = useHomes();
+const { current: currentHomeEntry, manages, homes } = useHomes();
 const homeName = computed(() => currentHomeEntry.value?.name || "this home");
 const errorRuntime = useShellWebErrorRuntime();
 
@@ -130,8 +132,9 @@ onBeforeUnmount(() => {
   window.removeEventListener("offline", followConnection);
 });
 
-function notify(message) {
-  errorRuntime.report({ source: "mercbot.chat", message, intent: "action-feedback", severity: "success" });
+/** Said in the snackbar; `action` ({ label, handler }) is its button, Undo for what can be put back. */
+function notify(message, action) {
+  errorRuntime.report({ source: "mercbot.chat", message, intent: "action-feedback", severity: "success", ...(action?.handler ? { action } : {}) });
 }
 
 const team = useTeam({ homeSlug: currentHome, reportFailure });
@@ -305,10 +308,10 @@ const currentMessages = computed(() => (currentChat.value ? messagesByChat.value
 const botName = (botId) => team.botById(botId)?.name || "";
 const { openPage, showPage, closePage } = useOpenPage({ route, router, messages: currentMessages, botName, chatQuery, currentChatId });
 
-// Invite, from a room's header, and by itself right after a private room is made.
+// Invite, from a room's header, and by itself right after New room makes a room.
 const inviteOpen = ref(false);
 const { newChat, starting, openNewChat, continueWithOthers, closeNewChat, changeNewChat, startNewChat } =
-  useNewChat({ currentChat, currentDraft, store, showChat, onPrivate: () => { inviteOpen.value = true; }, reportFailure });
+  useNewChat({ currentChat, currentDraft, store, showChat, onMade: () => { inviteOpen.value = true; }, reportFailure });
 // The composer takes the colour of a chat's one bot, else neutral black.
 const accentColor = computed(() => {
   const bots = currentChat.value?.bots || [];
@@ -330,7 +333,7 @@ const statusMood = computed(() => {
 // The composer's line says who can read what's written (plan 4.4, 8), unless an open card asks for something.
 const placeholder = computed(() => {
   if (!currentChat.value) return "";
-  return composerPlaceholder({ messages: currentMessages.value, me: me.value }) ||
+  return composerPlaceholder({ messages: currentMessages.value, me: me.value, short: geometry.value.phone }) ||
     readersLine(currentChat.value, { me: me.value, homeName: homeName.value, short: geometry.value.phone });
 });
 
@@ -546,7 +549,8 @@ const { runCommand } = useSidebarCommands({
   homeName: () => homeName.value,
   homeSlug: currentHome,
   more: sidebarMore,
-  archived
+  archived,
+  notify
 });
 
 // Invite's picks: the people and bots into the open room, in one request.
@@ -612,8 +616,17 @@ const ACTIONS = {
   nextChat: () => selectIndex(visualOrder.value.indexOf(currentChatId()) + 1)
 };
 
+// One of the home's own apps found in the palette opens the one way an app opens (D-202); a home, as the home switcher
+// opens it; the help centre in a tab of its own, as the account menu's Help does.
+const openBotApp = useOpenApp();
+const paths = usePaths();
+const openHome = (slug) => {
+  if (slug !== currentHome()) router.push(paths.page("/", { params: { workspaceSlug: slug } }));
+};
+// The help centre in a tab of its own; searched for `search` (?q=) when the palette found nothing for it.
+const openHelp = (search = "") => window.open(`${paths.page("/", { surface: "help" })}${search ? `?q=${encodeURIComponent(search)}` : ""}`, "_blank", "noopener");
 const { foundFile, runPaletteEntry } = usePaletteRunner({
-  selectChat, openDirect, openMember, showPage, store, chatPanel, openApp, openSettings, setTheme, showDetails,
+  selectChat, openDirect, openMember, showPage, store, chatPanel, openApp, openBotApp, openSettings, openHome, openHelp, setTheme, showDetails,
   actions: ACTIONS, reportFailure
 });
 
@@ -640,8 +653,9 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
 
 <template>
   <div class="mb-shell">
-    <!-- On a phone the shell opens below the invitation to install Mercbot (D-157), at its top. -->
-    <MercbotInstallSection />
+    <!-- On a phone the shell opens below the invitation to install Mercbot (D-157), at its top: one short bar over an
+         open chat or page, so the conversation keeps the screen. -->
+    <MercbotInstallSection :compact="Boolean(currentChat || openPage)" />
     <div class="mb-shell__frame" :class="{ 'mb-shell__frame--phone': geometry.phone }">
       <MercbotDrawer v-model:open="drawerOpen" :phone="geometry.phone">
         <MercbotSidebar
@@ -888,6 +902,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
       :people="team.people.value || []"
       :me="me"
       :settings-sections="EVERYONE_SECTIONS"
+      :homes="homes || []"
       :theme="themePreference"
       :typed="paletteTyped"
       @run="runPaletteEntry"

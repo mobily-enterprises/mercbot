@@ -308,7 +308,7 @@
                 ]
               },
               {
-                "label": "Ordered",
+                "label": "Mark as ordered",
                 "icon": "open",
                 "showIf": "=row.status == \"Approved\"",
                 "do": [
@@ -326,7 +326,7 @@
                 ]
               },
               {
-                "label": "Received",
+                "label": "Mark as received",
                 "icon": "box",
                 "showIf": "=row.status == \"Ordered\"",
                 "do": [

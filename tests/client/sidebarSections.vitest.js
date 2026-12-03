@@ -69,7 +69,7 @@ describe("the section and pin commands", () => {
     const sections = ref([{ id: "3", name: "Work", collapsed: false }, { id: "4", name: "Home", collapsed: false }]);
     const editingSectionId = ref("");
     const reportFailure = vi.fn();
-    const { runCommand } = useSidebarCommands({ sections, editingSectionId, store, reportFailure });
+    const { runCommand } = useSidebarCommands({ sections, editingSectionId, store, reportFailure, notify: () => {} });
     const placeOf = (id) => {
       const chat = chats.value.find((entry) => entry.id === id);
       return [chat.pinned, chat.pinPosition, chat.sectionId, chat.hidden];

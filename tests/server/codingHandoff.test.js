@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { symlinkSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -201,6 +201,16 @@ test("a window this server opens on a computer's screen names its display; the d
   assert.deepEqual(opened.slice(opened.indexOf("-display"), opened.indexOf("-display") + 2), ["-display", ":123"]);
   assert.deepEqual(opened.slice(-4), ["-e", "tail", "-F", "/io/coding-1.log"]);
   assert.equal(xtermCommand({ MERCBOT_TOOLS_DIR: tools }, "Terminal", ["tmux", "attach"]).includes("-display"), false);
+});
+
+test("a computer whose coding sign-in folder isn't a folder says to reset that chat's computer, where its Reset is", async (context) => {
+  const computer = await computerFor(context);
+  await writeFile(path.join(computer.profile, ".coding"), "");
+  await assert.rejects(computersTestables.signInFolder(computer.profile), {
+    message: "The coding tools' sign-in folder on this computer isn't a folder. Reset this chat's computer to start it afresh: Computer, in Chat details."
+  });
+  await rm(path.join(computer.profile, ".coding"));
+  assert.equal(await computersTestables.signInFolder(computer.profile), path.join(await realpath(computer.profile), ".coding"));
 });
 
 test("a tool's sign-in opens in a sandbox of its own, in a window on the screen, one at a time", async (context) => {

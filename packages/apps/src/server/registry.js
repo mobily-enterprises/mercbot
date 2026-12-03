@@ -108,7 +108,7 @@ const fileRequired = (type) =>
   });
 
 /** A key like "work_phone" reads as "Work phone" when no label is given. */
-const humanize = (key) => String(key).replace(/_+/gu, " ").replace(/^./u, (first) => first.toUpperCase());
+export const humanize = (key) => String(key).replace(/_+/gu, " ").replace(/^./u, (first) => first.toUpperCase());
 const cleanLabel = (label, key) => String(label || humanize(key)).trim().slice(0, 120) || humanize(key);
 
 // Every screen query, record call, script call, watch claim and import row looks a home's tables up,

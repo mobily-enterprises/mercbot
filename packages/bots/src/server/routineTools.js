@@ -116,7 +116,7 @@ export function buildRoutineTools({ work, call, chatBotId, userId, attempt, ackn
       Object.freeze({
         id: "update_routine",
         description:
-          "Change one of your routines: rename it, reschedule it or change what it does. Leave out anything that stays the same.",
+          "Change one of your routines: rename it, reschedule it, change what it does, or pause or resume it. Leave out anything that stays the same.",
         inputSchema: UPDATE_ROUTINE_INPUT,
         execute: (input, options) => updateRoutine(input, options)
       })

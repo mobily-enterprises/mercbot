@@ -50,7 +50,8 @@ export function buildCardTools({ integrations, after, call }) {
         plugin: { id: plugin.id, logo: plugin.logo, logoImage: plugin.logoImage, color: plugin.color, icon: plugin.icon },
         subtitle: `Let your bot use ${plugin.name} for you`,
         footnote: ready
-          ? "Your bot always checks with you before changing anything, and you can remove the account at any time."
+          // What approvals.js decides (a change that can be undone, or one a rule allows, goes ahead), never more.
+          ? "Your bot asks before anything it can't undo, as Settings → Permissions says. You can remove the account in Connect apps at any time."
           : `Mercbot's connection to ${plugin.name} is on its way. Ask for it here and you'll be among the first to have it.`,
         button: ready ? "Connect" : "Ask for it",
         // A card that can connect waits for it: once the person signs in from it, the bot finishes

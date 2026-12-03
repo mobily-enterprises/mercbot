@@ -82,7 +82,7 @@ const SingleUserFeature = defineFeature({
     }
 
     fastify.get("/open", async (request, reply) => {
-      if (!matches(request.query?.key)) return reply.code(401).type("text/plain").send("Open Mercbot with mercbot open.");
+      if (!matches(request.query?.key)) return reply.code(401).type("text/plain").send("To open Mercbot, run mercbot open in a terminal on this computer.");
       await signIn(request, reply);
       reply.setCookie(KEY_COOKIE, key, KEY_COOKIE_OPTIONS);
       return reply.header("cache-control", "no-store").header("referrer-policy", "no-referrer").type("text/html; charset=utf-8").send(OPENED);

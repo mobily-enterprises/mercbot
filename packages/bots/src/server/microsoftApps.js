@@ -36,7 +36,11 @@ async function call(key, url, options = {}) {
       }
     );
   }
-  if (!response.ok) throw new ConnectedAppError(body.error?.message || `Microsoft answered ${response.status}.`);
+  // An answer with no words of its own is said plainly, never as its bare status code.
+  if (!response.ok) {
+    throw new ConnectedAppError(body.error?.message ||
+      (response.status >= 500 ? "Microsoft had a problem just now. Try again in a few minutes." : "Microsoft refused this without saying why."));
+  }
   return body;
 }
 
@@ -581,7 +585,7 @@ export async function saveFile(key, { name, data, folder = "Mercbot" }) {
     signal: AbortSignal.timeout(120000)
   });
   const file = await response.json().catch(() => ({}));
-  if (!response.ok) throw new ConnectedAppError(file.error?.message || `OneDrive answered ${response.status}.`);
+  if (!response.ok) throw new ConnectedAppError(file.error?.message || "OneDrive didn't take the file just now. Try again in a few minutes.");
   return { id: file.id, name: file.name, link: file.webUrl, modified: file.lastModifiedDateTime };
 }
 

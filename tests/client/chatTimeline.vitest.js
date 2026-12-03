@@ -164,7 +164,7 @@ describe("an author who has left", () => {
 
 describe("reactions, one per person and per bot (user:<id>, bot:<id>)", () => {
   /** Each reaction shown on a message: its emoji, its count when more than one chose it, and "mine" for your own. */
-  const reactionsIn = (part) => [...part.matchAll(/<span class="([^"]*)"[^>]*>([^<]*)(?:<span class="mb-reaction__count"[^>]*>(\d+)<)?/gu)]
+  const reactionsIn = (part) => [...part.replace(/<!--.*?-->/gu, "").matchAll(/<span class="([^"]*)"[^>]*>([^<]*)(?:<span class="mb-reaction__count"[^>]*>(\d+)<)?/gu)]
     .map(([, classes, emoji, count]) => ({ classes: classes.split(" "), emoji, count }))
     .filter(({ classes }) => classes.includes("mb-reaction__one"))
     .map(({ classes, emoji, count }) => `${emoji.trim()}${count ? ` ${count}` : ""}${classes.includes("mb-reaction__one--mine") ? " mine" : ""}`);

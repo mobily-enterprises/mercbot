@@ -1,0 +1,165 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { evaluateFormula, useDaySource } from "../../packages/apps/src/shared/formulas.js";
+import { withNamedFormulas } from "../../packages/apps/src/shared/namedFormulas.js";
+import { __testables } from "../../packages/apps/src/server/templates.js";
+
+// The ready-made apps' open questions of the user experience pass (3 Dec 2026), each answered as the person's standing
+// rule says (its recommended answer, D-234): a state a button can't reach, a record that vanished with no way back, a
+// list hidden on phones, numbers that disagree, a word naming two things.
+const { TEMPLATES } = __testables;
+const templateOf = (key) => TEMPLATES.find((template) => template.key === key);
+const definitionOf = (key) => templateOf(key).definition;
+const partsIn = (nodes) => (nodes || []).flatMap((node) => [node, ...partsIn(node.content), ...(node.tabs || []).flatMap((tab) => partsIn(tab.content))]);
+const partsOf = (key, screen) => partsIn(definitionOf(key).screens[screen].content);
+const partOf = (key, screen, found) => partsOf(key, screen).find(found);
+const recordOf = (key, screen) => partOf(key, screen, (part) => part.type === "record");
+const buttonsOf = (key, screen) => [...(recordOf(key, screen)?.actions || []), ...partsOf(key, screen).filter((part) => part.type === "button")];
+const buttonOf = (key, screen, label) => buttonsOf(key, screen).find((button) => button.label === label);
+// A formula as a screen works it out: `row` and `data` as maps, a list's `where` over the record's own fields.
+const said = (key, formula, scope) => evaluateFormula(Object.fromEntries(Object.keys(scope).map((name) => [name, Array.isArray(scope[name]) ? "list" : typeof scope[name] === "object" ? "map" : "dyn"])), formula, scope, withNamedFormulas(definitionOf(key).formulas, null));
+const setBy = (button) => button.do.find((step) => step.update)?.update.set;
+const onDay = (context, day) => {
+  useDaySource(() => day);
+  context.after(() => useDaySource(() => null));
+};
+
+test("Customer orders: a shipped order is marked as delivered from its page", () => {
+  const delivered = buttonOf("orders", "order", "Mark as delivered");
+  assert.ok(delivered, "the order page has Mark as delivered");
+  const row = (status) => ({ status });
+  const shows = (status) => said("orders", delivered.showIf, { row: row(status), data: { item: row(status) } });
+  assert.deepEqual(["New", "Paid", "Packed", "Shipped", "Delivered"].map(shows), [false, false, false, true, false]);
+  assert.deepEqual(setBy(delivered), { status: "Delivered" });
+  // In the bar with the order's other steps, not a button under the record (4 actions a page, UX pass).
+  assert.deepEqual(recordOf("orders", "order").actions.map((action) => action.label), ["Mark as paid", "Mark as packed", "Mark as shipped", "Mark as delivered"]);
+  assert.equal(partsOf("orders", "order").filter((part) => part.type === "button").length, 0, "no button under the record");
+});
+
+test("Assets: a retired asset is listed under Retired, and Back in use brings it back", () => {
+  const retired = partOf("assets", "assets", (part) => part.type === "records" && part.label === "Retired");
+  assert.ok(retired, "the Assets screen lists the retired ones");
+  assert.deepEqual([said("assets", retired.where, { status: "Retired" }), said("assets", retired.where, { status: "In use" })], [true, false]);
+  assert.equal(retired.open, "asset");
+  const back = buttonOf("assets", "asset", "Back in use");
+  assert.equal(said("assets", back.showIf, { row: { status: "Retired" } }), true);
+  const retire = buttonOf("assets", "asset", "Retire");
+  assert.equal(retire.do.find((step) => step.notify).notify, "Retired: it's under Retired now, and Back in use brings it back.");
+});
+
+test("Leave: an upcoming declined request is listed under Declined, and Approve takes it back", (context) => {
+  onDay(context, "2026-06-08");
+  const declined = partOf("leave", "requests", (part) => part.type === "records" && part.label === "Declined");
+  assert.ok(declined, "the Requests screen lists the declined ones");
+  const listed = (status, to) => said("leave", declined.where, { status, to });
+  assert.deepEqual([listed("Declined", "2026-06-20"), listed("Declined", "2026-06-01"), listed("Approved", "2026-06-20")], [true, false, false]);
+  const approve = buttonOf("leave", "request", "Approve");
+  assert.equal(said("leave", approve.showIf, { row: { status: "Declined" } }), true);
+  assert.equal(said("leave", buttonOf("leave", "request", "Decline").showIf, { row: { status: "Declined" } }), false);
+});
+
+test("Leave counts the working days a request takes, Monday to Friday", () => {
+  const days = (from, to) => said("leave", "=days_words(row.from, row.to)", { row: { from, to } });
+  // 8 Jun 2026 is a Monday.
+  assert.deepEqual(
+    [days("2026-06-08", "2026-06-08"), days("2026-06-08", "2026-06-12"), days("2026-06-08", "2026-06-14"), days("2026-06-12", "2026-06-15"), days("2026-06-13", "2026-06-14"), days("2026-06-08", "2026-06-19")],
+    ["1 working day", "5 working days", "5 working days", "2 working days", "0 working days", "10 working days"]
+  );
+});
+
+test("Job applications' closed ones show under the list on a phone", () => {
+  const pane = partOf("job_applications", "applications", (part) => part.type === "supporting");
+  assert.equal(pane.label, "Closed");
+  assert.equal(pane.narrow, "below");
+});
+
+test("Contacts calls someone due a catch-up after 60 days, in its list, chip, focal value and brief", (context) => {
+  onDay(context, "2026-06-08");
+  const list = partOf("contacts", "people", (part) => part.type === "records" && part.label === "Catch up with");
+  const person = recordOf("contacts", "person");
+  const ago = (days) => new Date(Date.UTC(2026, 5, 8 - days)).toISOString().slice(0, 10);
+  const listed = (days) => said("contacts", list.where, { last_contacted: ago(days) });
+  const chip = (days) => said("contacts", person.chips[0].value, { row: { last_contacted: ago(days) } });
+  const tone = (days) => said("contacts", person.focus.tone, { row: { last_contacted: ago(days) } });
+  assert.deepEqual([listed(59), listed(60)], [false, true]);
+  assert.deepEqual([chip(59), chip(60)], ["In touch", "Due a catch-up"]);
+  assert.deepEqual([tone(59), tone(60)], ["primary", "danger"]);
+  assert.equal(list.empty, "No one is due a catch-up: people not heard from for 60 days show here.");
+  assert.match(definitionOf("contacts").brief, /60 days or more is due a catch-up/u);
+});
+
+test("Supplier orders adds a supplier on Suppliers, tagged as one so it's listed there", () => {
+  const suppliers = partOf("supplier_orders", "suppliers", (part) => part.type === "records");
+  assert.ok(suppliers, "Suppliers is a list that adds");
+  assert.equal(suppliers.from, "organisations");
+  assert.notEqual(suppliers.add, false);
+  assert.deepEqual(suppliers.preset, { tags: ["supplier"] });
+  assert.equal(said("supplier_orders", suppliers.where, { tags: ["supplier"] }), true);
+  assert.equal(suppliers.open, "supplier");
+  assert.equal(suppliers.empty, "No suppliers yet: add each one you order from.");
+});
+
+test("Contact form's message takes a whole message, not one line", () => {
+  assert.equal(templateOf("contact_form").tables.find((table) => table.key === "enquiries").fields.find((field) => field.key === "message").type, "longtext");
+});
+
+test("Family health names the people it keeps family members, never Mercbot's people", () => {
+  const { navigation } = definitionOf("family_health");
+  assert.equal(navigation.items.find((item) => item.screen === "people").label, "Family");
+  assert.equal(partOf("family_health", "people", (part) => part.type === "records" && part.from === "family_members").name, "family member");
+  assert.equal(recordOf("family_health", "member").name, "family member");
+});
+
+test("Publishing desk with no channels says where posts go out and how to add them", () => {
+  const { data } = definitionOf("content_calendar").screens.queue;
+  const notice = partOf("content_calendar", "queue", (part) => part.type === "notice" && part.title === "No channels yet");
+  assert.ok(notice, "the Queue says there are no channels");
+  assert.equal(data.channels.from, "publishing_channels");
+  assert.deepEqual([said("content_calendar", notice.showIf, { data: { channels: [] } }), said("content_calendar", notice.showIf, { data: { channels: [{ key: "1", count: 1 }] } })], [true, false]);
+  assert.equal(notice.text, "Posts go out on channels: add your brand, then each channel it posts on, in Settings. Or ask Chorus to set the desk up.");
+});
+
+test("Hiring's button names the stage it sets, as the pipeline shows it", () => {
+  const rejected = buttonOf("hiring", "candidate", "Mark as rejected");
+  assert.ok(rejected, "Hiring marks a candidate as rejected");
+  assert.deepEqual(setBy(rejected), { stage: "Rejected" });
+  assert.equal(rejected.confirm, "Mark this candidate as rejected?");
+  assert.ok(!JSON.stringify(definitionOf("hiring")).includes("urn"), "no Turn down or turned down left");
+});
+
+test("Meetings: an action is dropped from its edit, and a dropped one says so", () => {
+  for (const screen of ["actions", "meetings"]) {
+    const list = partOf("meetings", screen, (part) => part.type === "records" && part.from === "meeting_actions");
+    assert.ok(list.fields.includes("status"), `${screen}'s action opens with its status`);
+  }
+  const onMeeting = partOf("meetings", "meeting", (part) => part.type === "records" && part.from === "meeting_actions");
+  assert.equal(said("meetings", onMeeting.chip.value, { row: { status: "Dropped", due: "2026-06-01" } }), "Dropped");
+});
+
+test("Onboarding moves a starter into their first month", () => {
+  const month = buttonOf("onboarding", "starter", "Move to first month");
+  assert.ok(month, "a starter's page moves them into their first month");
+  assert.deepEqual(["", "Preparing", "First week", "First month", "Done"].map((status) => said("onboarding", month.showIf, { row: { status } })), [false, false, true, false, false]);
+  assert.deepEqual(setBy(month), { status: "First month" });
+});
+
+test("Trip planner says what a trip's plan costs, and keeps Booked for a booked trip", () => {
+  const words = JSON.stringify([definitionOf("trips").screens, definitionOf("trips").suggestions]);
+  assert.ok(!/booked of|booked against|have we booked/u.test(words), "no money said as booked");
+  const progress = partOf("trips", "trip", (part) => part.type === "progress");
+  assert.equal(said("trips", progress.label, { data: { item: { booked: 120000, budget: 150000 } } }), "1,200.00 planned of 1,500.00");
+  assert.equal(templateOf("trips").tables.find((table) => table.key === "trips").fields.find((field) => field.key === "booked").label, "Planned");
+});
+
+test("Quotes and invoices titles each invoice by its number, so one to a private customer is never blank", () => {
+  for (const [screen, label] of [["invoices", undefined], ["invoices", "Drafts"]]) {
+    const list = partOf("invoices", screen, (part) => part.type === "records" && part.from === "invoices" && part.label === label);
+    assert.deepEqual([list.title, list.overline], ["=row.number", "=row.customer"]);
+  }
+});
+
+test("Learn to program's rewrite says which lessons it writes again", () => {
+  const words = JSON.stringify(definitionOf("learn_to_program")) + JSON.stringify(templateOf("learn_to_program").scripts);
+  assert.ok(!words.includes("Write them again"));
+  assert.ok(buttonOf("learn_to_program", "course", "Write problem lessons again"), "the course page's button names the lessons");
+});

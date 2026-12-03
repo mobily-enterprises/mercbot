@@ -179,6 +179,25 @@ describe("Rooms, People and Bots", () => {
     expect(model({ chats: [], more: { archivedBots: true } }).bots.archivedOpen).toBe(true);
   });
 
+  // The library's General helper has no job to name (D-240): its "general" is left out beside its name in the sidebar,
+  // as in other lists, unless it has additions of its own; its line on hover still says what it is.
+  it("leaves the General helper's tag out beside its name, and shows any other template's", () => {
+    const general = { tag: "general", source: "library", description: "An all-round helper." };
+    const bots = [
+      bot("b1", "Remy", { template: general }),
+      bot("b2", "Penny", { template: general, hasAdditions: true }),
+      bot("b3", "Chef", { template: { tag: "meals", source: "library", description: "Plans the week's dinners." } }),
+      bot("b4", "Kit", { template: { tag: "general", source: "home", description: "Our own." } })
+    ];
+    const built = model({ chats: [], bots });
+    expect(built.bots.shown.map((entry) => [entry.bot.name, entry.templateName, entry.templateLine])).toEqual([
+      ["Chef", "meals", "Template meals: Plans the week's dinners."],
+      ["Kit", "general", "Template general: Our own."],
+      ["Penny", "general", "Template general: An all-round helper."],
+      ["Remy", "", "Template general: An all-round helper."]
+    ]);
+  });
+
   it("has no one in People when the person is the home's only one", () => {
     const alone = buildSidebarModel({ publicRooms: [], chats: [], sections: [], people: [KIM], bots: [], me: "1", now: NOW });
     expect([alone.people.count, alone.people.shown, alone.people.more]).toEqual([0, [], []]);

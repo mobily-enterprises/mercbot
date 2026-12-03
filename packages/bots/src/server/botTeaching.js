@@ -27,7 +27,7 @@ export function createBotTeaching({ records, computer, integrations, notices, ba
     const leader = leads ? await records.directory.leaderOf(String(chatId), options) : null;
     if (leads && leader?.chatBotId !== String(seat.id)) {
       const who = leader?.botName ?? "the chat's leader";
-      throw new BotsError(409, `Only ${who} uses this chat's computer, so teach it there, or make this bot the leader in Chat details.`, {
+      throw new BotsError(409, `Only ${who} uses this chat's computer, so teach ${who} instead, or make this bot the leader in Chat details.`, {
         code: "bots_not_leader"
       });
     }
@@ -79,7 +79,7 @@ export function createBotTeaching({ records, computer, integrations, notices, ba
     const [finished] = await records.messages.append(String(chatId), [{
       kind: "text",
       role: "user",
-      body: { text: "I've finished recording. Please learn from it.", chip: "Learn from demonstration", recording }
+      body: { text: "I've finished recording. Please learn from it.", chip: "Learn from the recording", recording }
     }], options);
     await notify(chatId, { type: "messages" }, options);
     background.add(learn({ chatId: String(chatId), botId: String(botId) }, finished.id, recording, options));
@@ -99,7 +99,7 @@ export function createBotTeaching({ records, computer, integrations, notices, ba
     };
     try {
       await working(true, "Putting it together");
-      await post("Got your demo, thanks. Pulling up the recording now.");
+      await post("Got your recording, thanks. Pulling it up now.");
       if (!demoHasSteps(recording.events)) {
         await post(await noSteps());
         return;
@@ -142,7 +142,7 @@ function skillMessage(saved, skill) {
     }.`
     : "It doesn't need anything new from you each time.";
   return [
-    `I've saved your demo as a skill: [${name}](skill:${saved.id})`,
+    `I've saved your recording as a skill: [${name}](skill:${saved.id})`,
     "",
     "Here's what I learned:",
     "",

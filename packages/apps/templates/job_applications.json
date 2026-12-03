@@ -141,7 +141,7 @@
           {
             "type": "supporting",
             "label": "Closed",
-            "narrow": "hidden",
+            "narrow": "below",
             "content": [
               {
                 "type": "records",
@@ -248,7 +248,7 @@
             ],
             "actions": [
               {
-                "label": "Applied",
+                "label": "Mark as applied",
                 "icon": "mail",
                 "showIf": "=row.status == \"\" || row.status == \"Saved\"",
                 "do": [
@@ -267,7 +267,7 @@
                 ]
               },
               {
-                "label": "Interview",
+                "label": "Move to interview",
                 "icon": "person",
                 "showIf": "=row.status == \"Applied\"",
                 "do": [
@@ -285,7 +285,7 @@
                 ]
               },
               {
-                "label": "Offer",
+                "label": "Move to offer",
                 "icon": "star",
                 "showIf": "=row.status == \"Interview\"",
                 "do": [

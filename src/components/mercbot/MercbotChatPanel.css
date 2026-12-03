@@ -45,7 +45,8 @@
   transform: translateX(-50%);
 }
 
-/* Leave room: a labelled, outlined pill, so leaving is always in sight. */
+/* Invite and Leave room: labelled, outlined pills, so bringing people in and leaving are always in sight. */
+.mb-chat__invite,
 .mb-chat__leave {
   border: 1px solid rgb(var(--v-theme-outline));
   background: rgb(var(--v-theme-surface));

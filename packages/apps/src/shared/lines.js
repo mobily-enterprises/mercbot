@@ -67,7 +67,8 @@ export function expandLines(screen) {
         emphasis: "subtle",
         do: [{ set: { state: names.edited, value: "=row.id" } }, { openDialog: names.dialog }]
       },
-      { type: "button", label: "Remove", icon: "close", emphasis: "subtle", do: [{ markObsolete: { record: "=row" } }] }
+      // A line's Remove acts at once and says so, with Undo in the app's snackbar (D-232).
+      { type: "button", label: "Remove", icon: "close", emphasis: "subtle", do: [{ markObsolete: { record: "=row" } }, { notify: "Line removed." }] }
     ];
     const lines = { type: "table", rows: `=data.${names.list}`, columns: node.columns || [], rowActions };
     LINES_TABLES.add(lines);

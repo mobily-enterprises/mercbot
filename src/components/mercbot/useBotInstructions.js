@@ -9,7 +9,8 @@ import { botsApi } from "./botsApi.js";
  * words when it refused, else that the bot's instructions didn't load), with Try again (`loadInstructions`); a later
  * read that fails leaves them as shown and tells the page (onFailure).
  * Its maker and the home's owners and admins edit the additions in place: Save writes them, Cancel puts them back, and a
- * refusal (too long, not allowed) shows under the box in the server's words. The template is read-only here.
+ * refusal (too long, not allowed) shows under the box in the server's words. Escape in the box closes it when nothing
+ * changed, and asks first when something was typed (`askingDiscard`: Keep editing or Discard). The template is read-only here.
  * @param {{
  *   bot: () => import("../../types.js").Bot,
  *   tab: import("vue").ComputedRef<string>,
@@ -26,6 +27,8 @@ export function useBotInstructions({ bot, tab, activity, onSaved, onFailure }) {
   const additionsProblem = ref("");
   const instructionsProblem = ref("");
   const additionsBox = ref(null);
+  // Escape pressed over changed additions: the card asks Keep editing or Discard before anything is lost.
+  const askingDiscard = ref(false);
   const additionsChanged = computed(() => instructions.value && additionsDraft.value.trim() !== instructions.value.additions);
 
   async function loadInstructions() {
@@ -53,7 +56,22 @@ export function useBotInstructions({ bot, tab, activity, onSaved, onFailure }) {
 
   function cancelAdditions() {
     editingAdditions.value = false;
+    askingDiscard.value = false;
     additionsProblem.value = "";
+  }
+
+  /** Escape in the box: closed at once when nothing changed, else asked first. */
+  function escapeAdditions() {
+    if (savingAdditions.value) return;
+    if (additionsChanged.value) askingDiscard.value = true;
+    else cancelAdditions();
+  }
+
+  /** Back to the box, the text as it was. */
+  async function keepEditing() {
+    askingDiscard.value = false;
+    await nextTick();
+    additionsBox.value?.focus();
   }
 
   async function saveAdditions() {
@@ -81,6 +99,7 @@ export function useBotInstructions({ bot, tab, activity, onSaved, onFailure }) {
     if (bot().id !== instructionsFor) {
       instructions.value = null;
       editingAdditions.value = false;
+      askingDiscard.value = false;
       additionsProblem.value = "";
       instructionsProblem.value = "";
     }
@@ -100,6 +119,9 @@ export function useBotInstructions({ bot, tab, activity, onSaved, onFailure }) {
     additionsChanged,
     editAdditions,
     cancelAdditions,
-    saveAdditions
+    saveAdditions,
+    askingDiscard,
+    escapeAdditions,
+    keepEditing
   };
 }

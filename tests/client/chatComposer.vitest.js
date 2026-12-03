@@ -73,6 +73,12 @@ describe("the composer's placeholder", () => {
     expect(composerPlaceholder({ messages: [choice({ for: { id: "1", name: "Anna" } })], me: "1" })).toBe("Pick from the card, or tell me in your own words");
     expect(composerPlaceholder({ messages: [choice({ for: { id: "2", name: "Ben" } })], me: "1" }), "Ben's card").toBe("");
   });
+
+  // A phone's message box shows about 22 characters of it: the long line was cut to "Pick from the card, or".
+  it("says it whole on a phone, short enough to fit", () => {
+    expect(composerPlaceholder({ messages: [choice({})], me: "1", short: true })).toBe("Pick one, or type");
+    expect(composerPlaceholder({ messages: [choice({ purpose: "bot-name" })], me: "1", short: true })).toBe("Pick a name, or type");
+  });
 });
 
 afterEach(() => vi.useRealTimers());

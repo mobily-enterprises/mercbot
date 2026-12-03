@@ -38,3 +38,14 @@ describe("a message found in the search palette", () => {
     expect(palette.reportFailure.mock.calls).toEqual([["Older messages didn't load.", refusal]]);
   });
 });
+
+// The palette's way on when nothing matched: the help centre, searched for what was typed.
+describe("the help centre from the search palette", () => {
+  it("opens searched for what was typed when nothing matched, and at its start otherwise", async () => {
+    const opened = [];
+    const palette = usePaletteRunner({ openHelp: (search) => opened.push(search) });
+    await palette.runPaletteEntry({ kind: "command", id: "help", search: "how do I add a bot" });
+    await palette.runPaletteEntry({ kind: "command", id: "help" });
+    expect(opened).toEqual(["how do I add a bot", undefined]);
+  });
+});

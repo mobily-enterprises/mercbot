@@ -35,9 +35,9 @@ A view only shows figures that everyone in the home can already see in My data.
 ## Find a view again
 
 - the **Library** tab on the bot's card, where you can also pin it
-- the **Apps** area, marked **View**, with a filter for apps or views
+- **BotApp Center**, marked **View**, with a filter for apps or views
 - the search palette (**Ctrl+K**), by its title
-- the sidebar, once you pin it from the Apps area; views and apps share the same 8 pins
+- the sidebar, once you pin it from BotApp Center; views and apps share the same 8 pins
 
 ## Views inside apps
 
@@ -52,9 +52,9 @@ Views can't appear on an app's public screens yet.
 
 Nothing is ever deleted. When you no longer want a view, open it and choose **Retire**. Anyone in the home can retire a view. It's refused while an app shares the view, and the message says which app.
 
-A retired view leaves the Apps area, search and your pins, and apps can't use it any more. It and its versions are kept, your data stays in your tables, and an app's copy of the view stays too.
+A retired view leaves BotApp Center, search and your pins, and apps can't use it any more. It and its versions are kept, your data stays in your tables, and an app's copy of the view stays too.
 
-Anyone in the home can bring one back: open **Apps**, choose **Retired**, then **Bring back** on the view. It comes back as it was. If another app or view has its name by then, it comes back with a number after its name, such as "Deals (2)", so the two can't be mixed up.
+Anyone in the home can bring one back: open **BotApp Center**, choose **Removed**, then **Bring back** on the view. It comes back as it was. If another app or view has its name by then, it comes back with a number after its name, such as "Deals (2)", so the two can't be mixed up.
 
 ## View, page or app?
 

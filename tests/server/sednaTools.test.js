@@ -274,12 +274,12 @@ test("the tenant is one DNS label, and the host is always <tenant>.sednanetwork.
   assert.equal(createSednaCredentials({ standIn: "http://127.0.0.1:9/" }).api({ tenant: "acme" }), "http://127.0.0.1:9/acme/platform/2019-01-01");
 });
 
-test("Sedna failing a read in Connect apps says what it answered and to try again in a few minutes", async () => {
+test("Sedna failing a read in Connect apps says Sedna had a problem and to try again in a few minutes, never its status code", async () => {
   const sedna = createSednaCredentials();
   const access = { token: "key", fetch: async () => new Response("down", { status: 500 }) };
   await assert.rejects(sedna.users({ values: { tenant: "acme" }, access, words: "Pat" }), {
     statusCode: 502,
     code: "integrations_sedna_failed",
-    message: "Sedna answered 500 to /user. Try again in a few minutes."
+    message: "Sedna had a problem answering just now. Try again in a few minutes."
   });
 });

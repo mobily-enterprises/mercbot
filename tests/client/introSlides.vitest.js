@@ -36,6 +36,18 @@ describe("the intro", () => {
     intro.unmount();
   });
 
+  // The last slide's button finishes the intro and opens Mercbot: it says so (UX pass).
+  it("names its button Next until the last slide, where it says Get started", () => {
+    const { intro, press } = mountIntro();
+    const labels = [intro.setup.nextLabel];
+    press("ArrowRight");
+    labels.push(intro.setup.nextLabel);
+    press("ArrowRight");
+    labels.push(intro.setup.nextLabel);
+    expect(labels).toEqual(["Next", "Next", "Get started"]);
+    intro.unmount();
+  });
+
   it("leaves keys with Ctrl, Alt or ⌘ to the browser", () => {
     const { intro, press } = mountIntro();
     press("ArrowRight", { ctrlKey: true });

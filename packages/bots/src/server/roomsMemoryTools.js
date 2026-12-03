@@ -112,7 +112,7 @@ export function roomsMemoryToolsFor({ records, roomsMemory, seat, turn, call }) 
             id: "recall",
             description:
               "Search what was said in your chats for the words given, best match first, each line with its chat, who said it, when and its line number. " +
-              "Name a chat to search only that one, or set everywhere to search every chat this chat may read, the home's public chats you aren't in too.",
+              "Name a chat to search only that one, or set everywhere to search every chat this chat may read, the home's public rooms you aren't in too.",
             inputSchema: RECALL_INPUT,
             execute: (input) => recall(input)
           })),

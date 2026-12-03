@@ -108,6 +108,29 @@ describe("a bot's Instructions on its card", () => {
   });
 });
 
+describe("a bot's additions being edited on its card", () => {
+  const words = (html) => section(html).replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ");
+  it("save with a button that says what it saves", async () => {
+    api.instructions = async () => INSTRUCTIONS;
+    const { html } = await card("details", async (setup) => {
+      await settle();
+      await setup.editAdditions();
+    });
+    expect(words(html)).toContain("Cancel Save additions");
+  });
+
+  it("ask before Escape discards what was typed", async () => {
+    api.instructions = async () => INSTRUCTIONS;
+    const { html } = await card("details", async (setup) => {
+      await settle();
+      await setup.editAdditions();
+      setup.additionsDraft = "Never book before 9.";
+      setup.escapeAdditions();
+    });
+    expect(words(html)).toContain("Discard what you typed? Keep editing Discard");
+  });
+});
+
 describe("a bot's Library on its card", () => {
   it("shows its rows' shape while it's read", async () => {
     const { html } = await card("library");
@@ -168,5 +191,22 @@ describe("deleting a routine from a bot's card", () => {
       setup.pendingRoutineDelete = null;
     });
     expect(html).toContain("data-question=\"Delete Daily plan?\" data-open=\"false\"");
+  });
+});
+
+// A routine's Pause, Edit and Delete are on a "…" button too, as the Library's rows and Settings → Recurring tasks have
+// them: a right-click alone left them out of reach on a phone or a tablet (User experience pass).
+describe("a routine on a bot's card", () => {
+  it("has a button that opens its menu, named for it", async () => {
+    const routine = { id: "1", name: "Daily plan", enabled: true, schedule: "Every day at 8:00" };
+    api.routinesOf = async () => ({ routines: [routine] });
+    const opened = [];
+    const { html } = await card("details", async (setup) => {
+      await settle();
+      setup.openRoutineMenu({ type: "click", currentTarget: { getBoundingClientRect: () => ({ left: 10, bottom: 20 }) } }, routine);
+      opened.push(setup.routineMenu.target, setup.routineMenu.items.filter((item) => item.title).map((item) => item.title));
+    });
+    expect(html).toMatch(/<button[^>]*aria-label="More for Daily plan"[^>]*aria-haspopup="menu"/u);
+    expect(opened).toEqual([[10, 20], ["Pause", "Delete"]]);
   });
 });

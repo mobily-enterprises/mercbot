@@ -245,6 +245,22 @@ test("no template works through a list of questions, one at a time, before it ge
   }
 });
 
+// Nor a few questions before a first draft (the UX pass): a vague request is drafted at once, with what was assumed said
+// on it, and only what the work can't go on without is asked (Tender asked up to three questions before a quote, Tooltip
+// for where the text appears, what the person was doing and what happens next before writing it).
+const QUESTIONS_FIRST = /\bup to (?:two|three|four|five|\d+) (?:short )?questions\b|\bask for context when it matters\b/iu;
+
+test("no template asks a few questions before a first draft: it drafts with what it assumed said (D-203)", () => {
+  for (const { file, template } of written) {
+    for (const sentence of sentencesOf(wordsOf(template))) {
+      assert.doesNotMatch(sentence, QUESTIONS_FIRST, `${file}: "${sentence}" asks before it drafts`);
+    }
+  }
+  const words = (slug) => wordsOf(written.find(({ file }) => file === `${slug}.json`).template);
+  assert.match(words("quote-writer"), /\bWhen the request is vague, draft the quote with your assumptions listed on it\b/u);
+  assert.match(words("ux-copy-writer"), /\bWrite from the context you have\b/u);
+});
+
 // The owner (D-204): "there should be no questions -- just an offer to set it up". Chorus sets up an empty Publishing desk
 // on a yes to one card, asking nothing for it, and no other part of it asks where they publish instead.
 test("Chorus offers once, in a yes/no card, to set up an empty Publishing desk, and never asks where they publish instead (D-204)", () => {

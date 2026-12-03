@@ -60,11 +60,13 @@ export function templateBody(value) {
 const counted = (number) => number.toLocaleString("en");
 // Text of at most `max` characters, not only spaces.
 const fits = (value, max) => typeof value === "string" && Boolean(value.trim()) && value.length <= max;
+// Nothing written yet: its problem says what to write there, not its limit.
+const blank = (value) => !textOf(value).trim();
 
 /**
  * What's wrong with a template's body, each at its part: `tag`, `description`, `greeting`, `instructions`, `skills`
- * (how many), `setup` (its Getting started skill) and `skills.<n>.name`, `.description` or `.instructions`. Empty when
- * nothing is.
+ * (how many), `setup` (its Getting started skill) and `skills.<n>.name`, `.description` or `.instructions`; a part left
+ * empty says what to write there. Empty when nothing is.
  * @param {Record<string, unknown>} body
  * @param {{ description?: number, skills?: number, taken?: Set<string> | null }} [rules] the longest description and
  *   the most skills (a home's by default); `taken`, the tags already used, which the tag must not be
@@ -79,16 +81,18 @@ export function templateProblems(body, { description = TEMPLATE_LIMITS.descripti
   if (!fits(body.greeting, TEMPLATE_LIMITS.greeting) || !body.greeting.includes("{firstName}")) {
     add("greeting", `At most ${counted(TEMPLATE_LIMITS.greeting)} characters, with {firstName} where the person's name goes.`);
   }
-  if (!fits(body.instructions, TEMPLATE_LIMITS.instructions)) add("instructions", `Up to ${counted(TEMPLATE_LIMITS.instructions)} characters.`);
+  if (!fits(body.instructions, TEMPLATE_LIMITS.instructions)) {
+    add("instructions", blank(body.instructions) ? "Write the bot's instructions." : `Up to ${counted(TEMPLATE_LIMITS.instructions)} characters.`);
+  }
   const list = Array.isArray(body.skills) ? body.skills : [];
   if (!list.length || list.length > skills) add("skills", Number.isFinite(skills) ? `1 to ${skills} skills.` : "At least one skill.");
   list.forEach((skill, index) => {
     if (!fits(skill?.name, TEMPLATE_LIMITS.skillName)) add(`skills.${index}.name`, `A name of up to ${TEMPLATE_LIMITS.skillName} characters.`);
     if (!fits(skill?.description, TEMPLATE_LIMITS.skillDescription)) {
-      add(`skills.${index}.description`, `Up to ${TEMPLATE_LIMITS.skillDescription} characters.`);
+      add(`skills.${index}.description`, blank(skill?.description) ? "Say what this skill is for." : `Up to ${TEMPLATE_LIMITS.skillDescription} characters.`);
     }
     if (!fits(skill?.instructions, TEMPLATE_LIMITS.skillInstructions)) {
-      add(`skills.${index}.instructions`, `Up to ${counted(TEMPLATE_LIMITS.skillInstructions)} characters.`);
+      add(`skills.${index}.instructions`, blank(skill?.instructions) ? "Write the skill's steps." : `Up to ${counted(TEMPLATE_LIMITS.skillInstructions)} characters.`);
     }
   });
   if (!setupSkillOf(body)) add("setup", "What the bot needs to know is missing: a skill named Getting started.");

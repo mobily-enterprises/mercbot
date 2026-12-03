@@ -58,8 +58,8 @@ describe("Invite", () => {
     expect(text(html)).toContain("Everyone in the home can open “Kitchen reno” already. A bot you invite answers here, and can be taken out again.");
   });
 
-  it("waits for a pick before Add", async () => {
+  it("waits for a pick before Invite, its button named for what it does", async () => {
     const html = await rendered({ chat: room() });
-    expect(html).toMatch(/<button type="submit"[^>]*disabled[^>]*>Add<\/button>/u);
+    expect(html).toMatch(/<button type="submit"[^>]*disabled[^>]*>Invite<\/button>/u);
   });
 });

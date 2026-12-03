@@ -11,6 +11,18 @@ export function showsCreateTile({ seen, apps, showing }) {
   return !seen || apps === 0;
 }
 
+/**
+ * Whether BotApp Center's compact Create an app shows (D-235, amending D-158): for a returning person, once the tile has
+ * gone, so there's always a way to start an app; never beside the tile, nor among views or removed apps.
+ * @param {{ seen: boolean, apps: number, showing: "all" | "apps" | "views" | "retired" }} state
+ */
+export function showsCreateEntry(state) {
+  return (state.showing === "all" || state.showing === "apps") && !showsCreateTile(state);
+}
+
+/** What a request to the Builder starts with, ready to finish in its chat (D-235). */
+export const APP_REQUEST_START = "I'd like an app for ";
+
 /** What people have asked for, as the dialog's examples. */
 export const APP_EXAMPLES = Object.freeze([
   "A shared shopping list for the house",

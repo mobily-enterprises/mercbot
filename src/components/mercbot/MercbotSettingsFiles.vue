@@ -62,6 +62,9 @@ onBeforeUnmount(() => {
 });
 
 const webdavOffered = computed(() => current.value?.webdav !== false);
+// Another place chosen than where the files are: its Save moves every file, and says so.
+const movesFiles = computed(() => Boolean(current.value) && (kind.value !== current.value.kind ||
+  (kind.value === "drive" && Boolean(current.value.accountId) && driveAccount.value !== current.value.accountId)));
 const savedDrive = computed(() => (current.value?.kind === "drive" ? current.value : null));
 const notices = computed(() => driveNotices(savedDrive.value, "settings"));
 // The person's own Google Drive accounts and the home's; the saved one too when it's someone else's.
@@ -252,7 +255,7 @@ async function cancelMove() {
         :aria-disabled="saving ? 'true' : undefined"
         @click="save()"
       >
-        {{ saving ? "Checking…" : "Save" }}
+        {{ saving ? "Checking…" : movesFiles ? "Save and move the files" : "Save" }}
       </button>
     </div>
   </section>

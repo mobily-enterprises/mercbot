@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
 import { useBotPlan } from "../../src/components/mercbot/useBotPlan.js";
 
-// Add bots' Suggested bots (D-109): a library bot's View reads its whole template, and Hide pressed before it arrives
+// Add bots' Suggested bots (D-109): a library bot's Read it all reads its whole template, and Hide it pressed before it arrives
 // keeps it hidden. The templates route is a stand-in whose answer the test releases.
 const read = vi.hoisted(() => ({ answer: null }));
 vi.mock("../../src/components/templates/templatesApi.js", () => ({
@@ -56,5 +56,18 @@ describe("a library bot's View, loading", () => {
     expect(loading).toContain('aria-busy="true"');
     expect(loading).toContain('aria-label="Loading Chef"');
     expect(loading).toContain("v-skeleton-loader");
+  });
+});
+
+// One name for reading a suggested bot's whole template: a library bot's is Read it all, as a new bot's is.
+describe("a library bot's whole template", () => {
+  it("opens with Read it all, as a new bot's does", async () => {
+    const planner = useBotPlan({ api: { suggestBots: async () => ({ plan: { bots: [CHEF], covered: [] } }), draftTemplate: async () => ({}) } });
+    await planner.suggest("meals for the week");
+    const app = createSSRApp({ render: () => h(MercbotPlanReview, { planner }) });
+    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+    const html = await renderToString(app);
+    const link = /<button type="button" class="mb-plan__link"[^>]*aria-expanded="false"[^>]*>([^<]*)<\/button>/u.exec(html)?.[1]?.trim();
+    expect(link).toBe("Read it all");
   });
 });

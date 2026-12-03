@@ -74,7 +74,7 @@
               "name",
               {
                 "field": "sku",
-                "label": "SKU"
+                "label": "Code"
               },
               "quantity",
               {
@@ -213,7 +213,7 @@
               "name",
               {
                 "field": "sku",
-                "label": "SKU"
+                "label": "Code"
               },
               "quantity",
               {

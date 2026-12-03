@@ -170,7 +170,7 @@
               "notes"
             ],
             "search": "Find a candidate",
-            "empty": "Nobody in the pipeline: add each applicant."
+            "empty": "Nobody in the pipeline yet: add each candidate with the button."
           },
           {
             "type": "supporting",
@@ -196,7 +196,7 @@
                 },
                 "open": "candidate",
                 "add": false,
-                "empty": "Nobody hired or turned down yet."
+                "empty": "Nobody hired or rejected yet."
               }
             ]
           }
@@ -265,7 +265,7 @@
             ],
             "actions": [
               {
-                "label": "Interview",
+                "label": "Move to interview",
                 "icon": "calendar",
                 "showIf": "=stage_of(row.stage) == \"Applied\"",
                 "do": [
@@ -301,7 +301,7 @@
                 ]
               },
               {
-                "label": "Hired",
+                "label": "Mark as hired",
                 "icon": "done",
                 "showIf": "=row.stage == \"Offer\"",
                 "do": [
@@ -341,10 +341,10 @@
             "content": [
               {
                 "type": "button",
-                "label": "Turn down",
+                "label": "Mark as rejected",
                 "icon": "close",
                 "emphasis": "subtle",
-                "confirm": "Turn this candidate down?",
+                "confirm": "Mark this candidate as rejected?",
                 "showIf": "=data.item.stage != \"Hired\" && data.item.stage != \"Rejected\"",
                 "do": [
                   {
@@ -356,7 +356,7 @@
                     }
                   },
                   {
-                    "notify": "Turned down."
+                    "notify": "Marked as rejected."
                   }
                 ]
               }
@@ -518,7 +518,7 @@
         ]
       }
     },
-    "brief": "You help with the Hiring pipeline. Answer who has applied for which role, who's at interview or offer, who's waiting on a reply and whose next step is coming up, and who was hired or turned down, from the app's own candidates (name, email, role: a link to its job opening, or the role as written for one with none, stage, applied on, next step on, notes) and roles (job_openings: title, must-haves, status, opened), never from memory.",
+    "brief": "You help with the Hiring pipeline. Answer who has applied for which role, who's at interview or offer, who's waiting on a reply and whose next step is coming up, and who was hired or rejected, from the app's own candidates (name, email, role: a link to its job opening, or the role as written for one with none, stage, applied on, next step on, notes) and roles (job_openings: title, must-haves, status, opened), never from memory.",
     "suggestions": {
       "candidates": [
         "Who's at interview stage?",
@@ -627,7 +627,7 @@
             }
           },
           {
-            "press": "Interview",
+            "press": "Move to interview",
             "expect": {
               "saved": [
                 {

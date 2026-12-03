@@ -353,6 +353,21 @@ test("a copy with its own app signs in directly", async (context) => {
   assert.equal((await local.accessToken(account.id, as)).accessToken, "access-1");
 });
 
+// A copy started without its vault key has nothing to seal a sign-in with (keys.js: apps can't be connected): connecting
+// says who sets which setting, and the account's line stays as it was rather than showing a sign-in that never began.
+test("connecting an app on a copy without its vault key says who sets it, and leaves the account as it was", async (context) => {
+  const { knex, account, service, as } = await setup(context);
+  const keyless = service({ APP_PUBLIC_URL: "http://localhost:4000", TESTMAIL_TEST_CLIENT_ID: "client", TESTMAIL_TEST_CLIENT_SECRET: "secret" });
+  await assert.rejects(keyless.connect(account.id, as), {
+    statusCode: 503,
+    code: "integrations_vault_key_missing",
+    message: "Apps can't be connected on this copy of Mercbot yet: whoever runs it sets MERCBOT_VAULT_KEY, then starts it again."
+  });
+  const row = await knex("plugin_accounts").where({ id: account.id }).first();
+  assert.deepEqual([row.status, row.sign_in_state], ["needs-auth", null]);
+  assert.equal(await knex("oauth_states").where({ account_id: account.id }).first(), undefined, "no sign-in was started");
+});
+
 // Removing an account, or its person leaving the home (departures.js), withdraws its permission at the provider where it
 // offers that (Google's revocation endpoint): a courtesy, so the account goes here even when the provider fails.
 test("removing an account withdraws its sign-in at the provider's revocation endpoint, and goes even when that fails", async (context) => {
@@ -472,11 +487,16 @@ test("a sign-in that couldn't come back is finished from the pasted address, onl
   const result = await local.finishPasted(`  http://127.0.0.1:4000/api/connections/callback?state=${state}&code=good&scope=mail  `, as);
   assert.equal(result.label, "pat@example.com");
   assert.equal((await knex("plugin_accounts").where({ id: account.id }).first()).status, "connected");
-  await assert.rejects(local.finishPasted(`http://127.0.0.1:4000/api/connections/callback?state=${state}&code=good`, as), /expired or was already finished/u);
+  // Each refusal names where to start again: the account's own button there reads Retry or Reconnect, never Sign in.
+  await assert.rejects(local.finishPasted(`http://127.0.0.1:4000/api/connections/callback?state=${state}&code=good`, as), {
+    message: "This sign-in has expired or was already finished. Sign in again from Connect apps."
+  });
 
   // A code the provider no longer accepts gets a plain answer.
   const late = new URL((await local.connect(account.id, as)).url).searchParams.get("state");
-  await assert.rejects(local.finishPasted(`http://127.0.0.1:4000/api/connections/callback?state=${late}&code=stale`, as), /didn't accept the sign-in/u);
+  await assert.rejects(local.finishPasted(`http://127.0.0.1:4000/api/connections/callback?state=${late}&code=stale`, as), {
+    message: "Testmail didn't accept the sign-in; it may have taken too long. Sign in again from Connect apps."
+  });
 });
 
 // A sign-in may take SIGN_IN_MINUTES (15) from its start: one older, still kept because no sign-in started since cleared

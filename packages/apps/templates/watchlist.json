@@ -241,7 +241,7 @@
                 ]
               },
               {
-                "label": "Watched",
+                "label": "Mark as watched",
                 "icon": "done",
                 "showIf": "=row.status == \"\" || row.status == \"Want to watch\" || row.status == \"Watching\"",
                 "do": [
@@ -259,7 +259,7 @@
                 ]
               },
               {
-                "label": "Gave up",
+                "label": "Give up",
                 "icon": "close",
                 "showIf": "=row.status == \"Watching\"",
                 "do": [
@@ -400,7 +400,7 @@
             }
           },
           {
-            "press": "Watched",
+            "press": "Mark as watched",
             "expect": {
               "saved": [
                 {

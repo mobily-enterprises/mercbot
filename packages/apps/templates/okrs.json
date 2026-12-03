@@ -138,7 +138,7 @@
             "kind": "list",
             "from": "objectives",
             "sort": "title",
-            "name": "objective",
+            "name": "goal",
             "title": "=row.title",
             "overline": "=row.quarter != \"\" ? row.quarter + (row.year > 0.0 ? \" \" + string(int(row.year)) : \"\") : \"\"",
             "supporting": "=row.department",
@@ -223,7 +223,7 @@
           {
             "type": "record",
             "from": "objectives",
-            "name": "objective",
+            "name": "goal",
             "title": "=row.title",
             "subtitle": "=row.department",
             "focus": {
@@ -244,7 +244,7 @@
             ],
             "actions": [
               {
-                "label": "On track",
+                "label": "Mark as on track",
                 "icon": "done",
                 "showIf": "=row.status != \"On track\" && row.status != \"Done\"",
                 "do": [
@@ -257,12 +257,12 @@
                     }
                   },
                   {
-                    "notify": "On track."
+                    "notify": "Marked as on track."
                   }
                 ]
               },
               {
-                "label": "At risk",
+                "label": "Mark as at risk",
                 "icon": "alert",
                 "showIf": "=row.status == \"\" || row.status == \"On track\"",
                 "do": [
@@ -275,12 +275,12 @@
                     }
                   },
                   {
-                    "notify": "Marked at risk."
+                    "notify": "Marked as at risk."
                   }
                 ]
               },
               {
-                "label": "Done",
+                "label": "Mark as done",
                 "icon": "check",
                 "showIf": "=row.status != \"Done\"",
                 "do": [

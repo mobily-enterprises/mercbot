@@ -11,7 +11,7 @@ import { addLabel, appOf, appsFor } from "./teamChoice.js";
 import { firstNeeds } from "./useBotPlan.js";
 
 // Add bots' Suggested bots (D-109): the plan for what the person described, before anything is added. Mercbot's
-// library bots first, each with why, View (everything it's told) and, for someone who may set up apps, the app it works
+// library bots first, each with why, Read it all (everything it's told) and, for someone who may set up apps, the app it works
 // with; then the home's own templates; then new bots, written for this home, each with its job, why and what it learns
 // as it works (D-203), Read it all and Edit (the draft screen, MercbotTemplateDraft.vue) once its template is written,
 // "Writing its template…" until then, and "Couldn't write this one" with Try again and Remove. A library bot already
@@ -42,7 +42,7 @@ function toggled(set, key) {
   return next;
 }
 
-// A library bot's whole template, read when View is pressed: "loading", "failed" or the template.
+// A library bot's whole template, read when Read it all is pressed: "loading", "failed" or the template.
 const viewing = ref({});
 async function view(bot) {
   if (viewing.value[bot.key]) {
@@ -112,9 +112,6 @@ function add() {
   </template>
   <template v-else>
     <div class="mb-ctemp__scroll">
-      <button type="button" class="mb-ctemp__step-link" :disabled="busy" @click="emit('back')">
-        <v-icon icon="$chevronLeft" size="16" /> Add bots
-      </button>
       <p class="mb-plan__for">For: “{{ describe }}”</p>
       <p v-if="plan?.summary" class="mb-plan__summary">{{ plan.summary }}</p>
 
@@ -146,7 +143,7 @@ function add() {
 
               <template v-if="bot.library && !bot.inHome">
                 <button type="button" class="mb-plan__link" :aria-expanded="Boolean(viewing[bot.key])" @click="view(bot)">
-                  {{ viewing[bot.key] ? "Hide" : "View" }}
+                  {{ viewing[bot.key] ? "Hide it" : "Read it all" }}
                 </button>
                 <p v-if="viewing[bot.key] === 'failed'" class="mb-ctemp__note">It couldn't be loaded.</p>
                 <div v-else-if="viewing[bot.key] === 'loading'" class="mb-ctemp__loading" aria-busy="true" :aria-label="`Loading ${bot.name}`">

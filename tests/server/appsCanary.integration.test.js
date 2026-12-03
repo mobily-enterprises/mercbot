@@ -213,7 +213,7 @@ test("the Canary app: new mail read as the job's person, judged by the main bot 
   assert.equal((await runJob()).ok, true);
   assert.equal((await knex("app_jobs").where({ app_id: appId })).length, 1, "nothing new, nothing queued");
 
-  // ---- "Draw it": a picture made into the email's drawing field ----
+  // ---- "Draw a canary": a picture made into the email's drawing field ----
   const serverDown = urgent.find((row) => row.subject === "Server down");
   await scripts.runNamed("action", appId, "draw", { id: serverDown.id }, { kind: "button" }, null, options);
   await runQueued();

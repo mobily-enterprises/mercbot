@@ -54,7 +54,7 @@ export function githubCard(botName, repository) {
       purpose: GITHUB_CARD,
       question: `Let ${botName} use ${repository.fullName}?`,
       subline: repository.write
-        ? "It can read it, push branches and open pull requests there, as Mercbot's GitHub App, in its commands."
+        ? "Its commands on this chat's computer can read it, push branches and open pull requests there. GitHub shows that work as Mercbot's."
         : "You can only read it, so its commands can only read it too.",
       options: [...GITHUB_OPTIONS],
       multi: false,

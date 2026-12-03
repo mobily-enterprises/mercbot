@@ -63,8 +63,31 @@ export function createMakerRepository({ bots, conversations, chatPeople }) {
     }));
   }
 
+  /**
+   * Whether a person has met a main bot in a home other than `homeId`: their welcome chat there (their direct chat with
+   * its main bot) has begun, its greeting written, whether or not they answered its naming card (D-241), or was a greeting
+   * all along. A new home's welcome is then the short one (D-238).
+   * @param {string} userId
+   * @param {string} homeId
+   * @param {import("@jskit-ai/resource-runtime/server/types").ResourceCallOptions} options
+   * @returns {Promise<boolean>}
+   */
+  // Knex: report - one of a person's direct chats with a main bot in another home (ux_conversations_direct)
+  async function metMainBotElsewhere(userId, homeId, options) {
+    const mains = await bots.joinSource({ alias: "m" }, passedOn(options));
+    const { query } = await conversations.scopedQuery({ alias: "c" }, passedOn(options));
+    const row = await query
+      .where(chat("directUserId"), String(userId))
+      .whereNot(chat("workspaceId"), String(homeId))
+      .where((step) => step.whereNull(chat("onboardingStep")).orWhereNot(chat("onboardingStep"), "start"))
+      .whereExists(mains.query.select(1).whereColumn(mains.column("id"), chat("directBotId")).where(mains.column("isMain"), true))
+      .first({ id: chat("id") });
+    return Boolean(row);
+  }
+
   return Object.freeze({
     botsMadeBy,
-    chatsOf
+    chatsOf,
+    metMainBotElsewhere
   });
 }

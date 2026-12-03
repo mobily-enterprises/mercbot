@@ -27,7 +27,7 @@ import { useReturnFocus } from "./useReturnFocus.js";
 // made together by Add N bots. One bot is what it will do: Mercbot's all-round General helper, one of the home's own
 // templates (listed first) or one of Mercbot's library (search, an area menu and passed checks' badges); when nothing
 // fits, Describe the bot you need takes the search's words to the Describe box. A template chosen is shown whole before
-// Next. Then its name, cloud and colour, and Create: the shell creates it (useNewBot.js) and opens its chat. A template a
+// Next. Then its name, cloud and colour, and Create bot: the shell creates it (useNewBot.js) and opens its chat. A template a
 // link opens (?template=) starts on it chosen, and a name typed in New chat on One bot; a bot a person shared keeps its
 // own name and look, so it's added from there. A ready-made set adds a few bots at once (D-105: MercbotTeamScreen.vue);
 // the welcome chat opens there. On a phone it fills the screen. A template chosen shows its shape while it loads; one that
@@ -165,15 +165,27 @@ async function choose(choice) {
   }
 }
 
-// Next: a template of Mercbot's library brings its own name and look, which can be changed.
+// Names to suggest when the bot brings none, as the welcome offers them (onboarding.js's NAME_IDEAS).
+const NAME_IDEAS = ["Juno", "Milo", "Iris", "Otto", "Nova", "Remy", "Ada", "Tansy", "Wren", "Theo"];
+
+// Next: a template of Mercbot's library brings its own name and look, which can be changed; any other bot gets a name no
+// bot of the home has yet. The name is selected, so typing replaces it.
 function toLook() {
   if (detail.value && !chosen.value?.home && !name.value.trim()) {
     name.value = detail.value.name;
     if (detail.value.shape) shape.value = detail.value.shape;
     if (detail.value.color) color.value = detail.value.color;
   }
+  if (!name.value.trim()) {
+    const taken = new Set(props.bots.map((bot) => String(bot.name || "").toLowerCase()));
+    name.value = NAME_IDEAS.find((idea) => !taken.has(idea.toLowerCase())) || "";
+  }
   step.value = "look";
-  nextTick(() => nameInput.value?.focus());
+  nextTick(() => {
+    if (!nameInput.value) return;
+    nameInput.value.focus();
+    nameInput.value.select();
+  });
 }
 
 /** Suggest bots: a plan for the words, shown on Suggested bots, or its question above the box to answer first. */
@@ -324,7 +336,6 @@ function onKeydown(event) {
         <Transition name="mb-ctemp-step">
           <div v-if="step === 'preview'" class="mb-ctemp__step">
             <div class="mb-ctemp__scroll">
-              <button type="button" class="mb-ctemp__step-link" @click="back"><v-icon icon="$chevronLeft" size="16" /> All templates</button>
               <v-alert v-if="loadProblem" type="error" variant="tonal" density="compact" class="mb-newbot__load-problem">
                 {{ loadProblem }}
                 <template v-if="loadAgain" #append><v-btn variant="text" size="small" @click="choose(chosen)">Try again</v-btn></template>
@@ -336,7 +347,7 @@ function onKeydown(event) {
                 <div class="mb-ctemp__who">
                   <span class="mb-ctemp__home-face"><v-icon icon="$home" size="26" /></span>
                   <div class="mb-ctemp__who-text">
-                    <h3 class="mb-ctemp__name">{{ detail.tag }} <MercbotTemplateTag :bot="chosenTag" size="medium" :tooltip="false" /></h3>
+                    <h3 class="mb-ctemp__name">{{ detail.tag }} <MercbotTemplateTag :bot="chosenTag" size="medium" :tooltip="false" named /></h3>
                     <p class="mb-ctemp__by">Your home's template · {{ detail.usedBy === 1 ? "used by 1 bot" : `used by ${detail.usedBy} bots` }}</p>
                   </div>
                 </div>
@@ -357,7 +368,7 @@ function onKeydown(event) {
                     <h3 class="mb-ctemp__name">{{ detail.name }} <MercbotTemplateTag v-if="detail.tag" :bot="chosenTag" size="medium" :tooltip="false" /></h3>
                     <p class="mb-ctemp__by">
                       {{ library ? `Mercbot's library, by ${detail.creator}` : `Shared by ${detail.creator}, not by Mercbot` }}
-                      <TemplateTested v-if="library" :template="detail" />
+                      <TemplateTested v-if="library && detail.tested" :template="detail" />
                     </p>
                   </div>
                 </div>
@@ -371,7 +382,7 @@ function onKeydown(event) {
                   <input v-model="withApp" type="checkbox">
                   Also set up the {{ appChoice.name }} app it works with, as a draft for you to review
                 </label>
-                <p v-else-if="appChoice" class="mb-ctemp__note">It works with a {{ appChoice.name }} app, which an owner or admin of this home can add from Apps → Templates.</p>
+                <p v-else-if="appChoice" class="mb-ctemp__note">It works with a {{ appChoice.name }} app, which an owner or admin of this home can add from BotApp Center → Get BotApps.</p>
               </template>
             </div>
             <p v-if="error && shared" class="mb-ctemp__error" role="alert">{{ error }}</p>
@@ -394,9 +405,6 @@ function onKeydown(event) {
         <Transition name="mb-ctemp-step">
           <div v-if="step === 'look'" class="mb-ctemp__step">
             <div class="mb-ctemp__scroll mb-newbot__look">
-              <button type="button" class="mb-ctemp__step-link" :disabled="busy" @click="back">
-                <v-icon icon="$chevronLeft" size="16" /> {{ chosen?.general ? "One bot" : "Back" }}
-              </button>
               <p class="mb-newbot__chosen">
                 <template v-if="chosen?.general">A <strong>General helper</strong>: it asks what you need</template>
                 <template v-else>On <strong>{{ detail.tag }}</strong>{{ chosen?.home ? ", your home's template" : ", from Mercbot's library" }}</template>
@@ -461,7 +469,7 @@ function onKeydown(event) {
                 :aria-disabled="busy ? 'true' : undefined"
                 @click="create"
               >
-                {{ busy ? "Creating…" : "Create" }}
+                {{ busy ? "Creating…" : "Create bot" }}
               </button>
             </div>
           </div>

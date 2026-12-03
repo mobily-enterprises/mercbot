@@ -108,12 +108,24 @@ export function wherePlan(table, where) {
   } catch (error) {
     if (!(error instanceof NeedsAttention)) return { error: error.message };
     const calculated = calculatedNamed(table, [...where.matchAll(/[a-z][a-z0-9_]*/gu)].map(([word]) => word));
+    if (calculated) return { error: `"${calculated}" is calculated, so it can't be filtered on: filter on the fields it's worked out from.` };
+    // Named as a sort by a field the table hasn't is (appTools.js dataQuery): that field, and the ones it may filter on.
+    const filterable = [...storedFieldIds(table).keys()];
+    const listed = filterable.length > 1 ? `${filterable.slice(0, -1).join(", ")} or ${filterable.at(-1)}` : filterable[0] || "none";
+    const unknown = unknownField(where, new Set([...filterable, "id"]));
     return {
-      error: calculated
-        ? `"${calculated}" is calculated, so it can't be filtered on: filter on the fields it's worked out from.`
-        : "The formula uses a field that doesn't exist."
+      error: unknown
+        ? `${table.key} has no field "${unknown}" to filter on. Filter on one of ${listed}.`
+        : `The filter names a field ${table.key} doesn't have. Filter on one of ${listed}.`
     };
   }
+}
+
+/** The first name in a filter that isn't one of `known`: never a word in quotes, a function or method, or a CEL word. */
+function unknownField(where, known) {
+  const code = String(where).replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/gu, "\"\"");
+  const words = [...code.matchAll(/(?<![.\w])([A-Za-z_][A-Za-z0-9_]*)\b(?!\s*\()/gu)].map(([, word]) => word);
+  return words.find((word) => !known.has(word) && !["true", "false", "null", "in"].includes(word)) || null;
 }
 
 /** A CSV's rows, header first, a text an export marked with a ' read without it; refused when too big or not a CSV. */

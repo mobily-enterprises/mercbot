@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { __testables, removeFieldFromApp } from "../../packages/apps/src/shared/removal.js";
+import { __testables, removeFieldFromApp, screenNames } from "../../packages/apps/src/shared/removal.js";
 
 const { withoutCondition } = __testables;
 
@@ -88,4 +88,14 @@ test("visitor access lists lose the field; an owner or rows formula that used it
   const { definition: out } = removeFieldFromApp(definition, "f_owner");
   assert.deepEqual(out.public.tables.t_deals, { can: ["list", "update"], rows: "own", owner: "f_owner", read: ["f_title"], write: ["f_title"] });
   assert.deepEqual(out.public.tables.t_rooms, definition.public.tables.t_rooms);
+});
+
+// What removing a field changes is told by screen as people know them (AP-2): the navigation's label, else the screen's
+// own title when it's plain words, else its key as words; never a formula.
+test("a screen is named by its navigation label, its plain title, or its key as words", () => {
+  const definition = {
+    navigation: { items: [{ screen: "list", label: "Deals" }] },
+    screens: { list: { title: "All deals" }, settings_page: { title: "Pipeline settings" }, deal_page: { title: "=data.deal.title" } }
+  };
+  assert.deepEqual(screenNames(definition), { list: "Deals", settings_page: "Pipeline settings", deal_page: "Deal page" });
 });

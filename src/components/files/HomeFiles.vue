@@ -7,7 +7,7 @@ import { driveNotices, moveNotice } from "@/components/mercbot/storageNotices.js
 import FileBrowser from "./FileBrowser.vue";
 
 // The home's Files page (D-47): the file browser at Home files, with every other place the person can open (each bot's
-// files, the rooms and chats) beside it. A home whose files are in Google Drive says what Mercbot last saw there
+// files, the rooms and chats) beside it; the place and folder open are in the address. A home whose files are in Google Drive says what Mercbot last saw there
 // (D-80): its folder in the bin or deleted, the Drive nearly full; and while its files are being moved to other
 // storage, that they're read-only.
 const notices = ref([]);
@@ -27,7 +27,7 @@ onMounted(() => {
     </header>
     <main class="home-files__main">
       <v-alert v-for="notice in notices" :key="notice.key" type="error" variant="tonal" density="compact" role="status" :text="notice.text" />
-      <FileBrowser />
+      <FileBrowser addressed />
     </main>
   </div>
 </template>

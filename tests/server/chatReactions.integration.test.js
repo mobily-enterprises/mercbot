@@ -72,7 +72,7 @@ test("nobody reacts to their own message, to Mercbot's, to a card, with another 
     [() => react(ben, kitchen, mine, "🦄"), { statusCode: 400, code: "bots_reaction_unknown" }, "a reaction that isn't a quick one"],
     [() => react(ben, kitchen, elsewhere, "👍"), { statusCode: 404, code: "bots_message_not_found" }, "a message of another chat"],
     [() => react(ben, kitchen, "x1", "👍"), { statusCode: 404, code: "bots_message_not_found" }, "an id that isn't one"],
-    [() => react(carla, kitchen, mine, "👍"), { statusCode: 403, code: "bots_chat_join_first" }, "Carla, reading a public chat she isn't in"],
+    [() => react(carla, kitchen, mine, "👍"), { statusCode: 403, code: "bots_chat_join_first", message: "Join this room to write in it." }, "Carla, reading a public room she isn't in"],
     [() => react(carla, plans, elsewhere, "👍"), { statusCode: 403, code: "bots_chat_join_first" }, "Carla, in a private chat she can't open"]
   ];
   for (const [attempt, refusal, why] of refused) await assert.rejects(attempt(), refusal, why);

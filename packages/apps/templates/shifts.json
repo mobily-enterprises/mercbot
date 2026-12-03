@@ -224,7 +224,7 @@
                 ]
               },
               {
-                "label": "Off sick",
+                "label": "Mark as off sick",
                 "icon": "alert",
                 "showIf": "=row.status != \"Off sick\"",
                 "do": [
@@ -258,6 +258,10 @@
     },
     "brief": "You help with the Staff rota. Answer who's working when, in which role, who's off sick and what's been swapped from the app's own shifts (who, role, starts, ends, location, status), never from memory.",
     "suggestions": {
+      "today": [
+        "Who's on today?",
+        "Who's working Saturday?"
+      ],
       "week": [
         "Who's on today?",
         "Who's working Saturday?"
@@ -362,7 +366,7 @@
             }
           },
           {
-            "press": "Off sick",
+            "press": "Mark as off sick",
             "expect": {
               "saved": [
                 {

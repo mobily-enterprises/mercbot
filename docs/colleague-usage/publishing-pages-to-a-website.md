@@ -45,8 +45,9 @@ publish.
   change the bucket …"**: correct the storage's settings in Settings → Website.
 - **"Something Mercbot didn't put there is at … already"**: the page's address holds a folder Mercbot didn't make.
   Move it away on the website, or rename the page.
-- **"Pages are published on this website"**: the place can't change, and the website can't be removed, while pages
-  are on it. Unpublish them first.
+- **"The page … is published on this website"** (or **"The pages … are"**): the place can't change, and the website
+  can't be removed, while pages are on it. The refusal names up to three of them: open each, select Share, then
+  Unpublish.
 - **"This server can't keep a website's keys safe"**: the copy has no `MERCBOT_VAULT_KEY`.
 - **"… is on a private network. Only the people who run this copy of Mercbot can …"**: someone who doesn't run the
   copy entered storage or a website address on a private network (`localhost`, `10.…`, `192.168.…`, a cloud's metadata

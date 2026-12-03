@@ -1,5 +1,6 @@
 import { createTool } from "@jskit-ai/agent/server";
 import { z } from "zod";
+import { FIELD_TYPE_WORDS } from "@local/apps/shared";
 import { fieldInput } from "./builderTools.js";
 
 // Shared tables for every bot (D-130): a bot keeps records in the home's tables, built on the catalog's shared ones. It
@@ -7,6 +8,11 @@ import { fieldInput } from "./builderTools.js";
 // adding fields or a one-to-one extension, which change what everyone in the home sees.
 
 const names = (labels) => (labels.length > 1 ? `${labels.slice(0, -1).join(", ")} and ${labels.at(-1)}` : labels[0] || "");
+
+/** A field as a card names it: the label it will get, which the registry makes from its key when none is given. */
+const labelOf = (field) => String(field.label || "").trim() || String(field.key).replace(/_+/gu, " ").replace(/^./u, (first) => first.toUpperCase());
+/** A field's type in words on a card, in its sentence, as the Apps screens name it (shared FIELD_TYPE_WORDS), never its code. */
+const typeWords = (type) => FIELD_TYPE_WORDS[type]?.toLowerCase() || type;
 
 /** The gate's ctx an action runs with: the call it runs in (the turn's, or the approving person's), as the bot that asked. */
 const tableCtx = (call, as) => ({ options: call, actor: as, via: { kind: "chat", botId: as.id } });
@@ -20,7 +26,7 @@ export const TABLE_ACTIONS = Object.freeze({
     describe: ({ base, key }) => `add the table "${key}", one row per record of ${base}`,
     question: ({ base, baseName, key, label, fields }) =>
       `Shall I add a "${label || key}" table that holds more about each record of ${baseName || base}` +
-      `${fields.length ? `, with ${names(fields.map((field) => field.label || field.key))}` : ""}?`,
+      `${fields.length ? `, with ${names(fields.map(labelOf))}` : ""}?`,
     async run({ apps, call }, args) {
       const extension = { key: args.key, label: args.label, fields: args.fields };
       const { table } = await apps.catalog.ensureExtension(tableCtx(call, args.as), args.base, extension);
@@ -36,7 +42,8 @@ export const TABLE_ACTIONS = Object.freeze({
     alwaysAsks: true,
     reversible: () => true,
     describe: ({ table, field }) => `add the field "${field.key}" to ${table}`,
-    question: ({ table, tableName, field }) => `Shall I add a "${field.label || field.key}" field (${field.type}) to ${tableName || table}?`,
+    question: ({ table, tableName, field }) =>
+      `Shall I add a "${labelOf(field)}" field (${typeWords(field.type)}) to ${tableName || table}?`,
     async run({ apps, call }, args) {
       const field = await apps.registry.addField(args.as, args.table, args.field, call);
       return {

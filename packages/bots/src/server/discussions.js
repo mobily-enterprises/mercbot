@@ -416,7 +416,7 @@ export function createDiscussions({ records, systemContext, meter, env, seats, c
     const name = (await records.chats.names([me], options)).get(me) || "Someone";
     const { message } = await changeCard(chat.id, cardId, options, (body) => {
       if (String(body.for?.id) !== me && !mayChangeBot(chat.made_by, me, options)) {
-        throw refused(403, "Only the person who started this discussion, and the chat's managers, can stop it.", "bots_discussion_forbidden");
+        throw refused(403, "Only the person who started this discussion, the person who started this chat and the home's owners and admins can stop it.", "bots_discussion_forbidden");
       }
       if (body.status === "ended") return null;
       return ended(body, body.status === "proposed" ? "cancelled" : "stopped", { stoppedBy: { id: me, name } });

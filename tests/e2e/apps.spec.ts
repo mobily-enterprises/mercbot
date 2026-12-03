@@ -243,7 +243,8 @@ test("the Data tab imports a CSV file (all rows or none) and exports it again", 
 test("removing a field asks first, then takes it out of the table and the app", async ({ page }) => {
   await page.goto(`${HOME}/apps/data/contacts`);
   await page.getByRole("button", { name: "Fields" }).click();
-  await page.locator(".v-list-item").filter({ hasText: "notes · text" }).getByRole("button", { name: "Remove…" }).click();
+  // Each field is its name over its type in words (UX pass): Notes, a text field.
+  await page.locator(".v-list-item").filter({ hasText: /^\s*Notes\s*Text\s*Remove…\s*$/u }).getByRole("button", { name: "Remove…" }).click();
   await expect(page.getByText("Remove Notes from Contacts?")).toBeVisible();
   await expect(page.locator(".v-dialog")).toContainText("Contacts");
   await page.getByRole("button", { name: "Remove everywhere" }).click();
@@ -425,7 +426,7 @@ test("Ask Builder opens the app's own chat with the home's Builder, the same one
   expect([chat.title, chat.kind, chat.directBotId, Boolean(chat.appId), chat.people.length]).toEqual(["Contacts", "public", null, true, 1]);
   expect(chat.bots.map((bot: { botId: string }) => String(bot.botId))).toEqual([String(otto.id)]);
   await expect(shell.chat(page).getByRole("button", { name: "Contacts details" })).toContainText("Public");
-  await expect(shell.composer(page)).toHaveValue(/^About the app "Contacts" \(contacts\), screen "list": $/u);
+  await expect(shell.composer(page)).toHaveValue(/^About the app "Contacts", its .+ screen: $/u);
   await keepShot(page, testInfo.outputPath("app-chat.png"));
 
   // The second time the same chat opens, and the home still has one chat for the app.
@@ -500,10 +501,11 @@ test("a calculated total shows in the list, the totals and the form, follows an 
   // from lists the apps using it and warns about the total too.
   await page.getByRole("button", { name: "Fields" }).click();
   await expect(page.getByTestId("apps-fields-calculated-note")).toContainText("Calculated fields aren't stored, so lists can't group by them, and filter or sort by one only when it's a number worked out by adding, subtracting, multiplying or dividing number fields.");
-  await page.locator(".v-list-item").filter({ hasText: "quantity · number" }).getByRole("button", { name: "Remove…" }).click();
+  await page.locator(".v-list-item").filter({ hasText: /^\s*Quantity\s*Number\s*Remove…\s*$/u }).getByRole("button", { name: "Remove…" }).click();
   const removal = page.locator(".field-removal");
   await expect(removal).toContainText("Remove Quantity from Orders?");
-  await expect(removal.locator("li")).toHaveText(["Orders: form field, column"]);
+  // Where the field is used, by screen and in plain words (UX pass), never screen keys or the Builder's "part".
+  await expect(removal.locator("li")).toHaveText(["Orders: on Edit, a box in a form; on List, a column"]);
   await expect(removal).toContainText("Total is worked out from it, and will show “—” until the Builder changes its formula.");
   await removal.getByRole("button", { name: "Keep it" }).click();
   await expect(page.getByText("Fields of Orders")).toBeVisible();

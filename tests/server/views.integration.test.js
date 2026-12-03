@@ -185,7 +185,24 @@ test("an app shares a view: the view's change shows, and the view is protected w
   assert.deepEqual(notBuilder.errors, [{ path: "view", message: "Only the Builder can change this view, because CRM shows it. Ask the Builder, or make a new view." }]);
   const newParams = await f.views.save(f.ctx, { view: view.key, title: "Deals", definition: definition() }, { userId: f.maker, isBuilder: true });
   assert.deepEqual(newParams.errors, [{ path: "params", message: "CRM shows this view, so its parameters can't change. Make a new view instead." }]);
-  await assert.rejects(f.views.retire(maker, view.key, maker.options), { code: "apps_view_in_use" });
+  await assert.rejects(f.views.retire(maker, view.key, maker.options), {
+    code: "apps_view_in_use",
+    message: "CRM shows this view, so it can't be retired. Ask the Builder to take it out of CRM first."
+  });
+});
+
+test("restoring a shared view's version that opens with other settings is refused, saying what to do instead", async (context) => {
+  const f = await fixture(context);
+  const { view } = await f.views.save(f.ctx, { title: "Deals", definition: definition() }, { userId: f.maker });
+  await f.views.save(f.ctx, { view: view.key, title: "Deals", definition: { ...definition(), params: { stage: {} } } }, { userId: f.maker });
+  const crm = await f.apps.createApp(f.ctx.actor, { name: "CRM" }, f.options);
+  const shown = { home: "main", screens: { main: { params: { id: {} }, content: [{ type: "view", view: view.key, params: { stage: "=params.id" } }] } } };
+  assert.deepEqual((await f.apps.saveDraft(f.ctx.actor, crm.slug, shown, "", f.options)).errors, []);
+  const first = await f.knex("app_versions").where({ app_id: (await f.apps.find(view.key, f.options)).id, number: 1 }).first();
+  await assert.rejects(f.views.restore(f.ctx.actor, view.key, String(first.id), f.options), {
+    code: "apps_view_params_in_use",
+    message: "CRM shows this view, and that version opens with other settings, so CRM couldn't show it. Ask the Builder to make a new view from it instead."
+  });
 });
 
 test("two apps sharing a view both get its change, and a refusal names them both", async (context) => {

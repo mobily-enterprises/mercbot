@@ -59,7 +59,7 @@
         {
           "key": "booked",
           "type": "money",
-          "label": "Booked",
+          "label": "Planned",
           "rollup": {
             "from": "trip_items",
             "link": "trip",
@@ -248,7 +248,7 @@
               {
                 "tone": "danger",
                 "title": "Over budget",
-                "text": "=money(row.booked) + \" booked against a budget of \" + money(row.budget) + \".\"",
+                "text": "=money(row.booked) + \" planned against a budget of \" + money(row.budget) + \".\"",
                 "showIf": "=row.budget > 0 && row.booked > row.budget"
               }
             ],
@@ -265,7 +265,7 @@
             ],
             "actions": [
               {
-                "label": "Booked",
+                "label": "Mark as booked",
                 "icon": "done",
                 "showIf": "=trip_status(row.status) == \"Dreaming\" || row.status == \"Planning\"",
                 "do": [
@@ -278,12 +278,12 @@
                     }
                   },
                   {
-                    "notify": "Booked."
+                    "notify": "Marked as booked."
                   }
                 ]
               },
               {
-                "label": "Planning it",
+                "label": "Back to planning",
                 "icon": "edit",
                 "showIf": "=trip_status(row.status) == \"Dreaming\"",
                 "do": [
@@ -296,7 +296,7 @@
                     }
                   },
                   {
-                    "notify": "Planning it."
+                    "notify": "Back to planning."
                   }
                 ]
               }
@@ -318,7 +318,7 @@
           },
           {
             "type": "progress",
-            "label": "=money(data.item.booked) + \" booked of \" + money(data.item.budget)",
+            "label": "=money(data.item.booked) + \" planned of \" + money(data.item.budget)",
             "value": "=data.item.booked",
             "max": "=data.item.budget",
             "showIf": "=data.item.budget > 0"
@@ -421,11 +421,11 @@
         ]
       }
     },
-    "brief": "You help with Trip planner. Answer what's planned, what's booked, what it costs against the budget and what's still to pack from the app's own trips (name, destination, starts, ends, status, travellers, budget, booked), their plan (trip_items: day, kind, title, booking_ref, cost) and packing list (packing_items: item, for_whom, packed), never from memory. Money is in cents.",
+    "brief": "You help with Trip planner. Answer what's planned, what's booked, what its plan costs against the budget and what's still to pack from the app's own trips (name, destination, starts, ends, status, travellers, budget, booked), their plan (trip_items: day, kind, title, booking_ref, cost) and packing list (packing_items: item, for_whom, packed), never from memory. Money is in cents.",
     "suggestions": {
       "trips": [
         "What's our next trip?",
-        "How much have we booked for Lisbon?"
+        "What does the Lisbon plan cost so far?"
       ],
       "trip": [
         "What's still to pack?",

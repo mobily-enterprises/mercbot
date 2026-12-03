@@ -19,6 +19,7 @@ import { signInInThisTab } from "./signInReturn.js";
 import {
   BADGES,
   BADGE_WORDS,
+  rowBadge,
   MAIN_CATEGORIES,
   MORE_CATEGORIES,
   OVERVIEW_LIMIT,
@@ -221,7 +222,7 @@ function credentialsSaved({ credentials, plugins: list }) {
 // The home's account of an app connected with its API credentials, once connected: who each person is there.
 const homeConnected = computed(() => (current.value?.credentials?.home ? current.value.accounts.find((account) => account.status === "connected") || null : null));
 
-// The installed overview shows six apps, then "Show all N plugins".
+// The installed overview shows six apps, then "Show all N apps".
 const showAllInstalled = ref(false);
 const shownInstalled = computed(() => (showAllInstalled.value ? installed.value : installed.value.slice(0, OVERVIEW_LIMIT)));
 
@@ -308,7 +309,7 @@ function openTemplates() {
             <button v-if="query" type="button" class="mb-apps-modal__clear" @click="query = ''">Clear</button>
             <div v-if="query.trim()" class="mb-apps-modal__results" role="listbox">
               <template v-if="results.length || categoryResults.length">
-                <p v-if="results.length" class="mb-apps-modal__results-label">Plugins</p>
+                <p v-if="results.length" class="mb-apps-modal__results-label">Apps</p>
                 <button
                   v-for="plugin in results"
                   :key="plugin.id"
@@ -391,7 +392,7 @@ function openTemplates() {
                 <button type="button" class="mb-app-row__main" @click="openPlugin(plugin)">
                   <MercbotPluginLogo :plugin="plugin" />
                   <span class="mb-app-row__text">
-                    <span class="mb-app-row__name">{{ plugin.name }} <span class="mb-badge" role="img" :aria-label="BADGES[plugin.badge]" :title="BADGES[plugin.badge]">{{ BADGE_WORDS[plugin.badge] || plugin.badge }}</span></span>
+                    <span class="mb-app-row__name">{{ plugin.name }} <span v-if="rowBadge(plugin)" class="mb-badge" role="img" :aria-label="BADGES[plugin.badge]" :title="BADGES[plugin.badge]">{{ rowBadge(plugin) }}</span></span>
                   </span>
                 </button>
                 <button
@@ -400,7 +401,7 @@ function openTemplates() {
                   class="mb-app-row__action"
                   :class="{ 'mb-app-row__action--added': plugin.installed, 'mb-app-row__action--soon': plugin.soon }"
                   :disabled="plugin.installed || plugin.wanted"
-                  :title="plugin.soon ? 'Coming soon: Request tells us you want it' : ''"
+                  :title="plugin.soon ? 'Coming soon: Ask for it tells Mercbot\'s team this home wants it' : ''"
                   @click="install(plugin)"
                 >
                   <v-icon v-if="plugin.installed" icon="$check" size="14" />
@@ -435,7 +436,7 @@ function openTemplates() {
             :disabled="current.wanted"
             @click="install(current)"
           >
-            {{ current.wanted ? "Requested" : "Request" }}
+            {{ current.wanted ? "Asked for" : "Ask for it" }}
           </button>
           <button
             v-else-if="current.installed ? current.canRemove : !(current.credentials?.home && !managesHome)"
@@ -473,7 +474,7 @@ function openTemplates() {
                   v-if="renamingAccountId === account.id"
                   v-model="accountName"
                   class="mb-detail__account-input"
-                  aria-label="Account name"
+                  aria-label="Account label"
                   maxlength="80"
                   autofocus
                   @keydown.enter.prevent="commitAccountRename(account)"
@@ -660,7 +661,7 @@ function openTemplates() {
             </div>
           </div>
           <button v-if="installed.length > OVERVIEW_LIMIT && !showAllInstalled" type="button" class="mb-apps-modal__show-all" @click="showAllInstalled = true">
-            Show all {{ installed.length }} plugins
+            Show all {{ installed.length }} apps
           </button>
         </section>
         <section v-if="loaded && !loadProblem" class="mb-detail__group">

@@ -57,3 +57,14 @@ describe("a phone's drawer button", () => {
     expect(drawer(await panel({ chat: CHAT, phone: true }))).toBe("Your chats");
   });
 });
+
+// A room's Invite says its word in the header, on a computer and a phone, as Leave room does beside it: an icon alone
+// left people looking for how to bring someone in (UX pass, the walk).
+describe("a room's Invite in its header", () => {
+  const ROOM = { id: "9", kind: "public", title: "Kitchen", everyone: false, directBotId: null, directPerson: null, archivedAt: null, visiting: false, madeBy: "1", people: [{ userId: "1", name: "Anna" }], bots: [] };
+  const invite = (html) => /<button[^>]*class="[^"]*mb-chat__invite[^"]*"[^>]*>([\s\S]*?)<\/button>/u.exec(html)?.[1];
+
+  it("is a labelled button reading Invite, on a computer and on a phone", async () => {
+    for (const phone of [false, true]) expect(text(invite(await panel({ chat: ROOM, phone })) ?? "")).toBe("Invite");
+  });
+});

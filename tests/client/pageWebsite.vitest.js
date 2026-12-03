@@ -1,13 +1,24 @@
+import { nextTick, reactive } from "vue";
 import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { shellPreferences } from "../../src/components/mercbot/shellPreferences.js";
 
 // A page's place on the home's own website, in its Share (D-84). The first publish to a new website is confirmed first,
 // as it puts the page on the internet; a page that doesn't answer at its address says so instead of "Published"; and a
 // person the server refuses no longer sees Publish. The website's routes are a stand-in that records each call.
-const site = vi.hoisted(() => ({ calls: [], answer: null, refusal: null }));
+const site = vi.hoisted(() => ({ calls: [], reads: 0, answer: null, refusal: null, website: { baseUrl: "https://example.com/pages/" }, publication: null }));
+// The page's address, which Settings' address joins while Settings is open (useShellDialogs.js), as the router keeps it.
+const shell = vi.hoisted(() => ({ route: null, replaced: [] }));
+vi.mock("vue-router", () => ({
+  useRoute: () => shell.route,
+  useRouter: () => ({ replace: (to) => { shell.replaced.push(to.query); shell.route.query = to.query; } })
+}));
 vi.mock("../../src/components/mercbot/websitesApi.js", () => ({
   websitesApi: {
-    page: async () => ({ website: { baseUrl: "https://example.com/pages/" }, publication: null, canPublish: true, confirmFirst: true }),
+    page: async () => {
+      site.reads += 1;
+      return { website: site.website, publication: site.publication, canPublish: true, confirmFirst: true };
+    },
     publish: async (botId, path, confirmed) => {
       site.calls.push([botId, path, confirmed]);
       if (site.refusal) throw site.refusal;
@@ -16,6 +27,7 @@ vi.mock("../../src/components/mercbot/websitesApi.js", () => ({
   }
 }));
 
+shell.route = reactive({ query: { chat: "4", page: "/files/bot/Pages/plan.html", pageBot: "7" } });
 const { default: MercbotPageWebsite } = await import("../../src/components/mercbot/MercbotPageWebsite.vue");
 const PUBLISHED = { website: { baseUrl: "https://example.com/pages/" }, publication: { url: "https://example.com/pages/plan/", publishedAt: "2026-12-01T10:00:00Z" }, canPublish: true };
 
@@ -55,5 +67,61 @@ describe("publishing a page to the home's website", () => {
     await part.setup.publish(true);
     expect([part.setup.canPublish, part.setup.problem]).toEqual([false, "Only the home's owners and admins can publish to its website."]);
     part.unmount();
+  });
+});
+
+// A home with no website: the row says where one is set up, and that place is a press away; Settings opens over the page,
+// which stays open when Settings closes (Settings' address, ?settings=website, beside the page's).
+describe("a page's Share when the home has no website", () => {
+  it("opens Settings → Website over the page, keeping the page in the address", async () => {
+    site.website = null;
+    try {
+      const { part } = await share();
+      expect(part.setup.website).toBe(null);
+      part.setup.openWebsiteSettings();
+      expect(shell.replaced).toEqual([{ chat: "4", page: "/files/bot/Pages/plan.html", pageBot: "7", settings: "website" }]);
+      part.unmount();
+    } finally {
+      site.website = { baseUrl: "https://example.com/pages/" };
+    }
+  });
+});
+
+// Settings → Website opened from the Share and saved there: the Share says so once Settings closes, without closing and
+// opening the Share again (User experience pass).
+describe("a page's Share after Settings → Website", () => {
+  it("reads where the page is published again when Settings closes", async () => {
+    site.website = null;
+    site.reads = 0;
+    try {
+      const { part } = await share();
+      part.setup.openWebsiteSettings();
+      await nextTick();
+      site.website = { baseUrl: "https://example.com/pages/" };
+      const { settings: _closed, ...page } = shell.route.query;
+      shell.route.query = page;
+      await vi.waitFor(() => expect(part.setup.website).toEqual({ baseUrl: "https://example.com/pages/" }));
+      expect(site.reads).toBe(2);
+      part.unmount();
+    } finally {
+      site.website = { baseUrl: "https://example.com/pages/" };
+    }
+  });
+});
+
+// When a page was published, in British English as Mercbot's words are, in the person's time zone (D-84).
+describe("a published page's date", () => {
+  it("is said in British style: day, month, year and the 24-hour time", async () => {
+    site.publication = { url: "https://example.com/pages/plan/", publishedAt: "2026-12-03T10:54:59Z" };
+    const zone = shellPreferences.timeZone;
+    shellPreferences.timeZone = "Europe/London";
+    try {
+      const { part } = await share();
+      expect(part.setup.when).toBe("3 Dec 2026, 10:54");
+      part.unmount();
+    } finally {
+      site.publication = null;
+      shellPreferences.timeZone = zone;
+    }
   });
 });

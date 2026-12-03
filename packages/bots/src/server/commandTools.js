@@ -1,6 +1,7 @@
 import { createTool, textPart } from "@jskit-ai/agent/server";
 import { z } from "zod";
 import { commandDataHandler } from "./bulkData.js";
+import { listInWords } from "./eventMessage.js";
 import { GITHUB_CARD, githubCommandKey } from "./githubCommands.js";
 import { inputOnce } from "./toolInputs.js";
 
@@ -14,6 +15,20 @@ function withWholeOutput(result, run) {
           `parts with read_command_output, run ${run}.`
       }
     : result;
+}
+
+/**
+ * The one line a reply's commands leave in the chat: each command's own reason, never the last one's for them all (two
+ * named, then how many more); a command still running in the background says so with its reason.
+ * @param {Array<{ why: string, running?: boolean }>} commands in the order they ran
+ */
+export function commandsLine(commands) {
+  const last = commands.at(-1);
+  if (last.running) return `Working on it in the background: ${last.why}`;
+  if (commands.length === 1) return `Ran a command: ${last.why}`;
+  const whys = [...new Set(commands.map((command) => command.why))];
+  const named = whys.length > 3 ? `${whys.slice(0, 2).join(", ")} and ${whys.length - 2} more` : listInWords(whys);
+  return `Ran ${commands.length} commands: ${named}`;
 }
 
 // Each tool's input, made once as the module loads: every turn offers the same schema, which the agent converts once.
@@ -80,12 +95,7 @@ export function buildCommandTools({
     const last = before.at(-1);
     const commands =
       last?.kind === "event" && last.body.icon === "command" && last.body.commands ? [...last.body.commands, command] : [command];
-    const text = command.running
-      ? `Working on it in the background: ${why}`
-      : commands.length > 1
-        ? `Ran ${commands.length} commands: ${why}`
-        : `Ran a command: ${why}`;
-    const line = { kind: "event", role: "system", body: { text, icon: "command", commands } };
+    const line = { kind: "event", role: "system", body: { text: commandsLine(commands), icon: "command", commands } };
     if (commands.length > 1) before[before.length - 1] = line;
     else before.push(line);
   };

@@ -50,7 +50,7 @@ test("a lines part stands for a linked list with Edit and Remove, Add line openi
   assert.equal(list.rows, "=data.lines_1");
   assert.deepEqual(list.rowActions.map((action) => action.do), [
     [{ set: { state: "line_1", value: "=row.id" } }, { openDialog: "line_1" }],
-    [{ markObsolete: { record: "=row" } }]
+    [{ markObsolete: { record: "=row" } }, { notify: "Line removed." }]
   ]);
   // The add form sits in its own dialog, opened by Add line, as a screen's forms do beside a list people change (D-167).
   assert.deepEqual(addLine.do, [{ openDialog: "line_add_1" }]);

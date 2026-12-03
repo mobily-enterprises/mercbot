@@ -62,3 +62,21 @@ describe("the template picker", () => {
     picker.unmount();
   });
 });
+
+describe("the template picker's search box", () => {
+  it("says in its placeholder what it searches, as its name does", async () => {
+    const { rendered } = await import("./ssrRendered.js");
+    const { html } = await rendered(TemplateBrowser, { picking: true, home: [] });
+    expect(/<input[^>]*type="search"[^>]*>/u.exec(html)?.[0]).toMatch(/placeholder="Search templates"[^>]*aria-label="Search templates"/u);
+  });
+});
+
+// A home's own template has no name of its own, only its tag (D-98): in the picker it shows as the tag chip it is
+// everywhere else, beside how many bots use it, so it isn't read as a bot's name (UX pass).
+describe("the home's own templates in the picker", () => {
+  it("show each tag as a tag chip", async () => {
+    const { rendered } = await import("./ssrRendered.js");
+    const { html } = await rendered(TemplateBrowser, { picking: true, home: [{ id: "4", tag: "customers", description: "Keeps the customer list.", usedBy: 1 }] }, (setup) => setup.load());
+    expect(html).toMatch(/<span class="mb-ttag mb-ttag--small mb-tbrowse__home-tag">customers<\/span>/u);
+  });
+});

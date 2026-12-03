@@ -4,19 +4,21 @@ import { saidByServer } from "./accountApi.js";
 
 /**
  * New room (plan 4.3, D15): Public (the default) or Private, and its name, which it needs. Create makes the room with
- * the person in it, with its start line and no one else, and opens it; a private room then opens Invite (`onPrivate`).
+ * the person in it, with its start line and no one else, and opens it, then Invite (`onMade`), public or private, so the
+ * room gets the people and bots who answer there.
  * Continue with others (D-114) opens it from a direct chat: Public, the chat's bot coming along, and the bot's hand-over
- * note put in the new room's composer once it's open, unless the person has written there already.
+ * note put in the new room's composer once it's open, unless the person has written there already; it opens no Invite,
+ * its bot being there already.
  * @param {{
  *   currentChat: import("vue").ComputedRef<import("../../types.js").Chat | null>,
  *   currentDraft: import("vue").WritableComputedRef<string>,
  *   store: import("../../types.js").ChatMessages,
  *   showChat: (chatId: string) => Promise<unknown>,
- *   onPrivate: (chat: import("../../types.js").Chat) => void,
+ *   onMade: (chat: import("../../types.js").Chat) => void,
  *   reportFailure: import("../../types.js").ReportFailure
  * }} options
  */
-export function useNewChat({ currentChat, currentDraft, store, showChat, onPrivate, reportFailure }) {
+export function useNewChat({ currentChat, currentDraft, store, showChat, onMade, reportFailure }) {
   // { kind: "public" | "private", name, problem, continuing? } while New room is open, else null: `problem` what the
   // server said of the name, `continuing` ({ chatId, botId }) the direct chat it carries on.
   const newChat = ref(null);
@@ -49,7 +51,7 @@ export function useNewChat({ currentChat, currentDraft, store, showChat, onPriva
     if (newChat.value) newChat.value = { ...newChat.value, ...changes, problem: "name" in changes ? "" : newChat.value.problem };
   }
 
-  /** The room made from New room's choices, then opened; a private one opens Invite, a continued one gets the note. */
+  /** The room made from New room's choices, then opened, then Invite; a continued one gets the note instead. */
   async function startNewChat() {
     const choice = newChat.value;
     if (!choice || starting.value) return;
@@ -75,7 +77,7 @@ export function useNewChat({ currentChat, currentDraft, store, showChat, onPriva
     store.addChat(made.chat);
     newChat.value = null;
     await showChat(chatId);
-    if (made.chat.kind === "private") onPrivate(made.chat);
+    if (!choice.continuing) onMade(made.chat);
     if (choice.continuing && note) {
       const written = await note;
       if (written && currentChat.value?.id === chatId && !currentDraft.value.trim()) currentDraft.value = written;

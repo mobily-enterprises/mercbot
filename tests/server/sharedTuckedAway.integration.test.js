@@ -154,6 +154,7 @@ test("names one bot or person of the home, else 400 or 404, through the route", 
   const notHere = await asked({ withPerson: carla });
   assert.equal(notHere.status, 404, "someone not in the home");
   assert.equal(notHere.body.code, "bots_person_not_found");
+  assert.equal(notHere.body.error, "That person isn't in this home.", "said as adding someone to a chat says it");
 });
 
 test("is read 20 a page, every chat once, each page in the same statements at 5 and at 500", async (context) => {

@@ -42,25 +42,27 @@ export function searchCategories(query) {
 // each as its glyph (b, ✓, ★); everyone reads its word on the pill, and what it means on hover and as its name.
 export const BADGES = { b: "Beta: built, not yet tested by hand", "✓": "Tested", "★": "Works well" };
 export const BADGE_WORDS = { b: "Beta", "✓": "Tested", "★": "Works well" };
+/** A catalogue row's badge: Tested or Works well, which tell apps apart; not the Beta most have (its page says it). */
+export const rowBadge = (plugin) => (plugin.badge === "b" ? "" : BADGE_WORDS[plugin.badge] || "");
 
-// Catalogue rows show the logo, the name and one pill: Add (which never signs in, D-110), or Request for an
-// app that's coming.
-export const actionLabel = (plugin) => (plugin.soon ? (plugin.wanted ? "Requested" : "Request") : plugin.installed ? "Added" : "Add");
+// Catalogue rows show the logo, the name and one pill: Add (which never signs in, D-110), or Ask for it for an app that's
+// coming, which tells Mercbot's team the home wants it (then Asked for).
+export const actionLabel = (plugin) => (plugin.soon ? (plugin.wanted ? "Asked for" : "Ask for it") : plugin.installed ? "Added" : "Add");
 
 // Where an account's sign-in stands: the words and the button for each state.
 // "more-access": connected, but the app now asks for more than it was given (D-42).
-const NEEDS = { "needs-auth": "Sign in", started: "Reconnect", failed: "Retry", "more-access": "Sign in again" };
+const NEEDS = { "needs-auth": "Sign in", started: "Reconnect", failed: "Try again", "more-access": "Sign in again" };
 const WORST = ["failed", "started", "needs-auth", "more-access", "connected"];
 // An account the bots can use: connected, even when it needs signing in again for more access.
 export const working = (account) => account.status === "connected" || account.status === "more-access";
 export const worstState = (plugin) => WORST.find((state) => plugin.accounts.some((account) => account.status === state)) || "needs-auth";
 
-// The installed overview shows six apps, then "Show all N plugins".
+// The installed overview shows six apps, then "Show all N apps".
 export const OVERVIEW_LIMIT = 6;
-export const parts = (plugin) => [
-  `${plugin.connectors.length} connector${plugin.connectors.length === 1 ? "" : "s"}`,
-  ...(plugin.skills?.length ? [`${plugin.skills.length} skill${plugin.skills.length === 1 ? "" : "s"}`] : [])
-].join(", ");
+const counted = (count, word) => (count ? [`${count} ${word}${count === 1 ? "" : "s"}`] : []);
+/** An added app's row in Your apps: its accounts and skills counted, else what the app does. */
+export const parts = (plugin) => [...counted(plugin.accounts?.length || 0, "account"), ...counted(plugin.skills?.length || 0, "skill")].join(", ") ||
+  plugin.description || "";
 
 /** How many of an app's tools the bot may use. */
 export const enabledCount = (plugin) => plugin.actions.filter((action) => action.enabled).length;

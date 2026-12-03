@@ -115,7 +115,7 @@ export const dropMode = (event, mac) => ((mac ? event.altKey : event.ctrlKey) ? 
 export const dropLabel = (mode, item) => `${mode === "copy" ? "Copy" : "Move"} to ${item.title}`;
 
 /** What the person is asked before a file leaves a private chat for a wider place. */
-export const widerQuestion = (item) => `Everyone who can open ${item.title} will see this file. Continue?`;
+export const widerQuestion = (item) => `Everyone who can open ${item.title} will see this file.`;
 
 /** What an archived chat's place says, in the picker and the browser: it takes nothing new. */
 export const ARCHIVED_NOTE = "This chat is archived: nothing new can go in it.";

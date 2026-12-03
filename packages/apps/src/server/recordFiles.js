@@ -22,6 +22,10 @@ const PLAIN_TEXT = /\.(?:txt|text|md|markdown|csv)$/iu;
 const fileFieldOf = (table, fieldName) =>
   table.fields.find((entry) => !entry.obsolete && (entry.id === fieldName || entry.key === fieldName) && isFileField(entry));
 
+/** Before the files feature plugs in, as a server starts, a record's file waits: the person tries again shortly. */
+export const filesUnavailable = () =>
+  new GateError(503, "Files can't be added right now: Mercbot is still starting. Try again in a minute.", { code: "apps_files_unavailable" });
+
 /**
  * A record's files and pictures in the home's Database files (D-130): the gate stores one when a file or image field is
  * set (attachFile), and removes the file a change replaced or cleared once the change is in. The files themselves are
@@ -37,7 +41,7 @@ const fileFieldOf = (table, fieldName) =>
 export function createRecordFiles({ impl, homeOf, tableFor, tableAs, get, update }) {
   const files = () => {
     const given = impl();
-    if (!given) throw new GateError(503, "Files can't be added right now.", { code: "apps_files_unavailable" });
+    if (!given) throw filesUnavailable();
     return given;
   };
 

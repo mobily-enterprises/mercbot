@@ -95,8 +95,9 @@ async function copyForAi() {
 
 // Search over every page (helpSearch.js): titles count most, then headings, then the text, with a snippet. The pages are
 // read the first time something is typed; when they can't be (the connection dropped, a new release replaced them) the
-// search says so, and what's typed next reads them again. They're kept as read (shallow): a search only reads them.
-const query = ref("");
+// search says so, and what's typed next reads them again. They're kept as read (shallow): a search only reads them. An
+// address's ?q= is its search to begin with (the search palette's way on when nothing in Mercbot matched).
+const query = ref(typeof route.query?.q === "string" ? route.query.q : "");
 const everything = shallowRef(null);
 const searchFailed = ref(false);
 let readingPages = false;
@@ -111,8 +112,14 @@ watch(query, async (words) => {
   } finally {
     readingPages = false;
   }
-});
+}, { immediate: true });
 const results = computed(() => searchHelp(query.value, everything.value));
+// A search that found nothing says so and offers a way on: the questions and answers and the page for common problems.
+const WAYS_ON = ["faq", "troubleshooting"].map((wayOn) => PAGES.find((entry) => entry.slug === wayOn)).filter(Boolean);
+const nothingFound = computed(() => (everything.value && query.value.trim() && !results.value.length
+  ? `Nothing matches “${query.value.trim()}”. These pages may help:` : ""));
+// What the list offers, and the keyboard goes through: the results, or the ways on when there are none.
+const offered = computed(() => (nothingFound.value ? WAYS_ON : results.value));
 function open(entry) {
   query.value = "";
   router.push(paths.page(`/${entry.slug}`));
@@ -127,14 +134,14 @@ function searchKey(event) {
     query.value = "";
     return;
   }
-  if (!results.value.length) return;
+  if (!offered.value.length) return;
   if (event.key === "ArrowDown" || event.key === "ArrowUp") {
     event.preventDefault();
     const step = event.key === "ArrowDown" ? 1 : -1;
-    active.value = Math.min(Math.max(active.value + step, 0), results.value.length - 1);
+    active.value = Math.min(Math.max(active.value + step, 0), offered.value.length - 1);
   } else if (event.key === "Enter") {
     event.preventDefault();
-    open(results.value[Math.min(active.value, results.value.length - 1)]);
+    open(offered.value[Math.min(active.value, offered.value.length - 1)]);
   }
 }
 const resultId = (entry) => `mb-help-result-${entry.slug}`;
@@ -143,7 +150,7 @@ const resultId = (entry) => `mb-help-result-${entry.slug}`;
 <template>
   <div class="mb-help">
     <header class="mb-help__bar">
-      <router-link :to="paths.page('/')" class="mb-help__brand"><img :src="iconUrl" alt="" width="28" height="28"> Mercbot help</router-link>
+      <router-link :to="paths.page('/')" class="mb-help__brand"><img :src="iconUrl" alt="" width="28" height="28"> <span class="mb-help__brand-name">Mercbot help</span></router-link>
       <div class="mb-help__search">
         <label class="mb-help__search-box">
           <v-icon icon="$search" size="18" />
@@ -156,13 +163,14 @@ const resultId = (entry) => `mb-help-result-${entry.slug}`;
             aria-autocomplete="list"
             aria-controls="mb-help-results"
             :aria-expanded="Boolean(query.trim())"
-            :aria-activedescendant="results[active] ? resultId(results[active]) : undefined"
+            :aria-activedescendant="offered[active] ? resultId(offered[active]) : undefined"
             @keydown="searchKey"
           >
         </label>
         <ul v-if="query.trim()" id="mb-help-results" class="mb-help__results" role="listbox" aria-label="Help pages found">
+          <li v-if="nothingFound" class="mb-help__no-results" role="status">{{ nothingFound }}</li>
           <li
-            v-for="(entry, at) in results"
+            v-for="(entry, at) in offered"
             :id="resultId(entry)"
             :key="entry.slug"
             role="option"
@@ -174,7 +182,6 @@ const resultId = (entry) => `mb-help-result-${entry.slug}`;
             <span>{{ entry.snippet }}</span>
           </li>
           <li v-if="!everything && !searchFailed" class="mb-help__no-results" role="status">Searching…</li>
-          <li v-else-if="everything && !results.length" class="mb-help__no-results">Nothing found</li>
           <li v-else-if="searchFailed" class="mb-help__no-results" role="alert">The help pages couldn't load. Type again to try again.</li>
         </ul>
       </div>
@@ -547,6 +554,22 @@ const resultId = (entry) => `mb-help-result-${entry.slug}`;
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* Open Mercbot stays: help opens in a tab of its own, where a phone has no Back to Mercbot. The brand shows its
+     picture alone, its name kept for a screen reader, so the search still fits beside it. */
+  .mb-help__bar {
+    gap: 12px;
+    padding: 0 16px;
+  }
+
+  .mb-help__brand-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
   /* The page comes first, and the list of pages after it. */
   .mb-help__page {
     order: -1;
@@ -558,10 +581,6 @@ const resultId = (entry) => `mb-help-result-${entry.slug}`;
     max-height: none;
     padding-top: 0;
     border-top: 1px solid rgb(var(--v-theme-outline-variant));
-  }
-
-  .mb-help__app {
-    display: none;
   }
 }
 </style>

@@ -61,6 +61,8 @@ test("Recipes and Meal planner each ask for Pantry by its library template and k
   const pantry = await knex("bots").where({ workspace_id: home.workspaceId, library_template: "weekly-meal-planner" }).pluck("id");
   assert.equal(pantry.length, 1, "one Pantry in the home");
   assert.deepEqual([await botOfApp(knex, recipes.app.id), await botOfApp(knex, meals.app.id)], [String(pantry[0]), String(pantry[0])]);
+  // The install names the bot it came with, so the page can say so (UX pass).
+  assert.deepEqual([recipes.bot, meals.bot], [{ id: String(pantry[0]), name: "Pantry" }, { id: String(pantry[0]), name: "Pantry" }]);
 });
 
 // Since D-162 an app takes its template's update when an owner or admin presses Update, so the note is theirs.

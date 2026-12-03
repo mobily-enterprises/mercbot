@@ -2,7 +2,7 @@ import { computed, nextTick, ref } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { botsApi } from "../../src/components/mercbot/botsApi.js";
 import { newMessagesAfter, useChatScroll } from "../../src/components/mercbot/useChatScroll.js";
-import { MENU_REACTIONS, messageMenuItems, pictureMenuItems } from "../../src/components/mercbot/messageMenus.js";
+import { MENU_REACTIONS, messageMenuItems, offersRequestId, pictureMenuItems } from "../../src/components/mercbot/messageMenus.js";
 import { itemAge, itemType, libraryMenuItems, pageAccess, useBotLibrary } from "../../src/components/mercbot/useBotLibrary.js";
 
 // The final sweep's finishing touches, on the page's side: the "new messages" count while scrolled up, the
@@ -69,19 +69,29 @@ describe("new messages while scrolled up", () => {
 });
 
 describe("right-click menus on messages and pictures", () => {
-  it("offers Reply, Copy and Copy request ID, with six reactions for a bot's message", () => {
+  it("offers Reply and Copy, with six reactions for a bot's message", () => {
     const done = [];
     const message = { id: "41", kind: "text", role: "bot", body: { heading: "Plan", bullets: ["Eggs", "Milk"] } };
     const items = messageMenuItems(message, { reply: (chosen) => done.push(["reply", chosen.id]), copy: (copied) => done.push(["copy", copied]) });
-    expect(titles(items)).toEqual(["Reply", "Copy", "Copy request ID"]);
+    expect(titles(items)).toEqual(["Reply", "Copy"]);
     expect(items.every((item) => item.icon)).toBe(true);
     for (const item of items) item.run();
     expect(done).toEqual([
       ["reply", "41"],
-      ["copy", { text: "Plan\nEggs\nMilk", what: "Message" }],
-      ["copy", { text: "req_41", what: "Request ID" }]
+      ["copy", { text: "Plan\nEggs\nMilk", what: "Message" }]
     ]);
     expect(MENU_REACTIONS).toHaveLength(6);
+  });
+
+  // The request ID is for support, about a reply that failed: offered there alone, out of everyone else's way.
+  it("adds Copy request ID on a bot's reply that failed", () => {
+    const done = [];
+    const failed = { id: "42", kind: "error", role: "bot", body: { text: "Chef couldn't answer. Try again." } };
+    const items = messageMenuItems(failed, { reply: () => {}, copy: (copied) => done.push(copied) });
+    expect(titles(items)).toEqual(["Reply", "Copy", "Copy request ID"]);
+    items.at(-1).run();
+    expect(done).toEqual([{ text: "req_42", what: "Request ID" }]);
+    expect([offersRequestId(failed), offersRequestId({ id: "41", kind: "text", role: "bot" })]).toEqual([true, false]);
   });
 
   it("copies or saves a picture", () => {

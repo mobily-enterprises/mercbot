@@ -156,7 +156,7 @@
               "active",
               "started"
             ],
-            "empty": "No habits yet: add the first one with the button."
+            "empty": "Nothing to tick today: add a habit with the button, or start a paused one again from Habits."
           }
         ]
       },
@@ -183,7 +183,7 @@
           {
             "type": "chart",
             "kind": "line",
-            "label": "Ticks each week",
+            "label": "Days done each week",
             "rows": "=data.byWeek"
           }
         ]

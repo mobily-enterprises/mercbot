@@ -48,7 +48,7 @@ describe("a bot's card switched to another bot before an answer arrives", () => 
     answers.byUrl.set("GET /api/w/casa/bots/7/routines", chefs.answer);
     answers.byUrl.set("GET /api/w/casa/bots/8/routines", { routines: [{ id: "2", name: "Shopper's", botId: "8", enabled: true }] });
     const shown = ref(chef);
-    const card = useBotRoutines({ bot: () => shown.value, chat: () => null, tab: computed(() => "details"), onEdit: () => {}, onFailure: () => {} });
+    const card = useBotRoutines({ bot: () => shown.value, chat: () => null, tab: computed(() => "details"), onEdit: () => {}, onFailure: () => {}, onNotify: () => {} });
     await settled();
     shown.value = shopper;
     await settled();

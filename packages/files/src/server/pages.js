@@ -433,7 +433,8 @@ export function createPages({ store, resources, systemContext, env, insecure = f
     let count = 0;
     let total = 0;
     const tooBig = () =>
-      new FilesError(413, `This page loads more than a published page carries: at most ${PAGE_LIMITS.files} files and ${PAGE_LIMITS.totalBytes / 1048576} MB.`, {
+      new FilesError(413, `This page loads more than a published page can carry: at most ${PAGE_LIMITS.files} files and ` +
+        `${PAGE_LIMITS.totalBytes / 1048576} MB in all. Ask its bot for fewer or smaller pictures, then publish it again.`, {
         code: "files_page_too_big"
       });
 

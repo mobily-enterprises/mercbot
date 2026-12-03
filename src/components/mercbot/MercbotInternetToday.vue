@@ -30,6 +30,7 @@ watch(homeChanges, load);
 <template>
   <section>
     <p class="mb-set-group">Internet today</p>
+    <p class="mb-internet__lead">What your bots' commands on their computers downloaded and uploaded today, of the most this home's may in a day.</p>
     <v-alert v-if="!today && failed" type="error" variant="tonal" density="compact">
       Today's internet use couldn't be read.
       <template #append><v-btn variant="text" size="small" @click="load">Try again</v-btn></template>
@@ -37,7 +38,7 @@ watch(homeChanges, load);
     <div v-else-if="!today" class="mb-internet__loading" aria-hidden="true" />
     <div v-else class="mb-set-card mb-internet">
       <div class="mb-internet__body">
-        <p class="mb-internet__label">This home's commands</p>
+        <p class="mb-internet__label">Used today</p>
         <p class="mb-internet__figure" data-testid="internet-today">{{ formatSize(used) }} of {{ formatSize(today.homeDay) }}</p>
         <v-progress-linear
           :model-value="share"
@@ -62,6 +63,12 @@ watch(homeChanges, load);
 </template>
 
 <style scoped>
+.mb-internet__lead {
+  margin: -4px 0 10px;
+  color: rgb(var(--v-theme-on-surface-variant));
+  font-size: 13px;
+}
+
 .mb-internet__loading {
   height: 128px;
   margin-bottom: 26px;

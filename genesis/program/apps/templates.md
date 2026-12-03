@@ -128,8 +128,9 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   Quotes and invoices (its invoice lines and its quote lines), customer orders, supplier orders and work orders bring a
   rule keeping each line's amount or line cost (quantity × price) and a `total` roll-up summing it; an accepted quote's
   Make the invoice (`invoice_from_quote`) makes a draft invoice with the next number, due in 30 days, with the quote's
-  lines (D-162's amendment), and links the quote to it (`invoice`, a one-to-one link): the button shows while that's
-  empty, and a quote already invoiced is refused, naming its invoice ("This quote is already invoiced, as INV-1042.").
+  lines (D-162's amendment), links the quote to it (`invoice`, a one-to-one link) and says what it made ("Made INV-1042
+  from this quote, as a draft: check it, then mark it as sent."): the button shows while that's empty, and a quote
+  already invoiced is refused, naming its invoice ("This quote is already invoiced, as INV-1042.").
   Apps made before take the link empty. A button's run makes at most 50 record calls, so a quote with more than 45
   lines is refused before anything is made ("This quote has more than 45 lines, too many to make its invoice at once.
   Make the invoice by hand."), never half invoiced. Expenses, trips, car log, pet care and habits bring roll-ups over stored
@@ -182,13 +183,22 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
     admins are notified.
   - Car log's notices name what's due and when ("Service due in 12 days.", "Insurance renewal due tomorrow.", "Tax 3
     days overdue.", "… with no date."); Suppliers and orders says a late order "was expected yesterday" or "N days
-    ago", and with no suppliers asks to tag an organisation as one.
+    ago", and with no suppliers says to add each one it orders from (Suppliers adds an organisation tagged "supplier").
 - **What templates say (the Quality pass, D-220):** an empty list says where to add a first record, a list a filter or
   search emptied says nothing matches, and a missing value shows as "—", never a stray dot, zero or blank. Home
   maintenance's tick of a one-off job clears its date, so it's never overdue, and lists it as Done under No date;
   Content calendar's samples are Drafts, never due at install; Orders and Suppliers and orders are titled and searched
   by order number. Learn to program says a plan or explanation Coach couldn't make, with Plan again, and shows a lesson
-  Coach couldn't write, or that fails its own tests, as Problem with why and Write them again, never waiting for ever.
+  Coach couldn't write, or that fails its own tests, as Problem with why and Write problem lessons again, never waiting for ever.
+- **The ready-made apps' open questions, answered (the user experience pass, D-234):** Customer orders marks a shipped
+  order as delivered from its page; Assets lists the retired ones under Retired, with Back in use; Leave requests lists
+  declined requests still to come under Declined, where Approve takes one back, and counts working days (Monday to
+  Friday); Job applications shows Closed under its list on a phone; Contacts calls someone due a catch-up at 60 days
+  everywhere; Suppliers and orders adds a supplier on Suppliers; Contact form's message is long text (for new
+  installs); Family health keeps family members under Family; the Publishing desk's Queue says when there are no
+  channels yet; Hiring's Mark as rejected names the stage it sets; Meetings' actions open with their status, so one can
+  be Dropped; New starter onboarding moves a starter into the first month; Trip planner's money is what the plan costs
+  ("planned"); Quotes and invoices titles invoices by number. Each is in `tests/server/appsTemplatesAnswers.test.js`.
 - Study (D-143) shares `books` with Reading list (its own `contents_status`, `contents_note`, `file`), adds
   `book_parts` and its own `study_courses`, `study_units`, `study_lessons` and `study_questions` (with the personal
   `study_progress` and `study_answers`), brings 20 scripts (jobs reading a book in parts, planning a course, building
@@ -303,7 +313,7 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   kept in `apps.template_copy` for following; `canStartFresh` and `canShare` say which a template allows, refused 409
   `apps_template_fresh_unavailable` and `apps_template_share_unavailable`; summaries carry `fresh`, `share` and
   `things`, its own tables in words);
-  the Templates route gives each template `inHome`, its first app's slug, which the tab shows as **In your home** with
+  the Templates route gives each template `inHome`, its first app's slug, which the tab shows as **In this home** with
   Open and Install another copy (after a warning that the copy shares its tables).
 - An app made from a template before apps remembered which (`template_key`, 26 Nov) is linked to it by migration
   `20261214120000_apps_template_linked.cjs`: by the template its earliest "From the … template" version names (its name

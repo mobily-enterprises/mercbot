@@ -102,9 +102,9 @@ test("a removed column field's refusal names the table as people see it, and say
 test("a calendar or timeline whose date field was removed refuses a move with words, rather than moving nothing", () => {
   const table = { ...tables[0], fields: tables[0].fields.map((entry) => (entry.key === "starts" ? { ...entry, obsolete: true } : entry)) };
   const record = { id: "1", f_starts: "2026-02-27", f_ends: "2026-03-02" };
-  const words = "Jobs no longer has the date field its cards are placed by, so they can't move: ask the Builder to give this part another.";
-  assert.throws(() => movedValues(parts.calendar, table, record, 1), { message: words });
-  assert.throws(() => movedValues(parts.timeline, table, record, 1), { message: words });
+  const words = (part) => `Jobs no longer has the date field its cards are placed by, so they can't move: ask the Builder to give this ${part} another.`;
+  assert.throws(() => movedValues(parts.calendar, table, record, 1), { message: words("calendar") });
+  assert.throws(() => movedValues(parts.timeline, table, record, 1), { message: words("timeline") });
 });
 
 test("a move of more days than a card can go says how far it can", () => {

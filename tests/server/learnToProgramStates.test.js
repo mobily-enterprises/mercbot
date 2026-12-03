@@ -69,7 +69,7 @@ test("a course that opens with a lesson that couldn't pass its tests doesn't tel
     computer: { run: { exitCode: 0, output: "SOLUTION EXIT 1\nSTART EXIT 1\n", seconds: 1, timedOut: false, files: {}, kept: {} } },
     chat: { tell: { told: true } }
   });
-  assert.deepEqual(told, [["5", "Your course \"Games\" is ready, but 1 lesson couldn't be made to pass its own tests: open the course and press Write them again."]]);
+  assert.deepEqual(told, [["5", "Your course \"Games\" is ready, but 1 lesson couldn't be made to pass its own tests: open the course and press Write problem lessons again."]]);
 });
 
 test("a course whose every lesson passed tells its learner so", async () => {
@@ -125,7 +125,7 @@ test("a course with ready lessons whose others Coach can't write is ready with t
   assert.deepEqual(writes.at(-1), ["update", "prog_courses", "1", { status: "Ready" }]);
 });
 
-test("a course none of whose lessons Coach can write shows the problem, saying why and to press Write them again", async () => {
+test("a course none of whose lessons Coach can write shows the problem, saying why and to press Write problem lessons again", async () => {
   const { writes } = await run("write_lessons", {
     input: { changes: [{ action: "create", changed: ["status"], record: { id: "1" } }] },
     records: {
@@ -134,7 +134,7 @@ test("a course none of whose lessons Coach can write shows the problem, saying w
       prog_lessons: [{ course: "1", unit: "1", title: "Hello", position: 101, status: "Writing" }]
     }
   });
-  assert.deepEqual(writes.at(-1), ["update", "prog_courses", "1", { status: "Problem", note: "Coach couldn't write the lessons: no ai answer for ai.work in this test. Press Write them again." }]);
+  assert.deepEqual(writes.at(-1), ["update", "prog_courses", "1", { status: "Problem", note: "Coach couldn't write the lessons: no ai answer for ai.work in this test. Press Write problem lessons again." }]);
 });
 
 test("a lesson Coach couldn't write says why when it's opened, not that it failed its own tests", async () => {
@@ -142,14 +142,14 @@ test("a lesson Coach couldn't write says why when it's opened, not that it faile
     input: { lesson: "1" },
     records: { prog_lessons: [{ course: "1", unit: "1", title: "Hello", status: "Problem", fixes: 0, check: "Coach couldn't write this lesson: the app may not use bots." }] }
   });
-  assert.deepEqual(value, { notify: "Coach couldn't write this lesson: the app may not use bots. Press Write them again on the course page." });
+  assert.deepEqual(value, { notify: "Coach couldn't write this lesson: the app may not use bots. Press Write problem lessons again on the course page." });
 });
 
-test("Write them again on a course in Problem has it writing again, its problem gone", async () => {
+test("Write problem lessons again on a course in Problem has it writing again, its problem gone", async () => {
   const { value, writes } = await run("rewrite", {
     input: { course: "1" },
     records: {
-      prog_courses: [{ title: "Games", goal: "Games", language: "Python", status: "Problem", note: "Coach couldn't write the lessons: the app may not use bots. Press Write them again." }],
+      prog_courses: [{ title: "Games", goal: "Games", language: "Python", status: "Problem", note: "Coach couldn't write the lessons: the app may not use bots. Press Write problem lessons again." }],
       prog_lessons: [{ course: "1", unit: "1", title: "Hello", status: "Problem", fixes: 0 }]
     }
   });

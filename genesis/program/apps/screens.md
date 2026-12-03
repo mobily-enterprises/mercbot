@@ -160,7 +160,7 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   Settings page, `/apps/<app>/settings` (`AppSettingsPage.vue`, never a definition's screen: the save check refuses
   one named `settings`), lists the Settings screens; on a phone the bar's More menu opens it (`AppMoreMenu.vue`). The
   frame shows the catalog's parts with skeleton loading, values by field type, a draft
-  banner ("Practice data: …") with Reset and Publish (pending with their labels while they run), Ask Builder, Point and
+  banner ("Practice data: …") with Reset practice data and Publish (pending with their labels while they run), Ask Builder, Point and
   ask, and the details panel. An app whose read fails other than 404 says the server's refusal or "This app couldn't
   load." with Try again. A record a screen shows that couldn't be read is said over its parts (`appRuntime.js`
   `recordTrouble`), never as fields reading "Not set": "This record couldn't load." with Try again, or "This record isn't
@@ -203,7 +203,8 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   between its screens. Its close is "Back to chats" on its own screen (the page around it shows the chats and keeps it
   open) and "Close" beside the chats (the page around it closes it). It tells the page around it its screen after each
   move (`at`, the path inside the home without `in`/`on`) and its name, picture and colour once loaded (`title`), and a
-  place outside the app (Ask Builder's chat, a link to a chat) is sent there (`go`) instead of opening inside it.
+  place outside the app (Ask Builder's chat, a link to a chat) is sent there (`go`) instead of opening inside it. It
+  shows no environment banner ("Test") of its own: the page around it has one (`withoutFramedBanner`, D-241).
   Messages go to the page's own origin only, and the page hears them only from its own frames. There's no window of
   its own, and no choice in its bar or menu to move it: an app opens one way (D-202, `useOpenApps.js` `useOpenApp`),
   and where it's kept is the bar's (application/shell-navigation.md).
@@ -248,6 +249,11 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 - **Line items (D-140, `shared/lines.js` `expandLines`):** a `lines` part stands for a list query of the shown record's
   child records, a table with Edit and Remove, an add form presetting the link and an edit dialog; the server and the
   browser run the screen expanded, so paths agree; `checkLines` validates it (never on a public screen).
+- **Undo for a removal (D-232):** a button's answer names the live records its steps put away (`removed`, never a
+  draft's practice records), and the app frame's snackbar offers Undo on its notice (`removalUndo` in `appRuntime.js`),
+  which restores them and has the page read their tables again. So a piece's Remove (its form's and its record page's)
+  and a line's Remove ("Line removed.") ask nothing first; any other bar button that puts a record away still asks
+  (`UNDONE_REMOVES` in `screenShape.js`).
 - **Ready-made pieces (D-177, `shared/library.js`):** a `records` piece shows a table's records in one of nine kinds
   (list, cards, gallery, table, board, calendar, timeline, feed; map refused) from a few settings: its query (or a source
   script's `rows`), what a tap opens (its form's dialog, or a screen), adding (a FAB and form, or quick add; a calendar, board or timeline adds by its FAB too, unless `add` is false), a tick (a
@@ -261,7 +267,8 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   and a second main screen over the same records; templates and people's apps keep their free parts. New parts they stand
   for: `cards`, `gallery`, `feed`, `header`, `focus`, `notice`; a field row's icon comes from its field's type, a chip's from
   its tone, and an app wears its own colour until the home chooses a look (`appLook`). A records piece's `preset` is what
-  every record added there is given (`{ "<link field>": "=params.id" }` on a record's page) and its `label` takes an
+  every record added there is given (`{ "<link field>": "=params.id" }` on a record's page): a field its add form shows
+  starts at the preset and keeps what the person typed there (D-231), and its `label` takes an
   `icon`, drawn as a title text's is, on a tonal tile before the words. A list row (and a list piece) takes a trailing
   `chip` `{ value, tone }`, a tone being one of the five or a named colour (red to grey, `COLOUR_NAMES`) drawn as its
   Material 3 tonal pair in light and dark (`appColours.js`), and a list's `colour` puts each avatar in its record's named
@@ -325,7 +332,9 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 
 - A form names a field its own way (`{ field, label }`: plain words, 1 to 60 characters, checked; shown by
   `AppForm.vue`), as an app does a shared table's general field; a `lines` part takes `preset`, given to every new
-  line besides its link (D-141).
+  line besides its link (D-141). A create form's `{ field, remember: true }` starts at the value the last record was
+  added with on that device, and a link with nothing remembered at the only record it can link to, when there's one
+  (D-241: a home's one to-do list).
 - **The app's chat (D-147):** "Ask <bot>" in the frame's bar (`AppBotChat.vue`; the bot's face, an unread dot when it
   said something unread, such as a job's message) opens the shell's own chat view (`MercbotChatPanel`, `bare`) beside the
   app, 400 px on a wide screen, the whole screen on a phone; never on a public screen or in a draft's preview, which has

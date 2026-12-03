@@ -3,7 +3,7 @@
   "name": "Bitwarden",
   "category": "Password Managers",
   "kind": "connect",
-  "description": "Let your bot sign in to sites with logins from your vault.",
+  "description": "Let your bot sign in to sites with logins from your Bitwarden vault.",
   "color": "#175DDC",
   "icon": "vault",
   "recommended": true,

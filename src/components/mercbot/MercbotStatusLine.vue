@@ -2,9 +2,12 @@
 import { computed } from "vue";
 import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotPill from "./MercbotPill.vue";
+import { useThinkingWords } from "./thinkingMotion.js";
 
 // A chat's working line: the faces of the bots working (or the chat's one bot, in its mood) and what they're doing, read
-// out as it changes, and, for the person they work for, Stop beside it, outside what is read out (D-172).
+// out as it changes, and, for the person they work for, Stop beside it, outside what is read out (D-172). While a bot
+// thinks it over, before its run names a step, the words roll through other thinking words (D-228); what is read out
+// stays "Thinking it over", and the words take the room of the longest, so Stop never moves.
 const props = defineProps({
   status: { type: String, required: true },
   faces: { type: Array, required: true },
@@ -12,6 +15,7 @@ const props = defineProps({
   stoppable: { type: Boolean, default: false }
 });
 const emit = defineEmits(["stop"]);
+const { rolling, index, words, word } = useThinkingWords(() => props.status);
 
 // Stop names what it stops for a screen reader: the bots working, or the chat's one bot.
 const stopLabel = computed(() => {
@@ -29,7 +33,15 @@ const stopLabel = computed(() => {
         </span>
       </span>
       <MercbotAvatar v-else-if="faces.length" :bot="faces[0]" :size="25" :state="mood" />
-      <span class="mb-status__text">{{ status }}</span>
+      <span class="mb-status__text" :class="{ 'd-sr-only': rolling }">{{ status }}</span>
+      <span v-if="rolling" class="mb-status__roll" aria-hidden="true">
+        <span
+          v-for="(thought, at) in words"
+          :key="thought"
+          class="mb-status__word"
+          :class="{ 'mb-status__word--shown': thought === word, 'mb-status__word--gone': at === (index + words.length - 1) % words.length }"
+        >{{ thought }}</span>
+      </span>
     </span>
     <MercbotPill v-if="stoppable" class="mb-status__stop" :aria-label="stopLabel" @click="emit('stop')">Stop</MercbotPill>
   </div>
@@ -56,7 +68,8 @@ const stopLabel = computed(() => {
   flex: none;
 }
 
-.mb-status__text {
+.mb-status__text,
+.mb-status__word {
   font-size: 14px;
   line-height: 22px;
   background: linear-gradient(
@@ -78,7 +91,34 @@ const stopLabel = computed(() => {
   to { background-position: 0 0; }
 }
 
+/* The thinking words, each in the same place: the shown one rolls up into view as the one before rolls away. */
+.mb-status__roll {
+  display: inline-grid;
+  overflow: hidden;
+}
+
+.mb-status__word {
+  grid-area: 1 / 1;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateY(70%);
+  transition: opacity 0.3s ease, transform 0.3s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.mb-status__word--gone {
+  transform: translateY(-70%);
+}
+
+.mb-status__word--shown {
+  opacity: 1;
+  transform: translateY(0);
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .mb-status__word {
+    transition: none;
+  }
+
   .mb-status__text {
     animation: none;
     background: none;

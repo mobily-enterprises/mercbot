@@ -16,7 +16,7 @@ import { __testables, createWebsites, websiteFoldersOn } from "../../packages/we
 import { buildLoggerOptions } from "../../server/lib/loggerOptions.js";
 import { startS3Bucket } from "../support/s3Bucket.mjs";
 
-const { baseUrlOf, placeFrom, slugOf } = __testables;
+const { baseUrlOf, placeFrom, slugOf, stillPublished } = __testables;
 
 // A home's own website (D-84), without a database: the copy a page is published as, a folder website's files, the
 // answer check against a local web server, what the person enters, and the routes' refusals.
@@ -82,7 +82,8 @@ test("a published page carries at most what a save copies in", async (context) =
   await Promise.all(pictures.map((name) => writeFile(path.join(files, name), "P")));
   await writeFile(real, `<h1>Many</h1>${pictures.map((name) => `<img src="party.files/${name}">`).join("")}`);
   const error = await pages.published(page, { stamp: "s" }).then(() => null, (caught) => caught);
-  assert.deepEqual([error?.statusCode, error?.code], [413, "files_page_too_big"]);
+  assert.deepEqual([error?.statusCode, error?.code, error?.message], [413, "files_page_too_big",
+    "This page loads more than a published page can carry: at most 60 files and 40 MB in all. Ask its bot for fewer or smaller pictures, then publish it again."]);
   await writeFile(real, `<h1>Fewer</h1>${pictures.slice(1).map((name) => `<img src="party.files/${name}">`).join("")}`);
   assert.equal((await pages.published(page, { stamp: "s" })).files.length, 60);
 });
@@ -336,6 +337,19 @@ test("what the person enters: the website's address, where it uploads, and keys 
   assert.throws(() => placeFrom({ ...s3, bucket: "a/b" }), { code: "websites_bucket_invalid" });
   assert.deepEqual(["/files/bot/Pages/Crème Brûlée Night.html", "/files/bot/Pages/!!!.html", "/files/shared/Pages/q3-report.html"].map(slugOf),
     ["creme-brulee-night", "page", "q3-report"]);
+});
+
+test("a website with pages on it names them and says where each is unpublished before it's removed or moved", () => {
+  const said = (paths, more, doing) => {
+    const error = stillPublished(paths, more, doing);
+    return [error.statusCode, error.code, error.message];
+  };
+  assert.deepEqual(said(["/files/bot/Pages/party.html"], false, "removing the website"), [409, "websites_pages_published",
+    "The page “party” is published on this website. Unpublish it before removing the website: open the page, select Share, then Unpublish."]);
+  assert.deepEqual(said(["/files/bot/Pages/party.html", "/files/shared/Pages/Q3 report.html"], false, "changing where the website uploads"), [409, "websites_pages_published",
+    "The pages “party” and “Q3 report” are published on this website. Unpublish them before changing where the website uploads: open each page, select Share, then Unpublish."]);
+  assert.deepEqual(said(["/files/bot/Pages/a.html", "/files/bot/Pages/b.html", "/files/bot/Pages/c.html"], true, "removing the website")[2],
+    "The pages “a”, “b”, “c” and others are published on this website. Unpublish them before removing the website: open each page, select Share, then Unpublish.");
 });
 
 // A page on the home's website reaches outside the home (D-66): only its owners and

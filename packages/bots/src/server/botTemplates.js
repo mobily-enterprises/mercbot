@@ -288,7 +288,7 @@ export function createBotTemplates({ records, profiles, integrations, env, templ
           kind: "event",
           role: "system",
           body: {
-            text: `Now a ${template.tag} bot`,
+            text: `Now on the ${template.tag} template`,
             detail: `${after.name} now follows ${where} ${template.tag} template${after.additions ? ", with its own additions on top" : ""}.`
           }
         },

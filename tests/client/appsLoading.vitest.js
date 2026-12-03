@@ -113,10 +113,11 @@ describe("Connect apps for a screen reader", () => {
     expect(await dialogOf({ appId: "notion" })).toMatch(/<div class="mb-apps-modal[^"]*" role="dialog" aria-label="Notion">/u);
   });
 
-  it("shows each app's badge as its word, with what it means as its name, on the catalogue and on the app's page", async () => {
+  it("shows a Beta app's badge as its word, with what it means as its name, on the app's page, and not on every catalogue row", async () => {
     const badge = /<span class="mb-badge" role="img" aria-label="Beta: built, not yet tested by hand" title="Beta: built, not yet tested by hand">Beta<\/span>/gu;
-    // The catalogue lists Notion twice: under Recommended for you and in its category.
-    expect((await dialogOf({})).match(badge)).toHaveLength(2);
+    // The catalogue lists Notion twice (under Recommended for you and in its category), with no Beta: it tells no row
+    // apart (UX pass).
+    expect((await dialogOf({})).match(badge)).toBeNull();
     expect((await dialogOf({ appId: "notion" })).match(badge)).toHaveLength(1);
   });
 });
@@ -159,5 +160,37 @@ describe("Connect apps when its list didn't load", () => {
   it("doesn't say a linked skill was deleted when the list didn't load", async () => {
     const { html } = await failedWith(Object.assign(new TypeError("Failed to fetch"), { status: 0 }), { skillId: "s1" });
     expect(html).not.toContain("That skill has been deleted.");
+  });
+});
+
+// Connect apps calls what it lists apps, never by the code's word for them (User experience pass): its search's
+// heading, and Your apps and skills' Show all.
+describe("Connect apps' words for what it lists", () => {
+  const app = (index) => ({ id: `app${index}`, name: `App ${index}`, category: "Productivity", badge: "b", installed: true, connectors: [], skills: [], accounts: [], actions: [], info: {} });
+
+  async function page(props, drive = () => {}) {
+    list.answer = Promise.resolve({ plugins: Array.from({ length: 8 }, (_, index) => app(index + 1)), skills: [], managesHome: true });
+    const shown = createSSRApp({ render: () => h(MercbotAppsModal, { modelValue: true, ...props }) });
+    shown.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+    shown.mixin({
+      async serverPrefetch() {
+        if (this.$.type !== MercbotAppsModal) return;
+        await vi.waitFor(() => expect(this.$.setupState.loaded).toBe(true));
+        drive(this.$.setupState);
+      }
+    });
+    return (await renderToString(shown)).replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ");
+  }
+
+  it("heads the apps its search finds Apps", async () => {
+    const words = await page({}, (setup) => { setup.query = "App"; });
+    expect(words).toContain(" Apps App 1 ");
+    expect(words).not.toContain("Plugins");
+  });
+
+  it("offers Show all 8 apps on Your apps and skills", async () => {
+    const words = await page({ startPage: "manage" });
+    expect(words).toContain("Show all 8 apps");
+    expect(words).not.toContain("plugins");
   });
 });

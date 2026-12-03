@@ -8,7 +8,7 @@ import { shellPreferences } from "@/components/mercbot/shellPreferences.js";
 import AppIconPicker from "./AppIconPicker.vue";
 import AppRenameDialog from "./AppRenameDialog.vue";
 import { appsApi, errorText } from "./appsApi.js";
-import { APP_EXAMPLES, showsCreateTile } from "./appsIntro.js";
+import { APP_EXAMPLES, APP_REQUEST_START, showsCreateEntry, showsCreateTile } from "./appsIntro.js";
 import { broughtBackText, canBringBack, removedTiles, removeQuestion } from "./appRemoval.js";
 import AppTile from "./AppTile.vue";
 import AppUpdateDialog from "./AppUpdateDialog.vue";
@@ -54,9 +54,8 @@ const tab = computed({
 
 // A list that couldn't be read says so (`problem`, `tablesProblem`), with Try again, never an empty home.
 const state = reactive({ loading: true, problem: "", apps: [], pins: [], builder: null, tables: [], tablesLoading: true, tablesProblem: "", retired: [] });
-const { snackbar, notify } = useSnackbar();
-// A confirmation goes after 3 seconds; what went wrong, often naming apps to go and open, stays 10 (Material 3's longest).
-const snackbarTimeout = computed(() => (snackbar.color === "error" ? 10000 : 3000));
+// A confirmation goes after 3 seconds; what went wrong, often naming apps to go and open, stays 10 (useSnackbar).
+const { snackbar, notify, timeout: snackbarTimeout } = useSnackbar();
 const pinned = computed(() => new Set(state.pins));
 const liveTables = computed(() => state.tables.filter((table) => !table.obsolete));
 // Views (D-55) sit with the apps, and can be picked out once there are any.
@@ -65,6 +64,8 @@ const hasViews = computed(() => state.apps.some((app) => app.kind === "view") ||
 const tiles = computed(() => state.apps.filter((app) => showing.value === "all" || (app.kind === "view") === (showing.value === "views")));
 const builderName = computed(() => state.builder?.name || "Mercbot");
 const createTile = computed(() => showsCreateTile({ seen: shellPreferences.appsIntroSeen, apps: state.apps.length, showing: showing.value }));
+// Once the tile has gone, a compact Create an app stays, which goes straight to the Builder's chat (D-235).
+const createEntry = computed(() => !state.loading && !state.problem && showsCreateEntry({ seen: shellPreferences.appsIntroSeen, apps: state.apps.length, showing: showing.value }));
 const explaining = ref(false);
 useReturnFocus(explaining);
 // Reading the explanation, whichever way it's closed, is what puts the tile away.
@@ -137,7 +138,7 @@ onMounted(() => {
 
 // Removing an app (D-149): owners and admins, from its tile's menu, once they've confirmed.
 const removing = ref(null);
-const question = computed(() => (removing.value ? removeQuestion(removing.value) : { title: "", text: "" }));
+const question = computed(() => (removing.value ? removeQuestion(removing.value) : { title: "", text: "", confirmLabel: "" }));
 async function removeApp() {
   const app = removing.value;
   try {
@@ -231,14 +232,14 @@ async function togglePin(app) {
   }
 }
 
-function openBuilder() {
-  router.push({ path: paths.page("/"), query: { bot: state.builder.id } });
-}
-
+// The person's direct chat with the Builder, with the start of a request ready to finish (D-235): a message they'd
+// begun there stays.
 async function newApp() {
   try {
     if (!state.builder) state.builder = (await appsApi.builder()).builder;
-    openBuilder();
+    // Read when pressed: the chats' client isn't BotApp Center's to load.
+    const { askInChat } = await import("./askInChat.js");
+    await askInChat(router, { chat: paths.page("/"), botId: String(state.builder.id), line: APP_REQUEST_START, keep: true });
   } catch (error) {
     notify(errorText(error, "The Builder's chat couldn't open."), "error");
   }
@@ -269,8 +270,10 @@ async function newApp() {
         <div v-if="state.loading" class="apps-home__grid">
           <v-skeleton-loader v-for="index in 4" :key="index" type="card" height="140" />
         </div>
-        <div v-if="canUpdateAll && showing !== 'retired'" class="d-flex justify-end mb-2">
-          <v-btn color="primary" variant="tonal" prepend-icon="$sync" v-pending="updatingAll" data-testid="apps-update-all" @click="!updatingAll && updateAll()">{{ updatingAll ? "Updating…" : "Update all" }}</v-btn>
+        <div v-if="createEntry || (canUpdateAll && showing !== 'retired')" class="d-flex justify-end flex-wrap ga-2 mb-2">
+          <v-btn v-if="canUpdateAll && showing !== 'retired'" color="primary" variant="tonal" prepend-icon="$sync" v-pending="updatingAll" data-testid="apps-update-all" @click="!updatingAll && updateAll()">{{ updatingAll ? "Updating…" : "Update all" }}</v-btn>
+          <!-- A returning person's way to start an app (D-235): straight to the Builder's chat. -->
+          <v-btn v-if="createEntry" color="primary" variant="tonal" prepend-icon="$add" data-testid="create-app-entry" @click="newApp">Create an app</v-btn>
         </div>
         <v-chip-group v-if="(state.apps.length && hasViews) || state.retired.length" v-model="showing" mandatory class="mb-2" aria-label="Show">
           <v-chip value="all" size="small" filter>All</v-chip>
@@ -417,7 +420,7 @@ async function newApp() {
       :model-value="Boolean(removing)"
       :title="question.title"
       :text="question.text"
-      confirm-label="Remove"
+      :confirm-label="question.confirmLabel"
       @update:model-value="(open) => { if (!open) removing = null; }"
       @confirm="removeApp"
     />

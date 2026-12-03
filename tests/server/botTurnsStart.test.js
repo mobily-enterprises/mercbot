@@ -101,7 +101,7 @@ function turnsOn(slow) {
   return createBotTurns({
     records,
     knowledge: { forTurn: slow(null), stateLines: slow([]), toolsFor: () => ({}) },
-    roomsMemory: { limits: ROOMS_MEMORY_LIMITS, stateLines: slow(["- What you remember of the home's public chats you're in: nothing yet."]), homeName: slow("Rossi") },
+    roomsMemory: { limits: ROOMS_MEMORY_LIMITS, stateLines: slow(["- What you remember of the home's public rooms you're in: nothing yet."]), homeName: slow("Rossi") },
     commonKnowledge: { stateLines: slow(["- The home's common knowledge: none yet."]) },
     profiles: { findById: slow({ email: "ada@example.com" }) },
     account: doubles.account,
@@ -151,8 +151,8 @@ test("a turn's start reads its tools' settings and its current state together: 3
     '- This chat: "Trip", public: everyone in this home can open it.',
     "- People in it: Ada, Ben. The other bots in it: Max.",
     "- Who you're working for now: Ada. Cards you make are for Ada, and only Ada can answer them.",
-    "- You read this chat from Tuesday, December 1 at 8:00 AM UTC: 40 earlier messages aren't in your view. If someone asks you to read further back, call read_further_back.",
-    "- Their time zone: UTC. It's now Thursday, December 3 at 9:00 AM UTC there.",
+    "- You read this chat from Tuesday 1 December at 08:00 UTC: 40 earlier messages aren't in your view. If someone asks you to read further back, call read_further_back.",
+    "- Their time zone: UTC. It's now Thursday 3 December at 09:00 UTC there.",
     "- This chat's computer: you lead this chat, so you alone use it. It's awake, showing https://example.com. Everyone who can open this chat can use what it's signed in to.",
     "- Hand-over: none pending. The person can't reach your screen right now; if they want it, call ask_for_help, because saying it in words does nothing.",
     "- Waiting for their approval: nothing.",
@@ -166,7 +166,7 @@ test("a turn's start reads its tools' settings and its current state together: 3
     "- Your routines in this chat: Morning news (Every day at 8; cron 0 8 * * * in UTC).",
     "Your notes for the job in hand (keep them up to date with keep_notes):\n- Booked the flight",
     "- The home's common knowledge: none yet.",
-    "- What you remember of the home's public chats you're in: nothing yet."
+    "- What you remember of the home's public rooms you're in: nothing yet."
   ].join("\n"));
   assert.deepEqual([value.tools.isBuilder, value.tools.leader.botName, value.tools.builder.name], [false, "Juno", "Max"]);
 });

@@ -237,7 +237,10 @@ test("Stop ends it for its person or a manager, and the bots then answer what wa
   assert.equal(meanwhile.pending, true, "Bo is busy with the discussion");
   assert.deepEqual(turns.map((turn) => turn.bot), ["Ada"]);
 
-  await assert.rejects(chat.stopDiscussion(kitchen, card.id, as(lee)), { statusCode: 403, code: "bots_discussion_forbidden" }, "another member can't");
+  await assert.rejects(chat.stopDiscussion(kitchen, card.id, as(lee)), {
+    statusCode: 403, code: "bots_discussion_forbidden",
+    message: "Only the person who started this discussion, the person who started this chat and the home's owners and admins can stop it."
+  }, "another member can't");
   const stopped = await chat.stopDiscussion(kitchen, card.id, as(pat));
   assert.deepEqual([stopped.message.body.status, stopped.message.body.ended, stopped.message.body.stoppedBy.id], ["ended", "stopped", pat], "a manager can");
   release();

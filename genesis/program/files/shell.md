@@ -121,7 +121,9 @@ does, within limits per command, per bot and per home (D-47, D-112, D-126, D-127
   through `npm run deploy:prepare`) and the start check the host through it before anything else
   (`scripts/namespace.sh --check-install` and `--check`; the install's leaves a store host to the start's). A path to no file stops them naming the variable, the path it
   was given and the scripts in `scripts/hosting/`; a host without one of these stops them with one
-  plain sentence ending "See README → Hosting requirements." and the error underneath. gVisor, the
+  plain sentence ending "See README → Hosting requirements." and the error underneath; on a person's own computer
+  (`local.sh`) the sentence ends "See "What your computer needs" in help/own-copy.md (/help/own-copy in Mercbot).",
+  the page that person reads. gVisor, the
   base image, the offline install inside gVisor, the Craft apps and Chrome are the same on every
   host.
 - **One sandbox's pieces (`gvisor.js`, `@local/files/gvisor`, and `gateway.js`, `@local/files/gateway`):** what the

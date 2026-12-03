@@ -268,7 +268,7 @@
                 ]
               },
               {
-                "label": "Cancel it",
+                "label": "Cancel event",
                 "icon": "close",
                 "showIf": "=row.status == \"Confirmed\"",
                 "do": [
@@ -376,7 +376,7 @@
             ],
             "actions": [
               {
-                "label": "Going",
+                "label": "Mark as going",
                 "icon": "done",
                 "showIf": "=row.status != \"Going\"",
                 "do": [
@@ -394,7 +394,7 @@
                 ]
               },
               {
-                "label": "Waiting list",
+                "label": "Move to the waiting list",
                 "icon": "clock",
                 "showIf": "=row.status != \"Waiting list\"",
                 "do": [

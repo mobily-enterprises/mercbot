@@ -86,13 +86,16 @@ function splitEntries(entries, { folded, moreOpen, openId, now }) {
 
 /**
  * A bot's template as its sidebar row shows it: its tag after the bot's name, and the line its description gives on
- * hover, "" for both while it has no template (D-98, the chip's source).
- * @param {{ template?: { tag: string, description: string } | null }} bot
+ * hover, "" for both while it has no template (D-98, the chip's source). The library's General helper has no job to
+ * name, so its "general" is left out beside the name, as in other lists (MercbotTemplateTag.vue), unless the bot has
+ * additions of its own (D-240, D-242); its line on hover stays.
+ * @param {{ template?: { tag: string, description: string, source?: string } | null, hasAdditions?: boolean }} bot
  */
 function templateOfRow(bot) {
   const template = bot.template || null;
   if (!template) return { templateName: "", templateLine: "" };
-  return { templateName: template.tag, templateLine: `Template ${template.tag}: ${template.description}` };
+  const unnamed = template.source === "library" && template.tag === "general" && !bot.hasAdditions;
+  return { templateName: unnamed ? "" : template.tag, templateLine: `Template ${template.tag}: ${template.description}` };
 }
 
 const entryOf = (kind, member, chat) => ({

@@ -94,7 +94,7 @@ test("bots export, import and change many records through CSV files", async (con
     assert.deepEqual(rows.map((row) => row.slice(1)).sort(), [["Acme", "Active", "1250.5"], ["Bolt", "Paused", "10"], ["Cog", "Active", ""]]);
     const filtered = await run(tools.dataExport, { table: "suppliers", where: 'status == "Active"', path: "/files/chat/active.csv" });
     assert.equal(filtered.rows, 2);
-    assert.deepEqual(await run(tools.dataExport, { table: "suppliers", where: 'stauts == "x"' }), { error: "The formula uses a field that doesn't exist." });
+    assert.deepEqual(await run(tools.dataExport, { table: "suppliers", where: 'stauts == "x"' }), { error: 'suppliers has no field "stauts" to filter on. Filter on one of name, status or spend.' });
 
     // Bolt becomes Active and keeps its spend (an empty cell changes nothing); Cog is marked obsolete.
     const byName = Object.fromEntries(rows.map((row) => [row[1], row[0]]));

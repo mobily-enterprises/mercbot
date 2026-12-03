@@ -171,6 +171,14 @@ describe("resetting a chat's computer", () => {
     expect(reset(await computers({ chat: bens, me: "1", manages: true })), "an owner or admin").toBe(false);
   });
 
+  // Reset beside Watch and Take over says what it does there, not only in its question (UX pass).
+  it("says beside it what it does", async () => {
+    computer.answers.set("9", status());
+    const html = await computers({ chat: { ...KITCHEN, madeBy: "2" } });
+    expect(html.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ")).toContain("Reset signs this computer out of everything and closes its pages; the chat and its files stay.");
+    expect(await computers({ chat: KITCHEN })).not.toContain("Reset signs this computer out");
+  });
+
   it("is held while someone else has the computer", async () => {
     computer.answers.set("9", status({ control: { userId: "1", name: "Anna Rossi", since: "2026-11-22T10:00:00Z" } }));
     expect(reset(await computers({ chat: KITCHEN, manages: true }))).toBe(true);

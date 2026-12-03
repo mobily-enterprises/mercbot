@@ -12,7 +12,7 @@ import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import { linksOf } from "./tableLinks.js";
 import SelectField from "@jskit-ai/http-web/client/components/SelectField";
 import { accessOf, isCalculated, isPersonal, isPrivate, isRollup } from "@local/apps/shared";
-import { actorName, showValue, whenText as when } from "./appRuntime.js";
+import { FIELD_TYPE_WORDS, actorName, showValue, whenText as when } from "./appRuntime.js";
 import { exportTable, importRows, matchColumns, readSheetFile } from "./sheets.js";
 import { useSnackbar } from "./useSnackbar.js";
 import { useReturnFocus } from "../mercbot/useReturnFocus.js";
@@ -39,7 +39,7 @@ const editor = reactive({ open: false, record: null });
 // A record's history, 50 changes at a time, newest first: `more` while older ones remain (Show older).
 // One that couldn't load says so in the drawer (`problem`), with Try again, never "No changes recorded."
 const history = reactive({ open: false, record: null, events: [], loading: false, more: false, problem: "" });
-const { snackbar, notify } = useSnackbar();
+const { snackbar, notify, timeout: snackbarTimeout } = useSnackbar();
 const fieldsDialog = reactive({ open: false, removing: null });
 const importing = reactive({ open: false, file: null, rows: [], match: null, problem: "", errors: [], busy: false });
 useReturnFocus(() => fieldsDialog.open);
@@ -86,7 +86,10 @@ const links = computed(() => {
 // Calculated fields (D-78) are worked out on every read, not stored: the database can't search, sort, filter or
 // group by them, which the table and its Fields say in a line, rather than leaving a column that doesn't sort.
 const calculated = computed(() => fields.value.filter(isCalculated));
-/** A field in the table's field list: its name and type, and what a calculated field or a roll-up works out. */
+/**
+ * A field in the table's field list, under its name: its type in words (a link names the table it links to), and what a
+ * calculated field or a roll-up works out. Never its stored key or the type's code.
+ */
 function fieldWords(field) {
   const rollup = field.options?.rollup;
   const worked = isCalculated(field)
@@ -94,7 +97,9 @@ function fieldWords(field) {
     : isRollup(field)
       ? ` · ${rollup.measure}${rollup.field ? ` of ${rollup.field}` : ""} of linked ${rollup.from}${rollup.where ? ` where ${rollup.where.slice(1)}` : ""}`
       : "";
-  return `${field.key} · ${field.type}${worked}`;
+  const target = field.type === "link" ? tables.value.find((entry) => entry.id === field.options?.target)?.label : "";
+  const type = target ? `Link to ${target}` : FIELD_TYPE_WORDS[field.type] || field.type;
+  return `${type}${worked}`;
 }
 const calculatedNames = computed(() => calculated.value.map((field) => field.label).join(", "));
 const headers = computed(() => [
@@ -168,10 +173,14 @@ function onOptions(next) {
 
 const edit = (record = null) => Object.assign(editor, { open: true, record });
 
+// Marking a record obsolete can be taken back, so it happens at once, its snackbar naming it with Undo, which restores
+// it, as Restore in its menu does.
 async function setObsolete(record, obsolete) {
+  const name = titleOf(record);
   try {
     await (obsolete ? appsApi.obsoleteRecord(key.value, record.id) : appsApi.restoreRecord(key.value, record.id));
-    notify(obsolete ? "Marked obsolete. It's hidden, not deleted." : "Restored.");
+    if (obsolete) notify(`${name} is marked obsolete. It's hidden, not deleted.`, undefined, { label: "Undo", run: () => setObsolete(record, false) });
+    else notify(`${name} is back.`);
     await load();
   } catch (error) {
     fail(error);
@@ -446,7 +455,12 @@ const titleOf = (record) => (record ? String(record[table.value?.titleFieldId] ?
       </div>
     </v-navigation-drawer>
 
-    <v-snackbar v-model="snackbar.open" :color="snackbar.color" timeout="3000">{{ snackbar.text }}</v-snackbar>
+    <v-snackbar v-model="snackbar.open" :color="snackbar.color" :timeout="snackbarTimeout">
+      {{ snackbar.text }}
+      <template v-if="snackbar.action" #actions>
+        <v-btn variant="text" @click="snackbar.open = false; snackbar.action.run()">{{ snackbar.action.label }}</v-btn>
+      </template>
+    </v-snackbar>
   </div>
 </template>
 

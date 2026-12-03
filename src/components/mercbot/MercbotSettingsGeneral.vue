@@ -4,7 +4,6 @@ import { useRouter } from "vue-router";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
 import MercbotHomeName from "./MercbotHomeName.vue";
-import MercbotSettingsNotifications from "./MercbotSettingsNotifications.vue";
 import MercbotSettingsSelect from "./MercbotSettingsSelect.vue";
 import MercbotSwitch from "./MercbotSwitch.vue";
 import { accountApi } from "./accountApi.js";
@@ -194,8 +193,6 @@ onMounted(async () => {
       </div>
     </div>
 
-    <MercbotSettingsNotifications @notify="emit('notify', $event)" />
-
     <template v-if="home">
       <p class="mb-set-group">Home</p>
       <div class="mb-set-card">
@@ -207,10 +204,10 @@ onMounted(async () => {
     <div class="mb-set-card">
       <div class="mb-set-row">
         <span class="mb-set-row__text">
-          <span class="mb-set-row__label">Timezone</span>
+          <span class="mb-set-row__label">Time zone</span>
           <span class="mb-set-row__description">Used for routines and the times your bots mention.</span>
         </span>
-        <MercbotSettingsSelect v-model="shellPreferences.timeZone" label="Timezone" :options="timeZones" searchable :width="320" />
+        <MercbotSettingsSelect v-model="shellPreferences.timeZone" label="Time zone" :options="timeZones" searchable :width="320" />
       </div>
     </div>
 

@@ -137,6 +137,24 @@ test("bots are invited into a public room by anyone in the home, into a private 
   await assert.rejects(kit.chats.removeBot(withAda.id, ada, as(pat)), { statusCode: 409, code: "bots_chat_direct" });
 });
 
+test("inviting people and bots writes one line in the room, by whoever invited them, naming those added", async (context) => {
+  const { kit, news, pat, kim, lee, ada, bo, as } = await setup(context);
+  const { chat: plans } = await kit.chats.create({ kind: "private", title: "Plans" }, as(pat));
+  const lines = async () => (await kit.knex("messages").where({ conversation_id: plans.id, kind: "event" }).orderBy("id"))
+    .map((row) => ({ role: row.role, author: String(row.author_user_id), event: row.body.event, text: row.body.text }));
+
+  news.length = 0;
+  await kit.chats.addMembers(plans.id, { people: [kim] }, as(pat));
+  assert.deepEqual((await lines()).slice(1), [{ role: "user", author: pat, event: "members_added", text: "Pat added Kim." }]);
+  assert.ok(news.some((event) => event.type === "messages" && event.chatId === plans.id), "its people's open pages read the line");
+
+  // Someone already in it isn't named again; people first, then bots, the last after "and".
+  await kit.chats.addMembers(plans.id, { people: [kim, lee], bots: [ada, bo] }, as(kim));
+  assert.deepEqual((await lines()).slice(2), [{ role: "user", author: kim, event: "members_added", text: "Kim added Lee, Ada and Bo." }]);
+  await kit.chats.addMembers(plans.id, { people: [kim, lee], bots: [ada, bo] }, as(pat));
+  assert.equal((await lines()).length, 3, "nobody new, no line");
+});
+
 test("a public room's news reaches everyone in the home; a private room's only its people", async (context) => {
   const { kit, news, pat, kim, as, everyone } = await setup(context);
   const { chat: garden } = await kit.chats.create({ title: "Garden" }, as(pat));
@@ -174,10 +192,10 @@ test("the public rooms a person isn't in come newest first, a page at a time, wi
 test("a person's chat with another person is private, made once for the pair in each home, and takes nobody else", async (context) => {
   const { kit, news, homeId, pat, kim, lee, ada, as } = await setup(context);
 
-  await assert.rejects(kit.chats.personDirect(pat, as(pat)), { statusCode: 400, code: "bots_direct_self", message: "That's you." });
+  await assert.rejects(kit.chats.personDirect(pat, as(pat)), { statusCode: 400, code: "bots_direct_self", message: "You can't start a chat with yourself." });
   const elsewhere = await homeOfPeople(kit, ["Stranger"]);
   for (const someone of [elsewhere.people[0], "999999999", "nobody"]) {
-    await assert.rejects(kit.chats.personDirect(someone, as(pat)), { statusCode: 404, code: "bots_person_not_found" });
+    await assert.rejects(kit.chats.personDirect(someone, as(pat)), { statusCode: 404, code: "bots_person_not_found", message: "That person isn't in this home." });
   }
 
   // Pat and Kim open it at once: one chat, theirs alone, each seeing the other.

@@ -59,7 +59,8 @@ and the files routes call it.
   `'self'` files and inline styles and scripts, `connect-src`, `form-action`, frames, workers, objects
   and `base-uri` all `'none'`, `frame-ancestors 'self'`, `sandbox allow-scripts`, no referrer, devices off
   and no caching.
-- **The helper** makes tabs switch and gives checklists switches, a counter and Reset. Tab reaches the tab shown
+- **The helper** makes tabs switch and gives checklists switches, a counter and Reset, which acts at once and is
+  Undo for 8 seconds after (D-236). Tab reaches the tab shown
   (the others are out of the Tab order), Left and Right move to the one before or after, round the ends, Home and End
   to the first and last, and each tab names the panel it shows. A checklist switch takes a 48 px touch and, under
   reduced motion, changes at once. It sends the

@@ -182,7 +182,10 @@
               "status": "Confirmed"
             },
             "fields": [
-              "name",
+              {
+                "field": "name",
+                "label": "Client's name"
+              },
               "email",
               "phone",
               "service",
@@ -235,7 +238,10 @@
               "status": "Confirmed"
             },
             "fields": [
-              "name",
+              {
+                "field": "name",
+                "label": "Client's name"
+              },
               "email",
               "phone",
               "service",
@@ -256,7 +262,7 @@
             "title": "=row.name",
             "supporting": "=service_line(row.minutes, row.price)",
             "chip": {
-              "value": "=row.bookable ? \"Bookable\" : \"Not offered\"",
+              "value": "=row.bookable ? \"Bookable\" : \"Not bookable\"",
               "tone": "=row.bookable ? \"success\" : \"neutral\""
             },
             "fields": [
@@ -350,7 +356,7 @@
                 ]
               },
               {
-                "label": "Mark done",
+                "label": "Mark as done",
                 "icon": "check",
                 "showIf": "=status_of(row.status) == \"Confirmed\"",
                 "do": [
@@ -363,12 +369,12 @@
                     }
                   },
                   {
-                    "notify": "Marked done."
+                    "notify": "Marked as done."
                   }
                 ]
               },
               {
-                "label": "Cancel it",
+                "label": "Cancel appointment",
                 "icon": "close",
                 "showIf": "=status_of(row.status) == \"Requested\" || status_of(row.status) == \"Confirmed\"",
                 "do": [
@@ -381,13 +387,16 @@
                     }
                   },
                   {
-                    "notify": "Cancelled."
+                    "notify": "Appointment cancelled."
                   }
                 ]
               }
             ],
             "edit": [
-              "name",
+              {
+                "field": "name",
+                "label": "Client's name"
+              },
               "email",
               "phone",
               "service",
@@ -453,7 +462,7 @@
             "buttons": [
               {
                 "type": "button",
-                "label": "Request it",
+                "label": "Request appointment",
                 "icon": "add",
                 "emphasis": "primary",
                 "disabled": "=!form.valid",

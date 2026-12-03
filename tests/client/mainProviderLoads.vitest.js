@@ -7,20 +7,19 @@ const loaded = vi.hoisted(() => []);
 const section = (name) => ({ __esModule: true, default: (loaded.push(name), { name, render: () => null }) });
 vi.mock("../../src/components/account/settings/AccountSettingsProfileSection.vue", () => section("profile"));
 vi.mock("../../src/components/account/settings/AccountSettingsPreferencesSection.vue", () => section("preferences"));
-vi.mock("../../src/components/account/settings/AccountSettingsBotsSection.vue", () => section("bots"));
-vi.mock("../../src/components/account/settings/AccountSettingsUsageSection.vue", () => section("usage"));
 const { MainClientProvider } = await import("../../packages/main/src/client/providers/MainClientProvider.js");
 
 describe("Mercbot's client provider", () => {
-  it("loads none of the 4 account settings sections as every page starts it, and each once its page shows it", async () => {
+  it("loads neither of the 2 account settings sections as every page starts it, and each once its page shows it", async () => {
     const registered = new Map();
     MainClientProvider.setup({ components: { register: (id, component) => registered.set(id, component) } });
     expect(loaded).toEqual([]);
-    const sections = ["profile", "preferences", "bots", "usage"];
+    const sections = ["profile", "preferences"];
     for (const name of sections) {
       const component = registered.get(`local.main.account-settings.section.${name}`);
       expect((await component.__asyncLoader()).name).toBe(name);
     }
     expect(loaded).toEqual(sections);
+    expect([...registered.keys()].filter((id) => id.startsWith("local.main.account-settings."))).toEqual(sections.map((name) => `local.main.account-settings.section.${name}`));
   });
 });

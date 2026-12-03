@@ -1,6 +1,7 @@
 import { createSSRApp, h, ref } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { describe, expect, it, vi } from "vitest";
+import { rendered } from "./ssrRendered.js";
 
 // Settings → Files where a copy built on Mercbot turned WebDAV storage off (D-208): the storage route says so
 // (`webdav: false`), and the page doesn't offer the home's own storage; a home already on it sees it as where its files
@@ -36,5 +37,26 @@ describe("WebDAV storage in Settings → Files", () => {
     expect(html).toContain("This copy of Mercbot no longer offers it. The files stay there until you choose another place.");
     expect(html).not.toContain("Address");
     expect(html).toMatch(/<button[^>]*disabled[^>]*>\s*Save\s*<\/button>/u);
+  });
+});
+
+describe("Settings → Files' Save", () => {
+  /** The page's Save button's words once it shows `storage` and the person chose `kind`. */
+  async function saveWords(storage, kind) {
+    const { html } = await rendered(MercbotSettingsFiles, {}, (setup) => {
+      setup.show(storage);
+      setup.kind = kind;
+    });
+    return /<div class="mb-files-set__actions"[^>]*>[\s\S]*?<button[^>]*>\s*([^<]*?)\s*<\/button>/u.exec(html)?.[1];
+  }
+  const ON_MERCBOT = { kind: "mercbot", driveAccounts: [{ id: "4", label: "pat@example.com" }], move: null, webdav: true };
+
+  it("says it moves the files when another place is chosen", async () => {
+    expect(await saveWords(ON_MERCBOT, "drive")).toBe("Save and move the files");
+    expect(await saveWords(ON_MERCBOT, "webdav")).toBe("Save and move the files");
+  });
+
+  it("is a plain Save where the files already are", async () => {
+    expect(await saveWords(ON_MERCBOT, "mercbot")).toBe("Save");
   });
 });

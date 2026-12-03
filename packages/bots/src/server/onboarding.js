@@ -69,24 +69,46 @@ const peopleCard = () => ({
   }
 });
 
+/**
+ * The welcome's first words (D-238): the first time, Mercbot's hello; for a person who has met a main bot in another
+ * home (`returning`), this home's own, by its name, with the bot's.
+ * @param {{ firstName: string, returning?: boolean, homeName?: string, botName?: string }} who
+ */
+const greetingFor = ({ firstName, returning = false, homeName = "", botName = DEFAULT_BOT_NAME }) => (returning
+  ? `Welcome to ${homeName || "your new home"}, ${firstName}. I'm ${botName}, this home's main bot: rename me on my card whenever you like.`
+  : `Good to have you here, ${firstName}. From now on I'll be looking after things for you, at work and at home.`);
+
 // step -> (context) => { messages, next, rename? }
 export const ONBOARDING_STEPS = {
-  start: ({ firstName }) => ({
-    next: "ask-name",
-    messages: [
-      text({ text: `Good to have you here, ${firstName}. From now on I'll be looking after things for you, at work and at home.` }),
-      {
-        kind: "choice",
-        role: "bot",
-        body: {
-          purpose: "bot-name",
-          question: "First things first: pick a name for me. You're free to rename me any time.",
-          options: pickNameOptions(),
-          chosen: null
+  // A person who has met a main bot in another home (`returning`) isn't asked to name this one or told again how bots
+  // work: this home's greeting, then only its own questions (D-238).
+  start: ({ firstName, returning = false, homeName = "", bot, offerBots = false, askPeople = false }) => {
+    if (returning) {
+      return {
+        next: offerBots ? "home-for" : askPeople ? "home-people" : null,
+        messages: [
+          text({ text: greetingFor({ firstName, returning, homeName, botName: bot?.name }) }),
+          ...(offerBots ? [homeForCard()] : askPeople ? [peopleCard()] : [])
+        ]
+      };
+    }
+    return {
+      next: "ask-name",
+      messages: [
+        text({ text: greetingFor({ firstName }) }),
+        {
+          kind: "choice",
+          role: "bot",
+          body: {
+            purpose: "bot-name",
+            question: "First things first: pick a name for me. You're free to rename me any time.",
+            options: pickNameOptions(),
+            chosen: null
+          }
         }
-      }
-    ]
-  }),
+      ]
+    };
+  },
   confirm: ({ firstName, chosenName }) => ({
     next: "rename",
     messages: [text({ text: `${chosenName} it is. Nice to meet you properly, ${firstName}!` })]
@@ -103,7 +125,8 @@ export const ONBOARDING_STEPS = {
   }),
   // After what the home is for is answered: whether anyone else will use it, while that's still worth asking.
   "people-offer": ({ askPeople = false }) => (askPeople ? { next: "home-people", messages: [peopleCard()] } : { next: "about", messages: [] }),
-  about: () => ({
+  // Not again for a person who has met a main bot in another home (D-238): their welcome ends here.
+  about: ({ returning = false } = {}) => (returning ? { next: null, messages: [] } : {
     next: "connect",
     messages: [
       text({
@@ -213,9 +236,11 @@ const WAITING = new Set(["ask-name", "home-for", "home-people"]);
  *   whose those calls are
  * @param {import("@local/notices/server/types").Notices} dependencies.notices
  * @param {{ findById: (workspaceId: string, options: object) => Promise<{ name?: string } | null> }} dependencies.workspaces
- *   the home's name, which its everyone chat takes
+ *   the home's name, which its everyone chat takes and a returning person's welcome says
+ * @param {(reason: string) => object} dependencies.systemContext the bots' system context: whether a person has met a
+ *   main bot in another home (D-238) is read across homes
  */
-export function createOnboarding({ records, chats, model, meter, notices, workspaces }) {
+export function createOnboarding({ records, chats, model, meter, notices, workspaces, systemContext }) {
   const { bots, chats: store, messages, newBots } = records;
   const { homeOf, personOf } = createCallerReaders();
   const tell = (people, event) => notices.publishEach("bots", people.map(String), event)
@@ -264,6 +289,14 @@ export function createOnboarding({ records, chats, model, meter, notices, worksp
   const offersBots = async (bot, options) => Boolean(bot.is_main) && !(await newBots.anyBesidesMain(options));
   /** Whether it should still ask if anyone else will use the home: of an owner or admin, while it has no everyone chat. */
   const asksPeople = async (bot, options) => Boolean(bot.is_main) && managesHome(options) && !(await store.everyoneChat(options));
+  /** Whether the person has met a main bot in another home, so this home's welcome is the short one (D-238). */
+  const returning = (bot, options) => (bot.is_main
+    ? records.makers.metMainBotElsewhere(personOf(options), homeOf(options), {
+      context: systemContext("see whether a person has met Mercbot in another home, so a new home's welcome is short")
+    })
+    : false);
+  /** The home's name, as a returning person's welcome says it. */
+  const homeNameOf = async (options) => String((await workspaces.findById(homeOf(options), passedOn(options)))?.name || "");
 
   /**
    * The step the page waited for (`expectedStep`), run once: its words come first, outside the transaction (a model
@@ -280,8 +313,9 @@ export function createOnboarding({ records, chats, model, meter, notices, worksp
     }
     const chosenName = (await messages.latestOfKind(before.id, "choice", options))?.body?.chosen;
     const firstName = firstNameOf(user?.displayName);
-    const offerBots = step === "rename" && (await offersBots(bot, options));
-    const askPeople = (step === "rename" || step === "people-offer") && (await asksPeople(bot, options));
+    const back = (step === "start" || step === "about") && (await returning(bot, options));
+    const offerBots = (step === "rename" || (back && step === "start")) && (await offersBots(bot, options));
+    const askPeople = (step === "rename" || step === "people-offer" || (back && step === "start")) && (await asksPeople(bot, options));
     // A paused home (D-73) gets the steps' own words, with no AI call.
     const paused = await meter.pausedMessage(String(bot.workspace_id));
     const result = await meter.track({ botId: String(bot.id) }, async () => ONBOARDING_STEPS[step]({
@@ -289,6 +323,8 @@ export function createOnboarding({ records, chats, model, meter, notices, worksp
       chosenName,
       offerBots,
       askPeople,
+      returning: back,
+      homeName: back && step === "start" ? await homeNameOf(options) : "",
       templateGreeting: step === "intro-greet" ? await templateGreeting(bot, firstName, options) : "",
       bot: { id: String(bot.id), name: bot.name },
       model: paused ? null : model
@@ -325,6 +361,29 @@ export function createOnboarding({ records, chats, model, meter, notices, worksp
       return messages.setBody(choice.id, { ...choice.body, chosen: name }, txOptions);
     }));
     return { messages: [changed], ...(await chats.get(chatId, options)) };
+  }
+
+  /**
+   * The person writes in their welcome chat before its greeting (chatTurns.js sendMessage, in its transaction, before
+   * their message is written): the greeting comes first, so the bot's answer never arrives before its hello, and the
+   * script ends there, since its cards would come after that answer and stay open (D-238). A step another page moved
+   * on meanwhile adds nothing. Answers the messages written.
+   * @param {{ id: string, onboarding_step: string | null }} chat
+   * @param {string} name the person's name, for their first name
+   */
+  async function beforeMessage(chat, name, txOptions) {
+    if (chat.onboarding_step !== "start") return [];
+    const locked = await store.lock(chat.id, txOptions);
+    const bot = await scriptOf(locked, txOptions);
+    if (!bot || !(await store.moveOnboarding(locked.id, "start", null, txOptions))) return [];
+    const back = await returning(bot, txOptions);
+    const greeting = greetingFor({
+      firstName: firstNameOf(name),
+      returning: back,
+      homeName: back ? await homeNameOf(txOptions) : "",
+      botName: bot.name
+    });
+    return messages.append(locked.id, [{ ...text({ text: greeting }), authorBotId: String(bot.id) }], txOptions);
   }
 
   /**
@@ -394,6 +453,7 @@ export function createOnboarding({ records, chats, model, meter, notices, worksp
     welcome,
     advance,
     chooseName,
+    beforeMessage,
     afterMessage,
     choiceAnswered,
     introduce

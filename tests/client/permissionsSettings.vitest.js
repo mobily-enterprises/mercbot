@@ -7,9 +7,9 @@ import { theme } from "../../src/theme/index.js";
 import { bareMount } from "./bareMount.js";
 
 // Settings → Permissions: the auto-review switch and the person's own rules, what always needs their yes and what bots
-// may do without asking. The policy routes are stand-ins: the read fails while the test says so, and a new rule is
-// refused while the test says so.
-const server = vi.hoisted(() => ({ readFails: false, refuseRule: false, reads: 0 }));
+// may do without asking. A rule deleted goes at once and is said with Undo, which adds it back. The policy routes are
+// stand-ins noting each change: the read fails while the test says so, and a new rule is refused while the test says so.
+const server = vi.hoisted(() => ({ readFails: false, refuseRule: false, reads: 0, calls: [] }));
 const POLICY = { autoReview: true, rules: [{ id: "1", behaviour: "ask", action: "send an email to someone new" }] };
 const REFUSAL = Object.assign(new Error("That rule is already in your list."), { status: 409 });
 vi.mock("../../src/components/mercbot/botsApi.js", () => ({
@@ -20,8 +20,13 @@ vi.mock("../../src/components/mercbot/botsApi.js", () => ({
       return POLICY;
     },
     addRule: async (rule) => {
+      server.calls.push(["addRule", rule]);
       if (server.refuseRule) throw REFUSAL;
       return { ...POLICY, rules: [...POLICY.rules, { id: "2", ...rule }] };
+    },
+    deleteRule: async (ruleId) => {
+      server.calls.push(["deleteRule", ruleId]);
+      return { ...POLICY, rules: POLICY.rules.filter((rule) => rule.id !== ruleId) };
     }
   }
 }));
@@ -71,6 +76,20 @@ describe("Settings → Permissions", () => {
     } finally {
       server.refuseRule = false;
     }
+  });
+
+  it("deletes a rule at once, names it in the snackbar, and Undo adds it back to its list", async () => {
+    server.calls.length = 0;
+    const notes = [];
+    const page = bareMount(MercbotSettingsPermissions, { onNotify: (message, action) => notes.push({ message, action }) });
+    await settle();
+    await page.setup.remove(POLICY.rules[0]);
+    expect(page.setup.policy.rules).toEqual([]);
+    expect(notes.map((note) => [note.message, note.action?.label])).toEqual([["Deleted the rule “send an email to someone new” from Always ask.", "Undo"]]);
+    await notes[0].action.handler();
+    expect(server.calls).toEqual([["deleteRule", "1"], ["addRule", { action: "send an email to someone new", behaviour: "ask" }]]);
+    expect(page.setup.policy.rules.at(-1)).toEqual({ id: "2", behaviour: "ask", action: "send an email to someone new" });
+    page.unmount();
   });
 
   it("says in place when the rules didn't load, with Try again", async () => {

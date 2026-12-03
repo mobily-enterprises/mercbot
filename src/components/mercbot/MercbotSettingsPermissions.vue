@@ -6,8 +6,8 @@ import { botsApi } from "./botsApi.js";
 
 // Settings → Permissions: the auto-review switch, then the person's own rules in
 // two lists, what always needs their yes and what bots may do without asking. If two rules
-// disagree, asking wins.
-const emit = defineEmits(["failure"]);
+// disagree, asking wins. A rule deleted goes at once and is said with Undo, which adds it back to its list.
+const emit = defineEmits(["failure", "notify"]);
 const LISTS = [
   { behaviour: "ask", title: "Always ask", text: "Stop and ask you when an action matches one of these rules.", placeholder: "e.g. send an email to someone new" },
   { behaviour: "allow", title: "Allow without asking", text: "Carry on without asking when an action matches one of these rules.", placeholder: "e.g. add events to my calendar" }
@@ -63,8 +63,13 @@ async function add() {
   if (await run(() => botsApi.addRule({ action, behaviour: adding.value }))) adding.value = "";
 }
 
-function remove(rule) {
-  run(() => botsApi.deleteRule(rule.id));
+async function remove(rule) {
+  if (!(await run(() => botsApi.deleteRule(rule.id)))) return;
+  const list = LISTS.find((entry) => entry.behaviour === rule.behaviour)?.title || "your rules";
+  emit("notify", `Deleted the rule “${rule.action}” from ${list}.`, {
+    label: "Undo",
+    handler: () => run(() => botsApi.addRule({ action: rule.action, behaviour: rule.behaviour }))
+  });
 }
 </script>
 

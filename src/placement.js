@@ -78,34 +78,8 @@ addPlacement({
 });
 
 // No Notifications section: Mercbot sends no product, activity or security emails yet, so its
-// switches would control nothing (they come back with the first such email).
-addPlacement({
-  id: "mercbot.account.settings.usage",
-  target: "settings.sections",
-  owner: "account-settings",
-  kind: "component",
-  surfaces: ["account"],
-  order: 280,
-  componentToken: "local.main.account-settings.section.usage",
-  props: {
-    value: "usage",
-    title: "Spending"
-  }
-});
-
-addPlacement({
-  id: "mercbot.account.settings.bots",
-  target: "settings.sections",
-  owner: "account-settings",
-  kind: "component",
-  surfaces: ["account"],
-  order: 250,
-  componentToken: "local.main.account-settings.section.bots",
-  props: {
-    value: "bots",
-    title: "Bots"
-  }
-});
+// switches would control nothing (they come back with the first such email). No Bots or Spending section either: the
+// bots' rules are Settings → Permissions' and the month's spending Settings → Spending's (UX pass, SR-Q1).
 
 // What a copy built on Mercbot adds (src/placementExtensions.js). A person's own copy (D-81) has no signing in or out.
 for (const placement of PLACEMENT_EXTENSIONS) addPlacement(placement);

@@ -54,7 +54,8 @@ export function nextRunAt(cron, timeZone, after = new Date()) {
 
 /** The next run as a clock time with its time zone, e.g. "Monday, October 27 at 9:00 AM UTC". */
 export function describeRun(date, timeZone) {
-  return new Intl.DateTimeFormat("en-US", {
+  // British English, as Mercbot writes (help/WRITING.md): "Saturday 24 October at 16:40 UTC".
+  return new Intl.DateTimeFormat("en-GB", {
     timeZone,
     weekday: "long",
     month: "long",

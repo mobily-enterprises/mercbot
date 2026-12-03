@@ -2,7 +2,7 @@
 import { ref } from "vue";
 
 // Everything a template gives a bot (D-43): its instructions, its skills with their full
-// steps, the routines it sets up and the apps it can use. On a template's page a menu picks one;
+// steps, the routines it sets up and the connected apps it can use (Connect apps', never the home's own Apps). On a template's page a menu picks one;
 // in the app's preview before Add bot (`all`), every part is shown, so nothing is hidden.
 defineProps({
   template: { type: Object, required: true },
@@ -12,7 +12,7 @@ const PARTS = [
   { id: "instructions", name: "Instructions", hint: "What it's told to do" },
   { id: "skills", name: "Skills", hint: "Playbooks it can run" },
   { id: "routines", name: "Routines", hint: "Jobs it runs on its own" },
-  { id: "apps", name: "Apps", hint: "What it can use" }
+  { id: "apps", name: "Connected apps", hint: "What it can use" }
 ];
 const chosen = ref("instructions");
 const paragraphs = (text) => String(text || "").split(/\n\s*\n/u).map((part) => part.trim()).filter(Boolean);

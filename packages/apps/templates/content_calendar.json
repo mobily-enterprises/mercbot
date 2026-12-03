@@ -3026,7 +3026,7 @@
           "writes": true
         }
       },
-      "code": "// A brand's week in one newsletter issue: what went out on its other channels in the last 7 days (today included),\n// gathered as a Draft on the brand's newsletter channel, each post's headline, channel and live link, for the person or\n// the writing bot to polish; then the new draft opens.\nconst P = \"publishing_posts\";\n\nfunction addDays(day, n) {\n  const date = new Date(day + \"T00:00:00Z\");\n  date.setUTCDate(date.getUTCDate() + n);\n  return date.toISOString().slice(0, 10);\n}\n\n// Every record a read matches, a page (at most 100) at a time: the list is never cut short.\nasync function everyRecord(table, options) {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(table, { ...options, limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\nasync function main(input) {\n  const brand = await records.get(\"publishing_brands\", String((input && input.brand) || \"\"));\n  if (!brand) return { notify: \"That brand is no longer there.\" };\n  // The brand's first newsletter channel by name that isn't paused, found by the store among its channels of the\n  // newsletter kinds, 100 kinds a read.\n  const newsletters = (await everyRecord(\"publishing_kinds\", { where: '=family == \"Newsletter\"' })).map((kind) => String(kind.id));\n  let channel = null;\n  for (let start = 0; start < newsletters.length; start += 100) {\n    const [found] = await records.list(\"publishing_channels\", { where: \"=brand == params.brand && paused != true && kind in params.kinds\", params: { brand: brand.id, kinds: newsletters.slice(start, start + 100) }, sort: \"name\", limit: 1 });\n    if (found && (!channel || String(found.name) < String(channel.name))) channel = found;\n  }\n  if (!channel) return { notify: `${brand.name} has no newsletter channel yet: add one in Settings, Channels.` };\n  const since = addDays(today(), -6);\n  const posts = await everyRecord(P, { where: '=brand == params.brand && status == \"Posted\" && posted_on >= params.since && family != \"Newsletter\"', params: { brand: brand.id, since }, sort: \"posted_on\", titles: true });\n  if (!posts.length) return { notify: `Nothing from ${brand.name} went out in the last 7 days yet.` };\n  const lines = posts.map((post) => `• ${post.title} (${(post.titles && post.titles.channel) || \"elsewhere\"})${post.live_link ? `\\n  ${post.live_link}` : \"\"}`);\n  const issue = await records.create(P, {\n    channel: channel.id,\n    status: \"Draft\",\n    title: `This week at ${brand.name}`,\n    subtitle: posts.length === 1 ? \"One thing we shared this week, in case you missed it.\" : `${posts.length} things we shared this week, in case you missed them.`,\n    text: `Hello!\\n\\nHere's what we shared this week:\\n\\n${lines.join(\"\\n\")}\\n\\nSee you next week.`\n  });\n  return { notify: `A newsletter draft gathers ${posts.length === 1 ? \"1 post\" : `${posts.length} posts`}`, go: { screen: \"post\", params: { id: String(issue.id) } } };\n}",
+      "code": "// A brand's week in one newsletter issue: what went out on its other channels in the last 7 days (today included),\n// gathered as a Draft on the brand's newsletter channel, each post's headline, channel and live link, for the person or\n// the writing bot to polish; then the new draft opens.\nconst P = \"publishing_posts\";\n\nfunction addDays(day, n) {\n  const date = new Date(day + \"T00:00:00Z\");\n  date.setUTCDate(date.getUTCDate() + n);\n  return date.toISOString().slice(0, 10);\n}\n\n// Every record a read matches, a page (at most 100) at a time: the list is never cut short.\nasync function everyRecord(table, options) {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(table, { ...options, limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\nasync function main(input) {\n  const brand = await records.get(\"publishing_brands\", String((input && input.brand) || \"\"));\n  if (!brand) return { notify: \"That brand is no longer there.\" };\n  // The brand's first newsletter channel by name that isn't paused, found by the store among its channels of the\n  // newsletter kinds, 100 kinds a read.\n  const newsletters = (await everyRecord(\"publishing_kinds\", { where: '=family == \"Newsletter\"' })).map((kind) => String(kind.id));\n  let channel = null;\n  for (let start = 0; start < newsletters.length; start += 100) {\n    const [found] = await records.list(\"publishing_channels\", { where: \"=brand == params.brand && paused != true && kind in params.kinds\", params: { brand: brand.id, kinds: newsletters.slice(start, start + 100) }, sort: \"name\", limit: 1 });\n    if (found && (!channel || String(found.name) < String(channel.name))) channel = found;\n  }\n  if (!channel) return { notify: `${brand.name} has no newsletter channel yet: add one in Settings, Channels.` };\n  const since = addDays(today(), -6);\n  const posts = await everyRecord(P, { where: '=brand == params.brand && status == \"Posted\" && posted_on >= params.since && family != \"Newsletter\"', params: { brand: brand.id, since }, sort: \"posted_on\", titles: true });\n  if (!posts.length) return { notify: `Nothing from ${brand.name} went out in the last 7 days yet.` };\n  const lines = posts.map((post) => `• ${post.title} (${(post.titles && post.titles.channel) || \"elsewhere\"})${post.live_link ? `\\n  ${post.live_link}` : \"\"}`);\n  const issue = await records.create(P, {\n    channel: channel.id,\n    status: \"Draft\",\n    title: `This week at ${brand.name}`,\n    subtitle: posts.length === 1 ? \"One thing we shared this week, in case you missed it.\" : `${posts.length} things we shared this week, in case you missed them.`,\n    text: `Hello!\\n\\nHere's what we shared this week:\\n\\n${lines.join(\"\\n\")}\\n\\nSee you next week.`\n  });\n  return { notify: `Newsletter drafted from ${posts.length === 1 ? \"1 post\" : `${posts.length} posts`}`, go: { screen: \"post\", params: { id: String(issue.id) } } };\n}",
       "tests": [
         {
           "name": "the brand's last 7 days, gathered into a newsletter draft that opens",
@@ -3143,7 +3143,7 @@
             ]
           },
           "expect": {
-            "notify": "A newsletter draft gathers 2 posts",
+            "notify": "Newsletter drafted from 2 posts",
             "go": {
               "screen": "post",
               "params": {
@@ -3834,7 +3834,7 @@
         },
         {
           "screen": "kinds",
-          "label": "Kinds",
+          "label": "Kinds of channel",
           "icon": "box",
           "settings": true
         }
@@ -3847,6 +3847,10 @@
             "from": "publishing_posts",
             "where": "=status == \"Failed\"",
             "groupBy": "status"
+          },
+          "channels": {
+            "from": "publishing_channels",
+            "groupBy": "paused"
           }
         },
         "content": [
@@ -3855,6 +3859,13 @@
             "tone": "danger",
             "text": "=failed_words(size(data.failed) > 0 ? double(data.failed[0].count) : 0.0)",
             "showIf": "=size(data.failed) > 0"
+          },
+          {
+            "type": "notice",
+            "tone": "primary",
+            "title": "No channels yet",
+            "text": "Posts go out on channels: add your brand, then each channel it posts on, in Settings. Or ask Chorus to set the desk up.",
+            "showIf": "=size(data.channels) == 0"
           },
           {
             "type": "records",
@@ -3908,7 +3919,7 @@
               "story",
               {
                 "field": "status",
-                "hint": "Draft until it's approved; empty is Queued"
+                "hint": "Leave it empty to queue it now, or pick Draft to approve it later"
               },
               "notes"
             ],
@@ -4031,7 +4042,7 @@
               "story",
               {
                 "field": "status",
-                "hint": "Draft until it's approved; empty is Queued"
+                "hint": "Leave it empty to queue it now, or pick Draft to approve it later"
               },
               "notes"
             ]
@@ -4082,7 +4093,7 @@
               "story",
               {
                 "field": "status",
-                "hint": "Draft until it's approved; empty is Queued"
+                "hint": "Leave it empty to queue it now, or pick Draft to approve it later"
               },
               "notes"
             ]
@@ -4372,7 +4383,7 @@
               },
               "tips"
             ],
-            "empty": "No kinds yet: add one for each sort of post, like an X post or a newsletter issue."
+            "empty": "No kinds of channel yet: add one for each sort of post, like an X post or a newsletter issue."
           }
         ]
       },
@@ -4485,7 +4496,7 @@
                 ]
               },
               {
-                "label": "Posted",
+                "label": "Mark as posted",
                 "icon": "done",
                 "showIf": "=row.status == \"Queued\" || row.status == \"Typed in\" || row.status == \"Failed\"",
                 "do": [
@@ -4505,7 +4516,7 @@
                 ]
               },
               {
-                "label": "Copy to a channel",
+                "label": "Copy to another channel",
                 "icon": "add",
                 "do": [
                   {
@@ -4536,7 +4547,7 @@
           {
             "type": "dialog",
             "key": "copy",
-            "title": "Copy for another channel",
+            "title": "Copy to another channel",
             "content": [
               {
                 "type": "form",
@@ -4710,7 +4721,7 @@
               },
               {
                 "field": "status",
-                "hint": "Draft until it's approved; empty is Queued"
+                "hint": "Leave it empty to queue it now, or pick Draft to approve it later"
               },
               "notes"
             ],
@@ -4781,7 +4792,7 @@
             ],
             "actions": [
               {
-                "label": "Gather the week",
+                "label": "Draft this week's newsletter",
                 "icon": "mail",
                 "do": [
                   {
@@ -4971,7 +4982,7 @@
               "story",
               {
                 "field": "status",
-                "hint": "Draft until it's approved; empty is Queued"
+                "hint": "Leave it empty to queue it now, or pick Draft to approve it later"
               },
               "notes"
             ],
@@ -4995,7 +5006,7 @@
             "subtitle": "=row.family",
             "focus": {
               "value": "=row.max_characters > 0.0 ? string(int(row.max_characters)) : \"No limit\"",
-              "label": "Characters",
+              "label": "Character limit",
               "tone": "primary"
             },
             "chips": [
@@ -5034,7 +5045,7 @@
       "queue": [
         "What goes out today?",
         "Why didn't this one go out?",
-        "Approve the drafts that fit"
+        "Which drafts are ready to approve?"
       ],
       "board": [
         "Write next week's posts",
@@ -5631,7 +5642,7 @@
         ],
         "steps": [
           {
-            "press": "content/3/onOpen",
+            "press": "content/4/onOpen",
             "row": {
               "title": "Winter blend is here"
             },
@@ -5640,7 +5651,7 @@
             }
           },
           {
-            "press": "Posted",
+            "press": "Mark as posted",
             "expect": {
               "saved": [
                 {
@@ -5740,7 +5751,7 @@
         ],
         "steps": [
           {
-            "press": "content/2/do",
+            "press": "content/3/do",
             "row": {
               "label": "Fieldnotes Studio"
             },
@@ -5840,7 +5851,7 @@
         }
       },
       {
-        "name": "Copy to a channel asks which channel, and when",
+        "name": "Copy to another channel asks which channel, and when",
         "today": "2026-06-08",
         "given": [
           {
@@ -5899,7 +5910,7 @@
         ],
         "steps": [
           {
-            "press": "content/3/onOpen",
+            "press": "content/4/onOpen",
             "row": {
               "title": "Winter blend is here"
             },
@@ -5908,11 +5919,11 @@
             }
           },
           {
-            "press": "Copy to a channel",
+            "press": "Copy to another channel",
             "expect": {
               "saved": [],
               "shows": [
-                "Copy for another channel"
+                "Copy to another channel"
               ]
             }
           },
@@ -6255,7 +6266,7 @@
         ]
       },
       {
-        "name": "Gather the week makes a newsletter draft of what a brand posted",
+        "name": "Draft this week's newsletter makes a newsletter draft of what a brand posted",
         "today": "2026-06-10",
         "given": [
           {
@@ -6334,7 +6345,7 @@
             }
           },
           {
-            "press": "Gather the week",
+            "press": "Draft this week's newsletter",
             "expect": {
               "saved": [
                 {
@@ -6346,7 +6357,7 @@
                   }
                 }
               ],
-              "notify": "A newsletter draft gathers 1 post",
+              "notify": "Newsletter drafted from 1 post",
               "screen": "post"
             }
           }

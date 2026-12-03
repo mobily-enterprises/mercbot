@@ -102,7 +102,8 @@ they hand it back."); a computer that goes to sleep is its leader's again. A tak
 or desktop didn't start) is 409 `computer_not_started` ("This chat's computer couldn't start. Try again in a minute."),
 as one that lost its computer meanwhile is; a refusal the wake made itself (every computer busy, a server stopping) keeps
 its own words and code. Each sign-in the bot makes there (a website's, a coding tool's, Sedna's) is noted in its sign-ins list, and the
-chat gets D14's line, "Everyone who can open this chat can use this sign-in."
+chat gets D14's line, naming the site (D-233): "Signed in to GitHub on this chat's computer. Everyone who can open this chat
+can use it." (`signInLine`).
 
 **In the chat's details** (`MercbotChatComputers.vue`, `MercbotChatComputer.vue`): its Computer tab has one entry,
 "This chat's computer", with "Run by <Leader>" (the chat's leader, `chatView.js` `leaderLine`), "It belongs to this

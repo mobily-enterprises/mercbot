@@ -98,17 +98,24 @@ export function remembersLine(chat) {
   return `${joinNames(shown)} remember${names.length === 1 ? "s" : ""} it`;
 }
 
+// The letters a phone's message box shows whole (390 px): "Everyone can read this" fits, "Only its members can read this"
+// didn't.
+const PHONE_LINE = 22;
+
 /**
  * The composer's line (plan 4.4, 8): who can read what's written here. Public: the whole home, and the chat's bots,
  * which remember it (D-113): "Everyone in Rossi family can read this · Chef remembers it". Private: only its members,
- * by name.
+ * by name. On a phone, each in a line that fits its box: "Everyone can read this", "Only you and Remy" (D-242).
  * @param {import("../../types.js").Chat} chat
  * @param {{ me?: string, homeName: string, short?: boolean }} where `short` for a phone's composer
  */
 export function readersLine(chat, { me = "", homeName, short = false }) {
   if (chat?.kind === "private") {
     const names = memberNames(chat, me);
-    if (short) return "Only its members can read this";
+    if (short) {
+      const named = `Only ${joinNames(names)}`;
+      return names.length && named.length <= PHONE_LINE ? named : "Only its members";
+    }
     return names.length > 4 ? "Only this chat's members can read this" : `Only ${joinNames(names)} can read this`;
   }
   if (short) return "Everyone can read this";

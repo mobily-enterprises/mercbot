@@ -3,7 +3,7 @@ import { reactive } from "vue";
 // Notifications are what makes Mercbot usable (the owner, 29 Nov: "the most important thing that happens on mercbot"), so
 // while they're off on a device Mercbot says so: it asks as soon as the person opens it, then a bar at the top of the
 // shell reminds them, dismissable for an hour at a time, until they're on or the person turns on "Do not remind me
-// about notifications being off" for this device (Settings → General → Notifications).
+// about notifications being off" for this device (Settings → Notifications).
 
 /** This device's "Do not remind me": the only thing that silences the question and the bar. */
 export const NO_REMINDERS_KEY = "mercbot.notify.noReminders";

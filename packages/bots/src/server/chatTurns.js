@@ -47,7 +47,7 @@ import { createWorkStops } from "./workStops.js";
  *   as its page shows it, which the chat's answers carry
  * @param {{ add: (work: Promise<unknown>) => void, drain: (ms: number) => Promise<void> }} dependencies.background the
  *   service's background work (backgroundWork.js), which a stopping server waits for
- * @param {{ afterMessage: Function, choiceAnswered: Function }} dependencies.onboarding the welcome chat's steps (B)
+ * @param {{ beforeMessage: Function, afterMessage: Function, choiceAnswered: Function }} dependencies.onboarding the welcome chat's steps (B)
  * @param {typeof generateReply} [dependencies.reply] one bot's reply
  * @param {((text: string, record: string) => Promise<string[]>) | null} [dependencies.checkClaims] the final-reply check
  * @param {(bot: object, userMessage: object) => Promise<{ status: string, emoji: string | null }>} [dependencies.activity]

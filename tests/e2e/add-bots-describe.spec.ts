@@ -1,6 +1,13 @@
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import { connectTestDb, expect, homeApi, openShell, shell, test, keepShot } from "./harness";
 
+/** What Add N bots says once they're added: each by name, and where they are (useNewBot.js). */
+function addedNote(body: { bots: Array<{ id: string, name: string }>, added: string[] }) {
+  const names = body.added.map((id) => body.bots.find((bot) => String(bot.id) === String(id))?.name);
+  const list = names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  return `Added ${list}. ${names.length === 1 ? "It's" : "They're"} under Bots in the sidebar.`;
+}
+
 // Add bots' Describe what you need and Suggested bots (D-109) as a person meets it, on the Test Preview target, in a
 // home of the test's own. The target's AI is the stand-in model (tools/standInModel.mjs): it plans the library bots
 // whose tag the request names, plus a new bot for its last word that names none, and writes a new bot's template on the
@@ -113,7 +120,7 @@ test("Describe what you need suggests library and new bots, checked before Add m
     const answer = await (await added).json();
     expect([answer.added.length, answer.skipped]).toEqual([3, []]);
     await expect(dialog).toBeHidden();
-    await expect(page.getByText("Added 3 bots to your home.")).toBeVisible();
+    await expect(page.getByText(addedNote(answer))).toBeVisible();
     // A section of seven or fewer shows every entry, with none under "N more" (4c94837).
     const bots = shell.section(page, "Bots");
     await expect(bots.locator(".mb-row__name"), "Mercbot, then the three by name").toHaveText(["Mercbot", "Payroll", "Restock", "Rota"]);

@@ -213,8 +213,8 @@ export function buildBuilderTemplateTools({ apps, call, ctx, failed, after }) {
         description:
           "Check this home's apps made from ready-made templates: for each, its template and whether an update is ready (the " +
           "template has improved since), it's up to date, or you can't tell (an older app, matched by its name: confirm with the person). " +
-          "An app that follows its template (not a fork) needs no AI: an owner or admin takes its update with Has updates in App " +
-          "Center. A fork (its screens or scripts changed) is merged by you: template_compare first, then template_update when the person says so.",
+          "An app that follows its template (not a fork) needs no AI: an owner or admin takes its update with Has updates! in " +
+          "BotApp Center. A fork (its screens or scripts changed) is merged by you: template_compare first, then template_update when the person says so.",
         inputSchema: TEMPLATE_CHECK_INPUT,
         execute: (input, options) => templateCheck(input, options)
       })

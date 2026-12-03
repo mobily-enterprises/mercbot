@@ -1,5 +1,5 @@
 // Mercbot's page helper (D-40, D-74): the first script of every page that runs scripts, before the
-// page's own. It makes tabs switch, gives checklists their switches, counter and Reset, and tells the
+// page's own. It makes tabs switch, gives checklists their switches, counter and Reset (with Undo), and tells the
 // page around it (Mercbot, through postMessage only) the page's height, a tick to save, a link the
 // person clicked and an app to open (the doorway). The page has no origin of its own and no way to
 // reach Mercbot, which checks each message: that it came from this frame, and its shape. Opened on
@@ -64,6 +64,9 @@
     }
   }
 
+  // How long a checklist's Reset offers Undo.
+  const UNDO_MS = 8000;
+
   function checklists() {
     for (const list of document.querySelectorAll("ul.checklist")) {
       const items = [...list.children].filter((child) => child.tagName === "LI");
@@ -71,7 +74,16 @@
       const counted = () => {
         count.textContent = `${items.filter((item) => item.hasAttribute("data-done")).length} of ${items.length} done`;
       };
+      const reset = document.createElement("button");
+      let undoing = null;
+      // Reset acts at once (D-236): for a few seconds after, its button is Undo, which ticks back what Reset unticked.
+      const offer = (ticked) => {
+        clearTimeout(undoing?.timer);
+        undoing = ticked?.length ? { ticked, timer: setTimeout(() => offer(null), UNDO_MS) } : null;
+        reset.textContent = undoing ? "Undo" : "Reset";
+      };
       const set = (changes) => {
+        offer(null);
         for (const [item, done] of changes) {
           item.toggleAttribute("data-done", done);
           item.querySelector(":scope > .mb-switch").checked = done;
@@ -94,10 +106,15 @@
       }
       const bar = document.createElement("div");
       bar.className = "mb-checklist-bar";
-      const reset = document.createElement("button");
       reset.type = "button";
       reset.textContent = "Reset";
-      reset.addEventListener("click", () => set(items.filter((item) => item.hasAttribute("data-done")).map((item) => [item, false])));
+      reset.addEventListener("click", () => {
+        const back = undoing?.ticked;
+        if (back) return set(back.map((item) => [item, true]));
+        const ticked = items.filter((item) => item.hasAttribute("data-done"));
+        set(ticked.map((item) => [item, false]));
+        offer(ticked);
+      });
       bar.append(count, reset);
       list.after(bar);
       counted();

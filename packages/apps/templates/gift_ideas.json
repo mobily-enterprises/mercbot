@@ -219,7 +219,7 @@
             ],
             "actions": [
               {
-                "label": "Bought",
+                "label": "Mark as bought",
                 "icon": "cart",
                 "showIf": "=gift_status(row.status) == \"Idea\"",
                 "do": [
@@ -237,7 +237,7 @@
                 ]
               },
               {
-                "label": "Wrapped",
+                "label": "Mark as wrapped",
                 "icon": "box",
                 "showIf": "=row.status == \"Bought\"",
                 "do": [
@@ -255,7 +255,7 @@
                 ]
               },
               {
-                "label": "Given",
+                "label": "Mark as given",
                 "icon": "done",
                 "showIf": "=row.status == \"Bought\" || row.status == \"Wrapped\"",
                 "do": [
@@ -558,7 +558,7 @@
             }
           },
           {
-            "press": "Wrapped",
+            "press": "Mark as wrapped",
             "expect": {
               "saved": [
                 {

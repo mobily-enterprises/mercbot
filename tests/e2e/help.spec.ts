@@ -84,10 +84,10 @@ test("the help centre has Mercbot's own pages, and no Legal ones", async ({ page
 test.describe("without the key", () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  test("a browser without the key is told to open Mercbot with mercbot open, and sees nothing else", async ({ page }) => {
+  test("a browser without the key is told to run mercbot open in a terminal on this computer, and sees nothing else", async ({ page }) => {
     for (const address of ["/", "/help/own-copy"]) {
       expect((await page.goto(address))?.status(), address).toBe(401);
-      await expect(page.locator("body")).toHaveText("Open Mercbot with mercbot open.");
+      await expect(page.locator("body")).toHaveText("To open Mercbot, run mercbot open in a terminal on this computer.");
       await expect(page.getByRole("link")).toHaveCount(0);
     }
   });

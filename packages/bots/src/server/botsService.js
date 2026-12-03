@@ -114,7 +114,7 @@ export function createBotsService({
   // The home's common knowledge (D-113): every bot reads it in every turn; Settings lists it.
   const commonKnowledge = createCommonKnowledge({ records });
   // The welcome chat's steps and a new bot's greeting (B): the turns tell it of messages and answers in such a chat.
-  const onboarding = createOnboarding({ records, chats, model, meter, notices, workspaces });
+  const onboarding = createOnboarding({ records, chats, model, meter, notices, workspaces, systemContext });
   // What each bot knows (D-107): its Details section, and what its turns keep in mind and search.
   const knowledge = createBotKnowledge({ records, files, meter, env, systemContext });
   // AI work apps' scripts queue (D-136): batches for a bot and pictures, done as their person, through the meter.

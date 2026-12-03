@@ -238,7 +238,7 @@
             ],
             "actions": [
               {
-                "label": "Favourite",
+                "label": "Mark as favourite",
                 "icon": "star",
                 "showIf": "=row.favourite != true",
                 "do": [
@@ -256,7 +256,7 @@
                 ]
               },
               {
-                "label": "Not a favourite",
+                "label": "Remove from favourites",
                 "icon": "close",
                 "showIf": "=row.favourite == true",
                 "do": [
@@ -368,7 +368,7 @@
             }
           },
           {
-            "press": "Favourite",
+            "press": "Mark as favourite",
             "expect": {
               "saved": [
                 {

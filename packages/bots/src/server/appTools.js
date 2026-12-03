@@ -480,7 +480,7 @@ export function buildAppTools({
     watchList: createTool(
       Object.freeze({
         id: "watch_list",
-        description: "List your watches in this home.",
+        description: "List your watches in this chat; your watches in other chats aren't listed.",
         inputSchema: WATCH_LIST_INPUT,
         execute: (input, options) => watchList(input, options)
       })

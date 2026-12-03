@@ -224,7 +224,8 @@ async function signInFolder(profile) {
   const dir = path.join(await fs.realpath(profile), ".coding");
   await fs.mkdir(dir, { recursive: true }).catch(() => {});
   if (!(await fs.lstat(dir).catch(() => null))?.isDirectory()) {
-    throw new Error("The coding tools' sign-in folder on this computer isn't a folder. Reset the computer in Settings to start it afresh.");
+    // Chat details' Reset is this computer's own; Settings' resets only the computers of chats one person is alone in.
+    throw new Error("The coding tools' sign-in folder on this computer isn't a folder. Reset this chat's computer to start it afresh: Computer, in Chat details.");
   }
   return dir;
 }
@@ -845,4 +846,4 @@ export function createComputers({
 }
 
 /** Pure helpers the tests reach directly (rule 64). */
-export const __testables = Object.freeze({ xtermCommand, browserFile });
+export const __testables = Object.freeze({ xtermCommand, browserFile, signInFolder });

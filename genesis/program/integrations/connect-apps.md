@@ -72,7 +72,7 @@ The catalogue is read at startup from `plugins/<id>/plugin.json`.
 call's home (`accounts.reachable`, which refuses a system context): everyone in the home, and every bot there, reaches
 every account of it, in any chat. `user_id` is who added it. The apps on the home's list are `home_plugins` (home, app,
 who added it, when; unique per home and app). The person's own parts stay theirs: private skills and the app interest
-noted by Request. The Tools switches (`plugin_actions_off`) are the home's, as its accounts are. An app connected
+noted by Ask for it. The Tools switches (`plugin_actions_off`) are the home's, as its accounts are. An app connected
 with the home's API credentials, such as Sedna, is used in any chat as the person who asked (D-93, D15, R4,
 `packages/bots/src/server/accountTools.js`).
 
@@ -100,7 +100,7 @@ with the home's API credentials, such as Sedna, is used in any chat as the perso
   home may, except for an app whose API credentials are the home's (403 `integrations_home_app_forbidden`).
 - `GET …/plugin-accounts/:accountId`: one account as the list shows it, after finishing its
   sign-in through the hub when there is one; 404 for an account of another home.
-- `PATCH …/plugin-accounts/:accountId`: renames an account.
+- `PATCH …/plugin-accounts/:accountId`: changes an account's label (the rename field "Account label"; an empty one is 400 "Give the account a label, such as work or family.", as adding one that needs it).
 - `DELETE …/plugin-accounts/:accountId` (the line's bin): any account the person may change, connected or not, the
   first or only one included. It withdraws the sign-in first (`connections.withdraw`: the app's own revocation where it
   offers one, and the hub of a borrowed one), then deletes; a Sedna account's people matches go with it. The app stays on
@@ -143,7 +143,9 @@ Microsoft, GitHub or the app>**, or a line's own Sign in again (hidden while the
 **The modal** is a dialog named by its page's heading (Connect apps, Your apps and skills, or the app or skill open).
 While its list loads it shows placeholder rows in their shape; a list that didn't load says so in place (the server's
 refusal, else "Your apps and skills didn't load.") with Try again, never an empty list or a count. Each app's badge
-(D-33) reads its word, Beta, Tested or Works well, with what it means on hover and as its name. Add, Finish, Save
+(D-33) reads its word, Beta, Tested or Works well, with what it means on hover and as its name: on the app's page
+always, on a catalogue row only Tested and Works well (`rowBadge`, UX pass). An app that's coming offers "Ask for it",
+then "Asked for". Add, Finish, Save
 (credentials) and a Request pace choice are each sent once, pending with their words until the answer. Wherever a
 request fails, the modal, the connect page and the parts below show the server's refusal (`accountApi.js`
 `saidByServer`), else their own sentence, never the transport's.
@@ -156,7 +158,7 @@ descriptions; their and its connectors' code names are in View source) and the I
 - Who uses it, in words (`sharedWith`): "Everyone in <home>, and their bots, can read and send from <address>." for a
   mailbox (Gmail, Outlook), "… can use <address>." for any other app, then "Added by <name>." or "Added by you.".
 - Its status, and, only where `canChange`, rename, the button it needs (Sign in again for a line with an address, else
-  Sign in, Reconnect or Retry) and a bin, which asks "Remove it for everyone in <home>? Their bots stop using it.".
+  Sign in, Reconnect or Try again) and a bin, which asks "Remove it for everyone in <home>? Their bots stop using it.".
   Request pace's choices follow `canChange` too.
 - **+ Add account** opens the Add account step (`MercbotAddAccount.vue`, `addAccountStep`): a label (optional), the
   same sentence for "the account you connect", a note on what opens ("A Google window opens so you can pick the
@@ -204,11 +206,11 @@ for everyone's bots in every chat: 403 otherwise).
 
 **Account states:**
 - `sign_in_state` is `started` when a sign-in begins and `failed` when it's cancelled or refused; it's cleared on success.
-- Lines show Connected, Needs more access, or Needs sign-in with Sign in again, Sign in, Reconnect or Retry.
+- Lines show Connected, Needs more access, or Needs sign-in with Sign in again, Sign in, Reconnect or Try again.
 - Each app's tile is its own logo on its brand colour (D-33), else a generic icon for its kind of app; a maker's own
   icon sits on a white tile with a thin border (D-34, `MercbotPluginLogo.vue`).
 - The installed overview shows each app's worst state as words (Connected, Needs sign-in, or No account yet), its parts
-  ("1 connector, 2 skills"), and six apps before "Show all N plugins"; a row opens the app, and starts no sign-in.
+  (its accounts and skills counted, "2 accounts, 1 skill", else the app's description), and six apps before "Show all N apps"; a row opens the app, and starts no sign-in.
 - Private skills follow it, with "Open a skill to change its name, description or instructions." once there is one. Skills
   (the shell's, `openSkills`) opens the modal on this page (`startPage: "manage"`) scrolled to them.
 - Opened again, the modal reads the list while it shows the one it had, so it's usable at once (`load`). What changed

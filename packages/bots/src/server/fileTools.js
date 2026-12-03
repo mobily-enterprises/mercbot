@@ -554,7 +554,7 @@ export function buildFileTools({
       role: "bot",
       body: {
         purpose: "share-file",
-        question: `Make "${title}" a page in this bot's files?`,
+        question: `Share "${title}" as a page in my files?`,
         subline: `This chat is private. ${SHARE_REACH}`,
         options: SHARE_OPTIONS,
         multi: false,

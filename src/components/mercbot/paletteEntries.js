@@ -4,23 +4,32 @@ import { chatTitle, memberNames, joinNames } from "./chatView.js";
 import { itemIcon } from "./useBotLibrary.js";
 
 // What Settings: General is found by, with the buttons a copy built on Mercbot adds there (extensions.js).
-const GENERAL_KEYWORDS = ["theme appearance accent language spell microphone timezone", ...extensions.generalActions.map((action) => action.title.toLowerCase())].join(" ");
+const GENERAL_KEYWORDS = ["theme appearance accent language spell microphone timezone time zone account home name", ...extensions.generalActions.map((action) => action.title.toLowerCase())].join(" ");
 // What a section is also found by, beside its title.
-const SECTION_KEYWORDS = Object.freeze({ "recurring-tasks": "routines watches jobs schedules automations scheduled costs" });
+const SECTION_KEYWORDS = Object.freeze({
+  "recurring-tasks": "routines watches jobs schedules automations scheduled costs",
+  notifications: "alerts push quiet hours devices phone reminders",
+  usage: "costs money spending budget usage limit",
+  vault: "passwords logins cards addresses contact",
+  permissions: "rules approvals ask allow auto-review",
+  files: "storage drive nextcloud webdav where files are kept"
+});
 
 /**
- * The search palette's commands: Add bots, New room, shortcuts, each settings section, Connect Apps, Skills and the
- * three themes, the current one checked.
+ * The search palette's commands: Add bots, New room, the help centre, shortcuts, each settings section, Connect apps,
+ * Skills, each of the person's homes (one opens it) and the three themes, the current one checked.
  * @param {{
  *   settingsSections: Array<{ value: string, title: string }>,
- *   theme: string
+ *   theme: string,
+ *   homes?: Array<{ slug: string, name: string }>
  * }} state
  */
-export function paletteCommands({ settingsSections, theme: currentTheme }) {
+export function paletteCommands({ settingsSections, theme: currentTheme, homes = [] }) {
   return [
     // Add bots (D-109), which was New bot: found by either.
     { id: "newBot", title: "Add bots", icon: "$editSquare", keywords: "new bot set" },
     { id: "newChat", title: "New room", icon: "$chat", keywords: "new chat start public private" },
+    { id: "help", title: "Help centre", category: "Help", icon: "$help", keywords: "help support how to questions guide manual" },
     { id: "shortcuts", title: "Keyboard shortcuts", category: "Help", icon: "$keyboard" },
     ...settingsSections.map((section) => ({
       id: `settings:${section.value}`,
@@ -29,8 +38,9 @@ export function paletteCommands({ settingsSections, theme: currentTheme }) {
       icon: "$settings",
       keywords: section.value === "general" ? GENERAL_KEYWORDS : SECTION_KEYWORDS[section.value] || ""
     })),
-    { id: "connectApps", title: "Connect Apps", category: "Search across apps and skills", icon: "$extension" },
+    { id: "connectApps", title: "Connect apps", category: "Search across apps and skills", icon: "$extension" },
     { id: "skills", title: "Skills", category: "Your private skills", icon: "$menuBook" },
+    ...homes.map((home) => ({ id: `home:${home.slug}`, title: `Home: ${home.name}`, category: "Your homes", icon: "$home", keywords: "home homes switch" })),
     ...["system", "light", "dark"].map((theme) => ({
       id: `theme:${theme}`,
       title: `Theme: ${theme[0].toUpperCase()}${theme.slice(1)}`,
@@ -41,23 +51,36 @@ export function paletteCommands({ settingsSections, theme: currentTheme }) {
   ];
 }
 
-// A loose match (the letters in order). Its score is where its first letter falls, so earlier
-// wins whether or not the letters are together; ties go alphabetically.
+// How well a name matches what was typed, lower first; null for no match. A name that starts with it (0), then one with
+// a word that does (by where), then one that has it inside (by where), then, for three letters or more, the letters in
+// order close together from a word's start, as a quick abbreviation ("mnn" in "Morning news"): never letters scattered
+// across a name ("Ana" in "mAiN bot And builder"). Every match ranks below 100, where keywords and second lines start.
+const WORD_START = /[\s\p{P}]/u;
 function score(text, needle) {
   const haystack = String(text || "").toLowerCase();
   if (!needle) return 0;
+  const at = haystack.indexOf(needle);
+  if (at === 0) return 0;
+  if (at > 0) {
+    let word = at;
+    while (word !== -1 && !WORD_START.test(haystack[word - 1])) word = haystack.indexOf(needle, word + 1);
+    return word > 0 ? 1 + Math.min(word, 39) : 40 + Math.min(at, 39);
+  }
+  if (needle.length < 3) return null;
+  return close(haystack, needle);
+}
+
+// The letters in order from the start of a word, within twice their own length, the earliest first: 80 and up, or null.
+function close(haystack, needle) {
   for (let start = haystack.indexOf(needle[0]); start !== -1; start = haystack.indexOf(needle[0], start + 1)) {
+    if (start > 0 && !WORD_START.test(haystack[start - 1])) continue;
     let from = start + 1;
-    let found = true;
     for (const char of needle.slice(1)) {
       from = haystack.indexOf(char, from);
-      if (from === -1) {
-        found = false;
-        break;
-      }
+      if (from === -1) return null;
       from += 1;
     }
-    if (found) return start;
+    if (from - start <= needle.length * 2) return 80 + Math.min(start, 19);
   }
   return null;
 }
@@ -125,8 +148,8 @@ const whereAndWhen = (message) => `In ${message.chatName || "a chat"} · ${ago(m
 
 /**
  * The palette's rows. Before typing: the person's chats, then commands. While typing: chats, the home's bots and people,
- * apps, hidden and archived chats, commands, routines, made files and messages, each matched loosely and the earliest
- * first letter first.
+ * the home's own apps (BotApps, D-207), the apps it connects, hidden and archived chats, commands, routines, made files
+ * and messages, each by how well its name matches (`score`): starting with what was typed first.
  * @param {{
  *   needle: string,
  *   me: string,
@@ -135,12 +158,13 @@ const whereAndWhen = (message) => `In ${message.chatName || "a chat"} · ${ago(m
  *   people: Array<{ id: string, name: string, roleLabel: string }>,
  *   commands: ReturnType<typeof paletteCommands>,
  *   apps: Array<import("../../types.js").Plugin>,
+ *   botApps?: Array<{ id: string, slug: string, name: string }>,
  *   routines: Array<Record<string, any>>,
  *   files: Array<Record<string, any>>,
  *   messages: Array<Record<string, any>>
  * }} state `needle` is the typed text, trimmed and lower case.
  */
-export function paletteEntries({ needle, me, chats: allChats, bots: allBots, people, commands: allCommands, apps, routines, files, messages }) {
+export function paletteEntries({ needle, me, chats: allChats, bots: allBots, people, commands: allCommands, apps, botApps = [], routines, files, messages }) {
   const commands = allCommands.map((command) => ({ key: command.id, kind: "command", ...command }));
   if (!needle) return [...emptyOrder(allChats).map((chat) => chatRow(chat, me)), ...commands];
   // A chat by its name or who's in it.
@@ -158,6 +182,7 @@ export function paletteEntries({ needle, me, chats: allChats, bots: allBots, peo
   }));
   const personRows = byScore(people.filter((person) => String(person.id) !== String(me))
     .map((person) => ({ ...personRow(person), score: score(person.name, needle) })));
+  const botAppRows = byScore(botApps.map((app) => ({ key: `botapp-${app.id}`, kind: "botApp", app, title: app.name, secondary: "BotApp", score: score(app.name, needle) })));
   const appRows = byScore(apps.map((plugin) => ({
     key: `app-${plugin.id}`,
     kind: "app",
@@ -188,5 +213,5 @@ export function paletteEntries({ needle, me, chats: allChats, bots: allBots, peo
     icon: itemIcon(file)
   }));
   const messageRows = messages.map((message) => ({ key: `message-${message.id}`, kind: "message", message, ...snippet(message.text, needle), secondary: whereAndWhen(message) }));
-  return [...chats, ...botRows, ...personRows, ...appRows, ...tucked, ...commandRows, ...routineRows, ...fileRows, ...messageRows];
+  return [...chats, ...botRows, ...personRows, ...botAppRows, ...appRows, ...tucked, ...commandRows, ...routineRows, ...fileRows, ...messageRows];
 }

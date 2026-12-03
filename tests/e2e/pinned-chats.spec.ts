@@ -104,7 +104,7 @@ test("the everyone chat is the first row under Rooms with a pin mark, and a room
 
     // Its menu has no Pin, Unpin, Move to, Leave, Archive or Delete.
     await everyone.click({ button: "right" });
-    await expect(shell.menuItems(page)).toHaveText(["Mark as unread", "Rename chat", "Copy chat ID", "Hide from sidebar"]);
+    await expect(shell.menuItems(page)).toHaveText(["Mark as unread", "Rename room", "Copy room ID", "Hide from sidebar"]);
     await page.keyboard.press("Escape");
 
     // Another room pinned is the only pinned room, right under the everyone chat, which stays Rooms' first row.
@@ -135,7 +135,7 @@ test("a pinned row has a pinned chat's menu, and dragging it reorders the pins, 
   await withPins(page, ["Kitchen", "Party"], async (home, rooms) => {
     await openShell(page, `?chat=${rooms.Garden.id}`, home.path);
     await pinnedRow(page, "Kitchen").click({ button: "right" });
-    await expect(shell.menuItems(page)).toHaveText(["Unpin", "Mark as unread", "Rename chat", "Copy chat ID", "Hide from sidebar", "Leave chat", "Archive", "Delete"]);
+    await expect(shell.menuItems(page)).toHaveText(["Unpin", "Mark as unread", "Rename room", "Copy room ID", "Hide from sidebar", "Leave room", "Archive", "Delete"]);
     await page.keyboard.press("Escape");
     await expect(shell.menuItems(page)).toHaveCount(0);
 
@@ -213,13 +213,13 @@ test("a pinned row takes the keyboard's focus with a ring, and Enter opens its c
   });
 });
 
-test("Rename chat on a pinned row names it in place, a row's height: Enter keeps the new name, Escape the old one", async ({ page }) => {
+test("Rename room on a pinned row names it in place, a row's height: Enter keeps the new name, Escape the old one", async ({ page }) => {
   await withPins(page, ["Kitchen", "Party"], async (home, rooms) => {
     await openShell(page, `?chat=${rooms.Garden.id}`, home.path);
     const row = await box(roomRow(page, "Bathroom"));
     const rename = async (title: string) => {
       await pinnedRow(page, title).click({ button: "right" });
-      await shell.menuItems(page).filter({ hasText: /^Rename chat$/u }).click();
+      await shell.menuItems(page).filter({ hasText: /^Rename room$/u }).click();
       const field = pinnedBlock(page).getByRole("textbox", { name: "Chat name" });
       await expect(field).toBeFocused();
       await expect(field).toHaveValue(title);

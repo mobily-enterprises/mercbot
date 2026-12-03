@@ -136,7 +136,7 @@ When you open a record, **Related** lists the records that link to it, table by 
 
 ## Mark records obsolete instead of deleting
 
-Mercbot never deletes a record. Instead, **Mark obsolete** hides it: it disappears from app screens and from the table, but every value is kept. Mercbot confirms with "Marked obsolete. It's hidden, not deleted."
+Mercbot never deletes a record. Instead, **Mark obsolete** hides it: it disappears from app screens and from the table, but every value is kept. Mercbot confirms with the record's name, such as "Ann Lee is marked obsolete. It's hidden, not deleted.", and **Undo** beside it brings the record straight back. In an app, **Remove** on a record or on a line works the same way: it says **Removed.** or **Line removed.**, with **Undo**.
 
 To see hidden records, turn on **Show obsolete** above the table. Obsolete records appear greyed out with an **Obsolete** chip. To bring one back, open its **⋮** menu and choose **Restore**.
 
@@ -196,8 +196,8 @@ Apps refer to each field by a permanent identity, not by its name, so fields can
 **Removing.** A field is never removed without a person checking first, whoever started it.
 
 1. Press **Fields**, then **Remove…** next to the field. If the Builder suggests removing one, the same check appears as a card in the chat.
-2. Mercbot lists every app that uses the field and how: as a column, a form field, a filter, a total and so on. Drafts are listed too.
-3. If a list filters on the field, you're warned that without that condition the list will show more records. If calculated fields are worked out from it, you're warned that they'll show "—" until the Builder changes how they're worked out.
+2. Mercbot lists every app that uses the field, screen by screen, and how: a column, a box in a form, a list's filter, a total and so on. Drafts are listed too.
+3. If a list filters on the field, you're warned, with its screen's name, that without that condition the list will show more records. If calculated fields are worked out from it, you're warned that they'll show "—" until the Builder changes how they're worked out.
 4. Press **Remove everywhere**, or **Keep it** to change your mind.
 
 When you confirm, Mercbot does everything in one step: the field's data is kept, the field disappears from every app that used it, each of those apps gets a new version, and one entry goes in the activity trail. Past changes to the field still show in the activity trail, marked "(removed)". Scripts are never changed automatically; if one used the field, ask the Builder to update it.

@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { ConnectedAppError, connectedKey, sendOrSimulate } from "./connectedApps.js";
-import { eventMessage } from "./eventMessage.js";
+import { eventMessage, listInWords } from "./eventMessage.js";
 import { UPLOAD_MAX_BYTES } from "./sednaApi.js";
 import * as sedna from "./sednaChanges.js";
 
@@ -76,6 +76,12 @@ async function botFiles(context, paths = []) {
 }
 
 const listed = (value) => (Array.isArray(value) ? value.join(", ") : String(value || ""));
+/** A draft as a card names it: by its subject, else as one without, never by its id. */
+const draftNamed = ({ subject, name }) => (subject || name ? `"${subject || name}"` : "with no subject");
+/** The bot's files as a card names them: by their names, never their /files paths. */
+const fileNames = (files) => listInWords([].concat(files || []).map((path) => String(path).split("/").pop()));
+/** Who a message is assigned to, as the person reads it: "me" is them. */
+const assignee = (to) => (/^(me|myself)$/iu.test(String(to || "").trim()) ? "you" : to);
 const testCopy = (done) => (done.simulated ? " This is a test copy, so it was logged, not done in Sedna." : "");
 const NOT_THREADED =
   "Sent as a new message with the answered one quoted: Sedna's API has no field for answering a message, so it may " +
@@ -145,7 +151,7 @@ export const SEDNA_ACTIONS = {
   "sedna_mail.update_draft": {
     reversible: () => true,
     describe: ({ id, subject, name }) => `change the person's Sedna draft ${subject || name ? `"${subject || name}"` : id}`,
-    question: ({ id, subject, name }) => `Shall I change your Sedna draft ${subject || name ? `"${subject || name}"` : id}?`,
+    question: (args) => `Shall I change your Sedna draft ${draftNamed(args)}?`,
     async run(context, args) {
       const { person, access } = await sednaFor(context);
       const changes = {
@@ -162,7 +168,7 @@ export const SEDNA_ACTIONS = {
     reversible: (args) => args.personAsked,
     asksInRoutines: true,
     describe: ({ id, subject }) => `send the person's Sedna draft ${subject ? `"${subject}"` : id}`,
-    question: ({ id, subject }) => `Shall I send your Sedna draft ${subject ? `"${subject}"` : id}?`,
+    question: (args) => `Shall I send your Sedna draft ${draftNamed(args)}?`,
     async run(context, args) {
       const { person, access } = await sednaFor(context);
       const done = await sedna.sendDraft(access, person, args.id, args.team, commitIn(context));
@@ -173,7 +179,7 @@ export const SEDNA_ACTIONS = {
   "sedna_mail.attach": {
     reversible: () => true,
     describe: ({ id, files }) => `attach ${listed(files)} to the person's Sedna draft ${id}`,
-    question: ({ files }) => `Shall I attach ${listed(files)} to your Sedna draft?`,
+    question: ({ files }) => `Shall I attach ${fileNames(files)} to your Sedna draft?`,
     async run(context, args) {
       const { person, access } = await sednaFor(context);
       const files = await botFiles(context, args.files);
@@ -223,7 +229,10 @@ export const SEDNA_ACTIONS = {
     reversible: (args) => args.personAsked,
     asksInRoutines: true,
     describe: ({ subject, to }) => `assign the Sedna message "${subject || ""}" to ${to}, who Sedna tells`,
-    question: ({ subject, to }) => `Shall I assign "${subject || "this message"}" to ${to} in Sedna? Sedna tells them.`,
+    question: ({ subject, to }) => {
+      const who = assignee(to);
+      return `Shall I assign "${subject || "this message"}" to ${who} in Sedna? Sedna tells ${who === "you" ? "you" : "them"}.`;
+    },
     async run(context, args) {
       const { person, access } = await sednaFor(context);
       const done = await sedna.assignMessage(access, person, args.id, args.to, commitIn(context));

@@ -2,6 +2,7 @@ import { ref } from "vue";
 import { appsApi } from "../apps/appsApi.js";
 import { saidByServer } from "./accountApi.js";
 import { botsApi } from "./botsApi.js";
+import { joinNames } from "./chatView.js";
 
 /**
  * Add bots (D-109; MercbotNewBotDialog.vue), from Bots' + and the palette. One bot is made on the template chosen (D-98):
@@ -32,13 +33,15 @@ export function useNewBot({ team, openDirect, notify }) {
   }
   const openTeams = () => openNewBot("", "teams");
 
-  /** The apps the dialog asked for set up after, as drafts, one at a time; what came of them, said once. */
+  /** The apps the dialog asked for set up after, as drafts, one at a time: what came of each, in words. */
   async function setUpApps(apps) {
+    const said = [];
     for (const app of apps) {
-      notify(await appsApi.installTemplate(app.key, false)
-        .then(() => `The ${app.name} app is set up as a draft in Apps for you to review and publish.`)
-        .catch(() => `The ${app.name} app couldn't be set up; you can add it from Apps → Templates.`));
+      said.push(await appsApi.installTemplate(app.key, false)
+        .then(() => `The ${app.name} app is set up as a draft in BotApp Center for you to review and publish.`)
+        .catch(() => `The ${app.name} app couldn't be set up; you can add it from BotApp Center → Get BotApps.`));
     }
+    return said;
   }
 
   /**
@@ -61,7 +64,7 @@ export function useNewBot({ team, openDirect, notify }) {
     }
     if (!made) return;
     await openDirect(String(made.id));
-    if (app) await setUpApps([app]);
+    if (app) for (const words of await setUpApps([app])) notify(words);
   }
 
   /**
@@ -82,7 +85,8 @@ export function useNewBot({ team, openDirect, notify }) {
 
   /**
    * Bots made together (addTeam, addBots), answered as { bots, added, skipped }: Bots takes the bots as the server has
-   * them, and the person is told how many joined. No chat opens. Then the apps asked for are set up. A refusal says why:
+   * them, and the person is told who joined, by name, and where they are, with what came of the apps, in one note. No
+   * chat opens. Then the apps asked for are set up. A refusal says why:
    * every bot already in the home (409) or a new template's problems (422); anything else, `failed`.
    */
   async function addTogether(made, apps, failed) {
@@ -100,10 +104,15 @@ export function useNewBot({ team, openDirect, notify }) {
       creating.value = false;
     }
     if (!result) return;
-    const [count, there] = [result.added?.length || 0, result.skipped?.length || 0];
+    const there = result.skipped?.length || 0;
+    const added = (result.added || []).map(String);
+    const names = Array.isArray(result.bots) ? result.bots.filter((bot) => added.includes(String(bot.id))).map((bot) => bot.name).filter(Boolean) : [];
+    const what = names.length === added.length && names.length
+      ? `Added ${joinNames(names)}. ${names.length === 1 ? "It's" : "They're"} under Bots in the sidebar.`
+      : `Added ${added.length} ${added.length === 1 ? "bot" : "bots"} to your home, under Bots in the sidebar.`;
     const leftOut = there ? ` ${there} already in this home ${there === 1 ? "was" : "were"} left out.` : "";
-    notify(`Added ${count} ${count === 1 ? "bot" : "bots"} to your home.${leftOut}`);
-    await setUpApps(apps);
+    // Said once, with what came of the apps: a second note would take the first's place before it's read.
+    notify([`${what}${leftOut}`, ...(await setUpApps(apps))].join(" "));
   }
 
   return {

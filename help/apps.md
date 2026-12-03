@@ -44,14 +44,14 @@ See [Your data: tables, fields and records](/help/apps-data) and [Versions, acti
 
 Opening BotApp Center shows these tabs:
 
-- **My BotApps**: first a **Create an app** tile, then a tile for each app, with its icon, name, an Internal or Public badge and when it last changed. A tile also shows **Draft** when there's a change waiting, and **Not published** for a new app that isn't live yet. Select a tile to open the app. The **⋮** menu on a tile pins it to the sidebar, previews its draft or changes its picture, and for owners and admins has **Rename** and **Remove app**.
+- **My BotApps**: first a **Create an app** tile, then a tile for each app, with its icon, name, an Internal or Public badge and when it last changed. A tile also shows **Draft** when there's a change waiting, and **Not published** for a new app that isn't live yet. Select a tile to open the app. The **⋮** menu on a tile pins it to the sidebar, previews its draft or changes its picture, and for owners and admins has **Rename** and **Remove app**. You can also pin an app from inside it: **App details**, then **Pin to sidebar**.
 - **Get BotApps**: ready-made apps to start from.
 - **My data**: every table in the home.
 - **Activity**: every change to the home's data and apps.
 - **Scripts**: every script in the home, grouped by its app, with what it does, its kind and when it last ran; and the web addresses scripts may call.
 - **Look**: the colours, font and logo your apps use.
 
-You make an app by talking to your Builder: there's nothing to set up in BotApp Center. The **Create an app** tile explains this, with examples, and its **Talk to** button opens your chat with the Builder, the one **Message** opens on its card. Once you've read it on a device, the tile goes; while your home has no apps, it stays.
+You make an app by talking to your Builder: there's nothing to set up in BotApp Center. The **Create an app** tile explains this, with examples, and its **Talk to** button opens your chat with the Builder, the one **Message** opens on its card, with "I'd like an app for" ready for you to finish. Once you've read it on a device, the tile goes; while your home has no apps, it stays. After that, a smaller **Create an app** button above your apps opens the same chat straight away.
 
 ### Closing an app
 
@@ -63,7 +63,7 @@ An app's own address opened in a new tab or from a bookmark shows the app on its
 
 ## Keep apps open while you chat
 
-An app opens the same way wherever you open it from: the sidebar's **Apps** section, an BotApp Center tile, a draft's **Preview** in a chat, or a link. It gets its own screen, where you left it last time, and its icon joins the bar at the bottom of the page, after **Chats**. Your chats are one tap away, and the app stays open while you carry on chatting.
+An app opens the same way wherever you open it from: the sidebar's **Apps** section, a BotApp Center tile, a draft's **Preview** in a chat, or a link. It gets its own screen, where you left it last time, and its icon joins the bar at the bottom of the page, after **Chats**. Your chats are one tap away, and the app stays open while you carry on chatting.
 
 **The bar** shows **Chats** and each open app. Select one to jump straight there: each app is still where you left it, and a dot on Chats means another chat has news. The app's **X** goes back to your chats and keeps the app open. To close an app, press and hold it in the bar (or right-click it) and choose **Close app**; on a computer you can also point at it and select its small **×**, or press **Delete** on it after moving there with the keyboard (**Shift+F10** opens its menu). Your open apps are remembered on each device, up to eight; an app removed from your home leaves the bar. Links an app opens to Mercbot itself, such as **Ask Builder**, open in your chats.
 
@@ -90,9 +90,9 @@ The app can also message you there, such as when your course is ready, and the c
 
 Owners and admins can rename an app: **Rename** in its tile's **⋮** menu, or beside its name in its details. The new name shows everywhere the app does; its address, shown in its details under **Address** (such as `/w/your-home/apps/study-2`), stays the same, so links to it keep working.
 
-Owners and admins can remove an app they no longer use: **Remove app** in its tile's **⋮** menu, or at the end of its details. Mercbot asks first. A removed app leaves Apps and the sidebar, its jobs and rules stop, its public page goes offline, and its chats, everyone's chat with its bot and its Builder chat, are put away. Its tables and records stay exactly where they are, since other apps may use them too.
+Owners and admins can remove an app they no longer use: **Remove app** in its tile's **⋮** menu, or at the end of its details. Mercbot asks first. A removed app leaves BotApp Center and the sidebar, its jobs and rules stop, its public page goes offline, and its chats, everyone's chat with its bot and its Builder chat, are put away. Its tables and records stay exactly where they are, since other apps may use them too.
 
-To bring it back, open **Apps**, choose **Removed** and press **Bring back**. It comes back as it was: in Apps and in everyone's pins, its public page and chats back, and its jobs running again from then on, without catching up on what they missed. If another app has its name by then, it comes back as "Notes (2)". Retired views are listed under **Removed** too, and anyone in the home can bring a view back.
+To bring it back, open **BotApp Center**, choose **Removed** and press **Bring back**. It comes back as it was: in BotApp Center and in everyone's pins, its public page and chats back, and its jobs running again from then on, without catching up on what they missed. If another app has its name by then, it comes back as "Notes (2)". Retired views are listed under **Removed** too, and anyone in the home can bring a view back.
 
 ## Apps and Connect apps
 

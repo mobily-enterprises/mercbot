@@ -345,7 +345,7 @@
             ],
             "actions": [
               {
-                "label": "Paid",
+                "label": "Mark as paid",
                 "icon": "done",
                 "showIf": "=row.every != \"Once\" || row.paid_last == \"\" || row.paid_last < row.next_due",
                 "do": [
@@ -526,7 +526,7 @@
             ],
             "actions": [
               {
-                "label": "Renewed",
+                "label": "Mark as renewed",
                 "icon": "back",
                 "showIf": "=row.active == true && row.renews != \"\" && daysBetween(row.renews, today()) >= 0",
                 "do": [
@@ -544,7 +544,7 @@
                 ]
               },
               {
-                "label": "Cancelled it",
+                "label": "Mark as cancelled",
                 "icon": "close",
                 "showIf": "=row.active == true",
                 "do": [
@@ -562,7 +562,7 @@
                 ]
               },
               {
-                "label": "Started again",
+                "label": "Mark as active again",
                 "icon": "open",
                 "showIf": "=row.active != true",
                 "do": [
@@ -886,7 +886,7 @@
             }
           },
           {
-            "press": "Cancelled it",
+            "press": "Mark as cancelled",
             "expect": {
               "saved": [
                 {

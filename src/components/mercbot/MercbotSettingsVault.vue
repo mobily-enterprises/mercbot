@@ -132,6 +132,8 @@ const COUNTRIES = ["Australia", "Austria", "Belgium", "Brazil", "Canada", "Denma
 // A country read from a photo that the list doesn't name is offered too, so the form shows what was read.
 const countries = computed(() => (contact.value.country && !COUNTRIES.includes(contact.value.country) ? [...COUNTRIES, contact.value.country].sort() : COUNTRIES));
 const TITLES = { login: "New login", card: "New card", contact: "New contact info" };
+// Each form's Save says what it saves.
+const SAVE_WORDS = { login: "Save login", card: "Save card", contact: "Save contact info" };
 </script>
 
 <template>
@@ -213,11 +215,7 @@ const TITLES = { login: "New login", card: "New card", contact: "New contact inf
         </template>
 
         <template v-else-if="dialog === 'card'">
-          <div class="mb-item__pair">
-            <button type="button" class="mb-set-pill" disabled title="Cards aren't read from photos: a card's number never goes to an AI"><v-icon icon="$photoCameraFilled" size="14" /> Scan with camera</button>
-            <button type="button" class="mb-set-pill" disabled title="Cards aren't read from photos: a card's number never goes to an AI"><v-icon icon="$image" size="14" /> Upload a photo</button>
-          </div>
-          <p class="mb-item__or"><span>or enter it</span></p>
+          <p class="mb-item__note">Type the card's details: cards aren't read from photos, so a card's number never goes to an AI.</p>
           <label class="mb-item__field"><span class="mb-item__name">Card number</span><input v-model="card.number" class="mb-item__plain" inputmode="numeric" autocomplete="cc-number"></label>
           <div class="mb-item__pair">
             <label class="mb-item__field"><span class="mb-item__name">Expiry</span><input v-model="card.expiry" class="mb-item__plain" placeholder="MM/YY" autocomplete="cc-exp"></label>
@@ -268,8 +266,8 @@ const TITLES = { login: "New login", card: "New card", contact: "New contact inf
 
         <p v-if="error" class="mb-item__error" role="alert">{{ error }}</p>
         <div class="mb-item__actions">
-          <button v-if="dialog === 'contact'" type="button" class="mb-set-pill" @click="dialog = ''">Cancel</button>
-          <button v-pending="saving" type="submit" class="mb-set-pill mb-set-pill--dark" :disabled="!valid">{{ saving ? "Saving…" : "Save" }}</button>
+          <button type="button" class="mb-set-pill" @click="dialog = ''">Cancel</button>
+          <button v-pending="saving" type="submit" class="mb-set-pill mb-set-pill--dark" :disabled="!valid">{{ saving ? "Saving…" : SAVE_WORDS[dialog] }}</button>
         </div>
       </form>
     </v-dialog>

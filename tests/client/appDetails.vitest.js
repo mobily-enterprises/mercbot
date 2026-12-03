@@ -7,7 +7,7 @@ import { theme } from "../../src/theme/index.js";
 
 // Behind an app (Details): its versions come a page at a time, with Older versions. A page that didn't load says so
 // above the tabs, and a later page that does load takes that alert away. The apps routes are stand-ins.
-const api = vi.hoisted(() => ({ older: [], first: [] }));
+const api = vi.hoisted(() => ({ older: [], first: [], pins: ["9"], setPins: [] }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => path }) }));
 vi.mock("../../src/components/apps/AppLogic.vue", () => ({ default: { name: "AppLogic", render: () => null } }));
 vi.mock("../../src/components/apps/AppsActivity.vue", () => ({ default: { name: "AppsActivity", render: () => null } }));
@@ -15,7 +15,12 @@ vi.mock("../../src/components/apps/appsApi.js", () => ({
   errorText: (error, fallback) => error?.message || fallback,
   appsApi: {
     versions: async (_slug, after) => (after ? api.older.shift()() : (api.first.shift() || (async () => ({ versions: [{ id: "3", number: 3 }], more: true })))()),
-    tables: async () => ({ tables: [] })
+    tables: async () => ({ tables: [] }),
+    list: async () => ({ apps: [], pins: api.pins }),
+    setPins: async (ids) => {
+      api.setPins.push(ids);
+      return { pins: ids };
+    }
   }
 }));
 const { default: AppDetailsPanel } = await import("../../src/components/apps/AppDetailsPanel.vue");
@@ -113,3 +118,29 @@ describe("an app's details that couldn't load", () => {
   });
 });
 
+
+// Pinning from the app itself (UX pass): its details offer Pin to sidebar, as BotApp Center's tile menu does, and say so.
+describe("pinning an app from its details", () => {
+  it("pins it to the sidebar after the person's other pins, and says so", async () => {
+    vi.stubGlobal("window", { dispatchEvent: () => true });
+    const said = [];
+    const app = createSSRApp({ render: () => h(AppDetailsPanel, { loaded, home: "casa", onSaid: (message) => said.push(message) }) });
+    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+    let setupState = null;
+    app.mixin({
+      async serverPrefetch() {
+        if (this.$.type !== AppDetailsPanel) return;
+        setupState = this.$.setupState;
+        await vi.waitFor(() => expect(setupState.pins).toEqual(["9"]));
+      }
+    });
+    try {
+      const html = await renderToString(app);
+      expect(html).toContain("Pin to sidebar");
+      await setupState.togglePin();
+      expect([api.setPins, said]).toEqual([[["9", "1"]], ["Orders is pinned to the sidebar."]]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

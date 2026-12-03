@@ -36,7 +36,7 @@ Some bots ask a question and wait, sometimes with suggested answers to tap. Answ
 
 ### A bot didn't answer
 
-If you mention bots with @, only those bots answer. When other people are in the chat, a bot answers only when it's called: by its name, with @, when you reply to one of its messages, or with @everyone. An archived bot never answers. See [Rooms, people and bots](/help/chats#who-answers).
+If you mention bots with @, only those bots answer. When other people are in the chat, a bot answers when it's called: by its name, with @, when you reply to one of its messages, or with @everyone; otherwise it replies only when it has something useful to add, and not at all if the chat doesn't let bots join in. If **Chat details** shows "asleep" next to a bot, @-mention it to wake it. An archived bot never answers. See [Rooms, people and bots](/help/chats#who-answers).
 
 ### Replies come in the wrong language or time zone
 
@@ -91,7 +91,7 @@ The account isn't signed in, or its sign-in has lapsed. In **Connect apps**, ope
 | **Sign in again** | The sign-in lapsed, or the app stopped accepting it. | Sign in again and pick the same account. |
 | **Sign in** | The account hasn't been signed in yet. | Sign in on the app's page that opens. |
 | **Reconnect** | A sign-in was started but not finished. | Start again and complete it. |
-| **Retry** | The last sign-in was cancelled or refused. | Try again, and allow access on the app's page. |
+| **Try again** | The last sign-in was cancelled or refused. | Try again, and allow access on the app's page. |
 
 The sign-in window closes by itself once you're done, and the account shows **Connected**. If you signed in as a different address, nothing changes and the page says so: sign in again as the account's own address, or add the other one with **+ Add account**.
 
@@ -109,7 +109,7 @@ If you have several accounts for one app, such as personal and work email, the b
 
 ### You can't rename, sign in again or remove an account
 
-An account's name, sign-in, pace and bin are for the person who added it and the home's owners and admins. Everyone else in the home can use the account and see its status. Ask whoever added it (its line says **Added by** *name*), or an owner or admin. **Remove from this home** works the same way: owners and admins can always remove an app, and the person who added it can while every account of it is one they added.
+An account's label, sign-in, pace and bin are for the person who added it and the home's owners and admins. Everyone else in the home can use the account and see its status. Ask whoever added it (its line says **Added by** *name*), or an owner or admin. **Remove from this home** works the same way: owners and admins can always remove an app, and the person who added it can while every account of it is one they added.
 
 ### A bot says sign-in codes in a mailbox are hidden
 
@@ -117,11 +117,11 @@ When a bot reads a mailbox someone else in the home connected, Mercbot hides the
 
 ### An account has gone from Connect apps
 
-Someone who is no longer in the home takes the accounts they connected there with them: Mercbot signs them out and removes them, and the **Activity** tab in **Apps** lists each one. Connect the account again, or ask someone who uses it to. If it was the Google Drive the home's files were kept in, an owner or admin chooses where the files go again in **Settings → Files**.
+Someone who is no longer in the home takes the accounts they connected there with them: Mercbot signs them out and removes them, and the **Activity** tab in **BotApp Center** lists each one. Connect the account again, or ask someone who uses it to. If it was the Google Drive the home's files were kept in, an owner or admin chooses where the files go again in **Settings → Files**.
 
 ### The app you want says "Coming soon"
 
-Mercbot's connection to some apps is still being prepared. Select **Add** on the app to say you want it; it then shows **Requested**. Meanwhile, a bot can still use the app's website in its browser: just ask it.
+Mercbot's connection to some apps is still being prepared. Select **Ask for it** on the app to tell Mercbot's team you want it; it then shows **Asked for**. Meanwhile, a bot can still use the app's website in its browser: just ask it.
 
 ### A bot says an action is switched off
 
@@ -159,7 +159,7 @@ Routines run at most every 10 minutes. If Mercbot was briefly unavailable, runs 
 
 ### A file won't attach
 
-Each attachment can be up to 150 MB. Pictures in the HEIC format, used by some iPhones, aren't accepted; send them as JPEG or PNG.
+Each attachment can be up to 150 MB. A picture in the HEIC format, used by some iPhones, attaches, but bots can't look at it and ask for it again: send it as JPEG or PNG instead.
 
 A copy built on Mercbot may check every picture and video before it's kept or sent. If it says "This file can't be used.", that file can't be attached or uploaded there; if it says it can't be checked right now, try again in a few minutes.
 
@@ -171,7 +171,7 @@ The viewer shows pictures of up to the first 20 pages of a document, spreadsheet
 
 - Open the bot's card and choose **Library**. It lists everything that bot made, by day, in chats you can open.
 - Press Ctrl+K and type part of the file's name. Search finds files bots made.
-- What a bot makes in a chat is in that chat's folder: open **Chat details** → **Files**. If a bot in another chat can't see a file, ask a bot in the first chat to put it in the home's folder.
+- What a bot makes in a chat is in that chat's folder: open **Chat details** → **Files**. If a bot in another chat can't see a file, ask a bot in the first chat to put it in Home files.
 - If your home keeps its files in its own storage, files made before the change stay where they were.
 
 ### Files say the home's storage isn't answering
@@ -188,9 +188,10 @@ The home keeps its files in a Google Drive account whose sign-in ran out or whos
 
 ## Spending
 
-**Settings** → **Spending** shows what the bots in your home cost this month. Your bots run on Mercbot's own AI service, so there's no key for you to manage.
+**Settings** → **Spending** shows what the bots in your home cost this month, at the AI providers your copy of Mercbot uses. Spending is only reported: nothing is paused or refused because of it.
 
-- **Every bot stops replying with an error at once.** The AI service may be unavailable: try again in a few minutes, and if it lasts, tell whoever runs your copy of Mercbot.
+- **Every bot says "Bots can't work on this copy of Mercbot yet: its AI isn't set up."** Your copy has no key for its AI. Whoever runs it adds the settings the message names and starts it again (see [Settings](/help/own-copy#settings)).
+- **Every bot stops replying with an error at once.** The AI provider may be unavailable, or your account there may have run out of credit: try again in a few minutes, and if it lasts, check the provider's own website or tell whoever runs your copy of Mercbot.
 
 ## Before you contact support
 
@@ -200,7 +201,7 @@ Gather these first, so the problem can be found quickly:
 2. **What happened instead**, with the exact words of any error message.
 3. **When it happened**, with the date, time and your time zone.
 4. **Which home, chat and bot** were involved.
-5. **The chat's ID.** Right-click the chat in the sidebar and choose **Copy chat ID**.
+5. **The chat's ID.** Right-click the chat in the sidebar and choose **Copy room ID** (**Copy chat ID** for a chat with a person or a bot).
 6. **Mercbot's version.** Open the account menu, choose **Help and support**, then **About Mercbot**, and select **Copy version info**.
 7. **Your device and browser**, such as "Android phone, Chrome".
 8. **What you've already tried**, such as reloading, signing in again or resetting the computer.

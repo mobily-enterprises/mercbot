@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import MercbotNotifyNudge from "./MercbotNotifyNudge.vue";
 import { chatTitle } from "./chatView.js";
@@ -9,7 +9,8 @@ import { useReturnFocus } from "./useReturnFocus.js";
 // Mercbot as an app on this device (D-133): the installed app's shortcuts (?go=new-chat), what another app shares into
 // Mercbot (?go=share, kept by the service worker until a chat is chosen) and the unread count on the app's icon. Asking
 // for notifications is MercbotNotifyNudge.vue's, as Mercbot opens. The invitation to install is the shell's install
-// section, and the install guide the whole app's (D-157).
+// section, and the install guide the whole app's (D-157). Opened again while Mercbot is open (the manifest's
+// launch_handler focus-existing), a quick action or a share arrives in launchQueue and goes where its address says.
 const props = defineProps({
   // The shell's New chat, the person's chats and their id.
   newChat: { type: Function, required: true },
@@ -35,15 +36,45 @@ function dropGo() {
   const { go: _go, key: _key, ...rest } = route.query;
   router.replace({ query: rest });
 }
-watch(() => route.query.go, (go) => {
-  if (!go) return;
-  const key = typeof route.query.key === "string" ? route.query.key : "";
-  dropGo();
+/** A shortcut's or a share's ?go= (with a share's key), done here in the shell. */
+function goTo(go, key) {
   if (go === "new-chat") props.newChat();
   if (go === "share" && /^[a-z0-9]{4,40}$/u.test(key)) {
     takeShared(key).catch(() => emit("failure", said("What you shared couldn't be read. Share it again from the other app.")));
   }
+}
+watch(() => route.query.go, (go) => {
+  if (!go) return;
+  const key = typeof route.query.key === "string" ? route.query.key : "";
+  dropGo();
+  goTo(go, key);
 }, { immediate: true });
+
+// The installed app opened again while this page is open: the launch's address arrives in launchQueue. New room and a
+// share are done here, Recurring tasks is Settings' address, anything else (the Files quick action) goes through the
+// start page as on a first launch. The launch that opened this page was done as it opened, so it isn't done again.
+function launched(target) {
+  const url = new URL(target, window.location.origin);
+  if (url.origin !== window.location.origin) return;
+  const go = url.searchParams.get("go") || "";
+  const settings = url.searchParams.get("settings") || "";
+  if (url.pathname === "/" && (go === "new-chat" || go === "share")) goTo(go, url.searchParams.get("key") || "");
+  else if (url.pathname === "/" && settings && !go) router.replace({ query: { ...route.query, settings } });
+  else router.push(`${url.pathname}${url.search}`);
+}
+onMounted(() => {
+  if (typeof window === "undefined" || !("launchQueue" in window)) return;
+  // The address this page was opened at, before the start page took it on into the home.
+  const [opened] = window.performance.getEntriesByType("navigation");
+  const first = opened?.name || "";
+  let opening = true;
+  window.launchQueue.setConsumer((params) => {
+    const target = params?.targetURL || "";
+    const already = opening && target === first;
+    opening = false;
+    if (target && !already) launched(target);
+  });
+});
 
 /** What another app shared under `key`: the chat picker opens with it, or the person hears it's gone. */
 async function takeShared(key) {

@@ -187,6 +187,33 @@ test("each mail action is its own switch: one switched off everywhere leaves the
 });
 
 // Every change goes through approvals; sending and deleting only go ahead unasked when the person asked for exactly that.
+test("a card asking to sort mail says what it would do to which emails, in the label's own words", () => {
+  const ask = (action, args) => MAIL_ACTIONS[`organise_email.${action}`].question({ action, ...args });
+  assert.deepEqual([
+    ask("archive", { ids: ["m1", "m2", "m3"] }),
+    ask("archive", { ids: ["m1"], undo: true }),
+    ask("bin", { ids: ["m1"] }),
+    ask("bin", { ids: ["m1", "m2"], undo: true }),
+    ask("spam", { ids: ["m1", "m2"] }),
+    ask("mark_read", { ids: ["m1", "m2"], undo: true }),
+    ask("star", { ids: ["m1"] }),
+    ask("label", { ids: ["m1", "m2"], label: "Receipts" }),
+    ask("label", { ids: ["m1", "m2"], label: "Receipts", undo: true }),
+    ask("move", { ids: ["m1", "m2", "m3"], label: "Receipts" })
+  ], [
+    "Shall I archive 3 emails?",
+    "Shall I move an email back to the inbox?",
+    "Shall I move an email to the bin?",
+    "Shall I take 2 emails out of the bin?",
+    "Shall I mark 2 emails as spam?",
+    "Shall I mark 2 emails as unread?",
+    "Shall I star an email?",
+    "Shall I label 2 emails Receipts?",
+    "Shall I take the label Receipts off 2 emails?",
+    "Shall I move 3 emails to Receipts?"
+  ]);
+});
+
 test("sending a draft or forwarding goes ahead unasked only when the person asked for it; binning always may", () => {
   assert.equal(MAIL_ACTIONS["mail_drafts.send"].reversible({ personAsked: false }), false);
   assert.equal(MAIL_ACTIONS["mail_drafts.send"].reversible({ personAsked: true }), true);

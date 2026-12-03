@@ -21,7 +21,7 @@ The first time you open Mercbot, three short slides introduce it. Then your firs
 
 1. The bot greets you by your first name.
 2. It asks you to pick a name for it. Choose one of its suggestions. The new name shows everywhere at once, and you can rename it later.
-3. It asks "What's this home for? I can suggest a few bots to help with it." **Describe what I need** or **Show me ready-made teams** opens **Add bots**, where nothing is added until you say so; **Not now**, or typing a message instead, skips it.
+3. It asks "What's this home for? I can suggest a few bots to help with it." **Describe what I need** or **Show me ready-made sets** opens **Add bots**, where nothing is added until you say so; **Not now**, or typing a message instead, skips it.
 4. It asks "Will anyone else use this home?" **Just me** changes nothing. **Me and other people** makes a chat for everyone in the home, with the bot in it.
 5. It explains how it works and offers to connect your email. You can do that now with the card in the chat, or skip it and just tell the bot what you need.
 

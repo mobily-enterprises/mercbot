@@ -219,7 +219,8 @@ const { routines, routinesLoaded, toggleRoutine, highlightedRoutineId, routineMe
     tab,
     news,
     onEdit: (routine) => emit("edit-routine", routine),
-    onFailure: (error) => emit("failure", error)
+    onFailure: (error) => emit("failure", error),
+    onNotify: (message, action) => emit("notify", message, action)
   });
 // Each Delete question keeps the name it asks about while it closes, never "Delete undefined?".
 const asking = ref({ routine: "", page: "" });
@@ -238,7 +239,7 @@ const routineLine = (routine) => {
 // owners and admins edit here; they also change its template.
 const {
   instructions, instructionsProblem, loadInstructions, editingAdditions, additionsDraft, savingAdditions, additionsProblem, additionsBox, additionsChanged,
-  editAdditions, cancelAdditions, saveAdditions
+  editAdditions, cancelAdditions, saveAdditions, askingDiscard, escapeAdditions, keepEditing
 } = useBotInstructions({
   bot: shown,
   tab,
@@ -392,7 +393,7 @@ async function openInstructions() {
             <v-skeleton-loader v-else-if="!instructions" type="sentences, paragraph" class="mb-instructions__loading" aria-hidden="true" />
             <template v-else>
               <p v-if="template" class="mb-instructions__sentence">
-                This bot is {{ article }} <MercbotTemplateTag :bot="{ ...bot, hasAdditions: false }" :tooltip="false" /> bot{{
+                This bot is {{ article }} <MercbotTemplateTag :bot="{ ...bot, hasAdditions: false }" :tooltip="false" named /> bot{{
                   instructions.additions ? ", plus its own additions." : ", with nothing added yet." }}
               </p>
               <p v-else class="mb-instructions__sentence">This bot has no template yet.</p>
@@ -436,10 +437,15 @@ async function openInstructions() {
                   rows="8"
                   :placeholder="additionsHint"
                   :readonly="savingAdditions"
-                  @keydown.esc.stop.prevent="cancelAdditions"
+                  @keydown.esc.stop.prevent="escapeAdditions"
                 />
                 <p v-if="additionsProblem" class="mb-instructions__problem" role="alert">{{ additionsProblem }}</p>
-                <div class="mb-instructions__actions">
+                <div v-if="askingDiscard" class="mb-instructions__actions" role="alert">
+                  <span class="mb-card__note">Discard what you typed?</span>
+                  <button type="button" class="mb-set-pill" @click="keepEditing">Keep editing</button>
+                  <button type="button" class="mb-set-pill mb-set-pill--dark" @click="cancelAdditions">Discard</button>
+                </div>
+                <div v-else class="mb-instructions__actions">
                   <button type="button" class="mb-set-pill" :disabled="savingAdditions" @click="cancelAdditions">Cancel</button>
                   <button
                     type="button"
@@ -448,7 +454,7 @@ async function openInstructions() {
                     :aria-disabled="savingAdditions ? 'true' : undefined"
                     @click="saveAdditions"
                   >
-                    {{ savingAdditions ? "Saving…" : "Save" }}
+                    {{ savingAdditions ? "Saving…" : "Save additions" }}
                   </button>
                 </div>
               </div>
@@ -507,6 +513,17 @@ async function openInstructions() {
                   @click.stop="toggleRoutine(routine)"
                 >
                   <span class="mb-switch__knob" />
+                </button>
+                <!-- Its menu (Pause or Resume, Edit, Delete) by touch and keyboard too, as a Library entry's is. -->
+                <button
+                  type="button"
+                  class="mb-routine__more"
+                  :aria-label="`More for ${routine.name}`"
+                  aria-haspopup="menu"
+                  :aria-expanded="routineMenu.open && highlightedRoutineId === routine.id"
+                  @click.stop="openRoutineMenu($event, routine)"
+                >
+                  <v-icon icon="$moreHoriz" size="16" />
                 </button>
               </div>
             </div>

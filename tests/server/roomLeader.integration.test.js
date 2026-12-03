@@ -124,12 +124,12 @@ test("only the leader runs routines: the others' move to a leader chosen, and a 
 
   await chats.chooseLeader(kitchen.id, pulse, asAnna);
   assert.deepEqual(await whose(), { Prices: pulse, Stock: pulse, Elsewhere: otto }, "the chat's routines are Pulse's now; another chat's aren't touched");
-  assert.equal(await lastLine(), 'The routines "Prices", "Stock" run as Pulse now, as it leads this chat.');
+  assert.equal(await lastLine(), 'The routines "Prices" and "Stock" run as Pulse now, as it leads this chat.');
 
   // Pulse taken out: Chef leads again, and Pulse's routines go to it rather than with Pulse's seat.
   await chats.removeBot(kitchen.id, pulse, asAnna);
   assert.deepEqual(await whose(), { Prices: chef, Stock: chef, Elsewhere: otto });
-  assert.equal(await lastLine(), 'The routines "Prices", "Stock" run as Chef now, as it leads this chat.');
+  assert.equal(await lastLine(), 'The routines "Prices" and "Stock" run as Chef now, as it leads this chat.');
   // A bot that doesn't lead taken out moves nothing and says nothing.
   const lines = await knex("messages").where({ conversation_id: kitchen.id, kind: "event" }).count({ count: "*" }).first();
   await chats.removeBot(kitchen.id, otto, asAnna);
