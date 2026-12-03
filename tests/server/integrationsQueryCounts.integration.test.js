@@ -63,6 +63,7 @@ async function setup(context) {
     accounts,
     connections,
     links: resources.pluginAccountPeople,
+    feeds: resources.pluginAccountFeeds,
     activeMemberIds: (id, options) => memberships.activeMemberIds(id, passedOn(options)),
     namesOf: integrations.namesOf,
     appName: integrations.appName,
@@ -183,8 +184,13 @@ test("someone who leaves a home with no account of their own still has their pic
   // Ada connected Sedna for the home; Ben confirmed as user "u<Ben>" there, with no account of his own.
   const [sedna] = await connect([ada], ["sedna"]);
   await pick(sedna, [ada, ben]);
+  // Each has a place in Sedna's feed for their recent mail (D-225), which goes with them too.
+  await knex("plugin_account_feeds").insert([ada, ben].map((userId) => ({
+    workspace_id: homeId, account_id: sedna, user_id: userId, position: JSON.stringify({ cursor: `c${userId}`, seen: [] }), read_at: new Date()
+  })));
   await knex("workspace_memberships").where({ workspace_id: homeId, user_id: ben }).del();
   assert.deepEqual(await departures.withdrawDeparted(homeId), [], "Ben had no account to take with him");
   assert.deepEqual(withdrawn, []);
   assert.deepEqual(await knex("plugin_account_people").where({ workspace_id: homeId }).pluck("app_user_id"), [`u${ada}`], "his pick is forgotten, Ada's stays");
+  assert.deepEqual((await knex("plugin_account_feeds").where({ workspace_id: homeId }).pluck("user_id")).map(String), [String(ada)], "his place in the feed too");
 });

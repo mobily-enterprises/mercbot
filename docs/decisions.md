@@ -8289,9 +8289,10 @@ The person chose the recommended answer for each (standing rule, 2026-12-03); fo
   newest event and says plainly that older mail is found by tag or job reference. `since` narrows what's handed.
 - **Sedna's own words.** A read Sedna fails now says what Sedna answered (`Sedna answered 500, saying "…"`), and the
   bots' guide tells them to pass it on and never guess where the fault is.
-- Nothing of the mail is kept: only the place in the feed.
+- Nothing of the mail is kept: only the place in the feed, which goes with its person when they leave the home, as
+  their pick of who they are at Sedna does (`departures.js`; review, 3 Dec 2026).
 
 Proved by `sednaTools.test.js` (the first ask, reading on, a week-old place, Sedna's words; the feed never read from its
 beginning), `sednaCredentials.integration.test.js` (the place kept between asks in the database, other teams' mail left
-out) and `requestPace.integration.test.js`.
+out) and `requestPace.integration.test.js`, and the departure by `integrationsQueryCounts.integration.test.js`.
 

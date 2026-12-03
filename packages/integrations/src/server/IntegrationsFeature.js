@@ -15,6 +15,7 @@ import {
   TABLE_RESOURCES,
   oauthStateResource,
   pluginAccountPersonResource,
+  pluginAccountFeedResource,
   pluginAccountResource,
   pluginActionsOffResource,
   userSkillResource
@@ -88,6 +89,7 @@ const OWNS_ENTRIES = new Map([
   [pluginAccountResource, { searchSchema: ACCOUNT_FILTERS }],
   // The picks of anyone no longer in the home, which their departure forgets (departures.js).
   [pluginAccountPersonResource, { searchSchema: { userIdNot: ACCOUNT_FILTERS.userIdNot } }],
+  [pluginAccountFeedResource, { searchSchema: { userIdNot: ACCOUNT_FILTERS.userIdNot } }],
   [oauthStateResource, { searchSchema: SIGN_IN_STATE_FILTERS }],
   [pluginActionsOffResource, { searchSchema: ACTION_SWITCH_FILTERS }],
   // A person's own skills reach the model only in a private chat whose one person they are (the bots' rule, D-112).
@@ -169,6 +171,7 @@ const IntegrationsFeature = defineFeature({
       accounts,
       connections,
       links: resources.pluginAccountPeople,
+      feeds: resources.pluginAccountFeeds,
       activeMemberIds: (homeId, options) => memberships.activeMemberIds(homeId, passedOn(options)),
       namesOf: integrations.namesOf,
       appName: integrations.appName,
