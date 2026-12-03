@@ -7918,3 +7918,6 @@ calendars, an all-day event, a calendar since unlinked, a refused channel asked 
   calendar's row (`sync_started`, a new time each run, so the write is never skipped) and reads it again, so a second
   sync of the same calendar, on another server, waits on that row until the first run ends and then reads its links
   and tokens: the same events are never made twice.
+- Proved by `appsCalendarSync.integration.test.js`: the notice job and the 15-minute sync of one calendar taken at the
+  same moment by two runners, a stand-in Google answering only once the second run waits on the calendar's row, make
+  each event and link once; with the row's write taken out, the same test makes them twice.
