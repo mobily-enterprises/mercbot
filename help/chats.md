@@ -42,7 +42,7 @@ These chats are **private, completely**. The header says, for example, "Private 
 If someone in your home is bothering you, open their card and choose **Block**. Then:
 
 - **Their messages are hidden from you.** In rooms you share, each one shows as "Message from someone you blocked"; choose **Show** to read that one.
-- **They can't message you directly.** They can't start a private chat with you, or write in the one you already have.
+- **They can't message you directly.** They can't start a private chat with you, write in the one you already have, add you to a room, or react to your messages.
 - **Their @mentions don't notify you,** and their messages send you no notifications.
 - **They aren't told**, and you both stay in the rooms you share. You can still write to them, and you can leave any room as usual.
 

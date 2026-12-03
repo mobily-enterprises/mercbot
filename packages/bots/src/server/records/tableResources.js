@@ -476,7 +476,6 @@ export const botThoughtResource = defineTableResource({
   }
 });
 
-/** Every table resource this feature owns, in table order. */
 /** person_blocks
  * the people each person blocked in a home (D-227, blockRepository.js): one row a blocker and blocked person, the
  * home's (as chat_people are), read only through blockRepository, which gives a person their own list alone
@@ -493,6 +492,7 @@ export const personBlockResource = defineTableResource({
   }
 });
 
+/** Every table resource this feature owns, in table order. */
 export const TABLE_RESOURCES = Object.freeze([
   botResource,
   conversationResource,

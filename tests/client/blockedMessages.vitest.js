@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { setCurrentHome } from "../../src/components/mercbot/homeApi.js";
-import { rendered } from "./ssrRendered.js";
+import { buttonNamed, rendered } from "./ssrRendered.js";
 
 // A person you blocked, in a room you share (D-227): each of their messages shows as one line, "Message from someone you
 // blocked", until you choose Show for it; your own and everyone else's show as they are. The block list is a stand-in in
@@ -25,6 +25,9 @@ describe("a blocked person's messages", () => {
     const { text } = await rendered(MercbotTimeline, { me: "1", chat: KITCHEN, messages: MESSAGES });
     expect(text.match(/Message from someone you blocked/gu)?.length).toBe(2);
     expect([text.includes("Oak or walnut?"), text.includes("Fine."), text.includes("Walnut."), text.includes("Oak.")]).toEqual([false, false, true, true]);
+    // Its Show says what it shows, for someone moving from button to button.
+    const { html } = await rendered(MercbotTimeline, { me: "1", chat: KITCHEN, messages: MESSAGES });
+    expect(buttonNamed(html, "Show")?.["aria-label"]).toBe("Show this message from someone you blocked");
   });
 
   it("show in full once the reader chooses Show for one, and that one only", async () => {

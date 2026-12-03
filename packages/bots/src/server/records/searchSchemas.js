@@ -226,3 +226,9 @@ export const BOT_SEARCH = Object.freeze({
     }
   })
 });
+
+/** person_blocks filters beyond its `search: true` fields (blockRepository.js, D-227): several blockers, several blocked people. */
+export const BLOCK_SEARCH = Object.freeze({
+  userIds: idList("userId"),
+  blockedUserIds: idList("blockedUserId")
+});

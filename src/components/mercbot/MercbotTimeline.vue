@@ -446,7 +446,7 @@ const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
 
       <p v-else-if="message.kind === 'text' && hiddenAsBlocked(message)" class="mb-timeline__centred mb-timeline__blocked">
         Message from someone you blocked
-        <button type="button" class="mb-timeline__retry" @click="showBlocked(message.id)">Show</button>
+        <button type="button" class="mb-timeline__retry" aria-label="Show this message from someone you blocked" @click="showBlocked(message.id)">Show</button>
       </p>
 
       <div

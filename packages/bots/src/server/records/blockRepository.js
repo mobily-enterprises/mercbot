@@ -5,14 +5,6 @@ import { createCallerReaders } from "./recordRows.js";
 // and a blocked person. A person reads and changes only their own list here; whether someone blocked the caller, or
 // which of a message's readers blocked its author, answers only yes or no for those people, never anyone's list.
 
-const idList = (actualField) => Object.freeze({ type: "array", actualField, filterOperator: "in", items: { type: "id" } });
-
-/** person_blocks filters beyond its `search: true` fields: several blockers, several blocked people. */
-export const BLOCK_SEARCH = Object.freeze({
-  userIds: idList("userId"),
-  blockedUserIds: idList("blockedUserId")
-});
-
 /**
  * @param {object} dependencies
  * @param {{ personBlocks: import("@jskit-ai/resource-runtime/server/types").ResourceHandle }} dependencies.resources
@@ -52,7 +44,7 @@ export function createBlockRepository({ resources }) {
 
   /**
    * Which of `readerIds` blocked one of `authorIds` in the call's home, as `"<reader>:<author>"` pairs: one read
-   * however many readers and authors, for a message's "@".
+   * however many readers and authors, for a message's "@" and the notifications it queues.
    * @param {string[]} readerIds
    * @param {string[]} authorIds
    * @returns {Promise<Set<string>>}

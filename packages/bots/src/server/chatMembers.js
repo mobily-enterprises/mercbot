@@ -319,6 +319,7 @@ export function createChatMembers({ records, notices, computer, systemContext, p
   async function create({ kind, title, people = [], bots = [] } = {}, options, { opening = null } = {}) {
     const name = String(title ?? "").trim().slice(0, 80);
     if (!name) throw new BotsError(400, "Give the room a name.", { code: "bots_chat_needs_title" });
+    await blocking.refuseIfAnyBlocked([...people], options);
     const chat = await chats.withTransaction(options, async (txOptions) => {
       const made = await chats.create({ kind, title: name, people: [...people].map(String), bots: [...bots].map(String) }, txOptions);
       const maker = personOf(txOptions);
@@ -367,7 +368,9 @@ export function createChatMembers({ records, notices, computer, systemContext, p
   }
 
   // People and bots added to a room at once, Invite's picks (chatInvites.js).
-  const addMembers = memberAdder({ records, notices, openChat, requireInChat, requireMayInviteBots, tell, get });
+  const addMembers = memberAdder({
+    records, notices, openChat, requireInChat, requireMayInviteBots, tell, get, refuseBlocked: blocking.refuseIfAnyBlocked
+  });
 
   /** A person of the home added to a chat by someone in it. */
   const addPerson = (chatId, userId, options) => addMembers(chatId, { people: [userId] }, options);

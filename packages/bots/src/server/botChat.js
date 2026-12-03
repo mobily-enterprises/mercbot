@@ -9,6 +9,7 @@ import { answerAsBot } from "./botWriting.js";
 import { isModelFailure, modelFailure } from "./modelFailures.js";
 import { addressedBots } from "./addressedBots.js";
 import { isDirect } from "./records/chatRepository.js";
+import { createPersonBlocks } from "./personBlocks.js";
 
 // The "/" picker shows up to 5 skills.
 const PICKED = 5;
@@ -42,6 +43,8 @@ const FIND_LIMIT = 200;
  */
 export function createBotChat({ records, model, integrations, goals, replies, seats, chats, activity, onboarding, roomsMemory }) {
   const { messages: history } = records;
+  // Blocking people in the home (D-227, personBlocks.js).
+  const blocking = createPersonBlocks({ records });
   const chatOf = async (chatId, options) => (await chats.get(chatId, options)).chat;
 
   /**
@@ -127,10 +130,8 @@ export function createBotChat({ records, model, integrations, goals, replies, se
     const { me, joining } = await messageWriter(chat, options);
     // Two people's direct chat: nothing is sent to someone who blocked the writer (D-227).
     if (chat.direct_person_id != null) {
-      const other = String(chat.direct_user_id) === me ? String(chat.direct_person_id) : String(chat.direct_user_id);
-      if (await records.blocks.hasBlocked(other, me, options)) {
-        throw new BotsError(409, "You can't message this person.", { code: "bots_person_blocked" });
-      }
+      const other = String(chat.direct_user_id) === me ? chat.direct_person_id : chat.direct_user_id;
+      await blocking.refuseIfBlocked(String(other), options);
     }
     const [chatBots, people] = await Promise.all([records.chats.bots(chat.id, options), records.chats.people(chat.id, options)]);
     const others = people.filter((person) => String(person.user_id) !== me)
@@ -313,7 +314,7 @@ export function createBotChat({ records, model, integrations, goals, replies, se
   /**
    * A person's reaction to a message from a bot or another person, or none (`emoji` empty). Only where the page offers
    * React (`messageAuthors.js` `mayReact`, on a text message): never on a card (a discussion, a choice, a draft and the
-   * like), on Mercbot's lines or on their own message.
+   * like), on Mercbot's lines or on their own message, nor on the message of someone who blocked them (D-227).
    */
   async function react(chatId, messageId, emoji, options) {
     const me = await writer(String(chatId), options);
@@ -323,6 +324,8 @@ export function createBotChat({ records, model, integrations, goals, replies, se
       throw new BotsError(400, "You can react to the bots' and other people's messages.", { code: "bots_reaction_not_allowed" });
     }
     if (emoji && !QUICK_REACTIONS.has(emoji)) throw new BotsError(400, "That reaction isn't available.", { code: "bots_reaction_unknown" });
+    // A reaction reaches its message's writer: not someone who blocked the reactor (D-227).
+    if (message.author_user_id != null) await blocking.refuseIfBlocked(String(message.author_user_id), options);
     // One reaction per person or bot (`user:<id>`, `bot:<id>`), written by the database so none is lost (D-114).
     const changed = await history.setReaction(message.id, `user:${me}`, emoji || null, options);
     await seats.tell(String(chatId), { type: "messages" }, options);

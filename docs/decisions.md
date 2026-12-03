@@ -8668,19 +8668,24 @@ recommended answer; the path changes, never the product: no new permission, rule
 
 ## D-227 — A person can block someone in their home (2026-12-03)
 
-Any copy of Mercbot can have several people in a home, so a person needs a way to stop someone bothering them. Blocking
-is one person's choice about another, in one home:
+A home in Mercbot on its own has one person, but a copy built on Mercbot can add people to it, and the rest of Mercbot
+already works for a home with several (the Blueprint). Blocking changes Mercbot's own chats, messages, "@" and
+notifications, so it lives here, with them, and shows only where there is someone to block. It is one person's choice
+about another, in one home:
 
 - **Their messages are hidden from the blocker:** each shows as "Message from someone you blocked" with Show, on the
   blocker's screen only (`MercbotTimeline.vue`, `useBlocks.js`, read once per home).
 - **No direct messages:** the blocked person can't start a direct chat with the blocker or write in the one they have
-  (409 `bots_person_blocked`, "You can't message this person.").
+  (409 `bots_person_blocked`, "You can't message this person."), react to the blocker's messages (the same), or bring
+  the blocker into a room, new or existing, which would stand in for that chat (409 `bots_person_blocked`, "You can't
+  add someone who blocked you.").
 - **No "@" and no notifications:** their mention doesn't mark the blocker, and their messages queue no notification for
   the blocker, each one read however many people a message names or reaches.
 - **Nobody is told,** both stay in the rooms they share, and the blocker can still write to them. Owners and admins
   can remove someone from the home, as before.
 - Block and Unblock are on a person's card, never on your own; Settings → General lists the people you blocked, with
-  Unblock.
+  Unblock, only in a home with someone else in it or someone blocked (`GET …/blocks` answers `others`), so a home of
+  one person shows nothing of it.
 
 `person_blocks` (migration `20261226120000`) holds one row per blocker and blocked person, the home's rows as
 `chat_people` are, since whether someone blocked the writer is read when the writer acts; `blockRepository.js` gives a
@@ -8688,5 +8693,7 @@ person only their own list, and answers the checks only as yes or no.
 
 Proved by `tests/server/personBlocks.integration.test.js` (no direct chat, no writing, no "@" or notification for the
 blocker but for others, the blocker still writes, unblocking undoes it, not yourself or a stranger, a list is one's
-own, the same reads for two blockers as one), `tests/client/blockedMessages.vitest.js` (hidden behind Show, one at a
-time) and `tests/client/memberCardPersonActions.vitest.js` (Block or Unblock on another person's card only).
+own, a block holds in its own home alone, a home of one person has no one to block, the same reads for two blockers as
+one), `tests/client/blockedMessages.vitest.js` (hidden behind Show, one at a
+time), `tests/client/memberCardPersonActions.vitest.js` (Block or Unblock on another person's card only) and
+`tests/client/blockedPeople.vitest.js` (Settings' list only where there is someone to block).

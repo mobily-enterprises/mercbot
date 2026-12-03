@@ -199,7 +199,6 @@ onMounted(async () => {
       <div class="mb-set-card">
         <MercbotHomeName :home="home" :manages="manages" @failure="emit('failure', $event)" @notify="emit('notify', $event)" />
       </div>
-      <MercbotBlockedPeople @failure="emit('failure', $event)" @notify="emit('notify', $event)" />
     </template>
 
     <p class="mb-set-group">Bots</p>
@@ -212,6 +211,9 @@ onMounted(async () => {
         <MercbotSettingsSelect v-model="shellPreferences.timeZone" label="Time zone" :options="timeZones" searchable :width="320" />
       </div>
     </div>
+
+    <!-- Last: it shows once its read answers, and only where there is someone to block (D-227), so nothing below moves. -->
+    <MercbotBlockedPeople v-if="home" @failure="emit('failure', $event)" @notify="emit('notify', $event)" />
 
     <MercbotConfirmDialog
       v-if="confirming"

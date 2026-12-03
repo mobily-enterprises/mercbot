@@ -16,11 +16,12 @@ const listed = (names) => (names.length < 2 ? names.join("") : `${names.slice(0,
  * (an event line of theirs, as a room's start line is, D-241), so the room says who was invited. Each new bot reads the
  * room's last BOT_WINDOW messages and what's said after; when there were more, a line of Mercbot's own (no one's, so
  * it marks nothing unread) says so. Both in the same transaction. Its people hear once of the members and once of the
- * lines. The chat routes' service's (chatMembers.js), with its readers, checks and notices.
+ * lines. The chat routes' service's (chatMembers.js), with its readers, checks and notices. Someone who blocked the adder
+ * isn't added (refuseBlocked, D-227).
  * @param {{ records: object, notices: object, openChat: Function, requireInChat: Function, requireMayInviteBots: Function,
- *   tell: Function, get: Function }} parts
+ *   tell: Function, get: Function, refuseBlocked: Function }} parts
  */
-export function memberAdder({ records, notices, openChat, requireInChat, requireMayInviteBots, tell, get }) {
+export function memberAdder({ records, notices, openChat, requireInChat, requireMayInviteBots, tell, get, refuseBlocked }) {
   const { chats, messages } = records;
   /** @param {{ people?: string[], bots?: string[] }} picks */
   return async function addMembers(chatId, { people = [], bots = [] } = {}, options) {
@@ -30,7 +31,10 @@ export function memberAdder({ records, notices, openChat, requireInChat, require
     if (userIds.length > ADD_LIMIT || botIds.length > ADD_LIMIT) {
       throw new BotsError(400, `Add up to ${ADD_LIMIT} people and ${ADD_LIMIT} bots at a time.`, { code: "bots_chat_too_many" });
     }
-    if (userIds.length) await requireInChat(chat, options);
+    if (userIds.length) {
+      await requireInChat(chat, options);
+      await refuseBlocked(userIds, options);
+    }
     if (botIds.length) await requireMayInviteBots(chat, options);
     const peopleNew = await chats.withTransaction(options, async (txOptions) => {
       const before = userIds.length ? new Set((await chats.people(chat.id, txOptions)).map((person) => String(person.user_id))) : new Set();

@@ -65,10 +65,12 @@ export function pushRecipients(rows, people, { work, personId, direct = false })
  * @param {object} dependencies
  * @param {Record<string, any>} dependencies.resources the bots' handles
  * @param {(reason: string) => object} dependencies.systemContext the bots' records' system context
+ * @param {ReturnType<typeof import("./blockRepository.js").createBlockRepository>} dependencies.blocks who blocked whom
+ *   in a home (D-227)
  * @param {() => Date} [dependencies.now]
  */
-export function createPushQueueRepository({ resources, systemContext, now = () => new Date() }) {
-  const { pushQueue, chatPeople, conversations, messages, personBlocks } = resources;
+export function createPushQueueRepository({ resources, systemContext, blocks, now = () => new Date() }) {
+  const { pushQueue, chatPeople, conversations, messages } = resources;
 
   /**
    * Queues the notifications a chat's new messages make (pushRecipients), in the transaction that added them: one read
@@ -109,15 +111,8 @@ export function createPushQueueRepository({ resources, systemContext, now = () =
           authors
         }));
     });
-    const authorIds = [...new Set(noted.flatMap((note) => note.authors))];
-    const blocked = new Set();
-    if (authorIds.length && noted.length) {
-      const found = await personBlocks.queryAll(
-        { filters: { userIds: [...new Set(noted.map((note) => note.row.userId))], blockedUserIds: authorIds }, fields: ["userId", "blockedUserId"] },
-        home
-      );
-      for (const pair of found) blocked.add(`${pair.userId}:${pair.blockedUserId}`);
-    }
+    const readerIds = [...new Set(noted.map((note) => note.row.userId))];
+    const blocked = await blocks.blockedPairs(readerIds, [...new Set(noted.flatMap((note) => note.authors))], home);
     const rows = noted.filter((note) => !note.authors.some((author) => blocked.has(`${note.row.userId}:${author}`))).map((note) => note.row);
     if (rows.length) await pushQueue.createMany(rows, { ...home, returning: "none" });
   }

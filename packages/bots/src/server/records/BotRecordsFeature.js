@@ -18,7 +18,7 @@ import { createMakerRepository } from "./makerRepository.js";
 import { createMessageRepository } from "./messageRepository.js";
 import { createNewBotRepository } from "./newBotRepository.js";
 import { createPolicyRepository } from "./policyRepository.js";
-import { BLOCK_SEARCH, createBlockRepository } from "./blockRepository.js";
+import { createBlockRepository } from "./blockRepository.js";
 import { PUSH_QUEUE_SEARCH, createPushQueueRepository } from "./pushQueueRepository.js";
 import { ROOMS_MEMORY_QUEUE_SEARCH, ROOMS_MEMORY_SEARCH, createRoomsMemoryRepository } from "./roomsMemoryRepository.js";
 import {
@@ -33,7 +33,7 @@ import {
   readerFor,
   readerOf
 } from "./rowPolicies.js";
-import { BOT_SEARCH, CHAT_BOT_SEARCH, CHAT_PERSON_SEARCH, CHAT_SEARCH, MESSAGE_SEARCH } from "./searchSchemas.js";
+import { BLOCK_SEARCH, BOT_SEARCH, CHAT_BOT_SEARCH, CHAT_PERSON_SEARCH, CHAT_SEARCH, MESSAGE_SEARCH } from "./searchSchemas.js";
 import {
   TABLE_RESOURCES,
   botGithubRepoResource,
@@ -137,7 +137,8 @@ const BotRecordsFeature = defineFeature({
   setup({ resources, systemContext, profiles, memberships, workspaces }) {
     const work = createWorkRepository(resources);
     const homeTemplates = createHomeTemplateRepository({ resources });
-    const pushQueue = createPushQueueRepository({ resources, systemContext });
+    const blocks = createBlockRepository({ resources });
+    const pushQueue = createPushQueueRepository({ resources, systemContext, blocks });
     const botRows = createBotRepository({ resources, workspaces, homeTemplates });
     /**
      * The home's main bot, made when it has none (D-169), for the apps, whose Builder it is until another is chosen: the
@@ -167,7 +168,7 @@ const BotRecordsFeature = defineFeature({
       bots: botRows,
       chats,
       // The people each person blocked in the home (D-227).
-      blocks: createBlockRepository({ resources }),
+      blocks,
       // Everything said in a chat, and the notifications it queues for the chat's people (D-133).
       messages: createMessageRepository({ resources, systemContext, pushQueue }),
       pushQueue,
