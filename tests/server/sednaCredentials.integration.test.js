@@ -258,6 +258,46 @@ test("a bot reads only its person's Sedna teams, through the whole chain", async
   assert.match((await botOf(kim).sednaMessages.execute({ action: "recent" })).error, /isn't matched to a Sedna user/u);
 });
 
+// Each person's place in Sedna's feed is their own (D-225, one row a person and account): Lee asking for the first time
+// starts Lee's own place, never carrying on from Pat's, and each one's next ask hands what came in since their own.
+test("each person reads recent mail on from their own place in the feed, never another person's", async (context) => {
+  const { sedna, connections, accounts, account, people: { pat, lee }, as, good } = await setup(context);
+  await connections.saveCredentials(account.id, good, as(pat, true));
+  const integrations = {
+    reachableAccounts: async (call) => (await accounts.reachable(call)).filter((entry) => entry.pluginId === "sedna" && entry.status === "connected"),
+    connections
+  };
+  const botOf = (userId) => buildSednaTools({
+    appFor: () => ({ integrations, reach: { userId, personal: true }, call: as(userId) }),
+    attempt: async () => ({ error: "No changes in this test." }),
+    attempted: [],
+    files: { store: {} },
+    place: {},
+    keep: async () => {
+      throw new Error("No files are kept in this test.");
+    },
+    after: [],
+    removed: [],
+    failed: (error) => {
+      if (error?.constructor?.name === "ConnectedAppError" || error?.statusCode) return { error: error.message };
+      throw error;
+    },
+    statusLine: z.string().optional(),
+    inTime: (work) => work,
+    untrustedMail: (text) => `<<${text}>>`
+  });
+  const patBot = botOf(pat);
+  const leeBot = botOf(lee);
+  assert.match((await patBot.sednaMessages.execute({ action: "recent" })).result.note, /^This is the first time this person asks/u);
+  const forPat = sedna.receive({ team: "11", subject: "Laycan moved" });
+  assert.match((await leeBot.sednaMessages.execute({ action: "recent" })).result.note, /^This is the first time this person asks/u,
+    "Lee's first ask starts Lee's own place");
+  const forLee = sedna.receive({ team: "12", subject: "Bunkers for Operations" });
+  const patNext = await patBot.sednaMessages.execute({ action: "recent" });
+  const leeNext = await leeBot.sednaMessages.execute({ action: "recent" });
+  assert.deepEqual([patNext.result.messages.map((entry) => entry.id), leeNext.result.messages.map((entry) => entry.id)], [[forPat], [forLee]]);
+});
+
 test("credentials Sedna takes only as a username and password (Basic auth) connect the same way, and bots read with them; one without COMPANY_READ is named as missing it", async (context) => {
   const { sedna, connections, accounts, account, people: { pat }, as, good } = await setup(context);
   // Without COMPANY_READ, Sedna takes the credential but won't name the company: Connect names the permission, by a key
