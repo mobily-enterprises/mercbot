@@ -10,7 +10,7 @@ import MercbotFileViewer from "@/components/mercbot/MercbotFileViewer.vue";
 import { fileKind, fileUrl, filesApi, formatSize, sendToFolder, storageApi } from "@/components/mercbot/filesApi.js";
 import UploadCard from "@/components/apps/UploadCard.vue";
 import MercbotPlacePicker from "./MercbotPlacePicker.vue";
-import { ARCHIVED_NOTE, LOCKED_NOTE, dropLabel, dropMode, nameOf, onMac, parentOf, pickerLabel, startKey, useFilePlaces, useFolderListing } from "./filePlaces.js";
+import { ARCHIVED_NOTE, LOCKED_NOTE, dropLabel, dropMode, nameOf, onMac, parentOf, pickerLabel, startKey, useFilePlaces, useFolderListing, usePlaceSearch } from "./filePlaces.js";
 import { useFileTransfer } from "./useFileTransfer.js";
 
 // The one file browser (D-47, D-112 R6): on the left every place the person can open (the chat it was opened from,
@@ -30,7 +30,7 @@ const errorRuntime = useShellWebErrorRuntime();
 const report = (error, fallback) => {
   errorRuntime.report({ source: "mercbot.files", message: error?.message || fallback, cause: error, intent: "action-feedback", severity: "error" });
 };
-const { places, problem: placesProblem, load: loadPlaces } = useFilePlaces({
+const { places, more: morePlaces, searching, problem: placesProblem, load: loadPlaces, search: searchPlaces } = useFilePlaces({
   chat: () => props.chat,
   chatBotId: () => props.botId ?? (props.chat?.bots?.[0]?.botId == null ? null : String(props.chat.bots[0].botId))
 });
@@ -38,6 +38,9 @@ const { at, current, failure, crumbs, go, reload } = useFolderListing();
 const { question, asking, busy: moving, confirm, transfer } = useFileTransfer({ report });
 
 const place = computed(() => at.value?.item || null);
+// Older chats than the newest the places list are found by name, on the server, as the person types.
+const placeSearch = usePlaceSearch(searchPlaces);
+const searchable = computed(() => morePlaces.value || Boolean(searching.value));
 const groups = computed(() => [
   { title: "", items: (places.value || []).filter((item) => item.group === "here" || item.group === "home") },
   { title: "Bots", items: (places.value || []).filter((item) => item.group === "bots") },
@@ -266,6 +269,16 @@ function endDrag() {
     </p>
     <div v-else-if="!places" class="mb-files__skeleton" aria-hidden="true" />
     <template v-else>
+      <v-text-field
+        v-if="narrow && searchable"
+        v-model="placeSearch"
+        label="Find a room or chat"
+        prepend-inner-icon="$search"
+        variant="outlined"
+        density="compact"
+        hide-details
+        clearable
+      />
       <!-- readable-check: allow selection-field - data: the places this browser already read, by key -->
       <v-select
         v-if="narrow"
@@ -281,6 +294,16 @@ function endDrag() {
         @update:model-value="openPlace"
       />
       <nav v-else class="mb-files__places" aria-label="Places">
+        <v-text-field
+          v-if="searchable"
+          v-model="placeSearch"
+          label="Find a room or chat"
+          prepend-inner-icon="$search"
+          variant="outlined"
+          density="compact"
+          hide-details
+          clearable
+        />
         <div v-for="group in groups" :key="group.title" class="mb-files__group">
           <p v-if="group.title" class="mb-files__group-title">{{ group.title }}</p>
           <button
@@ -374,7 +397,7 @@ function endDrag() {
         </v-card-actions>
       </v-card>
     </v-dialog>
-    <MercbotPlacePicker v-model="picker.open" :mode="picker.mode" :places="places" :start="picker.from?.key || ''" :from="picker.from?.key || ''" :path="picker.path" @choose="picked" />
+    <MercbotPlacePicker v-model="picker.open" :mode="picker.mode" :places="places" :more="searchable" @search="searchPlaces" :start="picker.from?.key || ''" :from="picker.from?.key || ''" :path="picker.path" @choose="picked" />
     <MercbotConfirmDialog v-model="asking" title="Let more people see it?" :text="question" confirm-label="Continue" :danger="false" @confirm="confirm" />
     <MercbotConfirmDialog
       v-model="deleteOpen"

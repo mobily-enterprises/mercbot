@@ -168,7 +168,7 @@ any bot's memory.
   rebuild from the chats themselves (`rebuild`), without it, which the serving server starts at once. Leaving or archiving a chat, or archiving a bot, keeps
   what it remembers; an archived bot's refreshes write nothing until it's back, and the composer doesn't name it.
 - **The card** (Details, under Knowledge, `MercbotRoomsMemorySection.vue`): Rooms memory (made when, Show all), then
-  one line, "<Bot> also knows the home's common knowledge (N) →" (N from the first page, "50+" past it), which opens
+  one line, "<Bot> also knows the home's common knowledge (N) →" (N from `GET …/common-knowledge/count`, `{ count, more }`, counted in one read of at most 51 entries: "50+" past 50), which opens
   Settings at Bots' common knowledge (`open-settings`, the shell's `openSettings` command with `section`). The composer
   of a public room says "Everyone in <home> can read this · <bots> remember it" (`readersLine`), and so does its
   first-time notice.

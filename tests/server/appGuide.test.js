@@ -102,3 +102,45 @@ test("a checkbox whose tick only sets its done field says unticking puts that fi
   const guide = guideOf("todos", withTick);
   assert.ok(guide.includes("its checkbox, ticked when =row.done: ticking it changes =row (done); unticking it changes =row (done)"), guide);
 });
+
+// The guide is one text for everyone who talks to the app's bot (D-147), so a private table (D-138) is never described
+// in it: one the app doesn't name is left out, and one it names is listed by its name only, with no fields, choices or
+// formulas, and a roll-up adding one up says what it adds up, not which of its fields.
+test("a guide leaves out private tables its app doesn't name and lists only the names of those it does", () => {
+  const field = (table, key, label, type, options = {}) => ({ id: `f_${table}_${key}`, key, label, type, obsolete: false, options });
+  const tables = [
+    {
+      id: "t_staff", key: "staff", label: "Staff", obsolete: false,
+      fields: [
+        field("staff", "name", "Name", "text"),
+        field("staff", "review", "Review", "link", { target: "t_reviews_private" }),
+        field("staff", "paid", "Paid", "number", { rollup: { measure: "sum", from: "t_pay_private", link: "f_pay_private_staff", field: "f_pay_private_salary" } })
+      ]
+    },
+    {
+      id: "t_pay_private", key: "pay_private", label: "Pay", obsolete: false, access: { read: "managers", change: "managers" },
+      fields: [
+        field("pay_private", "staff", "Staff", "link", { target: "t_staff" }),
+        field("pay_private", "salary", "Salary", "number"),
+        field("pay_private", "band", "Band", "choice", { choices: ["Junior", "Senior"] }),
+        field("pay_private", "bonus", "Bonus", "number", { formula: "=salary * 0.1" })
+      ]
+    },
+    {
+      id: "t_reviews_private", key: "reviews_private", label: "Reviews", obsolete: false, access: { read: "people", change: "people", people: ["7"] },
+      fields: [field("reviews_private", "notes", "Notes", "longtext")]
+    }
+  ];
+  const definition = { home: "main", screens: { main: { data: { staff: { from: "staff" }, pay: { from: "pay_private" } }, content: [{ type: "text", value: "Staff" }] } } };
+  const guide = appGuide({ name: "Staff", definition, tables });
+  assert.equal(guide.slice(guide.indexOf("## Tables")), [
+    "## Tables",
+    "",
+    "### Pay (pay_private), private: only some people may see it, so its fields aren't described here",
+    "",
+    "### Staff (staff)",
+    "- Name (name): text",
+    "- Review (review): link, links to Reviews (reviews_private)",
+    "- Paid (paid): number, roll-up: the sum of Pay (pay_private), a private table"
+  ].join("\n"));
+});

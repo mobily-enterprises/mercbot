@@ -6,9 +6,6 @@ everything they read or write goes through the data gate, audited as the script.
 
 ## Sources
 
-- `packages/apps/src/server/appWebhooks.js`
-- `migrations/20261221120000_app_webhooks.cjs`
-
 - Main: `packages/apps/src/server/scripts.js`
 - `packages/apps/src/server/scriptChecks.js`
 - `packages/apps/src/server/scriptPool.js`

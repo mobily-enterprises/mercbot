@@ -12,6 +12,9 @@ import { PICTURE } from "../support/browser.mjs";
 import { createAppAiWork } from "../../packages/bots/src/server/appAiWork.js";
 import { createFileStore } from "../../packages/files/src/server/fileStore.js";
 import { testServerEnv } from "../support/testEnv.mjs";
+import { __testables } from "../../packages/apps/src/server/templates.js";
+import { templateTables } from "../../packages/apps/src/server/appCatalogue.js";
+import { expandApp } from "../../packages/apps/src/shared/library.js";
 
 // The Study template (D-143), end to end on the test database, as a person uses it once it's published with AI allowed:
 // a book's text file is read in parts the home's main bot summarises, each heading kept by the template's rule; a course
@@ -638,4 +641,94 @@ test("Study: planned again after its lessons couldn't be written, a lesson still
   }
   const batches = await knex("app_jobs").where({ app_id: app.id, kind: "ai_batch" }).orderBy("id");
   assert.deepEqual(batches.map((batch) => batch.steps.map((step) => [step.table, step.id, step.into])), [[["study_lessons", String(water.id), "material"]]]);
+});
+
+// A unit's screen reads the person's progress in its own course (the data pass, 3 Dec): it read their 100 lessons
+// finished most lately across every course, so past those, a lesson done long ago in this unit showed New and the unit's
+// done count was short. The course's Units and a lesson's Put this lesson away open it with its course.
+test("Study: a unit's screen has the person's progress in its course, past 120 lessons finished lately in another", async (context) => {
+  const knex = await connectTestDatabase();
+  const cleanup = cleanupStack(context);
+  cleanup.after(() => knex.destroy());
+  const home = await homeWithBot(cleanup, knex, "apps-study-unit");
+  const { userId, options } = home;
+  const { gate, apps, runtime, registry } = home.apps;
+  // The person is a member, so their progress is theirs.
+  await knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: userId, role_sid: "member", status: "active" });
+  const actor = { type: "person", id: userId, name: "Pat" };
+  const ctx = home.ctx(actor);
+  const { app, errors } = await home.apps.installTemplate(ctx, "study", {});
+  assert.deepEqual(errors, []);
+  await earlierTransactionsEnded(knex);
+  await apps.publish(actor, app.slug, {}, options);
+  const ids = Object.fromEntries((await registry.loadTables(options)).flatMap((table) => table.fields.map((field) => [`${table.key}.${field.key}`, field.id])));
+  const plants = await gate.create(ctx, "study_courses", { goal: "Plants", title: "Plants 101", status: "Ready" });
+  const seeds = await gate.create(ctx, "study_units", { course: plants.id, title: "Seeds", position: 1 });
+  const water = await gate.create(ctx, "study_lessons", { course: plants.id, unit: seeds.id, title: "Water", position: 101, status: "New" });
+  await gate.create(ctx, "study_lessons", { course: plants.id, unit: seeds.id, title: "Light", position: 102, status: "New" });
+  await gate.create(ctx, "study_progress", { course: plants.id, lesson: water.id, done: true, finished: "2026-01-05" });
+  // Another course, with 120 lessons the person finished since.
+  const knitting = await gate.create(ctx, "study_courses", { goal: "Knitting", title: "Knitting", status: "Ready" });
+  const stitches = await gate.create(ctx, "study_units", { course: knitting.id, title: "Stitches", position: 1 });
+  await gate.importRecords(ctx, "study_lessons", Array.from({ length: 120 }, (_, index) => ({
+    [ids["study_lessons.course"]]: String(knitting.id), [ids["study_lessons.unit"]]: String(stitches.id), [ids["study_lessons.title"]]: `Stitch ${index + 1}`,
+    [ids["study_lessons.position"]]: String(101 + index), [ids["study_lessons.status"]]: "New"
+  })));
+  const knitted = [];
+  for (let number = 1; number <= 2; number += 1) {
+    const { records } = await gate.read(ctx, "study_lessons", { where: null, page: { size: 100, number } });
+    knitted.push(...records.filter((record) => String(record[ids["study_lessons.title"]]).startsWith("Stitch ")).map((record) => String(record.id)));
+  }
+  assert.equal(knitted.length, 120);
+  await gate.importRecords(ctx, "study_progress", knitted.map((lesson, index) => ({
+    [ids["study_progress.course"]]: String(knitting.id), [ids["study_progress.lesson"]]: lesson, [ids["study_progress.done"]]: "true",
+    [ids["study_progress.finished"]]: `2026-11-${String((index % 28) + 1).padStart(2, "0")}`
+  })));
+  const query = (screen, name, params) => runtime.query(ctx, { slug: app.slug, screen, query: name, params });
+  const press = async (screen, at, params, row) => (await runtime.action(ctx, { slug: app.slug, screen, path: at, params, values: {}, ...(row === undefined ? {} : { row }) })).effects;
+
+  const mine = (await query("unit", "mine", { id: seeds.id, course: plants.id })).records;
+  assert.deepEqual(mine.map((row) => [row.lesson.id, row.lesson.label, row.done]), [[String(water.id), "Water", true]]);
+  // The course's Units open a unit with its course, and so does a lesson put away.
+  // Where each is on its screen as the app shows it, its pieces laid out.
+  const template = __testables.TEMPLATES.find((entry) => entry.key === "study");
+  const { screens } = expandApp(template.definition, templateTables(template));
+  const units = screens.course.content.findIndex((part) => part.type === "tabs");
+  const lessonButtons = screens.lesson.content.findIndex((part) => JSON.stringify(part).includes("Put this lesson away"));
+  const buttons = screens.lesson.content[lessonButtons].content.findIndex((part) => JSON.stringify(part).includes("Put this lesson away"));
+  const putAwayAt = screens.lesson.content[lessonButtons].content[buttons].buttons.findIndex((button) => button.label === "Put this lesson away");
+  assert.deepEqual(await press("course", `content/${units}/tabs/0/content/0/onOpen`, { id: plants.id }, seeds.id), [{ go: { screen: "unit", params: { id: String(seeds.id), course: String(plants.id) } } }]);
+  const putAway = await press("lesson", `content/${lessonButtons}/content/${buttons}/buttons/${putAwayAt}/do`, { id: water.id });
+  assert.deepEqual(putAway.at(-1), { go: { screen: "unit", params: { id: String(seeds.id), course: String(plants.id) } } });
+});
+
+// A unit moved keeps its lessons' numbers (the data pass, 3 Dec: a course goes by its units' places, then their lessons'),
+// so a lesson added to a unit comes after the unit's last, whatever the unit's place now.
+test("Study: a lesson added to a unit moved first comes after the unit's last lesson", async (context) => {
+  const knex = await connectTestDatabase();
+  const cleanup = cleanupStack(context);
+  cleanup.after(() => knex.destroy());
+  const home = await homeWithBot(cleanup, knex, "apps-study-add-lesson");
+  const { userId, options } = home;
+  const { gate, apps, runtime } = home.apps;
+  const actor = { type: "person", id: userId, name: "Pat" };
+  const ctx = home.ctx(actor);
+  const { app, errors } = await home.apps.installTemplate(ctx, "study", {});
+  assert.deepEqual(errors, []);
+  await earlierTransactionsEnded(knex);
+  await apps.publish(actor, app.slug, {}, options);
+  const plants = await gate.create(ctx, "study_courses", { goal: "Plants", title: "Plants 101", status: "Ready" });
+  await gate.create(ctx, "study_units", { course: plants.id, title: "Seeds", position: 2 });
+  // Leaves was the second unit, its lessons numbered 201 and 202, and was moved first.
+  const leaves = await gate.create(ctx, "study_units", { course: plants.id, title: "Leaves", position: 1 });
+  for (const [title, position] of [["Making food", 201], ["Sunlight", 202]]) {
+    await gate.create(ctx, "study_lessons", { course: plants.id, unit: leaves.id, title, position, status: "New" });
+  }
+  const template = __testables.TEMPLATES.find((entry) => entry.key === "study");
+  const unit = expandApp(template.definition, templateTables(template)).screens.unit;
+  const dialog = unit.content.findIndex((part) => part.type === "dialog" && part.key === "add_lesson");
+  const params = { id: leaves.id, course: plants.id };
+  await runtime.action(ctx, { slug: app.slug, screen: "unit", path: `content/${dialog}/content/0/buttons/0/do`, params, values: { title: "Roots", goal: "What roots do" } });
+  const lessons = (await runtime.query(ctx, { slug: app.slug, screen: "unit", query: "lessons", params })).records;
+  assert.deepEqual(lessons.map((lesson) => [lesson.title, lesson.position]), [["Making food", 201], ["Sunlight", 202], ["Roots", 203]]);
 });

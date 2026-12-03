@@ -250,6 +250,7 @@ export function createBotsService({
     // The home's common knowledge, in Settings (D-113).
     commonKnowledge: Object.freeze({
       list: commonKnowledge.list,
+      count: commonKnowledge.count,
       remove: commonKnowledge.remove
     }),
     listBots: botList.listBots,

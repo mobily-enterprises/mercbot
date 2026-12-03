@@ -24,7 +24,7 @@ for (const [address, prefix] of [
   ["224.0.0.0", 4], ["240.0.0.0", 4]
 ]) BLOCKED.addSubnet(address, prefix, "ipv4");
 for (const [address, prefix] of [
-  ["::", 128], ["::1", 128], ["64:ff9b::", 96], ["100::", 64], ["2001:db8::", 32], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8]
+  ["::", 128], ["::1", 128], ["64:ff9b::", 96], ["64:ff9b:1::", 48], ["100::", 64], ["2001:db8::", 32], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8]
 ]) BLOCKED.addSubnet(address, prefix, "ipv6");
 for (const entry of Object.values(os.networkInterfaces()).flat()) {
   if (entry?.address) BLOCKED.addAddress(entry.address, entry.family === "IPv6" ? "ipv6" : "ipv4");
@@ -74,9 +74,18 @@ async function publicAddress(host) {
     : await dns.lookup(name, { all: true }).catch(() => []);
   if (!found.length) throw new Error(`${host} couldn't be found.`);
   if (found.some((entry) => blocked(entry.address))) {
-    throw new Error(`Mercbot's gateway doesn't connect to ${host}: it's not a public address.`);
+    throw Object.assign(new Error(`Mercbot's gateway doesn't connect to ${host}: it's not a public address.`), { notPublic: true });
   }
   return found[0];
+}
+
+/** Whether a request's head `lines` carry the gateway's `key`, as the password of `Proxy-Authorization: Basic`. */
+function keyed(lines, key) {
+  const given = lines.find((line) => /^proxy-authorization:/iu.test(line))?.slice("proxy-authorization:".length).trim() ?? "";
+  const basic = /^basic\s+(\S+)$/iu.exec(given)?.[1];
+  if (!basic) return false;
+  const pair = Buffer.from(basic, "base64").toString("utf8");
+  return sameToken(pair.slice(pair.indexOf(":") + 1), key);
 }
 
 function answer(client, status, message) {
@@ -95,7 +104,7 @@ function dataAnswer(client, status, { json, text, type = "text/csv; charset=utf-
   ]));
 }
 
-/** Whether `given` is the command's token, compared in constant time. */
+/** Whether `given` is the command's token (or the gateway's key), compared in constant time. */
 function sameToken(given, token) {
   const a = Buffer.from(String(given || ""));
   const b = Buffer.from(String(token || ""));
@@ -137,7 +146,10 @@ const PASSED = Object.freeze({
 });
 
 /**
- * `socketPath`: where the sandbox's forwarder connects. `standIns` (tests only) maps a public "host:port" to the local
+ * `socketPath`: where the sandbox's forwarder connects. Or `loopback`: it listens on a port of this machine's loopback
+ * (its `port`), for this server's own rclone, which takes a proxy only by address (remoteMounts.js, D-208); `key` then
+ * makes it serve only requests that carry it, as a proxy's password (`Proxy-Authorization: Basic`, any user name), so
+ * nothing else on this machine uses it. `standIns` (tests only) maps a public "host:port" to the local
  * `{ address, port }` that stands in for it, so a test reaches "the internet" without leaving its machine; the mail
  * ports are refused before it is read.
  *
@@ -147,16 +159,19 @@ const PASSED = Object.freeze({
  * Past a command's limit every open connection ends, and later ones are refused, until the next command begins.
  * Every refusal, and the reason connections ended, is kept as a note. A gateway is one command's (a command's own
  * sandbox) or serves one after another (a computer's session): `begin()` starts the next command's count and notes,
- * `notes()` are the present command's. Returns { close(), begin(), notes(), stats }.
+ * `notes()` are the present command's. Returns { close(), begin(), notes(), stats, port }; `stats.notPublic` counts the
+ * connections refused for an address that isn't public.
  * @param {{
- *   socketPath: string,
+ *   socketPath?: string,
+ *   loopback?: boolean,
+ *   key?: string,
  *   standIns?: Map<string, { address: string, port: number }>,
  *   limits?: { commandIn: number, commandOut: number } | null,
  *   meter?: GatewayMeter | null
  * }} options
  */
-export async function startGateway({ socketPath, standIns = new Map(), limits = null, meter = null }) {
-  const stats = { connections: 0, refused: 0, bytes: 0, recent: [] };
+export async function startGateway({ socketPath, loopback = false, key = "", standIns = new Map(), limits = null, meter = null }) {
+  const stats = { connections: 0, refused: 0, notPublic: 0, bytes: 0, recent: [] };
   const note = (host, port, ok) => {
     stats.recent.unshift({ host, port, ok, at: new Date().toISOString() });
     stats.recent.length = Math.min(stats.recent.length, 50);
@@ -246,6 +261,10 @@ export async function startGateway({ socketPath, standIns = new Map(), limits = 
       const lines = head.subarray(0, end).toString("latin1").split("\r\n");
       const rest = head.subarray(end + 4);
       const [method, target = "", version = "HTTP/1.1"] = lines[0].split(" ");
+      if (key && !keyed(lines.slice(1), key)) {
+        return client.end("HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"mercbot\"\r\n" +
+          "Content-Type: text/plain; charset=utf-8\r\nConnection: close\r\nContent-Length: 29\r\n\r\nThat isn't this gateway's key.");
+      }
       let host = "";
       let port = 0;
       let firstBytes = null;
@@ -286,6 +305,7 @@ export async function startGateway({ socketPath, standIns = new Map(), limits = 
         address = standIn ? { address: standIn.address, family: net.isIPv6(standIn.address) ? 6 : 4 } : await publicAddress(host);
       } catch (error) {
         note(host, port, false);
+        if (error.notPublic) stats.notPublic += 1;
         return refuse(client, "403 Forbidden", error.message);
       }
       // A command past its limits connects nowhere more; then the bot's minute and the home's day (D-127).
@@ -328,10 +348,12 @@ export async function startGateway({ socketPath, standIns = new Map(), limits = 
   });
   await new Promise((resolve, reject) => {
     server.once("error", reject);
-    server.listen(socketPath, resolve);
+    if (loopback) server.listen(0, "127.0.0.1", resolve);
+    else server.listen(socketPath, resolve);
   });
   return {
     stats,
+    port: loopback ? server.address().port : null,
     begin() {
       command = fresh();
       data = null;

@@ -353,7 +353,8 @@
           "type": "link",
           "target": "prog_lessons",
           "required": true,
-          "label": "Lesson"
+          "label": "Lesson",
+          "unique": true
         },
         {
           "key": "code",
@@ -399,7 +400,8 @@
           "type": "link",
           "target": "prog_questions",
           "required": true,
-          "label": "Question"
+          "label": "Question",
+          "unique": true
         },
         {
           "key": "picked",
@@ -548,7 +550,7 @@
           "condition": "=row.status == \"Planning\" && \"status\" in changed"
         }
       },
-      "code": "// A course to plan (new, or Plan again): the app's bot (Coach) plans it from what the person wants to learn, their\n// language and level, what to change and the course so far, into its plan.\nconst TASK = \"Plan a complete, fun programming course that teaches the person the language they chose, for what they want to do, at their level, step by step from easy to harder. Answer only in this format, one item a line, no other text:\\nCOURSE: <one emoji> <a short, catchy course title>\\nUNIT: <one emoji> <unit title> | <one line on what the unit covers>\\nLESSON: <one emoji> <lesson title> | <one line: the one thing they'll learn and the function they'll write, like: write is_even(n)>\\nGive 3 or 4 units, each with 2 or 3 lessons, at most 10 lessons in all; every LESSON line belongs to the UNIT line above it. Every lesson ends with a small exercise: writing one function. Someone who has never programmed starts with values, printing, variables and simple functions, one idea a lesson; someone who knows a little starts with lists, loops and dictionaries; someone quite good gets real problems (text, data, algorithms). If the course so far is given, change it only as asked and keep the exact titles of the lessons that stay.\";\nfunction changedIds(input) {\n  const ids = [];\n  for (const change of (input && input.changes) || []) {\n    const id = String((change.record && change.record.id) || \"\");\n    if (id && !ids.includes(id)) ids.push(id);\n  }\n  return ids;\n}\n\nfunction planText(course, units, lessons) {\n  const lines = [\"Language: \" + course.language, \"What I want to learn and do: \" + course.goal];\n  if (course.level) lines.push(\"How much I know already: \" + course.level);\n  if (course.changes) lines.push(\"What to change this time: \" + course.changes);\n  if (lessons.length) {\n    lines.push(\"The course so far (keep the exact titles of the lessons that stay):\");\n    for (const unit of units) {\n      lines.push(\"UNIT: \" + unit.title + \" | \" + (unit.about || \"\"));\n      for (const lesson of lessons.filter((entry) => entry.unit === unit.id)) lines.push(\"LESSON: \" + lesson.title + \" | \" + (lesson.goal || \"\"));\n    }\n  }\n  return lines.join(\"\\n\").slice(0, 7900);\n}\n\nasync function main(input) {\n  for (const id of changedIds(input)) {\n    const course = await records.get(\"prog_courses\", id);\n    if (!course || course.status !== \"Planning\") continue;\n    const units = await records.list(\"prog_units\", { where: \"=course == params.course\", params: { course: id }, sort: \"position\", limit: 100 });\n    const lessons = await records.list(\"prog_lessons\", { where: \"=course == params.course && status != \\\"Put away\\\"\", params: { course: id }, sort: \"position\", limit: 100 });\n    await records.update(\"prog_courses\", id, { plan: \"\", note: \"\" });\n    await ai.work({ bot: \"default\", task: TASK, items: [{ record: { table: \"prog_courses\", id }, text: planText(course, units, lessons) }], into: \"plan\" });\n    return { planning: id };\n  }\n  return { planning: null };\n}",
+      "code": "// A course to plan (new, or Plan again): the app's bot (Coach) plans it from what the person wants to learn, their\n// language and level, what to change and the course so far, into its plan.\nconst TASK = \"Plan a complete, fun programming course that teaches the person the language they chose, for what they want to do, at their level, step by step from easy to harder. Answer only in this format, one item a line, no other text:\\nCOURSE: <one emoji> <a short, catchy course title>\\nUNIT: <one emoji> <unit title> | <one line on what the unit covers>\\nLESSON: <one emoji> <lesson title> | <one line: the one thing they'll learn and the function they'll write, like: write is_even(n)>\\nGive 3 or 4 units, each with 2 or 3 lessons, at most 10 lessons in all; every LESSON line belongs to the UNIT line above it. Every lesson ends with a small exercise: writing one function. Someone who has never programmed starts with values, printing, variables and simple functions, one idea a lesson; someone who knows a little starts with lists, loops and dictionaries; someone quite good gets real problems (text, data, algorithms). If the course so far is given, change it only as asked and keep the exact titles of the lessons that stay.\";\nfunction changedIds(input) {\n  const ids = [];\n  for (const change of (input && input.changes) || []) {\n    const id = String((change.record && change.record.id) || \"\");\n    if (id && !ids.includes(id)) ids.push(id);\n  }\n  return ids;\n}\n\nfunction planText(course, units, lessons) {\n  const lines = [\"Language: \" + course.language, \"What I want to learn and do: \" + course.goal];\n  if (course.level) lines.push(\"How much I know already: \" + course.level);\n  if (course.changes) lines.push(\"What to change this time: \" + course.changes);\n  if (lessons.length) {\n    lines.push(\"The course so far (keep the exact titles of the lessons that stay):\");\n    for (const unit of units) {\n      lines.push(\"UNIT: \" + unit.title + \" | \" + (unit.about || \"\"));\n      for (const lesson of lessons.filter((entry) => entry.unit === unit.id)) lines.push(\"LESSON: \" + lesson.title + \" | \" + (lesson.goal || \"\"));\n    }\n  }\n  return lines.join(\"\\n\").slice(0, 7900);\n}\n\n// Every course of the batch waiting for a plan, read at once by their ids, is planned in the run's one ai.work, an item\n// a course. Three record calls a course after the first read, so at most 60 fit a job's 200.\nasync function main(input) {\n  const ids = changedIds(input).slice(0, 60);\n  const courses = ids.length ? await records.list(\"prog_courses\", { where: \"=id in params.ids && status == \\\"Planning\\\"\", params: { ids }, limit: 100 }) : [];\n  const items = [];\n  for (const course of courses) {\n    const units = await records.list(\"prog_units\", { where: \"=course == params.course\", params: { course: course.id }, sort: \"position\", limit: 100 });\n    const lessons = await records.list(\"prog_lessons\", { where: \"=course == params.course && status != \\\"Put away\\\"\", params: { course: course.id }, sort: \"position\", limit: 100 });\n    await records.update(\"prog_courses\", course.id, { plan: \"\", note: \"\" });\n    items.push({ record: { table: \"prog_courses\", id: course.id }, text: planText(course, units, lessons) });\n  }\n  if (items.length) await ai.work({ bot: \"default\", task: TASK, items, into: \"plan\" });\n  return { planning: items.map((item) => item.record.id) };\n}",
       "tests": [
         {
           "name": "a new course is planned",
@@ -579,7 +581,9 @@
             "work": {}
           },
           "expect": {
-            "planning": "1"
+            "planning": [
+              "1"
+            ]
           }
         },
         {
@@ -607,7 +611,7 @@
             ]
           },
           "expect": {
-            "planning": null
+            "planning": []
           }
         }
       ]
@@ -623,7 +627,7 @@
           "condition": "=\"plan\" in changed && row.plan != \"\""
         }
       },
-      "code": "// The bot's plan made into units and lessons. A lesson or unit whose title stays the same (emoji, case and punctuation\n// aside) is kept with its text, exercise and everyone's progress, moved to its new place; a new one is to be written; one\n// the plan leaves out is put away.\nfunction changedIds(input) {\n  const ids = [];\n  for (const change of (input && input.changes) || []) {\n    const id = String((change.record && change.record.id) || \"\");\n    if (id && !ids.includes(id)) ids.push(id);\n  }\n  return ids;\n}\nconst keyOf = (title) => String(title || \"\").toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, \" \").trim();\n\nfunction parsePlan(text) {\n  const plan = { title: \"\", units: [] };\n  for (const raw of String(text || \"\").split(\"\\n\")) {\n    const line = raw.replace(/^[\\s*#>-]+/, \"\").replace(/\\*\\*/g, \"\").trim();\n    const found = /^(COURSE|UNIT|LESSON)\\s*:\\s*(.+)$/i.exec(line);\n    if (!found) continue;\n    const [title = \"\", second = \"\"] = found[2].split(\"|\").map((part) => part.trim());\n    const kind = found[1].toUpperCase();\n    if (kind === \"COURSE\") plan.title = title.slice(0, 200);\n    else if (kind === \"UNIT\" && title) plan.units.push({ title: title.slice(0, 200), about: second.slice(0, 300), lessons: [] });\n    else if (kind === \"LESSON\" && title && plan.units.length) plan.units[plan.units.length - 1].lessons.push({ title: title.slice(0, 200), goal: second.slice(0, 300) });\n  }\n  plan.units = plan.units.filter((unit) => unit.lessons.length).slice(0, 6);\n  return plan;\n}\n\nconst byKey = (rows) => {\n  const map = new Map();\n  for (const row of rows) map.set(keyOf(row.title), [...(map.get(keyOf(row.title)) || []), row]);\n  return map;\n};\nconst take = (left, title) => {\n  const found = left.get(keyOf(title));\n  return found && found.length ? found.shift() : null;\n};\n\nasync function main(input) {\n  const built = [];\n  for (const id of changedIds(input)) {\n    const course = await records.get(\"prog_courses\", id);\n    if (!course || !course.plan) continue;\n    const plan = parsePlan(course.plan);\n    if (!plan.units.length) {\n      await records.update(\"prog_courses\", id, { status: \"Problem\", note: \"The plan came back in a shape I can't use. Press Plan again.\" });\n      continue;\n    }\n    const units = byKey(await records.list(\"prog_units\", { where: \"=course == params.course\", params: { course: id }, limit: 100 }));\n    const lessons = byKey(await records.list(\"prog_lessons\", { where: \"=course == params.course && status != \\\"Put away\\\"\", params: { course: id }, limit: 100 }));\n    let writing = 0;\n    let kept = 0;\n    let stillWriting = 0;\n    for (let place = 0; place < plan.units.length; place += 1) {\n      const spec = plan.units[place];\n      const position = place + 1;\n      let unit = take(units, spec.title);\n      if (!unit) unit = await records.create(\"prog_units\", { course: id, title: spec.title, about: spec.about, position });\n      else if (unit.position !== position) await records.update(\"prog_units\", unit.id, { position });\n      for (let step = 0; step < spec.lessons.length; step += 1) {\n        const wanted = spec.lessons[step];\n        const at = position * 100 + step + 1;\n        const same = take(lessons, wanted.title);\n        if (!same) {\n          await records.create(\"prog_lessons\", { course: id, unit: unit.id, position: at, title: wanted.title, goal: wanted.goal, status: \"Writing\", fixes: 0 });\n          writing += 1;\n          continue;\n        }\n        kept += 1;\n        if (same.status === \"Writing\" || same.status === \"Fixing\") stillWriting += 1;\n        if (same.unit !== unit.id || same.position !== at) await records.update(\"prog_lessons\", same.id, { unit: unit.id, position: at });\n      }\n    }\n    for (const rows of units.values()) for (const row of rows) await records.markObsolete(\"prog_units\", row.id);\n    const leftOut = [...lessons.values()].flat();\n    for (const row of leftOut) await records.update(\"prog_lessons\", row.id, { status: \"Put away\" });\n    const status = writing + stillWriting ? \"Writing\" : \"Ready\";\n    await records.update(\"prog_courses\", id, { title: plan.title || course.title || course.goal.slice(0, 80), status, changes: \"\", note: \"\" });\n    built.push({ course: id, units: plan.units.length, writing, kept, putAway: leftOut.length, status });\n  }\n  return { built };\n}",
+      "code": "// The bot's plan made into units and lessons. A lesson or unit whose title stays the same (emoji, case and punctuation\n// aside) is kept with its text, exercise and everyone's progress, moved to its new place; a new one is to be written; one\n// the plan leaves out is put away, and everyone's progress in it with it (put_away_progress).\nfunction changedIds(input) {\n  const ids = [];\n  for (const change of (input && input.changes) || []) {\n    const id = String((change.record && change.record.id) || \"\");\n    if (id && !ids.includes(id)) ids.push(id);\n  }\n  return ids;\n}\nconst LESSONS_MAX = 10;\nconst keyOf = (title) => String(title || \"\").toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, \" \").trim();\n\nfunction parsePlan(text) {\n  const plan = { title: \"\", units: [] };\n  for (const raw of String(text || \"\").split(\"\\n\")) {\n    const line = raw.replace(/^[\\s*#>-]+/, \"\").replace(/\\*\\*/g, \"\").trim();\n    const found = /^(COURSE|UNIT|LESSON)\\s*:\\s*(.+)$/i.exec(line);\n    if (!found) continue;\n    const [title = \"\", second = \"\"] = found[2].split(\"|\").map((part) => part.trim());\n    const kind = found[1].toUpperCase();\n    if (kind === \"COURSE\") plan.title = title.slice(0, 200);\n    else if (kind === \"UNIT\" && title) plan.units.push({ title: title.slice(0, 200), about: second.slice(0, 300), lessons: [] });\n    else if (kind === \"LESSON\" && title && plan.units.length) plan.units[plan.units.length - 1].lessons.push({ title: title.slice(0, 200), goal: second.slice(0, 300) });\n  }\n  // The bot is asked for at most 10 lessons in all: those past the tenth are left out, with a unit left with none.\n  let room = LESSONS_MAX;\n  plan.units = plan.units.filter((unit) => unit.lessons.length).slice(0, 6).map((unit) => {\n    const lessons = unit.lessons.slice(0, room);\n    room -= lessons.length;\n    return { ...unit, lessons };\n  }).filter((unit) => unit.lessons.length);\n  return plan;\n}\n\nconst byKey = (rows) => {\n  const map = new Map();\n  for (const row of rows) map.set(keyOf(row.title), [...(map.get(keyOf(row.title)) || []), row]);\n  return map;\n};\nconst take = (left, title) => {\n  const found = left.get(keyOf(title));\n  return found && found.length ? found.shift() : null;\n};\n\nasync function main(input) {\n  const built = [];\n  for (const id of changedIds(input)) {\n    const course = await records.get(\"prog_courses\", id);\n    if (!course || !course.plan) continue;\n    const plan = parsePlan(course.plan);\n    if (!plan.units.length) {\n      await records.update(\"prog_courses\", id, { status: \"Problem\", note: \"The plan came back in a shape I can't use. Press Plan again.\" });\n      continue;\n    }\n    const units = byKey(await records.list(\"prog_units\", { where: \"=course == params.course\", params: { course: id }, limit: 100 }));\n    const lessons = byKey(await records.list(\"prog_lessons\", { where: \"=course == params.course && status != \\\"Put away\\\"\", params: { course: id }, limit: 100 }));\n    let writing = 0;\n    let kept = 0;\n    let stillWriting = 0;\n    for (let place = 0; place < plan.units.length; place += 1) {\n      const spec = plan.units[place];\n      const position = place + 1;\n      let unit = take(units, spec.title);\n      if (!unit) unit = await records.create(\"prog_units\", { course: id, title: spec.title, about: spec.about, position });\n      else if (unit.position !== position) await records.update(\"prog_units\", unit.id, { position });\n      for (let step = 0; step < spec.lessons.length; step += 1) {\n        const wanted = spec.lessons[step];\n        const at = position * 100 + step + 1;\n        const same = take(lessons, wanted.title);\n        if (!same) {\n          await records.create(\"prog_lessons\", { course: id, unit: unit.id, position: at, title: wanted.title, goal: wanted.goal, status: \"Writing\", fixes: 0 });\n          writing += 1;\n          continue;\n        }\n        kept += 1;\n        if (same.status === \"Writing\" || same.status === \"Fixing\") stillWriting += 1;\n        if (same.unit !== unit.id || same.position !== at) await records.update(\"prog_lessons\", same.id, { unit: unit.id, position: at });\n      }\n    }\n    for (const rows of units.values()) for (const row of rows) await records.markObsolete(\"prog_units\", row.id);\n    const leftOut = [...lessons.values()].flat();\n    for (const row of leftOut) await records.update(\"prog_lessons\", row.id, { status: \"Put away\" });\n    const status = writing + stillWriting ? \"Writing\" : \"Ready\";\n    await records.update(\"prog_courses\", id, { title: plan.title || course.title || course.goal.slice(0, 80), status, changes: \"\", note: \"\" });\n    built.push({ course: id, units: plan.units.length, writing, kept, putAway: leftOut.length, status });\n  }\n  return { built };\n}",
       "tests": [
         {
           "name": "a plan becomes units and lessons to write",
@@ -727,6 +731,144 @@
       ]
     },
     {
+      "key": "put_away_progress",
+      "kind": "job",
+      "summary": "Puts away everyone's progress in the lessons a course's new plan put away, so a course counts only its lessons done.",
+      "settings": {
+        "watch": {
+          "table": "prog_lessons",
+          "on": "update",
+          "condition": "=row.status == \"Put away\" && \"status\" in changed"
+        }
+      },
+      "code": "// Lessons a course's new plan put away (build_course): everyone's progress in them is put away with them (each person's\n// own, which only a job reaches for everyone), so a course counts only its lessons done. Kept, never deleted. A run puts\n// away the progress of as many of the lessons as its 200 record calls allow, all of each one's, and says how many are left.\nconst CALLS = 200;\n\nasync function main(input) {\n  const ids = [];\n  for (const change of (input && input.changes) || []) {\n    const id = String((change.record && change.record.id) || \"\");\n    if (id && !ids.includes(id)) ids.push(id);\n  }\n  // The lessons in one read, how much progress each has in another, then that progress a page (100) at a time.\n  const wanted = ids.slice(0, 100);\n  const lessons = wanted.length ? await records.list(\"prog_lessons\", { where: \"=id in params.ids && status == \\\"Put away\\\"\", params: { ids: wanted }, limit: 100 }) : [];\n  if (!lessons.length) return { progress: 0 };\n  const counts = await records.totals(\"prog_progress\", { groupBy: \"lesson\", where: \"=lesson in params.ids\", params: { ids: lessons.map((lesson) => lesson.id) } });\n  const countOf = (id) => Number((counts.find((group) => String(group.key) === id) || {}).count || 0);\n  // Each lesson taken costs its progress put away and read: 100 rows a read, and one more read that finds the last page\n  // short.\n  const gone = [];\n  let rows = 0;\n  for (const lesson of lessons) {\n    const more = countOf(lesson.id);\n    const calls = 2 + Math.floor((rows + more) / 100) + 1 + rows + more;\n    if (calls > CALLS) break;\n    gone.push(lesson.id);\n    rows += more;\n  }\n  const progress = [];\n  for (let page = 1; gone.length; page += 1) {\n    const found = await records.list(\"prog_progress\", { where: \"=lesson in params.ids\", params: { ids: gone }, limit: 100, page });\n    progress.push(...found);\n    if (found.length < 100) break;\n  }\n  for (const row of progress) await records.markObsolete(\"prog_progress\", row.id);\n  const left = lessons.length - gone.length;\n  if (!left) return { progress: progress.length };\n  const note = left + (left === 1 ? \" lesson put away keeps its\" : \" lessons put away keep their\") + \" progress: a run puts away what its 200 record calls allow.\";\n  console.log(note);\n  return { progress: progress.length, left, note };\n}\n",
+      "tests": [
+        {
+          "name": "a lesson put away takes everyone's progress in it",
+          "input": {
+            "changes": [
+              {
+                "action": "update",
+                "changed": [
+                  "status"
+                ],
+                "record": {
+                  "id": "1"
+                }
+              }
+            ]
+          },
+          "records": {
+            "prog_courses": [
+              {
+                "goal": "Games",
+                "language": "Python",
+                "status": "Ready"
+              }
+            ],
+            "prog_units": [
+              {
+                "course": "1",
+                "title": "Basics",
+                "position": 1
+              }
+            ],
+            "prog_lessons": [
+              {
+                "course": "1",
+                "unit": "1",
+                "title": "Sums",
+                "position": 102,
+                "status": "Put away"
+              },
+              {
+                "course": "1",
+                "unit": "1",
+                "title": "Hello",
+                "position": 101,
+                "status": "New"
+              }
+            ],
+            "prog_progress": [
+              {
+                "course": "1",
+                "lesson": "1",
+                "done": true,
+                "tries": 1
+              },
+              {
+                "course": "1",
+                "lesson": "1",
+                "done": false,
+                "tries": 0
+              },
+              {
+                "course": "1",
+                "lesson": "2",
+                "done": true,
+                "tries": 1
+              }
+            ]
+          },
+          "expect": {
+            "progress": 2
+          }
+        },
+        {
+          "name": "a lesson still in the course keeps its progress",
+          "input": {
+            "changes": [
+              {
+                "action": "update",
+                "changed": [
+                  "status"
+                ],
+                "record": {
+                  "id": "1"
+                }
+              }
+            ]
+          },
+          "records": {
+            "prog_courses": [
+              {
+                "goal": "Games",
+                "language": "Python",
+                "status": "Ready"
+              }
+            ],
+            "prog_units": [
+              {
+                "course": "1",
+                "title": "Basics",
+                "position": 1
+              }
+            ],
+            "prog_lessons": [
+              {
+                "course": "1",
+                "unit": "1",
+                "title": "Hello",
+                "position": 101,
+                "status": "New"
+              }
+            ],
+            "prog_progress": [
+              {
+                "course": "1",
+                "lesson": "1",
+                "done": true,
+                "tries": 1
+              }
+            ]
+          },
+          "expect": {
+            "progress": 0
+          }
+        }
+      ]
+    },
+    {
       "key": "write_lessons",
       "kind": "job",
       "summary": "Has the app's bot write each new lesson: its explanation, quiz, and an exercise with starting code, a solution and tests.",
@@ -737,7 +879,7 @@
           "condition": "=row.status == \"Writing\" && \"status\" in changed"
         }
       },
-      "code": "// Lessons to write (new ones, and ones someone asked to write again): the app's bot writes each with its quiz and its\n// exercise (starting code, a solution and the tests), following the format and the rules of tests for its language.\n// verify_lessons runs the solution against the tests on the computer before the lesson is ready.\nconst TASK = \"Write one short, fun lesson of a programming course for the person learning it, with a quiz and a small coding exercise with its starting code, a solution and the tests that check it. Follow the format and the rules in the text exactly: the app runs your solution against your tests on a computer, and the lesson is only ready once every test passes. Answer only in that format.\";\nconst FORMAT = \"Answer in exactly this format, each marker alone on its line, nothing before LESSON or after END, and no markdown code fences anywhere:\\nLESSON\\n(3 to 6 short paragraphs, at most 300 words, plain text, friendly and clear; show one tiny example of code, each of its lines starting with 4 spaces)\\nQUIZ\\n(3 questions on the lesson, each exactly: a line Q: the question, then lines A:, B:, C:, D: with one choice each, then ANSWER: the right letter, then WHY: one short sentence. Only one choice is right; vary which letter.)\\nEXERCISE\\n(2 to 4 sentences for the learner: the one function to write, its exact name and arguments, what it returns, and one example call with its result)\\nSTARTER\\n(the code they start from: the function's first line, a comment saying what to do, and a placeholder return that does NOT pass the tests)\\nSOLUTION\\n(a correct, simple solution, written the way a learner at this level would)\\nTESTS\\n(the test file, following the rules below)\\nEND\";\nconst TEST_RULES = {\"Python\":\"Rules for the code and tests (Python): the exercise is ONE function with a clear name. STARTER and SOLUTION define it with def. TESTS starts with the line: from solution import *\\nthen 3 to 6 test functions, each named test_<what it checks in words, with underscores> and taking no arguments, each checking one thing with plain assert and a message that says what was expected, like: assert double(2) == 4, \\\"double(2) should be 4\\\". Test the normal cases from the exercise and one edge case (an empty list, zero, a negative number) the EXERCISE mentions. Compare floats with round(x, 2). Use only the standard library; no input(), no files, no network, no printing, no randomness; each test takes well under a second. The SOLUTION must pass every test and the STARTER must fail at least one.\",\"JavaScript\":\"Rules for the code and tests (JavaScript): the exercise is ONE function with a clear name, written as function name(args) { ... } in STARTER and SOLUTION (never const name = ...). TESTS has 3 to 6 tests, each exactly: test(\\\"what it checks, in words\\\", () => { expect(value).toBe(expected); }); Available in tests: expect(x).toBe(y) (numbers, text, true/false), expect(x).toEqual(y) (lists and objects), expect(x).toBeCloseTo(y) (decimals), expect(x).toBeTruthy(), expect(x).toBeFalsy(), expect(x).toContain(y), expect(() => f()).toThrow(), and assert(condition, \\\"message\\\"). Test the normal cases from the exercise and one edge case (an empty list, zero, a negative number) the EXERCISE mentions. No require or import, no prompt(), no files, no network, no console.log, no Math.random; each test takes well under a second. The SOLUTION must pass every test and the STARTER must fail at least one.\"};\nfunction changedIds(input) {\n  const ids = [];\n  for (const change of (input && input.changes) || []) {\n    const id = String((change.record && change.record.id) || \"\");\n    if (id && !ids.includes(id)) ids.push(id);\n  }\n  return ids;\n}\n\nfunction lessonText(course, unit, lesson, before) {\n  return [\n    \"The course: \" + (course.title || course.goal) + \", in \" + course.language + \", for someone who wants to: \" + course.goal + (course.level ? \" (\" + course.level + \")\" : \"\"),\n    \"Unit: \" + (unit ? unit.title + (unit.about ? \" - \" + unit.about : \"\") : \"\"),\n    \"This lesson: \" + lesson.title,\n    \"They will learn: \" + (lesson.goal || lesson.title),\n    ...(before.length ? [\"Lessons before it (they know these): \" + before.join(\"; \")] : [\"This is the first lesson.\"]),\n    ...(lesson.request ? [\"Change this time: \" + lesson.request] : []),\n    \"\",\n    FORMAT,\n    \"\",\n    TEST_RULES[course.language] || TEST_RULES.Python\n  ].join(\"\\n\").slice(0, 7900);\n}\n\nasync function main(input) {\n  const courses = {};\n  const items = [];\n  for (const id of changedIds(input)) {\n    const lesson = await records.get(\"prog_lessons\", id);\n    if (!lesson || lesson.status !== \"Writing\") continue;\n    if (!(lesson.course in courses)) {\n      courses[lesson.course] = {\n        course: await records.get(\"prog_courses\", lesson.course),\n        lessons: await records.list(\"prog_lessons\", { where: \"=course == params.course && status != \\\"Put away\\\"\", params: { course: lesson.course }, sort: \"position\", limit: 100 }),\n        units: await records.list(\"prog_units\", { where: \"=course == params.course\", params: { course: lesson.course }, limit: 100 })\n      };\n    }\n    const { course, lessons, units } = courses[lesson.course];\n    if (!course) continue;\n    const before = lessons.filter((entry) => entry.position < lesson.position).map((entry) => entry.title + (entry.goal ? \" (\" + entry.goal + \")\" : \"\"));\n    items.push({ record: { table: \"prog_lessons\", id }, text: lessonText(course, units.find((unit) => unit.id === lesson.unit), lesson, before) });\n  }\n  if (items.length) await ai.work({ bot: \"default\", task: TASK, items: items.slice(0, 100), into: \"material\" });\n  return { writing: items.length };\n}",
+      "code": "// Lessons to write (new ones, and ones someone asked to write again): the app's bot writes each with its quiz and its\n// exercise (starting code, a solution and the tests), following the format and the rules of tests for its language.\n// verify_lessons runs the solution against the tests on the computer before the lesson is ready.\nconst TASK = \"Write one short, fun lesson of a programming course for the person learning it, with a quiz and a small coding exercise with its starting code, a solution and the tests that check it. Follow the format and the rules in the text exactly: the app runs your solution against your tests on a computer, and the lesson is only ready once every test passes. Answer only in that format.\";\nconst FORMAT = \"Answer in exactly this format, each marker alone on its line, nothing before LESSON or after END, and no markdown code fences anywhere:\\nLESSON\\n(3 to 6 short paragraphs, at most 300 words, plain text, friendly and clear; show one tiny example of code, each of its lines starting with 4 spaces)\\nQUIZ\\n(3 questions on the lesson, each exactly: a line Q: the question, then lines A:, B:, C:, D: with one choice each, then ANSWER: the right letter, then WHY: one short sentence. Only one choice is right; vary which letter.)\\nEXERCISE\\n(2 to 4 sentences for the learner: the one function to write, its exact name and arguments, what it returns, and one example call with its result)\\nSTARTER\\n(the code they start from: the function's first line, a comment saying what to do, and a placeholder return that does NOT pass the tests)\\nSOLUTION\\n(a correct, simple solution, written the way a learner at this level would)\\nTESTS\\n(the test file, following the rules below)\\nEND\";\nconst TEST_RULES = {\"Python\":\"Rules for the code and tests (Python): the exercise is ONE function with a clear name. STARTER and SOLUTION define it with def. TESTS starts with the line: from solution import *\\nthen 3 to 6 test functions, each named test_<what it checks in words, with underscores> and taking no arguments, each checking one thing with plain assert and a message that says what was expected, like: assert double(2) == 4, \\\"double(2) should be 4\\\". Test the normal cases from the exercise and one edge case (an empty list, zero, a negative number) the EXERCISE mentions. Compare floats with round(x, 2). Use only the standard library; no input(), no files, no network, no printing, no randomness; each test takes well under a second. The SOLUTION must pass every test and the STARTER must fail at least one.\",\"JavaScript\":\"Rules for the code and tests (JavaScript): the exercise is ONE function with a clear name, written as function name(args) { ... } in STARTER and SOLUTION (never const name = ...). TESTS has 3 to 6 tests, each exactly: test(\\\"what it checks, in words\\\", () => { expect(value).toBe(expected); }); Available in tests: expect(x).toBe(y) (numbers, text, true/false), expect(x).toEqual(y) (lists and objects), expect(x).toBeCloseTo(y) (decimals), expect(x).toBeTruthy(), expect(x).toBeFalsy(), expect(x).toContain(y), expect(() => f()).toThrow(), and assert(condition, \\\"message\\\"). Test the normal cases from the exercise and one edge case (an empty list, zero, a negative number) the EXERCISE mentions. No require or import, no prompt(), no files, no network, no console.log, no Math.random; each test takes well under a second. The SOLUTION must pass every test and the STARTER must fail at least one.\"};\nfunction changedIds(input) {\n  const ids = [];\n  for (const change of (input && input.changes) || []) {\n    const id = String((change.record && change.record.id) || \"\");\n    if (id && !ids.includes(id)) ids.push(id);\n  }\n  return ids;\n}\n\nfunction lessonText(course, unit, lesson, before) {\n  return [\n    \"The course: \" + (course.title || course.goal) + \", in \" + course.language + \", for someone who wants to: \" + course.goal + (course.level ? \" (\" + course.level + \")\" : \"\"),\n    \"Unit: \" + (unit ? unit.title + (unit.about ? \" - \" + unit.about : \"\") : \"\"),\n    \"This lesson: \" + lesson.title,\n    \"They will learn: \" + (lesson.goal || lesson.title),\n    ...(before.length ? [\"Lessons before it (they know these): \" + before.join(\"; \")] : [\"This is the first lesson.\"]),\n    ...(lesson.request ? [\"Change this time: \" + lesson.request] : []),\n    \"\",\n    FORMAT,\n    \"\",\n    TEST_RULES[course.language] || TEST_RULES.Python\n  ].join(\"\\n\").slice(0, 7900);\n}\n\n// The lessons to write and their courses, each read at once by their ids; then each course's lessons and units once.\nasync function main(input) {\n  const ids = changedIds(input).slice(0, 100);\n  const toWrite = ids.length ? await records.list(\"prog_lessons\", { where: \"=id in params.ids && status == \\\"Writing\\\"\", params: { ids }, limit: 100 }) : [];\n  const courseIds = [...new Set(toWrite.map((lesson) => String(lesson.course)))];\n  const found = courseIds.length ? await records.list(\"prog_courses\", { where: \"=id in params.ids\", params: { ids: courseIds }, limit: 100 }) : [];\n  const courses = {};\n  const items = [];\n  for (const lesson of toWrite) {\n    if (!(lesson.course in courses)) {\n      courses[lesson.course] = {\n        course: found.find((entry) => entry.id === String(lesson.course)) || null,\n        lessons: await records.list(\"prog_lessons\", { where: \"=course == params.course && status != \\\"Put away\\\"\", params: { course: lesson.course }, sort: \"position\", limit: 100 }),\n        units: await records.list(\"prog_units\", { where: \"=course == params.course\", params: { course: lesson.course }, limit: 100 })\n      };\n    }\n    const { course, lessons, units } = courses[lesson.course];\n    if (!course) continue;\n    const before = lessons.filter((entry) => entry.position < lesson.position).map((entry) => entry.title + (entry.goal ? \" (\" + entry.goal + \")\" : \"\"));\n    items.push({ record: { table: \"prog_lessons\", id: lesson.id }, text: lessonText(course, units.find((unit) => unit.id === lesson.unit), lesson, before) });\n  }\n  if (items.length) await ai.work({ bot: \"default\", task: TASK, items: items.slice(0, 100), into: \"material\" });\n  return { writing: items.length };\n}",
       "tests": [
         {
           "name": "a lesson to write goes to the bot with its course and the format",
@@ -1004,7 +1146,7 @@
       "key": "open",
       "kind": "action",
       "summary": "Opens a lesson (or the next one the person hasn't done) with their own code for it, starting from the lesson's starting code.",
-      "code": "// A lesson's page shows the person's own progress in it (each person's own), made the first time with the lesson's\n// starting code. With a course and no lesson, the first ready lesson they haven't done.\nasync function main(input) {\n  let lessonId = String((input && input.lesson) || \"\");\n  if (!lessonId && input && input.course) {\n    const course = String(input.course);\n    const lessons = await records.list(\"prog_lessons\", { where: \"=course == params.course && status == \\\"New\\\"\", params: { course }, sort: \"position\", limit: 100 });\n    const done = new Set((await records.list(\"prog_progress\", { where: \"=course == params.course && done == true\", params: { course }, limit: 100 })).map((row) => row.lesson));\n    const next = lessons.find((row) => !done.has(row.id));\n    if (!next) return { notify: lessons.length ? \"You've done every lesson of this course! 🏆\" : \"Its lessons are still being written.\" };\n    lessonId = next.id;\n  }\n  const lesson = await records.get(\"prog_lessons\", lessonId);\n  if (!lesson) return { notify: \"That lesson is no longer there.\" };\n  if (lesson.status !== \"New\") return { notify: \"That lesson isn't ready yet.\" };\n  const [mine] = await records.list(\"prog_progress\", { where: \"=lesson == params.lesson\", params: { lesson: lesson.id }, limit: 1 });\n  const id = mine ? mine.id : (await records.create(\"prog_progress\", { course: lesson.course, lesson: lesson.id, code: lesson.starter, done: false, tries: 0 })).id;\n  return { go: { screen: \"lesson\", params: { id: lesson.id, mine: id } } };\n}",
+      "code": "// A lesson's page shows the person's own progress in it (each person's own), made the first time with the lesson's\n// starting code. With a course and no lesson, the first ready lesson they haven't done.\nasync function main(input) {\n  let lessonId = String((input && input.lesson) || \"\");\n  if (!lessonId && input && input.course) {\n    const course = String(input.course);\n    const lessons = await records.list(\"prog_lessons\", { where: \"=course == params.course && status == \\\"New\\\"\", params: { course }, sort: \"position\", limit: 100 });\n    const ids = lessons.map((row) => row.id);\n    const done = new Set(ids.length ? (await records.list(\"prog_progress\", { where: \"=lesson in params.ids && done == true\", params: { ids }, limit: 100 })).map((row) => row.lesson) : []);\n    const next = lessons.find((row) => !done.has(row.id));\n    if (!next) return { notify: lessons.length ? \"You've done every lesson of this course! 🏆\" : \"Its lessons are still being written.\" };\n    lessonId = next.id;\n  }\n  const lesson = await records.get(\"prog_lessons\", lessonId);\n  if (!lesson) return { notify: \"That lesson is no longer there.\" };\n  if (lesson.status !== \"New\") return { notify: \"That lesson isn't ready yet.\" };\n  const [mine] = await records.list(\"prog_progress\", { where: \"=lesson == params.lesson\", params: { lesson: lesson.id }, limit: 1 });\n  const id = mine ? mine.id : (await records.create(\"prog_progress\", { course: lesson.course, lesson: lesson.id, code: lesson.starter, done: false, tries: 0 })).id;\n  return { go: { screen: \"lesson\", params: { id: lesson.id, mine: id } } };\n}",
       "tests": [
         {
           "name": "a first visit makes the person's progress from the starting code",
@@ -1437,7 +1579,7 @@
       "kind": "source",
       "summary": "The lesson the person carries on with: the first ready one they haven't done in the course they last finished a lesson in, else in the newest course.",
       "settings": {},
-      "code": "// Where the person carries on: the first ready lesson they haven't done in the course they last finished a lesson in,\n// else in the newest course that has one.\nasync function main() {\n  const [latest] = await records.list(\"prog_progress\", { where: \"=done == true\", sort: \"-finished\", limit: 1 });\n  const courses = await records.list(\"prog_courses\", { sort: \"-started\", limit: 6 });\n  const first = latest ? courses.filter((course) => course.id === latest.course) : [];\n  for (const course of [...first, ...courses.filter((entry) => !first.includes(entry))].slice(0, 6)) {\n    const lessons = await records.list(\"prog_lessons\", { where: \"=course == params.course && status == \\\"New\\\"\", params: { course: course.id }, sort: \"position\", limit: 100 });\n    const done = new Set((await records.list(\"prog_progress\", { where: \"=course == params.course && done == true\", params: { course: course.id }, limit: 100 })).map((row) => row.lesson));\n    const lesson = lessons.find((row) => !done.has(row.id));\n    if (lesson) return [{ id: lesson.id, title: lesson.title, course: course.id, course_title: course.title || course.goal || \"\" }];\n  }\n  return [];\n}\n",
+      "code": "// Where the person carries on: the first ready lesson they haven't done in the course they last finished a lesson in,\n// else in the newest course that has one.\nasync function main() {\n  const [latest] = await records.list(\"prog_progress\", { where: \"=done == true\", sort: \"-finished\", limit: 1 });\n  const courses = await records.list(\"prog_courses\", { sort: \"-started\", limit: 6 });\n  const first = latest ? courses.filter((course) => course.id === latest.course) : [];\n  for (const course of [...first, ...courses.filter((entry) => !first.includes(entry))].slice(0, 6)) {\n    const lessons = await records.list(\"prog_lessons\", { where: \"=course == params.course && status == \\\"New\\\"\", params: { course: course.id }, sort: \"position\", limit: 100 });\n    const ids = lessons.map((row) => row.id);\n    const done = new Set(ids.length ? (await records.list(\"prog_progress\", { where: \"=lesson in params.ids && done == true\", params: { ids }, limit: 100 })).map((row) => row.lesson) : []);\n    const lesson = lessons.find((row) => !done.has(row.id));\n    if (lesson) return [{ id: lesson.id, title: lesson.title, course: course.id, course_title: course.title || course.goal || \"\" }];\n  }\n  return [];\n}\n",
       "tests": [
         {
           "name": "the course they last finished a lesson in, at its first lesson not done",
@@ -1516,7 +1658,7 @@
       "kind": "action",
       "summary": "Opens the lesson the person carries on with: the first ready one they haven't done in the course they last finished a lesson in, else in the newest course.",
       "settings": {},
-      "code": "// Where the person carries on: the first ready lesson they haven't done in the course they last finished a lesson in,\n// else in the newest course that has one, opened with their own progress in it (made the first time).\nasync function main() {\n  const [latest] = await records.list(\"prog_progress\", { where: \"=done == true\", sort: \"-finished\", limit: 1 });\n  const courses = await records.list(\"prog_courses\", { sort: \"-started\", limit: 6 });\n  const first = latest ? courses.filter((course) => course.id === latest.course) : [];\n  for (const course of [...first, ...courses.filter((entry) => !first.includes(entry))].slice(0, 6)) {\n    const lessons = await records.list(\"prog_lessons\", { where: \"=course == params.course && status == \\\"New\\\"\", params: { course: course.id }, sort: \"position\", limit: 100 });\n    const mine = await records.list(\"prog_progress\", { where: \"=course == params.course\", params: { course: course.id }, limit: 100 });\n    const lesson = lessons.find((row) => !mine.some((entry) => entry.lesson === row.id && entry.done === true));\n    if (!lesson) continue;\n    const had = mine.find((entry) => entry.lesson === lesson.id);\n    const id = had ? had.id : (await records.create(\"prog_progress\", { course: course.id, lesson: lesson.id, code: lesson.starter, done: false, tries: 0 })).id;\n    return { go: { screen: \"lesson\", params: { id: lesson.id, mine: id } } };\n  }\n  return { notify: \"You've done every lesson that's ready.\" };\n}\n",
+      "code": "// Where the person carries on: the first ready lesson they haven't done in the course they last finished a lesson in,\n// else in the newest course that has one, opened with their own progress in it (made the first time).\nasync function main() {\n  const [latest] = await records.list(\"prog_progress\", { where: \"=done == true\", sort: \"-finished\", limit: 1 });\n  const courses = await records.list(\"prog_courses\", { sort: \"-started\", limit: 6 });\n  const first = latest ? courses.filter((course) => course.id === latest.course) : [];\n  for (const course of [...first, ...courses.filter((entry) => !first.includes(entry))].slice(0, 6)) {\n    const lessons = await records.list(\"prog_lessons\", { where: \"=course == params.course && status == \\\"New\\\"\", params: { course: course.id }, sort: \"position\", limit: 100 });\n    // The person's progress in these lessons alone: a course planned again keeps progress in lessons since put away.\n    const ids = lessons.map((row) => row.id);\n    const mine = ids.length ? await records.list(\"prog_progress\", { where: \"=lesson in params.ids\", params: { ids }, limit: 100 }) : [];\n    const lesson = lessons.find((row) => !mine.some((entry) => entry.lesson === row.id && entry.done === true));\n    if (!lesson) continue;\n    const had = mine.find((entry) => entry.lesson === lesson.id);\n    const id = had ? had.id : (await records.create(\"prog_progress\", { course: course.id, lesson: lesson.id, code: lesson.starter, done: false, tries: 0 })).id;\n    return { go: { screen: \"lesson\", params: { id: lesson.id, mine: id } } };\n  }\n  return { notify: \"You've done every lesson that's ready.\" };\n}\n",
       "tests": [
         {
           "name": "the next lesson of the course they last worked in, with their progress made",
@@ -2236,7 +2378,7 @@
       "key": "llm_clear_chat",
       "kind": "action",
       "summary": "Clears the person's chat with their model.",
-      "code": "// The person's own messages, put away (each person's own: nobody else's are reached).\nasync function main() {\n  const messages = await records.list(\"llm_messages\", { limit: 45 });\n  for (const message of messages) await records.markObsolete(\"llm_messages\", message.id);\n  return { notify: \"Your chat is cleared.\" };\n}",
+      "code": "// The person's own messages, put away (each person's own: nobody else's are reached), the newest first. A press makes at\n// most 50 record calls, so it puts away 49 and, when there are more, says to press again.\nasync function main() {\n  const messages = await records.list(\"llm_messages\", { sort: \"-at\", limit: 50 });\n  for (const message of messages.slice(0, 49)) await records.markObsolete(\"llm_messages\", message.id);\n  return { notify: messages.length > 49 ? \"Cleared the newest 49 messages: press Clear the chat again for the older ones.\" : \"Your chat is cleared.\" };\n}",
       "tests": [
         {
           "name": "puts away the person's messages",

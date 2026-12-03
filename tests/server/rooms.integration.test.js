@@ -32,7 +32,10 @@ async function setup(context) {
   const news = [];
   const kit = await startChatTurns(context, {
     model,
-    notices: { publishEach: async (_topic, people, event) => news.push({ ...event, people: [...people].map(String).sort((a, b) => a - b) }) },
+    notices: {
+      publishEach: async (_topic, people, event) => news.push({ ...event, people: [...people].map(String).sort((a, b) => a - b) }),
+      publishMany: async (_topic, each) => each.forEach(({ keys, event }) => news.push({ ...event, people: [...keys].map(String).sort((a, b) => a - b) }))
+    },
     reply: async (bot) => {
       calls.replies += 1;
       return { text: `${bot.name} here.`, transcript: [] };

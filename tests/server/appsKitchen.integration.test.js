@@ -89,7 +89,24 @@ test("the Kitchen, from the update that starts it to Pantry's answer", async (co
     assert.deepEqual(JSON.parse(answer.result.split("\n")[1]), screen);
   });
 
-  await context.test("reading the Kitchen costs the same with a few things in it as with hundreds, and says when there are more", async () => {
+  const MORE = "More is in the kitchen than this: shown are the 100 longest there and the 100 opened and the 100 bought most lately. Mark what's used up and the rest show.";
+  // `count` things, each an item of its own in cartons as Milk is (so the things read have what the few had: their units
+  // to name), keeping 3 days once open, unopened and bought a day apart from `from` days ago back.
+  const fill = async (name, count, from) => {
+    await gate.importRecords(ctx, "shopping_items", Array.from({ length: count }, (_, index) => ({ [ids["shopping_items.name"]]: `${name} ${index}`, [ids["shopping_items.unit"]]: "carton", [ids["shopping_items.open_days"]]: "3" })));
+    const made = new Map();
+    for (let number = 1; made.size < count; number += 1) {
+      const { records } = await gate.read(ctx, "shopping_items", { page: { size: 100, number } });
+      if (!records.length) break;
+      for (const record of records) if (String(record[ids["shopping_items.name"]]).startsWith(`${name} `)) made.set(String(record[ids["shopping_items.name"]]), record.id);
+    }
+    assert.equal(made.size, count);
+    await gate.importRecords(ctx, "shopping_purchases", Array.from({ length: count }, (_, index) => ({
+      [ids["shopping_purchases.item"]]: String(made.get(`${name} ${index}`)), [ids["shopping_purchases.amount"]]: "1", [ids["shopping_purchases.bought_on"]]: daysFrom(-from - index)
+    })));
+  };
+
+  await context.test("reading the Kitchen costs the same with hundreds of things in it as with twice as many, and says when there are more", async () => {
     const read = async () => {
       await query("kitchen", "things");
       await query("kitchen", "first");
@@ -104,19 +121,37 @@ test("the Kitchen, from the update that starts it to Pantry's answer", async (co
     };
     await read();
     const few = await counted();
-    // Each in cartons as Milk is, so the things read have what the few had: their units to name.
-    await gate.importRecords(ctx, "shopping_items", Array.from({ length: 300 }, (_, index) => ({ [ids["shopping_items.name"]]: `Thing ${index}`, [ids["shopping_items.unit"]]: "carton", [ids["shopping_items.open_days"]]: "3" })));
-    const thingIds = [];
-    for (let number = 1; number <= 4; number += 1) {
-      const { records } = await gate.read(ctx, "shopping_items", { page: { size: 100, number } });
-      thingIds.push(...records.filter((record) => String(record[ids["shopping_items.name"]]).startsWith("Thing ")).map((record) => record.id));
-    }
-    assert.equal(thingIds.length, 300);
-    await gate.importRecords(ctx, "shopping_purchases", thingIds.map((id) => ({
-      [ids["shopping_purchases.item"]]: String(id), [ids["shopping_purchases.amount"]]: "1", [ids["shopping_purchases.bought_on"]]: daysFrom(-1)
-    })));
-    assert.equal(await counted(), few);
-    assert.equal((await things()).length, 100, "the 100 longest in the kitchen");
-    assert.deepEqual((await query("kitchen", "more")).records, [{ text: "More is in the kitchen than this: only the 100 longest there are shown. Mark what's used up and the rest show." }]);
+    assert.equal((await query("kitchen", "more")).records.length, 0, "Milk and Bread: nothing more");
+    // 300 things bought 40 to 339 days ago, then 300 more bought 400 to 699 days ago.
+    await fill("Thing", 300, 40);
+    const hundreds = await counted();
+    // Past the 100 the kitchen reads, things and first each also read the 100 opened and the 100 bought most lately, and
+    // the items of the 200 things now read take a second read: a step at the 100th thing, the same from then on.
+    assert.equal(hundreds - few, 16);
+    await fill("Old thing", 300, 400);
+    assert.equal(await counted(), hundreds);
+    const shown = await things();
+    assert.equal(shown.length, 200, "the 100 longest in the kitchen and the 100 bought most lately");
+    assert.deepEqual([shown.filter((row) => row.item.startsWith("Old thing ")).length, shown.filter((row) => row.item.startsWith("Thing ")).length], [100, 98]);
+    assert.deepEqual((await query("kitchen", "more")).records, [{ text: MORE }]);
+  });
+
+  await context.test("past the 100 longest in the kitchen, what was opened or bought lately is in the Kitchen, Use first and Pantry's answer", async () => {
+    // A jar bought long ago and opened 2 days ago, keeping 3 days once open: neither among the 100 longest there nor the
+    // 100 bought most lately. Bread, bought 3 days ago, opens at once and keeps 4.
+    const jam = await make("shopping_items", { name: "Jam", section: "Pantry", open_days: 3, closed_days: 365 });
+    await make("shopping_purchases", { item: jam.id, amount: 1, bought_on: daysFrom(-200), opened_on: daysFrom(-2) });
+    const first = (await query("kitchen", "first")).records;
+    assert.deepEqual(first.map((row) => [row.item, row.life, row.detail]), [["Bread", "1 day left", "bought 3d ago"], ["Jam", "1 day left", "opened 2d ago"]]);
+    const shown = await things();
+    assert.equal(shown.length, 201);
+    assert.deepEqual(shown.slice(0, 2).map((row) => [row.item, row.state, row.left]), [["Bread", "Open", 1], ["Jam", "Open", 1]]);
+    assert.ok(shown.some((row) => row.item === "Milk"), "Milk, bought today");
+    const bot = buildAppTools({ apps: capability, directory: { findBot: async () => ({ name: "Pantry" }) }, call: options, botId: "1", chatBotId: null, userId, isBuilder: false, appSlug: slug, after: [], attempted: [], via: null });
+    const answer = JSON.parse((await bot.appCall.execute({ tool: "kitchen", input: {} }, {})).result.split("\n")[1]);
+    assert.deepEqual(answer.slice(0, 2).map((row) => row.item), ["Bread", "Jam"]);
+    // The 100 that go off soonest, so the answer fits a bot's, and a last row saying there's more.
+    assert.equal(answer.length, 101);
+    assert.deepEqual(answer.at(-1), { id: null, item: "More in the kitchen", item_id: null, state: "More", used: null, left: null, life: "More is in the kitchen than this: these are the 100 that go off soonest of the 100 longest there and the 100 opened and the 100 bought most lately.", detail: "" });
   });
 });

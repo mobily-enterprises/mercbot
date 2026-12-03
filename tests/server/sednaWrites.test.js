@@ -320,6 +320,18 @@ test("templates and contacts of the person's teams only; contacts change only wh
   assert.equal(writes().length, 2);
 });
 
+test("templates past Sedna's first page are listed and read, each page asked once", async (context) => {
+  const { fake, turn } = await setup(context);
+  const { tools } = turn();
+  fake.state.templatePage = 1;
+  const pages = () => fake.requests.filter((request) => request.route.endsWith("/template")).map((request) => request.query["page[cursor]"] || "");
+  assert.deepEqual((await tools.sednaLists.execute({ action: "templates" })).result.map((entry) => entry.name), ["Fixture confirmation", "Signature"]);
+  assert.deepEqual(pages(), ["", "tpl-2"]);
+  const signature = await tools.sednaLists.execute({ action: "template", id: "803" });
+  assert.deepEqual([signature.result?.name, signature.error], ["Signature", undefined], "the second page's template is the person's");
+  assert.equal((await tools.sednaLists.execute({ action: "template", id: "802" })).error, "That template isn't one of the person's teams' templates. List them with sedna_lists (templates).");
+});
+
 test("a change Sedna didn't answer or failed on is never tried again; a brief 429 is waited out once", async (context) => {
   const { fake, turn, writes } = await setup(context);
   const { tools } = turn();
@@ -369,4 +381,27 @@ test("every Sedna action is its own switch in plugin.json, and each write is an 
   const tools = Object.entries({ ...SEDNA_READS, ...SEDNA_WRITES }).flatMap(([tool, actions]) => actions.map((action) => `${tool}.${action}`));
   assert.deepEqual(listed, [...tools, "sedna_draft", "sedna_inbox.new"].sort());
   for (const [tool, actions] of Object.entries(SEDNA_WRITES)) for (const action of actions) assert.ok(ACTIONS[`${tool}.${action}`], `${tool}.${action}`);
+});
+
+test("a file past 10 MB is refused for a Sedna message before any of it is read, whatever it was when the card was made", async () => {
+  const read = [];
+  const context = {
+    env: LIVE,
+    call: {},
+    integrations: {
+      reachableAccounts: async () => [{ id: "9", pluginId: "sedna", name: "", label: "Acme Shipping", status: "connected", home: true }],
+      connections: { accessToken: async () => ({ ...accessOf("k"), api: "http://sedna.invalid/platform" }), appPerson: async () => ({ person: PAT }) }
+    },
+    // The file grew past 10 MB after the card checked it: its size is known, its bytes are never read.
+    files: { store: { existingFile: async (_place, virtual) => ({ real: path.join(tmpdir(), "never-read", virtual), stat: { size: 11 * 1024 * 1024 } }) } },
+    place: { homeId: "1", botId: "3" }
+  };
+  await assert.rejects(
+    sendSednaMessage(context, { to: "kim@brokers.example", subject: "Recap", text: "Attached.", files: ["/files/chat/recap.pdf"] }),
+    (error) => {
+      read.push(error.message);
+      return error.message === "recap.pdf is 11 MB; attachments added from here are 10 MB at most. Nothing was changed.";
+    }
+  );
+  assert.equal(read.length, 1);
 });

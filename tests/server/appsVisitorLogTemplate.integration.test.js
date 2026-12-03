@@ -23,3 +23,14 @@ test("an app on the old Visitor sign-in takes the new template and keeps every r
   assert.deepEqual(await shown("here", "office_visits_shown", "name"), ["Dan"]);
   assert.deepEqual(await shown("visits", "office_visits_shown", "name"), ["Dan", "Eve"]);
 });
+
+// Its form's fixed presets are the app's to write, past the visitor fence (D-66, amended 2026-12-02): an app made before
+// listed them in its visitor rules' write, so a visitor's request could set them; its update takes them out.
+test("an app on the old Visitor sign-in takes the update, and its visitors no longer write a visit's status or when it arrived", async (context) => {
+  const { home, app, takeUpdate } = await oldTemplateApp(context, { key: "visitor_log", slug: "visits-presets", before: BEFORE });
+  const written = async () => (await home.apps.apps.get(app.slug, {}, home.options)).definition.public.tables.office_visits.write;
+  const preset = ["arrived", "status"];
+  assert.deepEqual(preset.filter((name) => BEFORE.definition.public.tables.office_visits.write.includes(name)), preset, "the old one listed them");
+  assert.deepEqual(await takeUpdate(), { updated: true, forked: false });
+  assert.deepEqual((await written()).filter((name) => preset.includes(name)), []);
+});

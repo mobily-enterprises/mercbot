@@ -161,6 +161,13 @@
           ]
         },
         {
+          "key": "invoice",
+          "type": "link",
+          "target": "invoices",
+          "unique": true,
+          "label": "Invoice"
+        },
+        {
           "key": "notes",
           "type": "longtext"
         },
@@ -592,7 +599,7 @@
               {
                 "tone": "success",
                 "text": "Accepted: make its invoice when the work is done.",
-                "showIf": "=row.status == \"Accepted\""
+                "showIf": "=row.status == \"Accepted\" && row.invoice == \"\""
               }
             ],
             "fields": [
@@ -619,6 +626,11 @@
               {
                 "field": "notes",
                 "label": "Notes"
+              },
+              {
+                "field": "invoice",
+                "label": "Invoice",
+                "icon": "document"
               },
               {
                 "field": "document",
@@ -666,7 +678,7 @@
               {
                 "label": "Make the invoice",
                 "icon": "add",
-                "showIf": "=row.status == \"Accepted\"",
+                "showIf": "=row.status == \"Accepted\" && row.invoice == \"\"",
                 "do": [
                   {
                     "runScript": {
@@ -980,6 +992,50 @@
             }
           }
         ]
+      },
+      {
+        "name": "An invoiced quote shows its invoice and no longer says to make one",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "invoices",
+            "values": {
+              "number": "INV-1050",
+              "issued": "2026-06-05",
+              "due": "2026-07-05",
+              "status": "Draft"
+            }
+          },
+          {
+            "table": "quotes",
+            "values": {
+              "number": "Q-0320",
+              "title": "Window lettering",
+              "issued": "2026-06-01",
+              "status": "Accepted",
+              "invoice": "INV-1050"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "quotes",
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Window lettering"
+            },
+            "expect": {
+              "screen": "quote",
+              "shows": [
+                "Window lettering",
+                "Invoice"
+              ],
+              "hides": [
+                "Accepted: make its invoice when the work is done."
+              ]
+            }
+          }
+        ]
       }
     ]
   },
@@ -1178,7 +1234,7 @@
       "kind": "action",
       "summary": "Makes an accepted quote's invoice: a draft with the next number, due in 30 days, and the quote's lines.",
       "settings": {},
-      "code": "// An accepted quote's invoice: a draft with the next number, for the same customer, due in 30 days, with the quote's lines.\nasync function main(input) {\n  const quote = await records.get(\"quotes\", String((input && input.quote) || \"\"));\n  if (!quote) return { notify: \"That quote is no longer there.\" };\n  if (quote.status !== \"Accepted\") return { notify: \"Only an accepted quote becomes an invoice.\" };\n  // A button's run makes at most 50 record calls: reading the quote, its lines and the invoices and making the invoice\n  // leave room for 46 lines, so a longer quote is refused before anything is made, never half invoiced.\n  const lines = await records.list(\"quote_lines\", { where: \"=quote == params.quote\", params: { quote: quote.id }, limit: 47 });\n  if (lines.length > 46) return { notify: \"This quote has more than 46 lines, too many to make its invoice at once. Make the invoice by hand.\" };\n  // The next number follows the highest among the newest page of invoices (the store can't take the highest of a number\n  // inside a text); the number is unique, so a clash is refused, never saved twice.\n  const invoices = await records.list(\"invoices\", { sort: \"-issued\" });\n  const last = invoices.reduce((most, row) => Math.max(most, Number((/(\\d+)\\D*$/u.exec(String(row.number || \"\")) || [])[1] || 0)), 1000);\n  const issued = today();\n  const due = new Date(issued + \"T00:00:00Z\");\n  due.setUTCDate(due.getUTCDate() + 30);\n  const invoice = await records.create(\"invoices\", { number: \"INV-\" + (last + 1), customer: quote.customer || null, contact: quote.contact || null, issued, due: due.toISOString().slice(0, 10), status: \"Draft\", notes: \"From quote \" + quote.number + \": \" + quote.title });\n  for (const line of lines) await records.create(\"invoice_lines\", { invoice: invoice.id, item: line.item, quantity: line.quantity, unit_price: line.unit_price });\n  return { go: { screen: \"invoice\", params: { id: invoice.id } } };\n}\n",
+      "code": "// An accepted quote's invoice: a draft with the next number, for the same customer, due in 30 days, with the quote's lines.\n// The quote keeps its invoice (a link no two quotes share), so it's invoiced once.\nasync function main(input) {\n  const quote = await records.get(\"quotes\", String((input && input.quote) || \"\"));\n  if (!quote) return { notify: \"That quote is no longer there.\" };\n  if (quote.status !== \"Accepted\") return { notify: \"Only an accepted quote becomes an invoice.\" };\n  if (quote.invoice) {\n    const invoiced = await records.get(\"invoices\", String(quote.invoice));\n    return { notify: invoiced ? \"This quote is already invoiced, as \" + invoiced.number + \".\" : \"This quote is already invoiced.\" };\n  }\n  // A button's run makes at most 50 record calls: reading the quote, its lines and the invoices, making the invoice and\n  // linking the quote to it leave room for 45 lines, so a longer quote is refused before anything is made, never half\n  // invoiced.\n  const lines = await records.list(\"quote_lines\", { where: \"=quote == params.quote\", params: { quote: quote.id }, limit: 46 });\n  if (lines.length > 45) return { notify: \"This quote has more than 45 lines, too many to make its invoice at once. Make the invoice by hand.\" };\n  // The next number follows the highest among the newest page of invoices (the store can't take the highest of a number\n  // inside a text); the number is unique, so a clash is refused, never saved twice.\n  const invoices = await records.list(\"invoices\", { sort: \"-issued\" });\n  const last = invoices.reduce((most, row) => Math.max(most, Number((/(\\d+)\\D*$/u.exec(String(row.number || \"\")) || [])[1] || 0)), 1000);\n  const issued = today();\n  const due = new Date(issued + \"T00:00:00Z\");\n  due.setUTCDate(due.getUTCDate() + 30);\n  const invoice = await records.create(\"invoices\", { number: \"INV-\" + (last + 1), customer: quote.customer || null, contact: quote.contact || null, issued, due: due.toISOString().slice(0, 10), status: \"Draft\", notes: \"From quote \" + quote.number + \": \" + quote.title });\n  for (const line of lines) await records.create(\"invoice_lines\", { invoice: invoice.id, item: line.item, quantity: line.quantity, unit_price: line.unit_price });\n  await records.update(\"quotes\", quote.id, { invoice: invoice.id });\n  return { go: { screen: \"invoice\", params: { id: invoice.id } } };\n}\n",
       "tests": [
         {
           "name": "an accepted quote becomes a draft invoice with its lines",
@@ -1236,6 +1292,33 @@
           },
           "expect": {
             "notify": "Only an accepted quote becomes an invoice."
+          }
+        },
+        {
+          "name": "a quote already invoiced isn't invoiced again",
+          "input": {
+            "quote": "1"
+          },
+          "records": {
+            "invoices": [
+              {
+                "number": "INV-1042",
+                "issued": "2026-06-02",
+                "due": "2026-07-02",
+                "status": "Draft"
+              }
+            ],
+            "quotes": [
+              {
+                "number": "Q-0319",
+                "title": "Menu",
+                "status": "Accepted",
+                "invoice": "1"
+              }
+            ]
+          },
+          "expect": {
+            "notify": "This quote is already invoiced, as INV-1042."
           }
         }
       ]

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { PROVIDERS, createOAuth } from "../../packages/integrations/src/server/oauth.js";
 import { SIGN_IN_PAGE_SCRIPT, signInPage } from "../../packages/integrations/src/server/signInPage.js";
+import { takeWayBack } from "../../src/components/mercbot/signInReturn.js";
 
 // Signing an account in (D-110): each provider shows its account chooser, with the account's own address suggested when
 // it has one, so the person picks the mailbox rather than the browser's session deciding; and the page a sign-in ends on
@@ -115,9 +116,25 @@ test("a sign-in that took Mercbot's own tab goes back once connected; one that d
   const failed = runPage(signInPage("Couldn't connect", "The Google sign-in was cancelled."), { storage });
   assert.deepEqual([failed.replaced, failed.main, failed.again, failed.back, failed.posted], ["", ["Try again"], start, back, []]);
   // Only a path on this site is followed.
-  for (const elsewhere of ["//evil.example/", "https://evil.example/"]) {
+  for (const elsewhere of ["//evil.example/", "/\\evil.example/", "https://evil.example/"]) {
     const page = runPage(connected, { storage: { "mercbot-sign-in-back": elsewhere, "mercbot-sign-in-again": elsewhere } });
     assert.deepEqual([page.replaced, page.back, page.closed], ["", "/", true], elsewhere);
     assert.equal(runPage(signInPage("Couldn't connect", "No."), { storage: { "mercbot-sign-in-again": elsewhere } }).main[0], "Close", elsewhere);
   }
+});
+
+test("the /connect page follows a way back only to a path on this site, never //host or /\\host", (context) => {
+  const stored = {};
+  context.after(() => delete globalThis.window);
+  globalThis.window = {
+    sessionStorage: { getItem: (key) => stored[key] ?? null, removeItem: (key) => delete stored[key] }
+  };
+  const take = (value) => {
+    stored["mercbot-sign-in-back"] = value;
+    return takeWayBack();
+  };
+  assert.deepEqual(
+    ["/w/you?connect=gmail", "//evil.example/", "/\\evil.example/", "https://evil.example/"].map(take),
+    ["/w/you?connect=gmail", "", "", ""]
+  );
 });

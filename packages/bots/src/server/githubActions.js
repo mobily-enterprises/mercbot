@@ -15,6 +15,18 @@ const query = (values) => {
 const given = (values) => Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined));
 const short = (text, size = 4000) => String(text || "").slice(0, size);
 const firstLine = (text) => String(text || "").split("\n")[0];
+// The pages of a run's jobs run_logs reads at most, 100 jobs each.
+const RUN_JOB_PAGES = 3;
+// A page of a list the bot reads page by page (a branch's commits, pull requests): 20 rows, the page it asks for.
+const LIST_PAGE = 20;
+const pageOf = (page) => Math.max(1, Math.floor(Number(page)) || 1);
+// One page of such a list under `name`: a full page says the next may have more, so a release's 40 merged pull requests
+// or a long range's commits are gathered by asking again, never taken as the first page alone.
+const listPage = (name, rows, page) => ({
+  [name]: rows,
+  page,
+  ...(rows.length >= LIST_PAGE ? { more: `This is page ${page}, a full page of ${LIST_PAGE}: there may be more on page ${page + 1}.` } : {})
+});
 // A file a commit or a comparison changed.
 const changedFile = (file) => ({ file: file.filename, status: file.status, added: file.additions, removed: file.deletions });
 export const need = (args, ...names) => {
@@ -63,14 +75,17 @@ export const READS = {
         protected: branch.protected,
         sha: branch.commit?.sha?.slice(0, 7)
       })),
-    commits: async (key, { repo, branch, path, since }) =>
-      (await call(key, `${repoPath(repo)}/commits${query({ sha: branch, path, since, per_page: "20" })}`)).map((commit) => ({
+    commits: async (key, { repo, branch, path, since, page }) => {
+      const at = pageOf(page);
+      const found = await call(key, `${repoPath(repo)}/commits${query({ sha: branch, path, since, per_page: String(LIST_PAGE), page: String(at) })}`);
+      return listPage("commits", found.map((commit) => ({
         sha: commit.sha.slice(0, 7),
         message: firstLine(commit.commit?.message),
         author: commit.author?.login || commit.commit?.author?.name,
         date: commit.commit?.author?.date,
         link: commit.html_url
-      })),
+      })), at);
+    },
     commit: async (key, args) => {
       need(args, "ref");
       const commit = await call(key, `${repoPath(args.repo)}/commits/${encodeURIComponent(args.ref)}`);
@@ -86,13 +101,17 @@ export const READS = {
     compare: async (key, args) => {
       need(args, "base", "head");
       const found = await call(key, `${repoPath(args.repo)}/compare/${encodeURIComponent(args.base)}...${encodeURIComponent(args.head)}`);
+      // The range's newest 30 commits; a longer range says how many it leaves out, so they're never taken for all of it.
+      const commits = (found.commits || []).slice(-30);
+      const total = Number(found.total_commits ?? found.ahead_by) || commits.length;
       return {
         status: found.status,
         ahead: found.ahead_by,
         behind: found.behind_by,
-        commits: (found.commits || [])
-          .slice(-30)
-          .map((commit) => ({ sha: commit.sha.slice(0, 7), message: firstLine(commit.commit?.message) })),
+        commits: commits.map((commit) => ({ sha: commit.sha.slice(0, 7), message: firstLine(commit.commit?.message) })),
+        ...(total > commits.length
+          ? { more: `The range has ${total} commits; these are its newest ${commits.length}, and the ${total - commits.length} before them aren't listed.` }
+          : {}),
         files: (found.files || []).slice(0, 50).map(changedFile),
         link: found.html_url
       };
@@ -147,9 +166,18 @@ export const READS = {
         commit: firstLine(run.head_commit?.message),
         link: run.html_url
       })),
+    // Every job of the run, page by page (GitHub gives 30 a page unless asked, 100 at most), up to RUN_JOB_PAGES pages: a
+    // big matrix's failed job can be past the first page. Past those pages the answer says how many it didn't read.
     run_logs: async (key, args) => {
       need(args, "runId");
-      const { jobs = [] } = await call(key, `${repoPath(args.repo)}/actions/runs/${Number(args.runId)}/jobs`);
+      const jobs = [];
+      let total = 0;
+      for (let page = 1; page <= RUN_JOB_PAGES; page += 1) {
+        const found = await call(key, `${repoPath(args.repo)}/actions/runs/${Number(args.runId)}/jobs${query({ per_page: "100", page: String(page) })}`);
+        jobs.push(...(found.jobs || []));
+        total = Number(found.total_count) || jobs.length;
+        if (!found.jobs?.length || jobs.length >= total) break;
+      }
       const failedJob = jobs.find((job) => job.conclusion === "failure");
       return {
         jobs: jobs.map((job) => ({
@@ -157,13 +185,18 @@ export const READS = {
           result: job.conclusion,
           failedSteps: (job.steps || []).filter((step) => step.conclusion === "failure").map((step) => step.name)
         })),
+        ...(total > jobs.length
+          ? { more: `The run has ${total} jobs; these are its first ${jobs.length}. A failed job among the other ${total - jobs.length} isn't shown: see the run on GitHub.` }
+          : {}),
         ...(failedJob ? { logOfFailedJob: await githubText(key, `${repoPath(args.repo)}/actions/jobs/${failedJob.id}/logs`) } : {})
       };
     }
   },
   github_pulls: {
-    list: async (key, { repo, state }) =>
-      (await call(key, `${repoPath(repo)}/pulls${query({ state: state || "open", per_page: "20" })}`)).map((pull) => ({
+    list: async (key, { repo, state, page }) => {
+      const at = pageOf(page);
+      const found = await call(key, `${repoPath(repo)}/pulls${query({ state: state || "open", per_page: String(LIST_PAGE), page: String(at) })}`);
+      return listPage("pulls", found.map((pull) => ({
         number: pull.number,
         title: pull.title,
         author: pull.user?.login,
@@ -171,7 +204,8 @@ export const READS = {
         draft: pull.draft,
         updated: pull.updated_at,
         link: pull.html_url
-      })),
+      })), at);
+    },
     diff: async (key, args) => {
       need(args, "number");
       return (await call(key, `${repoPath(args.repo)}/pulls/${Number(args.number)}/files?per_page=50`)).map((file) => ({

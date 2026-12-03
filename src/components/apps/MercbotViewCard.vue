@@ -43,7 +43,7 @@ function loaded({ app, version }) {
     <span v-if="summary" class="mb-view-card__summary">{{ summary }}</span>
     <span v-if="missing" class="mb-view-card__summary">This view was retired.</span>
     <span v-else class="mb-view-card__preview" aria-hidden="true">
-      <ViewSurface :slug="message.body.path" :shown="seen" :visible="visible" @loaded="loaded" @missing="missing = true" />
+      <ViewSurface :slug="message.body.path" card :shown="seen" :visible="visible" @loaded="loaded" @missing="missing = true" />
     </span>
   </button>
 </template>

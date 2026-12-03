@@ -204,3 +204,36 @@ test("what would undo a personal table, or show it elsewhere", async (context) =
     await assert.rejects(watches.create({ chatBotId: "1" }, { table: "notes_to_self", name: "Snoop", instructions: "Tell me" }, home.options), { code: "apps_watch_personal" });
   });
 });
+
+// A unique field on a personal table is unique among each person's own records (D-145): two people may each keep the
+// same value, one person may not keep it twice, one at a time or in an import, and nobody learns what another holds.
+test("a personal table's unique field is unique per person", async (context) => {
+  const { registry, gate, ann, ben, home } = await twoPeople(context, "apps-personal-unique");
+  await registry.createTable(ann.actor, { key: "progress", personal: true, fields: [{ key: "lesson", type: "text", unique: true }, { key: "done", type: "yesno" }] }, home.options);
+  const lessons = async (ctx) => (await gate.read(ctx, "progress")).records.length;
+  await gate.create(ann, "progress", { lesson: "Loops", done: true });
+  await gate.create(ben, "progress", { lesson: "loops" });
+  assert.deepEqual([await lessons(ann), await lessons(ben)], [1, 1], "each keeps their own Loops");
+  await assert.rejects(gate.create(ann, "progress", { lesson: "LOOPS" }), { code: "apps_value_unique_taken" });
+  await assert.rejects(gate.create(ben, "progress", { lesson: "Loops" }), { code: "apps_value_unique_taken" });
+  const benVariables = await gate.create(ben, "progress", { lesson: "Variables" });
+  await gate.create(ann, "progress", { lesson: "Variables" });
+  await assert.rejects(gate.update(ben, "progress", benVariables.id, { lesson: "Loops" }), { code: "apps_value_unique_taken" });
+  // An import of Ann's: what Ben holds is no clash; what she holds, or a row twice, is.
+  const tables = await registry.loadTables(home.options);
+  const lesson = fieldOf(tables, "progress", "lesson");
+  const { imported, errors } = await gate.importRecords(ann, "progress", [{ [lesson]: "Functions" }, { [lesson]: "functions" }, { [lesson]: "Loops" }]);
+  assert.deepEqual([imported, errors.map((error) => [error.row, error.message])], [0, [[3, "Lesson: another record already has that, and each record's must be different."], [4, "Lesson: another record already has that, and each record's must be different."]]]);
+  assert.deepEqual(await gate.importRecords(ben, "progress", [{ [lesson]: "Functions" }]), { imported: 1, errors: [] });
+  assert.deepEqual(await gate.importRecords(ann, "progress", [{ [lesson]: "Functions" }]), { imported: 1, errors: [] }, "Ben's Functions is no clash for Ann");
+  // A field made unique once records are in: two people holding one value is no clash, one person twice is.
+  await registry.addField(ann.actor, "progress", { key: "topic", type: "text" }, home.options);
+  const topic = fieldOf(await registry.loadTables(home.options), "progress", "topic");
+  const annLessons = (await gate.read(ann, "progress")).records;
+  await gate.update(ann, "progress", annLessons[0].id, { topic: "Basics" });
+  await gate.update(ben, "progress", benVariables.id, { topic: "Basics" });
+  await registry.changeChecks(ann.actor, topic, { unique: true }, home.options);
+  await registry.changeChecks(ann.actor, topic, { unique: false }, home.options);
+  await gate.update(ann, "progress", annLessons[1].id, { topic: "Basics" });
+  await assert.rejects(registry.changeChecks(ann.actor, topic, { unique: true }, home.options), { code: "apps_field_unique_shared" });
+});

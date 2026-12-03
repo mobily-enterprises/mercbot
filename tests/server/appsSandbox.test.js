@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
+import http from "node:http";
 import test from "node:test";
 import variant from "@jitl/quickjs-wasmfile-release-sync";
 import { newQuickJSWASMModuleFromVariant } from "quickjs-emscripten-core";
-import { runFunction } from "../../packages/apps/src/shared/sandbox.js";
+import { runFunction, runScript } from "../../packages/apps/src/shared/sandbox.js";
 import { createScriptPool } from "../../packages/apps/src/server/scriptPool.js";
 import { __testables as webAccessTestables, createWebAccess } from "../../packages/apps/src/server/webAccess.js";
 import { __testables as scriptsTestables } from "../../packages/apps/src/server/scripts.js";
@@ -73,6 +74,33 @@ test("formula functions are pure, quick and synchronous", async () => {
   assert.throws(() => runFunction(quickjs, "function main() { return records.list() }", []), { message: "ReferenceError: 'records' is not defined" });
 });
 
+// Guest code that runs while its arguments are handed in or its answer read (its own JSON.parse or stringify, a toJSON)
+// counts toward its time, so it can't hold the server's main thread, where formula functions run, past it.
+const BUSY = "const end = Date.now() + 400; while (Date.now() < end) {}";
+test("a formula function's own JSON.parse, run as its arguments are handed in, is stopped at its time limit", async () => {
+  const quickjs = await newQuickJSWASMModuleFromVariant(variant);
+  assert.throws(() => runFunction(quickjs, `JSON.parse = function () { ${BUSY}; return 1 }; function main() { return 2 }`, [1]), { message: "it ran too long" });
+});
+
+test("a formula function's own JSON.stringify, run as its answer is read, is stopped at its time limit", async () => {
+  const quickjs = await newQuickJSWASMModuleFromVariant(variant);
+  assert.throws(() => runFunction(quickjs, `JSON.stringify = function () { ${BUSY}; return "1" }; function main() { return 2 }`, []), { message: "it ran too long" });
+});
+
+test("a script's answer whose toJSON keeps running is stopped at its time limit", async () => {
+  const quickjs = await newQuickJSWASMModuleFromVariant(variant);
+  const code = `async function main() { return { toJSON() { ${BUSY}; return 1 } } }`;
+  await assert.rejects(runScript(quickjs, { code, input: null, cpuMs: 100, call: async () => null }), { message: "it ran too long" });
+});
+
+test("a host call's answer whose then getter keeps running is stopped at the script's time limit", async () => {
+  const quickjs = await newQuickJSWASMModuleFromVariant(variant);
+  const code = `Object.defineProperty(Object.prototype, "then", { get() { ${BUSY}; return undefined } });
+    async function main() { await records.list(); return 1 }`;
+  const run = runScript(quickjs, { code, input: null, cpuMs: 100, host: { records: { list: true } }, call: async () => ({ rows: [] }) });
+  await assert.rejects(run, { message: "it ran too long" });
+});
+
 test("a script's call to a listed IPv6 address of the private network is refused before connecting", async () => {
   // Each origin is on the home's list, so only the private address check stands in the way.
   const resources = { appWebAccess: { queryAll: async () => [{ headers: null }] }, auditEvents: {} };
@@ -80,6 +108,38 @@ test("a script's call to a listed IPv6 address of the private network is refused
   for (const [address, host] of [["https://[::1]/x", "::1"], ["https://[::ffff:127.0.0.1]/x", "::ffff:7f00:1"], ["https://[fe80::1]/x", "fe80::1"]]) {
     await assert.rejects(web.fetch(address, {}, {}), { message: `${host} is a private network address` }, address);
   }
+});
+
+// A call has 10 seconds in all (help/apps-logic.md), not 10 between bytes: an address that keeps sending a little
+// never holds the connection past them. The stand-in answers on this machine, so `insecure` lets it be listed.
+test("a script's call to an address that keeps answering a byte at a time ends at 10 seconds in all", async (context) => {
+  const clock = moduleClock(context, "apps/src/server/webAccess.js");
+  const sockets = new Set();
+  const server = http.createServer((request, response) => {
+    response.writeHead(200, { "content-type": "text/plain" });
+    response.write("a");
+  });
+  server.on("connection", (socket) => sockets.add(socket));
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  context.after(() => {
+    for (const socket of sockets) socket.destroy();
+    server.close();
+  });
+  const resources = { appWebAccess: { queryAll: async () => [{ headers: null }] }, auditEvents: {} };
+  const web = createWebAccess({ resources, env: {}, insecure: true });
+  const asked = new Promise((resolve) => server.once("request", resolve));
+  const call = web.fetch(`http://127.0.0.1:${server.address().port}/drip`, {}, {}).then(
+    () => "answered",
+    (error) => error.message
+  );
+  // Where the call stands after the event loop has had its turns.
+  const now = () => Promise.race([call, new Promise((resolve) => setImmediate(() => resolve("still open")))]);
+  await asked;
+  await clock.advance(9999);
+  assert.equal(await now(), "still open");
+  await clock.advance(1);
+  assert.equal(await now(), "the address didn't finish answering within 10 seconds");
+  assert.equal(clock.timeouts(), 0);
 });
 
 test("private, loopback and cloud metadata addresses are private; public ones aren't", () => {

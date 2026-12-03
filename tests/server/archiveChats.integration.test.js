@@ -103,12 +103,11 @@ async function setup(context, { pausedWatches = [] } = {}) {
     await bots.drain(10000);
   };
   const listed = async (userId, only = {}) => (await bots.chats.list(only, as(userId))).chats.map((chat) => chat.id);
-  const archivedIn = async (userId) => (await bots.chats.list({ archived: true }, as(userId))).chats.filter((chat) => chat.archivedAt).map((chat) => chat.id);
   const routine = async (chatId, name, madeBy = kim) => (await knex("bot_routines").insert({
     workspace_id: homeId, chat_bot_id: await seatIn(chatId), made_by: madeBy, name, schedule: "Every morning", cron: "0 8 * * *",
     timezone: "UTC", instructions: "Say hello", enabled: true, next_run_at: knex.raw("now() + interval '1 hour'")
   }).returning("*"))[0];
-  return { knex, parts, bots, as, homeId, otherHome, pat, kim, bot, turns, watchCalls, chatBy, seatIn, say, listed, archivedIn, routine };
+  return { knex, parts, bots, as, homeId, otherHome, pat, kim, bot, turns, watchCalls, chatBy, seatIn, say, listed, routine };
 }
 
 /** The bots routes on the real service and records: one route called as a member's request in the home. */
@@ -158,7 +157,7 @@ test("a chat is archived and unarchived by its maker or an owner: read-only and 
   assert.equal(archived.archivedAt, (await knex("conversations").where({ id: plans }).first("archived_at")).archived_at.toISOString(), "the answer is the chat, archived");
   for (const person of [pat, kim]) {
     assert.ok(!(await listed(person)).includes(plans), "gone from the list");
-    assert.ok((await listed(person, { archived: true })).includes(plans), "among the archived chats");
+    assert.ok((await listed(person, { archived: "only" })).includes(plans), "among the archived chats");
   }
   assert.equal((await bots.search(tag, as(pat))).messages.length, 0, "search doesn't find an archived chat");
   // Its messages still read; a message there is refused, with words saying why.
@@ -252,19 +251,62 @@ test("archiving pauses a chat's routines and watches with a line, nothing runs t
   assert.equal((await knex("bot_routines").where({ id: inPlans.id }).first()).enabled, true);
 });
 
-test("the chat list and the archived list read the same statements however many chats are archived", async (context) => {
-  const { knex, bots, as, homeId, pat, kim, chatBy, archivedIn } = await setup(context);
-  await bots.chats.archive(await chatBy(kim, "First", [pat]), as(kim));
-  const listOnce = await queriesDuring(knex, () => bots.chats.list({}, as(pat)));
-  const archivedOnce = await queriesDuring(knex, () => bots.chats.list({ archived: true }, as(pat)));
-  assert.equal((await archivedIn(pat)).length, 1);
+test("the chat list leaves archived chats out in its query and counts them, and the archived list pages them, in the same statements for 5 chats as for 300", async (context) => {
+  const { knex, bots, as, homeId, pat, kim } = await setup(context);
+  /** `live` chats and `archived` archived ones Pat and Kim are in, written straight to the tables. */
+  const seed = async (live, archived) => {
+    const made = (await knex("conversations")
+      .insert(Array.from({ length: live + archived }, (_, index) => ({
+        workspace_id: homeId, kind: "public", title: index < live ? `Live ${index}` : `Old ${index}`, made_by: kim, ...(index < live ? {} : { archived_at: new Date() })
+      })))
+      .returning("id")).map((row) => String(row.id));
+    await knex("chat_people").insert(made.flatMap((id) => [pat, kim].map((userId) => ({ workspace_id: homeId, conversation_id: id, user_id: userId }))));
+  };
+  /** Every page of Pat's list as `params` asks for it: the chats, the statements of each page, and the first's count. */
+  const everyPage = async (params) => {
+    const ids = [];
+    const statements = [];
+    let after = null;
+    let first = null;
+    do {
+      let page;
+      statements.push(await queriesDuring(knex, async () => { page = await bots.chats.list({ ...params, after }, as(pat)); }));
+      first ??= page;
+      ids.push(...page.chats.map((chat) => chat.id));
+      after = page.next;
+    } while (after);
+    return { ids, statements, archivedCount: first.archivedCount };
+  };
+  const pats = async (archived) => (await knex("chat_people").join("conversations", "conversations.id", "chat_people.conversation_id")
+    .where({ "chat_people.user_id": pat, "conversations.workspace_id": homeId })[archived ? "whereNotNull" : "whereNull"]("conversations.archived_at")
+    .orderBy("conversations.id", "desc").pluck("conversations.id")).map(String);
 
-  // Thirty more archived chats Pat is in, written straight to the tables.
-  const more = (await knex("conversations")
-    .insert(Array.from({ length: 30 }, (_, index) => ({ workspace_id: homeId, kind: "public", title: `Old ${index}`, made_by: kim, archived_at: new Date() })))
-    .returning("id")).map((row) => String(row.id));
-  await knex("chat_people").insert(more.flatMap((id) => [pat, kim].map((userId) => ({ workspace_id: homeId, conversation_id: id, user_id: userId }))));
-  assert.equal((await archivedIn(pat)).length, 31);
-  assert.equal(await queriesDuring(knex, () => bots.chats.list({}, as(pat))), listOnce, "the list reads no more for them");
-  assert.equal(await queriesDuring(knex, () => bots.chats.list({ archived: true }, as(pat))), archivedOnce, "nor does the archived list");
+  await seed(3, 2);
+  const few = { list: await everyPage({ hidden: true }), archived: await everyPage({ archived: "only" }) };
+  assert.deepEqual([few.list.ids, few.list.archivedCount, few.archived.ids], [await pats(false), 2, await pats(true)]);
+
+  await seed(97, 198);
+  const many = { list: await everyPage({ hidden: true }), archived: await everyPage({ archived: "only" }) };
+  assert.deepEqual(many.list.ids, await pats(false), "every chat in use, and no archived one");
+  assert.equal(many.list.archivedCount, 200, "counted, not listed");
+  assert.deepEqual(many.list.statements, [few.list.statements[0]], "one page of 100: the archived chats are left out in the query, not page by page");
+  assert.deepEqual(many.archived.ids, await pats(true), "the archived ones, a page at a time, newest first");
+  assert.equal(many.archived.archivedCount, 200, "its first page counts them too");
+  assert.deepEqual(many.archived.statements, [few.archived.statements[0], few.archived.statements[0] - 1], "two pages, the first read like the one page above, the next without its count");
+});
+
+test("the archived list finds archived chats by the letters of their title in order, and says which of some chats are archived", async (context) => {
+  const { knex, bots, as, pat, kim, chatBy } = await setup(context);
+  const budget = await chatBy(kim, "Budget 100%", [pat]);
+  const garden = await chatBy(kim, "Garden", [pat]);
+  const live = await chatBy(kim, "Budget live", [pat]);
+  for (const chat of [budget, garden]) await bots.chats.archive(chat, as(kim));
+  const found = async (params) => (await bots.chats.list({ archived: "only", ...params }, as(pat))).chats.map((chat) => chat.title);
+  assert.deepEqual(await found({ q: "bud" }), ["Budget 100%"], "never a chat in use");
+  assert.deepEqual(await found({ q: "BGT" }), ["Budget 100%"], "its letters in order, in any case, as the palette matches");
+  assert.deepEqual(await found({ q: "0%" }), ["Budget 100%"], "a typed % is a letter");
+  assert.deepEqual(await found({ q: "n%" }), []);
+  assert.deepEqual(await found({ q: "dn" }), ["Garden"]);
+  assert.deepEqual(await found({ ids: [live, garden, "999999999"] }), ["Garden"], "of these, only the archived chat of Pat's");
+  assert.equal((await knex("conversations").where({ id: live }).first("archived_at")).archived_at, null);
 });

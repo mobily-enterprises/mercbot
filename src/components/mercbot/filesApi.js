@@ -30,9 +30,10 @@ export const filesApi = {
   move: (botId, from, to, chat) => client.request(`${filesBase()}/move${first(botId, chat)}`, { method: "POST", body: { from, to } }),
   makeFolder: (botId, path, chat) => client.request(`${filesBase()}/folder${first(botId, chat)}`, { method: "POST", body: { path } }),
   remove: (botId, path, chat) => client.request(`${filesBase()}?${query(path)}${and(botId, chat)}`, { method: "DELETE" }),
-  // Every place the person can open (the home's folder, each bot's, the chats they can open), for the file browser's
-  // places and the place picker: { places: [{ kind: "home" } | { kind: "bot", botId, … } | { kind: "chat", chatId, … }] }.
-  places: () => client.request(homePath("/files/places")),
+  // The places the person can open (the home's folder, each bot's, their newest chats), for the file browser's places
+  // and the place picker: { places: [{ kind: "home" } | { kind: "bot", botId, … } | { kind: "chat", chatId, … }], more },
+  // `more` when they have older chats; with `q`, only the chats named so, found on the server.
+  places: (q = "") => client.request(homePath(`/files/places${q ? `?q=${encodeURIComponent(q)}` : ""}`)),
   // A file or folder copied or moved from one place to another (`place` is { kind, botId | chatId }): its new path.
   // 409 `files_wider_needs_confirm` until `confirmed` when it leaves a private chat for a wider place.
   transfer: ({ mode, from, to, confirmed = false }) =>

@@ -38,7 +38,7 @@ function newTab() {
  * `openNow(computerId)` open. What it does is noted: each app opened again, each file opened, each browser saved with
  * its apps (`saved`), and each time the open apps were read (`reads`).
  */
-function managerWith({ kept = [], openNow = () => [], puppeteer = null } = {}) {
+function managerWith({ kept = [], openNow = () => [], puppeteer = null, command = ["true"] } = {}) {
   const noted = { reopened: [], opened: [], saved: [], reads: 0 };
   const pptr = {
     pages: async () => [newTab()],
@@ -58,7 +58,7 @@ function managerWith({ kept = [], openNow = () => [], puppeteer = null } = {}) {
       closed: async () => {},
       command: async (_computerId, _display, virtualPath) => {
         noted.opened.push(virtualPath);
-        return ["true"];
+        return command;
       },
       openNow: async (computerId) => {
         noted.reads += 1;
@@ -66,7 +66,7 @@ function managerWith({ kept = [], openNow = () => [], puppeteer = null } = {}) {
       },
       openAgain: (_computerId, app) => {
         noted.reopened.push(app);
-        return ["true"];
+        return command;
       }
     },
     browser: async () => null,
@@ -146,4 +146,39 @@ test("a file asked for on a computer whose wake opens it again opens in one wind
 
   await manager.open("5", NOTES.file);
   assert.deepEqual(noted.opened, [NOTES.file], "asked again once awake, it opens");
+});
+
+// The desktop's check (openApps.js) refuses a file that isn't one of the computer's own by its path, such as a link a bot
+// put there after Mercbot checked it: it ends with code 3 and says why, and the app never starts.
+const REFUSED = "/files/chat/notes.docx wasn't opened: only a file in the computer's folders opens, by its own path, never through a link.";
+const refusing = ["/bin/sh", "-c", 'printf "%s\\n" "$1" >&2; exit 3', "check", REFUSED];
+
+test("a file the desktop's check refuses isn't opened, and the person is told why", async (context) => {
+  const { manager } = managerWith({ command: refusing });
+  context.after(() => manager.shutdown());
+
+  await assert.rejects(manager.open("5", NOTES.file), { message: REFUSED });
+});
+
+test("an app that doesn't start on the desktop says so plainly, and only the log has what the sandbox said", async (context) => {
+  const warned = context.mock.method(console, "warn", () => {});
+  const { manager } = managerWith({ command: ["/bin/sh", "-c", "echo 'runsc: container /tmp/mbd-1 is paused' >&2; exit 128"] });
+  context.after(() => manager.shutdown());
+
+  await assert.rejects(manager.open("5", NOTES.file), { message: "The app didn't start on the computer's desktop." });
+  assert.deepEqual(warned.mock.calls.map((call) => call.arguments), [
+    ["An app didn't start on computer 5's desktop (code 128): runsc: container /tmp/mbd-1 is paused"]
+  ]);
+});
+
+test("a kept app the desktop's check refuses as a wake opens it again stays closed, and the log says why", async (context) => {
+  let logged;
+  const warning = new Promise((resolve) => (logged = resolve));
+  context.mock.method(console, "warn", (...words) => logged(words));
+  const { manager } = managerWith({ kept: [NOTES], command: refusing });
+  context.after(() => manager.shutdown());
+
+  await manager.wake("5");
+
+  assert.deepEqual(await warning, [`Computer 5 didn't open an app again: ${REFUSED}`]);
 });

@@ -45,7 +45,6 @@ const showApp = useOpenApp();
 async function openApp(door) {
   try {
     const answer = await doorwayLocation(door, {
-      listApps: () => appsApi.list(),
       getApp: (slug) => appsApi.get(slug),
       appAddress: (slug) => `/apps/${slug}`
     });

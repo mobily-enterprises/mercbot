@@ -12,6 +12,7 @@ import { createBotsService } from "../../packages/bots/src/server/botsService.js
 import { appCard } from "../../packages/bots/src/server/botActions.js";
 import { buildCardTools } from "../../packages/bots/src/server/cardTools.js";
 import { connectedKeys } from "../../packages/bots/src/server/connectedApps.js";
+import { buildSkillTools } from "../../packages/bots/src/server/skillTools.js";
 import { accessOf } from "../support/appKey.mjs";
 
 // What the bots and Connect apps read of a home's apps and accounts and a person's skills (D-31, D-111), against the
@@ -174,7 +175,7 @@ async function patsBot(context) {
     const sent = await bots.chat.sendMessage(chatId, { text }, as);
     return statementsDuring(knex, () => bots.chat.reply(chatId, { afterMessageId: sent.messages[0].id }, undefined, as), matching);
   }
-  return { ...shared, bot, bots, as, turn, replyTo };
+  return { ...shared, bot, bots, as, turn, replyTo, integrations };
 }
 
 test("a turn names the home's connected apps and who connected each, without reading the Connect apps list", async (context) => {
@@ -221,16 +222,24 @@ test("a turn and the \"/\" picker list the person's skills without their instruc
 
   // The "/" picker offers them by the same rule: in that Private chat and their direct chat, never in a Public chat, a
   // Private chat with someone else, or without a chat; and a message that picks one keeps it only where it's offered.
-  const ownIn = async (chatId) => (await bots.skillsFor(chatId, as)).skills.filter((skill) => skill.own).map((skill) => skill.name);
+  const offeredIn = async (chatId, q = "", limit) => (await bots.skillsFor(chatId, { q, limit }, as)).skills.map((skill) => skill.name);
+  const ownIn = async (chatId, q = "Skill") => (await bots.skillsFor(chatId, { q }, as)).skills.filter((skill) => skill.own).map((skill) => skill.name);
   const { id: withLee } = await seedChat(knex, { homeId, kind: "private", title: "Pat and Lee", people: [pat, lee], bots: [bot.id] });
-  assert.deepEqual([await ownIn(kitchen), await ownIn(withLee), await ownIn(undefined)], [[], [], []]);
-  const all = Array.from({ length: 35 }, (_, index) => `Skill ${String(index + 1).padStart(2, "0")}`);
-  assert.deepEqual(await ownIn(bot.conversation_id), all, "their direct chat offers them");
-  assert.ok((await ownIn(withLee)).length === 0 && (await bots.skillsFor(withLee, as)).skills.length > 0, "Mercbot's skills are still offered");
+  assert.deepEqual([await ownIn(kitchen), await ownIn(withLee), await ownIn(undefined), await ownIn(kitchen, "")], [[], [], [], []]);
+  assert.deepEqual(await ownIn(bot.conversation_id), ["Skill 01", "Skill 02", "Skill 03", "Skill 04", "Skill 05"], "their direct chat offers them, five at a time");
+  assert.deepEqual(await offeredIn(withLee, "job"), ["Job search"], "Mercbot's skills are still offered");
+  // The picker's rule, in the query: one or two letters anywhere in the name or description, more the name's start.
+  assert.deepEqual(await offeredIn(alone, "35"), ["Skill 35"], "a skill past any first page is found");
+  assert.deepEqual(await offeredIn(alone, "Skill 3"), ["Skill 30", "Skill 31", "Skill 32", "Skill 33", "Skill 34"]);
+  assert.deepEqual(await offeredIn(alone, "job"), ["Job search"], "three letters: the start of the name, never the description");
+  assert.deepEqual(await offeredIn(alone, "jo"), ["Skill 01", "Skill 02", "Skill 03", "Skill 04", "Skill 05"], "their own first");
+  assert.deepEqual(await offeredIn(alone, "kill 0", 9), [], "more than two letters never match inside the name");
+  assert.equal((await offeredIn(alone, "", 9)).length, 5, "never more than five");
+  assert.deepEqual(await offeredIn(alone, "%"), [], "a typed % is a letter, not a wildcard");
   let offered = null;
-  const pickerReads = await statementsDuring(knex, async () => { offered = await bots.skillsFor(alone, as); }, /user_skills/u);
-  const own = offered.skills.filter((skill) => skill.own).map((skill) => skill.name);
-  assert.deepEqual(own, all, "the picker offers every skill of theirs");
+  const pickerReads = await statementsDuring(knex, async () => { offered = await bots.skillsFor(alone, { q: "Skill" }, as); }, /user_skills/u);
+  assert.deepEqual(offered.skills.map((skill) => [skill.name, skill.own]), [["Skill 01", true], ["Skill 02", true], ["Skill 03", true], ["Skill 04", true], ["Skill 05", true]]);
+  assert.equal(pickerReads.length, 1, "in one read of the five");
   const elsewhere = await bots.chat.sendMessage(kitchen, { text: `Please <@skill:u-${skills[0].id}>` }, as);
   assert.deepEqual(elsewhere.messages.at(-1).body.skills, [], "not kept in a Public chat");
   const picked = String(skills[2].id);
@@ -238,6 +247,65 @@ test("a turn and the \"/\" picker list the person's skills without their instruc
   const sendReads = await statementsDuring(knex, async () => { message = await bots.chat.sendMessage(alone, { text: `Please <@skill:u-${picked}>` }, as); }, /user_skills/u);
   assert.deepEqual(message.messages.at(-1).body.skills, [{ id: `u-${picked}`, name: "Skill 03" }]);
   assert.deepEqual(instructionsRead([...pickerReads, ...sendReads]), [], "nor the picker, nor a picked skill's message");
+});
+
+test("a bot reads, changes or deletes one of the person's skills by name reading that skill alone, however many they have", async (context) => {
+  const { knex, pat, homeId, cleanup, integrations, as } = await patsBot(context);
+  const made = await knex("user_skills").insert(Array.from({ length: 40 }, (_, index) => ({
+    workspace_id: homeId, user_id: pat, name: `Chore ${index + 1}`, description: "", instructions: `Steps for chore ${index + 1}. `.repeat(400)
+  }))).returning("id");
+  cleanup.push(() => knex("user_skills").whereIn("id", made.map((row) => row.id)).del());
+  const tools = buildSkillTools({
+    bots: {}, integrations, botSkills: [{ name: "Template's own", instructions: "From the template." }], botId: "1", userId: pat,
+    personInChat: false, attempt: async () => ({}), postLead: async () => {}, call: as
+  });
+  const rowsOf = async (work) => {
+    let answer = null;
+    const reads = await statementsDuring(knex, async () => { answer = await work(); }, /^\s*select\b[^]*user_skills/iu);
+    const rows = await Promise.all(reads.map(async (read) => (await knex.raw(`select count(*)::int as n from (${read.sql.replace(/\$\d+/gu, "?")}) as found`, read.bindings)).rows[0].n));
+    return { answer, rows, reads };
+  };
+  const read = await rowsOf(() => tools.readSkill.execute({ acknowledgement: "Reading it.", name: "chore 40" }));
+  assert.deepEqual([read.answer.name, read.answer.instructions.slice(0, 20)], ["Chore 40", "Steps for chore 40. "]);
+  assert.deepEqual(read.rows, [1], "one read of the one skill");
+  assert.deepEqual(await tools.readSkill.execute({ acknowledgement: "Reading it.", name: "Template's own" }), { name: "Template's own", instructions: "From the template." });
+  assert.equal((await tools.readSkill.execute({ acknowledgement: "Reading it.", name: "Shopping" })).name, "Shopping", "Mercbot's own, with no read of theirs");
+  assert.deepEqual(await tools.readSkill.execute({ acknowledgement: "Reading it.", name: "Chore 41" }), { error: "There's no skill called \"Chore 41\"." });
+  const changed = await rowsOf(() => tools.saveSkill.execute({ name: "Chore 39", description: "Now weekly", instructions: "New steps.", replaces: "CHORE 39" }));
+  assert.deepEqual([changed.answer.status, changed.rows[0]], ["changed", 1], "found by a read of the one skill");
+  assert.deepEqual(await knex("user_skills").where({ id: made[38].id }).first("description", "instructions"), { description: "Now weekly", instructions: "New steps." });
+  const deleted = await rowsOf(() => tools.deleteSkill.execute({ name: "chore 1" }));
+  assert.deepEqual(deleted.answer, { status: "deleted", name: "Chore 1" });
+  assert.deepEqual(deleted.reads.map((statement) => /lower\("?\w*"?\.?"?name"?\) = lower/u.test(statement.sql)), [true], "found by the name in the one read");
+  assert.equal(await knex("user_skills").where({ id: made[0].id }).first(), undefined);
+});
+
+test("a message picking one of the person's skills reads that skill alone, at 2 skills as at 200", async (context) => {
+  const { knex, pat, homeId, cleanup, bots, as } = await patsBot(context);
+  const { id: alone } = await seedChat(knex, { homeId, kind: "private", title: "Just me", people: [pat] });
+  const made = [];
+  cleanup.push(() => knex("user_skills").whereIn("id", made).del());
+  const add = async (from, to) => {
+    const rows = await knex("user_skills").insert(Array.from({ length: to - from }, (_, index) => ({
+      workspace_id: homeId, user_id: pat, name: `Errand ${from + index + 1}`, description: "", instructions: "Steps."
+    }))).returning("id");
+    made.push(...rows.map((row) => row.id));
+  };
+  /** The rows each read of user_skills sending a message picking the second skill read, and the skills it kept. */
+  const picking = async () => {
+    let message = null;
+    const reads = await statementsDuring(knex, async () => {
+      message = await bots.chat.sendMessage(alone, { text: `Please <@skill:u-${made[1]}>` }, as);
+    }, /^\s*select\b[^]*user_skills/iu);
+    const rows = await Promise.all(reads.map(async (read) => (await knex.raw(`select count(*)::int as n from (${read.sql.replace(/\$\d+/gu, "?")}) as found`, read.bindings)).rows[0].n));
+    return { rows, skills: message.messages.at(-1).body.skills };
+  };
+  await add(0, 2);
+  const few = await picking();
+  await add(2, 200);
+  const many = await picking();
+  assert.deepEqual(few, { rows: [1], skills: [{ id: `u-${made[1]}`, name: "Errand 2" }] });
+  assert.deepEqual(many, few, `with 2 skills it read ${JSON.stringify(few.rows)} rows, with 200 ${JSON.stringify(many.rows)}`);
 });
 
 test("a person without a display name is named by their email's first part wherever others see them", async (context) => {

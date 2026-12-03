@@ -342,7 +342,10 @@ open General; the palette's section commands and See spending open their section
 - **Vault (D-17, D8):** the home's, used by its bots in any chat of it. Tabs with counts, search, New item (login,
   card, contact info, Import from a CSV file), and dialogs that save only when valid. `GET/POST
   /api/w/:workspaceSlug/vault` and `DELETE /api/w/:workspaceSlug/vault/:itemId`, the home's routes, keep items in `vault_items`, the home's, each with who added it (`madeBy`, null once their account
-  goes); anyone in the home adds, and an item is deleted by whoever added it or the home's owners and admins (403
+  goes). `GET` answers one page of 50, newest first (`?kind=` a tab, `?q=` words in an item's label or plain fields, never
+  its sealed secret, `?after=` the page before's `next`), with each tab's count on the first page (one read grouped by
+  kind); the page (`src/components/mercbot/vaultList.js`) sends the tab at once and the search once typing pauses, and
+  Show more reads the next page. Anyone in the home adds, and an item is deleted by whoever added it or the home's owners and admins (403
   `account_vault_delete_forbidden` "Only the person who added this, or the home's owners and admins, can delete
   it."). What makes an item complete is one set of
   rules, `packages/account/src/shared/vault.js` (`vaultProblem`), which the forms, the

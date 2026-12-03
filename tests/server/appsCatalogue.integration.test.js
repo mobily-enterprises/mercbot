@@ -182,8 +182,12 @@ test("the loop's turn never waits for a refresh, and starts one at a time", asyn
   const repository = "https://github.com/example/slow";
   let reads = 0;
   let release = null;
+  // The refresh reads its rows before it reaches the repository: the first read begun is what the next turn meets.
+  let begun = null;
+  const reading = new Promise((resolve) => { begun = resolve; });
   const slow = async () => {
     reads += 1;
+    begun();
     await new Promise((resolve) => { release = resolve; });
     return new Response(JSON.stringify({ message: "unavailable" }), { status: 503 });
   };
@@ -197,7 +201,13 @@ test("the loop's turn never waits for a refresh, and starts one at a time", asyn
   const outcome = new Promise((resolve) => { refreshed = resolve; });
   const at = Date.now();
   await catalogue.tick(at, refreshed);
+  await reading;
+  // Due again, as 10 minutes on would make it: only the refresh still running keeps this server from another.
+  await home.knex("app_catalogue_claims").where({ name: "refresh" }).update({ due_at: home.knex.raw("now() - interval '1 minute'") });
   await catalogue.tick(at + 11 * 60_000, refreshed);
+  // A refresh this turn started would have claimed the row, moving it on 10 minutes, before the turn ended.
+  const [claim] = await home.knex("app_catalogue_claims").where({ name: "refresh" }).select(home.knex.raw("due_at <= now() as due"));
+  assert.equal(claim.due, true, "the first refresh still running, the next turn claims none");
   assert.equal(reads, 1, "the first refresh still running, the next turn starts none");
   release();
   assert.deepEqual(await outcome, { state: "unreachable", commit: "", problems: ["GitHub answered 503 for https://api.github.com/repos/example/slow/commits/main"] });

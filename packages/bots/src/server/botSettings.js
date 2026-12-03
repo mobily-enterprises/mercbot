@@ -86,16 +86,15 @@ export function createBotSettings({ records, computer, notices, tellHome, listed
       return { bot, seats, direct, people, passed };
     });
     const homeId = String(bot.workspace_id);
-    for (const chatId of direct) {
-      const chatBotIds = seats.filter((seat) => seat.chatId === chatId).map((seat) => seat.id);
-      await computer.chatRemoved({ homeId, chatId, chatBotIds })
-        .catch((error) => console.warn("Removing a deleted bot's chat's computer failed; the hourly sweep removes it.", error?.message));
-    }
-    for (const chatId of direct) {
-      const chatPeople = (people.get(chatId) ?? []).map((entry) => String(entry.user_id));
-      await notices.publishEach("bots", chatPeople, { type: "chat", chatId, change: "deleted" })
-        .catch((error) => console.warn("Telling people a chat went failed; they see it on their next read.", error));
-    }
+    // Its direct chats' computers and folders, with one notice to every server however many chats there were.
+    const seatsIn = (chatId) => seats.filter((seat) => seat.chatId === chatId).map((seat) => seat.id);
+    const removed = direct.map((chatId) => ({ homeId, chatId, chatBotIds: seatsIn(chatId) }));
+    await computer.chatsRemoved(removed)
+      .catch((error) => console.warn("Removing a deleted bot's chats' computers failed; the hourly sweep removes them.", error?.message));
+    // Each direct chat's person hears it went, in one statement however many there were.
+    const gone = direct.map((chatId) => ({ keys: (people.get(chatId) ?? []).map((entry) => String(entry.user_id)), event: { type: "chat", chatId, change: "deleted" } }));
+    await notices.publishMany("bots", gone)
+      .catch((error) => console.warn("Telling people a chat went failed; they see it on their next read.", error));
     await tellLeadChanges(records, notices, passed, archives.forEveryone(options));
     await tellHome([bot.id], "deleted", options);
     return { deleted: String(bot.id) };

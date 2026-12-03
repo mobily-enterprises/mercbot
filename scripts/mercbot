@@ -200,15 +200,27 @@ TEXT
   echo "$archive"
 }
 
-# The database as a backup holds it, in place of what's there.
+# The database as a backup holds it, in place of what's there, in one transaction: what's there goes only once the whole
+# backup is in, so one that can't be read whole (cut short, or not a backup) leaves the database as it was. pg_restore
+# streams the backup to psql as SQL, at any size; where it fails, a statement that fails follows what it gave, and psql
+# stops there without committing.
 mercbot_restore_database() { # dump
-  mercbot_pg psql --quiet --no-psqlrc -v ON_ERROR_STOP=1 -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;' >/dev/null &&
-    mercbot_pg pg_restore --no-owner --no-privileges --exit-on-error --dbname="${DB_NAME:-}" "$1"
+  {
+    printf '%s\n' 'SET client_min_messages = warning;' 'DROP SCHEMA public CASCADE;' 'CREATE SCHEMA public;'
+    mercbot_pg pg_restore --no-owner --no-privileges --exit-on-error --file=- "$1" ||
+      printf '%s\n' "DO \$\$ BEGIN RAISE EXCEPTION 'Mercbot''s backup of its database can''t be read whole, so the database was left as it was.'; END \$\$;"
+  } | mercbot_pg psql --quiet --no-psqlrc -v ON_ERROR_STOP=1 --single-transaction --file=- >/dev/null
 }
 
 # The database migrated by a release's own migrations.
 mercbot_migrate() { # release
   (cd "$1" && npm run --silent db:migrate)
+}
+
+# Whether a version from an archive can name a release's folder under releases/, which an upgrade empties and `current`
+# links: letters, digits, dots, dashes and underscores (0.2.0, 1.0.0-beta.1), never a path or . or ..
+mercbot_release_name() { # version
+  [[ "$1" =~ ^[0-9A-Za-z._-]+$ ]] && [ "$1" != "." ] && [ "$1" != ".." ]
 }
 
 # Points `current` at a release, in one step.
@@ -229,6 +241,7 @@ mercbot_restore() { # archive
     [ -e "$work/$part" ] || { rm -rf "$work"; mercbot_fail "$archive isn't a backup of Mercbot."; }
   done
   version="$(cat "$work/version")"
+  mercbot_release_name "$version" || { rm -rf "$work"; mercbot_fail "$archive isn't a backup of Mercbot."; }
   if [ ! -d "$MERCBOT_HOME/releases/$version" ] &&
     [ "$(printf '%s\n%s\n' "$version" "$(mercbot_version)" | sort -V | tail -n 1)" != "$(mercbot_version)" ]; then
     rm -rf "$work"
@@ -270,6 +283,7 @@ mercbot_upgrade() { # release archive
   tar -xzf "$archive" -C "$work" --strip-components=1 && [ -f "$work/package.json" ] && [ -f "$work/scripts/mercbot" ] ||
     { rm -rf "$work"; mercbot_fail "$archive isn't a release of Mercbot."; }
   version="$(node -p 'require(process.argv[1]).version' "$work/package.json")"
+  mercbot_release_name "$version" || { rm -rf "$work"; mercbot_fail "$archive isn't a release of Mercbot."; }
   if [ "$version" = "$previous" ]; then
     rm -rf "$work"
     echo "Mercbot is already at $version."

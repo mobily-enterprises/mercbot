@@ -31,7 +31,7 @@ Each template is listed once, under the kind of use it's mainly for.
 | **Contracts and renewals** | Supplier, customer and software contracts: what they're worth, when they end and when to give notice. | Small business |
 | **Customer feedback** | A public page where customers rate you and say why; you read, follow up and watch the scores. | Small business |
 | **Event sign-ups** | A public page of your events; people sign up for one, get a confirmation email, and you see who's coming. | Small business, Family |
-| **Expense claims** | People claim what they spent, with receipts; an approver approves, rejects or marks it paid. | Small business |
+| **Expense claims** | People claim what they spent, with receipts; the home's owners and admins approve, reject or mark it paid. | Small business |
 | **Goals and key results** | Objectives for the quarter, each with measurable key results and how far along they are. | Small business |
 | **Health and safety incidents** | Report injuries, near misses and hazards in a minute, then follow each one through to closed. | Small business |
 | **Hiring pipeline** | Candidates for each role and how far they've got. | Small business |
@@ -43,7 +43,7 @@ Each template is listed once, under the kind of use it's mainly for.
 | **Projects** | Projects on a timeline, by status, each with its milestones, budget and health. | Small business |
 | **Purchase requests** | Ask to buy something, with a quote; it's approved, ordered and received, and big spends stand out. | Small business |
 | **Room bookings** | Meeting rooms and who has booked them, on a week calendar you can drag bookings around on. | Small business |
-| **Staff records** | A staff directory for everyone, with salaries and private details in a table only chosen people can open. | Small business |
+| **Staff records** | A staff directory for everyone, with salaries and private details in a table of their own, which everyone in the home sees until an owner or admin makes it private. | Small business |
 | **Staff rota** | Shifts on a week calendar and in each person's lane; drag one to move it, and see who's on today. | Small business |
 | **Timesheets** | Log hours by client and project; see this week's hours by person and what's billable. | Small business |
 | **To-dos** | Named lists of to-dos, by department and person: who does what, by when, and what's overdue. | Small business, Family, Personal |
@@ -75,7 +75,7 @@ Each template is listed once, under the kind of use it's mainly for.
 | **Chores and points** | Chores on a board for each child; a grown-up approves what's done, and the points add up. | — |
 | **Calendar** | Your own events and your Google calendars side by side, on the home's shared events. Change or remove a linked event here and it changes in Google first: if Google says no, nothing changes here, and you're told why. | Business, Personal |
 | **Family calendar** | Everyone's plans on one month and week calendar, on the home's shared events, so other apps see them too. | — |
-| **Family health** | Each person's appointments, vaccinations, prescriptions and results, with what's due next. Best kept private. | Personal |
+| **Family health** | Each person's appointments, vaccinations, prescriptions and results, with what's due next. A family shares it: everyone in the home sees it. | Personal |
 | **Family recipes** | The family's recipes with photos, ingredients, method and ratings, searchable and sorted by course. | Personal |
 | **Films and shows** | Films and series to watch, where to watch them, who suggested them and what you thought. | Personal |
 | **Gift ideas** | Gift ideas for the people in your contacts, from idea to bought, wrapped and given, everyone's wishes beside them, and what you spent. | Personal |
@@ -94,8 +94,8 @@ Each template is listed once, under the kind of use it's mainly for.
 
 | Template | What it's for | Also for |
 |---|---|---|
-| **Habit tracker** | The habits you're building: tick one off each day and watch the weeks fill up. | — |
-| **Job applications** | Roles you've applied for, from saved to offer, with your next step and date for each. | — |
+| **Habit tracker** | The habits you're building: tick one off each day and watch the weeks fill up. Each person's habits are their own. | — |
+| **Job applications** | Roles you've applied for, from saved to offer, with your next step and date for each. Each person's applications are their own. | — |
 | **Journal** | A private diary: a few lines a day, your mood and what you're grateful for, on a calendar. Each person's entries are their own. | — |
 | **Workouts** | Runs, rides, swims and gym sessions: minutes and distance week by week, and how hard each felt. Each person's workouts are their own. | — |
 

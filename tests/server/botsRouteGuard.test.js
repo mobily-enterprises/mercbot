@@ -80,7 +80,8 @@ test("a chat the person can't open is not found as a chat, and an id that is no 
   assert.equal(answer.body.code, "bots_chat_not_found");
   assert.equal(askedChats[0].chatId, "40");
   assert.ok(askedChats[0].options.context, "read in the request's own options");
-  for (const chatId of ["0", "abc", "1.5", "-3"]) {
+  // Past PostgreSQL's bigint is no id either: read, it would fail the request instead of not finding it.
+  for (const chatId of ["0", "abc", "1.5", "-3", "9223372036854775808", "9999999999999999999"]) {
     const refused = await call("GET /api/w/:workspaceSlug/chats/:chatId/messages", { workspaceSlug: "home-3", chatId });
     assert.deepEqual([refused.status, refused.body.code], [404, "bots_chat_not_found"], chatId);
   }
@@ -89,7 +90,7 @@ test("a chat the person can't open is not found as a chat, and an id that is no 
 
 test("an id that is no bot id is refused without a read", async () => {
   const { call, asked } = routesWith(() => ({ id: "1", name: "Never" }));
-  for (const botId of ["0", "abc", "1.5", "1; select 1", "99999999999999999999", "-3"]) {
+  for (const botId of ["0", "abc", "1.5", "1; select 1", "99999999999999999999", "9223372036854775808", "-3"]) {
     const answer = await call("GET /api/w/:workspaceSlug/bots/:botId", { workspaceSlug: "home-3", botId });
     assert.equal(answer.status, 404, botId);
     assert.equal(answer.body.code, "bots_bot_not_found", botId);

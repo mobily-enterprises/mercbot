@@ -122,6 +122,7 @@ const ComputerFeature = defineFeature({
       sweepFiles: computers.sweepFiles,
       // A deleted chat's computers and folders go with it (chatMembers).
       chatRemoved: computers.chatRemoved,
+      chatsRemoved: computers.chatsRemoved,
       // A person takes over a chat's computer and hands it back (D16); what's signed in on it (D14).
       takeOver: computers.takeOver,
       handBack: computers.handBack,

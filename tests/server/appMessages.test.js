@@ -14,11 +14,11 @@ function parts({ connected = true } = {}) {
   const records = {
     directory: { homeBotFaces: async () => [{ id: "3", name: "Otto", main: true, archived: false }, { id: "4", name: "Ida", main: false }] },
     chats: {
-      direct: async (botId, options) => ({ id: `chat-${botId}-${options.context.actorId}` }),
+      directsWith: async (botId, userIds) => new Map(userIds.map((userId) => [userId, `chat-${botId}-${userId}`])),
       everyoneIn: async () => ["7", "8"],
       managersIn: async () => ["7"]
     },
-    messages: { append: async (chatId, list, options) => posted.push({ chatId, list, as: options.context.actorId }) }
+    messages: { appendEach: async (posts, options) => posted.push(...posts.map((post) => ({ ...post, home: options.context.home }))) }
   };
   const integrations = {
     reachableAccounts: async () => [{ id: "9", pluginId: "gmail", label: "office@acme.example", status: connected ? "connected" : "broken" }],
@@ -27,13 +27,13 @@ function parts({ connected = true } = {}) {
   return { posted, records, integrations };
 }
 
-test("a notice is the main bot's message in each person's own chat with it, as them", async () => {
+test("a notice is the main bot's message in each person's own chat with it, in their home", async () => {
   const { posted, records, integrations } = parts();
   const messages = createAppMessages({ records, integrations, env: { APP_ENV: "test" }, systemContext: system });
   assert.equal(await messages.notifyMembers(call, { userIds: ["7", "8"], text: "From Leave: Kim asked for Friday off" }), 2);
-  assert.deepEqual(posted.map((entry) => [entry.chatId, entry.as, entry.list[0].role, entry.list[0].authorBotId, entry.list[0].body.text]), [
-    ["chat-3-7", "7", "bot", "3", "From Leave: Kim asked for Friday off"],
-    ["chat-3-8", "8", "bot", "3", "From Leave: Kim asked for Friday off"]
+  assert.deepEqual(posted.map((entry) => [entry.chatId, entry.home, entry.role, entry.authorBotId, entry.body.text]), [
+    ["chat-3-7", "5", "bot", "3", "From Leave: Kim asked for Friday off"],
+    ["chat-3-8", "5", "bot", "3", "From Leave: Kim asked for Friday off"]
   ]);
 });
 

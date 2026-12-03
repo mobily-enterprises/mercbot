@@ -65,14 +65,16 @@ test("a recording with steps the bot can't make a skill of gets the too-short an
       takeOver: async () => ({ control: null }),
       startRecording: async () => {},
       stopRecording: async () => ({ events: demo }),
-      handBack: async () => ({ messages: [] })
+      handBack: async () => ({ messages: [] }),
+      // The person stopping is the one recording (botTeaching refuses anyone else).
+      status: async () => ({ control: { userId: "5" } })
     },
     integrations: { createSkill: async () => assert.fail("no skill is saved") },
     notices: { publishEach: async () => {} },
     background: { add: (work) => pending.push(work) },
     writeSkill: async () => ({ name: "", steps: [] })
   });
-  await teaching.stopTeaching("1", "3", {}, {});
+  await teaching.stopTeaching("1", "3", {}, { context: { onBehalfOf: { id: "5" } } });
   await Promise.all(pending);
   assert.equal(posted.at(-1).body.text,
     "That recording was too short to show me a task, so I've deleted it and haven't saved a skill. Want to try again? " +

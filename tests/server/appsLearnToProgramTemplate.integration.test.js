@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { appsHome } from "../support/appsHome.mjs";
+import { cleanupStack } from "../support/cleanupStack.mjs";
 import { oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
 
 // Learn to program, remade on the ready-made pieces with Make your own LLM folded in: an app made from the old template
@@ -38,4 +40,41 @@ test("an app on the old Learn to program takes the new one, keeps its courses an
   const lessons = await query("llm", "lessons");
   assert.equal(lessons.length, 14);
   assert.deepEqual([lessons[0].title, lessons[0].unit, lessons[0].state], ["Lists and loops", "Code basics", "New"]);
+});
+
+/** Kim, a member of the home beside its owner, and her gate ctx. */
+async function kimIn(home, cleanup) {
+  const stamp = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
+  const [kim] = await home.knex("users").insert({ auth_provider: "test", auth_provider_user_sid: `kim-${stamp}`, email: `kim-${stamp}@example.com`, username: `kim${stamp}`, display_name: "Kim" }).returning("id");
+  const kimId = String(kim.id ?? kim);
+  cleanup.after(() => home.knex("users").where({ id: kimId }).del());
+  await home.knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: kimId, role_sid: "member", status: "active" });
+  return { options: home.memberOptions(kimId, home.workspace, { role: "member", permissions: [] }), actor: { type: "person", id: kimId, name: "Kim" }, via: { kind: "data" } };
+}
+
+// A person has one progress in a lesson and one answer to a question (each person's own, D-145), so two taps at once on
+// a lesson or an answer, both finding none yet, make one: the lesson and the question are unique among each person's own
+// (D-218), and another person's are theirs.
+test("Learn to program keeps one progress in a lesson and one answer to a question for each person, however fast they tap", async (context) => {
+  const cleanup = cleanupStack(context);
+  const home = await appsHome(cleanup, { slug: "l2p-once" });
+  await home.knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: home.userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
+  const ctx = home.ctx({ type: "person", id: String(home.userId), name: "Pat" });
+  const { app } = await home.apps.installTemplate(ctx, "learn_to_program");
+  await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
+  const { gate } = home.apps;
+  const course = await gate.create(ctx, "prog_courses", { goal: "Make a quiz game", title: "Python for games", language: "Python", status: "Ready" });
+  const unit = await gate.create(ctx, "prog_units", { course: course.id, position: 1, title: "Basics" });
+  const lesson = await gate.create(ctx, "prog_lessons", { course: course.id, unit: unit.id, position: 101, title: "Loops", status: "New" });
+  const question = await gate.create(ctx, "prog_questions", { lesson: lesson.id, position: 1, question: "What repeats?", choice_a: "A loop", answer: "A" });
+  const twice = (who, table, values) => Promise.allSettled([1, 2].map(() => gate.create(who, table, values)));
+  const outcome = (settled) => settled.map((each) => (each.status === "fulfilled" ? "made" : `${each.reason.code}: ${each.reason.message}`)).sort();
+  const progress = { course: course.id, lesson: lesson.id, code: "", done: false, tries: 0 };
+  const answer = { lesson: lesson.id, question: question.id, picked: "A", correct: true };
+
+  assert.deepEqual(outcome(await twice(ctx, "prog_progress", progress)), ["apps_link_unique_taken: Lesson: that record already has one, and it can have only one.", "made"]);
+  assert.deepEqual(outcome(await twice(ctx, "prog_answers", answer)), ["apps_link_unique_taken: Question: that record already has one, and it can have only one.", "made"]);
+  const kim = await kimIn(home, cleanup);
+  assert.deepEqual(outcome(await twice(kim, "prog_progress", progress)), ["apps_link_unique_taken: Lesson: that record already has one, and it can have only one.", "made"]);
+  assert.deepEqual([(await gate.read(ctx, "prog_progress")).records.length, (await gate.read(kim, "prog_progress")).records.length], [1, 1]);
 });

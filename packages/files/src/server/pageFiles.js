@@ -257,15 +257,25 @@ export function createPageFiles({ store, insecure = false }) {
 
   /**
    * A page's own file as data: for a standalone copy, which carries everything inside it. A style
-   * sheet's own addresses are inlined as well.
-   * @returns {Promise<string | undefined>}
+   * sheet's own addresses are inlined as well. `made` holds what one copy has made so far, by file: each file is read
+   * once, and a style sheet named inside itself, or inside one it names, is none there (null while it's being made), so
+   * sheets that name each other end.
+   * @param {Map<string, string | null>} [made]
+   * @returns {Promise<string | null | undefined>}
    */
-  async function asDataAddress(place, pagePath, address) {
+  async function asDataAddress(place, pagePath, address, made = new Map()) {
     const { folder } = pageNames(pagePath);
     const pageDir = path.posix.dirname(pagePath);
     const value = String(address || "").trim();
     if (!value.startsWith(`${folder}/`)) return undefined;
-    const virtualPath = path.posix.join(pageDir, decodeURIComponent(value.split(/[?#]/u)[0]));
+    let virtualPath;
+    try {
+      virtualPath = path.posix.join(pageDir, decodeURIComponent(value.split(/[?#]/u)[0]));
+    } catch {
+      return null;
+    }
+    if (made.has(virtualPath)) return made.get(virtualPath);
+    made.set(virtualPath, null);
     const ext = extensionIn(virtualPath);
     const file = ext ? await store.existingFile(place, virtualPath).catch(() => null) : null;
     if (!file) return null;
@@ -273,11 +283,13 @@ export function createPageFiles({ store, insecure = false }) {
     if (ext === "css") {
       const inner = new Map();
       for (const { url } of cssAddresses(data.toString("utf8"))) {
-        if (!inner.has(url)) inner.set(url, await asDataAddress(place, pagePath, `${folder}/${url}`));
+        if (!inner.has(url)) inner.set(url, await asDataAddress(place, pagePath, `${folder}/${url}`, made));
       }
       data = Buffer.from(rewriteCss(data.toString("utf8"), (url, kind) => (kind === "style" ? null : inner.get(url))), "utf8");
     }
-    return `data:${PAGE_FILE_TYPES[ext][0].replace(/;.*$/u, "")};base64,${data.toString("base64")}`;
+    const answer = `data:${PAGE_FILE_TYPES[ext][0].replace(/;.*$/u, "")};base64,${data.toString("base64")}`;
+    made.set(virtualPath, answer);
+    return answer;
   }
 
   return Object.freeze({

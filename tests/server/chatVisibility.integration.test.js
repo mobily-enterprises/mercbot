@@ -228,12 +228,12 @@ test("a bot in a person's chat with it reaches the home's public rooms, never a 
   assert.deepEqual((await records.roomsMemory.window(chats.Family.id, { before: 10, after: 0 }, reader)).map((line) => line.text), ["said in Family"]);
 });
 
-test("a person's chats add archived ones beside the others when asked, and leave them out otherwise", async (context) => {
+test("a person's chats leave archived ones out, and list them alone when asked", async (context) => {
   const { records } = await startChatRecords(knex, context);
   const { homeId, ben, chats } = await rossiHome(knex, context);
   const as = (userId) => memberOptions({ userId, homeId });
   await knex("conversations").where({ id: chats.Family.id }).update({ archived_at: new Date() });
   assert.deepEqual(ids((await records.chats.ofPerson(as(ben))).chats), [chats.Plans.id].map(String), "the list, without the archived chat");
-  // The page always asks for both, and groups the archived ones itself.
-  assert.deepEqual(ids((await records.chats.ofPerson(as(ben), { archived: true })).chats), sorted(chats.Family.id, chats.Plans.id));
+  // The archived ones apart, which the page asks for when it shows them.
+  assert.deepEqual(ids((await records.chats.ofPerson(as(ben), { archived: "only" })).chats), [chats.Family.id].map(String));
 });

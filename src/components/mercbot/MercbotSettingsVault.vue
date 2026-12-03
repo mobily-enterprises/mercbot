@@ -5,11 +5,13 @@ import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
 import MercbotVaultImport from "./MercbotVaultImport.vue";
 import MercbotVaultPhoto from "./MercbotVaultPhoto.vue";
 import { accountApi, vaultName as vaultNameOf } from "./accountApi.js";
+import { useVaultList } from "./vaultList.js";
 
 // Settings → Vault (D-17): the home's vault, logins its bots can sign in with, and cards and contact info kept there. The
 // server encrypts passwords, card numbers and codes; the list only shows what identifies an item. Items are added one at a
 // time, or from a CSV file (MercbotVaultImport); contact info can be read from a photo (MercbotVaultPhoto). An item is
-// deleted by the person who added it or the home's owners and admins (accountService.js deleteVaultItem).
+// deleted by the person who added it or the home's owners and admins (accountService.js deleteVaultItem). The list is read a
+// page at a time, of the tab chosen and matching the search, which the server does (vaultList.js).
 const create = defineModel("create", { type: String, default: "" });
 const props = defineProps({
   // The person looking, whether they're one of the home's owners or admins, and the home's name.
@@ -21,9 +23,7 @@ const vaultName = computed(() => vaultNameOf(props.homeName));
 const canDelete = (item) => props.manages || (Boolean(props.me) && String(item.madeBy ?? "") === String(props.me));
 const emit = defineEmits(["failure"]);
 
-const items = ref([]);
-const tab = ref("all");
-const query = ref("");
+const { items, counts, tab, query, loaded, loadingMore, hasMore, load, more, added, removed } = useVaultList({ onFailure: (error) => emit("failure", error) });
 const TABS = [
   { value: "all", title: "All" },
   { value: "login", title: "Logins" },
@@ -31,33 +31,19 @@ const TABS = [
   { value: "contact", title: "Contact info" }
 ];
 
-async function load() {
-  try {
-    items.value = (await accountApi.vault()).items;
-  } catch (error) {
-    emit("failure", error);
-  }
-}
 onMounted(load);
 
-const count = (kind) => (kind === "all" ? items.value.length : items.value.filter((item) => item.kind === kind).length);
 function summary(item) {
   if (item.kind === "login") return item.data.username || "Login";
   if (item.kind === "card") return [`${item.data.brand} •••• ${item.data.last4}`, `expires ${item.data.expiry}`, item.data.name].filter(Boolean).join(" · ");
   return [item.data.fullName, item.data.address, item.data.city, item.data.email, item.data.phone].filter(Boolean).join(" · ");
 }
-const shown = computed(() => {
-  const text = query.value.trim().toLowerCase();
-  return items.value
-    .filter((item) => tab.value === "all" || item.kind === tab.value)
-    .filter((item) => !text || `${item.label} ${summary(item)}`.toLowerCase().includes(text));
-});
 
 // Deleting asks first, like Reset and Sign out.
 const pendingDelete = ref(null);
 
 async function remove(item) {
-  items.value = items.value.filter((entry) => entry.id !== item.id);
+  removed(item);
   try {
     await accountApi.deleteVaultItem(item.id);
   } catch (error) {
@@ -112,7 +98,7 @@ async function save() {
   try {
     const data = formData();
     const { item } = await accountApi.addVaultItem({ kind: dialog.value, data });
-    items.value = [item, ...items.value];
+    added(item);
     dialog.value = "";
   } catch (failure) {
     error.value = failure?.message || "That couldn't be saved. Try again.";
@@ -141,7 +127,7 @@ const TITLES = { login: "New login", card: "New card", contact: "New contact inf
           :aria-selected="tab === entry.value"
           @click="tab = entry.value"
         >
-          {{ entry.title }} <span class="mb-vault__count">{{ count(entry.value) }}</span>
+          {{ entry.title }} <span class="mb-vault__count">{{ counts[entry.value] }}</span>
         </button>
       </div>
       <label class="mb-vault__search">
@@ -150,8 +136,8 @@ const TITLES = { login: "New login", card: "New card", contact: "New contact inf
       </label>
     </div>
 
-    <ul v-if="shown.length" class="mb-set-card mb-vault__list">
-      <li v-for="item in shown" :key="item.id" class="mb-set-row">
+    <ul v-if="items.length" class="mb-set-card mb-vault__list">
+      <li v-for="item in items" :key="item.id" class="mb-set-row">
         <span class="mb-set-row__text">
           <span class="mb-set-row__label">{{ item.label }}</span>
           <span class="mb-set-row__description">{{ summary(item) }}</span>
@@ -161,8 +147,11 @@ const TITLES = { login: "New login", card: "New card", contact: "New contact inf
         </button>
       </li>
     </ul>
-    <div v-else class="mb-vault__empty">
-      <p>{{ items.length ? "Nothing matches." : "Nothing saved yet. Use New item to add a login, a card or contact info." }}</p>
+    <div v-if="hasMore" class="mb-vault__more">
+      <button type="button" class="mb-set-pill" :disabled="loadingMore" @click="more">{{ loadingMore ? "Loading…" : "Show more" }}</button>
+    </div>
+    <div v-else-if="loaded && !items.length" class="mb-vault__empty">
+      <p>{{ counts.all ? "Nothing matches." : "Nothing saved yet. Use New item to add a login, a card or contact info." }}</p>
     </div>
     <p class="mb-vault__footnote">Your bots never see your passwords or a card's number or security code. They can use a saved login to sign in for you, seeing only its username. Cards and contact info are kept here for you; bots don't use them yet.</p>
 
@@ -329,6 +318,13 @@ const TITLES = { login: "New login", card: "New card", contact: "New contact inf
   background: transparent;
   color: rgb(var(--v-theme-on-surface-variant));
   cursor: pointer;
+}
+
+.mb-vault__more {
+  display: flex;
+  justify-content: center;
+  max-width: 636px;
+  margin-bottom: 16px;
 }
 
 .mb-vault__empty {

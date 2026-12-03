@@ -5,8 +5,9 @@ import { refused } from "./scriptConnected.js";
 // a web page from one record and makes it a PDF in a file field, as a record's file goes on (the data gate, as the run).
 // The template is HTML with {{field}} for the record's fields, shown as screens show them, and
 // {{lines:table:link:field,field}} for a table of the records of `table` whose `link` points at it (an invoice's lines),
-// shown the same way. Values are escaped; the page is made in the office apps' sandbox, which has no network, so it
-// loads nothing from outside. A draft's preview makes none.
+// shown the same way, at most 200 of them (a record with more is refused, saying how many). Values are escaped; the
+// page is made in the office apps' sandbox, which has no network, so it loads nothing from outside. A draft's preview
+// makes none.
 //
 // And `docs.text({ record, field })` (D-143) reads a record's file as text, for a script to work from (a book to
 // summarise, a contract to check): through the gate as the run, so only a file it may see, at most 1,000,000 characters
@@ -98,7 +99,12 @@ export function createScriptDocs({ gate }) {
         const { table: child } = await gate.tableFor(place.table, ctx.options);
         const link = fieldOf(child, place.link);
         const where = { plan: { kind: "compare", op: "=", field: { name: link.id, lower: false }, value: JSON.stringify(String(shown.id)) }, variables: {}, values: {} };
-        const { records } = await gate.read(ctx, child.id, { where, page: { size: DOC_LIMITS.lines } });
+        const { records, total } = await gate.read(ctx, child.id, { where, page: { size: DOC_LIMITS.lines } });
+        // A page of lines never stands for all of them: past the limit the PDF isn't made.
+        if (total > DOC_LIMITS.lines) {
+          throw refused(`This ${table.key} record has ${total} ${child.key}, and a PDF lists at most ${DOC_LIMITS.lines} of them: ` +
+            "give the PDF fewer lines (split the record), or write their totals in the template instead of each line.");
+        }
         lines.set(key, { table: child, records });
       }
       const html = fillTemplate(text, table, shown, lines);

@@ -202,8 +202,10 @@ test("the Calendar app changes a linked event in Google first", async (context) 
     google.info = { changes: { expired: false, events: [googleEvent(1), googleEvent(2)], syncToken: "t1", more: false }, watch: { channelId: "x", resourceId: "res-1", ends: "2030-03-12T00:00:00.000Z" } };
     const { result } = await press("link_calendar", { id: String(swim.id) });
     assert.deepEqual(result, { notify: "Linked: 2 events read in, and changes in Google come in as they happen." });
-    const [changes, watch] = google.calls;
-    assert.deepEqual([google.calls.length, changes.input], [2, { action: "changes", calendarId: "swim@group.calendar.google.com", syncToken: "" }]);
+    // The channel first (an old one stopped, none here), then the first share of its events, 12 a page (D-217, D-219).
+    const [watch, changes] = google.calls;
+    assert.equal(watch.input.action, "watch");
+    assert.deepEqual([google.calls.length, changes.input], [2, { action: "changes", calendarId: "swim@group.calendar.google.com", syncToken: "", pageToken: "", pageSize: 12 }]);
     const { address, channelId, channelToken } = watch.input;
     const linked = await read("cal_calendars", swim.id);
     assert.deepEqual([linked.source, linked.sync_token, linked.channel_id, linked.channel_token, linked.channel_resource], ["Google", "t1", channelId, channelToken, "res-1"]);
@@ -225,7 +227,7 @@ test("the Calendar app changes a linked event in Google first", async (context) 
     google.calls.length = 0;
     await earlierTransactionsEnded(home.knex);
     await scripts.runDue({ matchChanges: home.apps.watches.matchChanges });
-    assert.deepEqual(google.calls.map((call) => call.input), [{ action: "changes", calendarId: "gym@group.calendar.google.com", syncToken: "t5" }]);
+    assert.deepEqual(google.calls.map((call) => call.input), [{ action: "changes", calendarId: "gym@group.calendar.google.com", syncToken: "t5", pageToken: "", pageSize: 50 }]);
     assert.equal((await read("cal_calendars", gym.id)).sync_token, "t6");
   });
 });

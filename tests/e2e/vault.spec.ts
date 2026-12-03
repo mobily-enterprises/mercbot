@@ -42,9 +42,13 @@ async function newItem(page: Page, item: string) {
 /** Deletes the Vault items whose label contains `text`, as the test leaves the data it found. */
 async function deleteItems(page: Page, text: string) {
   const { csrfToken } = await (await page.request.get("/api/session")).json();
-  const { items } = await (await page.request.get(VAULT)).json();
-  for (const item of items.filter((entry: { label: string }) => entry.label.includes(text))) {
-    expect((await page.request.delete(`${VAULT}/${item.id}`, { headers: { "csrf-token": csrfToken } })).ok()).toBe(true);
+  // The Vault answers 50 at a time (D-218): its search finds them, a page at a time, until none is left.
+  for (;;) {
+    const { items } = await (await page.request.get(`${VAULT}?q=${encodeURIComponent(text)}`)).json();
+    if (!items.length) return;
+    for (const item of items) {
+      expect((await page.request.delete(`${VAULT}/${item.id}`, { headers: { "csrf-token": csrfToken } })).ok()).toBe(true);
+    }
   }
 }
 
@@ -109,8 +113,18 @@ test("an import that stops part way adds only the rest when it's run again", asy
   await dialog.getByRole("button", { name: "Import 50 items" }).click();
   await expect(dialog).toBeHidden();
   expect(calls).toBe(3);
+  // The search is sent once typing pauses: its answer, not the list shown before it, is what's counted.
+  const searched = page.waitForResponse((response) => new URL(response.url()).pathname === VAULT && new URL(response.url()).searchParams.get("q") === stamp);
   await page.getByRole("textbox", { name: "Search the vault" }).fill(stamp);
+  await searched;
+  // All 150 are there, 50 a page (D-218).
+  await expect(page.locator(".mb-set-row__label")).toHaveCount(50);
+  await expect(page.locator(".mb-set-row__label").first()).toContainText(stamp);
+  await page.getByRole("button", { name: "Show more" }).click();
+  await expect(page.locator(".mb-set-row__label")).toHaveCount(100);
+  await page.getByRole("button", { name: "Show more" }).click();
   await expect(page.locator(".mb-set-row__label")).toHaveCount(150);
+  await expect(page.getByRole("button", { name: "Show more" })).toHaveCount(0);
   await deleteItems(page, stamp);
 });
 

@@ -491,3 +491,17 @@ test("a watch on a private table reads its changes as the person who made it, wh
   assert.match(jobs[0].prompt, /fired for 1 change\b/u);
   assert.match(jobs[0].prompt, /A big one/u);
 });
+
+test("two saves of one watch name for one bot in one chat at once make one watch, the other refused by its name", async (context) => {
+  const h = await watchedHome(context, "apps-watch-twice");
+  const where = { chatBotId: h.chatBotId, createdBy: h.userId };
+  const saves = await Promise.allSettled(Array.from({ length: 4 }, () => h.watches.create(where, { name: "New deals", ...NEW_DEALS }, h.options)));
+  assert.deepEqual(saves.map((save) => save.status).sort(), ["fulfilled", "rejected", "rejected", "rejected"]);
+  assert.deepEqual(saves.filter((save) => save.status === "rejected").map((save) => save.reason.code), Array(3).fill("apps_watch_name_taken"));
+  const rows = await h.knex("app_watches").where({ chat_bot_id: h.chatBotId, name: "New deals" }).count({ n: "*" });
+  assert.equal(Number(rows[0].n), 1);
+  // Another name, or the same name for the bot in another chat, is its own.
+  await h.watches.create(where, { name: "Old deals", ...NEW_DEALS }, h.options);
+  const another = await seedChat(h.knex, { homeId: h.workspaceId, people: [h.userId], bots: [h.botId] });
+  await h.watches.create({ chatBotId: another.chatBotIds.get(h.botId), createdBy: h.userId }, { name: "New deals", ...NEW_DEALS }, h.options);
+});

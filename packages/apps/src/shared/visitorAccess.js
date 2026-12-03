@@ -2,7 +2,7 @@ import { isPersonal } from "./tableAccess.js";
 import { calculatedFrom, isCalculated, isRollup, isWorkedOut } from "./calculated.js";
 import { BOARD_FIELDS, MOVED_FIELDS, ROW_FORMULAS, isBoard } from "./boards.js";
 import { fieldsIn, isObject } from "./definitions.js";
-import { VISITOR, celSchema, checkFormula, isFormula } from "./formulas.js";
+import { VISITOR, celSchema, checkFormula, isFixedFormula, isFormula } from "./formulas.js";
 import { compileWhere } from "./where.js";
 
 // Visitor access (D-66): what a public app lets its visitors reach, table by table, in the app
@@ -15,7 +15,9 @@ import { compileWhere } from "./where.js";
 // all, own (records whose `owner` email field is the signed-in visitor's) or a formula over the
 // table's fields and `visitor`: the records visitors reach, link labels included. read: the fields
 // visitors may receive, and filter, sort, group or sum by. write: every field a visitor's request
-// writes, presets included; the server sets the owner, so it is never in write. The save check
+// writes, a preset of one of the page's params included; the server sets the owner, so it is never in
+// write, and a public form's fixed presets (a status, "=today()"), which the server writes past the
+// fence (isFixedPreset, D-66 amended 2026-12-02), so they are never in it either. The save check
 // holds public screens to it (checkVisitorAccess below), and the data gate enforces it on every
 // call (server/visitorAccess.js).
 export const OPERATIONS = ["list", "get", "create", "update", "delete"];
@@ -25,6 +27,13 @@ const DATA_REFERENCE = /^=data\.(\w+)$/u;
 const STRUCTURE = new Set(["content", "rowActions", "buttons", "tabs", "columns", "fields", "do", "onRowClick", "onClick", "onSubmit", "swipe", "onEnter", "groupBy"]);
 
 const listOf = (value) => (Array.isArray(value) ? value : []);
+
+/**
+ * Whether a public form's preset is a fixed value the app sets ("New", "=today()"), which the server writes past the
+ * visitor fence, so no visitor ever writes that field; a page's param ("=params.id") is the visitor's to pick, held to
+ * `write` and to the records they reach.
+ */
+export const isFixedPreset = (value) => (value === null || typeof value !== "object") && (!isFormula(value) || isFixedFormula(value));
 
 /** Whether an app's `public` uses this shape; the earlier visitor rules ({ read, owner, create, update }) have no `can`. */
 export const isListed = (settings) => Object.values(isObject(settings?.tables) ? settings.tables : {}).some((rule) => isObject(rule) && "can" in rule);
@@ -90,7 +99,9 @@ function screenUses(definition, tables) {
       if (isObject(step.create)) {
         note("can", step.create.table, "create", at);
         values(step.create.values, step.create.table, scope, `${at}.create.values`);
-        values(step.create.preset, step.create.table, scope, `${at}.create.preset`);
+        // Its fixed presets are the server's to write; a page's param is the visitor's.
+        const preset = isObject(step.create.preset) ? step.create.preset : {};
+        values(Object.fromEntries(Object.entries(preset).filter(([, value]) => !isFixedPreset(value))), step.create.table, scope, `${at}.create.preset`);
       }
       if (isObject(step.update)) {
         const table = queryTable(step.update.record, "record");
@@ -194,7 +205,7 @@ export function visitorReads(table, read) {
  * An app's visitor access in this shape, by names. An app still on the earlier visitor rules gets
  * what its public screens use, until the upgrade rewrites stored apps (design 3.4): `can` from its
  * rules, `rows` from its read rule, `read` the fields its public screens show, filter, sort, group
- * or sum by, plus the owner and the title, `write` its public forms' fields and presets; a table
+ * or sum by, plus the owner and the title, `write` its public forms' fields and presets of a page's param; a table
  * they link to that isn't listed is added for its records' titles alone (`can: []`, `rows: all`),
  * so link labels keep showing and forms can still link to it, as they did.
  */

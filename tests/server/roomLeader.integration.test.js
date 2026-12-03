@@ -34,7 +34,10 @@ function chatService({ records, systemContext }) {
   const chats = createChatMembers({
     records,
     systemContext,
-    notices: { publishEach: async (_topic, keys, event) => heard.push(event) },
+    notices: {
+      publishEach: async (_topic, keys, event) => heard.push(event),
+      publishMany: async (_topic, news) => news.forEach(({ event }) => heard.push(event))
+    },
     computer: { chatRemoved: async () => {} },
     pauseWork: async () => {},
     forget: async () => {}

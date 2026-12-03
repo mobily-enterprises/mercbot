@@ -94,6 +94,24 @@ export function createCommonKnowledgeRepository(resources) {
     return { entries: records.map(asEntry), next: page.next ?? null };
   }
 
+  /**
+   * How many entries the home has not removed, counted up to `cap`: `{ count, more }`, `more` when there are more. One
+   * read of at most `cap + 1` of them, however many there are.
+   * @param {number} cap
+   * @param {CallOptions} options
+   */
+  // Knex: report - a count of the home's live entries from the (cap + 1)-th newest of them on (all when there are fewer),
+  // a bounded count no aggregate's filters express
+  async function countLive(cap, options) {
+    const id = (alias) => commonKnowledge.column("id", alias);
+    const { query: nth } = await commonKnowledge.scopedQuery({ alias: "n", filters: { live: true } }, passedOn(options));
+    nth.orderBy(id("n"), "desc").offset(Number(cap)).limit(1).select(id("n"));
+    const { query } = await commonKnowledge.scopedQuery({ alias: "k", filters: { live: true } }, passedOn(options));
+    const [row] = await query.where(id("k"), ">=", commonKnowledge.raw("coalesce((?), 0)", [nth])).count({ found: "*" });
+    const found = Number(row?.found ?? 0);
+    return { count: Math.min(found, Number(cap)), more: found > Number(cap) };
+  }
+
   /** One entry not removed, or null. */
   async function find(entryId, options) {
     if (!isId(entryId)) return null;
@@ -115,6 +133,7 @@ export function createCommonKnowledgeRepository(resources) {
   return Object.freeze({
     addFromCard,
     list,
+    countLive,
     find,
     remove
   });

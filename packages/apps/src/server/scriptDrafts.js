@@ -65,36 +65,53 @@ export function createScriptDrafts({ appScripts, apps: appRows, appVersions }) {
   }
 
   /**
-   * A live row made like `content` (a script's own content, a draft's or a version's), in the caller's transaction; a new
-   * one takes `id` when given (a draft's first publish keeps its id).
+   * Live rows made like each of `scripts` (`{ key, content, id? }`: a script's own content, a draft's or a version's), in
+   * the caller's transaction, whose app's live rows `live` holds by key, locked: each one there changed, each new one made
+   * (taking `id` when given: a draft's first publish keeps its id). A job runs on from where its live one was, or, new or
+   * watching anew, from the change horizon now, read once. A few statements however many scripts.
    */
-  async function makeLive(appId, key, content, txOptions, id = null) {
-    const [live] = await appScripts.lockWhere({ appId, key, draft: false }, { ...txOptions, fields: ["id", "version", "cursor", "settings"] });
-    const job = content.kind === "job";
-    // A job runs on from where its live one was, or, new or watching anew, from the change horizon now.
-    const watching = job && content.settings?.watch;
-    const fields = {
-      ...content,
-      nextRunAt: job && content.settings?.every ? nextSlot(content.settings).toISOString() : null,
-      cursor: watching ? (live?.settings?.watch && live.cursor ? live.cursor : await appScripts.changeHorizon(txOptions)) : null
-    };
-    // A draft's version is the one it was saved as; a restored script's, the live one's next.
-    const version = content.version ?? (live ? live.version + 1 : 1);
-    if (live) await appScripts.patch(live.id, { ...fields, version }, { ...txOptions, returning: "none" });
-    else await appScripts.create({ id: id || newId("s"), appId, key, draft: false, removed: false, ...fields, version }, { ...txOptions, returning: "none" });
+  async function makeLive(appId, scripts, live, txOptions) {
+    const job = (content) => content.kind === "job";
+    const watchingAnew = (key, content) =>
+      job(content) && content.settings?.watch && !(live.get(key)?.settings?.watch && live.get(key).cursor);
+    const horizon = scripts.some(({ key, content }) => watchingAnew(key, content)) ? await appScripts.changeHorizon(txOptions) : null;
+    const patches = [];
+    const made = [];
+    for (const { key, content, id = null } of scripts) {
+      const before = live.get(key);
+      const watching = job(content) && content.settings?.watch;
+      const fields = {
+        ...content,
+        nextRunAt: job(content) && content.settings?.every ? nextSlot(content.settings).toISOString() : null,
+        cursor: watching ? (watchingAnew(key, content) ? horizon : before.cursor) : null,
+        // A draft's version is the one it was saved as; a restored script's, the live one's next.
+        version: content.version ?? (before ? before.version + 1 : 1)
+      };
+      if (before) patches.push({ id: before.id, ...fields });
+      else made.push({ id: id || newId("s"), appId, key, draft: false, removed: false, ...fields });
+    }
+    if (patches.length) await appScripts.patchMany(patches, { ...txOptions, returning: "none" });
+    if (made.length) await appScripts.createMany(made, { ...txOptions, returning: "none" });
   }
+
+  /** The app's live rows, locked in the caller's transaction, by key. */
+  const lockedLive = async (appId, txOptions) =>
+    new Map((await appScripts.lockWhere({ appId, draft: false }, { ...txOptions, fields: ["id", "key", "version", "cursor", "settings"] })).map((row) => [row.key, row]));
 
   /**
    * The draft's scripts made live (publish, in its transaction): each draft row's content onto the live row, or the live
-   * row taken away for a removed one, the draft rows gone. Answers the live scripts as they now are, for the version.
+   * row taken away for a removed one, the draft rows gone. Answers the live scripts as they now are, for the version. A
+   * few statements however many scripts the draft changed.
    */
   async function publish(appId, txOptions) {
     const drafts = await appScripts.lockWhere({ appId, draft: true }, txOptions);
-    for (const draft of drafts) {
-      await appScripts.delete(draft.id, { ...txOptions, returning: "none" });
-      if (draft.removed) await appScripts.deleteWhere({ appId, key: draft.key, draft: false }, { ...txOptions, returning: "none" });
-      else await makeLive(appId, draft.key, { ...contentOf(draft), version: draft.version }, txOptions, draft.id);
-    }
+    if (!drafts.length) return liveScripts(appId, txOptions);
+    const live = await lockedLive(appId, txOptions);
+    const removed = drafts.filter((draft) => draft.removed).map((draft) => live.get(draft.key)?.id).filter(Boolean);
+    await appScripts.deleteWhere({ id: [...drafts.map((draft) => draft.id), ...removed] }, { ...txOptions, returning: "none" });
+    const kept = drafts.filter((draft) => !draft.removed);
+    const made = kept.map((draft) => ({ key: draft.key, content: { ...contentOf(draft), version: draft.version }, id: draft.id }));
+    await makeLive(appId, made, live, txOptions);
     return liveScripts(appId, txOptions);
   }
 
@@ -111,9 +128,10 @@ export function createScriptDrafts({ appScripts, apps: appRows, appVersions }) {
   async function restore(appId, scripts, txOptions) {
     if (!Array.isArray(scripts)) return liveScripts(appId, txOptions);
     const keep = new Set(scripts.map((script) => script.key));
-    const live = await appScripts.lockWhere({ appId, draft: false }, { ...txOptions, fields: ["id", "key"] });
-    for (const row of live.filter((entry) => !keep.has(entry.key))) await appScripts.delete(row.id, { ...txOptions, returning: "none" });
-    for (const script of scripts) await makeLive(appId, script.key, contentOf(script), txOptions);
+    const live = await lockedLive(appId, txOptions);
+    const gone = [...live.values()].filter((row) => !keep.has(row.key)).map((row) => row.id);
+    if (gone.length) await appScripts.deleteWhere({ id: gone }, { ...txOptions, returning: "none" });
+    await makeLive(appId, scripts.map((script) => ({ key: script.key, content: contentOf(script) })), live, txOptions);
     return liveScripts(appId, txOptions);
   }
 

@@ -151,3 +151,88 @@ test("a drive file's comments read as information, never instructions: what othe
     }]
   });
 });
+
+/**
+ * A stand-in Drive whose file contents come as a stream of `chunks` MiB, counting how many were read: the size a file
+ * really has never fills the server's memory.
+ */
+function hugeDrive(context, { mimeType, chunks }) {
+  const original = globalThis.fetch;
+  const read = { chunks: 0 };
+  globalThis.fetch = async (url) => {
+    const address = String(url);
+    if (address.includes("?alt=media")) {
+      const chunk = new Uint8Array(1024 * 1024).fill(97);
+      const body = new ReadableStream({
+        pull(controller) {
+          if (read.chunks >= chunks) return controller.close();
+          read.chunks += 1;
+          controller.enqueue(chunk);
+        }
+      });
+      return new Response(body, { status: 200 });
+    }
+    return new Response(JSON.stringify({ id: "v1", name: mimeType === "text/plain" ? "log.txt" : "film.mp4", mimeType }), { status: 200 });
+  };
+  context.after(() => { globalThis.fetch = original; });
+  return read;
+}
+
+test("Drive: a file past 50 MB is refused as it downloads, never read whole into the server's memory", async (context) => {
+  const read = hugeDrive(context, { mimeType: "video/mp4", chunks: 80 });
+  const kept = [];
+  const tools = buildDriveTools({
+    attempt: async () => ({}),
+    attempted: [],
+    removed: [],
+    failed: (error) => ({ error: error.message }),
+    account: () => undefined,
+    pickDrive: async () => ({ pluginId: "google-drive", account: "pat@example.com", key: KEY }),
+    inTime: (work) => work,
+    keep: async (virtual) => kept.push(virtual)
+  });
+  assert.deepEqual(await tools.driveRead.execute({ action: "download", fileId: "v1" }), { error: "That file is over 50 MB, too big to keep a copy." });
+  assert.deepEqual(kept, [], "nothing is kept");
+  // The stream fetches one chunk ahead of what is read: 51 read, one waiting, and never the other 28.
+  assert.equal(read.chunks, 52, "it stops at the first MiB past 50");
+});
+
+test("Drive: reading a huge text file reads only what the bot is given, its first 60,000 characters", async (context) => {
+  const read = hugeDrive(context, { mimeType: "text/plain", chunks: 80 });
+  const { name, text } = await google.readFileText(KEY, "v1");
+  assert.deepEqual([name, text.length, text.slice(0, 3)], ["log.txt", 60000, "aaa"]);
+  // One MiB read (and one fetched ahead) holds more than the 60,000 characters kept.
+  assert.equal(read.chunks, 2, "it stops after the first MiB");
+});
+
+/** A key whose fetch streams `chunks` MiB of "a" for a file's contents and answers `item` for anything else. */
+function hugeKey({ item, chunks }) {
+  const read = { chunks: 0 };
+  const fetch = async (url) => {
+    if (String(url).includes("/content")) {
+      const chunk = new Uint8Array(1024 * 1024).fill(97);
+      return new Response(new ReadableStream({
+        pull(controller) {
+          if (read.chunks >= chunks) return controller.close();
+          read.chunks += 1;
+          controller.enqueue(chunk);
+        }
+      }), { status: 200 });
+    }
+    return new Response(JSON.stringify(item), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  return { key: { token: "t", fetch }, read };
+}
+
+test("OneDrive: a file past 50 MB is refused as it downloads, never read whole into the server's memory", async () => {
+  const { key, read } = hugeKey({ item: { id: "v1", name: "film.mp4" }, chunks: 80 });
+  await assert.rejects(microsoft.downloadFile(key, "v1"), { message: "That file is over 50 MB, too big to keep a copy." });
+  assert.equal(read.chunks, 52, "it stops at the first MiB past 50");
+});
+
+test("OneDrive: reading a huge text file reads only what the bot is given, its first 60,000 characters", async () => {
+  const { key, read } = hugeKey({ item: { id: "v1", name: "log.txt" }, chunks: 80 });
+  const { name, text } = await microsoft.readFileText(key, "v1");
+  assert.deepEqual([name, text.length, text.slice(0, 3)], ["log.txt", 60000, "aaa"]);
+  assert.equal(read.chunks, 2, "it stops after the first MiB");
+});

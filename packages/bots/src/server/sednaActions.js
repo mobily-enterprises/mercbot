@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { ConnectedAppError, connectedKey, sendOrSimulate } from "./connectedApps.js";
 import { eventMessage } from "./eventMessage.js";
+import { UPLOAD_MAX_BYTES } from "./sednaApi.js";
 import * as sedna from "./sednaChanges.js";
 
 // Sedna's writes (D-94), each an action that goes through approvals.decide() like every other write: a message sent,
@@ -54,7 +55,12 @@ async function botFiles(context, paths = []) {
   return Promise.all(paths.map(async (path) => {
     const file = await context.files.store.existingFile(context.place, path).catch(() => null);
     if (!file) throw new ConnectedAppError(`There's no file ${path} among the bot's files. Nothing was sent.`);
-    return { name: String(path).split("/").pop(), bytes: await readFile(file.real) };
+    const name = String(path).split("/").pop();
+    // Its size as it is now, before any of it is read: a file that grew since its card was made never fills memory.
+    if (file.stat.size > UPLOAD_MAX_BYTES) {
+      throw new ConnectedAppError(`${name} is ${Math.ceil(file.stat.size / 1048576)} MB; attachments added from here are 10 MB at most. Nothing was changed.`);
+    }
+    return { name, bytes: await readFile(file.real) };
   }));
 }
 

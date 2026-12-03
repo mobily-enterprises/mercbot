@@ -1,5 +1,5 @@
 import { resolveAuditActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
-import { isRollup } from "../shared/calculated.js";
+import { calculatedUsing, isRollup } from "../shared/calculated.js";
 import { allows, accessOf, levelWords, ownerFieldOf } from "../shared/tableAccess.js";
 import { isFenced, linkedRows } from "./visitorAccess.js";
 import { bothWhere } from "./sqlPlan.js";
@@ -8,6 +8,40 @@ import { GateError } from "./validate.js";
 // The data gate's keeper of private tables (D-138): who a gate ctx is (a member, the person a bot works for or a job runs
 // as; a public app's visitor, whom visitor access holds instead), worked out once a ctx, and whether they may read or
 // change a table's records. Every read and write of records comes through the gate, so this is the one place it's kept.
+// A call made for a chat (a bot's, `ctx.chatReaders`) also keeps D-112's one reading rule: what the bot finds, everyone
+// who can open the chat reads, so a private table is reached only when every one of them may read it.
+
+/**
+ * The refusal of a private table in a chat someone may open who may not read it (D-112), in the words a bot reads.
+ * @param {{ label: string }} table
+ */
+const notForThisChat = (table) =>
+  new GateError(403, `${table.label} is private, and not everyone who can open this chat may see its records, so you can't use it here: ` +
+    "say so, and that it can be used in a chat whose people may all see it.", { code: "apps_table_private", params: { table: table.label } });
+
+/**
+ * Whether everyone who can open a chat (`readers`, each `{ person, role }`) may read a table's records (D-112, D-138): a
+ * table open to everyone always; a private one only when every one of them may, and never when who they are can't be
+ * told (null).
+ * @param {object} table
+ * @param {Array<{ person: string, role: string }> | null} readers
+ */
+export function readableByAll(table, readers) {
+  if (accessOf(table).read === "everyone") return true;
+  return Array.isArray(readers) && readers.every((who) => allows(table, who, "read"));
+}
+
+/**
+ * The person a gate ctx acts as or for, from the call itself, never its input: a member's own call, the person a bot works
+ * for (its turn's call), a job's person (`ctx.person`, null once they left); null for a visitor or a call naming nobody.
+ * @param {object} ctx
+ * @returns {string | null}
+ */
+export function actingPerson(ctx) {
+  if (ctx.visitor || isFenced(ctx)) return null;
+  const person = Object.hasOwn(ctx, "person") ? ctx.person : resolveAuditActorId(ctx.options?.context);
+  return person ? String(person) : null;
+}
 
 /**
  * @param {object} dependencies
@@ -18,6 +52,7 @@ import { GateError } from "./validate.js";
  */
 export function createTableGuard({ tableFor, roleOf, loadTables }) {
   const known = new WeakMap();
+  const chats = new WeakMap();
 
   /**
    * Who a ctx is: `{ visitor: true }`, or `{ person, role }` (a job's ctx names its person as `person`, null when they
@@ -26,14 +61,29 @@ export function createTableGuard({ tableFor, roleOf, loadTables }) {
   function whoOf(ctx) {
     if (ctx.visitor || isFenced(ctx)) return Promise.resolve({ visitor: true });
     if (!known.has(ctx)) {
-      const person = Object.hasOwn(ctx, "person") ? ctx.person : resolveAuditActorId(ctx.options?.context);
-      const role = person ? roleOf(String(person), ctx.options) : Promise.resolve(null);
-      known.set(ctx, role.then((found) => ({ person: person ? String(person) : null, role: found })));
+      const person = actingPerson(ctx);
+      const role = person ? roleOf(person, ctx.options) : Promise.resolve(null);
+      known.set(ctx, role.then((found) => ({ person, role: found })));
     }
     return known.get(ctx);
   }
 
-  /** A table of the call's home, as tableFor answers it, refused (403) to someone who may not read it, or change it (`forWrite`). */
+  /**
+   * Whether a call made for a chat (`ctx.chatReaders`, which answers everyone who can open it) may reach a table: always
+   * without a chat, else only when every one of them may read it (readableByAll). Who they are is asked once a call
+   * however many ctx copies carry it, and only for a private table.
+   */
+  async function chatReads(ctx, table) {
+    const readers = ctx.chatReaders;
+    if (typeof readers !== "function" || accessOf(table).read === "everyone") return true;
+    if (!chats.has(readers)) chats.set(readers, Promise.resolve(readers()));
+    return readableByAll(table, await chats.get(readers));
+  }
+
+  /**
+   * A table of the call's home, as tableFor answers it, refused (403) to someone who may not read it, or change it
+   * (`forWrite`), and in a chat whose every reader may not read it (what a change answers, the chat reads too).
+   */
   async function tableAs(ctx, tableIdOrKey, { forWrite = false } = {}) {
     const found = await tableFor(tableIdOrKey, ctx.options, { forWrite });
     if (ownerFieldOf(found.table) && (ctx.visitor || isFenced(ctx))) {
@@ -51,19 +101,49 @@ export function createTableGuard({ tableFor, roleOf, loadTables }) {
         params: { table: found.table.label }
       });
     }
+    if (!(await chatReads(ctx, found.table))) throw notForThisChat(found.table);
     return found;
   }
 
-  /** Whether a ctx may `mode` ("read" or "change") a table's records: for what links show, related records, lists of tables. */
-  const can = async (ctx, table, mode) => allows(table, await whoOf(ctx), mode);
+  /**
+   * Whether a ctx may `mode` ("read" or "change") a table's records, in its chat when it has one: for what links show,
+   * related records, roll-ups, Activity and lists of tables.
+   */
+  const can = async (ctx, table, mode) => allows(table, await whoOf(ctx), mode) && (await chatReads(ctx, table));
   const canRead = (ctx, table) => can(ctx, table, "read");
 
-  /** Records' roll-ups over a table the ctx may not read, emptied: a total of what they can't see is theirs neither. */
+  /**
+   * The fields of `table` whose values a ctx may not have: its roll-ups over a table the ctx may not read, and the
+   * calculated fields worked out from them. A total of what they can't see is theirs neither.
+   */
+  async function hiddenFields(ctx, table, tables) {
+    const rollups = [];
+    for (const field of table.fields.filter(isRollup)) {
+      if (!(await canRead(ctx, tables.find((entry) => entry.id === field.options.rollup.from)))) rollups.push(field);
+    }
+    return [...new Set([...rollups, ...rollups.flatMap((field) => calculatedUsing(table, field.id))])];
+  }
+
+  /** Records' hidden fields (hiddenFields), emptied. */
   async function hideRollups(ctx, table, tables, records) {
-    const who = await whoOf(ctx);
-    const hidden = table.fields.filter((field) => isRollup(field) && !allows(tables.find((entry) => entry.id === field.options.rollup.from), who, "read"));
+    const hidden = await hiddenFields(ctx, table, tables);
     for (const record of hidden.length ? records : []) for (const field of hidden) record[field.id] = null;
     return records;
+  }
+
+  /**
+   * Refuses a read that filters, sorts, groups or totals by a field whose values the ctx may not have (hiddenFields):
+   * its answer would tell them, as `pay > 500000` tells a pay they can't see. `fieldIds` are the read's fields.
+   */
+  async function refuseHidden(ctx, table, tables, fieldIds) {
+    const asked = new Set(fieldIds.filter(Boolean));
+    if (!asked.size) return;
+    const field = (await hiddenFields(ctx, table, tables)).find((entry) => asked.has(entry.id));
+    if (!field) return;
+    throw new GateError(403, `${field.label} adds up records you can't see, so ${table.label} can't be filtered, sorted or totalled by it.`, {
+      code: "apps_table_private",
+      params: { table: table.label, field: field.label }
+    });
   }
 
   // Personal tables (D-145): each person reaches only their own records. A job's run works for everyone (`everyone`, which
@@ -133,12 +213,20 @@ export function createTableGuard({ tableFor, roleOf, loadTables }) {
     return Object.fromEntries(Object.entries(values).filter(([fieldId]) => fieldId !== owner.id));
   }
 
-  /** Activity entries with a personal table's values shown only to who made the change: others see what, never what it held. */
+  /**
+   * Activity entries with a personal table's values shown only to who made the change, and a private table's (D-138) only
+   * to whom may read it: others see what, never what it held.
+   */
   async function maskActivity(ctx, entries) {
-    const personal = new Set((await loadTables(ctx.options)).filter((table) => ownerFieldOf(table)).map((table) => table.id));
-    if (!entries.some((entry) => personal.has(entry.tableId))) return entries;
-    const { person } = await whoOf(ctx);
-    return entries.map((entry) => (personal.has(entry.tableId) && String(entry.actor?.id ?? "") !== String(person ?? "") ? { ...entry, changes: null } : entry));
+    const tables = await loadTables(ctx.options);
+    const who = await whoOf(ctx);
+    const personal = new Set(tables.filter((table) => ownerFieldOf(table)).map((table) => table.id));
+    const readable = await Promise.all(tables.map((table) => canRead(ctx, table)));
+    const unreadable = new Set(tables.filter((_table, index) => !readable[index]).map((table) => table.id));
+    if (!entries.some((entry) => personal.has(entry.tableId) || unreadable.has(entry.tableId))) return entries;
+    const hidden = (entry) =>
+      unreadable.has(entry.tableId) || (personal.has(entry.tableId) && String(entry.actor?.id ?? "") !== String(who.person ?? ""));
+    return entries.map((entry) => (hidden(entry) ? { ...entry, changes: null } : entry));
   }
 
   return Object.freeze({
@@ -153,6 +241,7 @@ export function createTableGuard({ tableFor, roleOf, loadTables }) {
     tableAs,
     can,
     canRead,
-    hideRollups
+    hideRollups,
+    refuseHidden
   });
 }

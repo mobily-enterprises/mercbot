@@ -26,7 +26,8 @@ the `mercbot.apps` capability, and its part of an app's Overview through `appPar
 - Visitor access (D-66), `public.tables.<table>`: `can` list | get | create | update | delete;
   `rows` all | own | a formula over the table and `visitor`; `owner` (an email field); `read`
   (fields visitors receive, filter, sort, group or sum by); `write` (fields their requests write,
-  presets included, never the owner). Anything unlisted is refused; update and delete need rows
+  a preset of the page's param included; never the owner, nor a public form's fixed presets, which the
+  runtime writes past the fence for that one create, `withPresets`). Anything unlisted is refused; update and delete need rows
   own, and own needs `signIn: "required"`. The save check refuses unknown settings and public
   screens that use anything unlisted, hand tasks to bots or mark records obsolete. It refuses the
   earlier rules (`read`, `owner`, `create`, `update`, no `can`), naming the settings to list.

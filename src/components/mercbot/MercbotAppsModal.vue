@@ -559,6 +559,7 @@ function openTemplates() {
               <v-icon :icon="toolsOpen ? '$collapse' : '$expand'" size="18" />
             </button>
             <div v-if="toolsOpen" class="mb-tools__list">
+              <p v-if="!managesHome" class="mb-tools__note">An owner or admin of the home switches its tools.</p>
               <div v-for="action in current.actions" :key="action.id" class="mb-tools__row">
                 <span>{{ action.name }}</span>
                 <button
@@ -568,6 +569,8 @@ function openTemplates() {
                   :class="{ 'mb-tools__switch--on': action.enabled }"
                   :aria-checked="action.enabled"
                   :aria-label="action.name"
+                  :aria-disabled="managesHome ? undefined : 'true'"
+                  :disabled="!managesHome"
                   @click="setAction(current, action)"
                 >
                   <span class="mb-tools__knob" />

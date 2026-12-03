@@ -161,20 +161,22 @@ export function buildCalendarTools({
           Promise.all(
             accounts.map(async (entry) => ({
               account: entry.account,
-              ...(await CALENDARS[entry.pluginId].calendarEvents(entry.key, { from, to, timeZone: timezone }))
+              // A search asks the calendar app for the words where it can (Google's `q`), so only those events are read.
+              ...(await CALENDARS[entry.pluginId].calendarEvents(entry.key, { from, to, timeZone: timezone, ...(action === "search" ? { q: words.trim() } : {}) }))
             }))
           ),
           "Reading the calendar"
         );
         if (action === "search") {
           const wantedWords = words.toLowerCase().split(/\s+/u).filter(Boolean);
+          // An app that can't search them (Outlook's calendar view) is matched here, by title, place or calendar.
           const matches = (event) =>
             wantedWords.every((word) => `${event.title} ${event.location || ""} ${event.calendar || ""}`.toLowerCase().includes(word));
           return {
-            calendars: read.map(({ account: name, timeZone, events }) => ({
+            calendars: read.map(({ account: name, timeZone, events, searched }) => ({
               account: name,
               sayTimesAs: zoneName(timeZone),
-              events: events.filter(matches)
+              events: searched ? events : events.filter(matches)
             })),
             ...(read.some((entry) => entry.incomplete) ? { howToAnswer: INCOMPLETE } : {})
           };

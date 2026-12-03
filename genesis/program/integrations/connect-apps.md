@@ -308,7 +308,10 @@ signed-in person who owns the account instead. Without one, a copy linked to a h
 no default, and without it Settings says none is set up and linking refuses) borrows the hub's app: the hub keeps the
 long-lived permission and the copy fetches hourly keys, calling the provider itself. Linking is Settings → Mercbot
 account (`POST /api/bridge/link`, `POST /api/bridge/link/check`; its status and unlinking are asked from the current
-home, `GET/DELETE /api/w/:workspaceSlug/bridge/link`): the copy asks the hub for a link request
+home, `GET/DELETE /api/w/:workspaceSlug/bridge/link`). The link is every home's, so only whoever runs this copy
+(`mercbot.copy-runners`, D-84) starts or claims it (403 `integrations_link_forbidden` otherwise; the status's `canLink` says whether Settings offers Link), and each of the
+two routes takes ten requests a minute from one address, as the routes that start a sign-in (`.../connect`), check API
+credentials (`.../credentials`) and search an app's users (`.../app-users`) do. The copy asks the hub for a link request
 (`POST /api/bridge/link-requests`), the person approves its code at the hub's approval address (the page checks for
 15 minutes, then says "The link wasn't approved in time. Start again."), and the copy claims its
 install token once (`POST /api/bridge/link-requests/:id/claim`). It then calls the hub's

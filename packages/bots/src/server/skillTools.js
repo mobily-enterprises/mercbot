@@ -29,9 +29,12 @@ export function buildSkillTools({
    * Skills: Mercbot's own and the person's, read before doing the job. The person's
    * can be saved, changed and deleted, only when they agree, taught tasks too.
    */
-  const ownSkills = () => integrations.skills(call);
+  // The person's own skill of a name, read alone (never all of theirs, each up to 50,000 characters).
+  const ownSkill = (name) => integrations.skillNamed(name, call);
   async function readSkill({ acknowledgement, name }) {
-    const skill = findSkill(name, [...await ownSkills(), ...botSkills.map((entry, index) => ({ ...entry, id: `t${index}` }))]);
+    // Mercbot's first, then the person's, then the bot's template's, as findSkill orders them.
+    const templates = botSkills.map((entry, index) => ({ ...entry, id: `t${index}` }));
+    const skill = findSkill(name) || await ownSkill(name) || findSkill(name, templates);
     if (!skill) return { error: `There's no skill called "${name}".` };
     await postLead(acknowledgement);
     skillsRead.add(skill.name);
@@ -50,7 +53,7 @@ export function buildSkillTools({
     })
   );
   async function saveSkill({ name, description, instructions, replaces }) {
-    const existing = replaces ? (await ownSkills()).find((skill) => skill.name.toLowerCase() === replaces.trim().toLowerCase()) : null;
+    const existing = replaces ? await ownSkill(replaces) : null;
     if (replaces && !existing) return { error: `There's no skill of theirs called "${replaces}".` };
     const skill = existing
       ? (await integrations.updateSkill(existing.id, { name, description, instructions }, call)).skill
@@ -78,7 +81,7 @@ export function buildSkillTools({
     })
   );
   async function deleteSkill({ name }) {
-    const existing = (await ownSkills()).find((skill) => skill.name.toLowerCase() === name.trim().toLowerCase());
+    const existing = await ownSkill(name);
     if (!existing) return { error: `There's no skill of theirs called "${name}".` };
     await integrations.deleteSkill(existing.id, call);
     return { status: "deleted", name: existing.name };

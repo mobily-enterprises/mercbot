@@ -15,6 +15,10 @@ const VISITOR_DAILY = 3;
 // person a day, whatever its sending switches say (it stays inside the person's own chat).
 const TELL = Object.freeze({ chars: 2000, daily: 20 });
 const TO_MAX = 10;
+// Days' send counts kept (the limits read today's), and the sweep's batches.
+const SENT_DAYS = 90;
+const PRUNE_BATCH = 1000;
+const PRUNE_BATCHES = 50;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 
 /** A refusal of a send, in words for the app's people. */
@@ -78,6 +82,19 @@ export function createAppSending({ resources, connected, homeBots }) {
       else await appSendCounts.create({ appId, day: dayNow(), what, count: by }, { ...txOptions, returning: "none" });
       return true;
     }));
+  }
+
+  /**
+   * Days' counts past SENT_DAYS, in every home (the hourly sweep, `options` the system's): a batch of a thousand at a
+   * time (ix_app_send_counts_day), at most PRUNE_BATCHES of them a sweep.
+   */
+  async function prune(options) {
+    const before = new Date(Date.now() - SENT_DAYS * 86_400_000).toISOString().slice(0, 10);
+    for (let batch = 0; batch < PRUNE_BATCHES; batch += 1) {
+      const old = await appSendCounts.queryAll({ filters: { dayBefore: before }, fields: ["id"], take: PRUNE_BATCH }, passedOn(options));
+      if (old.length) await appSendCounts.deleteWhere({ id: old.map((row) => String(row.id)) }, passedOn(options));
+      if (old.length < PRUNE_BATCH) return;
+    }
   }
 
   const recorded = (ctx, app, sent) => auditEvents.create(
@@ -189,7 +206,8 @@ export function createAppSending({ resources, connected, homeBots }) {
     notify,
     email,
     fromRun,
-    tellFromRun
+    tellFromRun,
+    prune
   });
 }
 

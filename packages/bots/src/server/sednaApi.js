@@ -29,6 +29,8 @@ export class SednaUncertainError extends ConnectedAppError {}
 const EVENT_PAGES = 5;
 const MESSAGES_OPENED = 40;
 const TEXT_MAX = 20000;
+// The pages of templates a list follows at most: a team's templates are a short list of its own.
+const TEMPLATE_PAGES = 20;
 // A routine's run reads this much of the events feed at most; what's left waits for its next run (feedSince).
 const FEED_PAGES = 10;
 const FEED_OPENED = 30;
@@ -408,11 +410,24 @@ const ownTemplate = (template, person) => {
   return Boolean(template.attributes?.allTeams) || !teams || teams.some((id) => teamIds(person).has(id));
 };
 
-/** The enabled templates of the person's teams, optionally with words in their name. */
+/**
+ * The enabled templates of the person's teams, optionally with words in their name: every page Sedna answers, following
+ * its next-page links (up to TEMPLATE_PAGES), so a template past the first is listed and readable.
+ */
 export async function listTemplates(access, person, words = "") {
-  const body = await sednaGet(access, "/template", { "filter[team]": person.teams.map((team) => team.id).join(","), "filter[enabled]": "true" });
+  const templates = [];
+  let cursor = "";
+  for (let page = 0; page < TEMPLATE_PAGES; page += 1) {
+    const body = await sednaGet(access, "/template", {
+      "filter[team]": person.teams.map((team) => team.id).join(","), "filter[enabled]": "true", ...(cursor ? { "page[cursor]": cursor } : {})
+    });
+    templates.push(...(body.data || []));
+    const next = cursorOf(body.links?.next, access);
+    if (!next || next === cursor) break;
+    cursor = next;
+  }
   const lower = String(words || "").toLowerCase();
-  return (body.data || [])
+  return templates
     .filter((template) => ownTemplate(template, person) && String(template.attributes?.name || "").toLowerCase().includes(lower))
     .map((template) => ({ id: String(template.id), name: String(template.attributes?.name || ""), subject: String(template.attributes?.subject || ""), type: template.attributes?.type || null }));
 }

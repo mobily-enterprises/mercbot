@@ -287,6 +287,23 @@ test("the person cancels a request; a late answer is ignored", async (context) =
   await assert.rejects(f.turns.cancelRequest(request.id, memberOptions({ userId: kim, homeId: f.homeId })), { statusCode: 404, code: "bots_request_not_found", message: "That request isn't yours." });
 });
 
+test("someone else who can open the asking room still can't cancel the person's request", async (context) => {
+  const f = await setup(context, ["Asker", "Builder"], {
+    together: true,
+    reply: async (current, _history, tools, _state, prompt) => {
+      if (String(current.id) === String(f.bots.Asker.id) && !prompt) await f.askBot(tools, "Builder", "Make an app.");
+      return { text: "OK.", transcript: [] };
+    }
+  });
+  await f.ask("Ask the Builder for an app");
+  const request = await requestOf(f);
+  const { people: [kim] } = await homeOfPeople(f, ["Kim"]);
+  await f.knex("workspace_memberships").insert({ workspace_id: f.homeId, user_id: kim, role_sid: "member", status: "active" });
+  await assert.rejects(f.turns.cancelRequest(request.id, memberOptions({ userId: kim, homeId: f.homeId })), { statusCode: 404, code: "bots_request_not_found", message: "That request isn't yours." });
+  assert.notEqual((await requestOf(f)).status, "cancelled");
+  await settle(f);
+});
+
 /**
  * The request as one side (`armed`: "cancel" or "answer") reads it, with the other side landing just after that read,
  * before its own change: as when the person's Cancel and the asked bot's answer arrive together on two servers.
@@ -354,6 +371,102 @@ test("a Cancel that lands while the asked bot's answer is on its way stands: the
   assert.equal(late.status, "closed");
   assert.equal((await card(f)).status, "cancelled");
   assert.equal(await lastText(f, f.bots.Asker), "Cancelled, as you asked.");
+});
+
+test("a Cancel that lands while the asked bot's question back is on its way stands: the question is refused", async (context) => {
+  const race = { armed: null, other: null };
+  let late = null;
+  const f = await setup(context, ["Asker", "Builder"], {
+    records: raceAfterRead(race),
+    reply: async (current, _history, tools, _state, prompt) => {
+      if (String(current.id) === String(f.bots.Builder.id)) {
+        if (!late) {
+          race.other = (request) => f.turns.cancelRequest(request.id, f.as);
+          race.armed = "answer";
+          late = await tools.askBack.execute({ question: "Which colour should it be?" });
+        }
+        return { text: "Asked.", transcript: [] };
+      }
+      if (!prompt) await tools.askBot.execute({ bot: f.name("Builder"), brief: "Make an app." });
+      return { text: prompt.includes("cancelled") ? "Cancelled, as you asked." : "OK.", transcript: [] };
+    }
+  });
+  await f.ask("Ask the Builder for an app");
+  await settle(f);
+  const request = await requestOf(f);
+  assert.deepEqual([request.status, request.question, request.questions], ["cancelled", null, 0]);
+  assert.deepEqual(late, { status: "closed", note: "That request was cancelled or already finished." });
+  assert.equal((await card(f)).status, "cancelled");
+  assert.equal(await lastText(f, f.bots.Asker), "Cancelled, as you asked.");
+});
+
+test("a Cancel that lands while the asking bot's answer to a question is on its way stands: the answer is refused", async (context) => {
+  const race = { armed: null, other: null };
+  let asked = false;
+  let late = null;
+  const f = await setup(context, ["Asker", "Builder"], {
+    records: raceAfterRead(race),
+    reply: async (current, _history, tools, _state, prompt) => {
+      if (String(current.id) === String(f.bots.Asker.id)) {
+        if (!prompt) await tools.askBot.execute({ bot: f.name("Builder"), brief: "Make a plant app in my favourite colour." });
+        if (prompt?.includes("asks about what you asked") && !late) {
+          race.other = (request) => f.turns.cancelRequest(request.id, f.as);
+          race.armed = "answer";
+          late = await tools.answerBot.execute({ answer: "Green, please." });
+        }
+        return { text: prompt?.includes("cancelled") ? "Cancelled, as you asked." : "OK.", transcript: [] };
+      }
+      if (!asked) {
+        asked = true;
+        await tools.askBack.execute({ question: "Which colour should it be?" });
+      }
+      return { text: "Waiting.", transcript: [] };
+    }
+  });
+  await f.ask("Have the Builder make a plant app");
+  await settle(f);
+  const request = await requestOf(f);
+  assert.deepEqual([request.status, request.reply], ["cancelled", null]);
+  assert.deepEqual(late, { status: "closed", note: "There's no question waiting for an answer any more." });
+  assert.equal((await card(f)).status, "cancelled");
+});
+
+test("a bot asking another the same thing twice at once makes one request: the second is told to wait for the first", async (context) => {
+  const race = { armed: false, other: null };
+  const results = [];
+  const f = await setup(context, ["Asker", "Builder"], {
+    // The first ask finds no open request, then the second asks in full before the first makes its own.
+    records: (records) => ({
+      ...records,
+      work: {
+        ...records.work,
+        openRequestBetween: async (...args) => {
+          const open = await records.work.openRequestBetween(...args);
+          if (race.armed) {
+            race.armed = false;
+            await race.other();
+          }
+          return open;
+        }
+      }
+    }),
+    reply: async (current, _history, tools, _state, prompt) => {
+      if (String(current.id) === String(f.bots.Asker.id) && !prompt) {
+        race.other = async () => results.push(await tools.askBot.execute({ bot: f.name("Builder"), brief: "Make an app, second." }));
+        race.armed = true;
+        results.push(await tools.askBot.execute({ bot: f.name("Builder"), brief: "Make an app." }));
+      }
+      return { text: "OK.", transcript: [] };
+    }
+  });
+  await f.ask("Ask the Builder for an app");
+  await settle(f);
+  assert.deepEqual(results.map((result) => result.status ?? result.error), [
+    "asked",
+    `You've already asked ${f.name("Builder")} something that isn't finished yet. Wait for that answer first.`
+  ]);
+  const requests = await f.knex("bot_requests").where({ conversation_id: f.chat }).pluck("brief");
+  assert.deepEqual(requests, ["Make an app, second."]);
 });
 
 /** How long the asked bot's model call would stream: a Cancel must end it long before. */

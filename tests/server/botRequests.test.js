@@ -25,3 +25,22 @@ test("work another bot asked for never counts as the person's own request", asyn
   assert.equal(byBot.after[0].body.requestId, "42", "the card belongs to the request");
   assert.deepEqual(await byBot.tools.sendDraft.execute({}), { error: "Only the person can send this: they press Send on the card, or tell you in their own chat." });
 });
+
+test("a routine's run never counts as the person's own request, so a forward it makes waits on a card", async () => {
+  const seen = [];
+  const approvals = {
+    decide: async (_what, { reversible } = {}) => {
+      seen.push(reversible);
+      return reversible ? "allow" : "ask";
+    }
+  };
+  const seat = { id: "3", workspace_id: "1", user_id: "7", chat_id: "5", chat_bot_id: "11", chat: { id: "5", kind: "public" } };
+  const routine = buildTools(turnDoubles({ approvals, computer: null, seat, routineRun: true }));
+  const args = { id: "msg-12345", to: ["kim@brokers.example"], account: "me@example.com", personAsked: true };
+  const parked = await routine.attempt("forward_email", args);
+  assert.deepEqual(seen, [false], "never reversible, whatever the model says");
+  assert.equal(parked.status, "waiting_for_approval");
+  const card = routine.after.find((message) => message.kind === "choice").body;
+  assert.deepEqual([card.action.id, card.action.args.personAsked], ["forward_email", false]);
+  assert.equal(card.question, "Shall I forward this email to kim@brokers.example?");
+});

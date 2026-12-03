@@ -257,7 +257,10 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   Each shows its query's first page (100 unless its limit says); one with more says "The first N of M." under it, as a
   list does, and a board's column counts then read "· N+", never standing for the column's whole (`useBoardCards.js`).
 - **Buttons (D-140):** `if { when, then, else }`, `set` (a declared screen value from a formula, applied by the browser,
-  visitors too), `confirm` (the browser asks first) and "=row" as a row action's record. A create form's file and
+  visitors too), `confirm` (the browser asks first) and "=row" as a row action's record. A group of data steps that
+  updates a record (the row, or a single-record query: Stock's One used, `=row.quantity - 1.0`) reads it again in its
+  transaction under its row lock (`gate.get(…, { txOptions, lock })`, `anyapi.lockRecord`) before its formulas are
+  worked out, so two presses at once each count (`appsStockTemplate.integration.test.js`). A create form's file and
   picture fields go onto the record once its button made it (`created`; a visitor's only for that record, 3 files of
   10 MB), and a picture field takes a photo on a phone. A plain reference to a picture field shows the picture, small,
   to members (`showsPictures`); a visitor sees its name.

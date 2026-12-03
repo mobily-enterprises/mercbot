@@ -27,7 +27,8 @@ import http from "node:http";
 // `addUsers(count)` adds that many users of the organisation, none of them the home's people.
 // `state.tokenDelay` makes a key take that long, so two renewals overlap; `state.expiresIn` is a new
 // key's life in seconds; `state.hideTeams` leaves the teams out of a message's own answer; `state.revoked` turns every
-// client id and secret down, as an organisation's admin deleting the credentials does. `state.forbidden` lists API paths
+// client id and secret down, as an organisation's admin deleting the credentials does. `state.templatePage` answers the
+// templates that many a page, with Sedna's next-page link (all on one page by default). `state.forbidden` lists API paths
 // (as "/company/me") answered 403, as for credentials without that permission. `requests` records each call.
 
 const TENANT = "acme";
@@ -128,7 +129,7 @@ export async function startFakeSedna() {
   const requests = [];
   const state = {
     tokens: 0, busy: 0, retryAfter: "1", window: null, refused: 0, tokenDelay: 0, expiresIn: HOUR, hideTeams: false, revoked: false, basicOnly: false,
-    forbidden: [], failNext: 0, hang: false
+    forbidden: [], failNext: 0, hang: false, templatePage: 0
   };
   const users = USERS.map((user) => ({ ...user }));
   // When each API call in the current window was taken, for `state.window`.
@@ -234,7 +235,12 @@ export async function startFakeSedna() {
     }
     if (kind === "template" && !id) {
       const wanted = query.get("filter[team]")?.split(",").filter(Boolean);
-      return [200, { data: TEMPLATES.filter((template) => template.allTeams || !wanted || template.teams.some((team) => wanted.includes(team))).map(asTemplate) }];
+      const found = TEMPLATES.filter((template) => template.allTeams || !wanted || template.teams.some((team) => wanted.includes(team)));
+      // `state.templatePage` templates a page, the cursor "tpl-N" the Nth page; the last page has no next link.
+      const size = state.templatePage || found.length || 1;
+      const number = Number(String(query.get("page[cursor]") || "").replace(/^tpl-/u, "")) || 1;
+      const next = number * size < found.length ? `https://elsewhere.example/template?page%5Bcursor%5D=tpl-${number + 1}` : "";
+      return [200, { data: found.slice((number - 1) * size, number * size).map(asTemplate), links: { self: "/template", ...(next ? { next } : {}) } }];
     }
     if (kind === "template") {
       const template = TEMPLATES.find((entry) => entry.id === id);

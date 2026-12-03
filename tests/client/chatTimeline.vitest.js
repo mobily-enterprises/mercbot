@@ -362,3 +362,18 @@ describe("a bot's GitHub card", () => {
     expect(part).not.toContain("Choose another repository");
   });
 });
+
+describe("a bot's reply's mentions", () => {
+  // A mention marker the reply puts where markup's attributes are (a link's title) stays words there: the chips that
+  // stand for mentions go only into the reply's text, so a reply never adds attributes or elements of its own choosing.
+  it("are chips in the text and stay words inside a link's title", async () => {
+    const text = 'Ask <@everyone>: see [docs](https://example.com/a "<@everyone> <@bot:7>").';
+    const reply = said(CHEF, text, { body: { text, mentions: [{ id: "7", name: "Chef", color: "#E65100" }] } });
+    const part = item(await timeline({ chat: KITCHEN, messages: [reply] }), reply);
+    const rich = /<div class="mb-rich"[^>]*>(.*?)<\/div>/su.exec(part)?.[1];
+    expect(rich).toBe(
+      '<p>Ask <span class="mb-mention-chip">everyone</span>: see ' +
+        '<a href="https://example.com/a" title="&lt;@everyone&gt; &lt;@bot:7&gt;" target="_blank" rel="noopener noreferrer" class="mb-link">docs</a>.</p>\n'
+    );
+  });
+});

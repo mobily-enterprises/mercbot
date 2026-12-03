@@ -1,3 +1,4 @@
+import { retryLostInsertRace } from "@jskit-ai/database-runtime/shared";
 import { passedOn } from "@jskit-ai/resource-core/shared/callOptions";
 import { personName } from "@local/homes/server/personName";
 import { BotsError, archivedBotRefusal, directChatRefusal } from "../botsError.js";
@@ -24,12 +25,12 @@ const KINDS = new Set(["public", "private"]);
 // What a person may change of their place (sharedChatRepository.js PLACE).
 const PLACE_CHANGES = new Set(PLACE.filter((field) => field !== "mentionedAt"));
 // The most people or bots one call adds to a chat; a home's everyone chat adds its members in pages of this size.
-const ADD_LIMIT = 200;
+export const ADD_LIMIT = 200;
 // A page of a person's chat list (their places, at most the resource's page limit): the page reads on while `next`.
 const LIST_PAGE = 100;
 
 const notFound = () => new BotsError(404, "Chat not found.", { code: "bots_chat_not_found" });
-const archivedRefusal = () =>
+export const archivedRefusal = () =>
   new BotsError(409, "This chat is archived. Unarchive it to continue.", { code: "bots_chat_archived" });
 const personNotFound = () => new BotsError(404, "Person not found.", { code: "bots_person_not_found" });
 /** Whether a chat is a direct one: a person's with a bot, or two people's. */
@@ -115,6 +116,82 @@ function chatChanger(get, conversations, asRow) {
   };
 }
 
+/**
+ * The next position for a bot in the chat: after the last.
+ * @param {ResourceHandle} chatBots
+ * @param {string} chatId
+ * @param {CallOptions} options
+ */
+async function nextBotPosition(chatBots, chatId, options) {
+  const [totals] = await chatBots.aggregate({ measures: { last: { max: "position" } }, filters: { conversationId: String(chatId) } }, passedOn(options));
+  return totals?.last == null ? 0 : Number(totals.last) + 1;
+}
+
+/**
+ * The bots chosen to lead many chats at once, each `{ id, leadChatBotId }` (a chat and its bot's chat_bots id), as a bot
+ * archived, deleted or back from the archive passes or keeps the lead in each (chatLeader.js): one statement, however
+ * many chats. The chats are the caller's to change, read already; answers nothing.
+ * @param {ResourceHandle} conversations
+ */
+function leadersChooser(conversations) {
+  /**
+   * @param {Array<{ id: string, leadChatBotId: string }>} choices
+   * @param {CallOptions} options
+   */
+  return async function chooseLeaders(choices, options) {
+    if (!choices.length) return;
+    await conversations.patchMany(
+      choices.map((choice) => ({ id: String(choice.id), leadChatBotId: String(choice.leadChatBotId) })),
+      { ...passedOn(options), returning: "none" }
+    );
+  };
+}
+
+/**
+ * Each person's direct chat with a bot, made for those who have none yet as `direct` makes one, for many people of the
+ * call's home at once (an app's notice to its members, D-137): in a transaction of its own, one read of the chats they
+ * have and, for the rest, one insert each of the chats, their people and their bot. A first use made meanwhile
+ * (ux_conversations_direct) runs it once more, finding that one. Answers each person's chat id, by their id.
+ * @param {Record<string, ResourceHandle>} resources the records feature's handles
+ * @param {(options: CallOptions) => CallOptions} asHome the call's options with the home's own system context
+ */
+function directsMaker({ bots, conversations, chatPeople, chatBots }, asHome) {
+  /**
+   * @param {string} botId
+   * @param {string[]} userIds members of the call's home
+   * @param {CallOptions} options
+   * @returns {Promise<Map<string, string>>}
+   */
+  return async function directsWith(botId, userIds, options) {
+    const people = [...new Set(userIds.map(String))];
+    if (!people.length) return new Map();
+    if (!isId(botId) || !people.every(isId)) throw personNotFound();
+    const home = asHome(options);
+    const made = () => conversations.withTransaction(home, async (txOptions) => {
+      const found = await conversations.queryAll({ filters: { directBotId: String(botId), directUserIds: people }, fields: ["directUserId"] }, txOptions);
+      const chats = new Map(found.map((chat) => [String(chat.directUserId), String(chat.id)]));
+      const missing = people.filter((userId) => !chats.has(userId));
+      if (!missing.length) return chats;
+      const [bot] = await bots.queryAll({ filters: { id: [String(botId)] }, fields: ["name", "archivedAt"] }, txOptions);
+      if (!bot) throw new BotsError(404, "Bot not found.", { code: "bots_bot_not_found" });
+      if (bot.archivedAt) throw archivedBotRefusal({ name: bot.name });
+      const created = await conversations.createMany(
+        missing.map((userId) => ({ kind: "private", madeBy: userId, directBotId: String(botId), directUserId: userId })),
+        { ...txOptions, returning: "records" }
+      );
+      for (const chat of created) chats.set(String(chat.directUserId), String(chat.id));
+      const seated = (chat) => ({ conversationId: String(chat.id), addedBy: String(chat.directUserId) });
+      await chatPeople.createMany(created.map((chat) => ({ ...seated(chat), userId: String(chat.directUserId) })), { ...txOptions, returning: "none" });
+      await chatBots.createMany(created.map((chat) => ({ ...seated(chat), botId: String(botId), position: 0, readsFromMessageId: null })), {
+        ...txOptions,
+        returning: "none"
+      });
+      return chats;
+    });
+    return retryLostInsertRace(home, made);
+  };
+}
+
 const callers = createCallerReaders();
 
 /** The caller's person, or null for work done for no one. */
@@ -124,6 +201,25 @@ function personOrNull(options) {
   } catch {
     return null;
   }
+}
+
+/**
+ * Everyone who can open a chat (D-112), each `{ person, role }` with their role in the home: a public room's every
+ * active member of the home, any other chat's own people who are still in it. What a bot in the chat writes, they all
+ * read, so it uses only what every one of them may (a private table, D-138). Null for no chat (one the caller can't
+ * read). One read of the home's members, and one of the chat's people for a chat of its own people.
+ * @returns {Promise<Array<{ person: string, role: string }> | null>}
+ */
+export async function chatReaders(chat, { memberships, chatPeople, homeOf }, options) {
+  if (!chat) return null;
+  const members = await memberships.listActiveByWorkspaceId(homeOf(options), passedOn(options));
+  const own = chat.kind === "public" && !isDirect(chat)
+    ? null
+    : new Set((await chatPeople.queryAll({ filters: { conversationId: String(chat.id) }, fields: ["userId"] }, passedOn(options)))
+      .map((record) => String(record.userId)));
+  return members
+    .filter((member) => !own || own.has(String(member.userId)))
+    .map((member) => ({ person: String(member.userId), role: member.roleSid }));
 }
 
 /**
@@ -230,6 +326,7 @@ export function createChatRepository({ resources, systemContext, profiles, membe
   /** The people in one chat. */
   const people = async (chatId, options) => (await peopleOf([String(chatId)], options)).get(String(chatId)) ?? [];
 
+
   /**
    * The bots in some chats, in their order, by chat, as the page shows them (an archived one marked: it stays and
    * doesn't answer, D-108): two reads for them all.
@@ -266,23 +363,26 @@ export function createChatRepository({ resources, systemContext, profiles, membe
   /**
    * A page of the person's chats in the home, each with their place in it (`place`): what the chat list shows, read a
    * page of their places at a time (`after`: the page before's `next`, null after the last), newest chat first, an
-   * order no chat moves in while a list is read page by page, as it would by activity. Hidden ones come with `hidden`,
-   * archived ones with `archived` (the page asks for both and arranges them itself); without `archived` a page leaves
-   * its archived chats out, so it can be short. One read of the page's places and one of their chats.
+   * order no chat moves in while a list is read page by page. Archived chats are left out in the query; `archived:
+   * "only"` lists them alone, hidden or not (with `q`, those whose title holds it; with `ids`, those of these chats).
+   * Hidden ones come with `hidden`. One read of the page's places and one of their chats.
    * @param {CallOptions} options
-   * @param {{ hidden?: boolean, archived?: boolean, after?: string | null }} [only]
+   * @param {{ hidden?: boolean, archived?: boolean | "only", after?: string | null, q?: string, ids?: string[] | null }} [only]
    * @returns {Promise<{ chats: object[], next: string | null }>}
    */
-  async function ofPerson(options, { hidden = false, archived = false, after = null } = {}) {
+  async function ofPerson(options, { hidden = false, archived = false, after = null, q = "", ids = null } = {}) {
+    const apart = archived === "only";
+    const filters = { userId: personOf(options), inArchived: apart, ...(hidden || apart ? {} : { hidden: false }) };
+    if (apart && String(q).trim()) filters.inTitled = String(q).trim();
+    if (apart && ids) filters.conversationIds = ids.filter(isId).map(String);
     const { records: places, page } = await chatPeople.query({
-      filters: { userId: personOf(options), ...(hidden ? {} : { hidden: false }) },
+      filters,
       sort: ["-conversationId"],
       page: { size: LIST_PAGE, ...(after ? { after: String(after) } : {}) }
     }, passedOn(options));
     if (!places.length) return { chats: [], next: null };
     const placeOf = new Map(places.map((place) => [String(place.conversationId), place]));
-    const filters = { id: [...placeOf.keys()], ...(archived ? {} : { archived: false }) };
-    const found = await conversations.queryAll({ filters, sort: ["-id"] }, passedOn(options));
+    const found = await conversations.queryAll({ filters: { id: [...placeOf.keys()], archived: apart }, sort: ["-id"] }, passedOn(options));
     const chats = found.map((chat) => ({
       ...asRow(chat, options),
       place: Object.fromEntries(PLACE.map((field) => [field, placeOf.get(String(chat.id))?.[field] ?? null]))
@@ -303,22 +403,18 @@ export function createChatRepository({ resources, systemContext, profiles, membe
     return records.length > 0;
   }
 
-  /** The next position for a bot in the chat: after the last. */
-  async function nextBotPosition(chatId, options) {
-    const [totals] = await chatBots.aggregate({ measures: { last: { max: "position" } }, filters: { conversationId: String(chatId) } }, passedOn(options));
-    return totals?.last == null ? 0 : Number(totals.last) + 1;
-  }
-
   /** People rows added to a chat, skipping anyone already in it (chat_people_person_unique). */
   async function seatPeople(chatId, userIds, addedBy, txOptions) {
     const rows = [...new Set(userIds.map(String))].map((userId) => ({ conversationId: String(chatId), userId, addedBy }));
+    let added = 0;
     for (let start = 0; start < rows.length; start += ADD_LIMIT) {
-      await chatPeople.createMany(rows.slice(start, start + ADD_LIMIT), {
+      added += await chatPeople.createMany(rows.slice(start, start + ADD_LIMIT), {
         ...homeWide(txOptions, systemContext("a chat's people are added by whoever may add them")),
         onConflict: { keys: ["conversationId", "workspaceId", "userId"], action: "ignore" },
-        returning: "none"
+        returning: "count"
       });
     }
+    return added;
   }
 
   /**
@@ -327,7 +423,7 @@ export function createChatRepository({ resources, systemContext, profiles, membe
    */
   async function seatBots(chatId, botIds, addedBy, txOptions, readsFrom = null) {
     const wanted = [...new Set(botIds.map(String))];
-    if (!wanted.length) return;
+    if (!wanted.length) return [];
     const found = await bots.queryAll({ filters: { id: wanted }, fields: ["name", "archivedAt"] }, passedOn(txOptions));
     const byId = new Map(found.map((bot) => [String(bot.id), bot]));
     for (const id of wanted) {
@@ -335,13 +431,14 @@ export function createChatRepository({ resources, systemContext, profiles, membe
       if (!bot) throw new BotsError(404, "Bot not found.", { code: "bots_bot_not_found" });
       if (bot.archivedAt) throw archivedBotRefusal({ name: bot.name });
     }
-    const start = await nextBotPosition(chatId, txOptions);
+    const start = await nextBotPosition(chatBots, chatId, txOptions);
     const at = (index) => ({ addedBy, position: start + index, readsFromMessageId: readsFrom });
     const seat = (botId, index) => ({ conversationId: String(chatId), botId, ...at(index) });
-    await chatBots.createMany(wanted.map(seat), {
+    // The new seats: a bot already in the chat keeps its own.
+    return chatBots.createMany(wanted.map(seat), {
       ...passedOn(txOptions),
       onConflict: { keys: ["conversationId", "workspaceId", "botId"], action: "ignore" },
-      returning: "none"
+      returning: "records"
     });
   }
 
@@ -460,14 +557,12 @@ export function createChatRepository({ resources, systemContext, profiles, membe
     return chat;
   }
 
-  /** A person added to a chat by the caller (an active member of the home); answers whether they were new to it. */
-  async function addPerson(chatId, userId, options) {
+  /** People added to a chat by the caller (active members of the home, else none is); answers whether any was new to it. */
+  async function addPeople(chatId, userIds, options) {
     return conversations.withTransaction(passedOn(options), async (txOptions) => {
       await openForMembers(chatId, txOptions);
-      if (!(await isHomeMember(userId, txOptions))) throw personNotFound();
-      const before = await isPerson(chatId, userId, homeWide(txOptions, systemContext("whether someone is already in a chat")));
-      await seatPeople(chatId, [String(userId)], personOrNull(txOptions), txOptions);
-      return !before;
+      await requireHomeMembers(userIds.map(String), txOptions);
+      return (await seatPeople(chatId, userIds, personOrNull(txOptions), txOptions)) > 0;
     });
   }
 
@@ -477,19 +572,18 @@ export function createChatRepository({ resources, systemContext, profiles, membe
   }
 
   /**
-   * A bot added to a chat by the caller, reading only the chat's latest messages and what is said after (its window,
-   * seatWindows.js). Answers its seat there (its chat_bots row; the one it has when it was already in the chat) and
-   * whether the chat had more before it (`windowed`), for the line that says so.
-   * @returns {Promise<{ seat: object | null, windowed: boolean }>}
+   * Bots added to a chat by the caller, each reading only the chat's latest messages and what is said after (its window,
+   * seatWindows.js); one already in it is left as it is. Answers the new seats and whether the chat had more before
+   * them (`windowed`), for the line that says so.
+   * @returns {Promise<{ seats: object[], windowed: boolean }>}
    */
-  async function addBot(chatId, botId, options) {
+  async function addBots(chatId, botIds, options) {
+    if (!botIds.every(isId)) throw new BotsError(404, "Bot not found.", { code: "bots_bot_not_found" });
     return conversations.withTransaction(passedOn(options), async (txOptions) => {
       await openForMembers(chatId, txOptions);
-      const already = await chatBotOf(botId, chatId, txOptions);
-      if (already) return { seat: already, windowed: false };
       const readsFrom = await windows.startFor(chatId, txOptions);
-      await seatBots(chatId, [String(botId)], personOrNull(txOptions), txOptions, readsFrom);
-      return { seat: await chatBotOf(botId, chatId, txOptions), windowed: readsFrom !== null };
+      const seats = await seatBots(chatId, botIds, personOrNull(txOptions), txOptions, readsFrom);
+      return { seats, windowed: seats.length > 0 && readsFrom !== null };
     });
   }
 
@@ -691,6 +785,7 @@ export function createChatRepository({ resources, systemContext, profiles, membe
     bots: botsIn,
     botsOf,
     ofPerson,
+    archivedCount: shared.archivedCount,
     publicRooms: roomsToVisit(conversations, chatPeople),
     tuckedAwayWith: shared.tuckedAwayWith,
     aloneIn: shared.aloneIn,
@@ -698,6 +793,7 @@ export function createChatRepository({ resources, systemContext, profiles, membe
     isPerson,
     create,
     direct,
+    directsWith: directsMaker(resources, (options) => homeWide(options, systemContext("each person's direct chat with a bot is made once"))),
     directWith,
     personDirect,
     everyoneChat,
@@ -708,9 +804,9 @@ export function createChatRepository({ resources, systemContext, profiles, membe
     putAwayAppChats,
     bringBackAppChats,
     changeAppBuilder: builderChanger(conversations, chatBots, resources.botRoutines, personOrNull),
-    addPerson,
+    addPeople,
     joinByWriting,
-    addBot,
+    addBots,
     readFurtherBack: windows.readFurtherBack,
     windowOf: windows.windowOf,
     removePerson,
@@ -718,6 +814,7 @@ export function createChatRepository({ resources, systemContext, profiles, membe
     rename,
     switchJoinIn,
     chooseLeader,
+    chooseLeaders: leadersChooser(conversations),
     archive,
     unarchive,
     remove,

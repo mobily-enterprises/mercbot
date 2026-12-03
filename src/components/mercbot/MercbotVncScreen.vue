@@ -4,7 +4,8 @@ import { computerApi, computerKey } from "./computerApi.js";
 import { attachScreenTouch } from "./screenTouch.js";
 
 // A chat's computer's whole desktop over VNC (D-13, D-197), scaled to fit. View-only unless `control` is on;
-// in control, the person's mouse and keys go through the same connection.
+// in control, the person's mouse and keys go through it. The server lets a screen drive the computer only for the person
+// in control as its ticket was given (D16), so a change of control opens the screen again with a new ticket.
 const props = defineProps({
   // The chat whose computer it is.
   chatId: { type: String, required: true },
@@ -127,6 +128,7 @@ async function connect() {
       if (rfb !== current) return;
       attempts = 0;
       connected.value = true;
+      if (props.control) current.focus();
       emit("connected");
     });
     rfb.addEventListener("disconnect", () => {
@@ -156,11 +158,11 @@ function disconnect() {
   current?.disconnect();
 }
 
-watch(() => props.control, (control) => {
-  if (!rfb) return;
-  rfb.viewOnly = !control;
-  rfb.focusOnClick = control;
-  if (control) rfb.focus();
+watch(() => props.control, () => {
+  disconnect();
+  failed.value = false;
+  attempts = 0;
+  connect();
 });
 
 // Only another chat's computer starts the screen over: doing it needlessly would black it out for a second or two.

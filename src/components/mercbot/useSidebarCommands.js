@@ -9,17 +9,27 @@ import { shellPreferences } from "./shellPreferences.js";
  * open), `open` holds the account menu's dialogs, `copy` copies text to the clipboard and `reportFailure` explains a
  * command that failed: the server's own words where it refused (who may, D-112). `homeName` names the home, for the
  * everyone chat's refusals. `homeSlug` names it for the sidebar's folded sections, saved per device and home; `more`
- * holds each section's "N more" opened, for this visit.
+ * holds each section's "N more" opened, for this visit. `archived` reads the person's archived chats as they're shown
+ * (useArchivedChats).
  * @param {object} options
  * @param {import("vue").Ref<Array<import("../../types.js").ChatSection>>} options.sections The sidebar's sections.
  */
-export function useSidebarCommands({ sections, editingSectionId, store, team, dropChat, open, copy, reportFailure, homeName, homeSlug, more }) {
+export function useSidebarCommands({
+  sections, editingSectionId, store, team, dropChat, open, copy, reportFailure, homeName, homeSlug, more, archived
+}) {
   /** A chat change the server answers with the chat: its new fields go into the list. */
   const updated = ({ chat }) => store.updateChat(chat);
   const place = (chatId, changes) => chatsApi.changePlace(chatId, changes).then(updated);
-  const takeList = (result) => {
-    store.mergeChats(result.chats);
+  // A section or pin command answers only what it changed (the sections, the pins, a chat it moved), never a page of the
+  // list, so the chats the list has (hidden ones, those past its first page) stay as they are.
+  const takeSections = (result) => {
     sections.value = result.sections;
+  };
+  /** The person's pins in their new order (`pins`, their ids), on the chats the list has. */
+  const takePins = ({ pins }) => {
+    pins.forEach((id, pinPosition) => {
+      if (store.knowsChat(id)) store.updateChat({ id, pinPosition, pinned: true });
+    });
   };
   /** A chat change the server answers with the chat, or with it gone for this person. */
   const changed = (result, chatId) => {
@@ -57,15 +67,22 @@ export function useSidebarCommands({ sections, editingSectionId, store, team, dr
     leaveChat: ({ chatId }) => chatsApi.leave(chatId).then((result) => changed(result, chatId)),
     deleteChat: ({ chatId }) => chatsApi.remove(chatId).then(() => dropChat(chatId)),
     addPerson: ({ chatId, userId }) => chatsApi.addPerson(chatId, userId).then(updated),
+    // Invite's picks, people and bots, into a room in one request.
+    invite: ({ chatId, picks }) => chatsApi.addMembers(chatId, {
+      people: picks.filter((pick) => pick.kind === "person").map((pick) => pick.id),
+      bots: picks.filter((pick) => pick.kind !== "person").map((pick) => pick.id)
+    }).then(updated),
     removePerson: ({ chatId, userId }) => chatsApi.removePerson(chatId, userId).then((result) => changed(result, chatId)),
     addBot: ({ chatId, botId }) => chatsApi.addBot(chatId, botId).then(updated),
     removeBot: ({ chatId, botId }) => chatsApi.removeBot(chatId, botId).then(updated),
     makeLeader: ({ chatId, botId }) => chatsApi.chooseLeader(chatId, botId).then(updated),
-    reorderPins: ({ chatIds }) => chatsApi.reorderPins(chatIds).then(takeList),
+    reorderPins: ({ chatIds }) => chatsApi.reorderPins(chatIds).then(takePins),
+    // Made from a chat, the section holds it: the server answers that chat too.
     createSection: async ({ chatId }) => {
       const result = await chatsApi.createSection("New section", chatId);
       const known = new Set(sections.value.map((section) => section.id));
-      takeList(result);
+      takeSections(result);
+      if (result.chat) store.updateChat(result.chat);
       editingSectionId.value = result.sections.find((section) => !known.has(section.id))?.id || "";
     },
     renameSection: ({ sectionId, name }) =>
@@ -86,14 +103,21 @@ export function useSidebarCommands({ sections, editingSectionId, store, team, dr
         throw error;
       }
     },
-    moveSection: ({ sectionId, direction }) => chatsApi.moveSection(sectionId, direction).then(takeList),
-    deleteSection: ({ sectionId }) => chatsApi.removeSection(sectionId).then(takeList),
+    moveSection: ({ sectionId, direction }) => chatsApi.moveSection(sectionId, direction).then(takeSections),
+    // A deleted section's chats go back to the list's main part, as the server puts them.
+    deleteSection: ({ sectionId }) => chatsApi.removeSection(sectionId).then((result) => {
+      takeSections(result);
+      for (const chat of store.chatsNow().filter((entry) => entry.sectionId === sectionId)) store.updateChat({ id: chat.id, sectionId: null });
+    }),
     toggleHidden: () => {
       shellPreferences.hiddenExpanded = !shellPreferences.hiddenExpanded;
     },
+    // Archived chats opened: their first page read, once (useArchivedChats); Show more reads the next.
     toggleArchived: () => {
       shellPreferences.archivedExpanded = !shellPreferences.archivedExpanded;
+      if (shellPreferences.archivedExpanded) return archived.load();
     },
+    moreArchived: () => archived.load({ more: true }),
     // Rooms, People or Bots folded or unfolded by its title, kept on this device for this home.
     foldSection: ({ section }) => {
       const folded = shellPreferences.folded[homeSlug()] || {};

@@ -7,7 +7,7 @@
   "audiences": [
     "personal"
   ],
-  "description": "Roles you've applied for, from saved to offer, with your next step and date for each.",
+  "description": "Roles you've applied for, from saved to offer, with your next step and date for each. Each person's applications are their own.",
   "bot": "job-search-helper",
   "uses": [
     "organisations"
@@ -15,6 +15,7 @@
   "tables": [
     {
       "key": "job_applications",
+      "personal": true,
       "fields": [
         {
           "key": "role",
@@ -441,5 +442,18 @@
         "next_date": "2026-12-04"
       }
     ]
-  }
+  },
+  "upgrades": [
+    {
+      "id": "each-persons-own",
+      "note": "Each application becomes only its applicant's to see, and one a bot added becomes yours.",
+      "steps": [
+        {
+          "own": {
+            "table": "job_applications"
+          }
+        }
+      ]
+    }
+  ]
 }

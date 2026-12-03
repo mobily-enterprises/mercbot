@@ -16,7 +16,7 @@ import { createRecordChecks } from "./recordChecks.js";
 import { createAuditReads } from "./auditReads.js";
 import { createRecordFiles } from "./recordFiles.js";
 import { createRelatedRecords } from "./relatedRecords.js";
-import { createTableGuard } from "./tableGuard.js";
+import { actingPerson, createTableGuard } from "./tableGuard.js";
 import { gateUpgrades } from "./dataUpgrades.js";
 import { isPersonal } from "../shared/tableAccess.js";
 import {
@@ -33,6 +33,8 @@ import {
 } from "./visitorAccess.js";
 
 const IMPORT_MAX = 500;
+// A record's history comes this many changes at a time, newest first (history).
+const HISTORY_PAGE = 50;
 // The record store's calls that read or write rows, which a run's transaction joins (boundTo).
 const ROW_CALLS = new Set(["query", "queryAll", "get", "aggregate", "post", "postMany", "patch", "patchMany", "patchWhere"]);
 
@@ -59,6 +61,13 @@ const CALCULATED_TOTALS_MAX = 5000;
 const measuresOf = (measure, field) =>
   ({ count: { count: "*" }, ...(measure === "sum" || measure === "avg" ? { total: { [measure]: field } } : {}) });
 
+/** Where a change came from (ctx.via), with the person a bot or script acted for when there is one (auditRow). */
+function viaOf(ctx) {
+  const via = ctx.via || {};
+  const person = ctx.actor?.type === "person" ? null : actingPerson(ctx);
+  return person ? { ...via, person } : via;
+}
+
 /** The home a ctx acts in: its call options'. */
 const homeOf = (ctx) => homeIdOf(ctx.options);
 
@@ -75,6 +84,22 @@ const createdChanges = (values) =>
  * too, as a script run's does (D-200): its ctx carries it, so links and rules see what earlier steps wrote.
  */
 const joined = (ctx, given) => (given && !ctx.txOptions ? { ...ctx, txOptions: given } : ctx);
+
+/**
+ * A read's sort and page as AnyAPI takes them. `page.after` (a record id, or "" or "0" for the first page) asks for the
+ * records after it in id order, a page without a count, whose cost is its own rows however far into the table it is
+ * (an export's pages; the read's `next` names the last when more follow); otherwise a numbered page in `sorted` order.
+ */
+function pageOf(page, size, number, sorted) {
+  const keyset = page.after !== undefined && page.after !== null;
+  const after = keyset && !["", "0"].includes(String(page.after)) ? String(page.after) : null;
+  if (after && !/^[1-9]\d{0,17}$/u.test(after)) throw new GateError(400, "That isn't a record to read after.", { code: "apps_page_after_invalid" });
+  return {
+    keyset,
+    sortParams: keyset ? ["id"] : sorted.map((entry) => `${entry.desc ? "-" : ""}${entry.field}`),
+    pageParams: keyset ? { size, ...(after ? { after: `id:${after}` } : {}) } : { size, number }
+  };
+}
 
 /**
  * Every read and write of a home's records.
@@ -131,7 +156,7 @@ export function createDataGate({
   const { membersByName, checkPeople, checkUnique, uniqueTakenIn, labelPeople } = createRecordChecks({ people, homeOf });
   const guard = createTableGuard({ tableFor, roleOf: people.roleOf, loadTables: (options) => registry.loadTables(options) });
   const { newestAudits, activity, actors } = createAuditReads({ auditEvents, repository, masked: guard.maskActivity });
-  const files = createRecordFiles({ impl: recordFiles, homeOf, tableFor, get, update });
+  const files = createRecordFiles({ impl: recordFiles, homeOf, tableFor, tableAs: guard.tableAs, get, update });
   const relatedRecords = createRelatedRecords({ tableAs: guard.tableAs, canRead: guard.canRead, read });
 
   /** A table of the call's home by id, or by its live key. */
@@ -233,30 +258,36 @@ export function createDataGate({
     // works out (`expr`, D-140): the save check refuses the rest in a screen's sort.
     const sorted = sort.filter((entry) => table.fields.some((field) => field.id === entry.field && !isCalculated(field)));
     const ordered = sort.find((entry) => entry.expr) || null;
+    const asked = [...planFields(where?.plan), ...sorted.map((entry) => entry.field), ...exprFields(ordered?.expr)];
+    await guard.refuseHidden(ctx, table, tables, asked);
     if (access) {
-      checkFields(access, table, [...planFields(where?.plan), ...sorted.map((entry) => entry.field), ...exprFields(ordered?.expr)]);
+      checkFields(access, table, asked);
       where = rowsWhere(access, where);
       includeObsolete = false;
     }
     where = bothWhere(where, await guard.mineWhere(ctx, table));
-    const sortParams = sorted.map((entry) => `${entry.desc ? "-" : ""}${entry.field}`);
+    const { keyset, sortParams, pageParams } = pageOf(page, size, number, sorted);
     const result = await api.resources[table.id].query(
-      { queryParams: { ...(sortParams.length ? { sort: sortParams } : {}), page: { size, number } } },
-      { where, includeObsolete, ...(ordered ? { order: { expr: ordered.expr, desc: Boolean(ordered.desc) } } : {}) }
+      { queryParams: { ...(sortParams.length ? { sort: sortParams } : {}), page: pageParams } },
+      { where, includeObsolete, ...(ordered && !keyset ? { order: { expr: ordered.expr, desc: Boolean(ordered.desc) } } : {}) }
     );
     const records = result.data.map((row) => toRecord(table, row)).map((record) => (access ? project(access, record) : record));
-    return {
-      records: await withLinks(ctx, api, tables, table, records),
-      page: { size, number },
-      total: result.meta?.pagination?.total ?? null
-    };
+    const more = keyset
+      ? { page: { size }, next: result.meta?.pagination?.hasMore && records.length ? records.at(-1).id : null }
+      : { page: { size, number }, total: result.meta?.pagination?.total ?? null };
+    return { records: await withLinks(ctx, api, tables, table, records), ...more };
   }
 
-  /** One record. A visitor needs `get`; a record outside their rows, or obsolete, answers 404. */
-  async function get(ctx, tableIdOrKey, id, { includeObsolete = true } = {}) {
+  /**
+   * One record. A visitor needs `get`; a record outside their rows, or obsolete, answers 404. With a transaction and `lock`,
+   * read under its row lock until that ends: what's written from it there starts from the record as the last write left it.
+   */
+  async function get(ctx, tableIdOrKey, id, { includeObsolete = true, txOptions = null, lock = false } = {}) {
+    ctx = joined(ctx, txOptions);
     const { table, tables } = await guard.tableAs(ctx, tableIdOrKey);
     const access = fence(ctx, table, "get");
     const api = await apiFor(ctx, tables, table);
+    if (lock) await anyapi.lockRecord(api, table, id);
     const where = access ? rowsWhere(access, null) : await guard.mineWhere(ctx, table); // a visitor's rows, a person's own
     const row = where
       ? ((await rowsById(api, table, [id], { where, includeObsolete: access ? false : includeObsolete })).get(String(id)) ?? null)
@@ -311,9 +342,13 @@ export function createDataGate({
     }
   }
 
+  /**
+   * A change's audit entry. One a bot or script made names, in its `via`, the person it acted for (from the call, never
+   * its input), so an own step later gives the record to them rather than to whoever runs it (D-145, amended 2 Dec).
+   */
   const auditRow = (ctx, tableId, recordId, action, changes) => ({
     actor: ctx.actor,
-    via: ctx.via || {},
+    via: viaOf(ctx),
     tableId,
     recordId: String(recordId),
     action,
@@ -453,11 +488,17 @@ export function createDataGate({
   const restore = (ctx, tableIdOrKey, id, { txOptions = null } = {}) =>
     change(ctx, tableIdOrKey, id, { [OBSOLETE]: null }, "restore", txOptions);
 
-  async function history(ctx, tableIdOrKey, id) {
+  /**
+   * A record's changes, newest first, HISTORY_PAGE at a time: `before` (an entry id) gives the page older than it, and
+   * `more` says there are older ones. Read by the record index (workspace_id, table_id, record_id, id DESC).
+   */
+  async function history(ctx, tableIdOrKey, id, { before = null } = {}) {
     refuse(ctx);
     const { table } = await guard.tableAs(ctx, tableIdOrKey);
     if (isPersonal(table)) await get(ctx, table.id, id); // someone else's record answers 404
-    return newestAudits({ tableId: table.id, recordId: String(id) }, 200, ctx.options);
+    const filters = { tableId: table.id, recordId: String(id), ...(before ? { beforeId: String(before) } : {}) };
+    const events = await newestAudits(filters, HISTORY_PAGE + 1, ctx.options);
+    return { events: events.slice(0, HISTORY_PAGE), more: events.length > HISTORY_PAGE };
   }
 
   /**
@@ -467,6 +508,7 @@ export function createDataGate({
    */
   async function totals(ctx, tableIdOrKey, { where = null, groupBy, by = null, measure = "count", field = null } = {}) {
     const { table, tables } = await guard.tableAs(ctx, tableIdOrKey);
+    await guard.refuseHidden(ctx, table, tables, [...planFields(where?.plan), groupBy, measure === "count" ? null : field]);
     where = bothWhere(fencedWhere(ctx, table, where, [groupBy, measure === "count" ? null : field]), await guard.mineWhere(ctx, table));
     const api = await apiFor(ctx, tables, table);
     const grouping = table.fields.find((entry) => entry.id === groupBy);
@@ -497,6 +539,7 @@ export function createDataGate({
   /** One figure across a table's matching records, whatever the groups: how many, and the sum or average. */
   async function grandTotal(ctx, tableIdOrKey, { where = null, measure = "count", field = null } = {}) {
     const { table, tables } = await guard.tableAs(ctx, tableIdOrKey);
+    await guard.refuseHidden(ctx, table, tables, [...planFields(where?.plan), measure === "count" ? null : field]);
     where = bothWhere(fencedWhere(ctx, table, where, [measure === "count" ? null : field]), await guard.mineWhere(ctx, table));
     const api = await apiFor(ctx, tables, table);
     if (measure !== "count" && isCalculated(table.fields.find((entry) => entry.id === field))) {
@@ -665,7 +708,7 @@ export function createDataGate({
     history,
     totals,
     // How often each group runs out (D-164), held as a list is.
-    every: createEveryRead({ guard, fencedWhere, apiFor, anyapi }),
+    every: createEveryRead({ guard, fencedWhere, apiFor, anyapi, planFields }),
     grandTotal,
     count,
     counts,
@@ -684,6 +727,9 @@ export function createDataGate({
     related: relatedRecords.related,
     tableFor,
     canReach: guard.can,
+    // A table of the call's home as the ctx may reach it, to read or (`forWrite`) change: a private one it may not, 403
+    // apps_table_private, asked before work that comes ahead of the gate's own (an upload read before it's set).
+    tableAs: guard.tableAs,
     // An app's data moved with a new version of it (D-169): fills and copies, all or nothing, held to the fences.
     upgrade: gateUpgrades({
       registry, repository, guard, apiFor, withTransaction, auditEvents, auditRow, dataChanged, followed, uniqueTakenIn

@@ -1,0 +1,362 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createScriptPool } from "../../packages/apps/src/server/scriptPool.js";
+import { createScriptChecks } from "../../packages/apps/src/server/scriptChecks.js";
+import { templateTables } from "../../packages/apps/src/server/appCatalogue.js";
+import { __testables } from "../../packages/apps/src/server/templates.js";
+
+// What the ready-made apps' scripts cost a run as a home's records grow (D-141): each run's record calls are counted as
+// the script makes them, through the script checks' own records (the ones a template's tests run on), with a few records
+// and with a home's hundreds. A run has 50 record calls (a job 200), so reading the same for a few rows as for hundreds
+// is what keeps a script working as the home fills up: its reads don't grow with the rows, and its writes are exactly
+// the rows it changes.
+const READS = new Set(["list", "get", "totals", "query"]);
+const pool = createScriptPool({ warm: 1, size: 1 });
+test.after(() => pool.close());
+
+/**
+ * One run of a template's script on `records`, answering `extra` (ai, docs) as a test does: what it returned, and its
+ * record calls, the reads and the writes apart.
+ */
+async function run(templateKey, scriptKey, { input, records, today = "2026-11-29", ...extra }) {
+  const template = __testables.TEMPLATES.find((entry) => entry.key === templateKey);
+  const script = template.scripts.find((entry) => entry.key === scriptKey);
+  const calls = [];
+  const counting = {
+    run: (job) => pool.run({
+      ...job,
+      call: (group, operation, args) => {
+        if (group === "records") calls.push({ operation, table: operation === "query" ? args[0]?.from : args[0], id: args[1] });
+        return job.call(group, operation, args);
+      }
+    })
+  };
+  const { runTests } = createScriptChecks({ pool: counting, ready: null });
+  // No expect: a run that returns something is "failed" with what it got, which is what the count wants.
+  const [result] = await runTests({ ...script, tests: [{ name: "counted", input, records, today, ...extra }] }, templateTables(template));
+  if (result.error) throw new Error(`${templateKey}.${scriptKey}: ${result.error}`);
+  return {
+    value: result.got ?? null,
+    reads: calls.filter((call) => READS.has(call.operation)).length,
+    writes: calls.filter((call) => !READS.has(call.operation)),
+    calls
+  };
+}
+
+const range = (count, make) => Array.from({ length: count }, (_, index) => make(index));
+const DAY = 86400000;
+const daysBefore = (today, days) => new Date(Date.parse(`${today}T00:00:00Z`) - days * DAY).toISOString().slice(0, 10);
+
+// ---- Study ----
+
+/** A course with its book, `units` units and `lessons` lessons waiting to be written, spread over the units. */
+function writingCourse(lessons, units) {
+  return {
+    books: [{ title: "Seeds" }],
+    book_parts: [{ book: "1", position: 1, heading: "Sleeping seeds", text: "Seeds wait in the soil until rain comes." }],
+    study_courses: [{ title: "Plants 101", goal: "How plants grow", book: "1", status: "Writing" }],
+    study_units: range(units, (index) => ({ course: "1", title: `Unit ${index + 1}`, position: index + 1 })),
+    study_lessons: range(lessons, (index) => ({ course: "1", unit: String((index % units) + 1), title: `Lesson ${index + 1}`, goal: "Learn it", parts: "1", status: "Writing" }))
+  };
+}
+const changesOf = (count) => range(count, (index) => ({ action: "create", changed: ["status"], record: { id: String(index + 1) } }));
+
+test("Study's write_lessons reads the same for 2 lessons to write as for 60 across 6 units", async () => {
+  const few = await run("study", "write_lessons", { input: { changes: changesOf(2) }, records: writingCourse(2, 2), ai: { work: {} } });
+  const many = await run("study", "write_lessons", { input: { changes: changesOf(60) }, records: writingCourse(60, 6), ai: { work: {} } });
+  assert.deepEqual([few.value, many.value], [{ writing: 2 }, { writing: 60 }]);
+  assert.equal(many.reads, few.reads);
+});
+
+/** `lessons` lessons put away, each with the progress of `people` people. */
+function putAwayLessons(lessons, people) {
+  return {
+    study_courses: [{ title: "Plants 101", goal: "How plants grow", status: "Ready" }],
+    study_units: [{ course: "1", title: "Seeds", position: 1 }],
+    study_lessons: range(lessons, (index) => ({ course: "1", unit: "1", title: `Lesson ${index + 1}`, status: "Put away" })),
+    study_progress: range(lessons * people, (index) => ({ course: "1", lesson: String((index % lessons) + 1), done: true }))
+  };
+}
+
+test("Study's put_away_lessons reads the same for 2 lessons put away as for 20, and puts away each one's progress", async () => {
+  const few = await run("study", "put_away_lessons", { input: { changes: changesOf(2) }, records: putAwayLessons(2, 3) });
+  const many = await run("study", "put_away_lessons", { input: { changes: changesOf(20) }, records: putAwayLessons(20, 3) });
+  assert.deepEqual([few.value, many.value], [{ progress: 6 }, { progress: 60 }]);
+  assert.equal(many.reads, few.reads);
+  // Its writes are the rows it puts away: each lesson's progress, then the lessons.
+  assert.deepEqual(
+    many.writes.map((call) => `${call.operation} ${call.table}`).reduce((counts, key) => ({ ...counts, [key]: (counts[key] || 0) + 1 }), {}),
+    { "markObsolete study_progress": 60, "markObsolete study_lessons": 20 }
+  );
+});
+
+const writesOf = (result) => result.writes.map((call) => `${call.operation} ${call.table}`).reduce((counts, key) => ({ ...counts, [key]: (counts[key] || 0) + 1 }), {});
+
+test("Study's put_away_lessons puts away all 25 lessons put away at once, with each one's progress", async () => {
+  const result = await run("study", "put_away_lessons", { input: { changes: changesOf(25) }, records: putAwayLessons(25, 3) });
+  assert.deepEqual(result.value, { progress: 75 });
+  assert.deepEqual(writesOf(result), { "markObsolete study_progress": 75, "markObsolete study_lessons": 25 });
+});
+
+test("Study's put_away_lessons puts away the lessons its run's 200 record calls allow, and says how many are left", async () => {
+  // 25 lessons with 10 people's progress each: a lesson costs 11 writes, so 17 fit beside the run's 4 reads (191 calls).
+  const result = await run("study", "put_away_lessons", { input: { changes: changesOf(25) }, records: putAwayLessons(25, 10) });
+  assert.deepEqual(result.value, { progress: 170, left: 8, note: "8 lessons put away keep their progress: a run puts away what its 200 record calls allow." });
+  assert.deepEqual(writesOf(result), { "markObsolete study_progress": 170, "markObsolete study_lessons": 17 });
+  assert.equal(result.calls.length, 191);
+});
+
+/** `count` books whose file was just added. */
+const newBooks = (count) => ({ books: range(count, (index) => ({ title: `Book ${index + 1}`, file: { name: `book${index + 1}.txt`, size: 10, type: "text/plain" }, contents_status: "Waiting" })) });
+const BOOK_TEXT = { text: { name: "book.txt", text: "Seeds wait in the soil until rain comes.", more: false } };
+
+test("Study's read_book reads the same for 3 books added at once as for 30", async () => {
+  const few = await run("study", "read_book", { input: { changes: changesOf(3) }, records: newBooks(3), docs: BOOK_TEXT, ai: { work: {} } });
+  const many = await run("study", "read_book", { input: { changes: changesOf(30) }, records: newBooks(30), docs: BOOK_TEXT, ai: { work: {} } });
+  assert.deepEqual(few.value.read.map((entry) => entry.parts), [1, 1, 1]);
+  assert.deepEqual(many.value.read.map((entry) => entry.parts), [1, 1, 1, ...range(27, () => 0)], "three read a run, the rest left for later");
+  assert.equal(many.reads, few.reads);
+});
+
+test("Study's build_course puts away every progress in a lesson the plan leaves out, past the first hundred of the course's", async () => {
+  // Water stays and Light is left out; 120 progress rows in Water come before Light's 5.
+  const records = {
+    study_courses: [{ goal: "How plants grow", status: "Planning", plan: "COURSE: Plants 101\nUNIT: Seeds | How seeds start\nLESSON: Water | Why seeds need water | " }],
+    study_units: [{ course: "1", title: "Seeds", position: 1 }],
+    study_lessons: [
+      { course: "1", unit: "1", title: "Water", position: 101, status: "New", material: "Done." },
+      { course: "1", unit: "1", title: "Light", position: 102, status: "New", material: "Done." }
+    ],
+    study_progress: [...range(120, () => ({ course: "1", lesson: "1", done: true })), ...range(5, () => ({ course: "1", lesson: "2", done: true }))]
+  };
+  const built = await run("study", "build_course", { input: { changes: changesOf(1) }, records });
+  assert.deepEqual(built.value, { built: [{ course: "1", units: 1, writing: 0, kept: 1, putAway: 1, status: "Ready" }] });
+  assert.deepEqual(built.writes.filter((call) => call.table === "study_progress").map((call) => call.id), ["121", "122", "123", "124", "125"]);
+});
+
+/** A learner's course of `lessons` lessons with 4 questions each, `done` of them done, and `courses` other courses. */
+function learnerHistory(lessons, done, courses) {
+  return {
+    study_courses: [{ title: "Plants 101", goal: "How plants grow", status: "Ready", started: "2026-11-01" },
+      ...range(courses, (index) => ({ title: `Course ${index + 2}`, goal: "More", status: "Ready", started: "2026-10-01" }))],
+    study_units: [{ course: "1", title: "Seeds", position: 1 }],
+    study_lessons: range(lessons, (index) => ({ course: "1", unit: "1", title: `Lesson ${index + 1}`, position: 101 + index, status: "New", questions: 4 })),
+    study_questions: range(lessons * 4, (index) => ({ lesson: String(Math.floor(index / 4) + 1), position: (index % 4) + 1, question: `Q${index}`, choice_a: "a", choice_b: "b", choice_c: "c", choice_d: "d", answer: "A" })),
+    study_progress: range(done, (index) => ({ course: "1", lesson: String(index + 1), done: true, finished: "2026-11-20" })),
+    study_answers: range(done * 4, (index) => ({ progress: String(Math.floor(index / 4) + 1), question: String(index + 1), picked: "A", correct: true }))
+  };
+}
+
+test("Study's lesson and course buttons and lists read the same for a short history as for a long one", async () => {
+  const few = learnerHistory(4, 1, 1);
+  const many = learnerHistory(30, 25, 40);
+  // Each with the lesson it acts on the person's next undone one, so both sizes take the same branch.
+  for (const [script, inputOf] of [
+    ["next", (size) => ({ course: "1", size })],
+    ["next", (size) => ({ lesson: String(size), size })],
+    ["answer", (size) => ({ question: String(size * 4), pick: "A" })],
+    ["finish", (size) => ({ lesson: String(size), today: "2026-11-29" })],
+    ["retake", () => ({ lesson: "1" })],
+    ["move", () => ({ table: "lessons", id: "1", by: 1 })],
+    ["my_courses", () => null],
+    ["up_next", () => null],
+    ["carry_on", () => null],
+    ["quiz_choices", () => ({ id: "1" })]
+  ]) {
+    const small = await run("study", script, { input: inputOf(2), records: few });
+    const big = await run("study", script, { input: inputOf(26), records: many });
+    assert.equal(big.reads, small.reads, `${script}'s reads`);
+  }
+});
+
+test("Study's up_next and carry_on carry on in the course last finished in, though six newer courses were started since", async () => {
+  // Course 1, started first, is where the person finished a lesson last; courses 2 to 8 were started after it.
+  const records = {
+    study_courses: [
+      { title: "Plants 101", goal: "How plants grow", status: "Ready", started: "2026-09-01" },
+      ...range(7, (index) => ({ title: `Course ${index + 2}`, goal: "More", status: "Ready", started: `2026-10-0${index + 1}` }))
+    ],
+    study_lessons: [
+      { course: "1", title: "Water", position: 101, status: "New" },
+      { course: "1", title: "Light", position: 102, status: "New" },
+      ...range(7, (index) => ({ course: String(index + 2), title: `First of course ${index + 2}`, position: 101, status: "New" }))
+    ],
+    study_progress: [{ course: "1", lesson: "1", done: true, finished: "2026-11-27" }]
+  };
+  const next = await run("study", "up_next", { input: null, records });
+  assert.deepEqual(next.value, [{ id: "2", title: "Light", course: "1", course_title: "Plants 101", done: 1, total: 2 }]);
+  const carry = await run("study", "carry_on", { input: {}, records });
+  assert.deepEqual(carry.value, { go: { screen: "lesson", params: { id: "2" } } });
+});
+
+/** A course of two units of `size` lessons each, numbered as build_course numbers them; Leaves moved before Seeds. */
+function movedUnits(size) {
+  return {
+    study_courses: [{ title: "Plants 101", goal: "How plants grow", status: "Ready", started: "2026-11-01" }],
+    // Seeds was first and Leaves second; Leaves was moved up, so its place is 1 and Seeds' 2.
+    study_units: [{ course: "1", title: "Seeds", position: 2 }, { course: "1", title: "Leaves", position: 1 }],
+    study_lessons: [
+      ...range(size, (index) => ({ course: "1", unit: "1", title: `Seeds ${index + 1}`, position: 101 + index, status: "New" })),
+      ...range(size, (index) => ({ course: "1", unit: "2", title: `Leaves ${index + 1}`, position: 201 + index, status: "New" }))
+    ]
+  };
+}
+
+test("Study's move moves a unit by its own place alone, however many lessons the two units have", async () => {
+  for (const size of [2, 30]) {
+    const moved = await run("study", "move", { input: { table: "units", id: "2", by: -1 }, records: { ...movedUnits(size), study_units: [{ course: "1", title: "Seeds", position: 1 }, { course: "1", title: "Leaves", position: 2 }] } });
+    assert.deepEqual(moved.value, {});
+    assert.deepEqual(moved.writes.map((write) => [write.operation, write.table, write.id]), [["update", "study_units", "2"], ["update", "study_units", "1"]], `${size} lessons a unit`);
+  }
+});
+
+test("Study's next, up_next and carry_on go by the units' order, then each unit's lessons' own", async () => {
+  const records = movedUnits(2);
+  // Leaves' first lesson (id 3) is the course's first, though its own number (201) is after Seeds' (101, 102).
+  assert.deepEqual((await run("study", "next", { input: { course: "1" }, records })).value, { go: { screen: "lesson", params: { id: "3" } } });
+  assert.deepEqual((await run("study", "up_next", { input: null, records })).value, [{ id: "3", title: "Leaves 1", course: "1", course_title: "Plants 101", done: 0, total: 4 }]);
+  assert.deepEqual((await run("study", "carry_on", { input: {}, records })).value, { go: { screen: "lesson", params: { id: "3" } } });
+  // Leaves done, Seeds' first comes next.
+  const leavesDone = { ...records, study_progress: [{ course: "1", lesson: "3", done: true, finished: "2026-11-20" }, { course: "1", lesson: "4", done: true, finished: "2026-11-21" }] };
+  assert.deepEqual((await run("study", "next", { input: { course: "1" }, records: leavesDone })).value, { go: { screen: "lesson", params: { id: "1" } } });
+});
+
+test("Study's remove_unit puts away 40 of a unit's lessons a press, says to press again for the rest, then puts the unit away", async () => {
+  const unitOf = (live, away) => ({
+    study_courses: [{ title: "Plants 101", goal: "How plants grow", status: "Ready" }],
+    study_units: [{ course: "1", title: "Seeds", position: 1 }],
+    study_lessons: [
+      ...range(away, (index) => ({ course: "1", unit: "1", title: `Away ${index + 1}`, position: 101 + index, status: "Put away" })),
+      ...range(live, (index) => ({ course: "1", unit: "1", title: `Lesson ${index + 1}`, position: 101 + away + index, status: "New" }))
+    ]
+  });
+  const first = await run("study", "remove_unit", { input: { id: "1" }, records: unitOf(50, 0) });
+  assert.deepEqual(first.value, { notify: "Put away 40 lessons of Seeds: press Put it away again for the rest and the unit." });
+  assert.deepEqual([first.writes.length, first.writes.every((write) => write.operation === "update" && write.table === "study_lessons")], [40, true]);
+  const second = await run("study", "remove_unit", { input: { id: "1" }, records: unitOf(10, 40) });
+  assert.deepEqual(second.value, { notify: "Put away Seeds and its 10 lessons.", go: { screen: "course", params: { id: "1" } } });
+  assert.deepEqual(second.writes.map((write) => write.operation), [...range(10, () => "update"), "markObsolete"]);
+});
+
+// ---- Shopping ----
+
+/** A home's shopping: `items` items, `wants` of them on the list, each bought twice a week apart, long ago. */
+function pantry(items, wants, { today = "2026-11-29" } = {}) {
+  return {
+    shopping_units: [{ name: "carton" }],
+    shopping_shops: [{ name: "Coles", position: 1 }],
+    shopping_items: [{ name: "Milk", unit: "1", section: "Dairy" }, ...range(items - 1, (index) => ({ name: `Thing ${index}`, section: "Pantry" }))],
+    shopping_item_shops: [{ item: "1", shop: "1", preference: 1 }],
+    shopping_wants: range(wants, (index) => ({ name: index === wants - 1 ? "Milk" : `Thing ${index}`, item: index === wants - 1 ? "1" : String(index + 2), amount: 1, added: today, done: false, removed: false })),
+    shopping_purchases: range(items * 2, (index) => ({ item: String((index % items) + 1), amount: 12, bought_on: daysBefore(today, 400 - 7 * Math.floor(index / items)) })),
+    list_items: range(Math.min(items, 30), (index) => ({ kind: "shopping", title: `Thing ${index}` }))
+  };
+}
+
+test("Shopping's take_off reads the same with 5 things on the list as with 250", async () => {
+  const few = await run("shopping_list", "take_off", { input: { item: "Milk" }, records: pantry(10, 5) });
+  const many = await run("shopping_list", "take_off", { input: { item: "Milk" }, records: pantry(300, 250) });
+  assert.deepEqual([few.value, many.value], [{ notify: "Taken off the list: Milk." }, { notify: "Taken off the list: Milk." }]);
+  assert.equal(many.reads, few.reads);
+});
+
+test("Shopping's and Meal planner's buttons read the same for a few items and purchases as for a home's hundreds", async () => {
+  const few = pantry(10, 5);
+  const many = pantry(300, 60);
+  for (const [app, script, input] of [
+    ["shopping_list", "add", { text: "2 milk" }],
+    ["shopping_list", "add", { text: "mangoes" }],
+    ["shopping_list", "bought", { id: "1" }],
+    ["shopping_list", "bought", { item: "1", shop: "1" }],
+    ["shopping_list", "import_old_list", {}],
+    ["shopping_list", "opened", { id: "1" }],
+    ["shopping_list", "used_up", { id: "1" }],
+    ["meal_planner", "add_to_list", { text: "2 milk" }],
+    ["meal_planner", "bought", { id: "1" }]
+  ]) {
+    const small = await run(app, script, { input, records: structuredClone(few) });
+    const big = await run(app, script, { input, records: structuredClone(many) });
+    assert.equal(big.reads, small.reads, `${app}.${script}(${JSON.stringify(input)})'s reads`);
+  }
+});
+
+test("Shopping's and Meal planner's Put back read the same for a few purchases as for a home's hundreds", async () => {
+  const ticked = (records) => ({ ...records, shopping_wants: [{ ...records.shopping_wants[0], done: true, bought_on: "2026-11-29" }, ...records.shopping_wants.slice(1)] });
+  for (const app of ["shopping_list", "meal_planner"]) {
+    const small = await run(app, "put_back", { input: { id: "1" }, records: ticked(pantry(10, 5)) });
+    const big = await run(app, "put_back", { input: { id: "1" }, records: ticked(pantry(300, 60)) });
+    assert.equal(big.reads, small.reads, `${app}'s reads`);
+  }
+});
+
+// ---- The other apps' scripts ----
+
+test("Plant care's Watered and its Undo read the same for a plant watered 3 times as for one watered 300 times", async () => {
+  const plant = (times) => ({
+    plants: [{ name: "Fern", water_every_days: 7, last_watered: "2026-11-22" }],
+    plant_waterings: range(times, (index) => ({ plant: "1", watered_on: daysBefore("2026-11-22", 7 * index) }))
+  });
+  for (const script of ["watered", "not_watered"]) {
+    const small = await run("plants", script, { input: { id: "1" }, records: plant(3) });
+    const big = await run("plants", script, { input: { id: "1" }, records: plant(300) });
+    assert.equal(big.reads, small.reads, `${script}'s reads`);
+  }
+});
+
+test("Budget's month and Pocket money's children read the same for a few transactions as for thousands", async () => {
+  const budget = (count) => ({
+    budget_categories: [{ name: "Food", kind: "Needs", monthly_limit: 50000 }, { name: "Fun", kind: "Wants" }],
+    transactions: range(count, (index) => ({ on: daysBefore("2026-11-29", index % 60), description: `Spent ${index}`, category: String((index % 2) + 1), direction: "Out", amount: 1000 }))
+  });
+  assert.equal((await run("budget", "month_categories", { records: budget(2000) })).reads, (await run("budget", "month_categories", { records: budget(5) })).reads);
+  const kids = (count) => ({
+    kids: [{ name: "Ada", goal: 5000 }, { name: "Ben" }],
+    money_moves: range(count, (index) => ({ kid: String((index % 2) + 1), on: daysBefore("2026-11-29", index % 300), kind: index % 3 ? "Pocket money" : "Spent", amount: 200 }))
+  });
+  assert.equal((await run("pocket_money", "kids_money", { records: kids(2000) })).reads, (await run("pocket_money", "kids_money", { records: kids(5) })).reads);
+});
+
+test("Expenses' rule on a claim's items reads the same for a claim of 2 items as for one of 300", async () => {
+  const claim = (count) => ({
+    expense_claims: [{ title: "Trip", status: "Approved" }],
+    expense_items: range(count, (index) => ({ claim: "1", spent_on: "2026-11-01", description: `Item ${index}`, amount: 100 }))
+  });
+  const input = (records) => ({ record: { ...records.expense_items[0], amount: 200 }, previous: records.expense_items[0], actor: { type: "person", id: "2", role: "member" } });
+  const small = await run("expenses", "claim_items_settled", { input: input(claim(2)), records: claim(2) });
+  const big = await run("expenses", "claim_items_settled", { input: input(claim(300)), records: claim(300) });
+  assert.equal(small.value.refuse, "Trip is approved: only an owner or admin of this home adds to it or changes what it claims.");
+  assert.equal(big.reads, small.reads);
+});
+
+// ---- Rules that keep one of a kind ----
+
+test("the Habit tracker's rule reads once per tick, for a habit ticked on 3 days as for one ticked on 300, and refuses a second tick that day", async () => {
+  const ticked = (days) => ({
+    habits: [{ name: "Walk", active: true }],
+    habit_checks: range(days, (index) => ({ habit: "1", day: daysBefore("2026-11-29", index) }))
+  });
+  const again = { action: "create", record: { habit: "1", day: "2026-11-29" }, actor: { type: "person", id: "2", name: "Pat" } };
+  const small = await run("habits", "one_tick_a_day", { input: again, records: ticked(3) });
+  const big = await run("habits", "one_tick_a_day", { input: again, records: ticked(300) });
+  assert.deepEqual([small.value, big.value], [
+    { refuse: "This habit is already ticked for 2026-11-29: each habit is ticked once a day." },
+    { refuse: "This habit is already ticked for 2026-11-29: each habit is ticked once a day." }
+  ]);
+  assert.deepEqual([small.reads, big.reads, big.writes.length], [1, 1, 0]);
+});
+
+test("Room bookings' rule reads once per booking, for a room booked 3 times as for one booked 300 times, and refuses an overlap", async () => {
+  const hour = (index) => new Date(Date.parse("2026-12-01T00:00:00.000Z") + index * 3600000).toISOString();
+  const booked = (count) => ({
+    rooms: [{ name: "Atlas", seats: 8 }],
+    room_bookings: range(count, (index) => ({ room: "1", title: `Meeting ${index + 1}`, starts: hour(index), ends: hour(index + 1) }))
+  });
+  const overlapping = { action: "create", record: { room: "1", title: "Planning", starts: hour(1.5), ends: hour(2.5) }, actor: { type: "person", id: "2", name: "Pat" } };
+  const small = await run("room_bookings", "no_double_booking", { input: overlapping, records: booked(3) });
+  const big = await run("room_bookings", "no_double_booking", { input: overlapping, records: booked(300) });
+  assert.deepEqual([small.value, big.value], [
+    { refuse: "This room is already booked at that time, for Meeting 2: pick another time or another room." },
+    { refuse: "This room is already booked at that time, for Meeting 2: pick another time or another room." }
+  ]);
+  assert.deepEqual([small.reads, big.reads, big.writes.length], [1, 1, 0]);
+});

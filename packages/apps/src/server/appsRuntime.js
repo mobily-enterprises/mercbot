@@ -127,11 +127,13 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
   const appRemoval = createAppRemoval({ resources, systemContext, records, apps });
   const watches = createWatches({ resources, repository, systemContext, registry, gate, apps, records });
   const catalog = createTableCatalog({ registry, gate });
+  // Someone's role, as an install that makes the home's shared records each person's own is an owner's or admin's (D-169).
   const installTemplateFor = (ctx, key, options) =>
-    installTemplate({ registry, apps, gate, catalog, scripts, connected, connectedAccess }, ctx, key, options);
+    installTemplate({ registry, apps, gate, catalog, scripts, connected, connectedAccess, roleOf: people.roleOf }, ctx, key, options);
   // The home's apps made from templates and whether each is up to date; one brought up to date as a draft (D-130).
   const templateStatusFor = (options) => templateStatus({ apps }, options);
-  const updating = { registry, apps, catalog, scripts, gate, connected, appTests };
+  // Someone's role, as an update with upgrades to run is an owner's or admin's (D-169).
+  const updating = { registry, apps, catalog, scripts, gate, connected, appTests, roleOf: people.roleOf };
   const updateFromTemplateFor = (ctx, slugOrId) => updateFromTemplate(updating, ctx, slugOrId);
   // What an app's template update would change, changing nothing (D-162), and what it would do to its records (D-169).
   const compareWithTemplateFor = (options, slugOrId) => compareWithTemplate({ registry, apps, scripts, gate }, options, slugOrId);

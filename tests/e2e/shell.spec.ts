@@ -556,6 +556,9 @@ test("signing in from a connect card marks it for the bot to carry on, and a con
   try {
     const homeId = await homeOf(knex, String(made.id));
     const homeName = String((await knex("workspaces").where({ id: homeId }).first()).name);
+    // A reply's card is for the person whose message started the work (botReplies.js), who alone answers it.
+    const madeBy = String((await knex("conversations").where({ id: made.id }).first()).made_by);
+    const person = { id: madeBy, name: String((await knex("users").where({ id: madeBy }).first()).display_name) };
     const card =(status: string, task: string) => seedMessage(knex, {
       homeId,
       chatId: String(made.id),
@@ -568,7 +571,8 @@ test("signing in from a connect card marks it for the bot to carry on, and a con
         footnote: "Your bot always checks with you before changing anything, and you can remove the account at any time.",
         button: "Authorize",
         status,
-        task
+        task,
+        for: person
       }
     });
     await card("connected", "save the notes");

@@ -34,7 +34,10 @@ import { createStorageSettings } from "./storageSettings.js";
 export function createFilesRuntime({ resources, systemContext, env, meter, integrations, mediaCheck, config = {} }) {
   const drive = createDriveStorage({ integrations, systemContext, env });
   // A Google Drive mount's keys come through the home's storage choice, so a mount the home left gets none.
-  const mounts = createRemoteMounts({ env, driveKey: (homeId, settings, why) => storage.driveKey(homeId, settings, why) });
+  const webdavPrivate = config.webdavStorage?.privateAddresses !== false;
+  const mounts = createRemoteMounts({
+    env, privateAddresses: webdavPrivate, driveKey: (homeId, settings, why) => storage.driveKey(homeId, settings, why)
+  });
   const runs = createShellRuns({ shellRuns: resources.shellRuns, systemContext });
   // The files bucket (D-91), when its settings are given; otherwise files stay in the files folder.
   const keys = databaseFilesKeys({ filesKeys: resources.filesKeys, systemContext });
@@ -50,7 +53,6 @@ export function createFilesRuntime({ resources, systemContext, env, meter, integ
   // Choosing other storage moves every file there first (D-80).
   const moves = createFileMoves({ fileStorage: resources.fileStorage, systemContext, env, store, mounts, drive, runs });
   const webdav = config.webdavStorage?.enabled !== false;
-  const webdavPrivate = config.webdavStorage?.privateAddresses !== false;
   const storage = createStorageSettings({
     fileStorage: resources.fileStorage, systemContext, env, mounts, drive, moves, webdav, webdavPrivate
   });

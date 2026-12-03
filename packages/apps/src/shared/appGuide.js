@@ -2,6 +2,7 @@ import { runningScreen } from "./library.js";
 import { stepWords } from "./appTests.js";
 import { checkboxUndo } from "./listParts.js";
 import { barPlaces } from "./screenShape.js";
+import { accessOf } from "./tableAccess.js";
 
 // The app guide (D-147): everything about an app, in plain labelled text, written by Mercbot the same way for every app,
 // so the app's bot knows it fully. Pure: the same app gives the same text byte for byte (no AI, no clock; every object's
@@ -14,8 +15,14 @@ export const GUIDE_LIMIT = 40000;
 const QUOTE = 160;
 
 const sortedKeys = (object) => Object.keys(object && typeof object === "object" ? object : {}).sort();
+// A value with its objects' keys in order, so a guide reads the same however the database returns them.
+const ordered = (value) => {
+  if (Array.isArray(value)) return value.map(ordered);
+  if (!value || typeof value !== "object") return value;
+  return Object.fromEntries(sortedKeys(value).map((key) => [key, ordered(value[key])]));
+};
 const said = (value) => {
-  const text = typeof value === "string" ? value : JSON.stringify(value ?? "");
+  const text = typeof value === "string" ? value : JSON.stringify(ordered(value ?? ""));
   return text.length > QUOTE ? `${text.slice(0, QUOTE)}…` : text;
 };
 const words = (key) => String(key).replace(/[_-]+/gu, " ");
@@ -35,6 +42,12 @@ function screenOrder(definition) {
 
 /** A table by key or id, as the registry has it. */
 const tableFinder = (tables) => (name) => tables.find((table) => !table.obsolete && (table.key === name || table.id === name)) || null;
+
+/**
+ * Whether a table's records are private to some people (D-138): the guide, one text for everyone the app's bot talks
+ * with, never describes its fields, choices or formulas.
+ */
+const isHidden = (table) => Boolean(table) && accessOf(table).read !== "everyone";
 
 /** A table named in words: "Lessons (prog_lessons)". */
 const tableWords = (table, name) => (table ? `${table.label || words(table.key)} (${table.key})` : `${name}`);
@@ -239,6 +252,11 @@ function fieldLine(field, tableOf, fieldOf) {
   if (options.rollup) {
     const { measure, from, link, field: added, where } = options.rollup;
     const source = tableOf(from);
+    // A private table's own fields aren't named (isHidden): only what the roll-up adds up.
+    if (isHidden(source)) {
+      bits.push(`roll-up: the ${measure} of ${tableWords(source, from)}, a private table`);
+      return `- ${field.label || words(field.key)} (${field.key}): ${bits.join(", ")}`;
+    }
     const of = added ? ` of ${fieldOf(source, added)?.key ?? added}` : "";
     // Its filter keeps its fields by id: they're named here.
     const filter = where ? String(where).replace(/\bf_[0-9a-z]{16}\b/gu, (id) => fieldOf(source, id)?.key ?? id) : "";
@@ -249,7 +267,10 @@ function fieldLine(field, tableOf, fieldOf) {
   return `- ${field.label || words(field.key)} (${field.key}): ${bits.join(", ")}`;
 }
 
-/** The tables an app uses: those its screens and scripts name, with the tables they link to, by key. */
+/**
+ * The tables an app uses: those its screens and scripts name, with the tables they link to, by key. A private table
+ * (isHidden) is among them only when the app names it, and its links lead nowhere further.
+ */
 function tablesUsed(definition, scripts, tableOf) {
   const names = new Set();
   const walk = (value) => {
@@ -262,17 +283,18 @@ function tablesUsed(definition, scripts, tableOf) {
   for (const script of scripts) {
     for (const name of [script.settings?.table, script.settings?.watch?.table]) if (tableOf(name)) names.add(tableOf(name).key);
   }
-  for (const name of [...names]) {
+  for (const name of [...names].filter((key) => !isHidden(tableOf(key)))) {
     for (const field of tableOf(name).fields.filter((entry) => !entry.obsolete && entry.type === "link")) {
       const target = tableOf(field.options?.target);
-      if (target) names.add(target.key);
+      if (target && !isHidden(target)) names.add(target.key);
     }
   }
   return [...names].sort().map(tableOf);
 }
 
-/** One table: its name, whose its records are, and each live field. */
+/** One table: its name, whose its records are, and each live field; a private one, its name alone. */
 function tableSection(table, tableOf) {
+  if (isHidden(table)) return `### ${tableWords(table)}, private: only some people may see it, so its fields aren't described here`;
   const fieldOf = (source, idOrKey) => source?.fields.find((field) => field.id === idOrKey || field.key === idOrKey) || null;
   const live = table.fields.filter((field) => !field.obsolete);
   const personal = live.some((field) => field.options?.owner);

@@ -1,6 +1,7 @@
 import { getCurrentScope, onScopeDispose, reactive, ref, watch } from "vue";
-import { APP_ICONS, FIELD_REFERENCE, ME, celSchema, evaluateFormula, formatMoney, formulaRecord, isFormula, plainValue, refersToRemovedField, showValue as showSharedValue } from "@local/apps/shared";
+import { APP_ICONS, FIELD_REFERENCE, ME, celSchema, evaluateFormula, formatMoney, formulaRecord, homeDay, isFormula, plainValue, refersToRemovedField, showValue as showSharedValue } from "@local/apps/shared";
 import { appsApi } from "./appsApi.js";
+import { openingDays } from "./partDays.js";
 import { heardOnThisPage } from "./useLiveData.js";
 
 // The browser side of an app screen (D-35): page values, query results, formulas and buttons.
@@ -150,6 +151,36 @@ export function screenLocation(screens, base, key, params = {}) {
   return { path, query: Object.fromEntries(names.slice(1).filter((name) => params[name]).map((name) => [name, params[name]])) };
 }
 
+const DATA_ROWS = /^=data\.(\w+)$/u;
+
+/**
+ * The queries of a screen that only calendars and timelines read (each one's `rows`, and nothing else of the screen
+ * names it), each with the days its parts open on, by the fields they place records by (partDays.js openingDays).
+ */
+export function windowedQueries(screen, today = homeDay(new Date().toISOString())) {
+  const parts = new Map();
+  const walk = (value) => {
+    if (Array.isArray(value)) return value.forEach(walk);
+    if (!value || typeof value !== "object") return;
+    const name = ["calendar", "timeline"].includes(value.type) ? DATA_ROWS.exec(String(value.rows ?? ""))?.[1] : null;
+    if (name) parts.set(name, [...(parts.get(name) || []), value]);
+    Object.values(value).forEach(walk);
+  };
+  const { data: _queries, ...rest } = screen || {};
+  walk(rest);
+  const text = JSON.stringify(rest);
+  const windows = {};
+  for (const [name, nodes] of parts) {
+    if ((text.match(new RegExp(`\\bdata\\.${name}\\b`, "gu")) || []).length !== nodes.length) continue;
+    windows[name] = {};
+    for (const node of nodes) {
+      const { fields, from, to } = openingDays(node, today);
+      windows[name][JSON.stringify(fields)] = { ...fields, from, to };
+    }
+  }
+  return windows;
+}
+
 /**
  * One app screen as it runs (D-35): its state, data, dialogs, formulas and buttons. `api` runs the
  * screen's queries and buttons: the signed-in routes, or a public app's, where formulas can also
@@ -241,9 +272,17 @@ export function createScreenRuntime({
   // `page` a list part shows too, added by its Show more (`showMore`), and `extending` whether one is on its way.
   const lists = reactive({});
   const listOf = (name) => (lists[name] ||= { page: 1, more: 0, extending: false, sort: "", search: "", total: null, capped: false });
-  const ask = (name, list, page) => api.query(
+  // The days each calendar and timeline shows (D-140), by query and by the fields it places records by: a query only
+  // such parts read is read for those days (`windows`), so they place the records of their days, not the query's first
+  // page. Each starts at the days it opens on; a query anything else reads too is read whole.
+  const windows = windowedQueries(screen);
+  const ask = (name, list, page, pages = 1) => api.query(
     slug,
-    { version, screen: screenKey, query: name, state: { ...state }, params, page, sort: list.sort, search: list.search },
+    {
+      version, screen: screenKey, query: name, state: { ...state }, params, page, sort: list.sort, search: list.search,
+      ...(pages > 1 ? { pages } : {}),
+      ...(windows[name] ? { windows: Object.values(windows[name]) } : {})
+    },
     { signal: reading.signal }
   );
   // Records shown once only, as a page read later may hold one the page before held too (a record added meanwhile).
@@ -268,10 +307,19 @@ export function createScreenRuntime({
     if (!quiet) loading.add(name);
     const list = listOf(name);
     try {
-      // A list showing more than its first page reads each page it shows again, so none goes from view.
-      const pages = Array.from({ length: list.more + 1 }, (_, index) => list.page + index);
-      const [result, ...later] = await Promise.all(pages.map((page) => ask(name, list, page)));
-      if (latest[name] !== turn) return;
+      // A list showing more than its first page reads the pages it shows again, so none goes from view: in one read, of
+      // at most 200 records, and the pages past those in the next.
+      const answers = [];
+      for (let page = list.page, left = list.more + 1; left > 0;) {
+        const answer = await ask(name, list, page, left);
+        if (latest[name] !== turn) return;
+        answers.push(answer);
+        const span = Number.isInteger(answer.page?.pages) && answer.page.pages > 0 ? answer.page.pages : 1;
+        if (!Array.isArray(answer.records) || answer.records.length < (answer.page?.size ?? Infinity) * span) break;
+        page += span;
+        left -= span;
+      }
+      const [result, ...later] = answers;
       attention[name] = Boolean(result.needsAttention);
       data[name] = "record" in result ? result.record : result.totals || (later.length ? joined([result, ...later].map((each) => each.records || [])) : result.records || []);
       list.total = Number.isInteger(result.total) ? result.total : null;
@@ -325,6 +373,20 @@ export function createScreenRuntime({
     } finally {
       list.extending = false;
     }
+  }
+
+  /**
+   * A calendar or timeline showing other days (`from` to `to`, YYYY-MM-DD) for its query, placing records by `fields`
+   * ({ date } or { start, end }): its query is read again for them, unless the days it read already hold them.
+   */
+  function showDays(name, fields, from, to) {
+    const shown = windows[name];
+    if (!shown || reading.signal.aborted) return null;
+    const key = JSON.stringify(fields);
+    if (shown[key] && shown[key].from <= from && shown[key].to >= to) return null;
+    shown[key] = { ...fields, from, to };
+    listOf(name).more = 0;
+    return load(name, { quiet: true });
   }
 
   /** The records a form's link field can be set to: the first 100, or those whose title has `search`. */
@@ -432,7 +494,7 @@ export function createScreenRuntime({
   const moves = Boolean(api.move) && !readOnly;
   return {
     slug, state, data, grandTotals, attention, loading, busy, dialogs, forms, tables, people, screen, screenKey, screens, tableNamed, queryTable, referenced, evaluate,
-    rowScope, load, loadAll, reloadChanged, run, move, moves, linkChoices, lists, browse, showMore, followState, stop, signal: reading.signal, version,
+    rowScope, load, loadAll, reloadChanged, run, move, moves, linkChoices, lists, browse, showMore, showDays, followState, stop, signal: reading.signal, version,
     attachesFiles, filesOnNew, attachNew, showsPictures
   };
 }

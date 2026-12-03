@@ -50,7 +50,7 @@ export function cleanName(value) {
 }
 
 /** Whether a value is a record id as an address names one: anything else is no bot, chat or message. */
-export const isId = (value) => /^[1-9]\d{0,18}$/u.test(String(value ?? ""));
+export { isId } from "./records/recordRows.js";
 
 /**
  * A discussion card's body as it stands now (D-115): a round whose lease has lapsed, because the server running it

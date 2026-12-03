@@ -54,7 +54,9 @@ function pageIn({ chats = null } = {}) {
     team: { load: vi.fn(async () => {}), loadBots: vi.fn(), loadPeople: vi.fn(), dropBot: vi.fn() },
     onDropped: () => {},
     onComputer: () => {},
-    onRooms: () => {}
+    onRooms: () => {},
+    onRoom: () => {},
+    archived: { archivedCount: ref(0), changed: async () => {}, counted: () => {} }
   });
   if (chats) work.chatFromServer(chats, { whole: true });
   const events = FakeEvents.opened.at(-1);

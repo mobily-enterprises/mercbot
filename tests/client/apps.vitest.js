@@ -1,7 +1,7 @@
 import { effectScope } from "vue";
 import { describe, expect, it, vi } from "vitest";
 import { calculate, withNamedFormulas } from "@local/apps/shared";
-import { chartData, createScreenRuntime, formulaRecord, listProblem, previewNotice, refersToRemovedField, showValue } from "../../src/components/apps/appRuntime.js";
+import { chartData, createScreenRuntime, formulaRecord, listProblem, previewNotice, refersToRemovedField, showValue, windowedQueries } from "../../src/components/apps/appRuntime.js";
 import { appScrollBehavior, followAppScreens, screenShown } from "../../src/components/apps/appScroll.js";
 import { matchColumns } from "../../src/components/apps/sheets.js";
 import { toYaml } from "../../src/components/apps/yaml.js";
@@ -535,9 +535,11 @@ describe("a long list's pages", () => {
     const runtime = createScreenRuntime({
       slug: "shopping", version: "live", tables: [items], screen, screenKey: "items", params: {}, onEffects: () => {}, onError: () => {},
       api: {
-        query: async (_slug, { page }) => {
-          asked.push(page);
-          return { records: ALL.slice((page - 1) * 100, page * 100), total: ALL.length };
+        // As the server answers: `pages` pages from `page` in one read, at most 200 records.
+        query: async (_slug, { page, pages = 1 }) => {
+          const span = Math.min(pages, 2);
+          asked.push(pages > 1 ? [page, pages] : page);
+          return { records: ALL.slice((page - 1) * 100, (page - 1 + span) * 100), page: { size: 100, number: page, pages: span }, total: ALL.length };
         }
       }
     });
@@ -558,14 +560,25 @@ describe("a long list's pages", () => {
     expect(asked).toEqual([1, 2, 3]);
   });
 
-  it("keeps every page shown through a quiet read again", async () => {
+  it("keeps every page shown through a quiet read again, in one read of them", async () => {
     const { asked, runtime } = running();
     await runtime.loadAll();
     await runtime.showMore("all");
     asked.length = 0;
     await runtime.reloadChanged(["t_items"]);
     expect(ids(runtime)).toEqual(upTo(200));
-    expect(asked.sort()).toEqual([1, 2]);
+    expect(asked).toEqual([[1, 2]]);
+  });
+
+  it("reads three pages shown again as the server's 200 records, then the page past them", async () => {
+    const { asked, runtime } = running();
+    await runtime.loadAll();
+    await runtime.showMore("all");
+    await runtime.showMore("all");
+    asked.length = 0;
+    await runtime.reloadChanged(["t_items"]);
+    expect(ids(runtime)).toEqual(upTo(250));
+    expect(asked).toEqual([[1, 3], 3]);
   });
 
   it("starts again from the first page on a new search", async () => {
@@ -575,5 +588,59 @@ describe("a long list's pages", () => {
     asked.length = 0;
     await runtime.browse("all", { search: "Thing" });
     expect([ids(runtime), asked]).toEqual([upTo(100), [1]]);
+  });
+});
+
+// A calendar or timeline places its query's records by their days (D-140): read as the query's first page, a month past
+// its first 100 records showed nothing. A query only such parts read is read for the days they show: those they open on
+// at first, then the days a part moves to, unless the days read already hold them; one anything else reads is read whole.
+describe("a calendar's and a timeline's days", () => {
+  const deals = { id: "t_deals", key: "deals", fields: [{ key: "title", type: "text" }, { key: "due", type: "date" }, { key: "starts", type: "date" }, { key: "ends", type: "date" }] };
+  const calendar = { type: "calendar", rows: "=data.dated", date: "due", title: "=row.title" };
+  const timeline = { type: "timeline", rows: "=data.planned", start: "starts", end: "ends", title: "=row.title" };
+  function running(content, data = { dated: { from: "deals" }, planned: { from: "deals" } }) {
+    const asked = [];
+    const runtime = createScreenRuntime({
+      slug: "plans", version: "live", tables: [deals], screen: { data, content }, screenKey: "main", params: {}, onEffects: () => {}, onError: () => {},
+      api: {
+        query: async (_slug, { query, windows }) => {
+          asked.push([query, windows ?? null]);
+          return { records: [], page: { size: 100, number: 1, pages: 1 }, total: 0 };
+        }
+      }
+    });
+    return { asked, runtime };
+  }
+
+  it("opens on today's month for a calendar, and four weeks from this Monday for a timeline", () => {
+    expect(windowedQueries({ data: {}, content: [calendar, timeline] }, "2026-12-02")).toEqual({
+      dated: { '{"date":"due"}': { date: "due", from: "2026-11-30", to: "2027-01-03" } },
+      planned: { '{"start":"starts","end":"ends"}': { start: "starts", end: "ends", from: "2026-11-30", to: "2026-12-27" } }
+    });
+  });
+
+  it("reads a query only calendars and timelines read for their days, and again only for days it hasn't read", async () => {
+    const { asked, runtime } = running([calendar, timeline]);
+    await runtime.loadAll();
+    const opening = Object.fromEntries(asked.map(([query, windows]) => [query, windows]));
+    expect(Object.keys(opening).sort()).toEqual(["dated", "planned"]);
+    expect(opening.dated).toEqual(Object.values(windowedQueries({ content: [calendar] }).dated));
+    expect(opening.planned).toEqual(Object.values(windowedQueries({ content: [timeline] }).planned));
+    asked.length = 0;
+    const [{ from, to }] = opening.dated;
+    // A week inside the month read already reads nothing; the next month reads it.
+    expect(runtime.showDays("dated", { date: "due" }, from, from)).toBe(null);
+    await runtime.showDays("dated", { date: "due" }, "2099-01-26", "2099-03-01");
+    expect(asked).toEqual([["dated", [{ date: "due", from: "2099-01-26", to: "2099-03-01" }]]]);
+    expect(runtime.showDays("dated", { date: "due" }, to, to)).not.toBe(null);
+  });
+
+  it("reads a query a list reads too whole, whatever the calendar shows", async () => {
+    const list = { type: "table", rows: "=data.dated", columns: [{ label: "Title", value: "=row.title" }] };
+    const { asked, runtime } = running([calendar, list], { dated: { from: "deals" } });
+    await runtime.loadAll();
+    expect(asked).toEqual([["dated", null]]);
+    expect(runtime.showDays("dated", { date: "due" }, "2099-01-26", "2099-03-01")).toBe(null);
+    expect(asked).toHaveLength(1);
   });
 });

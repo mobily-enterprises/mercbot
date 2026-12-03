@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, truncate, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { sealBytes } from "../../packages/account/src/server/vaultCrypto.js";
-import { createBrowserState } from "../../packages/computer/src/server/browserState.js";
+import { PROFILE_LIMIT, createBrowserState } from "../../packages/computer/src/server/browserState.js";
 
 // D-19: a saved profile is one Chrome starts from on any machine. Chrome's record of its registered service workers
 // (`Default/Service Worker/Database`), kept without their scripts (`ScriptCache`), left Stagehand's extension worker
@@ -221,4 +221,91 @@ test("the bot's tab snapshotted after the profile was saved comes back in place 
   const restored = await state.restore("14", machineB);
 
   assert.deepEqual(restored.botTab, now);
+});
+
+// D-47: the computer's browser runs in gVisor without Chrome's own sandbox, so its profile is the sandbox's to change, and
+// what runs there may leave a link where this server reads or writes: never followed, it never leads the server to a
+// file of its own (a key, its settings), to bring it back into the profile the sandbox reads, or to write over it.
+
+/** A folder outside every profile, holding what a link in one may name: this server's own files. */
+async function serverFiles(context) {
+  const folder = await mkdtemp(path.join(os.tmpdir(), "mb-profile-server-"));
+  context.after(() => rm(folder, { recursive: true, force: true }));
+  await mkdir(path.join(folder, "Sessions"), { recursive: true });
+  await writeFile(path.join(folder, "Sessions", "settings"), "MERCBOT_VAULT_KEY=the server's own");
+  await writeFile(path.join(folder, "keep"), "the server's own");
+  return folder;
+}
+
+test("a snapshot follows no link the profile holds where Chrome keeps its tabs: no file of the server's comes back", async (context) => {
+  const server = await serverFiles(context);
+  const links = {
+    "a tab's file": async (profile) => {
+      await chromeTabs(profile, { Session_1: "two tabs" });
+      await symlink(path.join(server, "Sessions", "settings"), path.join(profile, "Default", "Sessions", "Session_2"));
+    },
+    "the tabs' folder": async (profile) => {
+      await mkdir(path.join(profile, "Default"), { recursive: true });
+      await symlink(path.join(server, "Sessions"), path.join(profile, "Default", "Sessions"));
+    },
+    "the profile's Default folder": async (profile) => symlink(server, path.join(profile, "Default"))
+  };
+  for (const [what, link] of Object.entries(links)) {
+    const { state, machines: [machineA, machineB] } = await savedBrowser(context, ["a", "b"]);
+    await link(machineA);
+    await state.snapshot("14", { cookies: [COOKIE], profileDir: machineA, url: "https://ads.example/campaigns" });
+    await state.restore("14", machineB);
+    const back = await tabsIn(machineB);
+    assert.equal(Object.values(back).some((text) => text.includes("MERCBOT_VAULT_KEY")), false, `a link at ${what}`);
+  }
+});
+
+test("saving and bringing back a profile writes through no link it holds: the server's files it names stay as they were", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-02T09:00:00.000Z") });
+  const server = await serverFiles(context);
+  const { state, machines: [machineA, machineB] } = await savedBrowser(context, ["a", "b"]);
+  // What a save writes in the profile, and the folder a snapshot's tabs go in as it's brought back, each a link.
+  await symlink(path.join(server, "keep"), path.join(machineA, ".mercbot-kept.json"));
+  await symlink(path.join(server, "keep"), path.join(machineA, ".mercbot-saved-at"));
+  await symlink(server, path.join(machineA, "Default"));
+  await state.save("14", machineA, "https://ads.example/campaigns", { apps: [NOTES] }).catch(() => {});
+  context.mock.timers.tick(30_000);
+  // A snapshot taken later, with tabs of its own, from a profile whose Default is a folder again.
+  const later = await mkdtemp(path.join(os.tmpdir(), "mb-profile-later-"));
+  context.after(() => rm(later, { recursive: true, force: true }));
+  await chromeTabs(later, { Session_9: "the sandbox's own words" });
+  await state.snapshot("14", { cookies: [COOKIE], profileDir: later, url: "https://ads.example/campaigns" });
+
+  await state.restore("14", machineB).catch(() => {});
+
+  assert.equal(await readFile(path.join(server, "keep"), "utf8"), "the server's own");
+  assert.deepEqual(await readdir(path.join(server, "Sessions")), ["settings"], "nothing went in the server's folder, nor out of it");
+  assert.equal(await readFile(path.join(server, "Sessions", "settings"), "utf8"), "MERCBOT_VAULT_KEY=the server's own");
+});
+
+// D-19: a profile is archived and sealed in this server's memory as it's saved, and the sandbox decides what's in it. A
+// used profile, without the caches and service workers left out, is some tens of MB; past PROFILE_LIMIT (256 MB) its
+// archive is refused as it's made, the log says so, and the profile saved before stays the one brought back. A sparse
+// file stands in for a big one, taking no room on the disk.
+test("a profile past the most a save archives isn't saved: the log says so, and the one saved before is brought back", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-02T09:00:00.000Z") });
+  const warnings = context.mock.method(console, "warn", () => {});
+  const { state, saved, volume, machines: [machineA, machineB] } = await savedBrowser(context, ["a", "b"]);
+  await chromeProfile(machineA, { scripts: false });
+  await state.save("14", machineA, "https://ads.example/campaigns");
+  const before = { row: saved.row, files: await readdir(volume) };
+  context.mock.timers.tick(30_000);
+  await writeFile(path.join(machineA, "Default", "IndexedDB"), "a site's data");
+  await truncate(path.join(machineA, "Default", "IndexedDB"), PROFILE_LIMIT + 1024 ** 2);
+
+  await state.save("14", machineA, "https://ads.example/reports");
+
+  assert.deepEqual({ row: saved.row, files: await readdir(volume) }, before, "the profile saved before is the one kept");
+  assert.deepEqual(warnings.mock.calls.map((call) => call.arguments.join(" ")), [
+    "Computer 14's browser profile is bigger than 256 MB, the most Mercbot saves of one: it isn't saved, and the one saved before stays."
+  ]);
+  await state.restore("14", machineB);
+  assert.equal(await readFile(path.join(machineB, "Default", "Preferences"), "utf8"), "{\"profile\":{\"name\":\"Bot 14\"}}");
+  assert.equal(existsSync(path.join(machineB, "Default", "IndexedDB")), false);
+  assert.equal(PROFILE_LIMIT, 256 * 1024 ** 2);
 });

@@ -1,5 +1,5 @@
 import { nextTick, ref } from "vue";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { composerPlaceholder } from "../../src/components/mercbot/composerPlaceholder.js";
 
 // The composer's helpers in a chat (D-112): its placeholder, the @ and "/" menus by who's in the chat, and a voice
@@ -8,12 +8,15 @@ import { composerPlaceholder } from "../../src/components/mercbot/composerPlaceh
 // person is the caller.
 vi.mock("vue", async (importOriginal) => ({ ...(await importOriginal()), onBeforeUnmount: () => {} }));
 const skillsAsked = vi.hoisted(() => []);
+const skillQueries = vi.hoisted(() => []);
 vi.mock("../../src/components/mercbot/botsApi.js", () => ({
   botsApi: {
-    skills: async (chatId) => {
+    skills: async (chatId, q = "") => {
       skillsAsked.push(chatId);
+      skillQueries.push(q);
       const menu = { id: "s1", name: "Weekly menu", description: "Plans the week", own: false };
-      return { skills: chatId === "6" ? [menu, { id: "s2", name: "My budget", description: "Mine", own: true }] : [menu] };
+      const all = chatId === "6" ? [menu, { id: "s2", name: "My budget", description: "Mine", own: true }] : [menu];
+      return { skills: all.filter((skill) => skill.name.toLowerCase().startsWith(q.toLowerCase())) };
     }
   }
 }));
@@ -50,7 +53,13 @@ function composer(chat) {
     tokens.updateMention();
     await settle();
   };
-  return { draft, tokens, type, open, chatId };
+  // Typing on the test's clock: nothing waits.
+  const press = (text) => {
+    draft.value = text;
+    field.selectionStart = field.selectionEnd = text.length;
+    tokens.updateMention();
+  };
+  return { draft, tokens, type, press, open, chatId };
 }
 
 describe("the composer's placeholder", () => {
@@ -65,6 +74,8 @@ describe("the composer's placeholder", () => {
     expect(composerPlaceholder({ messages: [choice({ for: { id: "2", name: "Ben" } })], me: "1" }), "Ben's card").toBe("");
   });
 });
+
+afterEach(() => vi.useRealTimers());
 
 describe("@ and / in a chat", () => {
   it("offer no @ in a direct chat, and its one bot's skills under /: Mercbot's, since the chat is public", async () => {
@@ -87,6 +98,24 @@ describe("@ and / in a chat", () => {
     await type("/");
     expect(tokens.skillRows.value.map((row) => row.name), "Anna's own private chat: hers too").toEqual(["Weekly menu", "My budget"]);
     expect(skillsAsked).toEqual(["5", "6"]);
+  });
+
+  it("ask the server for the skills the typed text finds a moment after typing stops, showing its answer", async () => {
+    vi.useFakeTimers();
+    skillQueries.length = 0;
+    const { tokens, press } = composer({ ...chatOf(["Anna"], [CHEF]), id: "6", kind: "private" });
+    press("/");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(tokens.skillRows.value.map((row) => row.name), "at once as / opens").toEqual(["Weekly menu", "My budget"]);
+    press("/m");
+    await vi.advanceTimersByTimeAsync(50);
+    press("/my");
+    await vi.advanceTimersByTimeAsync(50);
+    expect(tokens.skillRows.value.map((row) => row.name), "the last answer, narrowed, while typing").toEqual(["My budget"]);
+    press("/my b");
+    await vi.advanceTimersByTimeAsync(150);
+    expect(skillQueries, "one ask for what was typed in a run").toEqual(["", "my b"]);
+    expect(tokens.skillRows.value.map((row) => row.name)).toEqual(["My budget"]);
   });
 
   it("know a chat's one answering bot, an archived one not counted", () => {

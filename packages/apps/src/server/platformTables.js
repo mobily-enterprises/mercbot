@@ -6,6 +6,7 @@ import {
   appPracticeResource,
   appResource,
   appScriptResource,
+  appSendCountResource,
   appTableResource,
   appVersionResource,
   appWatcheResource,
@@ -74,6 +75,8 @@ const appSearch = Object.freeze({
 
 const appVersionSearch = Object.freeze({
   published: isSet("publishedAt"),
+  // Several apps' versions at once (removing a field: each app's next number).
+  appIds: { type: "array", items: { type: "string" }, actualField: "appId", filterOperator: "in" },
   // The version list's next page: the versions older than the last one shown.
   beforeId: {
     type: "id",
@@ -264,6 +267,8 @@ const PLATFORM_OWNS = Object.freeze([
       receivedBefore: { type: "dateTime", actualField: "receivedAt", filterOperator: "<" }
     }
   },
+  // An app's send counts by day (appSending.js): those past their days, removed.
+  { resource: appSendCountResource, searchSchema: { dayBefore: { type: "date", actualField: "day", filterOperator: "<" } } },
   // The web addresses a home lets its scripts reach, looked up by origin (webAccess.js).
   { resource: appWebAccessResource, searchSchema: { origin: { type: "string", actualField: "origin", filterOperator: "=" } } }
 ]);

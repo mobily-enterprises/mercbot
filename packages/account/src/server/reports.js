@@ -2,6 +2,7 @@ import { Readable } from "node:stream";
 import { AccountError } from "./accountError.js";
 import { DAILY_MONTHS, csvField, monthsBefore } from "./retention.js";
 import { everyGroup, seen } from "./spending.js";
+import { totalsPage } from "./usageRepository.js";
 
 // Spending reports (D-76): what a home spent over any range of days, by day, kind, bot and person, and the same as a
 // CSV, read from the totals every finished piece of work adds to (D-73), never from each call's row, so a report costs
@@ -172,14 +173,17 @@ export function createReports({ resources, systemContext, profiles, spend = "cos
     };
   }
 
-  /** A table's rows, a page at a time by cursor (so each page costs the same however far in), each handed on as read. */
+  /**
+   * A range's totals rows, a page at a time in their key's order (the day or month, bot, person and kind), each page the
+   * rows after the last key read (usageRepository.js), so each costs the same however far in; each handed on as read.
+   */
   async function* rowPages(handle, params, options) {
+    const size = handle.pageLimits().request;
     for (let after = null; ;) {
-      const size = handle.pageLimits().request;
-      const { records, page } = await handle.query({ ...params, page: after ? { size, after } : { size } }, options);
-      yield records;
-      if (!page.hasMore) return;
-      after = page.next;
+      const rows = await totalsPage(handle, { ...params, after, size }, options);
+      yield rows;
+      if (rows.length < size) return;
+      after = rows.at(-1);
     }
   }
 
@@ -217,7 +221,7 @@ export function createReports({ resources, systemContext, profiles, spend = "cos
     const params = {
       filters,
       fields: [period, "botId", "botName", "userId", "kind", "calls", "images", "seconds", spend],
-      sort: [period, "botId", "userId", "kind"]
+      period
     };
     const keyOf = (row) => `${String(row[period]).slice(0, 10)} ${row.botId} ${row.userId}`;
     /** Rows of whole keys as CSV lines: a line per kind name of each. */

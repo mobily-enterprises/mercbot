@@ -16,7 +16,7 @@ const { blocked } = __testables;
 // Bots' gateway (D-49, D-126): their computers' apps, their commands and their coding runs reach only public addresses
 // through it.
 test("private, internal and this machine's addresses are blocked; public ones aren't", () => {
-  for (const address of ["127.0.0.1", "10.1.2.3", "172.20.0.1", "192.168.1.1", "169.254.169.254", "100.64.1.1", "0.0.0.0", "224.0.0.1", "::1", "fe80::1", "fd00::1", "::ffff:10.1.2.3", "::ffff:127.0.0.1"]) {
+  for (const address of ["127.0.0.1", "10.1.2.3", "172.20.0.1", "192.168.1.1", "169.254.169.254", "100.64.1.1", "0.0.0.0", "224.0.0.1", "::1", "fe80::1", "fd00::1", "::ffff:10.1.2.3", "::ffff:127.0.0.1", "64:ff9b::a00:1", "64:ff9b:1::a00:1", "64:ff9b:1:ffff::1"]) {
     assert.equal(blocked(address), true, address);
   }
   for (const address of ["104.20.23.154", "8.8.8.8", "2606:4700::6812:179a", "::ffff:104.20.23.154"]) assert.equal(blocked(address), false, address);
@@ -377,4 +377,46 @@ test("mercbot-data, as a command runs it, asks the data host through the proxy a
   ]);
   const elsewhere = await promisify(execFile)("python3", ["-I", script, "tables"], { cwd: dir, env: { ...env, MERCBOT_DATA_TOKEN: "" } }).catch((error) => error);
   assert.deepEqual([elsewhere.code, elsewhere.stderr], [2, "mercbot-data works only in a bot's own command (run_command), not in one another bot asked for.\n"], "without a command's token, it says where it works");
+});
+
+// This server's own rclone reaches a home's WebDAV storage through a gateway of its own where private addresses are off
+// (D-208, remoteMounts.js): one on this machine's loopback, since rclone takes a proxy only by address, which serves only
+// requests carrying its key, so nothing else on the machine uses it.
+test("a gateway on loopback with a key serves only requests carrying the key, and still refuses private targets", async (context) => {
+  const heads = [];
+  const standIn = net.createServer((socket) => socket.once("data", (chunk) => {
+    heads.push(chunk.toString("latin1"));
+    socket.end("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok");
+  }));
+  await new Promise((resolve) => standIn.listen(0, "127.0.0.1", resolve));
+  let gateway = null;
+  context.after(async () => {
+    await gateway?.close();
+    await new Promise((resolve) => standIn.close(resolve));
+  });
+  gateway = await startGateway({
+    loopback: true, key: "the-key", standIns: new Map([["dav.example.test:80", { address: "127.0.0.1", port: standIn.address().port }]])
+  });
+  const ask = (request) => new Promise((resolve) => {
+    const socket = net.connect(gateway.port, "127.0.0.1");
+    let answer = "";
+    socket.on("data", (chunk) => (answer += chunk));
+    socket.on("close", () => resolve(answer));
+    socket.on("error", (error) => resolve(`error ${error.code}`));
+    socket.write(request);
+  });
+  const basic = (pair) => `Proxy-Authorization: Basic ${Buffer.from(pair).toString("base64")}\r\n`;
+  const refusedKey = "HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"mercbot\"\r\n" +
+    "Content-Type: text/plain; charset=utf-8\r\nConnection: close\r\nContent-Length: 29\r\n\r\nThat isn't this gateway's key.";
+  for (const proof of ["", basic("mercbot:another-key"), basic("mercbot:the-key-"), "Proxy-Authorization: Bearer the-key\r\n"]) {
+    assert.equal(await ask(`GET http://dav.example.test/dav/ HTTP/1.1\r\nHost: dav.example.test\r\n${proof}\r\n`), refusedKey, proof || "no key");
+    assert.equal(await ask(`CONNECT dav.example.test:80 HTTP/1.1\r\n${proof}\r\n`), refusedKey, proof || "no key");
+  }
+  assert.deepEqual(heads, [], "nothing without the key reached the storage");
+  assert.match(await ask(`GET http://dav.example.test/dav/ HTTP/1.1\r\nHost: dav.example.test\r\n${basic("mercbot:the-key")}\r\n`), /^HTTP\/1\.1 200 OK[^]*ok$/u);
+  assert.equal(heads[0], "GET /dav/ HTTP/1.1\r\nHost: dav.example.test\r\nConnection: close\r\n\r\n", "the key goes no further than the gateway");
+  assert.match(await ask(`PROPFIND http://127.0.0.1:${standIn.address().port}/dav/ HTTP/1.1\r\n${basic("mercbot:the-key")}\r\n`), /^HTTP\/1\.1 403[^]*not a public address/u);
+  assert.match(await ask(`CONNECT localhost:443 HTTP/1.1\r\n${basic("mercbot:the-key")}\r\n`), /^HTTP\/1\.1 403[^]*not a public address/u);
+  assert.equal(gateway.stats.notPublic, 2);
+  assert.equal(heads.length, 1);
 });

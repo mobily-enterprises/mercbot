@@ -6,7 +6,7 @@ import { isFileField } from "../shared/formulas.js";
 import { STORAGE_TYPES, fieldStorage } from "./anyapi.js";
 import { homeIdOf } from "./callOptions.js";
 import { fillRollup, rollupWhere } from "./rollups.js";
-import { ACCESS_LEVELS, OWNER_KEY, isPersonal } from "../shared/tableAccess.js";
+import { ACCESS_LEVELS, OWNER_KEY, isPersonal, ownerFieldOf } from "../shared/tableAccess.js";
 import { LIMITED_TYPES, PATTERN_TYPES, UNIQUE_TYPES, patternProblem } from "../shared/fieldChecks.js";
 import { cleanValueOf } from "./validate.js";
 import { INDEXED_SLOTS, SLOTS } from "./schema.js";
@@ -579,7 +579,8 @@ export function createRegistry({ resources, anyapi, notices, trustMs = TRUST_MS 
    * and `unique` while two live records already share a value, naming it. The rest hold from each record's next save.
    */
   async function changeChecks(actor, fieldId, input, options) {
-    const api = await anyapi.instanceFor(homeIdOf(options), await tablesOf(options));
+    const tables = await tablesOf(options);
+    const api = await anyapi.instanceFor(homeIdOf(options), tables);
     const field = await appFields.withTransaction(options, async (txOptions) => {
       const record = await appFields.get(String(fieldId), {}, { ...txOptions, missing: "skip" });
       if (!record || record.obsoleteAt) throw new RegistryError(404, "No such field.", { code: "apps_field_not_found" });
@@ -597,8 +598,10 @@ export function createRegistry({ resources, anyapi, notices, trustMs = TRUST_MS 
       const next = { ...kept, ...(asked.required ? { required: true } : {}), ...fieldChecks(record.type, asked) };
       if (next.unique && !record.options.unique) {
         const filled = { plan: { kind: "compare", op: "<>", field: { name: record.id, lower: false }, value: "null" }, variables: {}, values: {} };
+        // On a personal table each person's values are their own (D-145): two people may hold the same one.
+        const owner = ownerFieldOf(tables.find((table) => table.id === record.tableId));
         const { data: [top] = [] } = await api.resources[record.tableId].aggregate(
-          { groupBy: [record.id], measures: { count: { count: "*" } }, queryParams: { sort: ["-count"], page: { size: 1 } } },
+          { groupBy: [...(owner ? [owner.id] : []), record.id], measures: { count: { count: "*" } }, queryParams: { sort: ["-count"], page: { size: 1 } } },
           { where: filled }
         );
         if (top && Number(top.count) > 1) {

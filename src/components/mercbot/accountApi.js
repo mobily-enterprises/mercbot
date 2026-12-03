@@ -67,7 +67,11 @@ export const accountApi = {
   spendingExportUrl: (range) => ranged("/spending/export", range),
   settings: () => client.request("/api/settings"),
   // The home's vault (D-110): its routes are the home's.
-  vault: () => client.request(homePath("/vault")),
+  // A page of it (accountService.js vault): { kind, q, after } as the Vault's list asks (vaultList.js); { items, next, counts }.
+  vault: (params = {}) => {
+    const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value));
+    return client.request(homePath(`/vault${query.size ? `?${query}` : ""}`));
+  },
   addVaultItem: (item) => client.request(homePath("/vault"), { method: "POST", body: item }),
   // Items from a CSV file, all of one kind, each with its row in the file: [{ row, data }].
   importVaultItems: (kind, items) => client.request(homePath("/vault/import"), { method: "POST", body: { kind, items } }),

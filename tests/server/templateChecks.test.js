@@ -329,6 +329,21 @@ const KEPT_IN = {
 };
 const tableName = (key) => key.replace(/_+/gu, " ").replace(/^./u, (first) => first.toUpperCase());
 
+// A bot added before its app makes the app's tables (D-130): one its app keeps each person's own (D-145) must be so from
+// the bot's side too, or the bot's records would be everyone's until the app is installed (Streak's habits, Waypoint's
+// job applications).
+test("a bot template's own table that its app keeps each person's own is each person's own too", () => {
+  const personal = new Set(templatesOfApps.flatMap((app) => app.tables.filter((table) => table.personal).map((table) => table.key)));
+  const named = [];
+  for (const { file, template } of written) {
+    for (const own of (template.tables || []).filter((table) => typeof table === "object" && personal.has(table.key))) {
+      named.push(`${file}: ${own.key}`);
+      assert.equal(own.personal, true, `${file}: ${own.key} is each person's own in its app`);
+    }
+  }
+  assert.deepEqual(named.sort(), ["habit-tracker.json: habit_checks", "habit-tracker.json: habits", "job-search-helper.json: job_applications"]);
+});
+
 test("a bot that comes with an app keeps its records in the app's tables, as the app has them, naming each", () => {
   for (const [slug, { apps, tables }] of Object.entries(KEPT_IN)) {
     const { template } = written.find((entry) => entry.template.slug === slug);

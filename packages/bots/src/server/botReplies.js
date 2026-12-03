@@ -511,7 +511,7 @@ export function createBotReplies({
     const { bots, asked, askerId, cardId } = await whoSpeaks(records.turns, chat.id, { afterCard }, present, options);
     if (!bots.length || !askerId) return since();
     // The pick on a card is the person's reply: a goal its bot paused while the card was open carries on after it.
-    if (cardId) for (const bot of bots) await goals.resume(bot.chat_bot_id);
+    if (cardId) await goals.resume(bots.map((bot) => bot.chat_bot_id));
     const busy = new Set();
     const job = (async () => {
       const since = cardId ? Math.max(cardId, after) : asked - 1;

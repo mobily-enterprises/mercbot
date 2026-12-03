@@ -53,9 +53,9 @@ export const GITHUB_CHANGES = Object.keys(GITHUB_ACTIONS);
 
 const DESCRIPTIONS = {
   github_code:
-    "Read the person's GitHub repositories (reads only): repos lists theirs; repo, branches, commits (of a branch, a path, since a date), commit (one, by sha or branch: ref), compare (base...head), file (its text, at a branch), tree (a folder), tags, releases, collaborators, runs (automation runs and results), run_logs (a run's jobs and the log of the failed one).",
+    "Read the person's GitHub repositories (reads only): repos lists theirs; repo, branches, commits (of a branch, a path, since a date; 20 a page, page for the next), commit (one, by sha or branch: ref), compare (base...head), file (its text, at a branch), tree (a folder), tags, releases, collaborators, runs (automation runs and results), run_logs (a run's jobs and the log of the failed one).",
   github_pulls:
-    "Pull requests (reads only): list them in a repository (state open, closed or all); diff gives one's changed files with their changes; reviews gives its reviews and line comments. For one pull request's text, checks and whether it can merge, use github_read.",
+    "Pull requests (reads only): list them in a repository (state open, closed or all; 20 a page, page for the next); diff gives one's changed files with their changes; reviews gives its reviews and line comments. For one pull request's text, checks and whether it can merge, use github_read.",
   github_issues:
     "Issues (reads only): list them in a repository (state, labels); sub_issues of one; labels lists a repository's labels. To find issues across GitHub use github_search; for one issue's text use github_read.",
   github_find:
@@ -89,7 +89,8 @@ const sharedInput = {
   runId: z.number().int().positive().optional(),
   state: z.enum(["open", "closed", "all"]).optional(),
   labels: z.array(z.string().min(1).max(100)).max(20).optional(),
-  words: z.string().max(300).optional().describe("GitHub's search words")
+  words: z.string().max(300).optional().describe("GitHub's search words"),
+  page: z.number().int().positive().max(50).optional().describe("Which page of commits or pull requests: 1, the newest, unless given")
 };
 const changeInput = {
   title: z.string().max(300).optional(),

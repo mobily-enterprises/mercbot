@@ -6,7 +6,7 @@ import { ACCOUNT_FILTERS, createAccounts } from "./accounts.js";
 import { loadCatalogue } from "./catalogue.js";
 import { SIGN_IN_STATE_FILTERS, createConnections } from "./connections.js";
 import { createDepartures } from "./departures.js";
-import { ACTION_SWITCH_FILTERS, createIntegrationsService } from "./integrationsService.js";
+import { ACTION_SWITCH_FILTERS, SKILL_FILTERS, createIntegrationsService } from "./integrationsService.js";
 import { PROVIDERS, createOAuth } from "./oauth.js";
 import { registerRoutes } from "./registerRoutes.js";
 import { createSednaCredentials } from "./sednaCredentials.js";
@@ -72,6 +72,16 @@ export function homeDirectory({ memberships, profiles }) {
   };
 }
 
+/**
+ * Whether someone runs this copy (`mercbot.copy-runners`, D-84): who may link it to a hub (D-31), which is every home's.
+ * Without copy runners, nobody.
+ * @param {{ runsThisCopy: (userId: string, options: object) => Promise<boolean> } | null} copyRunners
+ * @returns {(userId: string, options: object) => Promise<boolean>}
+ */
+export function runsThisCopyOf(copyRunners) {
+  return async (userId, options) => Boolean(copyRunners) && Boolean(await copyRunners.runsThisCopy(String(userId), passedOn(options)));
+}
+
 /** Each owned table's search entries, by resource. */
 const OWNS_ENTRIES = new Map([
   [pluginAccountResource, { searchSchema: ACCOUNT_FILTERS }],
@@ -80,7 +90,7 @@ const OWNS_ENTRIES = new Map([
   [oauthStateResource, { searchSchema: SIGN_IN_STATE_FILTERS }],
   [pluginActionsOffResource, { searchSchema: ACTION_SWITCH_FILTERS }],
   // A person's own skills reach the model only in a private chat whose one person they are (the bots' rule, D-112).
-  [userSkillResource, { rowPolicy: ({ requires, ...args }) => requires.records.rules.personalRule(args) }]
+  [userSkillResource, { rowPolicy: ({ requires, ...args }) => requires.records.rules.personalRule(args), searchSchema: SKILL_FILTERS }]
 ]);
 
 /** The tables the integrations feature owns, with their search entries. */
@@ -108,7 +118,9 @@ const IntegrationsFeature = defineFeature({
     apps: "mercbot.apps"
   },
   optional: {
-    bridgedSignIns: "mercbot.integrations.bridged-sign-ins"
+    bridgedSignIns: "mercbot.integrations.bridged-sign-ins",
+    // Who runs this copy (D-84), who alone may link it to a hub (D-31).
+    copyRunners: "mercbot.copy-runners"
   },
   provides: {
     integrations: "mercbot.integrations"
@@ -124,10 +136,12 @@ const IntegrationsFeature = defineFeature({
    *   the accounts that went with someone who left (D-111)
    * @param {import("./types.js").BridgedSignIns | null} capabilities.bridgedSignIns the bridge connections this copy
    *   lends its sign-ins to, if a feature keeps them
+   * @param {{ runsThisCopy: (userId: string, options: object) => Promise<boolean> } | null} capabilities.copyRunners who
+   *   runs this copy, who alone may link it to a hub (D-31, D-84)
    * @param {Record<string, any>} capabilities.resources this feature's handles
    * @param {(reason: string) => object} capabilities.systemContext
    */
-  async setup({ http, env, events, profiles, memberships, apps, bridgedSignIns, resources, systemContext }) {
+  async setup({ http, env, events, profiles, memberships, apps, bridgedSignIns, copyRunners = null, resources, systemContext }) {
     const catalogue = await loadCatalogue();
     const accounts = createAccounts({ pluginAccounts: resources.pluginAccounts, systemContext });
     const connections = createConnections({
@@ -137,6 +151,7 @@ const IntegrationsFeature = defineFeature({
       env,
       isMember: async (homeId, userId, options) =>
         Boolean(await memberships.findActiveByWorkspaceIdAndUserId(homeId, userId, passedOn(options))),
+      runsThisCopy: runsThisCopyOf(copyRunners),
       recordActivity: (entry, options) => apps.activity.record(entry, options),
       bridgedSignIns: bridgedSignIns || null,
       credentialKinds: credentialKinds(env),

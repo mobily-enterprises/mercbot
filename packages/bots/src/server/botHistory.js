@@ -22,13 +22,11 @@ const RECENT_MESSAGES_READ = 6;
 export function createBotHistory({ records, systemContext, model, meter, notices, summarize, background }) {
   const { messages, chats, directory } = records;
 
-  /** Messages as the bots read them, each with its author's name: one read of the people's, one of the home's bots'. */
+  /** Messages as the bots read them, each with its author's name: one read of the people's, one of the bots'. */
   async function named(rows, options) {
     const list = rows.map(toHistoryMessage);
     const people = await chats.names(list.map((message) => message.authorUserId), options);
-    const bots = list.some((message) => message.authorBotId)
-      ? new Map((await directory.listHomeBots(options)).map((bot) => [bot.id, bot.name]))
-      : new Map();
+    const bots = await directory.botNames(list.map((message) => message.authorBotId), options);
     return list.map((message) => {
       const authorName = message.authorUserId
         ? people.get(message.authorUserId)

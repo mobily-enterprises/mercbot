@@ -1,6 +1,6 @@
 // readable-check: allow no-direct-knex - infrastructure: hands the database connection to retention.js, which makes, archives and drops the usage tables' partitions
 import { defineFeature } from "@jskit-ai/kernel/server/features";
-import { createAccountService } from "./accountService.js";
+import { VAULT_SEARCH, createAccountService } from "./accountService.js";
 import { createMediaGuard } from "./mediaCheck.js";
 import { createMeter, logAiFailure } from "./meter.js";
 import { PUSH_SEARCH, createPush } from "./push.js";
@@ -24,7 +24,7 @@ import {
 
 /** The tables the account feature owns, with their search entries. */
 export const ACCOUNT_OWNS = Object.freeze([
-  vaultItemResource,
+  { resource: vaultItemResource, searchSchema: VAULT_SEARCH },
   { resource: usageEventResource, searchSchema: USAGE_FILTERS.usageEvents },
   { resource: usageDailyResource, searchSchema: USAGE_FILTERS.usageDaily },
   { resource: usageMonthlyResource, searchSchema: USAGE_FILTERS.usageMonthly },

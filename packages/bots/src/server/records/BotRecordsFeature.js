@@ -6,7 +6,8 @@ import { createRuns, createGoals, createSummaries } from "@jskit-ai/agent-runtim
 import { AGENT_TABLE_RESOURCES, lookingRuns } from "./agentTables.js";
 import { createArchiveRepository } from "./archiveRepository.js";
 import { createBotRepository } from "./botRepository.js";
-import { createChatRepository } from "./chatRepository.js";
+import { chatReaders, createChatRepository } from "./chatRepository.js";
+import { createCallerReaders } from "./recordRows.js";
 import { createBotDirectory } from "./directory.js";
 import { COMMON_KNOWLEDGE_SEARCH, createCommonKnowledgeRepository } from "./commonKnowledgeRepository.js";
 import { FOLLOW_UP_SEARCH, createFollowUpRepository } from "./followUpRepository.js";
@@ -149,13 +150,19 @@ const BotRecordsFeature = defineFeature({
       const { main, made } = await retryLostInsertRace(home, make);
       return { id: String(main.id), name: main.name, color: main.color, made };
     }
+    // Chats, their people and bots, each person's place in them, sections, and the home's joins and leaves.
+    const chats = createChatRepository({ resources, systemContext, profiles, memberships });
+    const { homeOf } = createCallerReaders();
+    /** Everyone who can open a chat the caller reads (chatRepository.js chatReaders), or null. */
+    const readersOf = async (chatId, options) =>
+      chatReaders(await chats.find(String(chatId), options), { memberships, chatPeople: resources.chatPeople, homeOf }, options);
     const records = Object.freeze({
-      // Bots, chats and bots in chats, for the other features: read-only, but for the main bot every home has (D-169).
-      directory: Object.freeze({ ...createBotDirectory(resources), ensureMainBot }),
+      // Bots, chats and bots in chats, for the other features: read-only, but for the main bot every home has (D-169),
+      // and who can open a chat (D-112), to whom a bot's or a watch's words there show what it read.
+      directory: Object.freeze({ ...createBotDirectory(resources), ensureMainBot, chatReaders: readersOf }),
       // The home's bots.
       bots: botRows,
-      // Chats, their people and bots, each person's place in them, sections, and the home's joins and leaves.
-      chats: createChatRepository({ resources, systemContext, profiles, memberships }),
+      chats,
       // Everything said in a chat, and the notifications it queues for the chat's people (D-133).
       messages: createMessageRepository({ resources, systemContext, pushQueue }),
       pushQueue,

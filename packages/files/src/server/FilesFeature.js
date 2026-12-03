@@ -134,6 +134,7 @@ const FilesFeature = defineFeature({
     storage.mount(PROFILE_PICTURES, profilePictureDriver({
       folder: files.store.profilePicturesFolder,
       saved: files.store.settleProfilePicture,
+      exists: files.store.profilePictureExists,
       earlier,
       media: files.media
     }));

@@ -78,6 +78,11 @@ export function compileWhere(variables, source, { calculated = {} } = {}) {
     if (node.op === "!_") return { kind: "not", item: compile(node.args) };
     if (COMPARISONS[node.op]) {
       const [left, right] = node.args;
+      // A field is never null in a formula: an empty one reads as "", 0 or false (formulaValue), which the database
+      // matches as formulas do; `== null` would find what no formula finds.
+      if ([left, right].some((side) => side?.op === "value" && side.args === null)) {
+        throw new Error(`"${text(node)}": a field is never null: compare with "", 0.0 or false, as an empty one reads`);
+      }
       const leftField = fieldOf(left);
       if (leftField && !mentionsFields(right)) return { kind: "compare", op: COMPARISONS[node.op], field: leftField, value: text(right) };
       const rightField = fieldOf(right);

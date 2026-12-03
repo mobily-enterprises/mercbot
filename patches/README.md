@@ -11,6 +11,10 @@ setup and deployment).
 - `@jskit-ai+agent-runtime+0.1.60.patch`: a goal that stops at a limit says "…without finishing:
   <objective>. Ask to carry on", adding a full stop after the objective even when it already ends in
   one ("A big job.."). The patch adds it only when the objective doesn't end in `.`, `!` or `?`.
+  It also resumes the paused goals of several conversations in one statement: `resume` and the goals repository's
+  `resumePaused` take one conversation's id or a list (the goals' `conversationIn` filter), so a person's message to a
+  chat of ten bots, or their pick on a card, is one UPDATE for all of them, not one per bot
+  (tests/server/goalsResume.integration.test.js).
 - `@jskit-ai+jskit-catalog+0.2.142.patch`: `jskit test` given files or globs that match no file left them out, and
   given only such ones ran every default test file in their place, so a mistyped or moved file in
   `npm test -- <file>` ran the whole suite and passed. The patch makes a run fail before anything runs,
@@ -38,6 +42,16 @@ setup and deployment).
   `JSKIT_TEST_DATABASE_GUARD` names none), so one that tries fails, naming the name it should have
   (`tests/server/testDatabaseNone.test.js`). 24 unit and 24 database files at 16 at once: 52 restores and 24-25 s of
   files before, 28 restores and 11 s after.
+  It also sizes each server's pool of connections from the environment (D-15): `resolveKnexPool` gave Knex only its
+  `afterCreate`, so every server kept Knex's default pool (2 idle, up to 10) and about nine servers filled PostgreSQL's
+  default `max_connections` of 100. The pool now takes `DB_POOL_MIN` (default 0) and `DB_POOL_MAX` (default 10), for the
+  server's database and its migrations alike; a value that isn't a whole number, or a minimum past the maximum, stops the
+  start, naming it (`tests/server/databasePool.test.js`).
+  And the migration history proof (`jskit migration-history`) compares a partitioned table whole, never its partitions by
+  name: Mercbot's usage tables are partitioned by day and month, and the baseline makes their partitions around the day
+  it runs, so a replay on another day than the snapshot's found "only in the snapshot" and "only in the replay"
+  partitions of the same tables, failing every day after a snapshot was built. The partitioned table's definition and
+  rows hold every partition's (`tests/server/migrationHistoryPartitions.integration.test.js`).
 
 `patch-package` builds new patches with git, which this workspace's managed git
 doesn't allow, so write the diff by hand against the published package

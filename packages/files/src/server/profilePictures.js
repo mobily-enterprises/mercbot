@@ -21,15 +21,24 @@ export const PROFILE_PICTURES = "users:avatars";
  *   brought up to date first when they're named (D-91); it refuses (files_unavailable) when the volume isn't there.
  * @param {(userId: string) => Promise<void>} [dependencies.saved] Sends a person's picture written or removed here to
  *   where the files are kept (the files bucket, D-91).
- * @param {{ getItemRaw: (key: string) => Promise<unknown>, removeItem: (key: string) => Promise<void> }} dependencies.earlier
+ * @param {{ getItemRaw: (key: string) => Promise<unknown>, removeItem: (key: string) => Promise<void>,
+ *   hasItem?: (key: string) => Promise<boolean> }} dependencies.earlier
  *   The storage's own driver, where pictures were kept before.
  * @param {Pick<import("./types.js").MediaGuard, "check">} [dependencies.media] the copy's checker, or none
+ * @param {(rel: string) => Promise<boolean>} [dependencies.exists] Whether a picture ("<user>/avatar") is kept, without
+ *   reading it (the store's profilePictureExists: one list of the person's folder in the files bucket); without it, the
+ *   file in `folder` is looked at.
  */
-export function profilePictureDriver({ folder, saved = async () => {}, earlier, media = createMediaGuard(null) }) {
+export function profilePictureDriver({ folder, saved = async () => {}, earlier, media = createMediaGuard(null), exists = null }) {
   // JSKIT names a picture <user>:avatar; anything else, such as "..", is refused.
-  async function fileOf(key) {
+  function partsOf(key) {
     const parts = String(key).split(":");
     if (parts.some((part) => !/^[\w-]+$/u.test(part))) throw new Error(`"${key}" isn't a profile picture's name.`);
+    return parts;
+  }
+
+  async function fileOf(key) {
+    const parts = partsOf(key);
     return path.join(await folder(parts[0]), ...parts);
   }
 
@@ -71,6 +80,16 @@ export function profilePictureDriver({ folder, saved = async () => {}, earlier, 
     return read(file);
   }
 
+  // Whether a picture is there, never reading it: kept on the volume, or still in JSKIT's own storage from before.
+  async function hasItem(key) {
+    const kept = exists
+      ? await exists(partsOf(key).join("/"))
+      : Boolean((await fs.stat(await fileOf(key)).catch(() => null))?.isFile());
+    if (kept) return true;
+    const before = `${PROFILE_PICTURES}:${key}`;
+    return earlier.hasItem ? Boolean(await earlier.hasItem(before)) : (await earlier.getItemRaw(before)) != null;
+  }
+
   async function setItemRaw(key, value) {
     const file = await fileOf(key);
     const data = Buffer.from(value);
@@ -96,7 +115,7 @@ export function profilePictureDriver({ folder, saved = async () => {}, earlier, 
 
   return Object.freeze({
     name: "mercbot-profile-pictures",
-    hasItem: async (key) => (await getItemRaw(key)) !== null,
+    hasItem,
     getItem: getItemRaw,
     getItemRaw,
     // eslint-disable-next-line jskit/no-slot-setter -- unstorage's driver interface names its writes; not a slot

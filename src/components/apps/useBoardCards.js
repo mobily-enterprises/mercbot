@@ -5,16 +5,10 @@ import { FIELD_REFERENCE, showValue } from "./appRuntime.js";
 // What a board, a calendar and a timeline (D-140) share: the part's records as cards, their words, a card's click, and
 // moving a card, which the server makes as an edit of its record (runtime.move); the lists are read again either way,
 // so a refused move goes back where it was, with the reason in the screen's snackbar. Each shows its query's first page
-// (100 records unless the query's limit says), and one with more says so, as a list does: "The first 100 of 250."
+// (100 records unless the query's limit says), and one with more says so, as a list does: "The first 100 of 250." A
+// calendar's or timeline's page is of the days it shows (showDays), when only such parts read its query.
 
-/** Whole days from one day (YYYY-MM-DD) to another. */
-export const daysApart = (from, to) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
-
-/** A day moved by whole days (YYYY-MM-DD). */
-export const addDay = (day, days) => new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
-
-/** Monday of a day's week (YYYY-MM-DD). */
-export const mondayOf = (day) => addDay(day, -((new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7));
+export { addDay, daysApart, mondayOf } from "./partDays.js";
 
 /**
  * @param {{ node: Record<string, any>, path: string }} props the part's
@@ -54,5 +48,5 @@ export function useBoardCards(props, runtime) {
     dragged.value = null;
     return record;
   };
-  return { table, cards, loading, partial, shownNote, fieldOf, titleOf, subtitleOf, dayOf, movable, open, move, dragged, dropped };
+  return { queryName, table, cards, loading, partial, shownNote, fieldOf, titleOf, subtitleOf, dayOf, movable, open, move, dragged, dropped };
 }

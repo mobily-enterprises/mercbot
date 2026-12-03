@@ -88,18 +88,24 @@ function labelColor(color) {
 const tokenTint = (color) => (isBlack(color) ? "inherit" : mixColor(color, "white", 0.45));
 const escapeHtml = (text) => String(text).replace(/[&<>"']/gu, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 
+// Mentions become chips in the reply's text only: a marker inside markup (a link's title) stays as written there, so a
+// reply never puts attributes or elements of its own into its markup. markdown-it escapes every "<" and ">" in text and
+// in attributes alike, so each "<…>" in its HTML is one of its tags.
 function richWithMentions(message) {
   const html = renderRichText(message.body.text);
   if (!html.includes("&lt;@")) return html;
-  const mentions = message.body.mentions || [];
-  return html
+  return html.replace(/(<[^>]*>)|([^<]+)/gu, (_match, tag, text) => tag ?? withMentionChips(text, message.body.mentions || []));
+}
+
+function withMentionChips(text, mentions) {
+  return text
     .replace(/&lt;@everyone&gt;/gu, '<span class="mb-mention-chip">everyone</span>')
     .replace(/&lt;@app:([\w-]+)&gt;/gu, (_match, id) => `<span class="mb-mention-chip">@${escapeHtml(id)}</span>`)
     .replace(/&lt;@bot:(\d+)&gt;/gu, (_match, id) => {
       const bot = mentions.find((entry) => entry.id === id);
       if (!bot) return "@someone";
       const color = labelColor(bot.color);
-      return `<span class="mb-mention-chip" style="color:${color}"><span class="mb-mention-chip__face" style="background:${escapeHtml(isBlack(bot.color) ? ONBOARDING_BLACK : bot.color)};--mb-face-eyes:${ON_IDENTITY}"></span>${escapeHtml(bot.name)}</span>`;
+      return `<span class="mb-mention-chip" style="color:${escapeHtml(color)}"><span class="mb-mention-chip__face" style="background:${escapeHtml(isBlack(bot.color) ? ONBOARDING_BLACK : bot.color)};--mb-face-eyes:${ON_IDENTITY}"></span>${escapeHtml(bot.name)}</span>`;
     });
 }
 // The commands a bot ran in one reply (D-47) open to show each script and its output. Lines

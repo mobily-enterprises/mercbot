@@ -10,15 +10,18 @@ import { GateError } from "./validate.js";
  * personal one (D-145), in the home's records or a draft's practice copy, in a script run's transaction when there is
  * one (apiFor's). One statement (anyapi.js everyGroups); at most EVERY_GROUPS groups, the soonest due first, as { groups, capped }.
  * @param {object} dependencies the gate's own
- * @param {{ tableAs: Function, mineWhere: Function }} dependencies.guard
+ * @param {{ tableAs: Function, mineWhere: Function, refuseHidden: Function }} dependencies.guard
  * @param {(ctx: object, table: object, where: object | null, fields: Array<string | null>) => object | null}
  *   dependencies.fencedWhere a visitor's reach added to a where
  * @param {(ctx: object, tables: object[], table: object) => Promise<object>} dependencies.apiFor
  * @param {import("./types.js").Anyapi} dependencies.anyapi
+ * @param {(plan: object | null) => string[]} dependencies.planFields the field ids a where's plan compares
  */
-export function createEveryRead({ guard, fencedWhere, apiFor, anyapi }) {
+export function createEveryRead({ guard, fencedWhere, apiFor, anyapi, planFields }) {
   return async function every(ctx, tableIdOrKey, { where = null, groupBy, date, amount = null }) {
     const { table, tables } = await guard.tableAs(ctx, tableIdOrKey);
+    // Nothing it can't see answers by its values (D-138): a roll-up over a private table, or what's worked out from one.
+    await guard.refuseHidden(ctx, table, tables, [...planFields(where?.plan), groupBy, date, amount]);
     const stored = (id, types = null) =>
       table.fields.some((field) => field.id === id && !field.obsolete && !isCalculated(field) && (!types || types.includes(field.type)));
     if (!stored(groupBy) || !stored(date, ["date"]) || (amount && !stored(amount, ["number", "money"]))) {

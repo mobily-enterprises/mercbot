@@ -8,6 +8,7 @@ import {
   checkCalculated,
   compileWhere,
   fieldByNames,
+  idsOnlyMatched,
   isCalculated,
   isPersonal,
   isRollup,
@@ -35,6 +36,14 @@ export const BULK_LIMITS = Object.freeze({
   commandRows: 20000
 });
 const YES = new Set(["yes", "y", "true", "1"]);
+
+// A spreadsheet runs a CSV cell that starts with =, +, -, @, a tab or a carriage return as a formula (CSV injection): a
+// record's text, which members, bots and a public form's visitors write, could then open a link carrying the sheet's
+// other cells, or run a command, on the computer of whoever opens the export. An export writes such a text after a ',
+// as spreadsheets mark text, and an import reads it back without, as the Data tab's files do (src/components/apps/sheets.js).
+const FORMULA_START = /^[=+\-@\t\r]/u;
+const csvCell = (cell) => (typeof cell === "string" && FORMULA_START.test(cell) ? `'${cell}` : cell);
+const fromCsvCell = (cell) => (typeof cell === "string" && cell.startsWith("'") && FORMULA_START.test(cell.slice(1)) ? cell.slice(1) : cell);
 const cellName = (cell) => String(cell ?? "").trim().toLowerCase();
 
 /** A refusal of a bulk action, in the bot's words; `status` is the HTTP status a command's request answers with. */
@@ -47,21 +56,30 @@ export class BulkError extends Error {
 
 /**
  * The gate ctx a bot works in, as `ctx()`: the bot as the actor (its name read once), the turn's call options, and where
- * it works (`via`: a chat, else a watch run or a button's task), for the audit; and `actor()` alone.
+ * it works (`via`: a chat, else a watch run or a button's task), for the audit; and `actor()` alone. In a chat it
+ * carries `chatReaders`, everyone who can open it (records.directory.chatReaders): what the bot finds there they all
+ * read, so the gate reaches a private table only when every one of them may read it (D-112, D-138, tableGuard.js),
+ * whoever the bot works for; without a chat, the person's own access is the rule.
  * @param {object} turn
  * @param {import("./types.js").BotDirectory} turn.directory
  * @param {import("./types.js").CallOptions} turn.call
  * @param {string} turn.botId
  * @param {{ kind: string } | null} [turn.via]
+ * @param {(() => Promise<Array<{ person: string, role: string }> | null>) | null} [turn.chatReaders]
  */
-export function botGateCtx({ directory, call, botId, via = null }) {
+export function botGateCtx({ directory, call, botId, via = null, chatReaders = null }) {
   let actorCache = null;
   async function actor() {
     actorCache ??= await directory.findBot(String(botId), call)
       .then((bot) => ({ type: "bot", id: String(botId), name: bot?.name || "A bot" }));
     return actorCache;
   }
-  const ctx = async () => ({ options: call, actor: await actor(), via: via || { kind: "chat", botId: String(botId) } });
+  const ctx = async () => ({
+    options: call,
+    actor: await actor(),
+    via: via || { kind: "chat", botId: String(botId) },
+    ...(chatReaders ? { chatReaders } : {})
+  });
   return Object.freeze({
     actor,
     ctx
@@ -74,13 +92,15 @@ export const calculatedNamed = (table, names) =>
 
 /**
  * A filter over field names (`status == "Won"`) as the gate's `where`, or `{ error }` in the bot's words: a calculated
- * field, or a field that doesn't exist.
+ * field, or a field that doesn't exist. A record's own id is matched with == or in, as scripts' wheres match it (D-166).
  */
 export function wherePlan(table, where) {
   try {
+    const plan = compileWhere({ ...celSchema(table), state: {}, params: {} }, `=${where}`, { calculated: calculatedFormulas(table) });
+    if (!idsOnlyMatched(plan)) return { error: 'A record\'s id is matched with == or in, like id in ["12", "15"] or id == "12".' };
     return {
       plan: {
-        plan: planToIds(compileWhere({ ...celSchema(table), state: {}, params: {} }, `=${where}`, { calculated: calculatedFormulas(table) }), storedFieldIds(table)),
+        plan: planToIds(plan, new Map([...storedFieldIds(table), ["id", "id"]])),
         variables: { state: {}, params: {} },
         values: { state: {}, params: {} }
       }
@@ -96,14 +116,14 @@ export function wherePlan(table, where) {
   }
 }
 
-/** A CSV's rows, header first; refused when it's too big or isn't a CSV. */
+/** A CSV's rows, header first, a text an export marked with a ' read without it; refused when too big or not a CSV. */
 function parseCsv(csv) {
   const text = String(csv ?? "");
   if (Buffer.byteLength(text) > BULK_LIMITS.csvBytes) {
     throw new BulkError(`The file is bigger than ${BULK_LIMITS.csvBytes / 1024 / 1024} MB: split it.`, 413);
   }
   try {
-    return parse(text, { bom: true, skip_empty_lines: true, relax_column_count: true });
+    return parse(text, { bom: true, skip_empty_lines: true, relax_column_count: true }).map((row) => row.map(fromCsvCell));
   } catch (error) {
     throw new BulkError(`That isn't a CSV file this can read: ${error.message}`);
   }
@@ -170,7 +190,7 @@ export function commandDataHandler(bulk, { rows = BULK_LIMITS.commandRows } = {}
  * The home's tables as a bot reads them (data_tables, `mercbot-data tables`) and the bulk actions, for one bot's turn.
  * @param {object} dependencies
  * @param {import("@local/apps/server/types").Apps} dependencies.apps
- * @param {() => Promise<object>} dependencies.ctx the gate ctx the bot works in (botGateCtx)
+ * @param {() => Promise<object>} dependencies.ctx the gate ctx the bot works in (botGateCtx), with its chat's readers
  * @param {import("./types.js").CallOptions} dependencies.call
  */
 export function createBulkData({ apps, ctx, call }) {
@@ -181,7 +201,7 @@ export function createBulkData({ apps, ctx, call }) {
    * extensions that hold more about its records; and the shared tables the home doesn't have yet, for table_ensure.
    */
   async function tables() {
-    // Only the tables the person the bot works for may read (D-138).
+    // Only the tables the person the bot works for may read (D-138), and in a chat everyone who can open it (D-112).
     const gateCtx = await ctx();
     const live = (await registry.loadTables(call)).filter((table) => !table.obsolete);
     const readable = await Promise.all(live.map((table) => gate.canReach(gateCtx, table, "read")));
@@ -232,12 +252,12 @@ export function createBulkData({ apps, ctx, call }) {
     return { calculated: named.options.formula, ...(error ? { needsAttention: error } : {}) };
   }
 
-  /** The table, by key, the bot may read; refusals in the gate's own words. */
-  const tableOf = async (name) => (await gate.tableFor(name, call)).table;
+  /** The table, by key, the bot may read here (D-112, D-138); refusals in the gate's own words. */
+  const tableOf = async (name, context) => (await gate.tableAs(context, name)).table;
 
   /** The table, by key, which the person the bot works for may change (D-138), before anything of the file is read. */
   async function changeableTable(name, context) {
-    const table = await tableOf(name);
+    const table = await tableOf(name, context);
     if (!(await gate.canReach(context, table, "change"))) {
       throw new BulkError(`The person you work for may read ${table.key} but not change it, so nothing was added or changed.`, 403);
     }
@@ -257,7 +277,7 @@ export function createBulkData({ apps, ctx, call }) {
   /** A table's records, or those `where` picks, as a CSV: an id column, then each live field by its name. */
   async function exportCsv({ table: name, where = "" }) {
     const context = await ctx();
-    const table = await tableOf(name);
+    const table = await tableOf(name, context);
     const compiled = where ? wherePlan(table, where) : { plan: null };
     if (compiled.error) throw new BulkError(compiled.error);
     const fields = table.fields.filter((field) => !field.obsolete);
@@ -273,7 +293,7 @@ export function createBulkData({ apps, ctx, call }) {
       rows.push(...page.records.map((record) => [record.id, ...fields.map((field) => toCell(field, record[field.id], false))]));
       if (page.records.length < PAGE_MAX) break;
     }
-    return { table: table.key, rows: rows.length - 1, csv: stringify(rows) };
+    return { table: table.key, rows: rows.length - 1, csv: stringify(rows.map((row) => row.map(csvCell))) };
   }
 
   /** A CSV's rows added as new records: columns matched to fields by name or label, every row checked first. */

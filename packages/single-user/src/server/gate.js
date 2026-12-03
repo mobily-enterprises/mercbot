@@ -18,7 +18,9 @@ import { keyMatches } from "./key.js";
 //   5. Everything else carries the key's cookie (KEY_COOKIE), or gets a plain page saying to open Mercbot with
 //      `mercbot open`.
 //   6. There's no sign-in, registration, sign-out, password, members or invitations to reach, however their address is
-//      escaped.
+//      escaped or ended ("#" ends a path for the router as "?" does).
+// An address is asked for from / (origin-form): one written whole (absolute-form, as a proxy is sent) or "*" is refused
+// first, since the router finds a whole address's route by its path, which none of these rules would have read.
 export const KEY_COOKIE = "mercbot_key";
 
 const OWN_PROOF = [
@@ -31,10 +33,10 @@ const OWN_PROOF = [
   /^\/api\/connections\/github\/installed(?:\?|$)/u
 ];
 const NOT_ON_ONE_COMPUTER = [
-  /^\/api\/(?:register|login|logout|password|oauth|dev-auth)(?:[/?]|$)/u,
-  /^\/api\/settings\/security(?:[/?]|$)/u,
-  /^\/api\/workspace\/invitations(?:[/?]|$)/u,
-  /^\/api\/w\/[^/?]+\/(?:invites(?:[/?]|$)|members\/)/u
+  /^\/api\/(?:register|login|logout|password|oauth|dev-auth)(?:[/?#]|$)/u,
+  /^\/api\/settings\/security(?:[/?#]|$)/u,
+  /^\/api\/workspace\/invitations(?:[/?#]|$)/u,
+  /^\/api\/w\/[^/?#]+\/(?:invites(?:[/?#]|$)|members\/)/u
 ];
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
@@ -42,6 +44,7 @@ const REFUSALS = Object.freeze({
   host: { status: 421, text: "Mercbot answers only at its own address on this computer, such as http://127.0.0.1." },
   origin: { status: 403, text: "Refused: this didn't come from Mercbot's own page." },
   key: { status: 401, text: "Open Mercbot with mercbot open." },
+  target: { status: 400, text: "Refused: Mercbot answers only its own addresses, written from /." },
   absent: { status: 404, text: "Your own copy of Mercbot has no sign-in, accounts, members or invitations." }
 });
 
@@ -65,6 +68,7 @@ export function refusalOf({ key, port }, request, upgrade) {
   const [, name, given] = /^(localhost|127\.0\.0\.1|\[::1\])(?::(\d+))?$/u.exec(host) || [];
   if (!name || Number(given || 80) !== port) return REFUSALS.host;
   const url = String(request.url || "/");
+  if (!url.startsWith("/")) return REFUSALS.target;
   if (OWN_PROOF.some((route) => route.test(url) && route.test(resolved(url)))) return null;
   if (/^\/open(?:\?|$)/u.test(url) && !upgrade) {
     return keyMatches(key, new URL(url, "http://copy").searchParams.get("key")) ? null : REFUSALS.key;

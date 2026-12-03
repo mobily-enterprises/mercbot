@@ -13,6 +13,10 @@ import { BOT, CHAT, DB, FilesError, SHARED } from "./fileStore.js";
 const ID = /^\d+$/u;
 // The files that arrive are queued for a copy's check this many at a time (D-90).
 const QUEUE_BATCH = 200;
+// The chats the places list, newest first: older ones are searched for (`q`).
+const PLACES_CHATS = 30;
+// The most chats of one name a transfer card's room is looked for among: more than one is refused as ambiguous anyway.
+const NAMED_MOST = 20;
 
 const notFound = () => new FilesError(404, "That chat or bot isn't here.", { code: "files_place_not_found" });
 const archived = () => new FilesError(409, "This chat is archived. Unarchive it to continue.", { code: "bots_chat_archived" });
@@ -60,54 +64,70 @@ export function createFileTransfer({ files, records }) {
   /** What a direct chat is: with a bot, between two people, or neither. */
   const directOf = (chat) => (chat.directBotId ? "bot" : chat.directPersonId ? "person" : null);
 
-  /**
-   * Every place the caller can open in the home, for the file browser and Copy to…: the home's files, its bots that
-   * aren't archived (`main` on the home's main bot), and every chat they can open (their own, hidden and archived ones
-   * too, and the public rooms they aren't in), each chat named as they see it. Three reads (the bots, the chats, the
-   * other people's names) however many chats the home has.
-   * @param {{ userId: string }} caller
-   * @param {object} options the caller's call options
-   */
-  async function places({ userId }, options) {
-    const [bots, chats] = await Promise.all([records.directory.homeBotFaces(options), records.directory.openableChats(options)]);
+  /** The chats as the places list them, named as the caller sees them; the other people's names in one read. */
+  async function chatPlaces(chats, bots, userId, options) {
     const botNames = new Map(bots.map((bot) => [bot.id, bot.name]));
     const others = chats.filter((chat) => chat.directPersonId).map((chat) => otherOf(chat, userId));
     const peopleNames = others.length ? await records.chats.names(others, options) : new Map();
+    return chats.map((chat) => ({
+      kind: "chat",
+      chatId: chat.id,
+      title: titleOf(chat, userId, botNames, peopleNames),
+      private: chat.kind !== "public",
+      direct: directOf(chat),
+      archived: Boolean(chat.archivedAt)
+    }));
+  }
+
+  /**
+   * The places the caller can open in the home, for the file browser and Copy to…: the home's files, its bots that
+   * aren't archived (`main` on the home's main bot), and their newest PLACES_CHATS chats (their own, hidden and archived
+   * ones too, and the public rooms they aren't in), each named as they see it; `more` says there are older ones, which
+   * `q` searches for on the server, by a room's title or a direct chat's bot or person (the chats only, then). Three
+   * reads (the bots, the chats, the other people's names) however many chats the home has.
+   * @param {{ userId: string, q?: string }} caller
+   * @param {object} options the caller's call options
+   */
+  async function places({ userId, q = "" }, options) {
+    const [bots, { chats, more }] = await Promise.all([
+      records.directory.homeBotFaces(options),
+      records.directory.openableChats(options, { q, size: PLACES_CHATS })
+    ]);
+    const searching = Boolean(String(q).trim());
     return {
       places: [
-        { kind: "home", label: "Home files" },
-        ...bots.filter((bot) => !bot.archived).map((bot) => ({
+        ...(searching ? [] : [{ kind: "home", label: "Home files" }]),
+        ...(searching ? [] : bots.filter((bot) => !bot.archived).map((bot) => ({
           kind: "bot",
           botId: bot.id,
           name: bot.name,
           color: bot.color,
           shape: bot.shape,
           main: bot.main
-        })),
-        ...chats.map((chat) => ({
-          kind: "chat",
-          chatId: chat.id,
-          title: titleOf(chat, userId, botNames, peopleNames),
-          private: chat.kind !== "public",
-          direct: directOf(chat),
-          archived: Boolean(chat.archivedAt)
-        }))
-      ]
+        }))),
+        ...(await chatPlaces(chats, bots, userId, options))
+      ],
+      more
     };
   }
 
   /**
    * The chat the caller can open by the name they see it by (a room's title, a direct chat's other side), in any case:
-   * where a bot's transfer_file card names a room. One not archived wins over archived ones; none, or two of the same
-   * name, is a refusal that says so.
+   * where a bot's transfer_file card names a room. Only the chats so named are read (`namedExactly`). One not archived
+   * wins over archived ones; none, or two of the same name, is a refusal that says so.
    * @param {string} name
    * @param {{ userId: string }} caller
    * @param {object} options the caller's call options
    */
-  async function chatNamed(name, caller, options) {
+  async function chatNamed(name, { userId }, options) {
     const wanted = String(name ?? "").trim().toLowerCase();
-    const named = (await places(caller, options)).places
-      .filter((place) => place.kind === "chat" && place.title.toLowerCase() === wanted);
+    const exactly = { q: wanted, exactly: true, size: NAMED_MOST };
+    const [bots, { chats }] = wanted
+      ? await Promise.all([records.directory.homeBotFaces(options), records.directory.openableChats(options, exactly)])
+      : [[], { chats: [] }];
+    // A chat between two people is matched by either's name: the one the caller sees it by is the other's.
+    // readable-check: allow narrow-in-query - data: the query matched either person of a chat between two; this keeps the other's
+    const named = (await chatPlaces(chats, bots, userId, options)).filter((place) => place.title.toLowerCase() === wanted);
     const open = named.filter((place) => !place.archived);
     const found = open.length ? open : named;
     if (!found.length) throw new FilesError(404, `There's no room or chat called "${name}" here.`, { code: "files_place_not_found" });

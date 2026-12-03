@@ -6,7 +6,7 @@
  * @param {Record<string, import("@jskit-ai/resource-runtime/server/types").ResourceHandle>} resources the apps
  *   feature's handles
  */
-export function createAppsRepository({ apps: appRows, appWatches, appScripts, appScriptRuns, auditEvents, appJobs }) {
+export function createAppsRepository({ apps: appRows, appWatches, appScripts, appScriptRuns, appScriptRounds, auditEvents, appJobs }) {
   const audit = (field) => auditEvents.column(field, "e");
   const app = (field) => appRows.column(field, "a");
   const job = (field) => appJobs.column(field, "j");
@@ -83,6 +83,45 @@ export function createAppsRepository({ apps: appRows, appWatches, appScripts, ap
     return rows.map((row) => ({ ...row, scriptId: String(row.scriptId) }));
   }
 
+  // Knex: newest-per-group - an app's newest `rounds` coding-loop rounds of each of its scripts' `keys`, in one statement:
+  // a newest-first read of each key's own index range (ix_app_script_rounds_script: app_id, script_key, id), so the Logic
+  // tab reads a few rounds a script however many the app had. A scoped builder can't join laterally, which would say it
+  // in one select; each key's ids are its own scoped select, the selects joined by UNION ALL in the outer read's filter
+  async function latestRounds(appId, keys, rounds, options) {
+    if (!keys.length || rounds < 1) return [];
+    const reads = [];
+    for (const key of keys) {
+      const { query } = await appScriptRounds.scopedQuery({ alias: "r" }, options);
+      reads.push(query
+        .where(appScriptRounds.column("appId", "r"), String(appId))
+        .where(appScriptRounds.column("scriptKey", "r"), String(key))
+        .select({ id: appScriptRounds.column("id", "r") })
+        .orderBy(appScriptRounds.column("id", "r"), "desc")
+        .limit(rounds));
+    }
+    // The scoped builders are read-only (no union of their own): each key's read is a subquery of the outer one's ids.
+    const { query } = await appScriptRounds.scopedQuery({ alias: "o" }, options);
+    return query
+      .whereIn(appScriptRounds.column("id", "o"), function newest() {
+        const [first, ...rest] = reads;
+        this.select("k.id").from(first.as("k"));
+        for (const read of rest) {
+          this.unionAll(function more() {
+            this.select("k.id").from(read.as("k"));
+          });
+        }
+      })
+      .select({
+        scriptKey: appScriptRounds.column("scriptKey", "o"),
+        round: appScriptRounds.column("round", "o"),
+        passed: appScriptRounds.column("passed", "o"),
+        failed: appScriptRounds.column("failed", "o"),
+        failures: appScriptRounds.column("failures", "o"),
+        createdAt: appScriptRounds.column("createdAt", "o")
+      })
+      .orderBy([{ column: appScriptRounds.column("scriptKey", "o") }, { column: appScriptRounds.column("id", "o"), order: "desc" }]);
+  }
+
   // Knex: newest-per-group - the ids of each script's runs past its newest `kept`, which the prune deletes
   async function runsPastNewest(kept, options) {
     const { query: ranked } = await appScriptRuns.scopedQuery({ alias: "k" }, options);
@@ -97,6 +136,26 @@ export function createAppsRepository({ apps: appRows, appWatches, appScripts, ap
       .join(ranked.as("ranked"), "ranked.id", appScriptRuns.column("id", "r"))
       .where("ranked.n", ">", kept)
       .select({ id: appScriptRuns.column("id", "r") });
+    return rows.map((row) => String(row.id));
+  }
+
+  // Knex: newest-per-group - the ids of each script's coding-loop rounds past its newest `kept` (ix_app_script_rounds_script:
+  // app_id, script_key, id), which the prune deletes, at most `limit` a sweep
+  async function roundsPastNewest(kept, limit, options) {
+    const { query: ranked } = await appScriptRounds.scopedQuery({ alias: "k" }, options);
+    ranked
+      .select({ id: appScriptRounds.column("id", "k") })
+      .select(appScriptRounds.raw("row_number() over (partition by ??, ?? order by ?? desc) as n", [
+        appScriptRounds.column("appId", "k"),
+        appScriptRounds.column("scriptKey", "k"),
+        appScriptRounds.column("id", "k")
+      ]));
+    const { query } = await appScriptRounds.scopedQuery({ alias: "r" }, options);
+    const rows = await query
+      .join(ranked.as("ranked"), "ranked.id", appScriptRounds.column("id", "r"))
+      .where("ranked.n", ">", kept)
+      .select({ id: appScriptRounds.column("id", "r") })
+      .limit(limit);
     return rows.map((row) => String(row.id));
   }
 
@@ -150,16 +209,18 @@ export function createAppsRepository({ apps: appRows, appWatches, appScripts, ap
   }
 
   // Knex: report - who made the record the column `id` names (a runtime table's, in the query that embeds this): the
-  // actor of its first create in the home's trail, a person (ix_audit_events_record), for an upgrade's own step that
-  // gives each record of a table everyone shared to its maker, reading the actor's id (dataUpgrades.js own, D-145)
+  // person of its first create in the home's trail that names one (ix_audit_events_record), the actor when a person made
+  // it, else the person a bot or script made it for (its via's `person`), as their id, for an upgrade's own step that
+  // gives each record of a table everyone shared to its maker (dataUpgrades.js own, D-145, amended 2 Dec)
   // Answered as `{ query }`, never the builder itself, which awaiting would run.
   async function recordMaker(tableId, id, options) {
     const { query } = await auditEvents.scopedQuery({ alias: "e" }, options);
+    const columns = [audit("actor"), audit("actor"), audit("via")];
     query
-      .select(audit("actor"))
+      .select(auditEvents.raw("(case when ?? ->> 'type' = 'person' then ?? ->> 'id' else ?? ->> 'person' end) as maker", columns))
       .where(audit("tableId"), String(tableId))
       .where(audit("action"), "create")
-      .whereRaw("?? ->> 'type' = 'person'", [audit("actor")])
+      .whereRaw("(case when ?? ->> 'type' = 'person' then ?? ->> 'id' else ?? ->> 'person' end) is not null", columns)
       .whereRaw("?? = ??::text", [audit("recordId"), id])
       .orderBy(audit("id"))
       .limit(1);
@@ -173,7 +234,9 @@ export function createAppsRepository({ apps: appRows, appWatches, appScripts, ap
     watchingScriptsWithNews,
     changesBetween,
     latestRuns,
+    latestRounds,
     runsPastNewest,
+    roundsPastNewest,
     nextActor,
     appsMadeBy,
     publicAppsByHome

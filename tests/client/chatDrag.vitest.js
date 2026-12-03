@@ -1,9 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { useChatDrag } from "../../src/components/mercbot/useChatDrag.js";
 
 // Drag and drop in the chat list: the pinned chats reorder with a live preview, rooms among rooms and direct chats among
 // direct chats (D-207), and the drop sends every pin's new order;
 // a row dropped on another group moves to that section, or to Unassigned, and one dropped where it is sends nothing.
+afterEach(() => vi.unstubAllGlobals());
+
 const dragEvent = () => ({ dataTransfer: { setData() {}, setDragImage() {} } });
 const KITCHEN = { id: "1", sectionId: null };
 const GARDEN = { id: "2", sectionId: "s1" };
@@ -32,6 +34,23 @@ describe("dragging in the chat list", () => {
     drag.dropTiles();
     expect(sent, "the pinned room kept its place among the pins").toEqual([["reorderPins", { chatIds: ["6", "8", "9", "7"] }]]);
     expect([drag.tileOrder.value, drag.draggingChatId.value]).toEqual([null, ""]);
+  });
+
+  // A room's name is anyone's in it to choose: the picture under the pointer shows it as words, never as markup.
+  it("shows a dragged row's name as text under the pointer", () => {
+    const element = () => {
+      const node = { children: {}, set innerHTML(html) { node.markup = html; node.children = { span: element(), b: element() }; } };
+      node.querySelector = (tag) => node.children[tag];
+      node.remove = () => {};
+      return node;
+    };
+    vi.stubGlobal("document", { createElement: element, body: { appendChild() {} } });
+    const name = '<img src=x onerror="alert(1)">';
+    const pictured = [];
+    const drag = useChatDrag({ model, command() {}, titleOf: () => name });
+    drag.startRowDrag({ dataTransfer: { setData() {}, setDragImage: (ghost) => pictured.push(ghost) } }, KITCHEN);
+    const [ghost] = pictured;
+    expect([ghost.markup, ghost.children.span.textContent, ghost.children.b.textContent]).toEqual(["<span></span><b></b>", "<", name]);
   });
 
   it("moves a row dropped on another group to its section, or to Unassigned, and sends nothing for its own group", () => {

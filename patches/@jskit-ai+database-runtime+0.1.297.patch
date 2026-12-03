@@ -1,4 +1,31 @@
+diff --git a/node_modules/@jskit-ai/database-runtime/src/server/database.js b/node_modules/@jskit-ai/database-runtime/src/server/database.js
+index 67f294d..46a3950 100644
+--- a/node_modules/@jskit-ai/database-runtime/src/server/database.js
++++ b/node_modules/@jskit-ai/database-runtime/src/server/database.js
+@@ -32,7 +32,7 @@ function createDatabase({ driver, env }) {
+     throw new Error(`DB_CLIENT="${configuredClient}" does not match installed database driver "${dialectId}".`);
+   }
+ 
+-  const pool = resolveKnexPool(dialectId);
++  const pool = resolveKnexPool(dialectId, env);
+   const connection = resolveKnexConnectionFromEnvironment(env, {
+     client: dialectId,
+     defaultPort: dialectId === "pg" ? 5432 : 3306,
+diff --git a/node_modules/@jskit-ai/database-runtime/src/server/knexMigrationConfig.js b/node_modules/@jskit-ai/database-runtime/src/server/knexMigrationConfig.js
+index 19596db..546e99f 100644
+--- a/node_modules/@jskit-ai/database-runtime/src/server/knexMigrationConfig.js
++++ b/node_modules/@jskit-ai/database-runtime/src/server/knexMigrationConfig.js
+@@ -38,7 +38,7 @@ function createKnexMigrationConfig({
+   // An application needs no migrations/ until it has a migration of its own (its packages may hold all its tables), and
+   // no constraints/ until it has a constraint; Knex refuses a missing directory.
+   const applicationConstraintsDirectory = path.join(resolvedMigrationsDirectory, "constraints");
+-  const pool = resolveKnexPool(dialectId);
++  const pool = resolveKnexPool(dialectId, environment);
+   const connection = resolveKnexConnectionFromEnvironment(environment, {
+     client: dialectId,
+     defaultPort: dialectId === "pg" ? 5432 : 3306,
 diff --git a/node_modules/@jskit-ai/database-runtime/src/server/testDatabaseFile.js b/node_modules/@jskit-ai/database-runtime/src/server/testDatabaseFile.js
+index 29b84a3..e9f6817 100644
 --- a/node_modules/@jskit-ai/database-runtime/src/server/testDatabaseFile.js
 +++ b/node_modules/@jskit-ai/database-runtime/src/server/testDatabaseFile.js
 @@ -13,6 +13,11 @@
@@ -13,7 +40,7 @@ diff --git a/node_modules/@jskit-ai/database-runtime/src/server/testDatabaseFile
  // The directory holds the run's settings (only this user may read them: they include the connection password, which
  // reaches only the test files' own processes) and the databases' claims (testDatabaseClaims.js). The runner's own
  // `node --test` process and every worker thread a test starts load this module too, since they inherit --import: there
-@@ -45,8 +50,22 @@
+@@ -45,8 +50,22 @@ async function claimDatabase(directory, databases, { markUsed, needsRestore, rel
    throw new Error(`No test database came free within ${CLAIM_TIMEOUT_MS / 1000}s.`);
  }
  
@@ -37,3 +64,91 @@ diff --git a/node_modules/@jskit-ai/database-runtime/src/server/testDatabaseFile
    delete process.env.JSKIT_TEST_DATABASES;
    const { RUN_SETTINGS_FILE, RUN_SETTINGS_VARIABLE, restoreTestDatabase } = await import("./testDatabases.js");
    const claims = await import("./testDatabaseClaims.js");
+diff --git a/node_modules/@jskit-ai/database-runtime/src/server/testDatabaseSnapshots.js b/node_modules/@jskit-ai/database-runtime/src/server/testDatabaseSnapshots.js
+index 036f108..471531f 100644
+--- a/node_modules/@jskit-ai/database-runtime/src/server/testDatabaseSnapshots.js
++++ b/node_modules/@jskit-ai/database-runtime/src/server/testDatabaseSnapshots.js
+@@ -73,6 +73,9 @@ const SYSTEM_DATE = globalThis.Date;
+ let dateStopped = 0;
+ // Each table, view and sequence of the current schema, by name, with its definition: a table's columns in order (type,
+ // NOT NULL, default), its constraints and its indexes; a view's query; a sequence's type, bounds and last value.
++// A partition is compared through its partitioned table, whose definition and rows hold every partition's: an
++// application that partitions by date makes its partitions around the day its migrations run, so a replay on another
++// day than the snapshot's has other partitions' names for the same tables (Mercbot's patch, patches/README.md).
+ const POSTGRES_DEFINITIONS = `
+   SELECT c.relname AS name, c.relkind::text AS kind, concat_ws(E'\\n',
+     (SELECT string_agg(format('%s %s%s%s', a.attname, format_type(a.atttypid, a.atttypmod),
+@@ -83,7 +86,7 @@ const POSTGRES_DEFINITIONS = `
+     (SELECT string_agg(pg_get_indexdef(i.indexrelid), '; ' ORDER BY pg_get_indexdef(i.indexrelid)) FROM pg_index i WHERE i.indrelid = c.oid),
+     CASE WHEN c.relkind IN ('v', 'm') THEN pg_get_viewdef(c.oid) END) AS definition
+   FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+-  WHERE n.nspname = current_schema() AND c.relkind IN ('r', 'p', 'v', 'm')
++  WHERE n.nspname = current_schema() AND c.relkind IN ('r', 'p', 'v', 'm') AND NOT c.relispartition
+   UNION ALL
+   SELECT sequencename, 'S', concat_ws(' ', data_type, start_value, min_value, max_value, increment_by, cycle, last_value)
+   FROM pg_sequences WHERE schemaname = current_schema()`;
+diff --git a/node_modules/@jskit-ai/database-runtime/src/shared/databaseConnection.js b/node_modules/@jskit-ai/database-runtime/src/shared/databaseConnection.js
+index 282c3fb..700c631 100644
+--- a/node_modules/@jskit-ai/database-runtime/src/shared/databaseConnection.js
++++ b/node_modules/@jskit-ai/database-runtime/src/shared/databaseConnection.js
+@@ -146,17 +146,57 @@ function setPostgresSessionToUtc(connection, done) {
+   connection.query("SET TIME ZONE 'UTC'", (error) => done(error, connection));
+ }
+ 
++/**
++ * A pool size setting of the environment as a whole number, `fallback` when it isn't set; one that isn't a whole
++ * number of at least `least` stops the start, naming it.
++ * @param {Record<string, unknown>} env
++ * @param {string} name
++ * @param {number} fallback
++ * @param {number} least
++ */
++function poolSetting(env, name, fallback, least) {
++  const text = normalizeText(env?.[name]);
++  if (!text) {
++    return fallback;
++  }
++  const value = /^\d+$/u.test(text) ? Number(text) : Number.NaN;
++  if (!Number.isSafeInteger(value) || value < least) {
++    throw new Error(`${name} must be a whole number of connections, ${least} or more; it is "${text}".`);
++  }
++  return value;
++}
++
++/**
++ * How many connections a server's Knex pool keeps: DB_POOL_MIN (default 0, none kept while idle) and DB_POOL_MAX
++ * (default 10), from the runtime env. Each server of an app that runs several keeps its own pool, so these bound what
++ * they take of the database's connections together. A value that isn't a whole number, or a minimum past the maximum,
++ * stops the start.
++ * @param {Record<string, unknown>} [env]
++ * @returns {{ min: number, max: number }}
++ */
++function resolvePoolSize(env = {}) {
++  const min = poolSetting(env, "DB_POOL_MIN", 0, 0);
++  const max = poolSetting(env, "DB_POOL_MAX", 10, 1);
++  if (min > max) {
++    throw new Error(`DB_POOL_MIN (${min}) is more than DB_POOL_MAX (${max}): a server can't keep more connections open than it may have.`);
++  }
++  return { min, max };
++}
++
+ /**
+  * The Knex pool settings of a dialect: a PostgreSQL session runs in UTC whatever
+  * the server's default time zone, as a MySQL connection does with timezone "Z".
+  * PostgreSQL reads a date-time written without an offset (as the "datetime-utc"
+  * storage writes it) in the session's time zone, and formats timestamptz values
+  * and date functions in it, so a non-UTC session would shift stored instants.
++ * Its size is the env's (resolvePoolSize: DB_POOL_MIN and DB_POOL_MAX).
+  * @param {string} client The dialect id: "mysql2" or "pg".
+- * @returns {{ afterCreate: (connection: any, done: (error: unknown, connection: any) => void) => void } | undefined}
++ * @param {Record<string, unknown>} [env] The runtime env, for the pool's size.
++ * @returns {{ min: number, max: number, afterCreate?: (connection: any, done: (error: unknown, connection: any) => void) => void }}
+  */
+-function resolveKnexPool(client) {
+-  return normalizeDatabaseClient(client) === "pg" ? { afterCreate: setPostgresSessionToUtc } : undefined;
++function resolveKnexPool(client, env = {}) {
++  const size = resolvePoolSize(env);
++  return normalizeDatabaseClient(client) === "pg" ? { ...size, afterCreate: setPostgresSessionToUtc } : size;
+ }
+ 
+ export {

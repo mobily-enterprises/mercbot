@@ -418,6 +418,33 @@ test("teaching a chat's leader takes over the chat's computer to record, and sto
   assert.equal(pending.length, 1, "nothing more to learn");
 });
 
+test("only the person recording a demonstration turns it into a skill: another person in the chat is refused and the recording goes on", async (context) => {
+  const { records, computers, notices } = await startComputers(context);
+  const { homeId, anna, ben, bots, family } = await rossiHome(context);
+  const as = (userId) => memberOptions({ userId, homeId });
+  const saved = [];
+  const pending = [];
+  const teaching = createBotTeaching({
+    records,
+    computer: computers,
+    integrations: { createSkill: async (skill, options) => (saved.push(String(resolveAuditActorId(options.context))), { id: "78", name: skill.name }) },
+    notices,
+    background: { add: (work) => pending.push(work) },
+    writeSkill: async () => ({ name: "Search for kittens", steps: ["Search for kittens"], input: null })
+  });
+  await teaching.startTeaching(family.id, bots.Tripbot, as(ben));
+  await assert.rejects(teaching.stopTeaching(family.id, bots.Tripbot, {}, as(anna)), {
+    statusCode: 403,
+    code: "bots_teach_not_yours",
+    message: "Only the person recording this demonstration can finish it. You can hand the computer back instead."
+  });
+  assert.equal((await computers.status(family.id)).control.userId, ben, "Ben still has the computer");
+  const stopped = await teaching.stopTeaching(family.id, bots.Tripbot, {}, as(ben));
+  assert.equal(stopped.messages.at(-1).authorUserId, ben);
+  await Promise.all(pending);
+  assert.deepEqual(saved, [ben], "the skill is Ben's, made from his whole recording");
+});
+
 test("an archived chat's computer is read-only: it isn't woken, taken over, reset or given a file, and can still be watched and handed back", async (context) => {
   const { computers, routes, log } = await startComputers(context);
   const { homeId, anna, family } = await rossiHome(context);

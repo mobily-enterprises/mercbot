@@ -288,7 +288,7 @@ test("reading a skill posts its acknowledgement at once, before the reply ends",
   let kit = null;
   let shownWhileWorking = [];
   kit = await setup(context, {
-    integrations: { skills: async () => [{ id: "s1", name: "Weekly menu", description: "Plans the week", instructions: "Plan seven dinners." }] },
+    integrations: { skillNamed: async (name) => (name.toLowerCase() === "weekly menu" ? { id: "s1", name: "Weekly menu", description: "Plans the week", instructions: "Plan seven dinners." } : null) },
     reply: async (_bot, _history, tools) => {
       const skill = await tools.readSkill.execute({ acknowledgement: "Looking at the weekly menu.", name: "Weekly menu" });
       assert.equal(skill.instructions, "Plan seven dinners.");

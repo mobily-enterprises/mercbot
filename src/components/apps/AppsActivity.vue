@@ -31,14 +31,21 @@ const appById = computed(() => new Map(apps.value.map((app) => [app.id, app])));
 // A read that failed says so; a newer read wins, so an earlier filter's answer never shows over the last one's.
 const problem = ref("");
 let reads = 0;
+// The Who filter's people, which the server finds one statement per person: asked for once, with the first read that
+// shows the filters, and kept as the filters change; an app's details (compact) shows no filters and never asks.
+let actorsAsked = false;
 async function load(before = null) {
   const turn = ++reads;
   loading.value = true;
   problem.value = "";
+  const askActors = !props.compact && !before && !actorsAsked;
   try {
-    const { events: page, actors: people } = await appsApi.activity({ table: filterTable.value, app: filterApp.value, actor: filterActor.value, from: filterFrom.value, to: filterTo.value, before });
-    if (turn !== reads) return;
+    const { events: page, actors: people } = await appsApi.activity({
+      table: filterTable.value, app: filterApp.value, actor: filterActor.value, from: filterFrom.value, to: filterTo.value, before, actors: askActors ? "1" : undefined
+    });
+    if (askActors) actorsAsked = true;
     if (people) actors.value = people.map((person) => ({ ...person, title: actorName(person) }));
+    if (turn !== reads) return;
     events.value = before ? [...events.value, ...page] : page;
     more.value = page.length === 50;
   } catch {

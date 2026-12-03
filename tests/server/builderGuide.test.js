@@ -22,7 +22,7 @@ function builder() {
     failed: (error) => ({ error: error.message }), after: [], scriptModel: async () => ({}), fileAt: async () => null, privateChat: false, skillsRead
   });
   const skills = buildSkillTools({
-    bots: {}, integrations: { skills: async () => [] }, botSkills: [], botId: "35", userId: "7", personInChat: true,
+    bots: {}, integrations: { skillNamed: async () => null }, botSkills: [], botId: "35", userId: "7", personInChat: true,
     attempt: async () => ({}), postLead: async () => {}, call: {}, skillsRead
   });
   return { tools, skills, made };

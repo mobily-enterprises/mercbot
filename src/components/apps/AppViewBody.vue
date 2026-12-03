@@ -1,13 +1,14 @@
 <script setup>
-import { computed, onBeforeUnmount, provide, watch } from "vue";
+import { onBeforeUnmount, provide, watch } from "vue";
 import AppNode from "./AppNode.vue";
+import AppStyleArea from "./AppStyleArea.vue";
 import { createScreenRuntime } from "./appRuntime.js";
 import { APP_SCREEN_KEY, useScreenSignal } from "./screenKeys.js";
-import { useAppStyle } from "./useAppStyle.js";
 import { useLiveData } from "./useLiveData.js";
 
 // A view's parts as they run (D-55), anywhere one shows: its card, its viewer, or a screen of an app.
-// It has its own screen runtime, its figures stay live, and nothing in it can be pressed. On an app's screen, its
+// It has its own screen runtime, its figures stay live, and nothing in it can be pressed. Its parts are in its own area,
+// where its CSS applies, inside a fence that CSS can't take down (AppStyleArea). On an app's screen, its
 // reads stop with the screen's (appRuntime.js stop()), and when it goes.
 const props = defineProps({
   slug: { type: String, required: true },
@@ -39,7 +40,6 @@ const screenAround = useScreenSignal();
 if (screenAround.aborted) runtime.stop();
 else screenAround.addEventListener("abort", runtime.stop, { once: true });
 provide(APP_SCREEN_KEY, runtime);
-useAppStyle(computed(() => props.css));
 const { catchUp } = useLiveData(runtime, () => props.visible);
 watch(() => props.visible, (visible) => visible && catchUp());
 runtime.loadAll();
@@ -51,7 +51,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="d-flex flex-column ga-4" :data-app-style="area || undefined">
+  <AppStyleArea :area="area" :css="css" class="d-flex flex-column ga-4">
     <AppNode v-for="(node, index) in screen.content" :key="index" :node="node" :path="`${path}content/${index}`" />
-  </div>
+  </AppStyleArea>
 </template>

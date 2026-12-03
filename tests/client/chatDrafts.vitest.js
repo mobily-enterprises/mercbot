@@ -31,6 +31,37 @@ describe("a chat's draft", () => {
     expect(listeners.size).toBe(0);
   });
 
+  it("of a chat the person no longer has is forgotten when the list loads; an archived chat's stays", async () => {
+    // Chat 9 was deleted, or the person left it, since its draft was kept; chat 15 is archived, which the list leaves out.
+    stored.set("mercbot.chatDrafts", JSON.stringify({ 7: "Pick up milk", 9: "Never sent", 12: "Hidden chat's words", 15: "Archived chat's words" }));
+    const asked = [];
+    const archivedAmong = async (ids) => (asked.push(ids), ids.filter((id) => id === "15"));
+    const scope = effectScope();
+    const { drafts } = scope.run(() => useDrafts({ currentChatId: () => "7", listed: { chatIds: ["7", "8", "12"], archivedAmong } }));
+    await vi.waitFor(() => expect(drafts.value).toEqual({ 7: "Pick up milk", 12: "Hidden chat's words", 15: "Archived chat's words" }));
+    expect(asked, "one question, about the chats the list hasn't").toEqual([["9", "15"]]);
+    await nextTick();
+    expect(JSON.parse(stored.get("mercbot.chatDrafts"))).toEqual({ 7: "Pick up milk", 12: "Hidden chat's words", 15: "Archived chat's words" });
+    scope.stop();
+  });
+
+  it("is kept when the server can't say which chats are archived, and nothing is asked when the list has every chat", async () => {
+    stored.set("mercbot.chatDrafts", JSON.stringify({ 7: "Pick up milk", 9: "Maybe archived" }));
+    let asked = 0;
+    const failing = async () => { asked += 1; throw new Error("Bad gateway"); };
+    const scope = effectScope();
+    const { drafts } = scope.run(() => useDrafts({ currentChatId: () => "7", listed: { chatIds: ["7"], archivedAmong: failing } }));
+    await vi.waitFor(() => expect(asked).toBe(1));
+    await nextTick();
+    expect(drafts.value).toEqual({ 7: "Pick up milk", 9: "Maybe archived" });
+    scope.stop();
+    const again = effectScope();
+    again.run(() => useDrafts({ currentChatId: () => "7", listed: { chatIds: ["7", "9"], archivedAmong: failing } }));
+    await nextTick();
+    expect(asked).toBe(1);
+    again.stop();
+  });
+
   it("shows a draft another window left in the chat at once", () => {
     const scope = effectScope();
     const { currentDraft } = scope.run(() => useDrafts({ currentChatId: () => "7" }));

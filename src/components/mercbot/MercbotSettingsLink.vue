@@ -57,14 +57,34 @@ function waitForApproval() {
   }, 3000);
 }
 
+/**
+ * The hub's approval page, if the hub named a web page: "" for anything else. The tab opens blank, sharing this copy's
+ * origin until it leaves, so an address that runs where it opens (javascript:, data:) would run as this copy.
+ */
+function webPage(address) {
+  try {
+    const url = new URL(String(address || ""));
+    return ["https:", "http:"].includes(url.protocol) ? url.href : "";
+  } catch {
+    return "";
+  }
+}
+
 async function link() {
   busy.value = true;
   problem.value = "";
+  // Opened before the request, while the click still counts, so no popup blocker stops it.
   const tab = window.open("", "_blank");
   try {
     const request = await bridgeApi.link(name.value);
+    const approveUrl = webPage(request.approveUrl);
+    if (!approveUrl) throw new Error("The Mercbot to link to sent an address that isn't a web page, so it wasn't opened.");
     code.value = request.code;
-    if (tab) tab.location.href = request.approveUrl;
+    // The hub's page is another Mercbot's, run by someone else: it gets no hold on this tab.
+    if (tab) {
+      tab.opener = null;
+      tab.location.href = approveUrl;
+    }
     status.value = { ...status.value, pending: true };
     waitForApproval();
   } catch (error) {
@@ -128,7 +148,10 @@ onBeforeUnmount(() => clearInterval(poll));
             <span class="mb-set-row__description">Link this copy to your account on {{ hubName() }} to connect Google, Microsoft and GitHub with one click, without registering any apps yourself.</span>
           </span>
         </div>
-        <div class="mb-set-row mb-link-set__form">
+        <div v-if="!status.canLink" class="mb-set-row">
+          <span class="mb-set-row__description">Whoever runs this copy can link it.</span>
+        </div>
+        <div v-else class="mb-set-row mb-link-set__form">
           <label class="mb-link-set__field">
             <span>Name for this copy</span>
             <input v-model="name" maxlength="80" placeholder="My Mercbot">

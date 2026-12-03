@@ -502,7 +502,11 @@ export function createPages({ store, resources, systemContext, env, insecure = f
     const { document } = await readDocument(place, pagePath);
     withoutForbidden(document);
     const inlined = new Map();
-    for (const { url } of pageAddresses(document)) if (!inlined.has(url)) inlined.set(url, await files.asDataAddress(place, pagePath, url));
+    // Each of the folder's files is read once for the whole copy, however many addresses name it.
+    const made = new Map();
+    for (const { url } of pageAddresses(document)) {
+      if (!inlined.has(url)) inlined.set(url, await files.asDataAddress(place, pagePath, url, made));
+    }
     visitLoads(document, (url) => inlined.get(url));
     withShell(document, { css: SHELL_CSS, helper: HELPER });
     withStandalonePolicy(document);

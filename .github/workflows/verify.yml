@@ -10,6 +10,11 @@ concurrency:
   group: verify
   cancel-in-progress: true
 
+# The check only reads the repository: its token can change nothing, whatever a dependency's install script or a test
+# does with it.
+permissions:
+  contents: read
+
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -39,8 +44,8 @@ jobs:
       DB_PASSWORD: account_app_test_password
       AUTH_LOCAL_SESSION_SECRET: ci-only-session-secret-not-for-production
     steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version-file: .nvmrc
           cache: npm

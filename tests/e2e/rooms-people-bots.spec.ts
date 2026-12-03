@@ -218,7 +218,7 @@ test("a private room opens Invite at once, which invites a bot; Bots' + opens Ad
     await invite.getByRole("combobox", { name: "People and bots" }).fill("Chef");
     await page.getByRole("option", { name: /Chef/u }).click();
     await invite.locator(".mb-invite__note").click();
-    const added = answered(page, "POST", `/api${home.path}/chats/${room.id}/bots`);
+    const added = answered(page, "POST", `/api${home.path}/chats/${room.id}/members`);
     await invite.getByRole("button", { name: "Add", exact: true }).click();
     expect((await added).ok()).toBe(true);
     await expect(invite).toBeHidden();

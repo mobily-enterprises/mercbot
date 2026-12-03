@@ -1,6 +1,7 @@
 import { passedOn } from "@jskit-ai/resource-core/shared/callOptions";
 import { resolveActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
 import { settledWithin } from "./backgroundWork.js";
+import { refuseOthersCard } from "./botCards.js";
 import { BotsError } from "./botsError.js";
 import { toMessage } from "./botRows.js";
 import { CONNECT_WAITS } from "./cardTools.js";
@@ -79,10 +80,7 @@ export function createConnectFollowUps({
     const pluginId = card?.body.plugin?.id;
     if (!card || !CONNECT_WAITS.includes(card.body.status) || !pluginId) throw closedCard();
     const me = String(resolveActorId(options.context) ?? "");
-    if (card.body.for && String(card.body.for.id) !== me) {
-      const { name } = card.body.for;
-      throw new BotsError(403, `This is waiting for ${name}'s OK.`, { code: "bots_waiting_for_other", params: { name } });
-    }
+    refuseOthersCard(card, await records.chats.get(String(chatId), options), me);
     const seat = card.author_bot_id ? await seats.seatIn(String(chatId), card.author_bot_id, me, options) : null;
     if (!seat?.chat_bot_id) throw closedCard();
     const page = { timeZone: String(input.timeZone || "").slice(0, 64), language: String(input.language || "").slice(0, 35) };

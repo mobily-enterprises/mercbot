@@ -24,12 +24,28 @@ export function scheduleProblem(cron, timeZone) {
   }
   if (!runs.length) return "That schedule never runs.";
   for (let index = 1; index < runs.length; index += 1) {
-    if (runs[index] - runs[index - 1] < MIN_INTERVAL_MINUTES * 60000) {
-      return `Routines can run at most every ${MIN_INTERVAL_MINUTES} minutes.`;
-    }
+    if (runs[index] - runs[index - 1] < MIN_INTERVAL_MINUTES * 60000) return `Routines can run at most every ${MIN_INTERVAL_MINUTES} minutes.`;
   }
-  return "";
+  // Then every run of its next CHECKED_DAYS, so two close runs anywhere in its week are found, whenever it's checked (a
+  // pattern's first few runs can be ten minutes apart and its later ones one): at most the runs a ten-minute schedule
+  // has in that time, past which some are closer than ten minutes anyway. Read in the server's own time zone, which
+  // croner steps through some twenty times faster than a named one; the gaps between runs are the pattern's in any zone.
+  const pattern = new Cron(cron);
+  const first = pattern.nextRun();
+  if (!first) return "";
+  const until = first.getTime() + CHECKED_DAYS * 86400000;
+  let previous = first;
+  for (let count = 0; count < (CHECKED_DAYS * 1440) / MIN_INTERVAL_MINUTES + 1; count += 1) {
+    const next = pattern.nextRun(previous);
+    if (!next || next.getTime() > until) return "";
+    if (next - previous < MIN_INTERVAL_MINUTES * 60000) return `Routines can run at most every ${MIN_INTERVAL_MINUTES} minutes.`;
+    previous = next;
+  }
+  return `Routines can run at most every ${MIN_INTERVAL_MINUTES} minutes.`;
 }
+
+// How far ahead a schedule's runs are checked: a week and a day, so a weekly pattern's every run is.
+const CHECKED_DAYS = 8;
 
 /** The next run as the ISO time a routine stores, or null when the schedule has none. */
 export function nextRunAt(cron, timeZone, after = new Date()) {

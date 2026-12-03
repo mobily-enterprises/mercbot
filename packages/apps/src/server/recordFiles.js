@@ -30,10 +30,11 @@ const fileFieldOf = (table, fieldName) =>
  * @param {() => { write: Function, remove: Function, real: Function } | null} dependencies.impl
  * @param {(ctx: object) => string} dependencies.homeOf
  * @param {Function} dependencies.tableFor the gate's table lookup
+ * @param {Function} dependencies.tableAs the guard's table as a ctx may reach it (tableGuard.js), refusing a private one
  * @param {Function} dependencies.get the gate's get, which holds a visitor to their rows and readable fields
  * @param {Function} dependencies.update the gate's update, which sets the field
  */
-export function createRecordFiles({ impl, homeOf, tableFor, get, update }) {
+export function createRecordFiles({ impl, homeOf, tableFor, tableAs, get, update }) {
   const files = () => {
     const given = impl();
     if (!given) throw new GateError(503, "Files can't be added right now.", { code: "apps_files_unavailable" });
@@ -96,6 +97,8 @@ export function createRecordFiles({ impl, homeOf, tableFor, get, update }) {
       // The record is theirs, just made: its file is set past the fence (a visitor doesn't change records), still as them.
       writer = { ...ctx, vouched: true };
     }
+    // Whether they may change the table is asked before the file is written to Database files, as update asks it again.
+    await tableAs(writer, table.id, { forWrite: true });
     const stored = await store(writer, table, id, field, upload);
     try {
       return await update(writer, table.id, id, { [field.id]: stored });

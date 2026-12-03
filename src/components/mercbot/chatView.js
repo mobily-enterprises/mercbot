@@ -206,3 +206,35 @@ export function discussionState(body, arrivedAt, now) {
   const left = body?.leaseLeftMs;
   return body?.status === "running" && typeof left === "number" && now - arrivedAt >= left ? "interrupted" : body?.status;
 }
+
+// The kinds of message that put something a bot made in its Library (packages/bots messageRepository.js MADE_KINDS).
+const MADE_KINDS = Object.freeze(["files", "pictures", "chart", "page", "view"]);
+
+/**
+ * What a bot card's Library follows in the chat it's shown for (useBotLibrary's `activity`): the cards of what that bot
+ * made there, each with what it says now, so the Library is read again when one is added or rewritten (a page deleted,
+ * a file pinned), never for an ordinary message. Nothing beside another chat.
+ * @param {{ chat: object | null, messages: object[], botId: string }} shown
+ */
+export function libraryNews({ chat, messages, botId }) {
+  if (!chat) return null;
+  return messages
+    .filter((message) => MADE_KINDS.includes(message.kind) && String(message.authorBotId ?? "") === String(botId))
+    .map((message) => `${message.id}:${JSON.stringify(message.body ?? null)}`)
+    .join(" ");
+}
+
+/**
+ * What a bot card's routines and instructions follow in the chat it's shown for (useBotRoutines' `news`,
+ * useBotInstructions' `activity`): Mercbot's own lines there (a routine set up, changed, paused or moved to another
+ * bot, a bot's additions changed, who leads) and a routine's runs (a bot's message naming its routine), so they are
+ * read again when one comes, never for an ordinary message. Nothing beside another chat.
+ * @param {{ chat: object | null, messages: object[] }} shown
+ */
+export function detailsNews({ chat, messages }) {
+  if (!chat) return null;
+  return messages
+    .filter((message) => message.role === "system" || message.body?.routine != null)
+    .map((message) => message.id)
+    .join(" ");
+}

@@ -12,6 +12,11 @@ const SIGNED_IN = Object.freeze({ auth: "required", visibility: checkRouteVisibi
 // Connect apps belongs to a home (D-37): JSKIT checks the person is in it and fills their rights.
 const IN_HOME = Object.freeze({ auth: "required", contextPolicy: "required", visibility: checkRouteVisibility("workspace_user") });
 const PUBLIC = Object.freeze({ auth: "public" });
+// A route that calls an app's server or the hub takes ten requests a minute from one address, as signing in does. Each
+// server counts its own (D-15).
+const OUTSIDE_CALLS = Object.freeze({ max: 10, timeWindow: "1 minute" });
+const IN_HOME_OUTSIDE = Object.freeze({ ...IN_HOME, rateLimit: OUTSIDE_CALLS });
+const SIGNED_IN_OUTSIDE = Object.freeze({ ...SIGNED_IN, rateLimit: OUTSIDE_CALLS });
 
 /**
  * A route handler that answers what `work` returns for the request and its call options, or a
@@ -273,8 +278,8 @@ export function registerRoutes(http, { integrations, catalogue, env }) {
   router.register("GET", "/api/plugins/:pluginId/logo.png", PUBLIC, pluginLogoImage);
   // Signing an account in (D-31): the consent screen's address, and an app's API credentials (D-93). Removing an account
   // (DELETE above) withdraws its sign-in; there is no disconnecting that keeps it (D-110).
-  router.register("POST", "/api/w/:workspaceSlug/plugin-accounts/:accountId/connect", IN_HOME, handle(connectAccount));
-  router.register("POST", "/api/w/:workspaceSlug/plugin-accounts/:accountId/credentials", IN_HOME, handle(enterCredentials));
+  router.register("POST", "/api/w/:workspaceSlug/plugin-accounts/:accountId/connect", IN_HOME_OUTSIDE, handle(connectAccount));
+  router.register("POST", "/api/w/:workspaceSlug/plugin-accounts/:accountId/credentials", IN_HOME_OUTSIDE, handle(enterCredentials));
   // Who the home's people are at an app connected with its API credentials (D-93): a person's own, and picking it when
   // their address finds no one; everyone's, and confirming picks, for the home's owners and admins.
   router.register("GET", "/api/w/:workspaceSlug/plugin-accounts/:accountId/people/me", IN_HOME, handle(appPerson));
@@ -282,7 +287,7 @@ export function registerRoutes(http, { integrations, catalogue, env }) {
   router.register("GET", "/api/w/:workspaceSlug/plugin-accounts/:accountId/people", IN_HOME, handle(appPeople));
   router.register("POST", "/api/w/:workspaceSlug/plugin-accounts/:accountId/people/:userId/confirm", IN_HOME, handle(confirmAppPerson));
   router.register("DELETE", "/api/w/:workspaceSlug/plugin-accounts/:accountId/people/:userId", IN_HOME, handle(forgetAppPerson));
-  router.register("GET", "/api/w/:workspaceSlug/plugin-accounts/:accountId/app-users", IN_HOME, handle(appUsers));
+  router.register("GET", "/api/w/:workspaceSlug/plugin-accounts/:accountId/app-users", IN_HOME_OUTSIDE, handle(appUsers));
   router.register("POST", "/api/w/:workspaceSlug/connections/finish", IN_HOME, handle(finishPasted));
   router.register("GET", "/api/connections/callback", PUBLIC, signInCallback);
   router.register("GET", "/api/connections/sign-in-page.js", PUBLIC, signInPageScript);
@@ -292,9 +297,10 @@ export function registerRoutes(http, { integrations, catalogue, env }) {
   // A sign-in this copy lends a linked copy (D-31) is begun by the account that copy is linked to, signed in (D-97).
   router.register("POST", "/api/connections/lent/begin", SIGNED_IN, handle(beginLentSignIn));
   // This copy's link to a hub (Settings → Mercbot account). Its status and unlinking are asked from a
-  // home: its owners and admins may unlink too (D-31), and its Activity trail records who did.
+  // home: its owners and admins may unlink too (D-31), and its Activity trail records who did. It is every home's, so
+  // only an owner or admin of a home starts or claims it (hubLink.js).
   router.register("GET", "/api/w/:workspaceSlug/bridge/link", IN_HOME, handle(linkStatus));
-  router.register("POST", "/api/bridge/link", SIGNED_IN, handle(startLink));
-  router.register("POST", "/api/bridge/link/check", SIGNED_IN, handle(checkLink));
+  router.register("POST", "/api/bridge/link", SIGNED_IN_OUTSIDE, handle(startLink));
+  router.register("POST", "/api/bridge/link/check", SIGNED_IN_OUTSIDE, handle(checkLink));
   router.register("DELETE", "/api/w/:workspaceSlug/bridge/link", IN_HOME, handle(unlink));
 }

@@ -44,6 +44,31 @@ test("a template's sound upgrades have no problems: fills by value and from a fi
   assert.deepEqual(upgradesProblems(sound), []);
 });
 
+test("a fill may find a link by words: a text field's value matched to the linked table's field of that name", () => {
+  const byWords = (step) => one({ fill: { table: "pantry_notes", field: "thing", from: "text", by: "name", ...step } });
+  assert.deepEqual(upgradesProblems(byWords()), []);
+  const at = 'Template "pantry", upgrade "one", step 1: ';
+  assert.deepEqual(upgradesProblems(byWords({ field: "copied", from: "text" })), [`${at}copied is a yesno field: a fill by words fills a link.`]);
+  assert.deepEqual(upgradesProblems(byWords({ by: "count" })), [`${at}pantry_things has no words field "count" to find thing by.`]);
+  assert.deepEqual(upgradesProblems(byWords({ by: "colour" })), [`${at}pantry_things has no words field "colour" to find thing by.`]);
+  assert.deepEqual(upgradesProblems(byWords({ from: "copied" })), [`${at}copied (yesno) isn't words to find thing by.`]);
+  assert.deepEqual(upgradesProblems(byWords({ from: undefined, value: "Jam" })), [`${at}a fill by words takes them from another field of the record (from).`]);
+});
+
+test("a fill may key a unique text field by two or three of the record's own fields, joined", () => {
+  const notes = { key: "pantry_notes", fields: [...base.tables[1].fields, { key: "key", type: "text", unique: true }, { key: "kept", type: "date" }] };
+  const keyed = (step) => ({ ...one({ fill: { table: "pantry_notes", field: "key", from: ["thing", "text"], ...step } }), tables: [base.tables[0], notes, base.tables[2]] });
+  assert.deepEqual(upgradesProblems(keyed()), []);
+  assert.deepEqual(upgradesProblems(keyed({ from: ["thing", "text", "kept"] })), []);
+  const at = 'Template "pantry", upgrade "one", step 1: ';
+  assert.deepEqual(upgradesProblems(keyed({ from: ["thing"] })), [`${at}a fill joins 2 or 3 fields of the record (from), each once.`]);
+  assert.deepEqual(upgradesProblems(keyed({ from: ["thing", "thing"] })), [`${at}a fill joins 2 or 3 fields of the record (from), each once.`]);
+  assert.deepEqual(upgradesProblems(keyed({ from: ["thing", "colour"] })), [`${at}pantry_notes has no stored field "colour" to fill from.`]);
+  assert.deepEqual(upgradesProblems(keyed({ from: ["thing", "key"] })), [`${at}a fill takes from other fields.`]);
+  assert.deepEqual(upgradesProblems(keyed({ field: "text", from: ["thing", "kept"] })), [`${at}text (text) isn't unique: a fill joins fields into a unique text field only.`]);
+  assert.deepEqual(upgradesProblems(keyed({ value: "x" })), [`${at}a fill sets either a value or from (another field), one of them.`]);
+});
+
 test("an upgrade naming a table or field that isn't there is refused, naming them", () => {
   assert.deepEqual(upgradesProblems(one(fill({ table: "nope" }))), ['Template "pantry", upgrade "one", step 1: there\'s no table "nope".']);
   assert.deepEqual(upgradesProblems(one(fill({ field: "colour" }))), ['Template "pantry", upgrade "one", step 1: pantry_things has no field "colour".']);

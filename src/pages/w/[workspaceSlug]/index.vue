@@ -17,15 +17,18 @@ import { useHomes } from "@/components/mercbot/homesApi.js";
 const phase = ref("loading");
 const chats = ref([]);
 const sections = ref([]);
+// How many archived chats the person is in: the list leaves them out, and the shell reads them when shown.
+const archivedCount = ref(0);
 const loadFailed = ref(false);
 const firstBot = { name: "Mercbot", color: ONBOARDING_BLACK };
 const { load: loadHomes } = useHomes();
 let ready = Promise.resolve();
 
 async function readList() {
-  const listed = await chatsApi.list({ hidden: true, archived: true });
+  const listed = await chatsApi.list({ hidden: true });
   chats.value = listed.chats;
   sections.value = listed.sections;
+  archivedCount.value = listed.archivedCount;
 }
 
 async function load() {
@@ -33,7 +36,7 @@ async function load() {
   ready = beforeShell(extensions);
   try {
     await readList();
-    if (chats.value.length) {
+    if (chats.value.length || archivedCount.value) {
       await ready;
       phase.value = "shell";
       return;
@@ -63,7 +66,7 @@ onMounted(load);
 </script>
 
 <template>
-  <MercbotShell v-if="phase === 'shell'" :initial-chats="chats" :initial-sections="sections" />
+  <MercbotShell v-if="phase === 'shell'" :initial-chats="chats" :initial-sections="sections" :initial-archived-count="archivedCount" />
   <MercbotIntro v-else-if="phase === 'intro'" @finish="enter" />
   <div v-else-if="phase === 'transition'" class="mb-first-run">
     <div class="mb-first-run__avatar"><MercbotAvatar :bot="firstBot" :size="74" /></div>

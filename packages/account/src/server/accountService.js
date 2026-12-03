@@ -5,7 +5,30 @@ import { AccountError } from "./accountError.js";
 import { vaultKey } from "./vaultCrypto.js";
 import { vaultEntry } from "./vaultEntry.js";
 import { readContactPhoto } from "./vaultPhoto.js";
-import { VAULT_IMPORT_LIMIT } from "../shared/vault.js";
+import { VAULT_FIELDS, VAULT_IMPORT_LIMIT, vaultProblem } from "../shared/vault.js";
+
+/** The items a page of the Vault shows (Settings → Vault, Show more for the next). */
+export const VAULT_PAGE = 50;
+
+/** Text as ILIKE matches it as written: its own wildcards (and the escape) match themselves. */
+const likeText = (text) => text.replace(/[\\%_]/gu, (char) => `\\${char}`);
+
+/** The Vault's filters beyond its table's own search fields: the page after an id, and the words searched for. */
+export const VAULT_SEARCH = Object.freeze({
+  before: Object.freeze({ type: "id", actualField: "id", filterOperator: "<" }),
+  // The items whose label or one of their plain fields holds the words, in any case: every field of `data` but the sealed
+  // `secret` (vaultEntry.js).
+  matching: Object.freeze({
+    type: "string",
+    applyFilter(query, input, { column }) {
+      const pattern = `%${likeText(String(input))}%`;
+      // The fields' values as one JSON list's text, so a field's name never matches.
+      query.whereRaw("(?? ilike ? or jsonb_path_query_array(?? - 'secret', '$.*')::text ilike ?)", [
+        column("label"), pattern, column("data"), pattern
+      ]);
+    }
+  })
+});
 
 /**
  * A Vault record as the Vault page shows it, without its sealed secret, with who added it (null once their account
@@ -69,9 +92,36 @@ export function createAccountService({ resources, env, copyRunners }) {
     return copyRunners.runsThisCopy(String(userId), options);
   }
 
-  /** The home's Vault, newest first. */
-  async function vault(options) {
-    return { items: (await vaultItems.queryAll({ sort: ["-id"] }, inHome(options))).map(toItem) };
+  /**
+   * A page of the home's Vault, newest first: `VAULT_PAGE` items of one kind (`kind`; all of them without it) whose
+   * label or plain fields hold `q`, after the item `after` (the page before's `next`, its last item's id; null after the
+   * last page). The first page also counts each tab's items, whatever is searched: one read grouped by kind.
+   * @param {{ kind?: string, q?: string, after?: string }} params
+   * @param {object} options
+   * @returns {Promise<{ items: object[], next: string | null, counts?: { all: number, login: number, card: number, contact: number } }>}
+   */
+  async function vault({ kind = "", q = "", after = "" } = {}, options) {
+    const tab = String(kind || "all");
+    if (tab !== "all" && !Object.hasOwn(VAULT_FIELDS, tab)) {
+      const problem = vaultProblem(tab);
+      throw new AccountError(400, problem.message, { code: problem.code });
+    }
+    const mark = String(after || "");
+    if (mark && !/^\d+$/u.test(mark)) {
+      throw new AccountError(400, "That page of the vault isn't there. Open the Vault again.", { code: "account_vault_page_invalid" });
+    }
+    const words = String(q || "").trim().slice(0, 200);
+    const filters = { ...(tab === "all" ? {} : { kind: tab }), ...(words ? { matching: words } : {}), ...(mark ? { before: mark } : {}) };
+    const { records, page } = await vaultItems.query({ filters, sort: ["-id"], page: { size: VAULT_PAGE } }, inHome(options));
+    const answer = { items: records.map(toItem), next: page.hasMore && records.length ? String(records.at(-1).id) : null };
+    if (mark) return answer;
+    const groups = await vaultItems.aggregate({ measures: { items: { count: "*" } }, groupBy: ["kind"] }, inHome(options));
+    const counts = { all: 0, login: 0, card: 0, contact: 0 };
+    for (const group of groups) {
+      if (Object.hasOwn(counts, group.kind)) counts[group.kind] = Number(group.items);
+      counts.all += Number(group.items);
+    }
+    return { ...answer, counts };
   }
 
   async function addVaultItem(input, options) {

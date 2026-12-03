@@ -1,6 +1,9 @@
 // One script run inside QuickJS (D-35, scripts): a fresh runtime and context with memory and stack
 // limits, and an interrupt that stops the script once its own running time passes `cpuMs` (time
-// spent waiting for the server's answers isn't counted). Only JSON crosses in either direction.
+// spent waiting for the server's answers isn't counted). Only JSON crosses in either direction. Every
+// moment the host is in the runtime counts, not only main(): handing values in and reading them out
+// runs the guest's own code too (its JSON.parse or stringify, a toJSON, a `then` getter), which would
+// otherwise hold the thread, the server's main one for formula functions, for ever.
 // Used by the server's worker threads (async scripts with host calls) and, synchronously, for
 // formula functions on the server and in the browser.
 export class ScriptError extends Error {}
@@ -18,11 +21,27 @@ function limited(quickjs, { memory, stack = 256 * 1024 }) {
 function clock(cpuMs) {
   let spent = 0;
   let since = null;
+  // Entered again while already in (a host function the guest calls): counted once.
+  let depth = 0;
+  const enter = () => {
+    if ((depth += 1) === 1) since = performance.now();
+  };
+  const leave = () => {
+    if ((depth -= 1) > 0) return;
+    if (since !== null) spent += performance.now() - since;
+    since = null;
+  };
   return {
-    enter: () => (since = performance.now()),
-    leave: () => {
-      if (since !== null) spent += performance.now() - since;
-      since = null;
+    enter,
+    leave,
+    /** Runs `work` on the clock. */
+    timed: (work) => {
+      enter();
+      try {
+        return work();
+      } finally {
+        leave();
+      }
     },
     over: () => spent + (since === null ? 0 : performance.now() - since) > cpuMs,
     spent: () => Math.round(spent)
@@ -49,7 +68,9 @@ function toHandle(context, value) {
   const parse = context.getProp(json, "parse");
   const result = context.callFunction(parse, json, text);
   for (const handle of [text, json, parse]) handle.dispose();
-  return context.unwrapResult(result);
+  // Stopped there (out of time or memory): said as any other stop is.
+  if (result.error) throw new ScriptError(errorText(context, result.error));
+  return result.value;
 }
 
 /** JSON out: anything that isn't plain data (functions, cycles) fails here, not later. */
@@ -59,7 +80,8 @@ function fromHandle(context, handle) {
   const result = context.callFunction(stringify, json, handle);
   json.dispose();
   stringify.dispose();
-  const text = context.unwrapResult(result);
+  if (result.error) throw new ScriptError(errorText(context, result.error));
+  const text = result.value;
   const value = context.getString(text);
   text.dispose();
   return value === undefined || value === "undefined" ? null : JSON.parse(value);
@@ -117,22 +139,25 @@ export function runFunction(quickjs, code, args, { cpuMs = 100, memory = 8 * 102
   const timer = clock(cpuMs);
   runtime.setInterruptHandler(() => timer.over());
   const context = runtime.newContext();
+  // All of it on the clock: it runs at once, start to end.
+  timer.enter();
+  // Every handle it takes, freed however it ends (stopped part way, its runtime couldn't be freed).
+  const held = [];
   try {
     const main = loadMain(context, code, timer);
+    held.push(main);
     const handles = args.map((value) => toHandle(context, value));
-    timer.enter();
+    held.push(...handles);
     const result = context.callFunction(main, context.undefined, ...handles);
-    timer.leave();
-    for (const handle of [main, ...handles]) handle.dispose();
     if (result.error) throw new ScriptError(errorText(context, result.error));
+    held.push(result.value);
     if (context.typeof(result.value) === "object" && context.getPromiseState(result.value).type) {
-      result.value.dispose();
       throw new ScriptError("a function used in formulas can't be async");
     }
-    const value = fromHandle(context, result.value);
-    result.value.dispose();
-    return value;
+    return fromHandle(context, result.value);
   } finally {
+    for (const handle of held) if (handle.alive) handle.dispose();
+    timer.leave();
     release(context, runtime);
   }
 }
@@ -188,9 +213,7 @@ export async function runScript(quickjs, { code, input, cpuMs = 1000, memory = 3
   /** Runs the script's ready work, then sees whether main() has settled or is stuck. */
   const pump = () => {
     if (done || !context.alive) return;
-    timer.enter();
-    const jobs = runtime.executePendingJobs();
-    timer.leave();
+    const jobs = timer.timed(() => runtime.executePendingJobs());
     if (jobs.error) return finish({ error: jobs.error });
     const state = context.getPromiseState(promise);
     // A plain (not async) main's result is the same handle as `promise`, freed with it.
@@ -211,20 +234,25 @@ export async function runScript(quickjs, { code, input, cpuMs = 1000, memory = 3
           unanswered.add(deferred);
           calls += 1;
           // One call at a time per run: the next starts when the previous has answered.
+          // Handing the answer in runs on the clock: resolving reads a `then` the guest may have given every object.
           queue = queue.then(() => call(group, name, args)).then(
             (value) => {
               unanswered.delete(deferred);
               if (!context.alive) return;
-              const handle = toHandle(context, value);
-              deferred.resolve(handle);
-              handle.dispose();
+              timer.timed(() => {
+                const handle = toHandle(context, value);
+                deferred.resolve(handle);
+                handle.dispose();
+              });
             },
             (error) => {
               unanswered.delete(deferred);
               if (!context.alive) return;
-              const handle = context.newError(String(error?.message || error));
-              deferred.reject(handle);
-              handle.dispose();
+              timer.timed(() => {
+                const handle = context.newError(String(error?.message || error));
+                deferred.reject(handle);
+                handle.dispose();
+              });
             }
           ).catch((error) => {
             // Handing the answer over failed (it ran out of time or memory doing so): the run ends.
@@ -238,21 +266,24 @@ export async function runScript(quickjs, { code, input, cpuMs = 1000, memory = 3
       context.setProp(context.global, group, object);
       object.dispose();
     }
-    const main = loadMain(context, code, timer);
-    const inputHandle = toHandle(context, input);
-    timer.enter();
-    const started = context.callFunction(main, context.undefined, inputHandle);
-    timer.leave();
-    main.dispose();
-    inputHandle.dispose();
-    if (started.error) throw new ScriptError(errorText(context, started.error));
+    const started = timer.timed(() => {
+      const main = loadMain(context, code, timer);
+      const inputHandle = toHandle(context, input);
+      const called = context.callFunction(main, context.undefined, inputHandle);
+      main.dispose();
+      inputHandle.dispose();
+      if (called.error) throw new ScriptError(errorText(context, called.error));
+      return called;
+    });
     promise = started.value;
     pump();
     const outcome = await finished;
     if (outcome.stuck) throw new ScriptError("it waited for something that never happens");
     if (outcome.failure) throw new ScriptError(outcome.failure);
-    if (outcome.error) throw new ScriptError(errorText(context, outcome.error));
-    const value = fromHandle(context, outcome.value);
+    const value = timer.timed(() => {
+      if (outcome.error) throw new ScriptError(errorText(context, outcome.error));
+      return fromHandle(context, outcome.value);
+    });
     if (outcome.own) outcome.value.dispose();
     return { value, logs, calls, cpuMs: timer.spent() };
   } catch (error) {

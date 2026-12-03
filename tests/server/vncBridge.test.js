@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import net from "node:net";
 import test from "node:test";
-import { WebSocketServer } from "ws";
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import WebSocket, { WebSocketServer } from "ws";
 import { attachVncBridge } from "../../packages/computer/src/server/vncBridge.js";
 
 // Node takes the HTTP server's own error listener off a socket before it hands the socket to an upgrade's listeners.
@@ -115,4 +118,112 @@ test("a page that gives up while another server's screen opens leaves that serve
   release();
   assert.equal(await ended, "closed", "the other server's socket for the page that's gone is closed");
   assert.equal(connections.length, 1);
+});
+
+// D16: whoever watches a chat's computer sees its screen, and only the person in control drives it. A watcher's screen
+// (`viewOnly`) passes on what the screen needs to be shown, and its connection ends at the first key, pointer or clipboard
+// message, or anything it can't read, before that reaches the computer: the page's own view-only switch is no guard.
+
+/** A stand-in for x11vnc on its Unix socket: `has(n)` once it was sent `n` bytes, `received` every byte once it ended. */
+async function standInScreen(context) {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "mbvnc-"));
+  context.after(() => rm(dir, { recursive: true, force: true }));
+  const socketPath = path.join(dir, "vnc.sock");
+  const chunks = [];
+  const waiting = new Set();
+  let got;
+  const received = new Promise((resolve) => (got = resolve));
+  const size = () => chunks.reduce((total, chunk) => total + chunk.length, 0);
+  const screen = net.createServer((socket) => {
+    socket.on("data", (chunk) => {
+      chunks.push(chunk);
+      for (const wait of waiting) wait();
+    });
+    socket.on("error", () => {});
+    socket.on("close", () => got(Buffer.concat(chunks)));
+  });
+  await new Promise((resolve) => screen.listen(socketPath, resolve));
+  context.after(() => new Promise((resolve) => screen.close(resolve)));
+  const has = (bytes) => new Promise((resolve) => {
+    const wait = () => {
+      if (size() < bytes) return;
+      waiting.delete(wait);
+      resolve();
+    };
+    waiting.add(wait);
+    wait();
+  });
+  return { socketPath, received, has };
+}
+
+/** A live screen opened with a target of `viewOnly`, and the stand-in computer's screen behind it. */
+async function liveScreen(context, viewOnly) {
+  const screen = await standInScreen(context);
+  const server = http.createServer((request, response) => response.writeHead(404).end());
+  const stop = attachVncBridge(server, {
+    findScreen: async () => ({ socketPath: screen.socketPath, viewOnly, controlEnds: () => () => {}, opened() {}, closed() {} })
+  });
+  context.after(stop);
+  const port = await listen(server, context);
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/api/computer-vnc?ticket=t1`, ["binary"]);
+  await new Promise((resolve, reject) => ws.once("open", resolve).once("error", reject));
+  return { ws, screen, ended: new Promise((resolve) => ws.once("close", resolve)) };
+}
+
+const u16 = (value) => [value >> 8, value & 255];
+const u32 = (value) => [...u16(value >>> 16), ...u16(value & 65535)];
+const HANDSHAKE = [Buffer.from("RFB 003.008\n"), Buffer.from([1]), Buffer.from([1])];
+const SHOWN = [
+  Buffer.from([0, 0, 0, 0, 32, 24, 0, 1, 0, 255, 0, 255, 0, 255, 16, 8, 0, 0, 0, 0]), // SetPixelFormat
+  Buffer.from([2, 0, ...u16(2), ...u32(0), ...u32(-223 >>> 0)]), // SetEncodings: raw, and the desktop size
+  Buffer.from([3, 1, ...u16(0), ...u16(0), ...u16(1280), ...u16(800)]) // FramebufferUpdateRequest
+];
+const DRIVING = Object.freeze({
+  pointer: Buffer.from([5, 1, ...u16(100), ...u16(200)]),
+  key: Buffer.from([4, 1, 0, 0, ...u32(0x61)]),
+  clipboard: Buffer.from([6, 0, 0, 0, ...u32(3), ...Buffer.from("abc")])
+});
+
+test("a watcher's screen reaches the computer with what showing it needs, and ends at a key, a pointer or the clipboard", async (context) => {
+  for (const [what, message] of Object.entries(DRIVING)) {
+    const { ws, screen, ended } = await liveScreen(context, true);
+    for (const part of [...HANDSHAKE, ...SHOWN, message, SHOWN[2]]) ws.send(part);
+    assert.equal(await within(ended.then(() => "ended"), 5000, "still open"), "ended", `a watcher's ${what} ends its screen`);
+    assert.deepEqual(await screen.received, Buffer.concat([...HANDSHAKE, ...SHOWN]), `a watcher's ${what} never reaches the computer`);
+  }
+  // A protocol version the screen may read otherwise is refused before anything reaches it.
+  const { ws, screen, ended } = await liveScreen(context, true);
+  for (const part of [Buffer.from("RFB 003.889\n"), Buffer.from([1]), DRIVING.pointer]) ws.send(part);
+  await within(ended, 5000, null);
+  assert.deepEqual(await within(screen.received, 5000, null), Buffer.alloc(0));
+});
+
+// RFB 3.7 and 3.8: the screen answers the security type the page picks before the page sends ClientInit, so a watcher's
+// security type reaches the screen on its own, as the page sends it, or the page waits on an answer that never comes.
+test("a watcher's screen passes each step of the handshake as it comes, so the screen can answer it", async (context) => {
+  const { ws, screen } = await liveScreen(context, true);
+  const [version, security, clientInit] = HANDSHAKE;
+  let answered;
+  try {
+    ws.send(version);
+    await within(screen.has(12), 5000, null);
+    ws.send(security);
+    answered = await within(screen.has(13).then(() => "answered"), 5000, "held");
+    ws.send(clientInit);
+    await within(screen.has(14), 5000, null);
+  } finally {
+    ws.close();
+  }
+  assert.equal(answered, "answered", "the security type reaches the screen alone");
+  assert.deepEqual(await screen.received, Buffer.concat(HANDSHAKE));
+});
+
+test("the person in control drives the computer: every message reaches it", async (context) => {
+  const parts = [...HANDSHAKE, ...SHOWN, ...Object.values(DRIVING)];
+  const { ws, screen } = await liveScreen(context, false);
+  for (const part of parts) ws.send(part);
+  await screen.has(Buffer.concat(parts).length);
+  assert.equal(ws.readyState, WebSocket.OPEN, "still open");
+  ws.close();
+  assert.deepEqual(await screen.received, Buffer.concat(parts));
 });

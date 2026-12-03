@@ -12,11 +12,13 @@ import {
   plainValue
 } from "../shared/formulas.js";
 import { pageParamOf } from "../shared/check.js";
+import { isFixedPreset } from "../shared/visitorAccess.js";
+import { withPresets } from "./visitorAccess.js";
 import { expandLines } from "../shared/lines.js";
 import { isBoard, movedValues } from "../shared/boards.js";
 import { SHOWN_RECORDS, checkboxUndo, scriptRowMessage, scriptRowRefusal } from "../shared/listParts.js";
 import { sendOnSubmit } from "./submitSends.js";
-import { calculate, calculatedFormulas, dataOnly, isCalculated, isWorkedOut, storedFieldIds, withNamedFormulas } from "../shared/index.js";
+import { PAGE_MAX, calculate, calculatedFormulas, dataOnly, isCalculated, isWorkedOut, storedFieldIds, withNamedFormulas } from "../shared/index.js";
 import { NeedsAttention, calculatedOrder, compileWhere, planToIds } from "../shared/where.js";
 import { bothWhere } from "./sqlPlan.js";
 import { GateError } from "./validate.js";
@@ -31,6 +33,9 @@ const DATA_STEPS = new Set(["create", "update", "markObsolete"]);
 const PAGE_SIZE = 100;
 const STATE_DEFAULTS = { string: "", double: 0, bool: false };
 const DATA_REFERENCE = /^=data\.(\w+)$/u;
+const DAY_TEXT = /^\d{4}-\d{2}-\d{2}$/u;
+// A calendar and a timeline ask for at most this many windows of days (one each, on one query).
+const WINDOWS_MAX = 4;
 
 const live = (table) => table.fields.filter((field) => !field.obsolete);
 
@@ -50,6 +55,53 @@ function screenRecord(table, record) {
   const out = { id: String(record.id), obsolete: Boolean(record.obsolete) };
   for (const field of live(table)) if (Object.hasOwn(record, field.id)) out[field.key] = record[field.id] ?? null;
   return out;
+}
+
+/**
+ * How many of a list's pages, from `pageNumber` on, one read takes (D-35): those it shows after Show more (`pages`), at
+ * most PAGE_MAX records, so a list read again (a live update, a press) costs one read, not one a page. A read by page
+ * number starts at a multiple of its own size, so a span that wouldn't is made smaller; the browser asks for the pages
+ * past it after.
+ */
+export function pageSpan(size, pageNumber, pages) {
+  let span = Math.max(1, Math.min(Math.trunc(Number(pages)) || 1, Math.floor(PAGE_MAX / size) || 1));
+  while (span > 1 && (pageNumber - 1) % span) span -= 1;
+  return span;
+}
+
+const dayAfter = (day, days) => new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * The days a calendar or a timeline shows (D-140), as a where on its query's records, so it reads the records it
+ * places, not the query's first page: `windows` are `{ date, from, to }` (a calendar's date field) or
+ * `{ start, end, from, to }` (a timeline's, `end` optional), by field names, the days YYYY-MM-DD; a record shows in any
+ * of them. A date and time is placed by its day in the home's time zone, at most 14 hours from UTC's, so its window
+ * is a day wider either side (the browser places each by its day). Null when a window names no date field of the
+ * table: the query reads as it would without one.
+ */
+export function windowWhere(table, windows) {
+  if (!Array.isArray(windows) || !windows.length || windows.length > WINDOWS_MAX) return null;
+  const dated = (key) => table.fields.find((field) =>
+    !field.obsolete && field.key === key && ["date", "datetime"].includes(field.type) && !isCalculated(field));
+  const compare = (field, op, value) => ({ kind: "compare", op, field: { name: field.id, lower: false }, value: JSON.stringify(value) });
+  const onOrAfter = (field, day) => compare(field, ">=", field.type === "datetime" ? dayAfter(day, -1) : day);
+  const onOrBefore = (field, day) => (field.type === "datetime" ? compare(field, "<", dayAfter(day, 2)) : compare(field, "<=", day));
+  const items = [];
+  for (const window of windows) {
+    if (!DAY_TEXT.test(String(window?.from)) || !DAY_TEXT.test(String(window?.to)) || window.from > window.to) return null;
+    const first = dated(window.date ?? window.start);
+    const last = window.end ? dated(window.end) : null;
+    if (!first || (window.end && !last)) return null;
+    if (!last) {
+      items.push({ kind: "and", items: [onOrAfter(first, window.from), onOrBefore(first, window.to)] });
+      continue;
+    }
+    // A bar starts by the last day and ends on or after the first; one without an end is its start's day alone.
+    const unended = { kind: "and", items: [compare(last, "=", ""), onOrAfter(first, window.from)] };
+    const crosses = { kind: "or", items: [onOrAfter(last, window.from), unended] };
+    items.push({ kind: "and", items: [onOrBefore(first, window.to), crosses] });
+  }
+  return { plan: items.length === 1 ? items[0] : { kind: "or", items }, variables: {}, values: {} };
 }
 
 /** A script's input: each setting (a value or a formula) worked out, as plain JSON. */
@@ -77,9 +129,13 @@ function scriptEffects(result, screens) {
 
 /**
  * What a script run carries from its screen: a visitor's access, so the gate holds its reads and
- * writes to it, or a draft preview's practice copy, so it works there.
+ * writes to it, or a draft preview's practice copy, so it works there; and a bot's chat's readers, so
+ * it reaches only the private tables they all may read (D-112).
  */
-const reachOf = (ctx) => (ctx.visitor ? { visitor: ctx.visitor, access: ctx.access } : ctx.practice ? { practice: ctx.practice } : null);
+function reachOf(ctx) {
+  const own = ctx.visitor ? { visitor: ctx.visitor, access: ctx.access } : ctx.practice ? { practice: ctx.practice } : null;
+  return ctx.chatReaders ? { ...own, chatReaders: ctx.chatReaders } : own;
+}
 
 /**
  * A script's answer to a screen query: a list (with { label, value } items also usable as
@@ -115,6 +171,54 @@ function listSearch(table, search) {
 }
 
 /**
+ * The records a saved test's row may be (D-175: `{ "name": "Milk" }`, by field names), as a where the database narrows by,
+ * or null: a text field holding the text without case or the spaces round it, a number or yes/no field the number or
+ * yes/no, a record's id. It may hold more than the row's (an empty number reads as 0, an empty yes/no as No), and leaves
+ * out what it can't say (a link's title, a person, an empty value), so the caller checks the rows it reads (sameValue).
+ */
+function rowWhere(table, row) {
+  const stored = storedFieldIds(table);
+  const items = [];
+  const values = {};
+  for (const [key, wanted] of Object.entries(row && typeof row === "object" ? row : {})) {
+    const field = live(table).find((entry) => entry.key === key && stored.get(key));
+    const named = (value, target) => {
+      const name = `v${items.length}`;
+      values[name] = value;
+      items.push({ kind: "compare", op: "=", field: target, value: `testRow.${name}` });
+    };
+    if (key === "id" && ["string", "number"].includes(typeof wanted)) named(String(wanted), { name: "id", lower: false });
+    else if (field && SEARCHED.has(field.type) && typeof wanted === "string" && wanted.trim()) named(wanted.trim(), { name: field.id, lower: true, trim: true });
+    else if (field && ["number", "money"].includes(field.type) && typeof wanted === "number" && Number.isFinite(wanted)) named(wanted, { name: field.id, lower: false });
+    else if (field?.type === "yesno" && typeof wanted === "boolean") named(wanted, { name: field.id, lower: false });
+  }
+  if (!items.length) return null;
+  return { plan: items.length === 1 ? items[0] : { kind: "and", items }, variables: { testRow: "dyn" }, values: { testRow: values } };
+}
+
+/**
+ * The records a group of data steps updates (the row, a single-record query), read again in its transaction under their
+ * locks, into `scope`: a change worked out from the record (Stock's "=row.quantity - 1") starts from it as it is now, so
+ * two presses at once each count, the second from what the first wrote. A visitor's update sets only what their form
+ * holds (`=form.values`), never from the record, so the caller reads none for them.
+ * @param {import("./types.js").DataGate} gate
+ * @param {object} actx the action's gate ctx
+ * @param {object[]} group the data steps
+ * @param {{ referenced: Function, scope: object, txOptions: object }} at the step's records, the formulas' scope and the
+ *   group's transaction
+ */
+async function readLocked(gate, actx, group, { referenced, scope, txOptions }) {
+  const references = new Set(group.filter((step) => step.update).map((step) => String(step.update.record)));
+  for (const reference of references) {
+    const target = referenced(reference);
+    if (!target?.id) continue;
+    const record = formulaRecord(target.table, await gate.get(actx, target.table.id, target.id, { txOptions, lock: true }));
+    if (reference === "=row") scope.row = record;
+    else scope.data[DATA_REFERENCE.exec(reference)[1]] = record;
+  }
+}
+
+/**
  * Running an app's screens: their queries and their buttons' actions (see above).
  * @param {object} dependencies
  * @param {import("./types.js").AppStore} dependencies.apps
@@ -123,17 +227,36 @@ function listSearch(table, search) {
  * @param {import("./types.js").Practices} dependencies.practices
  */
 export function createRuntime({ apps, gate, scripts, practices }) {
-  /** A screen of the app; `given` is the app as apps.get answered it with `botNames: false`, when the caller has it. */
+  /** The app as a screen runs it, as apps.get answers it with `botNames: false` and `running: true`. */
+  const appFor = (slug, version, options) => apps.get(slug, { version: version === "draft" ? "draft" : "live", botNames: false, running: true }, options);
+  /** The app's named formulas and script functions, callable from its formulas. */
+  const functionsOf = async (loaded, version, options) =>
+    withNamedFormulas(loaded.definition?.formulas, await scripts.functionsFor(loaded.app.id, options, { draft: version === "draft" }));
+  /** The practice copy a member's draft call works on (D-71): a saved test's own (D-175), else the draft's; or null. */
+  const practiceOf = async (ctx, version, loaded) => (!ctx.visitor && version === "draft" && loaded.version?.draft
+    ? (ctx.testCopy ? ctx.testCopy.practice() : await practices.of(loaded.app, loaded.version.id, ctx.options))
+    : null);
+
+  /**
+   * A screen of the app; `given` is the app as apps.get answered it with `botNames: false`, when the caller has it, or
+   * as `prepared` answered it, with its functions and practice copy.
+   */
   async function load(slug, version, screenKey, options, given = null) {
-    const loaded = given ?? (await apps.get(slug, { version: version === "draft" ? "draft" : "live", botNames: false, running: true }, options));
+    const loaded = given ?? (await appFor(slug, version, options));
     // A screen runs as its line items stand for (lines.js), as the browser draws it.
     const screen = expandLines(loaded.definition?.screens?.[screenKey]);
     if (!screen) throw new GateError(404, "That screen doesn't exist.", { code: "apps_screen_not_found" });
     const tables = loaded.tables.filter((table) => !table.obsolete);
     const tableNamed = (name) => tables.find((table) => table.key === name);
-    // The app's named formulas and script functions, callable from its formulas.
-    const functions = withNamedFormulas(loaded.definition?.formulas, await scripts.functionsFor(loaded.app.id, options, { draft: version === "draft" }));
+    const functions = "functions" in loaded ? loaded.functions : await functionsOf(loaded, version, options);
     return { ...loaded, screen, tableNamed, functions };
+  }
+
+  /** The app (`version`) loaded once, with its functions and practice copy, for many queries' `loaded` (the Builder's check). */
+  async function prepared(ctx, slug, version) {
+    const loaded = await appFor(slug, version, ctx.options);
+    const [functions, practice] = await Promise.all([functionsOf(loaded, version, ctx.options), practiceOf(ctx, version, loaded)]);
+    return { ...loaded, functions, practice };
   }
 
   /** Page values come from the browser; only declared ones, of the declared type, are used. */
@@ -192,7 +315,7 @@ export function createRuntime({ apps, gate, scripts, practices }) {
    * A screen's query, through the data gate, which holds a visitor (`ctx.visitor`, with `ctx.access`)
    * to the app's visitor access (D-66); a data script's reads and writes are held to it too.
    */
-  async function runQuery(ctx, loaded, page, name, pageNumber = 1, { sort: sortAsked = "", search = "" } = {}) {
+  async function runQuery(ctx, loaded, page, name, pageNumber = 1, { sort: sortAsked = "", search = "", pages = 1, windows = null, testRow = null } = {}) {
     const query = loaded.screen.data?.[name];
     if (!query) throw new GateError(404, "That query isn't part of this screen.", { code: "apps_query_not_found" });
     if (query.script) {
@@ -264,9 +387,15 @@ export function createRuntime({ apps, gate, scripts, practices }) {
     const sortBy = asked && orderOf(asked.replace(/^-/u, "")) ? asked : query.sort || "";
     const order = sortBy ? orderOf(sortBy.replace(/^-/u, "")) : null;
     const sort = order ? [{ ...order, desc: sortBy.startsWith("-") }] : [];
-    const filter = bothWhere(where, listSearch(table, search));
-    const result = await gate.read(ctx, table.id, { where: filter, sort, page: { size: query.limit ?? PAGE_SIZE, number: pageNumber } });
-    return { records: result.records.map((record) => screenRecord(table, record)), page: result.page, total: result.total };
+    // A calendar's or timeline's days narrow it before its page, so the records it places are those it reads; a saved
+    // test's row (`testRow`, trial.js) too, so the row is found wherever it is among them.
+    const filter = [listSearch(table, search), windowWhere(table, windows), testRow && rowWhere(table, testRow)].reduce(bothWhere, where);
+    const size = query.limit ?? PAGE_SIZE;
+    const span = pageSpan(size, pageNumber, pages);
+    const read = { where: filter, sort, page: { size: size * span, number: (pageNumber - 1) / span + 1 } };
+    const result = await gate.read(ctx, table.id, read);
+    const records = result.records.map((record) => screenRecord(table, record));
+    return { records, page: { size, number: pageNumber, pages: span }, total: result.total };
   }
 
   /**
@@ -281,18 +410,18 @@ export function createRuntime({ apps, gate, scripts, practices }) {
       throw new GateError(404, "That screen doesn't exist.", { code: "apps_screen_not_found" });
     }
     // A saved test's own copy (D-175) is handed in by the runner; any other draft call works on the draft's.
-    const practice = !ctx.visitor && version === "draft" && loaded.version?.draft
-      ? (ctx.testCopy ? ctx.testCopy.practice() : await practices.of(loaded.app, loaded.version.id, ctx.options))
-      : null;
+    const practice = given && "practice" in given ? given.practice : await practiceOf(ctx, version, loaded);
     const via = { kind: ctx.visitor ? "public" : "screen", appId: loaded.app.id, screen: screenKey };
     return { loaded, actx: { ...ctx, via, ...(practice ? { practice } : {}) } };
   }
 
+  /** A screen query's records (runQuery); `testRow`, a saved test's row from trial.js (never a route), narrows them. */
   async function query(ctx, request) {
     const { slug, version, screen: screenKey, query: name, state, params, page: pageNumber, sort, search, loaded = null } = request;
+    const { pages, windows, testRow = null } = request;
     const { loaded: app, actx } = await screenFor(ctx, slug, version, screenKey, loaded);
     const page = withVisitor(pageValues(app.screen, state, params), ctx.visitor, ctx.actor);
-    return runQuery(actx, app, page, name, Math.max(1, Math.trunc(Number(pageNumber)) || 1), { sort, search });
+    return runQuery(actx, app, page, name, Math.max(1, Math.trunc(Number(pageNumber)) || 1), { sort, search, pages, windows, testRow });
   }
 
   // A visitor's page reads `visitor`; a member's reads `me`, who they are in the home.
@@ -492,11 +621,16 @@ export function createRuntime({ apps, gate, scripts, practices }) {
       if (kind === "create") {
         const table = loaded.tableNamed(step.create.table);
         if (!table) throw new GateError(409, "This button's table has been removed.", { code: "apps_button_table_removed" });
-        // A preset is a value the app sets (fixed, or like "=today()"); it wins over anything sent.
+        // A preset is a value the app sets (fixed, or like "=today()"); it wins over anything sent. On a public form a
+        // fixed one is written past the visitor fence (D-66, amended 2026-12-02), so the visitor rules never list it in
+        // write and no visitor's request sets it; a page's param ("=params.id") is still held to them.
         const input = { ...valuesOf(step.create.values), ...valuesOf(step.create.preset || {}) };
         writes.push({ create: table.key, values: input });
         if (dryRun) return;
-        const made = await gate.create(actx, table.id, input, { txOptions });
+        const fixed = Object.entries(step.create.preset || {}).filter(([, value]) => isFixedPreset(value) && !pageParamOf(value, screen));
+        const presetIds = fixed.map(([name]) => live(table).find((field) => field.key === name)?.id);
+        const writer = publicOnly ? withPresets(actx, table, presetIds) : actx;
+        const made = await gate.create(writer, table.id, input, { txOptions });
         const shown = formNode?.table === table.key ? (formNode.fields || []).map((entry) => (typeof entry === "string" ? entry : entry?.field)) : [];
         const files = live(table).filter((field) => isFileField(field) && shown.includes(field.key)).map((field) => field.key);
         created.push({ table: table.key, id: String(made.id), values: input, ...(files.length ? { files } : {}) });
@@ -531,6 +665,7 @@ export function createRuntime({ apps, gate, scripts, practices }) {
           // A group that fails changed nothing, in a practice copy too.
           const changed = practice?.changes.length;
           await gate.withTransaction(actx, async (txOptions) => {
+            if (!publicOnly) await readLocked(gate, actx, group, { referenced, scope, txOptions });
             for (const step of group) await runData(step, txOptions);
           }).catch((error) => {
             if (practice) practice.changes.length = changed;
@@ -685,6 +820,7 @@ export function createRuntime({ apps, gate, scripts, practices }) {
 
   return Object.freeze({
     linkChoices,
+    prepared,
     query,
     action,
     move

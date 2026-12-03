@@ -11,9 +11,16 @@ const RUN_FIELDS = Object.freeze([
   "startedAt", "finishedAt", "heartbeatAt"
 ]);
 
+/** How many ended runs the hourly sweep deletes in one go (removeOld). */
+const REMOVE_BATCH = 1000;
+
+/** The statuses of a run that has ended. */
+const ENDED = Object.freeze(["done", "failed", "stopped"]);
+
 /**
- * The search entries shell_runs' owns entry adds: runs whose heartbeat is older than some seconds; runs started before a
- * time; the running runs of the bots in chats given (the working folders' sweep, D-184).
+ * The search entries shell_runs' owns entry adds: runs whose heartbeat is older than some seconds (a run's last heartbeat
+ * is when it ended, finish); runs started before a time; the running runs of the bots in chats given (the working
+ * folders' sweep, D-184).
  */
 export const SHELL_RUN_FILTERS = Object.freeze({
   runningIn: {
@@ -121,6 +128,34 @@ export function createShellRuns({ shellRuns, systemContext }) {
   }
 
   /**
+   * The runs, in every home, that ended more than `days` ago: deleted with their whole outputs (D-48, D-218), as the
+   * hourly sweep removes those, so a command's record is gone when its output is. Answers how many went.
+   * @param {number} days
+   */
+  async function removeOld(days) {
+    const system = { context: systemContext("delete the command runs that ended over a week ago, with their outputs, in every home") };
+    const heartbeatOlderThan = Math.round(Number(days) * 86400);
+    let removed = 0;
+    // A status at a time, oldest first, so ix_shell_runs_status (status, heartbeat_at) reads only the runs a batch
+    // deletes; a batch at a time, each its own short transaction, however many have built up.
+    for (const status of ENDED) {
+      for (;;) {
+        const batch = await shellRuns.queryAll(
+          { filters: { status, heartbeatOlderThan }, sort: ["heartbeatAt"], fields: ["id"], take: REMOVE_BATCH },
+          system
+        );
+        if (!batch.length) break;
+        removed += await shellRuns.deleteWhere(
+          { id: batch.map((record) => String(record.id)), status, heartbeatOlderThan },
+          { ...system, returning: "count", chunkSize: REMOVE_BATCH }
+        );
+        if (batch.length < REMOVE_BATCH) break;
+      }
+    }
+    return removed;
+  }
+
+  /**
    * Whether a command of the home that started before `before` (an ISO time) is still running: a move of the home's
    * files waits for it, as it may still write there (D-80).
    */
@@ -192,6 +227,7 @@ export function createShellRuns({ shellRuns, systemContext }) {
     finish,
     inBackground,
     stopStale,
+    removeOld,
     runningBefore,
     running,
     runningAmong,

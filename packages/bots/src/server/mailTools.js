@@ -15,11 +15,17 @@ import { hiddenInEmail } from "./signInSecrets.js";
 // forwarding go out only in a live copy; a test copy logs them (D-69).
 export const MAIL = { gmail: google, outlook: microsoft };
 
-// An app's draft carries files of its records (D-140): read through the data gate as the person, 3 at most, 3 MB each.
+// An app's draft carries files of its records (D-140): read through the data gate as the person, 3 at most, 3 MB each,
+// and in a chat with everyone who can open it, so a private table's file goes only where they all may read it (D-112).
 export const ATTACH_MAX = 3;
 const ATTACH_BYTES = 3 * 1024 * 1024;
-async function recordAttachments({ apps, call, userId }, refs = []) {
-  const ctx = { options: call, actor: { type: "person", id: String(userId ?? ""), name: "" }, via: { kind: "script" } };
+async function recordAttachments({ apps, call, userId, chatReaders = null }, refs = []) {
+  const ctx = {
+    options: call,
+    actor: { type: "person", id: String(userId ?? ""), name: "" },
+    via: { kind: "script" },
+    ...(chatReaders ? { chatReaders } : {})
+  };
   const files = [];
   for (const ref of refs.slice(0, ATTACH_MAX)) {
     const file = await apps.gate.recordFile(ctx, ref.table, ref.id, ref.field);
@@ -112,8 +118,10 @@ export const MAIL_ACTIONS = {
         question: (args) => `Shall I do this to ${emails(args.ids.length)}: ${sorted(args).toLowerCase()}?`,
         async run(context, args) {
           const entry = await mailbox(context, args.account);
-          const ids = [];
-          for (const id of args.ids) ids.push((await MAIL[entry.pluginId].organiseEmail(entry.key, id, args)).id);
+          const app = MAIL[entry.pluginId];
+          // Gmail sorts them together (organiseEmails); Outlook moves each, and a move gives it a new id.
+          const ids = app.organiseEmails ? (await app.organiseEmails(entry.key, args.ids, args)).ids : [];
+          if (!app.organiseEmails) for (const id of args.ids) ids.push((await app.organiseEmail(entry.key, id, args)).id);
           const said = sorted(args);
           return eventMessage(
             `${said}: ${emails(ids.length)}`,

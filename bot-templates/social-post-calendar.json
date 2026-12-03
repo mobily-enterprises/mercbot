@@ -28,7 +28,6 @@
     }
   ],
   "apps": [
-    "google-drive",
     "google-calendar"
   ],
   "appTemplate": "content_calendar",
@@ -39,6 +38,10 @@
     {
       "date": "2026-12-02",
       "text": "Hands calendar changes to Planner, the home's one bot that adds, moves and removes events; it still reads calendars to spot clashes."
+    },
+    {
+      "date": "2026-12-02",
+      "text": "No longer asks for Google Drive, which it never used."
     },
     {
       "date": "2026-12-02",

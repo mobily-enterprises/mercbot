@@ -19,7 +19,7 @@ function fakeApi(context, routes) {
   globalThis.fetch = async (url) => {
     calls.push(String(url));
     const match = Object.entries(routes).find(([part]) => String(url).includes(part));
-    const [status, body] = match ? match[1] : [404, { error: { message: "not found" } }];
+    const [status, body] = match ? (typeof match[1] === "function" ? match[1](new URL(url)) : match[1]) : [404, { error: { message: "not found" } }];
     return new Response(JSON.stringify(body), { status });
   };
   context.after(() => { globalThis.fetch = original; });
@@ -45,15 +45,21 @@ test("calendars are listed with whose they are, and a repeating event's dates co
 });
 
 test("availability merges busy times across calendars and gives the free gaps between", async (context) => {
-  fakeApi(context, {
+  const events = [
+    { id: "a", summary: "Standup", start: { dateTime: "2026-11-04T09:00:00+08:00" }, end: { dateTime: "2026-11-04T09:30:00+08:00" } },
+    { id: "b", summary: "Review", start: { dateTime: "2026-11-04T09:15:00+08:00" }, end: { dateTime: "2026-11-04T10:00:00+08:00" } },
+    { id: "c", summary: "Holiday", start: { date: "2026-11-04" }, end: { date: "2026-11-05" } },
+    { id: "d", summary: "Focus (free)", transparency: "transparent", start: { dateTime: "2026-11-04T11:00:00+08:00" }, end: { dateTime: "2026-11-04T12:00:00+08:00" } },
+    { id: "e", summary: "Lunch", start: { dateTime: "2026-11-04T12:30:00+08:00" }, end: { dateTime: "2026-11-04T13:30:00+08:00" } },
+    { id: "f", summary: "Catch-up", description: "Lunch with Kim at the café", start: { dateTime: "2026-11-04T12:45:00+08:00" }, end: { dateTime: "2026-11-04T13:15:00+08:00" } }
+  ];
+  // Google's events: with `q`, those with the words in their title, description or place, as Google searches them.
+  const calls = fakeApi(context, {
     "/calendarList": [200, { items: [{ id: "primary", primary: true, timeZone: "Australia/Perth" }] }],
-    "/calendars/primary/events": [200, { items: [
-      { id: "a", summary: "Standup", start: { dateTime: "2026-11-04T09:00:00+08:00" }, end: { dateTime: "2026-11-04T09:30:00+08:00" } },
-      { id: "b", summary: "Review", start: { dateTime: "2026-11-04T09:15:00+08:00" }, end: { dateTime: "2026-11-04T10:00:00+08:00" } },
-      { id: "c", summary: "Holiday", start: { date: "2026-11-04" }, end: { date: "2026-11-05" } },
-      { id: "d", summary: "Focus (free)", transparency: "transparent", start: { dateTime: "2026-11-04T11:00:00+08:00" }, end: { dateTime: "2026-11-04T12:00:00+08:00" } },
-      { id: "e", summary: "Lunch", start: { dateTime: "2026-11-04T12:30:00+08:00" }, end: { dateTime: "2026-11-04T13:30:00+08:00" } }
-    ] }]
+    "/calendars/primary/events": (url) => {
+      const words = (url.searchParams.get("q") || "").toLowerCase();
+      return [200, { items: events.filter((event) => !words || `${event.summary} ${event.description || ""} ${event.location || ""}`.toLowerCase().includes(words)) }];
+    }
   });
   const integrations = {
     reachableAccounts: async () => [{ id: "1", pluginId: "google-calendar", name: "", label: "pat@example.com", status: "connected" }],
@@ -70,8 +76,11 @@ test("availability merges busy times across calendars and gives the free gaps be
   assert.deepEqual([fromUtc.sayTimesAs, fromUtc.free[0].from], ["Perth time", "2026-11-04T08:00+08:00"]);
   assert.match(fromUtc.howToAnswer, /never ask which time zone/u);
 
+  const asked = calls.length;
   const found = await tools.calendarInfo.execute({ action: "search", words: "lunch", from: "2026-11-04T00:00", to: "2026-11-05T00:00", timezone: "Australia/Perth" });
-  assert.deepEqual(found.calendars[0].events.map((event) => event.title), ["Lunch"]);
+  assert.deepEqual(found.calendars[0].events.map((event) => event.title), ["Lunch", "Catch-up"], "Google's search: a title or a description");
+  const searched = calls.slice(asked).filter((url) => url.includes("/events?")).map((url) => new URL(url).searchParams.get("q"));
+  assert.deepEqual(searched, ["lunch"], "the words go to Google, which reads only the events that have them");
 });
 
 // A calendar with more events than one read takes: availability and search say the list ends early, so the bot never

@@ -3,11 +3,12 @@ import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { GateError } from "./validate.js";
 
 // Connected apps for scripts (D-136): `connected.actions()` and `connected.run(app, action, input, account)`, through the
-// bots' own tools (mercbot.app-connected), as the person the run is for: the member who pressed the button or opened
-// the screen, or the person a job runs as (who saved it or switched it on; none once they left the home). Only a
+// bots' own tools (mercbot.app-connected), as the person the run is for: the member who pressed the button, or the
+// person a job runs as (who saved it or switched it on; none once they left the home); a screen's data has none (D-136,
+// amended 2026-12-02: it runs as whoever opens it and could copy their mail into shared records). Only a
 // button changes anything, through the person's approval rules as a bot's changes do: one the rules ask about is kept
 // for them (app_connected_confirms) and the button shows its question; it is made once they confirm, within
-// CONFIRM_MINUTES. A screen's data and a job only read, and a draft's preview pretends to change (D-71). The app's
+// CONFIRM_MINUTES. A job only reads, and a draft's preview pretends to change (D-71). The app's
 // owners and admins choose which connected apps it may use (appConnectedAccess.js); a public app's visitors never reach
 // any, and such an app is never public. Each change is in the app's activity, naming the person.
 const MAX_BYTES = 1024 * 1024;

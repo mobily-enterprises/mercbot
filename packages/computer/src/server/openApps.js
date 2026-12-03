@@ -21,15 +21,40 @@ const LIST = ["/usr/bin/python3", "-c", [
   "print(json.dumps(out))"
 ].join("\n")];
 
+// An app opens its file by path inside the desktop's sandbox, which holds the browser's profile too (/profile: cookies,
+// saved logins, coding tools' sign-ins), and a bot can put a link where a file was after Mercbot checked it, or among
+// the files a wake opens again. So every app starts through this check, in the sandbox (`sh -c OPEN_CHECKED open <app>
+// [file]`): the file's real path there, every link followed (`realpath -e`), must be the path given, a file, in one of
+// the computer's folders (/files/chat, /files/bot, /files/shared, or /files/db, which it may only read). The app and its
+// file are the script's arguments, never part of it, so no file's name is ever run. Refused, it says why and ends with
+// code REFUSED, and the app never starts; let through, it says "opening" and the app takes its place, its own output
+// going nowhere, as before. A link swapped in within the microseconds between the check and the app opening its file
+// still wins that race: the app opens by path.
+export const REFUSED = 3;
+export const OPEN_CHECKED = [
+  `if [ "$#" -gt 2 ]; then echo "Not opened: an app opens one file at a time." >&2; exit ${REFUSED}; fi`,
+  'if [ "$#" -eq 2 ]; then',
+  '  real=$(/usr/bin/realpath -e -- "$2" 2>/dev/null) || real=',
+  '  case "$real" in /files/chat/*|/files/bot/*|/files/shared/*|/files/db/*) ;; *) real= ;; esac',
+  '  if [ -z "$real" ] || [ "$real" != "$2" ] || [ ! -f "$real" ]; then',
+  `    printf "%s wasn't opened: only a file in the computer's folders opens, by its own path, never through a link.\\n" "$2" >&2`,
+  `    exit ${REFUSED}`,
+  "  fi",
+  "fi",
+  "echo opening",
+  'exec /usr/bin/env HOME=/files/chat/.apps "$@" >/dev/null 2>&1'
+].join("\n");
+
 /**
- * A Craft app on the desktop, run in the computer's desktop sandbox `box`, on one of the chat's files or none.
+ * A Craft app on the desktop, run in the computer's desktop sandbox `box` through its check (OPEN_CHECKED), on one of
+ * the chat's files or none.
  * @param {{ exec: (argv: string[], cwd?: string) => string[] }} box
  * @param {keyof typeof APPS} app
  * @param {string} [file]
  */
 export function craftCommand(box, app, file = "") {
   const bin = APPS[app].bin;
-  return box.exec(["/usr/bin/env", "HOME=/files/chat/.apps", `/opt/apps/${bin}/bin/${bin}`, ...(file ? [file] : [])]);
+  return box.exec(["/bin/sh", "-c", OPEN_CHECKED, "open", `/opt/apps/${bin}/bin/${bin}`, ...(file ? [file] : [])]);
 }
 
 /**

@@ -22,7 +22,8 @@ export const computerApi = {
   status: (chatId) => client.request(at(chatId, "")),
   wake: (chatId) => post(chatId, "/wake"),
   ticket: (chatId) => post(chatId, "/ticket"),
-  // A fresh start for this computer alone, for anyone who can open its chat: its status.
+  // A fresh start for this computer alone, by the person who started its chat (a direct chat's person) or the home's
+  // owners and admins; anyone else is refused (403 computer_reset_forbidden): its status.
   reset: (chatId) => post(chatId, "/reset"),
   // A person takes the computer over from its leader (or from another person), and no bot acts on it until it's handed
   // back (D16); each posts a line in the chat and answers { messages, control }. Handing back twice is no harm.

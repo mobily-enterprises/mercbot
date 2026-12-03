@@ -64,13 +64,15 @@ test("people and bots are added and removed; a direct chat takes no one else; th
   const asBen = memberOptions({ userId: ben, homeId });
 
   const plans = await records.chats.create({ kind: "private", title: "Plans", bots: [chef] }, asAnna);
-  await assert.rejects(records.chats.addPerson(plans.id, ben, asBen), { statusCode: 404 }, "Ben can't add himself to a private chat he can't open");
-  assert.equal(await records.chats.addPerson(plans.id, ben, asAnna), true);
-  assert.equal(await records.chats.addPerson(plans.id, ben, asAnna), false, "adding someone twice adds them once");
-  await assert.rejects(records.chats.addPerson(plans.id, carla, asAnna), { statusCode: 404 });
-  await assert.rejects(records.chats.addBot(plans.id, pulse, asAnna), { statusCode: 409 });
-  const { seat } = await records.chats.addBot(plans.id, chef, asAnna);
-  assert.equal(seat.bot_id, chef, "adding a bot that's in it answers its seat");
+  await assert.rejects(records.chats.addPeople(plans.id, [ben], asBen), { statusCode: 404 }, "Ben can't add himself to a private chat he can't open");
+  assert.equal(await records.chats.addPeople(plans.id, [ben], asAnna), true);
+  assert.equal(await records.chats.addPeople(plans.id, [ben], asAnna), false, "adding someone twice adds them once");
+  await assert.rejects(records.chats.addPeople(plans.id, [carla], asAnna), { statusCode: 404 });
+  await assert.rejects(records.chats.addPeople(plans.id, [ben, carla], asAnna), { statusCode: 404 }, "one who isn't the home's refuses them all");
+  await assert.rejects(records.chats.addBots(plans.id, [pulse], asAnna), { statusCode: 409 });
+  await assert.rejects(records.chats.addBots(plans.id, ["nope"], asAnna), { statusCode: 404, code: "bots_bot_not_found" });
+  assert.deepEqual(await records.chats.addBots(plans.id, [chef], asAnna), { seats: [], windowed: false }, "a bot that's in it is left as it is");
+  assert.equal((await knex("chat_bots").where({ conversation_id: plans.id, bot_id: chef })).length, 1);
 
   // A direct chat is one person's with one bot, Private, made once; looking for it makes nothing.
   const chatsBefore = Number((await knex("conversations").where({ workspace_id: homeId }).count("id as n").first()).n);
@@ -81,7 +83,7 @@ test("people and bots are added and removed; a direct chat takes no one else; th
   assert.equal((await records.chats.direct(chef, asAnna)).id, direct.id);
   assert.equal((await records.chats.directWith(chef, asAnna)).id, direct.id);
   assert.equal(await records.chats.directWith(chef, asBen), null, "Anna's, not Ben's");
-  await assert.rejects(records.chats.addPerson(direct.id, ben, asAnna), { statusCode: 409 });
+  await assert.rejects(records.chats.addPeople(direct.id, [ben], asAnna), { statusCode: 409 });
   await assert.rejects(records.chats.rename(direct.id, "Mine", asAnna), { statusCode: 409 });
 
   // Unread: Anna's message is news for Ben, not for her; Ben reading clears it.
@@ -147,13 +149,64 @@ function chatService({ records, systemContext }) {
   const chats = createChatMembers({
     records,
     systemContext,
-    notices: { publishEach: async (_topic, keys, event) => heard.push({ keys: [...keys].sort((a, b) => a - b), ...event }) },
+    notices: {
+      publishEach: async (_topic, keys, event) => heard.push({ keys: [...keys].sort((a, b) => a - b), ...event }),
+      // Several chats' news in one statement: each heard as its own chat's is.
+      publishMany: async (_topic, news) => news.forEach(({ keys, event }) => heard.push({ keys: [...keys].sort((a, b) => a - b), ...event }))
+    },
     computer: { chatRemoved: async (chat) => removed.push(chat) },
     pauseWork: async (seats, line) => { paused.push({ seats: seats.map((seat) => ({ ...seat })), text: line.text }); },
     forget: async (botIds) => { forgot.push([...botIds]); }
   });
   return { chats, heard, removed, paused, forgot };
 }
+
+test("Invite's picks join a room in one call, in the same statements for 2 people and 2 bots as for 12 of each", async (context) => {
+  const parts = await startChatRecords(knex, context);
+  const { chats, heard } = chatService(parts);
+  const { homeId, anna, ben, carla } = await home(knex, context);
+  const asAnna = memberOptions({ userId: anna, homeId });
+  const stamp = randomBytes(4).toString("hex");
+  const guests = (await knex("users").insert(Array.from({ length: 12 }, (_, index) => ({
+    auth_provider: "test", auth_provider_user_sid: `guest-${stamp}-${index}`, email: `guest-${stamp}-${index}@example.com`, username: `guest${stamp}${index}`, display_name: `Guest ${index}`
+  }))).returning("id")).map((row) => String(row.id));
+  context.after(() => knex("users").whereIn("id", guests).del());
+  await knex("workspace_memberships").insert(guests.map((userId) => ({ workspace_id: homeId, user_id: userId, role_sid: "member", status: "active" })));
+  // The first invite reads the store's unique indexes once (JSKIT, for the seats' onConflict); then 2, then 12.
+  const helpers = (await knex("bots").insert(Array.from({ length: 12 }, (_, index) => ({ workspace_id: homeId, made_by: anna, name: `Helper ${index}`, color: "#1E86FC" })))
+    .returning("id")).map((row) => String(row.id));
+  /** A room of 31 messages (longer than a bot's window) that `count` guests and helpers are invited to: its statements. */
+  const invite = async (count) => {
+    const { chat: room } = await chats.create({ title: `Room ${count}` }, asAnna);
+    for (let index = 0; index < 30; index++) await seedMessage(knex, { homeId, chatId: room.id, userId: anna, body: { text: `Line ${index}` } });
+    heard.length = 0;
+    let answer = null;
+    const statements = await queriesDuring(knex, async () => {
+      answer = await chats.addMembers(room.id, { people: guests.slice(0, count), bots: helpers.slice(0, count) }, asAnna);
+    });
+    const lines = await knex("messages").where({ conversation_id: room.id, kind: "event" }).orderBy("id").pluck("body");
+    return { room, answer, statements, lines };
+  };
+  await invite(1);
+  const few = await invite(2);
+  assert.deepEqual(few.answer.chat.people.map((person) => person.userId).sort(), [anna, ...guests.slice(0, 2)].sort());
+  assert.deepEqual(few.answer.chat.bots.map((bot) => bot.botId).sort(), helpers.slice(0, 2).sort());
+  assert.deepEqual(few.lines.filter((line) => line.event === "bot_window").map((line) => line.text), [0, 1].map((index) =>
+    `Helper ${index} joined. It reads the last 30 messages; ask it to read further back.`), "each new bot's line");
+  assert.deepEqual(heard.map((notice) => notice.type), ["chat", "messages"], "its people hear once of the members, once of the lines");
+  const many = await invite(12);
+  assert.equal(many.answer.chat.people.length, 13);
+  assert.equal(many.answer.chat.bots.length, 12);
+  assert.equal(many.statements, few.statements);
+
+  // Refused as one: someone not in the home, a pick by someone not in the room, nothing picked, too many.
+  const { chat: quiet } = await chats.create({ title: "Quiet" }, asAnna);
+  await assert.rejects(chats.addMembers(quiet.id, { people: [ben, carla] }, asAnna), { statusCode: 404, code: "bots_person_not_found" });
+  await assert.rejects(chats.addMembers(quiet.id, { people: [guests[0]] }, memberOptions({ userId: ben, homeId })), { statusCode: 403, code: "bots_chat_join_first" });
+  await assert.rejects(chats.addMembers(quiet.id, {}, asAnna), { statusCode: 400, code: "bots_chat_add_none" });
+  await assert.rejects(chats.addMembers(quiet.id, { bots: Array.from({ length: 201 }, (_, index) => String(index + 1)) }, asAnna), { statusCode: 400, code: "bots_chat_too_many" });
+  assert.deepEqual((await knex("chat_people").where({ conversation_id: quiet.id }).pluck("user_id")).map(String), [anna], "no one was added");
+});
 
 test("the chat routes' service: anyone in a chat adds, its maker and the home's owners and admins manage, everyone in it hears", async (context) => {
   const parts = await startChatRecords(knex, context);
@@ -389,14 +442,14 @@ test("the chat list is read a page at a time in its queries: every chat once, ea
       { workspace_id: homeId, conversation_id: id, user_id: ben }
     ]));
   };
-  /** Every page of Anna's list as the page reads it (hidden and archived ones too), and the statements of each. */
+  /** Every page of Anna's list as the page reads it (hidden ones too; the archived ones apart), and the statements of each. */
   const everyPage = async () => {
     const ids = [];
     const statements = [];
     let after = null;
     do {
       let page;
-      statements.push(await queriesDuring(knex, async () => { page = await chats.list({ hidden: true, archived: true, after }, asAnna); }));
+      statements.push(await queriesDuring(knex, async () => { page = await chats.list({ hidden: true, after }, asAnna); }));
       ids.push(...page.chats.map((chat) => chat.id));
       after = page.next;
     } while (after);
@@ -405,19 +458,20 @@ test("the chat list is read a page at a time in its queries: every chat once, ea
 
   await more(20);
   const few = await everyPage();
-  assert.equal(few.ids.length, 21);
+  assert.equal(few.ids.length, 20, "the archived one left out");
   assert.equal(few.ids[0], family.id);
   assert.equal(few.statements.length, 1, "one page");
   const shown = (await chats.list({}, asAnna)).chats;
   assert.equal(shown.length, 21 - 2 - 1, "without hidden (2) and archived (1) ones, in the query too");
 
-  // Past the 500 the list used to stop at: six pages of 100, each read like the one page above.
+  // Past the 500 the list used to stop at: six pages of 100, the first read like the one page above, the others without
+  // its count of the archived chats.
   await more(520);
   const many = await everyPage();
-  assert.equal(many.ids.length, 541, "no chat left out");
-  assert.equal(new Set(many.ids).size, 541, "none twice");
-  assert.equal(many.ids.at(-41), family.id, "the everyone chat, the oldest, first in its page (O9)");
-  assert.deepEqual(many.statements, Array(6).fill(few.statements[0]), "each page read alike");
+  assert.equal(many.ids.length, 539, "no chat in use left out");
+  assert.equal(new Set(many.ids).size, 539, "none twice");
+  assert.equal(many.ids.at(-39), family.id, "the everyone chat, the oldest, first in its page (O9)");
+  assert.deepEqual(many.statements, [few.statements[0], ...Array(5).fill(few.statements[0] - 1)], "each page read alike");
 });
 
 test("joining a public room, as opening a faded one does, brings its news; before joining and after leaving, none comes", async (context) => {

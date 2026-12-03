@@ -17,7 +17,7 @@ const take = (key) => {
   try {
     const value = sessionStorage.getItem(key) || "";
     sessionStorage.removeItem(key);
-    return /^\\/(?!\\/)/u.test(value) ? value : "";
+    return /^\\/(?![\\/\\\\])/u.test(value) ? value : "";
   } catch {
     return "";
   }

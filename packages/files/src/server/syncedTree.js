@@ -23,8 +23,9 @@ const TEMPORARY = ".mbsync";
 /**
  * @typedef {{ path: string, dir?: boolean, size?: number, version?: string, modified?: number }} RemoteEntry
  * @typedef {object} Remote
- * @property {(prefix: string) => Promise<RemoteEntry[]>} list everything under a folder (its own entry included, if
- *   the remote keeps folders), every level
+ * @property {(prefix: string, how?: { shallow?: boolean }) => Promise<RemoteEntry[]>} list everything under a folder (its
+ *   own entry included, if the remote keeps folders), every level; with `shallow` it may answer only what's straight in
+ *   the folder and its sub-folders by name (the files bucket does, in requests that follow those alone)
  * @property {(remotePath: string, file: string) => Promise<string | null>} download fetches a file, answering its
  *   version, or null when it's gone
  * @property {(file: string, remotePath: string) => Promise<string>} upload sends a file, answering its new version
@@ -83,6 +84,22 @@ export function createSyncedTree({ root, remote, now = Date.now, oneScope = fals
 
   const changedHere = (entry, stat) => !entry || entry.dir || entry.size !== stat.size || entry.mtimeMs !== stat.mtimeMs;
 
+  /**
+   * Whether the tree path `rel` is here in the tree itself, through no link: a link a bot's command made in the working
+   * copy (`ln -s ../../2/shared away`) leads on this server wherever its text says, so a file or folder the remote holds
+   * under it is never fetched, made or removed through it, into another home's folders.
+   */
+  async function linkFree(rel) {
+    let at = root;
+    for (const part of rel.split("/").filter(Boolean)) {
+      at = path.join(at, part);
+      const stat = await fs.lstat(at).catch(() => null);
+      if (!stat) return true;
+      if (stat.isSymbolicLink()) return false;
+    }
+    return true;
+  }
+
   async function fetchInto(entry, file) {
     await fs.mkdir(temporary, { recursive: true });
     const temp = path.join(temporary, randomBytes(8).toString("hex"));
@@ -101,15 +118,18 @@ export function createSyncedTree({ root, remote, now = Date.now, oneScope = fals
   async function pullNow(prefix, shallow) {
     // Shallow: only what's straight in the folder (a computer's saved browser, not its screenshots).
     const level = (rel) => !shallow || !rel.slice(prefix ? prefix.length + 1 : 0).includes("/");
-    const entries = (await remote.list(prefix)).filter((entry) => safe(entry.path) && inside(entry.path, prefix) && level(entry.path));
+    const listed = await remote.list(prefix, { shallow });
+    const entries = listed.filter((entry) => safe(entry.path) && inside(entry.path, prefix) && level(entry.path));
     const seen = new Set(entries.map((entry) => entry.path));
     for (const entry of entries.filter((each) => each.dir)) {
+      if (!(await linkFree(entry.path))) continue;
       await fs.mkdir(local(entry.path), { recursive: true });
       if (!known.has(entry.path)) known.set(entry.path, { dir: true });
     }
     await eachAtMost(entries.filter((each) => !each.dir), TRANSFERS, async (entry) => {
       const before = known.get(entry.path);
       if (before && !before.dir && before.version === entry.version) return;
+      if (!(await linkFree(entry.path))) return;
       const file = local(entry.path);
       const stat = await fs.lstat(file).catch(() => null);
       // A folder or a link where the remote has a file, or a change made here not pushed yet: this server's wins.
@@ -126,7 +146,7 @@ export function createSyncedTree({ root, remote, now = Date.now, oneScope = fals
       const entry = known.get(rel);
       known.delete(rel);
       const stat = await fs.lstat(local(rel)).catch(() => null);
-      if (!stat) continue;
+      if (!stat || !(await linkFree(rel))) continue;
       if (entry.dir) await fs.rmdir(local(rel)).catch(() => {});
       else if (stat.isFile() && !changedHere(entry, stat)) await fs.rm(local(rel), { force: true });
     }
@@ -255,10 +275,13 @@ export function createSyncedTree({ root, remote, now = Date.now, oneScope = fals
     });
   }
 
-  /** The names of the folders and files straight under `prefix` remotely, such as every computer's in "computers". */
+  /**
+   * The names of the folders and files straight under `prefix` remotely, such as every computer's in "rooms": asked
+   * `shallow`, so a remote that can answers in requests that follow them, not everything in them.
+   */
   async function children(prefix) {
     const names = new Set();
-    for (const entry of await remote.list(prefix)) {
+    for (const entry of await remote.list(prefix, { shallow: true })) {
       if (!safe(entry.path) || !entry.path.startsWith(`${prefix}/`)) continue;
       names.add(entry.path.slice(prefix.length + 1).split("/")[0]);
     }
@@ -273,6 +296,7 @@ export function createSyncedTree({ root, remote, now = Date.now, oneScope = fals
     if (!safe(rel)) return Promise.resolve(null);
     return exclusive(rel, async () => {
       const file = local(rel);
+      if (!(await linkFree(rel))) return null;
       if ((await fs.lstat(file).catch(() => null))?.isFile()) return file;
       const version = await fetchInto({ path: rel }, file);
       if (version === null) return null;

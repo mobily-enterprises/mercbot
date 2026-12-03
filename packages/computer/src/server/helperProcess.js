@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import net from "node:net";
+import { REFUSED } from "./openApps.js";
 
 // Starting the helper programs of a bot's computer (computerManager.js): Xvfb and x11vnc, each waited on until it's ready,
 // and the windows opened on its screen.
@@ -47,12 +48,36 @@ export function startProcess(name, command, args, { env, ready, timeoutMs = 8000
 
 /**
  * Starts `argv` on the computer's screen, kept with its other open windows (`computer.opened`), which close when it
- * goes to sleep.
+ * goes to sleep. Resolves once it has started: an office app says so on its output once the desktop's check let it
+ * (openApps.js), and a program that ends well has. Rejects when it ends otherwise: refused by that check (code
+ * REFUSED), with the check's own words; any other way, saying only that it didn't start, while the log has what it
+ * said, which may name the server's own folders.
  */
 export function openOnScreen(computer, [program, ...args]) {
-  const child = spawn(program, args, { stdio: "ignore" });
-  child.once("error", () => {});
+  const child = spawn(program, args, { stdio: ["ignore", "pipe", "pipe"] });
   computer.opened = [...(computer.opened || []).filter((open) => open.exitCode === null), child];
+  let said = "";
+  child.stderr.on("data", (chunk) => (said = `${said}${chunk}`.slice(-2000)));
+  return new Promise((resolve, reject) => {
+    let started = false;
+    const start = () => {
+      started = true;
+      resolve();
+    };
+    const failed = (code) => {
+      if (started) return;
+      started = true;
+      if (code === REFUSED && said.trim()) return reject(new Error(said.trim().slice(-500)));
+      console.warn(`An app didn't start on computer ${computer.computerId}'s desktop (code ${code}): ${said.trim().slice(-500)}`);
+      reject(new Error("The app didn't start on the computer's desktop."));
+    };
+    child.stdout.on("data", () => started || start());
+    child.once("error", (error) => {
+      said = error.message;
+      failed("none");
+    });
+    child.once("close", (code, signal) => (code === 0 ? started || start() : failed(code ?? signal)));
+  });
 }
 
 export function canConnect(socketPath) {

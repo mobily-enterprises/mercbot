@@ -46,7 +46,11 @@ Resume answers 409 `bots_routine_no_bot`, and the next bot that joins takes them
 for itself in this chat, each an approval action (reversible: it asks only when a rule says so), each carrying a short
 acknowledgement posted before its "Created routine", "Updated routine", "Started routine" or "Paused routine" line;
 the bot then confirms the schedule in plain words with the time zone and the next run as a clock time. Runs are at most
-every 10 minutes ("Routines can run at most every 10 minutes."). The state note lists the bot's routines in this chat.
+every 10 minutes ("Routines can run at most every 10 minutes."). A routine's name is the bot's own in the chat, in any
+case: `create_routine` refuses a taken one before its card, and its run checks again with the bot's seat locked
+(`workRepository.js` `createRoutine`), so two yeses at once make one and the other says "There's already a routine
+called "<name>" here, so this one wasn't set up." (no unique index: copies may already hold two of one name). The
+state note lists the bot's routines in this chat.
 
 **Running** (`routineRunner.js`, `backgroundRuns.js`): every server, once listening, claims due routines every 30
 seconds with `FOR UPDATE SKIP LOCKED` and moves the next run on before running it, so each run happens on exactly one
@@ -92,8 +96,8 @@ watches they made are paused first with a "Paused: its maker left" line (`workPa
 **On the page** (`useBotRoutines.js`): Chat details → Routines lists the chat's routines, each with its name, schedule
 or "Paused" and its bot, a switch (anyone pauses; only its maker resumes), Edit and Delete ("It stops for good, in
 this chat and everywhere."); with none, "No routines run in this chat. Ask a bot here to do something on a
-schedule." A bot's card lists its routines, each naming its chat. Search lists every routine in the chats the person
-can open (`genesis/program/bots/chats.md`).
+schedule." A bot's card lists its routines, each naming its chat. Search finds, among the routines in the chats the person
+can open, up to 20 whose name has the typed letters in order (`genesis/program/bots/chats.md`).
 
 **Recurring tasks** (D-132; `recurringTasks.js`, `GET …/recurring-tasks`): every routine and watch in the chats the
 person can open, and every app's job (`kind: "job"`), each `{ kind, id, name, detail?, bot, where, schedule, nextRunAt,

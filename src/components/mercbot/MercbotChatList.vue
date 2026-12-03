@@ -544,11 +544,11 @@ const SECTIONS = computed(() => [
     </section>
 
     <!-- Archived chats: read-only for everyone in them, collapsed until opened, last in the list. -->
-    <section v-if="model.archived.length" class="mb-group" aria-label="Archived chats">
+    <section v-if="model.archivedCount || model.archived.length" class="mb-group" aria-label="Archived chats">
       <div class="mb-header-wrap">
         <button type="button" class="mb-header mb-header--toggle" :aria-expanded="archivedExpanded" @click="command('toggleArchived')">
           <span class="mb-header__label">Archived chats</span>
-          <span v-if="!archivedExpanded" class="mb-header__count">{{ model.archived.length }}</span>
+          <span v-if="!archivedExpanded" class="mb-header__count">{{ model.archivedCount }}</span>
           <v-icon class="mb-header__chevron" :icon="archivedExpanded ? '$expand' : '$chevronRight'" size="14" />
         </button>
       </div>
@@ -567,6 +567,9 @@ const SECTIONS = computed(() => [
           >
             <MercbotChatAvatar :chat="chat" :me="me" :size="24" still />
           </MercbotSidebarRow>
+        </li>
+        <li v-if="model.archivedMore">
+          <button type="button" class="mb-more" @click="command('moreArchived')">{{ Math.max(model.archivedCount - model.archived.length, 1) }} more</button>
         </li>
       </ul>
     </section>

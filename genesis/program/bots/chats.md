@@ -10,6 +10,7 @@ opens, the home's everyone chat, and search across the chats a person can open.
 ## Sources
 
 - Main: `packages/bots/src/server/chatMembers.js`
+- `packages/bots/src/server/chatInvites.js`
 - `packages/bots/src/server/registerRoutes.js`
 - `packages/bots/src/server/botsService.js`
 - `packages/bots/src/server/BotsFeature.js`
@@ -103,12 +104,17 @@ anyone it took out, a `chat` event `{ chatId, change }` on bot events, `change` 
 settings (its bots joining in), archived, unarchived or deleted; a Public room's created, renamed, archived, unarchived
 and deleted reach every active member of the home, from one read of them, so a room they aren't in appears and goes
 without a reload):
-- `GET …/chats` (`?hidden=1` for hidden ones, `?archived=1` for archived ones, `?after=` the page before's `next`):
-  `{ chats, sections, next }`, a page of the chats the person is in: their places 100 at a time, newest chat first, an
-  order no chat moves in while the pages are read (activity would move them), with the everyone chat first in its
-  page (the whole list's first while it's one page); without `?archived=1` a page leaves its archived chats out, so it
-  can be short. `next` is null on the last page. The page (`chatsApi.list`) reads every page and arranges the chats
-  itself. Each chat is one `ChatView` (`types.js`):
+- `GET …/chats` (`?hidden=1` for hidden ones, `?after=` the page before's `next`): `{ chats, sections, next }`, a page
+  of the chats the person is in and that aren't archived (left out in the query, `records/searchSchemas.js`
+  `inArchived`): their places 100 at a time, newest chat first, an order no chat moves in while the pages are read
+  (activity would move them), with the everyone chat first in its page (the whole list's first while it's one page);
+  the first page also says how many archived chats they're in (`archivedCount`, counted in the query). `next` is null
+  on the last page. The page (`chatsApi.list`) reads every page and arranges the chats itself.
+  `?archived=only` answers `{ chats, next, archivedCount? }`, a page of their archived chats alone, hidden or not, in
+  the same order (the first page with the count): what the sidebar's Archived chats reads when it opens and on its
+  "N more" (`useArchivedChats.js`); with `&q=`, those whose title has its letters in order, in any case (the search
+  palette's), and with `&ids=<id,…>` (up to 100), those of these chats (which drafts' chats are archived,
+  `useDrafts.js`). Each chat is one `ChatView` (`types.js`):
   its kind, title, everyone, direct bot, the other person of a chat between two (`directPerson`), app, maker, onboarding step, archived time, latest activity, people
   (`{ userId, name }`), bots (`{ chatBotId, botId, name, color, shape, archived, waitingTask }`), the person's place
   (`{ readUpTo, unread, mentioned, pinPosition, sectionId, hidden, muted }`, null when they aren't in it) and its latest
@@ -183,7 +189,10 @@ without a reload):
   who ask for less motion), and dots on the chat's row in the sidebar (`useChatTyping.js`). `PUT …/chat-pins {chatIds}` reorders their pinned chats in one statement (409
   `bots_pins_changed` when the pinned chats aren't exactly those). `POST …/chat-sections {name, chatId?}` makes a
   section (from a chat, directly above it, holding it), `PATCH …/chat-sections/:id {name?, collapsed?}`, `POST
-  …/move {direction}` and `DELETE` (its chats go back to the list's main part). Each answers the list. A section is
+  …/move {direction}` and `DELETE` (its chats go back to the list's main part). Each answers only what it changed,
+  never a page of the list, which would drop the hidden chats and those past its first page the page has: the pins
+  `{ pins }` (their ids in order), a section made `{ sections, chat? }` (the chat it holds), a move or delete
+  `{ sections }`; the page takes those into the list it has (`useSidebarCommands.js`). A section is
   its person's own in its home: another person's, one in another home, or an id that is none is 404
   `bots_section_not_found` and stays as it was.
 - `POST …/bots/:botId/direct`: the person's direct chat with a bot, Private and readable only from itself (D-117),
@@ -234,8 +243,9 @@ failure is caught up at the home's next change of people. `records.chats.personJ
 chat for a copy built on Mercbot that adds people its own way.
 
 **Search** (`GET …/search?q=`, `botLibrary.js` `search`), across the chats the person can open that aren't archived:
-with no query, every routine there with its bot and chat ("Paused" for its schedule while it's off), which the palette
-reads once as it opens; with a query of two characters or more, up to 5 messages containing it (earliest match in the
+with no query, nothing; with a query, up to 20 routines whose name has its letters in order (as the palette matches;
+the earliest first letter first, then by name), each with its bot and chat ("Paused" for its schedule while it's off);
+with a query of two characters or more, also up to 5 messages containing it (earliest match in the
 text first, each with its author and chat), the things bots made whose name holds the words, and up to 5 of the home's
 views by name (every view is the home's, whichever chat made it, D-66), views first. Each result names its chat (a
 chat with a bot by its bot, a chat between two people by the other person), which it opens. A fixed number of reads,
@@ -258,7 +268,11 @@ not faded, and they hear what's said); someone reading a Public room without bei
 active bots not in it ("Bots"), with "Everyone in the home can open “<room>” already. A bot you invite answers here, and
 can be taken out again." Who may add a person is the room's own people, in any room but the everyone chat
 (`chatRights` `addPeople`; the server's `addPerson` requires the caller in the chat). Picks are chips in one field that filters on the page over
-the home's people and bots already loaded (`useTeam.js`); Add adds each through `POST …/people` and `POST …/bots`.
+the home's people and bots already loaded (`useTeam.js`); Add sends them all in one `POST …/chats/:chatId/members
+{people, bots}` (`chatInvites.js`): people by someone in the room, bots by whoever may invite them, up to 200 of each
+(400 `bots_chat_too_many`; none, 400 `bots_chat_add_none`), every one or none, in one transaction and the same
+statements however many, a line for each bot that reads only the latest messages, and one notice to the room's people.
+`POST …/people {userId}` and `POST …/bots {botId}` add one the same way.
 Neither shows in a direct chat.
 
 **Chat details** (`MercbotChatDetails.vue`; a room: a chat with a bot shows its bot's card, a chat between two people

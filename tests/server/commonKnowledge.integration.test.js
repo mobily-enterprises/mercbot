@@ -4,7 +4,7 @@ import { commonKnowledgeRefusal } from "../../packages/bots/src/server/botAction
 import { memberOptions } from "../support/botRecords.mjs";
 import { seedChat, seedMessage } from "../support/chatFixtures.mjs";
 import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
-import { queriesDuring } from "../support/queryCount.mjs";
+import { plansDuring, queriesDuring } from "../support/queryCount.mjs";
 
 // The home's common knowledge (D-113; B2's test 5): an entry is written only from the always-ask card its person said
 // yes to, never with contact or card details or a password; its author and the home's owners and admins remove it,
@@ -162,6 +162,32 @@ test("listing a home's common knowledge costs the same for a few entries as for 
   const rest = await f.kit.commonKnowledge.list({ after: first.next }, f.as(f.ben));
   assert.equal(rest.entries.length, 8);
   assert.equal(rest.next, null);
+});
+
+test("a bot card counts the home's common knowledge in the same statements reading at most 51 entries, exactly up to 50 and \"50+\" past", async (context) => {
+  const f = await commonKnowledgeHome(context);
+  const seed = (count) => f.kit.knex("common_knowledge").insert(Array.from({ length: count }, (_, index) => ({
+    workspace_id: f.homeId, text: `Entry ${index}`, by_user_id: f.anna, via_bot_id: f.chef
+  })));
+  const counted = async () => {
+    let answer = null;
+    const plans = await plansDuring(f.kit.knex, async () => { answer = await f.kit.commonKnowledge.count(f.as(f.ben)); });
+    return { answer, statements: plans.length, rows: Math.max(...plans.map((plan) => plan.rowsRead)) };
+  };
+  await seed(3);
+  // One removed entry isn't counted.
+  await f.kit.knex("common_knowledge").where({ workspace_id: f.homeId, text: "Entry 0" }).update({ removed_at: f.kit.knex.fn.now() });
+  const few = await counted();
+  assert.deepEqual(few.answer, { count: 2, more: false });
+  await seed(47);
+  assert.deepEqual((await counted()).answer, { count: 49, more: false });
+  await seed(1);
+  assert.deepEqual((await counted()).answer, { count: 50, more: false });
+  await seed(250);
+  const many = await counted();
+  assert.deepEqual(many.answer, { count: 50, more: true });
+  assert.equal(many.statements, few.statements, "the same statements");
+  assert.ok(many.rows <= 2 * 51 + 2, `at most the cap's rows read, twice (the 51st newest, then those from it): ${many.rows}`);
 });
 
 test("every turn, in any chat, reads the newest 30 entries, newest first, and says the older ones are in Settings", async (context) => {

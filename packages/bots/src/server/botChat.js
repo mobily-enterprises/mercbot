@@ -2,6 +2,7 @@ import { refusalOf } from "@local/account/meter";
 import { resolveActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
 import { findSkill, pickable } from "./skills.js";
 import { withMentions } from "./mentions.js";
+import { mayAnswerCard } from "./botCards.js";
 import { BotsError } from "./botsError.js";
 import { messageBody, toMessage } from "./botRows.js";
 import { answerAsBot } from "./botWriting.js";
@@ -9,6 +10,8 @@ import { isModelFailure, modelFailure } from "./modelFailures.js";
 import { addressedBots } from "./addressedBots.js";
 import { isDirect } from "./records/chatRepository.js";
 
+// The "/" picker shows up to 5 skills.
+const PICKED = 5;
 const QUICK_REACTIONS = new Set(["👍", "👎", "❤️", "😂", "🎉", "🙌", "👀", "🔥", "🙏", "😮", "😢", "✅"]);
 // A cursor is a transaction id (xid8): an unsigned 64-bit number in decimal.
 const isCursor = (value) => typeof value === "string" && /^\d{1,20}$/u.test(value) && BigInt(value) < 2n ** 64n;
@@ -128,7 +131,9 @@ export function createBotChat({ records, model, integrations, goals, replies, se
       : people.find((person) => String(person.user_id) === me)?.name) || "Someone";
     const picked = [...String(body.text || "").matchAll(/<@skill:([\w-]+)>/gu)].map((match) => match[1]);
     if (picked.length) {
-      const own = await ownSkillsIn(chat, me, options);
+      // The person's own skills it picked (u-<id>), read by id: never all of them.
+      const ids = picked.map((key) => /^u-(\d+)$/u.exec(key)?.[1]).filter(Boolean);
+      const own = ids.length ? await ownSkillsIn(chat, me, options, { ids }) : [];
       body.skills = picked.map((id) => findSkill(id, own)).filter(Boolean).map((skill) => ({ id: skill.id, name: skill.name }));
     }
     const clientId = typeof input.clientId === "string" ? input.clientId.slice(0, 64) : "";
@@ -148,13 +153,20 @@ export function createBotChat({ records, model, integrations, goals, replies, se
         };
       }
     }
-    const { sent, changed } = await records.chats.withTransaction(options, async (txOptions) => {
+    const { sent, changed, resent } = await records.chats.withTransaction(options, async (txOptions) => {
+      // A message the page sends again (a retry while the first is still on its way, perhaps to another server) is
+      // stored once: its chat is held while the first is looked for again, so the second finds it and answers it.
+      if (clientId) {
+        await records.chats.lock(chat.id, txOptions);
+        const first = await history.byClientId(chat.id, clientId, txOptions);
+        if (first) return { sent: first, changed: [], resent: true };
+      }
       if (joining) await records.chats.joinByWriting(chat.id, txOptions);
       const [userMessage] = await history.append(chat.id, [{ kind: "text", role: "user", body }], txOptions);
       if (body.mentionedPeople) await records.chats.markMentioned(chat.id, body.mentionedPeople.map((person) => person.id), txOptions);
       // Typing while one's own choice card is open makes the card inactive; another person's card stays theirs (R4).
       const openChoice = await history.latestOfKind(chat.id, "choice", txOptions);
-      const mine = openChoice && (!openChoice.body.for || String(openChoice.body.for.id) === me);
+      const mine = openChoice && mayAnswerCard(openChoice, chat, me);
       const inactive = mine && !openChoice.body.chosen && !openChoice.body.inactive
         ? [await history.setBody(openChoice.id, { ...openChoice.body, inactive: true }, txOptions)]
         : [];
@@ -162,9 +174,10 @@ export function createBotChat({ records, model, integrations, goals, replies, se
       if (chat.onboarding_step) await onboarding.afterMessage(chat, txOptions);
       return { sent: userMessage, changed: inactive };
     });
+    if (resent) return { messages: [toMessage(sent)], chat: await chatOf(chat.id, options) };
     // The person writing again resumes a goal its bot paused to wait for them (D-48), for the bots it's for.
     const present = { people: joining ? [...people, { user_id: me, name: body.authorName }] : people, bots: chatBots };
-    for (const bot of addressedBots(sent, present)) await goals.resume(bot.chat_bot_id);
+    await goals.resume(addressedBots(sent, present).map((bot) => bot.chat_bot_id));
     // Someone who joined by writing is one of its people now: everyone in it hears, the writer too.
     if (joining) await seats.tell(chat.id, { type: "chat", change: "members" }, options);
     await seats.tell(chat.id, { type: "messages" }, options);
@@ -187,20 +200,27 @@ export function createBotChat({ records, model, integrations, goals, replies, se
    * whose one person is them (O24, D12: their own things are opened by them alone; the bot's reads,
    * rowPolicies.js personalRule, say the same), and none anywhere else.
    */
-  async function ownSkillsIn(chat, person, options) {
+  async function ownSkillsIn(chat, person, options, params) {
     if (chat.kind !== "private") return [];
     const people = await records.chats.people(chat.id, options);
-    return people.length === 1 && String(people[0].user_id) === String(person) ? integrations.skillNames(options) : [];
+    return people.length === 1 && String(people[0].user_id) === String(person) ? integrations.skillNames(options, params) : [];
   }
 
   /**
-   * The "/" picker's skills in a chat (`chatId`, a 404 for one the caller can't open): Mercbot's pickable ones, with
-   * the person's own first only where its bot may use them (ownSkillsIn). Without a chat, Mercbot's alone.
+   * The "/" picker's skills in a chat (`chatId`, a 404 for one the caller can't open) that the typed text `q` finds
+   * (skills.js pickedBy), up to `limit` (at most and by default 5): the person's own first, only where its bot may use
+   * them (ownSkillsIn), then Mercbot's pickable ones. Without a chat, Mercbot's alone.
+   * @param {string | null | undefined} chatId
+   * @param {{ q?: string, limit?: number | string }} params
+   * @param {object} options
    */
-  async function skillsFor(chatId, options) {
+  async function skillsFor(chatId, { q = "", limit = PICKED } = {}, options) {
     const me = String(resolveActorId(options.context) ?? "");
+    const typed = String(q ?? "").slice(0, 40);
+    const shown = Math.min(PICKED, Math.max(1, Number.parseInt(String(limit), 10) || PICKED));
     const chat = chatId == null || chatId === "" ? null : await records.chats.get(String(chatId), options);
-    return { skills: pickable(chat && me ? await ownSkillsIn(chat, me, options) : []) };
+    const own = chat && me ? await ownSkillsIn(chat, me, options, { q: typed, limit: shown }) : [];
+    return { skills: pickable(own, typed).slice(0, shown) };
   }
 
   /** A bot of this chat, or a 404. */

@@ -2,6 +2,7 @@ import { onBeforeUnmount, onMounted, ref } from "vue";
 import { chatsApi } from "./chatsApi.js";
 import { homePath } from "./homeApi.js";
 import { homeChanges, useHomes } from "./homesApi.js";
+import { sharedRead } from "./useTeam.js";
 import { heardTyping } from "./useChatTyping.js";
 
 /**
@@ -15,12 +16,16 @@ import { heardTyping } from "./useChatTyping.js";
  *   team: ReturnType<typeof import("./useTeam.js").useTeam>,
  *   onDropped: (chatId: string) => void,
  *   onComputer: (news: { chatId: string, control: string | null }) => void,
- *   onRooms: () => void
+ *   onRooms: () => void,
+ *   onRoom: (chatId: string, chat: object | null) => void,
+ *   archived: ReturnType<typeof import("./useArchivedChats.js").useArchivedChats> | null
  * }} options `onDropped` hears of a chat gone for this person, after it's off the list; `onComputer` of who has a
- *   chat's computer now (a person's id, or null for its leader); `onRooms` of any chat's change, and of a
- *   reconnect, so the public rooms the person isn't in are read again
+ *   chat's computer now (a person's id, or null for its leader); `onRoom` of one chat as it is now after its news (null
+ *   once it's gone), which the public rooms the person isn't in take in or out (chatDirectory.js withFadedRoom);
+ *   `onRooms` of a reconnect, so those rooms are read again whole; `archived` the person's archived chats, read again
+ *   when one of theirs is archived, unarchived or deleted, and counted again with each list read
  */
-export function useChatEvents({ store, work, team, onDropped, onComputer, onRooms }) {
+export function useChatEvents({ store, work, team, onDropped, onComputer, onRooms, onRoom, archived }) {
   let events = null;
   const { current: here, load: loadHomes } = useHomes();
   // Counts each chat's computer news (chat id → n), so an open computer panel reads it again.
@@ -32,25 +37,33 @@ export function useChatEvents({ store, work, team, onDropped, onComputer, onRoom
   }
 
   // A chat read again: its row as the server answers it, with its working bots' steps, or off the list once the person
-  // can't open it (404).
-  async function readChat(chatId) {
+  // can't open it (404). A public room the person isn't in joins the list only once it's open here (a visit); the faded
+  // rooms take it in or out either way.
+  async function readChat(chatId, change = "") {
     try {
       const sentAt = performance.now();
       const { chat } = await chatsApi.get(chatId);
-      store.updateChat(chat);
+      if (chat.place || store.knowsChat(chatId)) store.updateChat(chat);
       work.chatFromServer([chat], { sentAt });
+      onRoom(chatId, chat);
+      // One of the person's chats archived or unarchived: the archived chats' count, and their first page, again.
+      if (chat.place && (change === "archived" || change === "unarchived")) archived.changed().catch(() => {});
     } catch (error) {
-      if (error?.status === 404) drop(chatId);
+      if (error?.status !== 404) return;
+      drop(chatId);
+      onRoom(chatId, null);
     }
   }
 
-  // The whole list read again, once.
-  async function readList() {
+  // The whole list read again: news asking for it while a read is on its way shares one more read after it, however
+  // much of it comes (D-15).
+  const readList = sharedRead(async () => {
     const sentAt = performance.now();
-    const { chats, startedAt } = await chatsApi.list({ hidden: true, archived: true });
+    const { chats, startedAt, archivedCount } = await chatsApi.list({ hidden: true });
     store.mergeChats(chats, startedAt);
+    archived.counted(archivedCount);
     work.chatFromServer(chats, { sentAt });
-  }
+  });
 
   // A chat's new messages: read only what changed, if it's loaded here; the row again. A chat the list doesn't have
   // (someone started one with this person) brings the whole list.
@@ -62,12 +75,13 @@ export function useChatEvents({ store, work, team, onDropped, onComputer, onRoom
   // After a reconnect, anything missed meanwhile: the list, each loaded chat from its cursor, and the team (D-19).
   async function catchUpAll() {
     const sentAt = performance.now();
-    const [{ chats, startedAt }] = await Promise.all([
-      chatsApi.list({ hidden: true, archived: true }),
+    const [{ chats, startedAt, archivedCount }] = await Promise.all([
+      chatsApi.list({ hidden: true }),
       ...Object.keys(store.messagesByChat.value).map(store.catchUp),
       team.load()
     ]);
     store.mergeChats(chats, startedAt);
+    archived.counted(archivedCount);
     // The server's whole word on which bots work where, and on what step: a bot whose end this page didn't hear stops.
     work.chatFromServer(chats, { whole: true, sentAt });
     onRooms();
@@ -106,13 +120,16 @@ export function useChatEvents({ store, work, team, onDropped, onComputer, onRoom
       work.replyNews(String(chatId));
     });
     // A chat made, renamed, archived, unarchived or deleted, or its members changed: told to its people and to anyone
-    // just taken out of it, and a public room's to everyone in the home, whose faded rooms change with it.
+    // just taken out of it, and a public room's to everyone in the home, whose faded rooms change with it. That one chat
+    // is read (a new one too, which joins the list), never the person's whole list or every page of the public rooms.
     events.addEventListener("chat", (event) => {
       const { chatId, change } = JSON.parse(event.data);
-      onRooms();
-      if (change === "deleted") drop(String(chatId));
-      else if (change === "created" && !store.knowsChat(String(chatId))) chatNews(String(chatId)).catch(() => {});
-      else readChat(String(chatId));
+      if (change !== "deleted") return readChat(String(chatId), change);
+      // An archived chat of theirs deleted: the count again (one the store hasn't read may be one too).
+      const was = store.chatOf(String(chatId));
+      if (was ? was.archivedAt : archived.archivedCount.value) archived.changed().catch(() => {});
+      drop(String(chatId));
+      onRoom(String(chatId), null);
     });
     // Someone took over a chat's computer, or handed it back (D16): its panel reads it again.
     events.addEventListener("computer", (event) => {

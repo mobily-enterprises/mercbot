@@ -13,6 +13,8 @@ const KINDS = ["action", "source", "rule", "function", "job"];
 const KEY = /^[a-z][a-z0-9_]{0,63}$/u;
 const MAX_CODE = 20000;
 const MAX_TESTS = 20;
+// A screen's data using connected apps (D-136, amended 2026-12-02): it has none, so the Builder hears why when saving.
+const CONNECTED_USE = /(?<![.\w$])connected\s*(?:\?\.|\.|\[)/u;
 export const LIMITS = {
   run: { cpuMs: 1000, wallMs: 30000, memory: 32 * 1024 * 1024, data: 50, web: 5, connected: 5 },
   rule: { cpuMs: 500, wallMs: 10000, memory: 16 * 1024 * 1024, data: 20, web: 0, connected: 0 },
@@ -193,8 +195,9 @@ export function whereFor(table, where, params) {
 }
 
 /**
- * The host functions each kind of script may call: connected apps (D-136) for buttons, screens' data and jobs, and bots,
- * pictures, documents and programs (D-146) for buttons and jobs only (a screen's would spend on every view).
+ * The host functions each kind of script may call: connected apps (D-136) for buttons and jobs (a screen's data runs as
+ * whoever opens it and could write what it reads into shared records, D-136 amended 2026-12-02), and bots, pictures,
+ * documents and programs (D-146) for buttons and jobs only (a screen's would spend on every view).
  */
 export const hostFor = (kind) =>
   kind === "rule"
@@ -205,7 +208,7 @@ export const hostFor = (kind) =>
           records: { ...READS, ...WRITES },
           route: ROUTE,
           web: { fetch: true },
-          connected: { actions: true, run: true },
+          ...(kind === "source" ? {} : { connected: { actions: true, run: true } }),
           people: { me: true },
           // Programs on the bot's computer (D-146) too: a screen's would run one on every view.
           // And telling a person in their chat with the app's bot (D-147).
@@ -232,8 +235,13 @@ export function createScriptChecks({ pool, ready }) {
     if (!KEY.test(String(input.key || ""))) fail("key", "use a–z, 0–9 and _, starting with a letter (e.g. score_leads).");
     if (!KINDS.includes(input.kind)) fail("kind", `must be one of: ${KINDS.join(", ")}.`);
     if (!String(input.summary || "").trim()) fail("summary", "say in a sentence what it does, for people to read.");
-    if (typeof input.code !== "string" || !input.code.trim()) fail("code", "needs the script, defining function main.");
-    else if (input.code.length > MAX_CODE) fail("code", `at most ${MAX_CODE} characters.`);
+    if (typeof input.code !== "string" || !input.code.trim()) {
+      fail("code", "needs the script, defining function main.");
+    } else if (input.code.length > MAX_CODE) {
+      fail("code", `at most ${MAX_CODE} characters.`);
+    } else if (input.kind === "source" && CONNECTED_USE.test(input.code)) {
+      fail("code", "a screen's data can't use connected apps: it runs as whoever opens the screen. Read them in a button's script or a job instead.");
+    }
     if (!Array.isArray(input.tests) || !input.tests.length) {
       fail("tests", "needs at least one test: { name, input, expect }.");
     } else if (input.tests.length > MAX_TESTS) {

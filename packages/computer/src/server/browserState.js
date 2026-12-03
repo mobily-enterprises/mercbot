@@ -1,9 +1,12 @@
 import { spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { createHash, randomBytes } from "node:crypto";
-import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { lstat, mkdir, open, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { gunzipSync, gzipSync, zstdCompress, zstdDecompress } from "node:zlib";
+import { Transform, Writable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import { createZstdCompress, gunzipSync, gzipSync, zstdDecompress } from "node:zlib";
 import { sealBytes, unsealBytes, vaultKey } from "@local/account/vault-crypto";
 
 // What a profile never holds when it's saved or brought back: lock files, caches, and Chrome's service workers whole.
@@ -28,10 +31,50 @@ const SESSIONS = path.join("Default", "Sessions");
 // which tab was the bot's, by its last pages (D-182), which a wake takes as the bot's again (browserTabs.js).
 const KEPT = ".mercbot-kept.json";
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+// The profile is the computer's sandbox's to change (D-47): a link it left there is never followed by this server, which
+// would read its own files into what the sandbox gets back, or write over them.
+const NO_LINK = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 // A profile is a tar archive compressed with zstd, by Node itself rather than the zstd program, which a machine may
 // lack; it's the same format `tar --zstd` writes, so profiles saved that way still open.
-const compress = promisify(zstdCompress);
 const decompress = promisify(zstdDecompress);
+/**
+ * The most a profile's archive may hold, before it's compressed: a used profile, without the caches and service workers
+ * left out (`SKIP`), is some tens of MB (its history, cookies, sites' storage and extensions), and a few sites keeping a
+ * lot of their data in the browser take it past 100 MB. The archive is compressed as tar writes it and sealed in this
+ * server's memory, and the sandbox decides what's in the profile: past this the save is refused (`archived`).
+ */
+export const PROFILE_LIMIT = 256 * 1024 * 1024;
+
+/** Writes one of this server's own files in the profile: a link there goes first, and nothing is written through one. */
+async function writeOwn(file, data) {
+  await rm(file, { force: true });
+  await writeFile(file, data, { flag: "wx" });
+}
+
+/**
+ * The profile's record of its open tabs (`Default/Sessions`) as a folder handle, or null: each step opened without
+ * following a link, through the handle of the one before, so none swapped in meanwhile leads anywhere else.
+ */
+async function sessionsFolder(profileDir) {
+  let at = await open(profileDir, constants.O_RDONLY | constants.O_DIRECTORY).catch(() => null);
+  for (const part of SESSIONS.split(path.sep)) {
+    if (!at) return null;
+    const next = await open(`/proc/self/fd/${at.fd}/${part}`, NO_LINK | constants.O_DIRECTORY).catch(() => null);
+    await at.close();
+    at = next;
+  }
+  return at;
+}
+
+/** A regular file of the folder `handle`, by its name, never through a link; null for anything else. */
+async function fileIn(handle, name) {
+  const file = await open(`/proc/self/fd/${handle.fd}/${name}`, NO_LINK).catch(() => null);
+  try {
+    return file && (await file.stat()).isFile() ? await file.readFile() : null;
+  } finally {
+    await file?.close();
+  }
+}
 
 /** A list of kept apps as `{ app, file }`, each of whose fields is text; null for anything that isn't a list. */
 const appsOf = (value) => (Array.isArray(value)
@@ -49,12 +92,53 @@ const keptOf = (kept) => ({ apps: appsOf(kept?.apps) ?? [], botTab: botTabOf(kep
 
 /** What a profile was saved with besides Chrome's own (`KEPT`): no apps and no bot's tab for one saved before then. */
 async function keptIn(profileDir) {
-  const text = await readFile(path.join(profileDir, KEPT), "utf8").catch(() => "");
+  const text = await readFile(path.join(profileDir, KEPT), { encoding: "utf8", flag: NO_LINK }).catch(() => "");
   try {
     return keptOf(JSON.parse(text));
   } catch {
     return keptOf(null);
   }
+}
+
+/**
+ * The profile as a zstd-compressed tar, compressed as tar writes it, or null once tar has written more than
+ * PROFILE_LIMIT, when tar is stopped and nothing more is read.
+ */
+async function archived(profileDir) {
+  const child = spawn("tar", ["-cf", "-", "-C", profileDir, ...EXCLUDE, "."], { stdio: ["ignore", "pipe", "pipe"] });
+  let errors = "";
+  child.stderr.on("data", (chunk) => {
+    errors = `${errors}${chunk}`.slice(-300);
+  });
+  const closed = new Promise((resolve, reject) => {
+    child.once("error", reject);
+    child.once("close", resolve);
+  });
+  let size = 0;
+  const chunks = [];
+  const counted = new Transform({
+    transform(chunk, _encoding, done) {
+      size += chunk.length;
+      done(size > PROFILE_LIMIT ? Object.assign(new Error("The profile is too big."), { tooBig: true }) : null, chunk);
+    }
+  });
+  const kept = new Writable({
+    write(chunk, _encoding, done) {
+      chunks.push(chunk);
+      done();
+    }
+  });
+  try {
+    await pipeline(child.stdout, counted, createZstdCompress(), kept);
+  } catch (error) {
+    child.kill("SIGKILL");
+    await closed.catch(() => {});
+    if (error.tooBig) return null;
+    throw error;
+  }
+  const code = await closed;
+  if (code !== 0) throw new Error(`tar failed: ${errors}`);
+  return Buffer.concat(chunks);
 }
 
 function run(command, args, input) {
@@ -80,7 +164,8 @@ function run(command, args, input) {
  * A bot's browser state outside the machine (D-19). Workers are disposable, so a computer's
  * profile (its sign-ins, site data and open tabs, which office apps its desktop had open, D-181, and which tab was the
  * bot's, D-182) is archived without caches or service workers (`SKIP`),
- * sealed with the vault key and kept whenever the computer sleeps or its server shuts down. While
+ * sealed with the vault key and kept whenever the computer sleeps or its server shuts down; one whose archive passes
+ * PROFILE_LIMIT isn't saved, and the one saved before stays. While
  * it's awake its cookies and open tabs are snapshotted too when they change, so even a machine that dies without
  * warning loses at most a few seconds of them. Waking on any server restores the newest of both.
  *
@@ -103,9 +188,13 @@ export function createBrowserState({ records, env, folderOf, settle }) {
 
   /** `kept`: what a wake brings back besides the profile, `{ apps, botTab }` (`KEPT`). */
   async function save(computerId, profileDir, url = "", kept = {}) {
-    await writeFile(path.join(profileDir, KEPT), JSON.stringify(keptOf(kept)));
+    await writeOwn(path.join(profileDir, KEPT), JSON.stringify(keptOf(kept)));
     if (!available) return;
-    const archive = await compress(await run("tar", ["-cf", "-", "-C", profileDir, ...EXCLUDE, "."]));
+    const archive = await archived(profileDir);
+    if (!archive) {
+      console.warn(`Computer ${computerId}'s browser profile is bigger than ${PROFILE_LIMIT / 1024 / 1024} MB, the most Mercbot saves of one: it isn't saved, and the one saved before stays.`);
+      return;
+    }
     const sealed = sealBytes(archive, key);
     const folder = await folderOf(computerId);
     const file = `profile-${Date.now()}-${randomBytes(4).toString("hex")}.sealed`;
@@ -129,17 +218,22 @@ export function createBrowserState({ records, env, folderOf, settle }) {
       await rm(path.join(folder, before.profileFile), { force: true });
       await settle(computerId);
     }
-    await writeFile(path.join(profileDir, MARKER), new Date(saved.profileSavedAt).toISOString());
+    await writeOwn(path.join(profileDir, MARKER), new Date(saved.profileSavedAt).toISOString());
   }
 
   /** The profile's record of its open windows and tabs (`Default/Sessions`): each file compressed, by its name. */
   async function openTabs(profileDir) {
-    const folder = path.join(profileDir, SESSIONS);
     const files = {};
-    for (const name of (await readdir(folder).catch(() => [])).toSorted()) {
-      // One Chrome replaced as it was read is in the next snapshot.
-      const bytes = await readFile(path.join(folder, name)).catch(() => null);
-      if (bytes) files[name] = gzipSync(bytes).toString("base64");
+    const folder = await sessionsFolder(profileDir);
+    if (!folder) return files;
+    try {
+      for (const name of (await readdir(`/proc/self/fd/${folder.fd}`).catch(() => [])).toSorted()) {
+        // One Chrome replaced as it was read is in the next snapshot.
+        const bytes = await fileIn(folder, name).catch(() => null);
+        if (bytes) files[name] = gzipSync(bytes).toString("base64");
+      }
+    } finally {
+      await folder.close();
     }
     return files;
   }
@@ -168,6 +262,9 @@ export function createBrowserState({ records, env, folderOf, settle }) {
 
   /** A snapshot's open tabs, in place of the profile's own, before Chrome starts and reads them. */
   async function putTabs(profileDir, tabs) {
+    // Before Chrome starts, so nothing changes the profile meanwhile: a Default that isn't a folder (a link) goes first.
+    const own = path.join(profileDir, path.dirname(SESSIONS));
+    if ((await lstat(own).catch(() => null))?.isDirectory() === false) await rm(own, { force: true });
     const folder = path.join(profileDir, SESSIONS);
     await rm(folder, { recursive: true, force: true });
     await mkdir(folder, { recursive: true });
@@ -204,7 +301,7 @@ export function createBrowserState({ records, env, folderOf, settle }) {
         await rm(profileDir, { recursive: true, force: true });
         await mkdir(profileDir, { recursive: true });
         await run("tar", ["-xf", "-", "-C", profileDir, ...EXCLUDE], await decompress(unsealBytes(sealed, key)));
-        await writeFile(path.join(profileDir, MARKER), saved);
+        await writeOwn(path.join(profileDir, MARKER), saved);
       }
     }
     // A snapshot newer than the profile: its server stopped without putting the computer away. Its open tabs go in

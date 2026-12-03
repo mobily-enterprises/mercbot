@@ -3,7 +3,7 @@ import test from "node:test";
 import * as google from "../../packages/bots/src/server/googleApps.js";
 import * as microsoft from "../../packages/bots/src/server/microsoftApps.js";
 import { MAIL_ACTIONS, buildMailTools } from "../../packages/bots/src/server/mailTools.js";
-import { appKey } from "../support/appKey.mjs";
+import { accessOf, appKey } from "../support/appKey.mjs";
 
 // The account's key as integrations hands it over (D-96): its token, and its own paced fetch to the stand-in app.
 const KEY = appKey("k");
@@ -29,7 +29,7 @@ const decoded = (raw) => Buffer.from(raw, "base64url").toString("utf8");
 test("Gmail: sorting mail uses labels and the bin, and undo reverses each", async (context) => {
   const calls = fakeApi(context, {
     "/labels": [200, { labels: [{ id: "INBOX", name: "INBOX", type: "system" }, { id: "Label_7", name: "Receipts", type: "user" }] }],
-    "/modify": [200, {}],
+    "/batchModify": [204, null],
     "/trash": [200, {}],
     "/untrash": [200, {}]
   });
@@ -38,15 +38,41 @@ test("Gmail: sorting mail uses labels and the bin, and undo reverses each", asyn
   await google.organiseEmail(KEY, "m1", { action: "bin" });
   await google.organiseEmail(KEY, "m1", { action: "bin", undo: true });
   await google.organiseEmail(KEY, "m1", { action: "move", label: "receipts" });
-  const changes = calls.filter((call) => call.method === "POST").map((call) => `${call.url.split("/m1/")[1]} ${JSON.stringify(call.body)}`);
+  const changes = calls.filter((call) => call.method === "POST").map((call) => `${call.url.split("/messages/")[1]} ${JSON.stringify(call.body)}`);
   assert.deepEqual(changes, [
-    'modify {"addLabelIds":[],"removeLabelIds":["INBOX"]}',
-    'modify {"addLabelIds":["INBOX"],"removeLabelIds":["SPAM"]}',
-    "trash null",
-    "untrash null",
-    'modify {"addLabelIds":["Label_7"],"removeLabelIds":["INBOX"]}'
+    'batchModify {"ids":["m1"],"addLabelIds":[],"removeLabelIds":["INBOX"]}',
+    'batchModify {"ids":["m1"],"addLabelIds":["INBOX"],"removeLabelIds":["SPAM"]}',
+    "m1/trash null",
+    "m1/untrash null",
+    'batchModify {"ids":["m1"],"addLabelIds":["Label_7"],"removeLabelIds":["INBOX"]}'
   ]);
   await assert.rejects(google.organiseEmail(KEY, "m1", { action: "label", label: "Nope" }), /no label called Nope/u);
+});
+
+test("Gmail: sorting several emails is one change for them all, the bin one a message", async (context) => {
+  const calls = fakeApi(context, {
+    "/labels": [200, { labels: [{ id: "INBOX", name: "INBOX", type: "system" }, { id: "Label_7", name: "Receipts", type: "user" }] }],
+    "/batchModify": [204, null],
+    "/trash": [200, {}]
+  });
+  const context_ = {
+    integrations: {
+      reachableAccounts: async () => [{ id: "1", pluginId: "gmail", status: "connected", label: "pat@example.com", userId: "5" }],
+      connections: { accessToken: async () => accessOf("token") }
+    },
+    call: {}
+  };
+  const ids = Array.from({ length: 30 }, (_, index) => `m${index}`);
+  const moved = await MAIL_ACTIONS["organise_email.move"].run(context_, { action: "move", ids, label: "Receipts" });
+  assert.deepEqual([moved.body.text, moved.result], ["Moved to Receipts: 30 emails", { ids }]);
+  const posts = () => calls.filter((call) => call.method === "POST").map((call) => [call.url.replace(/^.*\/gmail\/v1\/users\/me/u, ""), call.body]);
+  assert.deepEqual(posts(), [["/messages/batchModify", { ids, addLabelIds: ["Label_7"], removeLabelIds: ["INBOX"] }]], "one request for 30 emails");
+  calls.length = 0;
+  await MAIL_ACTIONS["organise_email.archive"].run(context_, { action: "archive", ids: ["m1", "m2"], undo: true });
+  assert.deepEqual(posts(), [["/messages/batchModify", { ids: ["m1", "m2"], addLabelIds: ["INBOX"], removeLabelIds: [] }]]);
+  calls.length = 0;
+  await MAIL_ACTIONS["organise_email.bin"].run(context_, { action: "bin", ids: ["m1", "m2"] });
+  assert.deepEqual(posts().map(([url]) => url), ["/messages/m1/trash", "/messages/m2/trash"], "Gmail bins a message at a time");
 });
 
 test("Gmail: a saved draft changed in one field keeps the rest as it was", async (context) => {
@@ -166,4 +192,34 @@ test("sending a draft or forwarding goes ahead unasked only when the person aske
   assert.equal(MAIL_ACTIONS["mail_drafts.send"].reversible({ personAsked: true }), true);
   assert.equal(MAIL_ACTIONS["organise_email.bin"].reversible({}), true);
   assert.equal(MAIL_ACTIONS.forward_email.reversible({ personAsked: false }), false);
+});
+
+// D-112: an email draft a bot makes in a chat takes a record's file through the data gate with everyone who can open the
+// chat, so a private table's file reaches a draft only where they all may read it (tableGuard.js refuses otherwise).
+test("a draft's record files are read through the data gate with the chat's readers", async () => {
+  const readers = async () => [{ person: "7", role: "member" }];
+  const seen = [];
+  const refused = new Error("Salaries is private, and not everyone who can open this chat may see its records.");
+  const context = {
+    call: {},
+    userId: "5",
+    chatReaders: readers,
+    integrations: {
+      reachableAccounts: async () => [{ id: "1", pluginId: "gmail", status: "connected", label: "pat@example.com", userId: "5" }],
+      connections: { accessToken: async () => ({ accessToken: "token" }) }
+    },
+    apps: {
+      gate: {
+        recordFile: async (ctx) => {
+          seen.push(ctx.chatReaders);
+          throw refused;
+        }
+      }
+    }
+  };
+  await assert.rejects(
+    MAIL_ACTIONS["mail_drafts.create"].run(context, { subject: "Pay", attach: [{ table: "salaries", id: "1", field: "slip" }] }),
+    refused
+  );
+  assert.deepEqual(seen, [readers]);
 });

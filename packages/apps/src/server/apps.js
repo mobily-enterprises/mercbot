@@ -102,6 +102,39 @@ const nextNumberOf = (appVersions) => async (appId, txOptions) => {
   return Number(highest ?? 0) + 1;
 };
 
+/** The views a definition names (by key): its view parts' and its copies'. */
+function viewKeysOf(definition) {
+  const keys = new Set();
+  mapViews(definition, (key) => keys.add(String(key)) && key);
+  return [...keys];
+}
+
+/**
+ * An app's addVersion for several apps at once (`entries`: { appId, definition }), each its own next number, in the same
+ * statements for 2 apps as for 20: the apps locked together, their numbers read in one aggregate, the versions, the
+ * apps' live versions and the audit entries written a batch each. Answers each app's new number by its id.
+ */
+const versionsAdder = ({ appRows, appVersions, auditEvents }) => async function addVersions(entries, actor, summary, kind, txOptions) {
+  if (!entries.length) return new Map();
+  const appIds = entries.map((entry) => String(entry.appId));
+  await appRows.lockMany([...appIds].sort(), txOptions);
+  const highest = await appVersions.aggregate({ groupBy: ["appId"], measures: { highest: { max: "number" } }, filters: { appIds } }, txOptions);
+  const numbers = new Map(appIds.map((id) => [id, 1]));
+  for (const row of highest) numbers.set(String(row.appId), Number(row.highest ?? 0) + 1);
+  const written = { summary, kind, createdBy: actor, publishedAt: new Date().toISOString() };
+  const made = await appVersions.createMany(
+    entries.map(({ appId, definition }) => ({ appId: String(appId), number: numbers.get(String(appId)), definition, ...written })),
+    { ...txOptions, returning: "records" }
+  );
+  await appRows.patchMany(made.map((version) => ({ id: String(version.appId), liveVersionId: String(version.id) })), { ...txOptions, returning: "none" });
+  const published = (appId) => ({ number: numbers.get(appId), kind, summary });
+  await auditEvents.createMany(
+    appIds.map((appId) => ({ actor, via: { kind: "app", appId }, action: "app", changes: { publishedVersion: published(appId) } })),
+    { ...txOptions, returning: "none" }
+  );
+  return numbers;
+};
+
 /**
  * A person's pinned apps in the home (theirs only: pins are the person's own rows there), the home's live ones of those
  * asked for, at most 8; their pins of removed apps stay after them, to come back with those apps (D-149).
@@ -160,6 +193,7 @@ export function createApps({ resources, records, registry, anyapi, practices, no
   const templateApps = templateAppsOf(appRows);
   const fork = forkOf(appRows);
   const nextNumber = nextNumberOf(appVersions);
+  const addVersions = versionsAdder({ appRows, appVersions, auditEvents });
 
   /**
    * The home's own row, held shared until the transaction ends, first in a transaction that locks or changes its apps,
@@ -340,7 +374,10 @@ export function createApps({ resources, records, registry, anyapi, practices, no
     const bots = await botsOf(options);
     const app = await find(slugOrId, options);
     notAView(app, "have a draft");
-    const views = await viewsOf(options);
+    // The views it names, alone; all of them only when it names one that isn't there, which the check's refusal lists.
+    const viewKeys = viewKeysOf(definition);
+    const found = await viewsOf(options, { keys: viewKeys });
+    const views = found.length < viewKeys.length ? await viewsOf(options) : found;
     const expanded = withCopies(definition, views);
     // The draft's scripts (D-139): what the draft's buttons and screens run.
     const drafted = asDrafted(await appScripts.queryAll({ filters: { appId: app.id } }, passedOn(options)));
@@ -616,16 +653,12 @@ export function createApps({ resources, records, registry, anyapi, practices, no
         await appTables.patch(table.id, { titleFieldId: next?.id ?? null }, { ...txOptions, returning: "none" });
       }
       const summary = `Removed ${field.label} (field removed from ${table.label})`;
-      const affected = [];
-      for (const use of uses) {
-        if (use.version === "live") {
-          const { number } = await addVersion({ id: use.appId }, actor, use.definition, summary, "removal", txOptions);
-          affected.push({ app: use.app, version: number, changes: use.changes.length, widened: use.widened.length });
-        } else {
-          await appVersions.patch(use.versionId, { definition: use.definition }, { ...txOptions, returning: "none" });
-          affected.push({ app: use.app, version: "draft", changes: use.changes.length, widened: use.widened.length });
-        }
-      }
+      // Each live app a new version without it, each draft rewritten: a batch of each, however many apps use it.
+      const [live, drafts] = [uses.filter((use) => use.version === "live"), uses.filter((use) => use.version !== "live")];
+      const numbers = await addVersions(live.map(({ appId, definition }) => ({ appId, definition })), actor, summary, "removal", txOptions);
+      if (drafts.length) await appVersions.patchMany(drafts.map(({ versionId: id, definition }) => ({ id, definition })), { ...txOptions, returning: "none" });
+      const affected = uses.map(({ app, version, appId, changes, widened }) =>
+        ({ app, version: version === "live" ? numbers.get(String(appId)) : "draft", changes: changes.length, widened: widened.length }));
       await audit({
         actor,
         via: { kind: "schema" },

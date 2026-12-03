@@ -37,7 +37,8 @@ export const appsApi = {
     (await uploadFile(homePath(`${records(table, id)}/files/${encodeURIComponent(field)}`), file, { onProgress, signal })).record,
   obsoleteRecord: (table, id) => requestInHome(client, `${records(table, id)}/obsolete`, { method: "POST", body: {} }),
   restoreRecord: (table, id) => requestInHome(client, `${records(table, id)}/restore`, { method: "POST", body: {} }),
-  recordHistory: (table, id) => requestInHome(client, `${records(table, id)}/history`),
+  // A page of a record's changes, newest first: { events, more }; `before` (the last change shown) asks for older ones.
+  recordHistory: (table, id, before = null) => requestInHome(client, `${records(table, id)}/history${queryString({ before })}`),
   // The records that link to one (D-130), by table and link field, the first page of each.
   relatedRecords: (table, id) => requestInHome(client, `${records(table, id)}/related`),
   importRecords: (table, body) => requestInHome(client, `/app-data/tables/${encodeURIComponent(table)}/import`, { method: "POST", body }),
@@ -52,7 +53,7 @@ export const appsApi = {
   // The person's own chat with the app's bot (D-147), made the first time: { chat, bot }; 409 apps_bot_missing without one.
   botChat: (slug) => post(`${app(slug)}/bot-chat`),
   // A view as a part of a screen shows it: { app: { id, slug }, screen, tables, style }.
-  viewPart: (slug) => request(`${app(slug)}/part`),
+  viewPart: (slug, { look = false } = {}) => request(`${app(slug)}/part${look ? "?look=1" : ""}`),
   // `options.signal` drops a read the page no longer needs.
   query: (slug, body, options = {}) => request(`${app(slug)}/query`, { method: "POST", body, signal: options.signal }),
   action: (slug, body) => post(`${app(slug)}/action`, body),

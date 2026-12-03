@@ -112,10 +112,10 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
     return shown.map((entry, index) => ({ ...entry, canChange: changes[index] }));
   };
   const body = (request) => request.body || {};
-  // What a screen asks of its app: never the app itself (`loaded`, which only the server's own callers hand on), so a
-  // browser can't send a definition, tables or settings (an email switch and mailbox, D-137) of its own making.
+  // What a screen asks of its app: never the app itself (`loaded`) or a saved test's row (`testRow`), which only the server's
+  // own callers hand on, so a browser can't send a definition, tables or settings (an email switch, D-137) of its own making.
   const screenAsk = (request) => {
-    const { loaded: _loaded, ...asked } = body(request);
+    const { loaded: _loaded, testRow: _testRow, ...asked } = body(request);
     return { ...asked, slug: request.params.slug };
   };
 
@@ -197,18 +197,19 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
       ...(app.kind === "view" ? await views.details(app, ctx.options) : {})
     };
   }));
-  // A view as a part of an app's screen shows it (D-55): its screen, the tables it reads and its style, and
-  // none of the rest GET /apps/:slug answers (bots' names, look, functions, copies).
+  // A view as a part of an app's screen shows it (D-55): its screen, the tables it reads and its style, and none of the
+  // rest GET /apps/:slug answers (bots' names, functions, copies); its cards in a chat (`look=1`) its look too.
   router.register("GET", `${base}/:slug/part`, home, handle(async (request, ctx) => {
     const { app, definition, tables } = await apps.get(request.params.slug, { botNames: false, running: true }, ctx.options);
     if (app.kind !== "view" || !definition?.screens?.main) {
       throw new GateError(404, `No view "${request.params.slug}".`, { code: "apps_view_not_found", params: { view: request.params.slug } });
     }
     return {
-      app: { id: app.id, slug: app.slug },
+      app: { id: app.id, slug: app.slug, name: app.name },
       screen: definition.screens.main,
       tables: screenTables(tables),
-      style: scopeStyle(app.id, definition.style)
+      style: scopeStyle(app.id, definition.style),
+      ...(request.query?.look === "1" ? { theme: await apps.themeOf({ color: app.color, theme: app.themeOverride }, ctx.options) } : {})
     };
   }));
   router.register(
@@ -381,10 +382,12 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
           }
         : null;
     const sortField = table.fields.find((field) => field.key === request.query?.sort || field.id === request.query?.sort);
-    const result = await gate.read(ctx, table.id, {
+    // `after` (an export's pages): the live records after that one in id order, never counted (dataGate.js read).
+    const [size, keyset] = [Number(request.query?.size) || 50, request.query?.after !== undefined];
+    const result = await gate.read(ctx, table.id, keyset ? { page: { size, after: String(request.query.after) } } : {
       where,
       sort: sortField ? [{ field: sortField.id, desc: request.query?.desc === "true" }] : [],
-      page: { size: Number(request.query?.size) || 50, number: Number(request.query?.page) || 1 },
+      page: { size, number: Number(request.query?.page) || 1 },
       includeObsolete: request.query?.obsolete === "true"
     });
     return {
@@ -429,7 +432,9 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
     "GET",
     `${records}/:id/history`,
     home,
-    handle(async (request, ctx) => ({ events: await gate.history(ctx, request.params.key, request.params.id) }))
+    // A page of a record's changes, newest first; `before` (the last one shown) asks for the older ones, and `more` says
+    // there are.
+    handle((request, ctx) => gate.history(ctx, request.params.key, request.params.id, { before: request.query?.before || null }))
   );
   // The records that link to one (D-130), by table and link field, the first page of each.
   router.register(
@@ -439,10 +444,13 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
     handle(async (request, ctx) => ({ groups: await gate.related(dataCtx(ctx), request.params.key, request.params.id) }))
   );
   /**
-   * A record's file or picture, uploaded (D-130): read with the files' own size limit and picture and video check (D-90)
-   * into a scratch folder, then written to the home's Database files and set on the record in one change by the gate.
+   * A record's file or picture, uploaded (D-130) by someone who may change its table: read with the files' own size limit
+   * and picture and video check (D-90) into a scratch folder, then written to the home's Database files and set on the
+   * record in one change by the gate.
    */
   router.register("POST", `${records}/:id/files/:field`, home, handle(async (request, ctx) => {
+    // Whether they may change the table comes first: a member who can't is refused before any of the upload is read.
+    await gate.tableAs(dataCtx(ctx), request.params.key, { forWrite: true });
     const reader = recordUploads();
     if (!reader) throw new GateError(503, "Files can't be added right now.", { code: "apps_files_unavailable" });
     const part = await uploads.readSingleMultipartFile(request, { fieldName: "file", label: "File", maxBytes: reader.limit, required: true });
@@ -516,7 +524,9 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
         to: request.query?.to,
         before: request.query?.before
       }),
-      ...(request.query?.before ? {} : { actors: await gate.actors(ctx) })
+      // Everyone who changed something, for the Activity filter: only when the page asks (its first full read), a step
+      // per actor (auditReads.js actors), never on each page or each filter change.
+      ...(request.query?.actors === "1" ? { actors: await gate.actors(ctx) } : {})
     }))
   );
 

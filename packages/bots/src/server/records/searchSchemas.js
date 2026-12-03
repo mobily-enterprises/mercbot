@@ -25,6 +25,36 @@ const bodyText = (compare) => Object.freeze({
   }
 });
 
+/** Text as LIKE matches it as written: its own wildcards (and the escape) match themselves. */
+const likeText = (text) => String(text).trim().replace(/[\\%_]/gu, (char) => `\\${char}`);
+
+/**
+ * The chats whose name matches `patternOf(text)` (ILIKE, in any case) as a person sees it: a room by its title, a direct
+ * chat by its bot's name, a chat between two people by either's name (a display name, else the email before its @;
+ * personName): the caller, one of them, tells which is the other. The bots and people are read through their owners'
+ * join sources, in the caller's scope.
+ * @param {(text: string) => string} patternOf
+ */
+const chatNamed = (patternOf) => Object.freeze({
+  type: "string",
+  joinSources: { bot: ({ owned }) => owned.bots, person: ({ requires }) => requires.profiles },
+  applyFilter(query, input, { column, joinSource }) {
+    const pattern = patternOf(input);
+    const bot = joinSource("bot");
+    const botNamed = bot.query.whereRaw("?? = ??", [bot.column("id"), column("directBotId")]).whereRaw("?? ilike ?", [bot.column("name"), pattern]);
+    const personNamed = (field) => {
+      const person = joinSource("person");
+      return person.query.whereRaw("?? = ??", [person.column("id"), column(field)])
+        .whereRaw("coalesce(nullif(??, ''), split_part(??, '@', 1)) ilike ?", [person.column("displayName"), person.column("email"), pattern]);
+    };
+    query.where((either) => either
+      .whereRaw("?? ilike ?", [column("title"), pattern])
+      .orWhereExists(botNamed)
+      .orWhere((pair) => pair.whereNotNull(column("directPersonId"))
+        .where((people) => people.whereExists(personNamed("directUserId")).orWhereExists(personNamed("directPersonId")))));
+  }
+});
+
 const isSet = (field) => Object.freeze({
   type: "boolean",
   applyFilter(query, input, { column }) {
@@ -49,12 +79,18 @@ export const CHAT_SEARCH = Object.freeze({
   }),
   // A direct chat (one person's with one bot), or any other.
   direct: isSet("directBotId"),
+  // The direct chats of these people (with directBotId, each one's with that bot: ux_conversations_direct).
+  directUserIds: idList("directUserId"),
   // A chat between two people, or any other.
   directPerson: isSet("directPersonId"),
   // The chats made before one: the next page of a list read newest first.
   beforeId: idBound("<"),
   // A chat at this step of its onboarding script: what moves it on writes only while it's still there.
   onboardingStep: Object.freeze({ type: "string", actualField: "onboardingStep", filterOperator: "=" }),
+  // The chats named so, in any case, as a person sees them (the file browser's search): a room by its title, a direct
+  // chat by its bot's name or its people's (chatNamed). `namedExactly`: the whole name (a transfer card's room).
+  named: chatNamed((text) => `%${likeText(text)}%`),
+  namedExactly: chatNamed(likeText),
   // The chats a bot in this chat may read (D-112): the migration's readable_from(chat).
   readableFrom: Object.freeze({
     type: "id",
@@ -64,8 +100,35 @@ export const CHAT_SEARCH = Object.freeze({
   })
 });
 
+/**
+ * The places in the chats that `where` narrows, read through the chats' own join source in the caller's scope: what
+ * leaves a person's archived chats out of their list, or lists them alone.
+ * @param {"boolean" | "string"} type
+ * @param {(chats: import("knex").Knex.QueryBuilder, column: (field: string) => string, input: any) => void} where
+ */
+const inChats = (type, where) => Object.freeze({
+  type,
+  joinSources: { chat: ({ owned }) => owned.conversations },
+  applyFilter(query, input, { column, joinSource }) {
+    const chat = joinSource("chat");
+    const there = chat.query.whereRaw("?? = ??", [chat.column("id"), column("conversationId")]);
+    where(there, chat.column, input);
+    query.whereExists(there);
+  }
+});
+
 export const CHAT_PERSON_SEARCH = Object.freeze({
   conversationIds: idList("conversationId"),
+  // Places in archived chats (true), or in chats in use (false).
+  inArchived: inChats("boolean", (chats, column, archived) => {
+    if (archived) chats.whereNotNull(column("archivedAt"));
+    else chats.whereNull(column("archivedAt"));
+  }),
+  // Places in chats whose title has the typed letters in order, in any case (the search palette's loose match).
+  inTitled: inChats("string", (chats, column, text) => {
+    const letters = [...String(text).trim()].map((letter) => letter.replace(/[\\%_]/gu, "\\$&"));
+    chats.whereRaw("?? ilike ?", [column("title"), `%${letters.join("%")}%`]);
+  }),
   userIds: idList("userId"),
   // Exact places, each "<chat id>:<user id>".
   places: idPairs("conversationId", "userId"),

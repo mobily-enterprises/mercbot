@@ -255,6 +255,8 @@ test("a sealed page can't read cookies, call Mercbot, load from outside, submit 
 });
 
 test("a link the person clicks opens outside; the doorway opens only the home's apps, in their own view", async ({ page, context }) => {
+  // The doorway asks for the one app it names (D-218): one the home doesn't have is the server's 404.
+  expectRefusal(`404 GET /api${HOME}/apps/no-such-app`);
   const bot = await botWithPage(page);
   await openShell(page, pageOpen(bot));
   await sealedFrame(page);

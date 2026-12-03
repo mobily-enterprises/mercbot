@@ -66,20 +66,21 @@ export function readPageMessage(data) {
 }
 
 /**
- * Where the doorway takes the person (D-40, D-74): only to an app or view on the home's list, which is
- * what everyone in the home may open (D-66), on the screen the page named if it has it, else its
- * first, with only the parameters that screen takes. Answers { location }, or { problem } to say why not.
+ * Where the doorway takes the person (D-40, D-74): only to an app or view of the home's, which is what everyone in the
+ * home may open (D-66), on the screen the page named if it has it, else its first, with only the parameters that
+ * screen takes. That one app is asked for by its slug (GET /apps/:slug, which answers 404 for one the home hasn't or
+ * has removed, and finds an id too, which a page's link never means); the home's whole list never is. Answers
+ * { location }, or { problem } to say why not; a read that failed otherwise is thrown.
  * @param {{ app: string, screen: string, params: Record<string, string> }} door
- * @param {{ listApps: () => Promise<{ apps: Array<{ slug: string }> }>, getApp: (slug: string) => Promise<any>,
- *   appAddress: (slug: string) => string }} home the home's apps, and an app's address in it
+ * @param {{ getApp: (slug: string) => Promise<any>, appAddress: (slug: string) => string }} home the home's apps, and
+ *   an app's address in it
  * @returns {Promise<{ location: { path: string, query: Record<string, string> } } | { problem: string }>}
  */
-export async function doorwayLocation({ app, screen, params }, { listApps, getApp, appAddress }) {
-  const listed = (await listApps()).apps.find((entry) => entry.slug === app);
-  if (!listed) return { problem: `There's no app "${app}" in this home.` };
-  const found = await getApp(listed.slug);
-  const screens = found?.definition?.screens;
-  if (!screens) return { problem: `${found?.app?.name || "That app"} hasn't been published yet.` };
+export async function doorwayLocation({ app, screen, params }, { getApp, appAddress }) {
+  const found = await getApp(app).catch((error) => (error?.status === 404 ? null : Promise.reject(error)));
+  if (!found || found.app?.slug !== app) return { problem: `There's no app "${app}" in this home.` };
+  const screens = found.definition?.screens;
+  if (!screens) return { problem: `${found.app.name || "That app"} hasn't been published yet.` };
   const key = screen && Object.hasOwn(screens, screen) ? screen : found.definition.home;
-  return { location: screenLocation(screens, appAddress(listed.slug), key, params) };
+  return { location: screenLocation(screens, appAddress(found.app.slug), key, params) };
 }

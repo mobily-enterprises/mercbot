@@ -30,6 +30,8 @@ export function soleBotOf(chat) {
 
 // The kinds of token sent as a marker naming them (<@bot:ID>, mentions.js); any other is everyone.
 const MARKED = new Set(["bot", "person", "app", "skill"]);
+// How long typing in the "/" picker pauses before the server is asked for the skills it finds.
+const SKILLS_PAUSE = 150;
 
 /**
  * Mentions: in a chat of several (more than one bot or more than one person), @ opens a menu of everyone, the chat's
@@ -54,6 +56,8 @@ export function useComposerTokens({ draft, input, several, mentionBots, mentionP
     tokens.value = [];
     mention.value = null;
     skillList.value = null;
+    skillsAskedFor = null;
+    clearTimeout(skillTimer);
   });
   const tokenText = (token) => `${token.prefix || "@"}${token.label}`;
   watch(draft, (text) => {
@@ -63,13 +67,28 @@ export function useComposerTokens({ draft, input, several, mentionBots, mentionP
   // Skills: "/" at the start of the composer of a chat with exactly one bot opens a picker of up to five skills (short
   // queries match anywhere, longer ones the start of the name), for that bot. The chosen one becomes a token in the
   // bot's colour, sent as <@skill:ID>. They're the open chat's: the person's own come only in a Private chat whose one
-  // person they are, as the server answers; an answer for a chat no longer open is dropped.
-  async function loadSkills() {
-    if (skillList.value) return;
-    skillList.value = [];
+  // person they are. The server finds them by what's typed: asked at once as "/" opens, then a moment after typing
+  // stops; until it answers, its last answer narrowed by the same rule shows. An answer for a chat or text no longer
+  // there is dropped.
+  let skillTimer = null;
+  let skillsAskedFor = null;
+  async function askSkills(query) {
     const forChat = toValue(chatId) || null;
-    const skills = await botsApi.skills(forChat).then((answer) => answer.skills, () => []);
-    if ((toValue(chatId) || null) === forChat) skillList.value = skills;
+    skillsAskedFor = `${forChat}\n${query}`;
+    const asked = skillsAskedFor;
+    const skills = await botsApi.skills(forChat, query).then((answer) => answer.skills, () => []);
+    if (skillsAskedFor === asked) skillList.value = skills;
+  }
+  function loadSkills() {
+    const query = slash.value.query.trim();
+    if (skillsAskedFor === `${toValue(chatId) || null}\n${query}`) return;
+    clearTimeout(skillTimer);
+    if (!skillList.value) {
+      skillList.value = [];
+      askSkills(query);
+    } else {
+      skillTimer = setTimeout(() => askSkills(query), SKILLS_PAUSE);
+    }
   }
   const skillRows = computed(() => {
     if (!slash.value) return [];

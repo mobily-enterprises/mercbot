@@ -139,6 +139,65 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
   }
 
   /**
+   * A bot's message, or Mercbot's own line, in each of several chats at once, each `{ chatId, kind, role, body,
+   * authorBotId? }`, as `append` writes one in each: their chats' activity, a bot's message unread for every person of
+   * its chat, and the notifications it makes queued (D-133); one statement of each, however many chats. A person's
+   * message is append's alone, as it is unread for everyone but its author. Answers the messages added, in order.
+   * @param {Array<{ chatId: string, kind: string, role: "bot" | "system", body: object, authorBotId?: string | null }>} posts
+   * @param {CallOptions} options
+   */
+  async function appendEach(posts, options) {
+    if (!posts.length) return [];
+    if (posts.some((post) => post.role !== "bot" && post.role !== "system")) {
+      throw new TypeError("messages.appendEach() writes bots' messages and Mercbot's lines; a person's goes through append().");
+    }
+    const rows = posts.map((post) => ({
+      conversationId: String(post.chatId),
+      kind: post.kind,
+      role: post.role,
+      body: post.body,
+      authorUserId: null,
+      authorBotId: post.role === "bot" && post.authorBotId != null ? String(post.authorBotId) : null
+    }));
+    const created = rowsOf(await messages.createMany(rows, { ...passedOn(options), returning: "records" }), options)
+      .sort((a, b) => Number(a.id) - Number(b.id));
+    const home = { ...passedOn(options), context: systemContext("chats' new messages are their activity, unread for their people").forWorkspace(homeOf(options)) };
+    const chatIds = [...new Set(rows.map((row) => row.conversationId))];
+    // One UPDATE that answers the chats: which are two people's direct chats, for their notifications (D-133).
+    const chats = await conversations.patchWhere({ id: chatIds }, { lastActivityAt: new Date().toISOString() }, { ...home, returning: "records" });
+    const spoken = [...new Set(rows.filter((row) => row.role === "bot").map((row) => row.conversationId))];
+    if (spoken.length) await chatPeople.patchWhere({ conversationIds: spoken, unread: false }, { unread: true }, { ...home, returning: "none" });
+    const direct = new Set(chats.filter((chat) => chat.directPersonId != null).map((chat) => String(chat.id)));
+    const addedIn = Map.groupBy(created, (row) => String(row.conversation_id));
+    await pushQueue.notePostedEach(
+      chatIds.map((chatId) => ({ chatId, added: (addedIn.get(chatId) ?? []).map(toMessage), direct: direct.has(chatId) })),
+      homeOf(options),
+      home
+    );
+    return created.map(toMessage);
+  }
+
+  /**
+   * The tokens a chat's messages after `after` (a message id; 0 for all) take, at `charsPerToken` characters of each
+   * message's body as stored, each message rounded up: what a discussion's estimate reads past the chat's summary
+   * (discussions.js), summed by the database however long the chat.
+   * @param {string} conversationId
+   * @param {string | number} after
+   * @param {number} charsPerToken
+   * @param {CallOptions} options
+   * @returns {Promise<number>}
+   */
+  // Knex: totals - a sum of each message's body length in tokens, rounded up per message, which no aggregate() measure
+  // expresses (it sums columns, not expressions)
+  async function tokensAfter(conversationId, after, charsPerToken, options) {
+    const { query } = await messages.scopedQuery({ alias: "m" }, passedOn(options));
+    query.where(messages.column("conversationId", "m"), String(conversationId));
+    if (Number(after) > 0) query.where(messages.column("id", "m"), ">", String(after));
+    const [total] = await query.select(messages.raw("coalesce(sum(ceil(length(cast(?? as text)) / cast(? as numeric))), 0) as tokens", [messages.column("body", "m"), Number(charsPerToken)]));
+    return Number(total?.tokens || 0);
+  }
+
+  /**
    * A page of a chat: its newest messages, or with `before` (a message id) those just before that one, oldest first;
    * `more` says whether older ones are left. A chat opens on its newest page and reads older ones as the person scrolls
    * up, so opening an old chat doesn't read its whole history.
@@ -237,9 +296,13 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
     return records.length > 0;
   }
 
-  /** The person's message already stored with this client id, after a retry (D-19), or null. */
+  /**
+   * The caller's own message already stored with this client id, after a retry (D-19), or null: another person's
+   * message with the same id is theirs, never the caller's.
+   */
   async function byClientId(conversationId, clientId, options) {
-    const { records: [found] } = await messages.query({ filters: { conversationId, role: "user", clientId }, page: { size: 1 } }, passedOn(options));
+    const filters = { conversationId, role: "user", authorUserId: String(personOf(options)), clientId };
+    const { records: [found] } = await messages.query({ filters, page: { size: 1 } }, passedOn(options));
     return asRow(found ?? null, options);
   }
 
@@ -414,10 +477,15 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
       });
   }
 
-  /** @param {CallOptions} options */
-  // Knex: report - every routine of the bots in the chats the caller searches (searchedConversations), in id order,
-  // for the search palette to match: each with its bot and its chat
-  async function searchRoutines(options) {
+  /**
+   * @param {string} text what the person typed, at least one character
+   * @param {number} limit
+   * @param {CallOptions} options
+   */
+  // Knex: report - the routines of the bots in the chats the caller searches (searchedConversations) whose name has the
+  // typed letters in order (the palette's loose match), the earliest first letter first, then by name: a pattern match
+  // and ordering on the name no field expresses; each with its bot and its chat
+  async function searchRoutines(text, limit, options) {
     const searched = await searchedConversations(options);
     const seats = await chatBots.joinSource({ alias: "s" }, passedOn(options));
     // The bots' seats in those chats, shaped and named as a derived table: a join source is joined through .as().
@@ -426,9 +494,13 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
       .select({ id: seats.column("id"), bot_id: seats.column("botId"), conversation_id: seats.column("conversationId") })
       .as("seat");
     const { query } = await routines.scopedQuery({ alias: "r" }, passedOn(options));
+    const name = routines.column("name", "r");
+    const letters = [...text.toLowerCase()];
     return query
       .join(seated, "seat.id", routines.column("chatBotId", "r"))
-      .orderBy(routines.column("id", "r"))
+      .whereRaw("lower(??) like ?", [name, `%${letters.map((char) => char.replace(/[\\%_]/gu, "\\$&")).join("%")}%`])
+      .orderByRaw("strpos(lower(??), ?), lower(??), ??", [name, letters[0], name, routines.column("id", "r")])
+      .limit(limit)
       .select({
         id: routines.column("id", "r"),
         name: routines.column("name", "r"),
@@ -519,6 +591,8 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
   return Object.freeze({
     append,
     appendLines,
+    appendEach,
+    tokensAfter,
     timeline,
     catchUp,
     changeHorizon,

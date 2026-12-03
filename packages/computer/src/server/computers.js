@@ -33,6 +33,9 @@ const ASLEEP = Object.freeze({ state: "asleep", url: "", error: "" });
 // The notice every server hears when a chat's computer goes with it (chatRemoved).
 const REMOVED = "computers-removed";
 const EVERY_SERVER = "every-server";
+// A screen's ticket names who it lets drive the computer (D16): `control-<person>-<random>` for the person in control,
+// `view-<random>` for everyone else. Its row is the proof it was given, so another name finds none.
+const DRIVER = /^control-(\d+)-[0-9a-f]+$/u;
 // A screenshot's name as storeScreenshot gives it: a number, then 16 hex digits.
 const SCREENSHOT_NAME = /^\d+-[0-9a-f]{16}\.jpg$/u;
 
@@ -54,6 +57,29 @@ function filePlace(files, found) {
   return found
     ? files.store.placeFor({ homeId: found.workspaceId, chatId: found.chatId, chatKind: found.chatKind, botId: found.botId })
     : null;
+}
+
+/**
+ * A file of the computer's a page is given (D-187), as its browser reaches it: a copy, in the computer's shared folder
+ * (/io), of the file this server read from the chat's folders by its link-free path (existingFile, which refuses a link
+ * and anything outside them). The browser shares its sandbox with its profile, where a link a bot's command made among
+ * the chat's files would lead it (/profile: the sign-ins made on the computer, a coding tool's), and nothing the bot runs
+ * can change the copy once it's checked.
+ * @param {{ files: { store: object }, placeOf: (computerId: string) => Promise<object | null>,
+ *   shared: (computerId: string, name: string) => { file: string, inside: string } | null }} dependencies
+ * @returns {(computerId: string, file: string) => Promise<string>} the copy's path in the computer's sandbox
+ */
+function browserFile({ files, placeOf, shared }) {
+  return async (computerId, file) => {
+    const place = filePlace(files, await placeOf(computerId));
+    if (!place) throw new AppError(404, "That computer isn't here.", { code: "computer_not_found" });
+    const { real } = await files.store.existingFile(place, file);
+    const copy = shared(computerId, `uploads/${randomBytes(8).toString("hex")}/${path.posix.basename(file)}`);
+    if (!copy) throw new Error("The computer isn't awake.");
+    await fs.mkdir(path.dirname(copy.file), { recursive: true });
+    await fs.copyFile(real, copy.file);
+    return copy.inside;
+  };
 }
 
 /**
@@ -363,6 +389,7 @@ export function createComputers({
     coding,
     state,
     apps: desktop,
+    fileForBrowser: browserFile({ files, placeOf, shared: desktop.shared }),
     // A computer starts only when its apps can run in gVisor; there's no other way (legal, 2026-10-31).
     browser: async (computerId, options) => {
       if (!desktopSandboxAvailable(env)) return null;
@@ -592,16 +619,28 @@ export function createComputers({
     return unsubscribe;
   }
 
-  /** A one-time ticket lets the page open the VNC socket for one bot's screen (D-13). */
-  async function issueTicket(computerId) {
-    const ticket = randomBytes(24).toString("hex");
+  /** Whether `userId` has control of the computer now, in a chat that isn't archived (D16, D-101). */
+  async function drives(computerId, userId) {
+    if (userId == null) return false;
+    const [found, control] = await Promise.all([placeOf(computerId), records.control(String(computerId))]);
+    return Boolean(found) && !found.archived && control?.userId === String(userId);
+  }
+
+  /**
+   * A one-time ticket lets the page open the VNC socket for a chat's computer's screen (D-13): to drive it for `userId`
+   * when they have control of it (D16), else only to watch.
+   */
+  async function issueTicket(computerId, userId = null) {
+    const random = randomBytes(16).toString("hex");
+    const ticket = (await drives(computerId, userId)) ? `control-${userId}-${random}` : `view-${random}`;
     await records.issueTicket(computerId, ticket);
     return ticket;
   }
 
   /**
    * Where a ticket's screen is: here (the ticket is used up) or another server's address, with the header that signs
-   * the relay to it.
+   * the relay to it. Here, it's `viewOnly` unless its ticket's person still has control, and `controlEnds(end)` calls
+   * `end` once they no longer do or the computer sleeps (it answers how to stop listening).
    */
   async function findScreen(ticket) {
     const row = await records.ticketFor(ticket);
@@ -610,7 +649,15 @@ export function createComputers({
     if (found && found.serverId !== me) {
       return { remote: found.serverUrl, headers: { "x-mercbot-internal": secret }, gone: () => gone(found.serverId) };
     }
-    return (await records.useTicket(row.ticket)) ? local.screen(row.computerId) : null;
+    if (!(await records.useTicket(row.ticket))) return null;
+    const screen = await local.screen(row.computerId);
+    if (!screen) return null;
+    const driver = DRIVER.exec(row.ticket)?.[1] ?? null;
+    const viewOnly = !(await drives(row.computerId, driver));
+    const controlEnds = (end) => subscribe(row.computerId, (_event, now) => {
+      if (now.state !== "awake" || now.control?.userId !== driver) end();
+    });
+    return { ...screen, viewOnly, controlEnds };
   }
 
   /** A screenshot of the computer's, by its name as storeScreenshot gives it, read only from its own folder. */
@@ -704,20 +751,33 @@ export function createComputers({
    * said and the rest go on; the hourly sweep removes computers' folders whose chats are gone.
    * @param {{ homeId: string, chatId: string, chatBotIds: string[] }} chat
    */
-  async function chatRemoved({ homeId, chatId, chatBotIds = [] }) {
-    const computerId = String(chatId);
-    const warn = (what) => (error) => console.warn(`Removing deleted chat ${chatId}'s ${what} failed.`, error?.message);
-    // Its rows went with the chat, so every server is asked (sleepRemoved): the one running it puts it to sleep.
-    await sleepRemoved({ computerId });
-    await notices.publish(REMOVED, EVERY_SERVER, { computerId }).catch(warn("computer on other servers"));
-    await files.store.removeComputerFolder(computerId).catch(warn("computer's folder"));
-    for (const seat of chatBotIds.map(String)) await files.store.removeRunsFolder(seat).catch(warn(`bot ${seat}'s command outputs`));
-    await files.store.removeChatFolder(homeId, chatId).catch(warn("folder"));
+  const chatRemoved = (chat) => chatsRemoved([chat]);
+
+  /**
+   * Several chats were deleted at once (a bot's direct chats, with it): as chatRemoved for each, with one notice to
+   * every server naming all their computers, however many.
+   * @param {Array<{ homeId: string, chatId: string, chatBotIds: string[] }>} chats
+   */
+  async function chatsRemoved(chats) {
+    if (!chats.length) return;
+    const computerIds = chats.map((chat) => String(chat.chatId));
+    // Their rows went with the chats, so every server is asked (sleepRemoved): the one running each puts it to sleep.
+    await sleepRemoved({ computerIds });
+    await notices.publish(REMOVED, EVERY_SERVER, { computerIds })
+      .catch((error) => console.warn(`Removing deleted chats ${computerIds.join(", ")}'s computers on other servers failed.`, error?.message));
+    for (const { homeId, chatId, chatBotIds = [] } of chats) {
+      const warn = (what) => (error) => console.warn(`Removing deleted chat ${chatId}'s ${what} failed.`, error?.message);
+      await files.store.removeComputerFolder(String(chatId)).catch(warn("computer's folder"));
+      for (const seat of chatBotIds.map(String)) await files.store.removeRunsFolder(seat).catch(warn(`bot ${seat}'s command outputs`));
+      await files.store.removeChatFolder(homeId, chatId).catch(warn("folder"));
+    }
   }
 
-  /** Puts the computer to sleep when it runs on this server: its chat was deleted. */
-  async function sleepRemoved({ computerId } = {}) {
-    if (/^\d+$/u.test(String(computerId ?? ""))) await local.sleep(String(computerId)).catch(() => {});
+  /** Puts the computers to sleep that run on this server: their chats were deleted (`computerId`, or `computerIds`). */
+  async function sleepRemoved({ computerId, computerIds = [] } = {}) {
+    for (const id of [...(computerId == null ? [] : [computerId]), ...computerIds].map(String)) {
+      if (/^\d+$/u.test(id)) await local.sleep(id).catch(() => {});
+    }
   }
 
   /**
@@ -748,6 +808,7 @@ export function createComputers({
     screenshotData,
     sweepFiles,
     chatRemoved,
+    chatsRemoved,
     takeOver: takeOvers.takeOver,
     handBack: takeOvers.handBack,
     noteSignIn: takeOvers.noteSignIn,
@@ -777,4 +838,4 @@ export function createComputers({
 }
 
 /** Pure helpers the tests reach directly (rule 64). */
-export const __testables = Object.freeze({ xtermCommand });
+export const __testables = Object.freeze({ xtermCommand, browserFile });

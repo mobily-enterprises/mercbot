@@ -78,8 +78,25 @@ const changed = (at) => {
   return `changed ${new Date(at).toLocaleDateString()}`;
 };
 
+// My data's tables come with every table's record count, which the server counts table by table: they're read when
+// that tab is shown, once, and again there after the apps change (an app's name or removal changes their "Used by").
+let tablesRead = false;
+function loadTables() {
+  tablesRead = true;
+  Object.assign(state, { tablesLoading: true, tablesProblem: "" });
+  appsApi.tables().then(
+    ({ tables }) => Object.assign(state, { tables, tablesLoading: false }),
+    () => Object.assign(state, { tablesLoading: false, tablesProblem: "The tables couldn't load. Try again." })
+  );
+}
+watch(tab, (shown) => {
+  if (shown === "data" && !tablesRead) loadTables();
+});
+
 async function load() {
-  Object.assign(state, { loading: true, problem: "", tablesProblem: "" });
+  Object.assign(state, { loading: true, problem: "" });
+  tablesRead = false;
+  if (tab.value === "data") loadTables();
   try {
     Object.assign(state, await appsApi.list());
   } catch {
@@ -87,10 +104,6 @@ async function load() {
   } finally {
     state.loading = false;
   }
-  appsApi.tables().then(
-    ({ tables }) => Object.assign(state, { tables, tablesLoading: false }),
-    () => Object.assign(state, { tablesLoading: false, tablesProblem: "The tables couldn't load. Try again." })
-  );
   appsApi.retiredViews().then((removed) => (state.retired = removedTiles(removed)), () => {});
 }
 

@@ -24,6 +24,21 @@ const INLINE = Object.freeze({
 const TEXT_LIMIT = 200000;
 
 /**
+ * The start of a file as text, at most `chars` characters and whether it has more: only as many bytes as that many
+ * characters take at most are read, however big the file is.
+ */
+async function textStart(real, chars) {
+  const handle = await fs.promises.open(real, "r");
+  try {
+    const { buffer, bytesRead } = await handle.read(Buffer.alloc((chars + 1) * 4), 0, (chars + 1) * 4, 0);
+    const text = buffer.subarray(0, bytesRead).toString("utf8");
+    return { text: text.slice(0, chars), more: text.length > chars };
+  } finally {
+    await handle.close();
+  }
+}
+
+/**
  * The files of a chat, a bot and the home, for the chat's file cards, the viewer and the file browsers (D-20, D-21,
  * D-36, D-47, R6). Every route is under /api/w/:home/files and names its place in the query: `?chat=` the chat's folder
  * (/files/chat/…), `?bot=` the bot's (/files/bot/…), both a bot in that chat, with the home's (/files/shared/…) every
@@ -107,12 +122,13 @@ export function registerRoutes(http, { files, records, uploads }) {
   }
 
   // The file itself, its preview, uploads, the listing for the file browser, moving or renaming, new folders and
-  // deleting, all in the place the query names. The file itself is downloaded unless it's a kind a page can safely show.
+  // deleting, all in the place the query names. The file itself is downloaded unless it's a kind a page can safely show,
+  // and sent as it's read: a file may be bigger than the server could hold.
   router.register("GET", `${base}/content`, home, served(async function fileContent(request, reply) {
     const file = await find(request);
     const inline = !request.query?.download && Boolean(INLINE[file.ext]);
     headers(reply, { name: file.name, type: inline ? INLINE[file.ext] : "application/octet-stream", inline });
-    reply.send(await fs.promises.readFile(file.real));
+    reply.send(fs.createReadStream(file.real));
   }));
 
   // What the viewer shows: a picture as it is, an .xlsx or .csv as a table per sheet, text as text (the viewer renders
@@ -125,15 +141,18 @@ export function registerRoutes(http, { files, records, uploads }) {
       return;
     }
     if (READS_AS_SHEET.has(file.ext)) {
-      const sheet = await sheetPreview(file.real, file.ext).catch(() => null);
+      // A spreadsheet too big to preview says so (sheetPreview.js); one that can't be read as a table is shown as pages.
+      const sheet = await sheetPreview(file.real, file.ext).catch((error) => {
+        if (error instanceof FilesError) throw error;
+        return null;
+      });
       if (sheet?.sheets.length) {
         reply.send({ kind: "sheet", ...sheet });
         return;
       }
     }
     if (INLINE[file.ext]?.startsWith("text/")) {
-      const text = await fs.promises.readFile(file.real, "utf8");
-      reply.send({ kind: "text", text: text.slice(0, TEXT_LIMIT), more: text.length > TEXT_LIMIT });
+      reply.send({ kind: "text", ...(await textStart(file.real, TEXT_LIMIT)) });
       return;
     }
     const preview = await apps.pagesOf(file.place, file.virtualPath).catch(() => null);
@@ -155,8 +174,8 @@ export function registerRoutes(http, { files, records, uploads }) {
     const dirs = await store.prepare(place);
     const uploadsFolder = `${dirs.chat ? CHAT : dirs.bot ? BOT : SHARED}/Uploads`;
     const virtualFolder = String(request.query?.folder || uploadsFolder).replace(/\/+$/u, "");
-    const roots = { [CHAT]: dirs.chat, [BOT]: dirs.bot, [SHARED]: dirs.shared };
-    const folder = roots[virtualFolder] || await store.resolve(place, virtualFolder);
+    const roots = new Map([[CHAT, dirs.chat], [BOT, dirs.bot], [SHARED, dirs.shared]]);
+    const folder = roots.get(virtualFolder) || await store.resolve(place, virtualFolder);
     if (!folder) {
       throw new FilesError(400, "Files can only go in the folders this page shows.", {
         code: "files_file_destination_invalid"
@@ -220,10 +239,11 @@ export function registerRoutes(http, { files, records, uploads }) {
     await pages.pathChanged({ homeId: place.homeId, botId: place.botId, from, to: String(request.body?.to) });
     reply.send({ path: String(request.body?.to) });
   }));
-  // Every place the person can open, and Copy to… and Move to… between any two of them (fileTransfer.js): `from` names
-  // a place and a path under its own folder, `to` a place and a folder there.
+  // The places the person can open, their newest chats (`?q=` searches the older ones by name), and Copy to… and Move
+  // to… between any two of them (fileTransfer.js): `from` names a place and a path under its own folder, `to` a place and
+  // a folder there.
   router.register("GET", `${base}/places`, home, served(async function listPlaces(request, reply) {
-    reply.send(await files.transfer.places({ userId: String(request.user.id) }, await request.callOptions()));
+    reply.send(await files.transfer.places({ userId: String(request.user.id), q: String(request.query?.q ?? "").slice(0, 200) }, await request.callOptions()));
   }));
   router.register("POST", `${base}/transfer`, home, served(async function transferFile(request, reply) {
     const body = request.body ?? {};

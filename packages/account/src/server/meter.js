@@ -196,9 +196,9 @@ export function createMeter({ recorder, recordError }) {
   });
 }
 
-// Development only (D-48 evaluations): with MERCBOT_TRACE_DIR set, each model request's body and its
-// response are written there, one file per call, to see exactly what the model was sent. The
-// counter numbers the files across the whole process.
+// Development only (D-48 evaluations; a staging or production start refuses it, aiSettingsProblems): with
+// MERCBOT_TRACE_DIR set, each model request's body and its response are written there, one file per call, to see
+// exactly what the model was sent. The counter numbers the files across the whole process.
 let traced = 0;
 async function trace(dir, init, response) {
   if (!dir) return;

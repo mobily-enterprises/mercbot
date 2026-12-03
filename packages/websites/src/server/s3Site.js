@@ -8,11 +8,19 @@ import { WebsiteError } from "./websiteError.js";
 const UNREACHABLE = new Set(["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "ECONNRESET", "ETIMEDOUT", "EHOSTUNREACH", "ENETUNREACH", "TimeoutError"]);
 const KEYS_REJECTED = new Set(["InvalidAccessKeyId", "SignatureDoesNotMatch", "InvalidToken", "ExpiredToken"]);
 const WRONG_REGION = new Set(["PermanentRedirect", "AuthorizationHeaderMalformed"]);
+// The most keys S3's DeleteObjects takes in one request.
+const DELETE_BATCH = 1000;
+// How an older S3-compatible store refuses the CRC32 checksum header the AWS SDK sends with DeleteObjects: not
+// implemented, or wanting the Content-MD5 it knows (or a checksum it can't check) instead.
+const CHECKSUM_REFUSED = new Set(["NotImplemented", "MissingContentMD5", "InvalidDigest", "BadDigest", "XAmzContentChecksumMismatch"]);
+const refusesChecksum = (error) =>
+  CHECKSUM_REFUSED.has(String(error?.name || error?.Code || "")) || /checksum|content-md5/iu.test(String(error?.message || ""));
 
 /**
  * A website in S3-compatible storage (D-84: AWS S3, Cloudflare R2, Backblaze B2, MinIO and the like), through the AWS
  * SDK, loaded only when a website uses it: a page is every key under <prefix>/<slug>/. A bucket has no rename, so a
- * page is replaced key by key, its marker first and index.html last, and the keys the new copy no longer has go after.
+ * page is replaced key by key, its marker first and index.html last, and the keys the new copy no longer has go after,
+ * up to 1,000 a request (one a request on a store that refuses the batch's checksum).
  * The keys are only ever handed to the SDK; no answer or log names them. A website not set up by someone who runs the
  * copy (`guarded`) reaches storage only at public internet addresses (@local/account/public-address): an endpoint
  * written as a private address is refused before anything connects, and every connection's address is checked as it is
@@ -91,6 +99,30 @@ export function createS3Site({ endpoint, region, bucket, prefix, accessKeyId, se
     return keys;
   }
 
+  /**
+   * Takes the keys away under a page's place, up to 1,000 a request (S3's DeleteObjects). A key the bucket wouldn't
+   * delete fails the whole as its error says (refused). A store that refuses the batch's checksum header (refusesChecksum)
+   * has the rest deleted one request a key instead, saying nothing unless those fail too.
+   */
+  async function deleteAll(client, sdk, place, keys) {
+    for (let at = 0; at < keys.length; at += DELETE_BATCH) {
+      const batch = keys.slice(at, at + DELETE_BATCH);
+      let answer;
+      try {
+        answer = await client.send(new sdk.DeleteObjectsCommand({
+          Bucket: bucket,
+          Delete: { Objects: batch.map((key) => ({ Key: `${place}${key}` })), Quiet: true }
+        }));
+      } catch (error) {
+        if (!refusesChecksum(error)) throw error;
+        for (const key of keys.slice(at)) await client.send(new sdk.DeleteObjectCommand({ Bucket: bucket, Key: `${place}${key}` }));
+        return;
+      }
+      const [first] = answer.Errors || [];
+      if (first) throw Object.assign(new Error(String(first.Message || first.Code)), { name: String(first.Code || "") });
+    }
+  }
+
   /** The bucket is there and the keys may list it. */
   const check = () =>
     withClient((client, sdk) => client.send(new sdk.ListObjectsV2Command({ Bucket: bucket, Prefix: prefix ? `${prefix}/` : undefined, MaxKeys: 1 })));
@@ -120,7 +152,7 @@ export function createS3Site({ endpoint, region, bucket, prefix, accessKeyId, se
         await client.send(new sdk.PutObjectCommand({ Bucket: bucket, Key: `${place}${file.path}`, Body: file.content, ContentType: file.type }));
       }
       const kept = new Set(files.map((file) => file.path));
-      for (const key of before.filter((key) => !kept.has(key))) await client.send(new sdk.DeleteObjectCommand({ Bucket: bucket, Key: `${place}${key}` }));
+      await deleteAll(client, sdk, place, before.filter((key) => !kept.has(key)));
     });
 
   /** Takes every key under <slug>/ away, the marker last. */
@@ -128,9 +160,8 @@ export function createS3Site({ endpoint, region, bucket, prefix, accessKeyId, se
     withClient(async (client, sdk) => {
       const place = placeOf(slug);
       const keys = await keysAt(client, sdk, place);
-      for (const key of [...keys.filter((key) => key !== MARKER_FILE), ...keys.filter((key) => key === MARKER_FILE)]) {
-        await client.send(new sdk.DeleteObjectCommand({ Bucket: bucket, Key: `${place}${key}` }));
-      }
+      await deleteAll(client, sdk, place, keys.filter((key) => key !== MARKER_FILE));
+      if (keys.includes(MARKER_FILE)) await client.send(new sdk.DeleteObjectCommand({ Bucket: bucket, Key: `${place}${MARKER_FILE}` }));
     });
 
   return Object.freeze({

@@ -9,10 +9,12 @@ import { createFileStore } from "../../packages/files/src/server/fileStore.js";
 import { createPages } from "../../packages/files/src/server/pages.js";
 import { checkAnswer } from "../../packages/websites/src/server/answerCheck.js";
 import { createFolderSite } from "../../packages/websites/src/server/folderSite.js";
+import { createS3Site } from "../../packages/websites/src/server/s3Site.js";
 import { markerFile } from "../../packages/websites/src/server/marker.js";
 import { registerWebsiteRoutes } from "../../packages/websites/src/server/websiteRoutes.js";
 import { __testables, createWebsites, websiteFoldersOn } from "../../packages/websites/src/server/websites.js";
 import { buildLoggerOptions } from "../../server/lib/loggerOptions.js";
+import { startS3Bucket } from "../support/s3Bucket.mjs";
 
 const { baseUrlOf, placeFrom, slugOf } = __testables;
 
@@ -111,6 +113,76 @@ test("a folder website puts exactly the page's files at its own folder, replaces
   assert.deepEqual([missing?.statusCode, missing?.code], [409, "websites_folder_missing"]);
 });
 
+test("an S3 website's leftover files go in as many delete requests for 3 as for 900, one per 1,000 keys, and the marker last", async (context) => {
+  const s3 = await startS3Bucket(context, { bucket: "pages", region: "us-east-1" });
+  const site = createS3Site({ endpoint: s3.endpoint, region: "us-east-1", bucket: "pages", prefix: "site", accessKeyId: "GKtest", secretAccessKey: "test-secret" });
+  const index = { path: "index.html", type: "text/html", content: Buffer.from("party") };
+  const page = [markerFile("m-1"), index];
+  /** `count` files a page published before had, beside its marker and index.html, and one another page has. */
+  const leftovers = (count) => {
+    for (let at = 0; at < count; at += 1) s3.objects.set(`site/party/party.files/old-${at}.png`, { body: Buffer.from("x"), etag: `"${at}"`, modified: new Date() });
+    s3.objects.set("site/other/index.html", { body: Buffer.from("other"), etag: "\"o\"", modified: new Date() });
+  };
+  /** The bucket requests `work` sends, by kind, in order of first use: lists, PUTs, batch deletes and single deletes. */
+  const requests = async (work) => {
+    const before = s3.requests.length;
+    await work();
+    const kinds = s3.requests.slice(before).map((one) => {
+      if (one.path.includes("list-type=2")) return "list";
+      return one.method === "POST" && one.path.includes("?delete") ? "delete many" : one.method;
+    });
+    assert.ok(s3.requests.slice(before).every((one) => one.status < 300), "the bucket refused nothing");
+    return Object.fromEntries([...new Set(kinds)].map((kind) => [kind, kinds.filter((each) => each === kind).length]));
+  };
+  const keys = () => [...s3.objects.keys()].sort();
+
+  leftovers(3);
+  const few = await requests(() => site.put("party", page));
+  assert.deepEqual(keys(), ["site/other/index.html", "site/party/.mercbot-page.json", "site/party/index.html"]);
+  leftovers(900);
+  const many = await requests(() => site.put("party", page));
+  assert.deepEqual(keys(), ["site/other/index.html", "site/party/.mercbot-page.json", "site/party/index.html"]);
+  assert.deepEqual(few, { list: 1, PUT: 2, "delete many": 1 });
+  assert.deepEqual(many, few, `3 leftover files took ${JSON.stringify(few)}, 900 took ${JSON.stringify(many)}`);
+  // Past 1,000, a request per 1,000 keys: the bucket's list pages and DeleteObjects take no more.
+  leftovers(1500);
+  assert.deepEqual(await requests(() => site.put("party", page)), { list: 2, PUT: 2, "delete many": 2 });
+
+  // Unpublished: every file but the marker in one request, then the marker alone, so a page cut short keeps it.
+  leftovers(3);
+  const removedFew = await requests(() => site.remove("party"));
+  leftovers(900);
+  await site.put("party", page);
+  leftovers(900);
+  const removedMany = await requests(() => site.remove("party"));
+  assert.deepEqual(keys(), ["site/other/index.html"]);
+  assert.deepEqual(removedFew, { list: 1, "delete many": 1, DELETE: 1 });
+  assert.deepEqual(removedMany, removedFew);
+  assert.match(s3.requests.at(-1).path, /^\/pages\/site\/party\/\.mercbot-page\.json/u, "the marker goes last");
+});
+
+// Older S3-compatible stores refuse the CRC32 checksum header the AWS SDK sends with DeleteObjects, as not implemented
+// or as missing the Content-MD5 they want: that publish then deletes its leftovers one request a key, and says nothing
+// about it.
+for (const [refusal, title] of [["not-implemented", "501 NotImplemented"], ["md5", "a missing Content-MD5"]]) {
+  test(`a store refusing the batch delete's checksum with ${title} has a website's leftovers deleted one by one`, async (context) => {
+    const s3 = await startS3Bucket(context, { bucket: "pages", region: "us-east-1", oldDeletes: refusal });
+    const site = createS3Site({ endpoint: s3.endpoint, region: "us-east-1", bucket: "pages", prefix: "site", accessKeyId: "GKtest", secretAccessKey: "test-secret" });
+    const page = [markerFile("m-1"), { path: "index.html", type: "text/html", content: Buffer.from("party") }];
+    for (let at = 0; at < 3; at += 1) s3.objects.set(`site/party/party.files/old-${at}.png`, { body: Buffer.from("x"), etag: `"${at}"`, modified: new Date() });
+    s3.objects.set("site/other/index.html", { body: Buffer.from("other"), etag: "\"o\"", modified: new Date() });
+    const answered = (from) => s3.requests.slice(from).map((one) => [one.method === "POST" ? "delete many" : one.method, one.status]).filter(([kind]) => kind !== "GET");
+
+    await site.put("party", page);
+    assert.deepEqual([...s3.objects.keys()].sort(), ["site/other/index.html", "site/party/.mercbot-page.json", "site/party/index.html"]);
+    assert.deepEqual(answered(0), [["PUT", 200], ["PUT", 200], ["delete many", refusal === "md5" ? 400 : 501], ["DELETE", 204], ["DELETE", 204], ["DELETE", 204]]);
+    const before = s3.requests.length;
+    await site.remove("party");
+    assert.deepEqual([...s3.objects.keys()], ["site/other/index.html"]);
+    assert.deepEqual(answered(before), [["delete many", refusal === "md5" ? 400 : 501], ["DELETE", 204], ["DELETE", 204]], "unpublished the same way, the marker last");
+  });
+}
+
 test("the answer check says plainly when a published page doesn't answer at its address", async (context) => {
   const server = http.createServer((request, response) => {
     if (request.url === "/pages/party/") {
@@ -178,6 +250,28 @@ test("a website not set up by someone who runs the copy is read back only on the
   const unaided = await checkAnswer(`http://localhost:${port}/party/`, "stamp-3", { guarded: true });
   assert.equal(unaided.code, "websites_check_private", "guarded, it goes through the guard by itself");
   assert.deepEqual(asked, [], "nothing on this machine was reached");
+});
+
+// The read-back looks for the copy's stamp, which the copy carries at the start of its head (withPublishedPolicy), so it
+// reads only the start of what the address answers: a website that answers without end fills no server's memory.
+test("the answer check reads only the start of an answer, however long the website's answer is", async () => {
+  const chunk = Buffer.alloc(64 * 1024, "x");
+  let pulled = 0;
+  const endless = new ReadableStream({
+    pull(controller) {
+      pulled += chunk.length;
+      controller.enqueue(chunk);
+      if (pulled >= 16 * 1024 * 1024) {
+        controller.enqueue(Buffer.from('<meta name="mercbot-published" content="stamp-4">'));
+        controller.close();
+      }
+    }
+  });
+  const internet = async () => new Response(endless, { status: 200, headers: { "content-type": "text/html" } });
+  const answer = await checkAnswer("https://pages.example.invalid/party/", "stamp-4", { guarded: true, get: internet });
+  assert.deepEqual([answer.ok, answer.code], [false, "websites_check_other_page"], "a stamp past the start isn't looked for");
+  // Its first megabyte, and the one piece the stream had made ready beside it.
+  assert.equal(pulled, 1024 * 1024 + chunk.length);
 });
 
 test("what the person enters: the website's address, where it uploads, and keys left empty kept", () => {

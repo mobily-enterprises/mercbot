@@ -22,10 +22,15 @@ case "$*" in
 esac`,
   pg_dump: `echo "pg_dump $* password:\${PGPASSWORD:+set}" >>"$CALLS"
 for arg; do case "$arg" in --file=*) echo "the database at $(cat "$STATE/database")" >"\${arg#--file=}" ;; esac; done`,
-  psql: 'echo "psql $*" >>"$CALLS"',
+  // The restore's SQL comes on its input (mercbot_restore_database): written down once it has all come, after
+  // pg_restore's call, and kept as the database unless it ends with the statement that fails.
+  psql: `input="$(cat)"
+echo "psql $*" >>"$CALLS"
+case "$input" in *"RAISE EXCEPTION"*) exit 3 ;; esac
+printf '%s\n' "$input" | grep -v -e '^SET client_min_messages' -e '^DROP SCHEMA public' -e '^CREATE SCHEMA public' >"$STATE/database"`,
   pg_restore: `echo "pg_restore $* password:\${PGPASSWORD:+set}" >>"$CALLS"
 for arg; do last="$arg"; done
-cat "$last" >"$STATE/database"`,
+cat "$last"`,
   npm: `echo "npm $* in $PWD" >>"$CALLS"
 [ "$*" != "run --silent db:migrate" ] || exit "\${MIGRATE_STATUS:-0}"`,
   "xdg-open": 'echo "xdg-open $*" >>"$CALLS"'
@@ -185,8 +190,8 @@ test("a backup holds the database, the data and the settings, for the person alo
   assert.equal(readFileSync(path.join(before[1], "files", "notes.txt"), "utf8"), "changed later", "what was there is kept");
   assert.match(readFileSync(before[2], "utf8"), /MERCBOT_VAULT_KEY=changed/u);
   assert.deepEqual(restored.calls.filter((call) => !call.startsWith("systemctl")).map((call) => call.replace(/ \/\S+\/database\.dump /u, " … ")), [
-    "psql --quiet --no-psqlrc -v ON_ERROR_STOP=1 -c DROP SCHEMA public CASCADE; CREATE SCHEMA public;",
-    "pg_restore --no-owner --no-privileges --exit-on-error --dbname=mercbot … password:set",
+    "pg_restore --no-owner --no-privileges --exit-on-error --file=- … password:set",
+    "psql --quiet --no-psqlrc -v ON_ERROR_STOP=1 --single-transaction --file=-",
     `npm run --silent db:migrate in ${path.join(home, "current")}`
   ]);
   assert.ok(restored.calls.includes("systemctl --user --quiet enable --now mercbot.service"), "it was running, so it runs again");
@@ -212,13 +217,13 @@ test("a backup and the settings restore brings back stay the person's alone in a
   assert.equal(statSync(path.join(home, "mercbot.env")).mode & 0o777, 0o600, "the settings restore brings back");
 });
 
-/** A release archive of Mercbot `version`, in one folder as releases come. */
-function release(root, version) {
-  const folder = path.join(root, `build-${version}`, `mercbot-${version}`);
+/** A release archive of Mercbot `version`, in one folder as releases come, named `name` (its version unless given). */
+function release(root, version, name = version) {
+  const folder = path.join(root, `build-${name}`, `mercbot-${name}`);
   mkdirSync(path.join(folder, "scripts"), { recursive: true });
   writeFileSync(path.join(folder, "package.json"), JSON.stringify({ name: "account-app", version }));
   writeFileSync(path.join(folder, "scripts", "mercbot"), "");
-  const archive = path.join(root, `mercbot-${version}.tar.gz`);
+  const archive = path.join(root, `mercbot-${name}.tar.gz`);
   return new Promise((resolve, reject) => execFile("tar", ["-czf", archive, "-C", path.dirname(folder), path.basename(folder)], (error) => (error ? reject(error) : resolve(archive))));
 }
 
@@ -262,6 +267,38 @@ test("upgrade prepares the new release beside the old, backs up, migrates and sw
   const older = await mercbot(["upgrade", await release(root, "0.0.8")]);
   assert.equal(older.status, 1);
   assert.match(older.stderr, /is Mercbot 0\.0\.8, older than this copy's 0\.1\.0\. To go back, restore the backup made before the upgrade\.\n$/u);
+});
+
+// A release's version names its folder under releases/, which an upgrade empties and `current` links, so an archive
+// whose version is a path (9/../../victim, ..) would aim them anywhere: it's refused before anything changes.
+test("upgrade refuses a release whose version is a path, before anything changes", async (context) => {
+  const { root, home, mercbot } = await computer(context);
+  mkdirSync(path.join(home, "releases", "9"));
+  mkdirSync(path.join(home, "victim"));
+  writeFileSync(path.join(home, "victim", "kept.txt"), "kept");
+  const refused = await mercbot(["upgrade", await release(root, "9/../../victim", "path")]);
+  assert.equal(refused.status, 1);
+  assert.equal(refused.stderr, `${path.join(root, "mercbot-path.tar.gz")} isn't a release of Mercbot.\n`);
+  assert.deepEqual(refused.calls, []);
+  assert.equal(readFileSync(path.join(home, "victim", "kept.txt"), "utf8"), "kept");
+  assert.equal(readlinkSync(path.join(home, "current")), "releases/0.1.0");
+});
+
+test("restore refuses a backup whose version is a path, before anything changes", async (context) => {
+  const { root, home, state, mercbot } = await computer(context);
+  const made = path.join(root, "made");
+  mkdirSync(path.join(made, "data"), { recursive: true });
+  for (const [name, text] of [["version", "..\n"], ["mercbot.env", "MERCBOT_VAULT_KEY=x\n"], ["database.dump", "another database"]]) {
+    writeFileSync(path.join(made, name), text);
+  }
+  const archive = path.join(root, "dotdot.tar.gz");
+  execFileSync("tar", ["-czf", archive, "-C", made, "version", "mercbot.env", "database.dump", "data"]);
+  const refused = await mercbot(["restore", archive]);
+  assert.equal(refused.status, 1);
+  assert.equal(refused.stderr, `${archive} isn't a backup of Mercbot.\n`);
+  assert.deepEqual(refused.calls, []);
+  assert.equal(readFileSync(path.join(state, "database"), "utf8"), "0.1.0's data");
+  assert.equal(readlinkSync(path.join(home, "current")), "releases/0.1.0");
 });
 
 test("the settings are NAME=value lines: anything else stops the command without showing the line", async (context) => {

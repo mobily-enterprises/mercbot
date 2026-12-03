@@ -1,4 +1,4 @@
-import { isStagingOrProduction } from "@jskit-ai/kernel/shared/support/appEnvironment";
+import { appEnvironment, isStagingOrProduction } from "@jskit-ai/kernel/shared/support/appEnvironment";
 import { createMeteredFetch, keepingErrors } from "../meter.js";
 import { deepinfra } from "./deepinfra.js";
 import { gemini } from "./gemini.js";
@@ -161,7 +161,9 @@ const TYPE_SHAPED = /^[a-z0-9-]{1,20}$/iu;
 
 /**
  * What's wrong with the AI settings, one plain sentence per setting; empty when Mercbot can start. Any kind may be left
- * out, in part or whole, which leaves it off (aiSettingsNeeded), but none names a type it doesn't accept.
+ * out, in part or whole, which leaves it off (aiSettingsNeeded), but none names a type it doesn't accept. Nor, in
+ * staging or production, is MERCBOT_TRACE_DIR set: the meter's development trace (meter.js) writes every request to
+ * the AI, with what people said, and every answer to disk.
  * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} env
  * @returns {string[]}
  */
@@ -174,6 +176,11 @@ export function aiSettingsProblems(env) {
       const named = TYPE_SHAPED.test(type) ? `is "${type}", which` : "names a provider";
       problems.push(`${found.providerSetting} ${named} ${found.name} doesn't support: it can be ${accepted}.`);
     }
+  }
+  if (settingOf(env, "MERCBOT_TRACE_DIR") && isStagingOrProduction(env)) {
+    problems.push(
+      `MERCBOT_TRACE_DIR is set, and it writes everything sent to the AI to disk: it's for development only, so remove it in ${appEnvironment(env)}.`
+    );
   }
   return problems;
 }

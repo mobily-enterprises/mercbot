@@ -31,23 +31,31 @@ async function retrying(work) {
 const where = () => ({ timeZone: currentTimeZone(), language: currentLanguage() });
 
 export const chatsApi = {
-  // The person's whole chat list ({ chats, sections }), with when its read began (`startedAt`, for the store's
-  // mergeChats). `hidden` and `archived` list those too. The server answers a page at a time; every page is read.
-  list: async ({ hidden = false, archived = false } = {}) => {
+  // The person's chats in use ({ chats, sections, archivedCount }), with when its read began (`startedAt`, for the
+  // store's mergeChats); `hidden` lists hidden ones too. Archived chats are left out and counted (`archivedCount`), read
+  // when shown (archived). The server answers a page at a time; every page is read.
+  list: async ({ hidden = false } = {}) => {
     const startedAt = performance.now();
     const chats = [];
     let page = { next: null };
+    let archivedCount = 0;
     do {
-      const query = new URLSearchParams({
-        ...(hidden ? { hidden: "1" } : {}),
-        ...(archived ? { archived: "1" } : {}),
-        ...(page.next ? { after: page.next } : {})
-      }).toString();
+      const query = new URLSearchParams({ ...(hidden ? { hidden: "1" } : {}), ...(page.next ? { after: page.next } : {}) }).toString();
       page = await request(`/chats${query ? `?${query}` : ""}`);
+      archivedCount = page.archivedCount ?? archivedCount;
       chats.push(...page.chats);
     } while (page.next);
-    return { chats, sections: page.sections, startedAt };
+    return { chats, sections: page.sections, archivedCount, startedAt };
   },
+  // A page of the person's archived chats, newest first, 100 at a time: { chats, next }, `after` the page before's
+  // `next`; the first page also says how many there are (`archivedCount`). `q` finds those whose title has its letters
+  // in order (as the search palette matches), `ids` those of these chats that are archived.
+  archived: ({ after = null, q = "", ids = null } = {}) => request(`/chats?${new URLSearchParams({
+    archived: "only",
+    ...(after ? { after: String(after) } : {}),
+    ...(q ? { q } : {}),
+    ...(ids ? { ids: ids.join(",") } : {})
+  })}`),
   // One chat the person can open: { chat }.
   get: (chatId) => request(chat(chatId)),
   // New room's Create: { kind: "public" | "private", title, people: userIds, bots: botIds } → { chat }; a room needs its
@@ -94,6 +102,8 @@ export const chatsApi = {
   // A public room joined by the person, as opening a faded one does: { chat }.
   join: (chatId) => post(chat(chatId, "/join")),
   addPerson: (chatId, userId) => post(chat(chatId, "/people"), { userId }),
+  // Invite's picks, people and bots at once: { chat }.
+  addMembers: (chatId, { people = [], bots = [] }) => post(chat(chatId, "/members"), { people, bots }),
   removePerson: (chatId, userId) => remove(chat(chatId, `/people/${encodeURIComponent(userId)}`)),
   addBot: (chatId, botId) => post(chat(chatId, "/bots"), { botId }),
   removeBot: (chatId, botId) => remove(chat(chatId, `/bots/${encodeURIComponent(botId)}`)),

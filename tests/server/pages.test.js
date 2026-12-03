@@ -247,6 +247,30 @@ test("a site's redirects are checked as its first address is: at most three, and
   assert.equal(await fetched("/to-file"), "it isn't a web address");
 });
 
+// A standalone copy (GET …/pages/copy, anyone in the home) puts the page's style sheets inside it, and theirs inside
+// them. Style sheets a bot wrote may name each other, or themselves: each is read once and named nowhere inside itself,
+// so the copy ends, whatever they name.
+test("a standalone copy reads each of the page's style sheets once, however they name each other or themselves", async (context) => {
+  const { store } = await pageStore(context);
+  const place = store.botPlace({ homeId: "1", botId: "2" });
+  const folder = await store.resolve(place, "/files/bot/Pages/party.files");
+  await mkdir(folder, { recursive: true });
+  await writeFile(path.join(folder, "look.css"), "body { background: url(look.css); } h1 { background: url(more.css); }");
+  await writeFile(path.join(folder, "more.css"), "p { background: url(look.css); } a { background: url(more.css); }");
+  const reads = [];
+  const counted = { ...store, existingFile: (...args) => {
+    reads.push(args[1]);
+    return reads.length > 20 ? Promise.reject(new Error("read again and again")) : store.existingFile(...args);
+  } };
+  const files = createPageFiles({ store: counted });
+  const data = (address) => Buffer.from(String(address).replace(/^data:text\/css;base64,/u, ""), "base64").toString("utf8");
+  const look = await files.asDataAddress(place, "/files/bot/Pages/party.html", "party.files/look.css");
+  assert.deepEqual(reads, ["/files/bot/Pages/party.files/look.css", "/files/bot/Pages/party.files/more.css"]);
+  const [, more] = /url\("(data:[^"]+)"\)/u.exec(data(look));
+  assert.equal(data(look).replace(more, "MORE"), 'body { background: none; } h1 { background: url("MORE"); }');
+  assert.equal(data(more), "p { background: none; } a { background: none; }");
+});
+
 test("the server logs at LOG_LEVEL, info without it, so a test server set to warn doesn't log every request", () => {
   assert.equal(buildLoggerOptions({ LOG_LEVEL: "warn" }).level, "warn");
   assert.equal(buildLoggerOptions({ LOG_LEVEL: " " }).level, "info");

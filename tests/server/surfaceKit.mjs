@@ -40,7 +40,8 @@ export async function startSurfaces(knex, context, {
   };
   const computer = {
     sleepHome: async (homeId, chatBotIds) => { calls.sleeps.push({ homeId: String(homeId), chatBotIds: [...chatBotIds].map(String) }); },
-    chatRemoved: async (removal) => { calls.removed.push(removal); }
+    chatRemoved: async (removal) => { calls.removed.push(removal); },
+    chatsRemoved: async (removals) => { calls.removed.push(...removals); }
   };
   const apps = {
     apps: {

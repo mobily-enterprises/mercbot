@@ -99,7 +99,8 @@ export function registerRoutes(http, { computer, files, records, streams, meter 
     reply.send(await computer.status(computerId));
   });
 
-  // A one-time ticket for the VNC socket (D-13); the computer must be awake.
+  // A one-time ticket for the VNC socket (D-13); the computer must be awake. It drives the computer only for the person
+  // in control of it, in a chat that isn't archived (D16, D-101); everyone else watches.
   router.register("POST", `${base}/computer/ticket`, home, async function screenTicket(request, reply) {
     const computerId = await computerOf(request, reply);
     if (!computerId) return;
@@ -107,7 +108,7 @@ export function registerRoutes(http, { computer, files, records, streams, meter 
       reply.code(409).send({ error: "The computer is asleep." });
       return;
     }
-    reply.send({ ticket: await computer.issueTicket(computerId) });
+    reply.send({ ticket: await computer.issueTicket(computerId, String(request.user.id)) });
   });
 
   // One of the computer's files opened in its app on its desktop (D-23), for the person to work on in the live view.

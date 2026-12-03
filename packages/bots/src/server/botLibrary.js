@@ -2,11 +2,13 @@ import { BotsError } from "./botsError.js";
 import { isId, plainText } from "./botRows.js";
 import { createCallerReaders } from "./records/recordRows.js";
 import { MADE_KINDS } from "./records/messageRepository.js";
+import { archivedRefusal } from "./records/chatRepository.js";
 
 // The Library's reach into what a bot made: the 400 newest things, and every pinned one however old.
 const MADE_READ = 400;
-// Search shows up to 5 made things by name.
+// Search shows up to 5 made things by name, and up to 20 routines whose name has the typed letters in order.
 const MADE_FOUND = 5;
+const ROUTINES_FOUND = 20;
 
 /** One Library entry from a made message's kind and one of its parts: a files card's file, a pictures card's picture or the card. */
 function entryOf(kind, part) {
@@ -74,11 +76,22 @@ export function createBotLibrary({ records, apps, files }) {
     return message;
   }
 
-  /** A Library entry pinned or unpinned, by anyone who can open the chat it was made in. Answers the Library. */
+  /** The chat a made message is in, to change it from the Library: an archived one is refused (409). */
+  async function writableChat(message, options) {
+    const chat = await chats.get(message.conversation_id, options);
+    if (chat.archived_at) throw archivedRefusal();
+    return chat;
+  }
+
+  /**
+   * A Library entry pinned or unpinned, by anyone who can open the chat it was made in, unless that chat is archived.
+   * Answers the Library.
+   */
   async function pinItem(botId, { messageId, path, pinned } = {}, options) {
     const bot = await bots.get(botId, options);
     const message = await madeMessage(bot.id, messageId, options);
     if (!message) throw new BotsError(404, "That isn't in the Library.", { code: "bots_library_entry_not_found" });
+    await writableChat(message, options);
     const body =
       message.kind === "files"
         ? { ...message.body, files: message.body.files.map((file) => (file.path === path ? { ...file, pinned: Boolean(pinned) } : file)) }
@@ -95,17 +108,18 @@ export function createBotLibrary({ records, apps, files }) {
   }
 
   /**
-   * Deleting a page from the Library, after the person confirmed, by anyone who can open the chat it was made in: its
-   * file goes (one already gone is fine), with its versions and its link (D-74), and every card of it says it was
-   * deleted, wherever the same file shows: the home's shared folder is everyone's, the bot's folder the bot's in all
-   * its chats, and a chat's folder that chat's (R6). It's the person's own action, so the chat's place reaches the
-   * bot's and the home's folders even from a private chat (D13). Answers the Library and the cards in the page's chat.
+   * Deleting a page from the Library, after the person confirmed, by anyone who can open the chat it was made in
+   * (never from an archived chat, 409): its file goes (one already gone is fine), with its versions and its link (D-74),
+   * and every card of it says it was deleted, wherever the same file shows: the home's shared folder is everyone's, the
+   * bot's folder the bot's in all its chats, and a chat's folder that chat's (R6). It's the person's own action, so the
+   * chat's place reaches the bot's and the home's folders even from a private chat (D13). Answers the Library and the
+   * cards in the page's chat.
    */
   async function deletePage(botId, messageId, options) {
     const bot = await bots.get(botId, options);
     const page = await madeMessage(bot.id, messageId, options, ["page"]);
     if (!page || page.body.removed) throw new BotsError(404, "That page isn't in the Library.", { code: "bots_library_page_not_found" });
-    const chat = await chats.get(page.conversation_id, options);
+    const chat = await writableChat(page, options);
     const pagePath = String(page.body.path);
     const homeId = String(bot.workspace_id);
     const chatPlace = files.store.placeFor({ homeId, chatId: String(chat.id), chatKind: chat.kind, botId: String(bot.id) });
@@ -147,16 +161,16 @@ export function createBotLibrary({ records, apps, files }) {
   }
 
   /**
-   * The search palette, in the chats the person can open that aren't archived (messages.searchedConversations): with
-   * no query, every routine there, for the page to match as the person types; with a query, up to 5 messages
-   * containing it, earliest match in the text first, and the made things and views whose name holds it. Each result
-   * names its chat, which it opens. A fixed number of reads, whatever it finds.
+   * The search palette, in the chats the person can open that aren't archived (messages.searchedConversations): with a
+   * query, up to 20 routines whose name has its letters in order, as the palette matches, the earliest first letter
+   * first; from two characters, up to 5 messages containing it, earliest match in the text first, and the made things
+   * and views whose name holds it. With none, nothing. Each result names its chat, which it opens. A fixed number of
+   * reads, whatever it finds.
    */
   async function search(query, options) {
     const person = personOf(options);
     const text = String(query || "").trim().slice(0, 100);
-    // The palette reads the routines once, as it opens; each query then reads only what matches it.
-    const routines = text ? [] : await messages.searchRoutines(options);
+    const routines = text ? await messages.searchRoutines(text, ROUTINES_FOUND, options) : [];
     const found = text.length >= 2 ? await messages.searchText(text, options) : [];
     // Made files come first in search, matched by name.
     const made = text.length >= 2 ? await messages.searchMade(text, MADE_FOUND, options) : [];

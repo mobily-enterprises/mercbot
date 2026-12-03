@@ -108,6 +108,11 @@ function stopHelpers(computer) {
   }
 }
 
+/** An app a wake opens again on the computer's screen (D-181); one that doesn't start is logged, saying why. */
+const openAgain = (computer, argv) => openOnScreen(computer, argv).catch((error) => {
+  console.warn(`Computer ${computer.computerId} didn't open an app again: ${error.message}`);
+});
+
 /** A step's result with `shown`, the page in front after it: its address, title, what covers it and its screenshot. */
 async function stepResult(shown, result, screenshot) {
   const about = { url: shown.url(), title: await shown.title(), covering: await covering(shown) };
@@ -171,7 +176,8 @@ export function createComputerManager({
   holdLimits = { ms: 60 * 60 * 1000, warningMs: 5 * 60 * 1000 },
   holdEnding = async () => true,
   startBrowser = null,
-  // Where a /files path is for the computer's browser: the same in its sandbox; a test without the sandbox gives its own.
+  // Where a /files path is for the computer's browser: computers.js gives it a checked copy (browserFile); a test without
+  // the sandbox gives its own.
   fileForBrowser = (_computerId, file) => file,
   libraries = loadBrowserLibraries,
   clock = Date.now,
@@ -265,7 +271,7 @@ export function createComputerManager({
     }), left(STEP_MS.stagehand), "Stagehand");
     computer.pptr = await within(puppeteer.connect({ browserWSEndpoint: cdpUrl, defaultViewport: null }), left(STEP_MS.puppeteer), "Puppeteer");
     await within(wakeTabs(computer, saved, clock), left(STEP_MS.tabs), "its tabs");
-    reopenApps(computer, apps, (argv) => openOnScreen(computer, argv));
+    reopenApps(computer, apps, (argv) => openAgain(computer, argv));
     watchBotTab(computer, computer.page, changed);
   }
 
@@ -595,7 +601,7 @@ export function createComputerManager({
     await settled(page);
     // Text to type goes in exactly, and a file to upload is given, to the field the instruction names (D-187, D-188).
     const exact = typing?.text ? typeInto(computer.stagehand, page, instruction, typing.text, typing)
-      : typing?.file ? attachFile(computer.stagehand, page, instruction, typing.file, fileForBrowser(computerId, typing.file)) : null;
+      : typing?.file ? attachFile(computer.stagehand, page, instruction, typing.file, await fileForBrowser(computerId, typing.file)) : null;
     if (exact) return pageAfter(computer, await exact);
     const before = await fingerprint(page);
     // Stagehand's own limit ends a stuck step, so the steps queued behind it aren't stuck too.
@@ -699,13 +705,14 @@ export function createComputerManager({
     if (held) thawed(computer).catch(() => {});
   }
 
-  /** One of the bot's files in its app, on the desktop, for the person to work on (D-23), once: its wake may (D-181). */
+  /** One of the bot's files in its app, on the desktop, for the person to work on (D-23), once: its wake may (D-181).
+   * Answered once the app has started, or with why not, such as the desktop's check refusing a link (openApps.js). */
   async function open(computerId, virtualPath) {
     const waking = entry(computerId).state !== "awake";
     const computer = await wake(computerId);
     computer.lastUsed = Date.now();
     if (waking && computer.kept.apps.some((kept) => kept.file === virtualPath)) return status(computerId);
-    openOnScreen(computer, await apps.command(computerId, computer.display, virtualPath));
+    await openOnScreen(computer, await apps.command(computerId, computer.display, virtualPath));
     return status(computerId);
   }
 

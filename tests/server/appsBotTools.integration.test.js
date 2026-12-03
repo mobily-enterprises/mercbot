@@ -8,6 +8,7 @@ import { seedChat } from "../support/chatFixtures.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { buildAppTools } from "../../packages/bots/src/server/appTools.js";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { queriesDuring } from "../support/queryCount.mjs";
 
 // The Builder reads its guide in the reply that builds (D-190): these replies have.
 const READ_GUIDE = new Set(["Building apps"]);
@@ -107,6 +108,27 @@ test("bots use the home's data; the Builder drafts apps", async (context) => {
     const renamed = await run(builder.fieldRename, { table: "suppliers", field: "name", label: "Supplier name" });
     assert.equal(renamed.label, "Supplier name");
     assert.deepEqual([...new Set(attempted)].sort(), ["app_create", "app_save_draft", "app_try", "field_rename", "script_save", "table_create"], "changing tools note that they ran; reads don't");
+  });
+
+  await context.test("checking a saved draft's screens loads the draft once, for 1 screen as for 6 of 2 lists each", async () => {
+    const list = (title) => ({ type: "records", kind: "list", from: "suppliers", title: "=row.name", open: false, add: false, empty: `${title}: nothing yet.` });
+    const screens = (count) => Object.fromEntries(Array.from({ length: count }, (_, index) => [
+      index ? `s${index}` : "list",
+      { ...(index ? { parent: "list" } : {}), content: count > 1 ? [list(`A${index}`), list(`B${index}`)] : [list("A")] }
+    ]));
+    // The draft's app, its versions, its scripts and its practice copy: what the check loads.
+    const loads = /from "(apps|app_versions|app_scripts|app_practices)"/u;
+    const saved = async (count) => {
+      let answer = null;
+      const statements = await queriesDuring(knex, async () => {
+        answer = await run(builder.appSaveDraft, { slug: "suppliers", definition: { home: "list", screens: screens(count) }, summary: `${count} screens` });
+      }, { matching: loads });
+      assert.equal(answer.status, "draft saved", JSON.stringify(answer));
+      return statements;
+    };
+    const one = await saved(1);
+    const six = await saved(6);
+    assert.equal(six, one, `6 screens of 2 lists load the draft in ${six} statements, 1 screen of 1 in ${one}`);
   });
 
   await context.test("any bot watches a table from its chat", async () => {

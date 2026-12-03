@@ -59,7 +59,9 @@ describe("a board, calendar or timeline with more records than it shows", () => 
       referenced: () => "tasks",
       queryTable: () => tasks,
       rowScope: (_rows, record) => ({ values: { row: record } }),
-      evaluate: () => ""
+      evaluate: () => "",
+      // The days a calendar or timeline shows are already read, so nothing is read again (appRuntime.js showDays).
+      showDays: () => null
     };
     const app = createSSRApp({ render: () => h(component, { node: { rows: "=data.tasks", title: "=row.title", ...node }, path: "content/0" }) });
     app.provide(APP_SCREEN_KEY, runtime);

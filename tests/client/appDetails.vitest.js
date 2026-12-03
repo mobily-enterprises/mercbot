@@ -48,3 +48,20 @@ describe("an app's older versions", () => {
     expect(html).not.toContain("couldn&#39;t be read");
   });
 });
+
+describe("an app's look", () => {
+  const rendered = (canManage) => {
+    const app = createSSRApp({ render: () => h(AppDetailsPanel, { loaded: { ...loaded, canManage }, home: "casa" }) });
+    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+    return renderToString(app);
+  };
+
+  it("is changed by the home's owners and admins, and a member is told who can, as the server says", async () => {
+    const owner = await rendered(true);
+    expect(owner).toContain("Save look");
+    expect(owner).not.toContain("An owner or admin of the home can change its look.");
+    const member = await rendered(false);
+    expect(member).not.toContain("Save look");
+    expect(member).toContain("An owner or admin of the home can change its look.");
+  });
+});

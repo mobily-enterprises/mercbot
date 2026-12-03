@@ -4,11 +4,17 @@ import { bareMount } from "./bareMount.js";
 // A view on its card or in its viewer (D-55): one that isn't there any more (404: retired, D-62) says so; one whose read
 // failed (the server, the connection) says it couldn't load, with Try again, never that it was retired. The view's
 // route is a stand-in answering what the test says.
-const calls = vi.hoisted(() => ({ answers: [] }));
+const calls = vi.hoisted(() => ({ answers: [], parts: [] }));
 vi.mock("../../src/components/apps/AppTheme.vue", () => ({ default: { render: () => null } }));
 vi.mock("../../src/components/apps/AppViewBody.vue", () => ({ default: { render: () => null } }));
 vi.mock("../../src/components/apps/appsApi.js", () => ({
-  appsApi: { get: async () => calls.answers.shift()() }
+  appsApi: {
+    get: async () => calls.answers.shift()(),
+    viewPart: async (slug, options) => {
+      calls.parts.push([slug, options]);
+      return { app: { id: "v1", slug, name: "Deals" }, screen: { content: [] }, tables: [], style: "", theme: { color: "#336699" } };
+    }
+  }
 }));
 
 const { default: ViewSurface } = await import("../../src/components/apps/ViewSurface.vue");
@@ -39,5 +45,23 @@ describe("a view's surface whose read didn't answer", () => {
     expect(surface.setup.failed).toBe(false);
     expect(heard).toEqual(["loaded"]);
     surface.unmount();
+  });
+});
+
+// A view's cards in a chat (D-55) draw its part in its look: they read that alone, not the app's whole page, and its
+// cards on the page share one read; once none shows it, the next card reads it again.
+describe("a view's cards", () => {
+  it("read the view's part and look once between them, and again once none holds it", async () => {
+    calls.parts = [];
+    const heard = [];
+    const cards = [1, 2, 3].map(() => bareMount(ViewSurface, { slug: "deals", card: true, onLoaded: (loaded) => heard.push(loaded) }));
+    await settle();
+    expect(calls.parts).toEqual([["deals", { look: true }]]);
+    expect(heard.map((loaded) => [loaded.app.name, loaded.theme.color, loaded.definition.screens.main.content])).toEqual(Array(3).fill(["Deals", "#336699", []]));
+    cards.forEach((card) => card.unmount());
+    const later = bareMount(ViewSurface, { slug: "deals", card: true });
+    await settle();
+    expect(calls.parts).toEqual([["deals", { look: true }], ["deals", { look: true }]]);
+    later.unmount();
   });
 });

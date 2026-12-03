@@ -53,3 +53,38 @@ describe("Connect apps while its list loads", () => {
     expect(settled(html)).toEqual([]);
   });
 });
+
+describe("An app's tools", () => {
+  const gmail = {
+    id: "gmail", name: "Gmail", category: "Email", installed: true, skills: [], credentials: null,
+    info: { capabilities: "Read and send email", developer: "Google", website: "" },
+    accounts: [{ id: "7", status: "connected", label: "pat@example.com" }],
+    actions: [{ id: "send", name: "Send email", enabled: true }, { id: "read", name: "Read email", enabled: false }]
+  };
+
+  /** The app's page with its Tools open, for someone who manages the home or not. */
+  async function tools(managesHome) {
+    list.answer = Promise.resolve({ plugins: [gmail], skills: [], managesHome });
+    const app = createSSRApp({ render: () => h(MercbotAppsModal, { modelValue: true, appId: "gmail" }) });
+    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+    app.mixin({
+      async serverPrefetch() {
+        if (this.$.type !== MercbotAppsModal) return;
+        await vi.waitFor(() => expect(this.$.setupState.current?.id).toBe("gmail"));
+        this.$.setupState.toolsOpen = true;
+      }
+    });
+    return (await renderToString(app)).replaceAll("&#39;", "'");
+  }
+
+  it("are switched by the home's owners and admins; a member sees each one's state and who can switch it, as the server says", async () => {
+    const owner = await tools(true);
+    expect(owner.match(/role="switch"/gu)).toHaveLength(2);
+    expect(owner).not.toContain("aria-disabled");
+    expect(owner).not.toContain("An owner or admin of the home switches its tools.");
+    const member = await tools(false);
+    expect(member.match(/role="switch"/gu)).toHaveLength(2);
+    expect(member.match(/aria-disabled="true"/gu)).toHaveLength(2);
+    expect(member).toContain("An owner or admin of the home switches its tools.");
+  });
+});

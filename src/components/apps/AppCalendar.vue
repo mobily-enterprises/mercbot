@@ -4,18 +4,20 @@ import { useDisplay } from "vuetify";
 import { homeDay } from "@local/apps/shared";
 import AppBoardCard from "./AppBoardCard.vue";
 import { APP_SCREEN_KEY } from "./screenKeys.js";
+import { monthDays } from "./partDays.js";
 import { addDay, daysApart, mondayOf, useBoardCards } from "./useBoardCards.js";
 
 // A calendar (D-140): a month of weeks (or one week, `span`), each record a card on the day of its date, in the home's
 // time zone. A card dragged to another day, or moved with its menu, moves its date (and its end) by as many days. On a
-// narrow screen it is a list of the week's days. It shows the records its query reads: the query picks the range.
+// narrow screen it is a list of the week's days. It shows the records its query reads: the query picks the range, and
+// its days on show narrow it when nothing else on the screen reads it (runtime.showDays).
 const props = defineProps({
   node: { type: Object, required: true },
   path: { type: String, required: true }
 });
 /** @type {import("../../types.js").ScreenRuntime} */
 const runtime = inject(APP_SCREEN_KEY);
-const { cards, loading, shownNote, titleOf, subtitleOf, dayOf, movable, open, move, dragged, dropped } = useBoardCards(props, runtime);
+const { queryName, cards, loading, shownNote, titleOf, subtitleOf, dayOf, movable, open, move, dragged, dropped } = useBoardCards(props, runtime);
 const display = useDisplay();
 
 const today = homeDay(new Date().toISOString());
@@ -25,11 +27,9 @@ const todayStart = () => (week.value ? mondayOf(today) : `${today.slice(0, 7)}-0
 const cursor = ref(todayStart());
 const days = computed(() => {
   if (week.value) return Array.from({ length: 7 }, (_, index) => addDay(mondayOf(cursor.value), index));
-  const first = `${cursor.value.slice(0, 7)}-01`;
-  const start = mondayOf(first);
-  const weeks = Math.ceil((daysApart(start, first) + new Date(Date.UTC(Number(first.slice(0, 4)), Number(first.slice(5, 7)), 0)).getUTCDate()) / 7);
-  return Array.from({ length: weeks * 7 }, (_, index) => addDay(start, index));
+  return monthDays(cursor.value);
 });
+watch(days, (shown) => runtime.showDays(queryName.value, { date: props.node.date }, shown[0], shown.at(-1)), { immediate: true });
 const month = computed(() => cursor.value.slice(0, 7));
 const heading = computed(() => {
   const format = (day, options) => new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: "UTC", ...options });

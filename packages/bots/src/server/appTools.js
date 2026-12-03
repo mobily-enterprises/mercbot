@@ -10,7 +10,7 @@ import {
 } from "@local/apps/shared";
 import { readFile } from "node:fs/promises";
 import { buildBuilderTools } from "./builderTools.js";
-import { botGateCtx, calculatedNamed, createBulkData, wherePlan } from "./bulkData.js";
+import { BULK_LIMITS, botGateCtx, calculatedNamed, createBulkData, wherePlan } from "./bulkData.js";
 import { buildViewTools } from "./viewTools.js";
 import { buildTableTools } from "./tableTools.js";
 
@@ -18,6 +18,8 @@ import { buildTableTools } from "./tableTools.js";
 // that bot. The home's Builder also makes tables, fields and apps (builderTools.js); its app
 // changes are drafts a person previews and publishes. No tool publishes, removes or deletes.
 const MAX_RECORDS = 50;
+// What data_query answers when its limit doesn't say.
+const DEFAULT_RECORDS = 20;
 
 // The ids a reply must have called before it may say an app, table, field or record changed.
 export const APP_ACTIONS = [
@@ -83,6 +85,7 @@ const TOOL_ANSWER_MAX = 20000;
  * @param {(actionId: string, input: object) => Promise<object>} turn.attempt an action on a card the person approves
  * @param {boolean} turn.privateChat whether the turn's chat is private: its own folder's files stay in it (D13), so none
  *   goes onto a record, which the whole home reads
+ * @param {(path: string) => boolean} [turn.drewPicture] whether make_picture drew the picture at this path in this reply
  * @param {(path: string) => Promise<{ real: string, folder: string }>} turn.fileAt one of the bot's files by its path
  *   (/files/...), as its file tools read it, with the folder it really is in ("chat", "bot", "shared" or "db"): refused
  *   when the bot can't read it
@@ -90,6 +93,9 @@ const TOOL_ANSWER_MAX = 20000;
  *   file tools do (a card shows it under the reply): refused where the bot can't write
  * @param {(prompt: string) => Promise<object>} turn.scriptModel asks for a script and its tests: writeScriptRound with the chat
  *   model (tests pass a model stand-in)
+ * @param {() => Promise<Array<{ person: string, role: string }> | null>} [turn.chatReaders] everyone who can open the bot's
+ *   chat: every gate call of the turn (its data, app_call, app_try, views) reaches a private table only when every one
+ *   of them may read it (D-112, bulkData.js botGateCtx)
  */
 export function buildAppTools({
   apps,
@@ -107,13 +113,17 @@ export function buildAppTools({
   fileAt,
   writeFile,
   privateChat,
+  drewPicture,
   postLead,
   attempt,
-  scriptModel
+  scriptModel,
+  chatReaders = null
 }) {
   const { gate, watches } = apps;
-  const { actor, ctx } = botGateCtx({ directory, call, botId, via });
+  const { actor, ctx } = botGateCtx({ directory, call, botId, via, chatReaders });
   const bulk = createBulkData({ apps, ctx, call });
+  /** A table the bot names, for its fields: the gate's own call refuses one the person, or the chat, may not reach. */
+  const tableHere = async (name) => (await gate.tableFor(name, call)).table;
   const failed = (error) => ({ error: error?.message || String(error) });
   const NO_SEAT = { error: "Watches belong to a bot in a chat, and you're working on a request from a chat you aren't in: say so in your answer." };
 
@@ -156,7 +166,7 @@ export function buildAppTools({
   async function dataQuery({ table: name, where, sort, limit }) {
     try {
       const context = await ctx();
-      const { table } = await gate.tableFor(name, call);
+      const table = await tableHere(name);
       const keyToId = storedFieldIds(table);
       const sortKey = sort?.replace(/^-/u, "");
       // A calculated number sorts when it's arithmetic over number fields, worked out in the database (D-140).
@@ -173,7 +183,7 @@ export function buildAppTools({
         sort: sortExpr
           ? [{ expr: sortExpr, desc: sort.startsWith("-") }]
           : sortKey && keyToId.get(sortKey) ? [{ field: keyToId.get(sortKey), desc: sort.startsWith("-") }] : [],
-        page: { size: limit || 20 }
+        page: { size: limit || DEFAULT_RECORDS }
       });
       return { table: table.key, total: result.total, records: dataOnly(result.records.map((record) => byName(table, record))) };
     } catch (error) {
@@ -182,7 +192,7 @@ export function buildAppTools({
   }
   async function dataCreate({ table, values }) {
     try {
-      const { table: info } = await gate.tableFor(table, call);
+      const info = await tableHere(table);
       return { status: "added", record: byName(info, await gate.create(await ctx(), table, values)) };
     } catch (error) {
       return failed(error);
@@ -190,7 +200,7 @@ export function buildAppTools({
   }
   async function dataUpdate({ table, id, values }) {
     try {
-      const { table: info } = await gate.tableFor(table, call);
+      const info = await tableHere(table);
       return { status: "changed", record: byName(info, await gate.update(await ctx(), table, id, values)) };
     } catch (error) {
       return failed(error);
@@ -203,7 +213,7 @@ export function buildAppTools({
     };
     if (privateChat && /^\/files\/chat(?:\/|$)/u.test(String(wanted))) return privateFile;
     try {
-      const { table: info } = await gate.tableFor(table, call);
+      const info = await tableHere(table);
       // Where the file really is decides, whatever its path says ("..", or a link to the chat's folder).
       const { real, folder } = await fileAt(wanted);
       if (privateChat && folder === "chat") return privateFile;
@@ -237,7 +247,10 @@ export function buildAppTools({
   /** One of the bot's CSV files, by its path, for an import or a change. */
   async function csvAt(wanted) {
     if (!/\.csv$/iu.test(String(wanted))) throw new Error("Give a .csv file: save a spreadsheet as CSV first.");
-    return readFile((await fileAt(wanted)).real, "utf8");
+    // Decided by its size before any of it is read, as the import's own limit is (bulkData.js parseCsv).
+    const file = await fileAt(wanted);
+    if (file.stat.size > BULK_LIMITS.csvBytes) throw new Error(`The file is bigger than ${BULK_LIMITS.csvBytes / 1024 / 1024} MB: split it.`);
+    return readFile(file.real, "utf8");
   }
   async function dataImport({ table, path: wanted, check_only: dryRun = false }) {
     try {
@@ -289,7 +302,8 @@ export function buildAppTools({
     if (!slug) return { error: "Name the app whose tool to call: app_call { app, tool, input }." };
     if (!isBuilder && slug !== appSlug) return { error: `You're the bot of the app ${appSlug}: you call its own tools only.` };
     try {
-      const called = await apps.scripts.runTool(slug, tool, input ?? {}, { kind: "bot", botId: String(botId) }, call);
+      // In the chat's reach (D-112), as every gate call of the turn.
+      const called = await apps.scripts.runTool(slug, tool, input ?? {}, { kind: "bot", botId: String(botId) }, call, { chatReaders });
       if (called.writes) attempted.push("app_call");
       const text = JSON.stringify(called.value ?? null);
       if (text.length <= TOOL_ANSWER_MAX) return { app: called.app.slug, tool: called.tool, result: dataOnly(called.value ?? null) };
@@ -319,8 +333,10 @@ export function buildAppTools({
       Object.freeze({
         id: "data_query",
         description:
-          `Read records of a table, newest page first. Optional where is a formula over field names, e.g. status == "Won" && ` +
-          `amount >= 100000.0 (money in cents). At most ${MAX_RECORDS} records.`,
+          `Read records of a table, newest page first: ${DEFAULT_RECORDS} records unless limit says, at most ${MAX_RECORDS}. ` +
+          "The answer has total: how many records match, of which these are the first. When total is more than the records " +
+          "answered, narrow the where, or use data_export for them all. Optional where is a formula over field names, e.g. " +
+          'status == "Won" && amount >= 100000.0 (money in cents), or id in ["12", "15"] for records by id.',
         inputSchema: z.object({
           table: z.string().min(1).max(64),
           where: z.string().max(1000).optional(),
@@ -484,7 +500,9 @@ export function buildAppTools({
   Object.assign(tools, buildTableTools({ apps, call, actor, ctx, failed, postLead, attempt }));
   Object.assign(tools, buildViewTools({ views: apps.views, call, botId, userId, isBuilder, ctx, failed, after }));
   if (isBuilder) {
-    Object.assign(tools, buildBuilderTools({ apps, call, actor, ctx, failed, after, scriptModel, fileAt, privateChat, skillsRead }));
+    Object.assign(tools, buildBuilderTools({
+      apps, call, actor, ctx, failed, after, scriptModel, fileAt, privateChat, drewPicture, skillsRead
+    }));
   }
   return tracked(tools);
 

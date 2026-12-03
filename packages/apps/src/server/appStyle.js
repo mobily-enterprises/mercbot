@@ -6,7 +6,8 @@ import selectorParser from "postcss-selector-parser";
 // totally different). It's ordinary CSS, with three fences, so an app restyles itself and nothing
 // else:
 // - every selector is scoped to the app's own area (`:root`, `html` and `body` mean that area); the
-//   area paints only inside itself, so even fixed positioning can't cover Mercbot around it;
+//   area paints only inside itself, so even fixed positioning can't cover Mercbot around it, and the area
+//   itself takes nothing that undoes that fence or moves it (AREA_PROPERTY);
 // - nothing is loaded from outside: images only as data URLs, fonts only from Google Fonts' file
 //   host, no @import; so a style can't send what people type to someone else's server;
 // - its animation and font names are its own, so they can't change Mercbot's.
@@ -20,6 +21,25 @@ const LAYOUT = "the platform lays out an app's screens (its width, its panes and
 function picksLayout(selector) {
   const last = selector.trim().split(/\s*[\s>+~]\s*/u).at(-1) || "";
   return /^(?::root|html|body)$/iu.test(selector.trim()) || /\.app-(?:frame|pane)/u.test(last);
+}
+// The area's own fence (scopeStyle's `contain: paint; isolation: isolate`) comes before the app's rules, so the area
+// itself takes nothing that would undo it (contain, isolation, display: contents, all), lift it out of its place or
+// move it over Mercbot (position, inset, transforms, zoom, z-index), nor an animation that could move it.
+const AREA_PROPERTY =
+  /^(?:-[a-z]+-)?(?:all|contain|isolation|position|inset(?:-.+)?|top|left|right|bottom|transform|translate|scale|rotate|zoom|z-index|display|animation|animation-name)$/iu;
+const AREA = "is the app's area itself, which stays where Mercbot puts it, painting only inside itself: leave it out, and style the parts inside it (.x-…) instead.";
+const isAreaRoot = (node) =>
+  (node?.type === "pseudo" && node.value.toLowerCase() === ":root") || (node?.type === "tag" && ["html", "body"].includes(node.value.toLowerCase()));
+
+/** Whether a selector picks the app's area itself (scopeStyle makes `:root`, `html` and `body` the area): no combinator after it. */
+function picksArea(selector) {
+  let area = false;
+  selectorParser((selectors) => {
+    selectors.each((each) => {
+      if (isAreaRoot(each.first) && !each.nodes.some((node) => node.type === "combinator")) area = true;
+    });
+  }).processSync(selector.trim());
+  return area;
 }
 const AT_RULES = new Set(["media", "supports", "container", "keyframes", "-webkit-keyframes", "font-face", "layer"]);
 const DATA_IMAGE = /^data:image\/(png|jpeg|gif|webp|avif|svg\+xml)[;,]/iu;
@@ -84,6 +104,8 @@ export function checkStyle(css, { rails = false } = {}) {
     if (rails && decl.important) fail(decl, `"${decl.prop}: … !important" fights the platform's own styles: leave !important out, and style your own parts.`);
     const layout = decl.parent?.type === "rule" && LAYOUT_PROPERTY.test(decl.prop) ? decl.parent.selectors.find(picksLayout) : null;
     if (layout) fail(decl, `"${layout.trim()} { ${decl.prop} }": ${LAYOUT}`);
+    const area = decl.parent?.type === "rule" && AREA_PROPERTY.test(decl.prop) ? decl.parent.selectors.find(picksArea) : null;
+    if (area) fail(decl, `"${area.trim()} { ${decl.prop} }" ${AREA}`);
     const inFontFace = decl.parent?.type === "atrule" && decl.parent.name.toLowerCase() === "font-face";
     for (const url of urlsIn(decl.value)) {
       if (DATA_IMAGE.test(url)) continue;
@@ -131,10 +153,7 @@ export function scopeStyle(appId, css) {
   const scoper = selectorParser((selectors) => {
     selectors.each((selector) => {
       const first = selector.first;
-      const isRoot =
-        first &&
-        ((first.type === "pseudo" && first.value === ":root") ||
-          (first.type === "tag" && ["html", "body"].includes(first.value.toLowerCase())));
+      const isRoot = isAreaRoot(first);
       const attribute = selectorParser.attribute({
         attribute: "data-app-style",
         operator: "=",

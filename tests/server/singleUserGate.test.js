@@ -142,6 +142,50 @@ test("a route that isn't there stays unreachable with its address's letters esca
   assert.equal(refused({ url: "/api/w/home/%zz" }), null);
 });
 
+// The router ends an address's path at "#" as at "?", and finds the route of a whole address (absolute-form, as a proxy
+// is sent) by its path: neither may carry a request past the gate's rules. Browsers send neither to Mercbot's own page.
+test("a request target with a fragment, or written as a whole address, never reaches what isn't there", () => {
+  const own = `http://${OWN}`;
+  for (const [method, url] of [["POST", "/api/login#x"], ["POST", "/api/register#"], ["GET", "/api/w/home/invites#x"], ["POST", "/api/oauth#/x"]]) {
+    assert.equal(refused({ method, url, origin: own }), 404, `${method} ${url}`);
+  }
+  for (const url of [`http://${OWN}/api/login`, "http://evil.example/api/w/home/members/5", `http://${OWN}/api/w/home/vault`, "https://x/api/session", "*"]) {
+    assert.equal(refused({ method: "POST", url, origin: own }), 400, url);
+    assert.equal(refused({ url, cookie: "" }), 400, `${url} without the key`);
+  }
+  assert.equal(refusalOf(copy, request({ url: `http://${OWN}/api/health` }), false).text, "Refused: Mercbot answers only its own addresses, written from /.");
+});
+
+// The same, through Fastify's own router, as a request reaches it: nothing the gate says isn't there is reached.
+test("behind the gate, Fastify's router never reaches sign-in, registration or members however the request target is written", async (context) => {
+  const app = Fastify({ serverFactory: singleUserServer(key) });
+  const reached = [];
+  for (const [method, url] of [["POST", "/api/login"], ["POST", "/api/register"], ["GET", "/api/w/:slug/invites"], ["DELETE", "/api/w/:slug/members/:id"]]) {
+    app.route({ method, url, handler: async () => reached.push(`${method} ${url}`) && "reached" });
+  }
+  await app.listen({ port: 0, host: "127.0.0.1" });
+  context.after(() => app.close());
+  const { port } = app.server.address();
+  const send = (method, target) => new Promise((resolve, reject) => {
+    const socket = net.connect(port, "127.0.0.1");
+    let answer = "";
+    socket.on("data", (data) => (answer += data));
+    socket.on("end", () => resolve(answer.split("\r\n")[0]));
+    socket.on("error", reject);
+    socket.end(`${method} ${target} HTTP/1.1\r\nhost: 127.0.0.1:${port}\r\norigin: http://127.0.0.1:${port}\r\n` +
+      `cookie: mercbot_key=${key}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n`);
+  });
+  const statuses = [];
+  for (const [method, target] of [
+    ["POST", "/api/login"], ["POST", "/api/login#x"], ["POST", `http://127.0.0.1:${port}/api/login`], ["POST", "http://evil.example/api/register"],
+    ["GET", "/api/w/home/invites#"], ["GET", `http://127.0.0.1:${port}/api/w/home/invites`], ["DELETE", "http://x/api/w/home/members/5"],
+    ["POST", "/api/%6Cogin"], ["POST", "/api/login;x"], ["POST", "//api/login"], ["POST", "/API/login"]
+  ]) {
+    statuses.push(`${method} ${target} ${await send(method, target)}`);
+  }
+  assert.deepEqual(reached, [], statuses.join("\n"));
+});
+
 test("the request log never holds the key /open takes", async (context) => {
   const lines = [];
   const stream = new Writable({

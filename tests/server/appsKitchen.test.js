@@ -79,6 +79,15 @@ test("the Kitchen is a main screen: its things by Open and Unopened with their l
   assert.deepEqual(kitchen.data, { things: { script: "kitchen", input: { only: "things" } }, first: { script: "kitchen", input: { only: "first" } }, more: { script: "kitchen", input: { only: "more" } } });
 });
 
+test("past what the Kitchen reads, its list and Use first each say so, in the words the script uses", () => {
+  const kitchen = shopping().definition.screens.kitchen;
+  const MORE = "More is in the kitchen than this: shown are the 100 longest there and the 100 opened and the 100 bought most lately. Mark what's used up and the rest show.";
+  const notices = (parts) => parts.filter((part) => part.type === "text" && part.showIf === "=size(data.more) > 0").map((part) => part.value);
+  assert.deepEqual(notices(kitchen.content), [MORE]);
+  assert.deepEqual(notices(kitchen.content.find((part) => part.type === "supporting").content), [MORE]);
+  assert.ok(scriptOf("kitchen").code.includes(`const MORE = "${MORE}";`));
+});
+
 test("an item's page shows what of it is in the kitchen, with its ring and words", () => {
   // The page is a record piece (D-177), read as the parts it stands for.
   const item = expandApp(shopping().definition, [...CATALOG.values()]).screens.item;

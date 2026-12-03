@@ -111,7 +111,7 @@ export function createViews({ resources, records, systemContext, registry, apps,
   async function save(ctx, { view, title, summary = "", icon, definition }, { userId, botId, isBuilder = false }) {
     const { actor, options } = ctx;
     const tables = await registry.loadTables(options);
-    const errors = [...checkView(definition, tables), ...(definition && typeof definition === "object" ? checkStyle(definition.style).errors : [])];
+    const errors = [...checkView(definition, tables), ...(definition && typeof definition === "object" ? checkStyle(definition.style, { rails: true }).errors : [])];
     if (errors.length) return { errors };
     const stored = toIds(viewDefinition(definition), tables).definition;
     const name = String(title).trim().slice(0, 80);

@@ -276,6 +276,90 @@ test("two servers share one bot computer through the database", async (context) 
   assert.ok(existsSync(path.join(otherFolder, "screenshots", "kept.jpg")), "a live seat's computer keeps its folder");
 });
 
+/** One server with an awake computer, its log and its servers' secret, removed when the test ends. */
+async function awakeComputer(context, name) {
+  const knex = await connectTestDatabase();
+  const log = [];
+  const { store } = await volumeFor(context);
+  const server = await startServer(knex, context, name, log, store);
+  const userId = (await knex("users").first())?.id;
+  assert.ok(userId, "the test database needs a user row");
+  const bot = await testBot(knex, userId, { name: "Screens" });
+  const computerId = String(bot.conversation_id);
+  context.after(async () => {
+    await server.stop().catch(() => {});
+    await knex("bots").where({ id: bot.id }).del();
+    await knex("mercbot_servers").where({ id: name }).del();
+    await knex.destroy();
+  });
+  await server.computers.wake(computerId);
+  const secret = (await knex("mercbot_settings").where({ name: "internal_secret" }).first()).value;
+  return { knex, log, server, computerId, secret };
+}
+
+// A screen's ticket (D-13) opens it once, within its 30 seconds.
+test("a screen's ticket opens it once, and not at all once it has expired", async (context) => {
+  const { knex, server, computerId } = await awakeComputer(context, "tickets-A");
+  const late = await server.computers.issueTicket(computerId);
+  await knex("chat_computer_tickets").where({ ticket: late }).update({ expires_at: new Date(Date.now() - 1000) });
+  assert.equal(await server.computers.findScreen(late), null, "an expired ticket opens nothing");
+  const ticket = await server.computers.issueTicket(computerId);
+  assert.equal((await server.computers.findScreen(ticket)).socketPath, "/tmp/x11vnc.sock");
+  assert.equal(await server.computers.findScreen(ticket), null, "a ticket opens the screen once");
+});
+
+// D16, D-101: everyone who can open a chat watches its computer, and only the person in control drives it, never on an
+// archived chat; a screen that drives it stops when control passes to someone else.
+test("a screen's ticket drives the computer only for the person in control, never on an archived chat, and stops when control passes", async (context) => {
+  const knex = await connectTestDatabase();
+  const log = [];
+  const { store } = await volumeFor(context);
+  const server = await startServer(knex, context, "driving-A", log, store);
+  const sam = await person(knex, "Sam");
+  const priya = await person(knex, "Priya");
+  const homeId = await separateHome(knex, sam, [priya]);
+  const [bot] = await knex("bots").insert({ made_by: sam, workspace_id: homeId, name: "Tripbot", color: "#1E86FC" }).returning("id");
+  const chat = await seedChat(knex, { homeId, title: "Lisbon", people: [sam, priya], bots: [String(bot.id)] });
+  const computerId = chat.id;
+  context.after(async () => {
+    await server.stop().catch(() => {});
+    await knex("workspaces").where({ id: homeId }).del();
+    await knex("users").whereIn("id", [sam, priya]).del();
+    await knex("mercbot_servers").where({ id: "driving-A" }).del();
+    await knex.destroy();
+  });
+  const as = (userId) => requestContextOptions({ user: { id: userId }, workspace: { id: homeId, slug: `home-${homeId}` }, membership: { roleSid: "member" } });
+  const computers = server.computers;
+  await listening(server.notices);
+  const screenFor = async (userId) => computers.findScreen(await computers.issueTicket(computerId, userId));
+
+  await computers.takeOver(computerId, as(sam));
+  assert.equal((await screenFor(priya)).viewOnly, true, "Priya watches while Sam has control");
+  const driving = await screenFor(sam);
+  assert.equal(driving.viewOnly, false, "Sam, in control, drives it");
+  let ended = false;
+  const stop = driving.controlEnds(() => {
+    ended = true;
+  });
+  context.after(stop);
+  await computers.takeOver(computerId, as(priya));
+  await until(() => ended, "Sam's screen ending once Priya took over");
+
+  await knex("conversations").where({ id: computerId }).update({ archived_at: new Date() });
+  assert.equal((await screenFor(priya)).viewOnly, true, "an archived chat's computer is only watched, even by the person in control");
+});
+
+// Another server's call (D-15) runs only an operation a computer has, signed with the servers' secret.
+test("another server's call runs nothing unsigned, nor an operation computers don't have", async (context) => {
+  const { log, server, computerId, secret } = await awakeComputer(context, "internal-A");
+  const call = (headers, body) => fetch(server.url, { method: "POST", headers, body: JSON.stringify(body) }).then((answer) => answer.status);
+  assert.equal(await call({}, { operation: "sleep", computerId }), 403, "unsigned");
+  assert.equal(await call({ "x-mercbot-internal": secret }, { operation: "shutdown", computerId }), 400, "an operation computers don't have");
+  assert.equal(await call({ "x-mercbot-internal": secret }, { operation: "constructor", computerId }), 400);
+  assert.equal((await server.computers.status(computerId)).state, "awake", "nothing put it away");
+  assert.ok(!log.includes(`internal-A slept ${computerId}`));
+});
+
 // A deleted chat's computers (D14) go to sleep wherever they run, and its folders go: its own, its computers' and its
 // bots' command outputs. Their rows went with the chat, so the server that hears of it asks every server, and the one
 // running each computer puts it to sleep.
@@ -321,6 +405,48 @@ test("a deleted chat's computers go to sleep on whichever server runs them, and 
   assert.ok(!log.includes(`removed-A slept ${String(kept.conversation_id)}`));
   assert.equal((await a.computers.status(String(kept.conversation_id))).state, "awake");
   assert.ok(existsSync(path.join(volume, "rooms", String(kept.conversation_id), "screenshots")));
+});
+
+test("several deleted chats' computers go to sleep with one notice to every server, for 1 chat as for 3", async (context) => {
+  const knex = await connectTestDatabase();
+  const log = [];
+  const { volume, store } = await volumeFor(context);
+  const a = await startServer(knex, context, "removed-many-A", log, store);
+  const b = await startServer(knex, context, "removed-many-B", log, store);
+  const userId = (await knex("users").first())?.id;
+  assert.ok(userId, "the test database needs a user row");
+  const gone = [];
+  for (const name of ["One", "Two", "Three", "Four"]) gone.push(await testBot(knex, userId, { name: `Gone ${name}` }));
+  context.after(async () => {
+    for (const server of [a, b]) await server.stop().catch(() => {});
+    await knex("bots").whereIn("id", gone.map((bot) => bot.id)).del();
+    await knex("mercbot_servers").whereIn("id", ["removed-many-A", "removed-many-B"]).del();
+    await knex.destroy();
+  });
+  await listening(a.notices);
+  for (const bot of gone) await a.computers.wake(String(bot.conversation_id));
+  const folderOf = (bot) => path.join(volume, "homes", String(bot.workspace_id), "chats", String(bot.conversation_id));
+  for (const bot of gone) await mkdir(folderOf(bot), { recursive: true });
+  await knex("conversations").whereIn("id", gone.map((bot) => bot.conversation_id)).del();
+
+  const removed = (bots) => b.computers.chatsRemoved(bots.map((bot) => ({ homeId: String(bot.workspace_id), chatId: String(bot.conversation_id), chatBotIds: [bot.chat_bot_id] })));
+  const notified = async (bots) => {
+    let count = 0;
+    // The removal's notices, not the news A sends as it puts each computer to sleep.
+    const counted = (query) => { if (/pg_notify/u.test(String(query?.sql)) && JSON.stringify(query.bindings).includes("computers-removed")) count += 1; };
+    knex.on("query", counted);
+    try {
+      await removed(bots);
+    } finally {
+      knex.removeListener("query", counted);
+    }
+    return count;
+  };
+  const one = await notified(gone.slice(0, 1));
+  const three = await notified(gone.slice(1));
+  assert.deepEqual([one, three], [1, 1], "one notice to every server, naming every computer");
+  for (const bot of gone) await until(() => log.includes(`removed-many-A slept ${bot.conversation_id}`), `A putting ${bot.conversation_id}'s computer to sleep`);
+  for (const bot of gone) assert.equal(existsSync(folderOf(bot)), false, folderOf(bot));
 });
 
 // Taking over a chat's computer (D16): anyone who can open the chat takes it over, from the bot or from another person,

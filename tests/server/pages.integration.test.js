@@ -116,6 +116,12 @@ test("a page is saved, versioned, ticked, framed, opened on its own, moved and r
   const [body, seal] = frameToken(src).split(".");
   const forged = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(body, "base64url").toString()), p: "/files/bot/Pages/secret.html" })).toString("base64url");
   await notFound(() => pages.serve({ frameToken: `${forged}.${seal}`, rest: "secret.html" }), "a token changed to name another page");
+  // A page that is there, in another home: a token changed to name it opens nothing, as its seal no longer holds.
+  const theirs = await store.resolve(store.botPlace({ homeId: other.homeId, botId: other.botId }), "/files/bot/Pages/party.html");
+  await fs.mkdir(path.dirname(theirs), { recursive: true });
+  await fs.writeFile(theirs, "<p>Their party</p>");
+  const elsewhere = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(body, "base64url").toString()), h: other.homeId, b: other.botId })).toString("base64url");
+  await notFound(() => pages.serve({ frameToken: `${elsewhere}.${seal}`, rest: "party.html" }), "a token changed to name another home's page");
   await notFound(() => pages.serve({ frameToken: "not-a-token", rest: "party.html" }), "no token at all");
   const now = Date.now;
   Date.now = () => now() + 13 * 3600 * 1000;

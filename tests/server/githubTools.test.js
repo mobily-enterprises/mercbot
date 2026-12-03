@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { z } from "zod";
-import { activity } from "../../packages/bots/src/server/githubApps.js";
+import { activity, githubText } from "../../packages/bots/src/server/githubApps.js";
 import { GITHUB_ACTIONS, buildGithubTools } from "../../packages/bots/src/server/githubTools.js";
 import { accessOf, appKey } from "../support/appKey.mjs";
 
@@ -62,6 +62,147 @@ test("reads: a file's text, a failed run's log, a pull request's changes, guarde
   assert.deepEqual(attempted, ["github_code", "github_code", "github_pulls"]);
   assert.ok(calls.every((call) => call.url.startsWith("https://api.github.com/")));
   assert.equal((await tools.githubCode.execute({ action: "branches" })).error, "Give the repository as owner/name in repo.");
+});
+
+// GitHub's jobs of a run, paged as GitHub pages them: 30 a page unless per_page asks (100 at most), with the run's total.
+function githubJobs(context, jobs) {
+  const calls = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const address = new URL(String(url));
+    calls.push(address.pathname + address.search);
+    if (address.pathname.endsWith("/logs")) return new Response(`log of ${address.pathname.split("/").at(-2)}`, { status: 200 });
+    const size = Math.min(Number(address.searchParams.get("per_page") || 30), 100);
+    const page = Number(address.searchParams.get("page") || 1);
+    return Response.json({ total_count: jobs.length, jobs: jobs.slice((page - 1) * size, page * size) });
+  };
+  context.after(() => { globalThis.fetch = original; });
+  return calls;
+}
+const matrixJobs = (count, failed) => Array.from({ length: count }, (_, index) => ({
+  id: index + 1,
+  name: `test (${index + 1})`,
+  conclusion: index + 1 === failed ? "failure" : "success",
+  steps: [{ name: "npm test", conclusion: index + 1 === failed ? "failure" : "success" }]
+}));
+
+test("run_logs reads every job of a run of 120 jobs, and the log of a failed one past GitHub's first page", async (context) => {
+  const calls = githubJobs(context, matrixJobs(120, 115));
+  const tools = buildGithubTools({ ...shared, attempt: async () => ({}), attempted: [], removed: [] });
+  const logs = await tools.githubCode.execute({ action: "run_logs", repo: "pat/app", runId: 77 });
+  assert.equal(logs.result.jobs.length, 120);
+  assert.deepEqual(logs.result.jobs[114], { name: "test (115)", result: "failure", failedSteps: ["npm test"] });
+  assert.equal(logs.result.logOfFailedJob, "<<log of 115>>");
+  assert.equal(logs.result.more, undefined);
+  assert.deepEqual(calls, [
+    "/repos/pat/app/actions/runs/77/jobs?per_page=100&page=1",
+    "/repos/pat/app/actions/runs/77/jobs?per_page=100&page=2",
+    "/repos/pat/app/actions/jobs/115/logs"
+  ]);
+});
+
+test("run_logs reads a run's first 300 jobs at most, and says how many more it has", async (context) => {
+  const calls = githubJobs(context, matrixJobs(320, 0));
+  const tools = buildGithubTools({ ...shared, attempt: async () => ({}), attempted: [], removed: [] });
+  const logs = await tools.githubCode.execute({ action: "run_logs", repo: "pat/app", runId: 77 });
+  assert.equal(logs.result.jobs.length, 300);
+  assert.equal(logs.result.more, "The run has 320 jobs; these are its first 300. A failed job among the other 20 isn't shown: see the run on GitHub.");
+  assert.equal(logs.result.logOfFailedJob, undefined);
+  assert.equal(calls.length, 3);
+});
+
+test("compare says how many of a long range's commits it leaves out, so a release's 30 newest aren't taken for all of them", async (context) => {
+  const commits = Array.from({ length: 120 }, (_, index) => ({ sha: `${String(index).padStart(7, "0")}abc`, commit: { message: `change ${index + 1}` } }));
+  fakeGithub(context, { "/compare/v1...v2": [200, { status: "ahead", ahead_by: 120, behind_by: 0, total_commits: 120, commits, files: [] }] });
+  const tools = buildGithubTools({ ...shared, attempt: async () => ({}), attempted: [], removed: [] });
+  const found = await tools.githubCode.execute({ action: "compare", repo: "pat/app", base: "v1", head: "v2" });
+  assert.equal(found.result.commits.length, 30);
+  assert.equal(found.result.commits[0].message, "change 91");
+  assert.equal(found.result.more, "The range has 120 commits; these are its newest 30, and the 90 before them aren't listed.");
+});
+
+test("compare of a short range lists every commit and says nothing more", async (context) => {
+  const commits = Array.from({ length: 4 }, (_, index) => ({ sha: `${index}000000abc`, commit: { message: `change ${index + 1}` } }));
+  fakeGithub(context, { "/compare/v1...v2": [200, { status: "ahead", ahead_by: 4, behind_by: 0, total_commits: 4, commits, files: [] }] });
+  const tools = buildGithubTools({ ...shared, attempt: async () => ({}), attempted: [], removed: [] });
+  const found = await tools.githubCode.execute({ action: "compare", repo: "pat/app", base: "v1", head: "v2" });
+  assert.equal(found.result.commits.length, 4);
+  assert.equal(found.result.more, undefined);
+});
+
+// A list GitHub pages (pull requests, a branch's commits): 30 a page unless per_page asks, the page asked for by page.
+function githubList(context, rows) {
+  const calls = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const address = new URL(String(url));
+    calls.push(address.pathname + address.search);
+    const size = Math.min(Number(address.searchParams.get("per_page") || 30), 100);
+    const page = Number(address.searchParams.get("page") || 1);
+    return Response.json(rows.slice((page - 1) * size, page * size));
+  };
+  context.after(() => { globalThis.fetch = original; });
+  return calls;
+}
+const pulls = (count) => Array.from({ length: count }, (_, index) => ({
+  number: count - index,
+  title: `Change ${count - index}`,
+  user: { login: "pat" },
+  head: { ref: `change-${count - index}` },
+  base: { ref: "main" },
+  draft: false,
+  updated_at: "2026-11-01T00:00:00Z",
+  html_url: `https://github.com/pat/app/pull/${count - index}`
+}));
+
+test("pull requests: a release's 45 merged ones are read page by page, each full page saying to ask for the next", async (context) => {
+  const calls = githubList(context, pulls(45));
+  const tools = buildGithubTools({ ...shared, attempt: async () => ({}), attempted: [], removed: [] });
+  const first = await tools.githubPulls.execute({ action: "list", repo: "pat/app", state: "closed" });
+  assert.deepEqual(first.result.pulls.map((pull) => pull.number), Array.from({ length: 20 }, (_, index) => 45 - index));
+  assert.deepEqual(first.result.pulls[0], { number: 45, title: "Change 45", author: "pat", branch: "change-45 → main", draft: false, updated: "2026-11-01T00:00:00Z", link: "https://github.com/pat/app/pull/45" });
+  assert.equal(first.result.page, 1);
+  assert.equal(first.result.more, "This is page 1, a full page of 20: there may be more on page 2.");
+  const second = await tools.githubPulls.execute({ action: "list", repo: "pat/app", state: "closed", page: 2 });
+  assert.deepEqual(second.result.pulls.map((pull) => pull.number), Array.from({ length: 20 }, (_, index) => 25 - index));
+  assert.equal(second.result.more, "This is page 2, a full page of 20: there may be more on page 3.");
+  const last = await tools.githubPulls.execute({ action: "list", repo: "pat/app", state: "closed", page: 3 });
+  assert.deepEqual(last.result.pulls.map((pull) => pull.number), [5, 4, 3, 2, 1]);
+  assert.equal(last.result.page, 3);
+  assert.equal(last.result.more, undefined);
+  assert.deepEqual(calls, [
+    "/repos/pat/app/pulls?state=closed&per_page=20&page=1",
+    "/repos/pat/app/pulls?state=closed&per_page=20&page=2",
+    "/repos/pat/app/pulls?state=closed&per_page=20&page=3"
+  ]);
+});
+
+test("commits: a long branch's commits are read page by page, each full page saying to ask for the next", async (context) => {
+  const commits = Array.from({ length: 30 }, (_, index) => ({
+    sha: `${String(30 - index).padStart(7, "0")}abc`,
+    commit: { message: `change ${30 - index}\n\ndetail`, author: { name: "Pat", date: "2026-11-01T00:00:00Z" } },
+    author: { login: "pat" },
+    html_url: `https://github.com/pat/app/commit/${30 - index}`
+  }));
+  const calls = githubList(context, commits);
+  const tools = buildGithubTools({ ...shared, attempt: async () => ({}), attempted: [], removed: [] });
+  const first = await tools.githubCode.execute({ action: "commits", repo: "pat/app", branch: "main" });
+  assert.equal(first.result.commits.length, 20);
+  assert.deepEqual(first.result.commits[0], { sha: "0000030", message: "change 30", author: "pat", date: "2026-11-01T00:00:00Z", link: "https://github.com/pat/app/commit/30" });
+  assert.equal(first.result.more, "This is page 1, a full page of 20: there may be more on page 2.");
+  const last = await tools.githubCode.execute({ action: "commits", repo: "pat/app", branch: "main", page: 2 });
+  assert.deepEqual(last.result.commits.map((commit) => commit.message), Array.from({ length: 10 }, (_, index) => `change ${10 - index}`));
+  assert.equal(last.result.page, 2);
+  assert.equal(last.result.more, undefined);
+  assert.deepEqual(calls, ["/repos/pat/app/commits?sha=main&per_page=20&page=1", "/repos/pat/app/commits?sha=main&per_page=20&page=2"]);
+});
+
+test("the pull request and commit lists take the page to read, which their tools say", () => {
+  const tools = buildGithubTools({ ...shared, attempt: async () => ({}), attempted: [], removed: [] });
+  assert.equal(tools.githubPulls.inputSchema.safeParse({ action: "list", repo: "pat/app", page: 3 }).success, true);
+  assert.equal(tools.githubPulls.inputSchema.safeParse({ action: "list", repo: "pat/app", page: 0 }).success, false);
+  assert.match(tools.githubPulls.description, /list them in a repository \(state open, closed or all; 20 a page, page for the next\)/u);
+  assert.match(tools.githubCode.description, /commits \(of a branch, a path, since a date; 20 a page, page for the next\)/u);
 });
 
 test("changes go through approvals, ask unless the person asked, and say what changed", async (context) => {
@@ -165,4 +306,22 @@ test("GitHub's requests go through the account's own paced fetch; out of request
   assert.equal(busy.code, "integrations_app_busy");
   assert.equal(busy.error, "GitHub is busy: try again in 600 s. Nothing was done.", "until GitHub's window starts again");
   assert.equal(calls.length - before, 1, "reported at once, not tried again");
+});
+
+test("a run's log past 50 MB is read no further, and its answer says it stopped there", async () => {
+  const read = { chunks: 0 };
+  const chunk = new Uint8Array(1024 * 1024).fill(97);
+  const key = {
+    token: "t",
+    fetch: async () => new Response(new ReadableStream({
+      pull(controller) {
+        if (read.chunks >= 80) return controller.close();
+        read.chunks += 1;
+        controller.enqueue(chunk);
+      }
+    }), { status: 200 })
+  };
+  const log = await githubText(key, "/repos/pat/app/actions/jobs/9/logs");
+  assert.equal(read.chunks, 52, "it stops at the first MiB past 50");
+  assert.equal(log, `[This log is over 50 MB, so only its first 50 MB were read; what follows is the end of those.]\n${"a".repeat(20000)}`);
 });

@@ -6,9 +6,12 @@ import { AwsV4Signer } from "aws4fetch";
 // endpoint as Garage and MinIO are, holding its objects in memory. Every request's AWS signature (SigV4) is worked out
 // again from what reached it, as S3 checks it, and a wrong one refused with S3's own codes. It answers PutObject (with
 // If-None-Match: * unless `ignoreIfNoneMatch`, as some stores do, or, with `refuseConditionalWrites`, refusing a write
-// with If-None-Match or If-Match 501 NotImplemented, as some stores do), GetObject, DeleteObject and
-// ListObjectsV2 (pages of `pageSize` keys, with continuation tokens), with MD5 ETags and LastModified, and records each
-// request.
+// with If-None-Match or If-Match 501 NotImplemented, as some stores do), GetObject, DeleteObject,
+// DeleteObjects (POST ?delete: up to 1,000 keys, with the checksum S3 requires of it, Quiet or each key answered; with
+// `oldDeletes`, refusing the CRC32 checksum header the AWS SDK sends, as older stores do: "not-implemented" answers 501
+// NotImplemented, "md5" wants Content-MD5 alone) and
+// ListObjectsV2 (pages of `pageSize` keys, with continuation tokens, a delimiter rolled up into CommonPrefixes), with
+// MD5 ETags and LastModified, and records each request.
 
 const xmlEscape = (text) => String(text).replace(/[<>&"']/gu, (char) => `&#${char.codePointAt(0)};`);
 const xml = (status, code, message) => ({
@@ -33,7 +36,9 @@ async function refusal(request, { region, accessKeyId, secretAccessKey }) {
     secretAccessKey,
     region,
     service: "s3",
-    datetime: String(request.headers["x-amz-date"] || "")
+    datetime: String(request.headers["x-amz-date"] || ""),
+    // Exactly the headers the request signed: the AWS SDK signs Content-Type and Content-Length, aws4fetch never does.
+    allHeaders: true
   });
   return (await signer.signature()) === signature ? null : xml(403, "SignatureDoesNotMatch", "The request signature doesn't match.");
 }
@@ -41,11 +46,11 @@ async function refusal(request, { region, accessKeyId, secretAccessKey }) {
 /**
  * @param {{ after: (work: () => unknown) => void }} context the test's context, which closes the server
  * @param {{ bucket?: string, region?: string, accessKeyId?: string, secretAccessKey?: string, pageSize?: number,
- *   ignoreIfNoneMatch?: boolean, refuseConditionalWrites?: boolean }} [options]
+ *   ignoreIfNoneMatch?: boolean, refuseConditionalWrites?: boolean, oldDeletes?: "not-implemented" | "md5" | null }} [options]
  */
 export async function startS3Bucket(context, {
   bucket = "mercbot-files", region = "garage", accessKeyId = "GKtest", secretAccessKey = "test-secret", pageSize = 1000, ignoreIfNoneMatch = false,
-  refuseConditionalWrites = false
+  refuseConditionalWrites = false, oldDeletes = null
 } = {}) {
   /** @type {Map<string, { body: Buffer, etag: string, modified: Date }>} */
   const objects = new Map();
@@ -55,10 +60,16 @@ export async function startS3Bucket(context, {
   function list(query) {
     const prefix = query.get("prefix") || "";
     const after = query.get("continuation-token") || "";
-    const keys = [...objects.keys()].filter((key) => key.startsWith(prefix) && key > after).sort();
+    // With a delimiter, what's past it is rolled up into one CommonPrefixes entry per folder, which counts towards the
+    // page as a key does, as S3 answers.
+    const delimiter = query.get("delimiter") || "";
+    const folderAt = (key) => (delimiter ? key.indexOf(delimiter, prefix.length) : -1);
+    const rolled = (key) => (folderAt(key) === -1 ? key : key.slice(0, folderAt(key) + delimiter.length));
+    const keys = [...new Set([...objects.keys()].filter((key) => key.startsWith(prefix)).map(rolled))].filter((key) => key > after).sort();
     const page = keys.slice(0, pageSize);
     const truncated = keys.length > page.length;
     const contents = page.map((key) => {
+      if (folderAt(key) !== -1) return `<CommonPrefixes><Prefix>${xmlEscape(key)}</Prefix></CommonPrefixes>`;
       const object = objects.get(key);
       return `<Contents><Key>${xmlEscape(key)}</Key><LastModified>${object.modified.toISOString()}</LastModified><ETag>${xmlEscape(object.etag)}</ETag>` +
         `<Size>${object.body.length}</Size><StorageClass>STANDARD</StorageClass></Contents>`;
@@ -68,6 +79,33 @@ export async function startS3Bucket(context, {
       body: `<?xml version="1.0" encoding="UTF-8"?><ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Name>${xmlEscape(bucket)}</Name>` +
         `<Prefix>${xmlEscape(prefix)}</Prefix><KeyCount>${page.length}</KeyCount><MaxKeys>${pageSize}</MaxKeys><IsTruncated>${truncated}</IsTruncated>` +
         `${truncated ? `<NextContinuationToken>${xmlEscape(page.at(-1))}</NextContinuationToken>` : ""}${contents}</ListBucketResult>`
+    };
+  }
+
+  /** DeleteObjects: the keys of a <Delete> body, each deleted (a missing one too, as S3 answers), at most 1,000. */
+  function deleteMany(request, body) {
+    // S3 refuses a DeleteObjects that carries neither Content-MD5 nor a checksum of its body.
+    const checksummed = Object.keys(request.headers).some((name) => name.startsWith("x-amz-checksum-"));
+    if (oldDeletes === "not-implemented" && checksummed) {
+      return xml(501, "NotImplemented", "A header you provided implies functionality that is not implemented");
+    }
+    if (oldDeletes === "md5" && !request.headers["content-md5"]) {
+      return xml(400, "InvalidRequest", "Missing required header for this request: Content-Md5");
+    }
+    if (!request.headers["content-md5"] && !checksummed) {
+      return xml(400, "InvalidRequest", "Missing required header for this request: Content-Md5");
+    }
+    const text = body.toString("utf8");
+    const unescape = (value) => value.replace(/&#(\d+);/gu, (_, code) => String.fromCodePoint(Number(code)))
+      .replace(/&lt;/gu, "<").replace(/&gt;/gu, ">").replace(/&quot;/gu, "\"").replace(/&apos;/gu, "'").replace(/&amp;/gu, "&");
+    const keys = [...text.matchAll(/<Object>\s*<Key>([\s\S]*?)<\/Key>/gu)].map((match) => unescape(match[1]));
+    if (!keys.length || keys.length > 1000) return xml(400, "MalformedXML", "The XML you provided was not well-formed or did not validate against our published schema.");
+    for (const key of keys) objects.delete(key);
+    const quiet = /<Quiet>\s*true\s*<\/Quiet>/u.test(text);
+    const deleted = quiet ? "" : keys.map((key) => `<Deleted><Key>${xmlEscape(key)}</Key></Deleted>`).join("");
+    return {
+      status: 200,
+      body: `<?xml version="1.0" encoding="UTF-8"?><DeleteResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">${deleted}</DeleteResult>`
     };
   }
 
@@ -82,6 +120,7 @@ export async function startS3Bucket(context, {
     const [name, ...rest] = url.pathname.slice(1).split("/");
     if (decodeURIComponent(name) !== bucket) return xml(404, "NoSuchBucket", "The specified bucket does not exist");
     const key = decodeURIComponent(rest.join("/"));
+    if (!key && request.method === "POST" && url.searchParams.has("delete")) return deleteMany(request, body);
     if (!key) return request.method === "GET" && url.searchParams.get("list-type") === "2" ? list(url.searchParams) : xml(405, "MethodNotAllowed", "Not allowed.");
     if (request.method === "PUT") {
       if (refuseConditionalWrites && (request.headers["if-none-match"] || request.headers["if-match"])) {

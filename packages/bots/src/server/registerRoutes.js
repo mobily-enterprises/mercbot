@@ -114,6 +114,11 @@ export function registerRoutes(http, { bots, approvals, notices, meter, records,
   // Everything here belongs to a home (D-36): routes live under /api/w/:workspaceSlug/…, and
   // JSKIT checks membership and fills request.workspace first.
   const auth = { auth: "required", contextPolicy: "required", visibility: checkRouteVisibility("workspace_user") };
+  // A route that starts billed AI work (a reply, the working line, a plan, a draft, a note, a discussion's round, the
+  // welcome chat and its onboarding steps, teaching a bot) takes at most 60 requests a minute from one client address:
+  // plenty for a person, and a runaway page or a script can't run up the home's AI bill (429 past it). JSKIT counts them
+  // per route, by client address, in each server's memory.
+  const aiWork = { ...auth, rateLimit: { max: 60, timeWindow: "1 minute" } };
   /** Owners and admins of the home in the address may change what's shared there (D-36). */
   const manages = (request) => hasPermission(request.permissions, "workspace.settings.update");
   const home = "/api/w/:workspaceSlug";
@@ -121,12 +126,18 @@ export function registerRoutes(http, { bots, approvals, notices, meter, records,
   const body = (request) => request.body || {};
   const { chats } = bots;
 
-  // Chats (D-112, R2): the person's chat list, New room, the public rooms they aren't in (a page at a time, ?after= the
-  // page before's next), one chat, and its members. Each change answers the chat as the page shows it (or the list),
-  // and tells everyone in it, or everyone in the home for a public room (a `chat` event).
+  // Chats (D-112, R2): the person's chat list (its archived chats apart, ?archived=only), New room, the public rooms they
+  // aren't in (a page at a time, ?after= the page before's next), one chat, and its members. Each change answers the chat
+  // as the page shows it (or the list), and tells everyone in it, or everyone in the home for a public room (a `chat` event).
   router.register("GET", `${home}/chats`, auth, handle(async (request, _user, options) => {
-    const { hidden, archived, after } = request.query || {};
-    return chats.list({ hidden: hidden === "1", archived: archived === "1", after: after || null }, options);
+    const { hidden, archived, after, q, ids } = request.query || {};
+    return chats.list({
+      hidden: hidden === "1",
+      archived: archived === "only" ? "only" : false,
+      after: typeof after === "string" && after ? after : null,
+      q: typeof q === "string" ? q.slice(0, 80) : "",
+      ids: typeof ids === "string" && ids ? ids.split(",").slice(0, 100) : null
+    }, options);
   }));
   router.register("POST", `${home}/chats`, auth, handle(async (request, _user, options) => chats.create(body(request), options)));
   router.register("GET", `${home}/chats/public`, auth, handle(async (request, _user, options) =>
@@ -156,6 +167,9 @@ export function registerRoutes(http, { bots, approvals, notices, meter, records,
     chats.removePerson(request.params.chatId, request.params.userId, options)));
   router.register("POST", `${chat}/bots`, auth, handle(async (request, _user, options) =>
     chats.addBot(request.params.chatId, request.body?.botId, options)));
+  // Invite's picks, people and bots at once: { people: userIds, bots: botIds }.
+  router.register("POST", `${chat}/members`, auth, handle(async (request, _user, options) =>
+    chats.addMembers(request.params.chatId, { people: request.body?.people, bots: request.body?.bots }, options)));
   // The bot in the address is the chat's: an archived one can be taken out of it.
   router.register("DELETE", `${chat}/bots/:botId`, auth, handle(async (request, _user, options) =>
     chats.removeBot(request.params.chatId, request.params.botId, options), { archived: true }));
@@ -183,7 +197,7 @@ export function registerRoutes(http, { bots, approvals, notices, meter, records,
     chats.deleteSection(request.params.sectionId, options)));
   // Continue with others (D-114): the hand-over note the direct chat's bot writes for a new chat with more people and
   // bots, one billed call refused in a paused home; nothing is kept, and New chat's own route makes the chat.
-  router.register("POST", `${chat}/hand-over-note`, auth, handle(async (request, _user, options) => {
+  router.register("POST", `${chat}/hand-over-note`, aiWork, handle(async (request, _user, options) => {
     await unlessPaused(request);
     return bots.handOverNote(request.params.chatId, options);
   }));
@@ -201,12 +215,12 @@ export function registerRoutes(http, { bots, approvals, notices, meter, records,
     bots.chat.messages(request.params.chatId, { since: request.query?.since, before: request.query?.before }, options)));
   router.register("GET", `${chat}/find`, auth, handle(async (request, _user, options) =>
     bots.chat.findOlder(request.params.chatId, { q: request.query?.q, before: request.query?.before }, options)));
-  router.register("POST", `${chat}/messages`, auth, handle(async (request, _user, options) =>
+  router.register("POST", `${chat}/messages`, aiWork, handle(async (request, _user, options) =>
     bots.chat.sendMessage(request.params.chatId, body(request), options)));
-  router.register("POST", `${chat}/reply`, auth, handle(async (request, user, options) =>
+  router.register("POST", `${chat}/reply`, aiWork, handle(async (request, user, options) =>
     bots.chat.reply(request.params.chatId, body(request), user.displayName, options)));
   // The status line is an AI call of its own: a paused home's reply says why instead.
-  router.register("POST", `${chat}/messages/:messageId/activity`, auth, handle(async (request, _user, options) =>
+  router.register("POST", `${chat}/messages/:messageId/activity`, aiWork, handle(async (request, _user, options) =>
     (await meter.pausedMessage(request.workspace.id))
       ? { status: "", messages: [] }
       : bots.chat.describeWork(request.params.chatId, request.params.messageId, options)));
@@ -231,13 +245,13 @@ export function registerRoutes(http, { bots, approvals, notices, meter, records,
     bots.chat.settleDraft(request.params.chatId, request.params.messageId, body(request), options)));
   // Discuss (D-115): a card proposed with its question, then Start, One more round, Wrap up, Cancel and Stop on it.
   const discussion = `${chat}/discussions/:messageId`;
-  router.register("POST", `${chat}/discussions`, auth, handle(async (request, _user, options) =>
+  router.register("POST", `${chat}/discussions`, aiWork, handle(async (request, _user, options) =>
     bots.chat.discuss(request.params.chatId, body(request), options)));
-  router.register("POST", `${discussion}/start`, auth, handle(async (request, _user, options) =>
+  router.register("POST", `${discussion}/start`, aiWork, handle(async (request, _user, options) =>
     bots.chat.startDiscussion(request.params.chatId, request.params.messageId, body(request), options)));
-  router.register("POST", `${discussion}/round`, auth, handle(async (request, _user, options) =>
+  router.register("POST", `${discussion}/round`, aiWork, handle(async (request, _user, options) =>
     bots.chat.discussMore(request.params.chatId, request.params.messageId, body(request), options)));
-  router.register("POST", `${discussion}/wrap`, auth, handle(async (request, _user, options) =>
+  router.register("POST", `${discussion}/wrap`, aiWork, handle(async (request, _user, options) =>
     bots.chat.wrapUpDiscussion(request.params.chatId, request.params.messageId, body(request), options)));
   router.register("POST", `${discussion}/cancel`, auth, handle(async (request, _user, options) =>
     bots.chat.cancelDiscussion(request.params.chatId, request.params.messageId, options)));
@@ -249,15 +263,15 @@ export function registerRoutes(http, { bots, approvals, notices, meter, records,
   router.register("POST", `${chat}/stop`, auth, handle(async (request, _user, options) =>
     bots.chat.stopWork(request.params.chatId, options), { archived: true }));
   // The welcome chat (B's onboarding): made at a person's first visit with the main bot, and its steps.
-  router.register("POST", `${home}/chats/welcome`, auth, handle(async (_request, _user, options) => bots.chat.welcome(options)));
-  router.register("POST", `${chat}/onboarding/advance`, auth, handle(async (request, user, options) =>
+  router.register("POST", `${home}/chats/welcome`, aiWork, handle(async (_request, _user, options) => bots.chat.welcome(options)));
+  router.register("POST", `${chat}/onboarding/advance`, aiWork, handle(async (request, user, options) =>
     bots.chat.advanceOnboarding(request.params.chatId, String(request.body?.step || ""), user, options)));
-  router.register("POST", `${chat}/onboarding/name`, auth, handle(async (request, _user, options) =>
+  router.register("POST", `${chat}/onboarding/name`, aiWork, handle(async (request, _user, options) =>
     bots.chat.chooseName(request.params.chatId, String(request.body?.name || ""), options)));
   // A bot in a chat: a voice call's seconds, and teaching it on the chat's computer (D14: the chat's).
   router.register("POST", `${chat}/bots/:botId/voice-call`, auth, handle(async (request, _user, options) =>
     bots.chat.recordVoiceCall(request.params.chatId, request.params.botId, request.body?.seconds, options)));
-  router.register("POST", `${chat}/bots/:botId/teach/start`, auth, handle(async (request, _user, options) => {
+  router.register("POST", `${chat}/bots/:botId/teach/start`, aiWork, handle(async (request, _user, options) => {
     await unlessPaused(request);
     return bots.chat.startTeaching(request.params.chatId, request.params.botId, options);
   }));
@@ -312,7 +326,7 @@ export function registerRoutes(http, { bots, approvals, notices, meter, records,
   router.register("DELETE", `${home}/bots/:botId/library/pages/:messageId`, auth, handle(async (request, _user, options) =>
     bots.deletePage(request.params.botId, request.params.messageId, options)));
   // The "/" picker's skills in a chat (?chat=): the person's own only in a Private chat of theirs alone.
-  router.register("GET", `${home}/bot-skills`, auth, handle(async (request, _user, options) => bots.skillsFor(request.query?.chat, options)));
+  router.register("GET", `${home}/bot-skills`, auth, handle(async (request, _user, options) => bots.skillsFor(request.query?.chat, { q: request.query?.q, limit: request.query?.limit }, options)));
   router.register("GET", `${home}/search`, auth, handle(async (request, _user, options) => bots.search(request.query?.q, options)));
   // Notices this server may have missed (its listening connection was replaced) end every open stream, and each page
   // connects again and catches up (useChatEvents.js). Heard from the first stream on: before it there's none to end.
@@ -372,14 +386,14 @@ export function registerRoutes(http, { bots, approvals, notices, meter, records,
     bots.addTeam(request.params.teamId, request.body?.templates, options)));
   // Add bots' suggestions (D-109): a plan, one billed call like a reply, refused in a paused home, with nothing kept; and
   // Add N bots, the bots ticked on it, for everyone in the home, as One bot is.
-  router.register("POST", `${home}/bots/plan`, auth, handle(async (request, _user, options) => {
+  router.register("POST", `${home}/bots/plan`, aiWork, handle(async (request, _user, options) => {
     await unlessPaused(request);
     return bots.proposeBots(body(request), options);
   }));
   router.register("POST", `${home}/bots/batch`, auth, handle(async (request, _user, options) =>
     bots.addBots(body(request), options)));
   // A template drafted by the bot (D-98): one billed call, like a reply, refused in a paused home; nothing is kept.
-  router.register("POST", `${home}/bots/templates/draft`, auth, handle(async (request, _user, options) => {
+  router.register("POST", `${home}/bots/templates/draft`, aiWork, handle(async (request, _user, options) => {
     await unlessPaused(request);
     return bots.draftTemplate(body(request), options);
   }));
@@ -436,6 +450,7 @@ export function registerRoutes(http, { bots, approvals, notices, meter, records,
   }, { archived: true }));
   router.register("GET", `${home}/common-knowledge`, auth, handle(async (request, _user, options) =>
     bots.commonKnowledge.list({ after: typeof request.query?.after === "string" ? request.query.after : null }, options)));
+  router.register("GET", `${home}/common-knowledge/count`, auth, handle(async (_request, _user, options) => bots.commonKnowledge.count(options)));
   router.register("DELETE", `${home}/common-knowledge/:entryId`, auth, handle(async (request, _user, options) =>
     bots.commonKnowledge.remove(request.params.entryId, options)));
 

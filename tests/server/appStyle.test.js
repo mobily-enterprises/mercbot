@@ -59,3 +59,30 @@ test("any part can carry class names for the app's CSS", () => {
   assert.deepEqual(checkApp(app({ type: "text", value: "Hi", class: "hero wide" }), []), []);
   assert.match(JSON.stringify(checkApp(app({ type: "text", value: "Hi", class: "Hero!" }), [])), /names for the app's CSS/u);
 });
+
+// The area's own fence (contain: paint, isolation: isolate) comes first, so the area itself (`:root`, `html` and `body`)
+// takes nothing that would undo it, lift it out of its place or move it over Mercbot; inside it, anything goes.
+test("an app's CSS that moves, lifts or unfences its own area is refused, saying why; inside the area it's allowed", () => {
+  const messages = (text) => checkStyle(text).errors.map((error) => error.message);
+  const why = "is the app's area itself, which stays where Mercbot puts it, painting only inside itself: leave it out, and style the parts inside it (.x-…) instead.";
+  const fenced = [
+    ["contain", "none"], ["isolation", "auto"], ["position", "fixed"], ["inset", "0"], ["inset-block-start", "0"], ["top", "0"],
+    ["left", "0"], ["right", "0"], ["bottom", "0"], ["transform", "translateY(-200px)"], ["-webkit-transform", "none"],
+    ["translate", "0 -200px"], ["scale", "3"], ["rotate", "10deg"], ["zoom", "4"], ["z-index", "99999"], ["display", "contents"],
+    ["all", "unset"], ["animation", "lift 1s forwards"], ["animation-name", "lift"]
+  ];
+  for (const [prop, value] of fenced) {
+    for (const selector of [":root", "html", "body", "body:hover", ":root.x-dark"]) {
+      assert.deepEqual(messages(`${selector} { ${prop}: ${value} }`), [`"${selector} { ${prop} }" ${why}`], `${selector} { ${prop} }`);
+    }
+  }
+  assert.deepEqual(messages(".x-a, body { position: fixed }"), [`"body { position }" ${why}`], "one selector of a list reaching the area is enough");
+  assert.deepEqual(messages("@media (max-width: 600px) { :root { display: none } }"), [`":root { display }" ${why}`], "within @media too");
+  assert.deepEqual(
+    messages(`:root { color: red; background: url("data:image/png;base64,AAAA"); --x: 1; font-family: serif }
+      body .x-hero, :root > .x-a, html .x-b { position: fixed; inset: 0; z-index: 2; transform: scale(1.1); display: grid; animation: pop 1s }
+      @keyframes pop { from { transform: scale(0.9) } to { transform: none } }`),
+    [],
+    "the area's colours and fonts, and anything inside it"
+  );
+});

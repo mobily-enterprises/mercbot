@@ -80,9 +80,19 @@ export function createBotRepository({ resources, workspaces, homeTemplates }) {
     return get(id, options);
   }
 
-  /** Changes to one bot, given in its columns' names. */
+  /**
+   * Changes to one bot, given in its columns' names. With `onlyIf` (columns, by name, and the values they must still
+   * hold), they're written only while those hold, compared by the UPDATE itself, so a change made meanwhile on another
+   * server is never overwritten. Answers whether the bot was changed.
+   * @param {string} botId
+   * @param {Record<string, unknown>} columns
+   * @param {CallOptions & { onlyIf?: Record<string, unknown> }} options
+   * @returns {Promise<boolean>}
+   */
   async function update(botId, columns, options) {
-    await bots.patch(String(botId), fieldsOf(columns), { ...passedOn(options), returning: "none" });
+    const onlyIf = options.onlyIf ? { onlyIf: fieldsOf(options.onlyIf) } : {};
+    const written = await bots.patch(String(botId), fieldsOf(columns), { ...passedOn(options), ...onlyIf, returning: "id" });
+    return written != null;
   }
 
   /** The home's main bot is no longer the main one: another becomes it. */

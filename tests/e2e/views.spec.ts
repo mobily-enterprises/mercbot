@@ -197,7 +197,7 @@ test("on a phone the card, the viewer and its actions all fit", async ({ page },
 });
 
 test("a view shared by an app can't be retired; one that isn't can", async ({ page }) => {
-  expectRefusal(`409 POST /api${HOME}/apps/${own.everyones.slug}/retire`, `404 GET /api${HOME}/apps/${own.mine.slug}`);
+  expectRefusal(`409 POST /api${HOME}/apps/${own.everyones.slug}/retire`, `404 GET /api${HOME}/apps/${own.mine.slug}`, `404 GET /api${HOME}/apps/${own.mine.slug}/part?look=1`);
   await page.goto(`${HOME}/apps/${own.everyones.slug}`);
   await page.getByRole("button", { name: "Retire this view" }).click();
   await page.locator(".v-overlay--active").getByRole("button", { name: "Retire" }).click();

@@ -11,3 +11,55 @@ diff --git a/node_modules/@jskit-ai/agent-runtime/src/server/goals.js b/node_mod
        await notify(row, { type: "messages" });
      }
    }
+@@ -204,9 +205,13 @@
+     background(runDue());
+   }
+ 
+-  /** The person carrying on with a paused goal makes it active again. */
+-  async function resume(conversationId) {
+-    await goals.resumePaused(conversationId);
++  /**
++   * The person carrying on with a paused goal makes it active again: a conversation's, or each of a list of
++   * conversations' (one statement for all of them).
++   * @param {unknown | unknown[]} conversationIds
++   */
++  async function resume(conversationIds) {
++    await goals.resumePaused(conversationIds);
+   }
+ 
+   // Set once this server is stopping (start's drain): it claims no more rounds, and the one in progress (`rounding`) is
+diff --git a/node_modules/@jskit-ai/agent-runtime/src/server/repositories/goalsRepository.js b/node_modules/@jskit-ai/agent-runtime/src/server/repositories/goalsRepository.js
+--- a/node_modules/@jskit-ai/agent-runtime/src/server/repositories/goalsRepository.js
++++ b/node_modules/@jskit-ai/agent-runtime/src/server/repositories/goalsRepository.js
+@@ -45,8 +45,17 @@
+     return change(id, { round_at: now(), updated_at: now() }, { onlyIf: { round_at: null } });
+   }
+ 
+-  async function resumePaused(conversationId) {
+-    await goals.patchWhere({ conversation_id: conversationKey(conversationId), status: "paused" }, { status: "active", updated_at: now() }, { ...options, onlyIf: { status: "paused" } });
++  /**
++   * The paused goals of a conversation, or of each of a list of them, active again: one statement however many there
++   * are. An empty list changes nothing.
++   * @param {unknown | unknown[]} conversationIds
++   */
++  async function resumePaused(conversationIds) {
++    const keys = [...new Set((Array.isArray(conversationIds) ? conversationIds : [conversationIds]).map((id) => String(conversationKey(id))))];
++    if (keys.length < 1) {
++      return;
++    }
++    await goals.patchWhere({ conversationIn: keys, status: "paused" }, { status: "active", updated_at: now() }, { ...options, onlyIf: { status: "paused" } });
+   }
+ 
+   /** The goal's row once it is leased to this server for a round, or null when no round is due. */
+diff --git a/node_modules/@jskit-ai/agent-runtime/src/server/resources.js b/node_modules/@jskit-ai/agent-runtime/src/server/resources.js
+--- a/node_modules/@jskit-ai/agent-runtime/src/server/resources.js
++++ b/node_modules/@jskit-ai/agent-runtime/src/server/resources.js
+@@ -134,6 +134,8 @@
+       schema: { ...GOAL_FIELDS, ...columns.goals },
+       searchSchema: {
+         statusIn: { type: "array", actualField: "status", filterOperator: "in" },
++        // The goals of several conversations at once (resumePaused): one statement for a list of them.
++        conversationIn: { type: "array", actualField: "conversation_id", filterOperator: "in", items: { type: "id" } },
+         roundDue: { type: "boolean", applyFilter: roundDue }
+       }
+     }),

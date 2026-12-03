@@ -23,17 +23,18 @@ export function routineMenuItems(routine, { toggle, edit, remove }) {
  * A bot card's routines (D-112: a routine belongs to a bot in a chat), with on/off switches. From a chat, this bot's
  * routines in that chat; beside another chat, its routines in every chat the person can open, each naming its chat. A click only
  * highlights a row; right-click offers what routineMenuItems allows. Edit goes through the routine's chat, so the
- * composer gets a request naming it. Routines are made and changed in chats, so they're read again as the open chat's
- * activity changes.
+ * composer gets a request naming it. Routines are made, changed and run in chats, so they're read again when the open
+ * chat's `news` changes (chatView.js detailsNews: Mercbot's own lines and routines' runs, never each message).
  * @param {{
  *   bot: () => import("../../types.js").Bot,
  *   chat: () => import("../../types.js").Chat | null,
  *   tab: import("vue").ComputedRef<string>,
+ *   news: () => string | null,
  *   onEdit: (routine: Record<string, any>) => void,
  *   onFailure: (error: unknown) => void
  * }} options
  */
-export function useBotRoutines({ bot, chat, tab, onEdit, onFailure }) {
+export function useBotRoutines({ bot, chat, tab, news, onEdit, onFailure }) {
   const routines = ref([]);
   const routinesLoaded = ref(false);
 
@@ -125,7 +126,7 @@ export function useBotRoutines({ bot, chat, tab, onEdit, onFailure }) {
     highlightedRoutineId.value = "";
     loadRoutines();
   }, { immediate: true });
-  watch(() => chat()?.lastActivityAt, () => {
+  watch(news, () => {
     if (tab.value === "details" && bot().id) refreshRoutines();
   });
 

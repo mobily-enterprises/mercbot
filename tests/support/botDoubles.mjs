@@ -57,6 +57,7 @@ const neutral = {
     // No computer is awake, so none is put to sleep, none is left behind by a deleted chat, and no sign-in is noted.
     sleepHome: async () => {},
     chatRemoved: async () => {},
+    chatsRemoved: async () => {},
     noteSignIn: async () => {},
     status: async () => null,
     screenshot: async () => null,
@@ -72,6 +73,7 @@ const neutral = {
   integrations: () => ({
     skills: async () => [],
     skillNames: async () => [],
+    skillNamed: async () => null,
     reachableAccounts: async () => [],
     namesOf: async () => new Map(),
     hasConnected: async () => false,
@@ -161,7 +163,7 @@ const turnNeutral = {
     },
     chats: { readableFrom: async () => [], people: async () => [], bots: async () => [] },
     readers: { forBot: () => ({}), of: () => null },
-    directory: { findBot: async () => null, listHomeBots: async () => [], chatBotOf: async () => null }
+    directory: { findBot: async () => null, listHomeBots: async () => [], botNames: async () => new Map(), chatBotOf: async () => null }
   }),
   profiles: () => ({ findById: async () => null }),
   account: () => ({ savedLogins: async () => [], savedLogin: async () => null, saveLogin: missing("Vault") }),

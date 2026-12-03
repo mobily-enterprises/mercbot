@@ -7,6 +7,19 @@ const named = (routines) => `${routines.length === 1 ? "routine" : "routines"} $
 /** The chat's line about its lead or its routines (`body`: its event and text). Run in the change's transaction. */
 const postLine = (messages, chatId, body, txOptions) => messages.append(String(chatId), [{ kind: "event", role: "system", body }], txOptions);
 
+/** The line saying `next` leads the chat now. */
+const leaderLine = (next) => ({ event: "leader", botId: next.botId, text: `${next.botName} leads this chat now: it uses the chat's computer and runs its routines.` });
+/** The line saying the routines moved to the chat's leader `next`. */
+const movedLine = (moved, next) => ({
+  event: "routines_moved",
+  text: `The ${named(moved)} ${moved.length === 1 ? "runs" : "run"} as ${next.botName} now, as it leads this chat.`
+});
+/** The line saying the routines wait, paused, for a bot to join the chat. */
+const waitingLine = (parked) => ({
+  event: "routines_waiting",
+  text: `The ${named(parked)} won't run until a bot joins this chat: paused, ${parked.length === 1 ? "it waits" : "they wait"} for one.`
+});
+
 /**
  * The routines of the chat's seats given move to its leader (D-197: only the leader runs routines in its chat), each as
  * it is, and the chat says so with a line when any moved. Run in the change's transaction.
@@ -20,8 +33,7 @@ export async function routinesToLeader({ work, messages }, chatId, fromChatBotId
   const others = fromChatBotIds.map(String).filter((id) => id !== leader.chatBotId);
   const moved = await work.moveRoutines(others, leader.chatBotId, txOptions);
   if (!moved.length) return;
-  const text = `The ${named(moved)} ${moved.length === 1 ? "runs" : "run"} as ${leader.botName} now, as it leads this chat.`;
-  await postLine(messages, chatId, { event: "routines_moved", text }, txOptions);
+  await postLine(messages, chatId, movedLine(moved, leader), txOptions);
 }
 
 /**
@@ -31,8 +43,7 @@ export async function routinesToLeader({ work, messages }, chatId, fromChatBotId
 async function routinesWait({ work, messages }, chatId, fromChatBotIds, txOptions) {
   const parked = await work.parkRoutines(fromChatBotIds, chatId, txOptions);
   if (!parked.length) return;
-  const text = `The ${named(parked)} won't run until a bot joins this chat: paused, ${parked.length === 1 ? "it waits" : "they wait"} for one.`;
-  await postLine(messages, chatId, { event: "routines_waiting", text }, txOptions);
+  await postLine(messages, chatId, waitingLine(parked), txOptions);
 }
 
 /**
@@ -57,15 +68,14 @@ export async function routinesTakenOver(records, chatId, txOptions) {
 /** The chat's lead given to `next`, chosen so it keeps it, with the chat's line saying so. Run in the change's transaction. */
 async function leadGoesTo({ chats, messages }, chatId, next, txOptions) {
   await chats.chooseLeader(chatId, next.chatBotId, txOptions);
-  const text = `${next.botName} leads this chat now: it uses the chat's computer and runs its routines.`;
-  await postLine(messages, chatId, { event: "leader", botId: next.botId, text }, txOptions);
+  await postLine(messages, chatId, leaderLine(next), txOptions);
 }
 
 /**
  * A bot coming back from the archive (`seats`, its seats): in each chat where no leader is chosen and another bot has
  * led meanwhile, that bot is chosen, so the one coming back, first in the chat, doesn't take the lead and the
  * computer back silently, apart from the routines that went to the other (D-197). Run in the change's transaction, with
- * options reaching every chat.
+ * options reaching every chat: two reads and one write, however many chats.
  * @param {{ chats: object }} records
  * @param {Array<{ id: string, chatId: string }>} seats
  * @param {object} txOptions
@@ -74,10 +84,11 @@ export async function leadershipStays({ chats }, seats, txOptions) {
   const chatIds = [...new Set(seats.map((seat) => seat.chatId))];
   if (!chatIds.length) return;
   const [rows, bots] = await Promise.all([chats.byIds(chatIds, txOptions), chats.botsOf(chatIds, txOptions)]);
-  for (const chat of rows.filter((row) => row.lead_chat_bot_id == null)) {
+  const choices = rows.filter((row) => row.lead_chat_bot_id == null).flatMap((chat) => {
     const leading = leaderIn(bots.get(String(chat.id)) ?? [], null);
-    if (leading) await chats.chooseLeader(chat.id, leading.chatBotId, txOptions);
-  }
+    return leading ? [{ id: String(chat.id), leadChatBotId: leading.chatBotId }] : [];
+  });
+  await chats.chooseLeaders(choices, txOptions);
 }
 
 /**
@@ -112,6 +123,8 @@ export function botLeaves(records, chatId, botId, options) {
  * the chat says so, and the bot's routines there move to it (D-197: leadership passes on, nothing stops running). Run
  * first in the change's transaction, with options reaching every chat (archives.forEveryone). With `leaving` (a bot
  * deleted: its seats go), a chat it leaves with no bot at all keeps its routines, paused, for the next bot that joins.
+ * However many chats: two reads of them, one write of their leaders, one read and one write of the routines, and one
+ * insert of the lines.
  * @param {{ chats: object, work: object, messages: object }} records
  * @param {Array<{ id: string, chatId: string }>} seats
  * @param {object} txOptions
@@ -119,49 +132,58 @@ export function botLeaves(records, chatId, botId, options) {
  * @returns {Promise<string[]>} the chats whose lead passed or whose routines now wait: their people hear of it
  */
 export async function leadershipPasses(records, seats, txOptions, { leaving = false } = {}) {
-  const { chats } = records;
+  const { chats, work, messages } = records;
   const chatIds = [...new Set(seats.map((seat) => seat.chatId))];
-  const changed = [];
-  if (!chatIds.length) return changed;
+  if (!chatIds.length) return [];
   const [rows, bots] = await Promise.all([chats.byIds(chatIds, txOptions), chats.botsOf(chatIds, txOptions)]);
-  for (const chat of rows) {
-    const seat = seats.find((entry) => entry.chatId === String(chat.id));
+  const seatIn = new Map(seats.map((seat) => [String(seat.chatId), String(seat.id)]));
+  // Each chat's change, in id order: the bot that leads it next, or with no bot left (leaving) none, its routines waiting.
+  const changes = rows.flatMap((chat) => {
+    const seat = seatIn.get(String(chat.id));
     // As it was before it went: an archived bot is marked so already.
-    const asBefore = (bot) => (String(bot.chat_bot_id) === seat.id ? { ...bot, archived_at: null } : bot);
+    const asBefore = (bot) => (String(bot.chat_bot_id) === seat ? { ...bot, archived_at: null } : bot);
     const inChat = (bots.get(String(chat.id)) ?? []).map(asBefore);
-    const others = inChat.filter((bot) => String(bot.chat_bot_id) !== seat.id);
-    if (leaving && !others.length) {
-      await routinesWait(records, chat.id, [seat.id], txOptions);
-      changed.push(String(chat.id));
-    }
-    if (leaderIn(inChat, chat.lead_chat_bot_id)?.chatBotId !== seat.id) continue;
+    const others = inChat.filter((bot) => String(bot.chat_bot_id) !== seat);
+    if (leaving && !others.length) return [{ chatId: String(chat.id), seat, next: null }];
+    if (leaderIn(inChat, chat.lead_chat_bot_id)?.chatBotId !== seat) return [];
     const next = leaderIn(others, null);
-    if (!next) continue;
-    await leadGoesTo(records, chat.id, next, txOptions);
-    await routinesToLeader(records, chat.id, [seat.id], next, txOptions);
-    changed.push(String(chat.id));
-  }
-  return changed;
+    return next ? [{ chatId: String(chat.id), seat, next }] : [];
+  });
+  if (!changes.length) return [];
+  const passing = changes.filter((change) => change.next);
+  await chats.chooseLeaders(passing.map((change) => ({ id: change.chatId, leadChatBotId: change.next.chatBotId })), txOptions);
+  const moved = Map.groupBy(await work.passRoutinesOn(changes.map((change) => (change.next
+    ? { fromChatBotId: change.seat, toChatBotId: change.next.chatBotId }
+    : { fromChatBotId: change.seat, waitIn: change.chatId })), txOptions), (routine) => routine.chatBotId);
+  const lines = changes.flatMap(({ chatId, seat, next }) => {
+    const routines = moved.get(seat) ?? [];
+    if (!next) return routines.length ? [{ chatId, kind: "event", body: waitingLine(routines) }] : [];
+    return [{ chatId, kind: "event", body: leaderLine(next) }, ...(routines.length ? [{ chatId, kind: "event", body: movedLine(routines, next) }] : [])];
+  });
+  await messages.appendLines(lines, txOptions);
+  return changes.map((change) => change.chatId);
 }
 
 /**
  * The people of each chat given hear that its members changed and that it has new lines: a lead that passed, routines
- * that moved or wait (D-197). A failure only warns: they see it on their next read.
+ * that moved or wait (D-197), in one statement however many chats. A failure only warns: they see it on their next read.
  * @param {{ chats: object }} records
- * @param {{ publishEach: Function }} notices
+ * @param {{ publishMany: Function }} notices
  * @param {string[]} chatIds
  * @param {object} options reaching every chat (archives.forEveryone)
  */
 export async function tellLeadChanges({ chats }, notices, chatIds, options) {
   if (!chatIds.length) return;
   const people = await chats.peopleOf(chatIds, options);
-  for (const chatId of chatIds) {
-    const to = (people.get(String(chatId)) ?? []).map((person) => String(person.user_id));
-    await Promise.all([
-      notices.publishEach("bots", to, { type: "chat", chatId: String(chatId), change: "members" }),
-      notices.publishEach("bots", to, { type: "messages", chatId: String(chatId) })
-    ]).catch((error) => console.warn("Telling people a chat's leader changed failed; they see it on their next read.", error));
-  }
+  const news = chatIds.flatMap((chatId) => {
+    const keys = (people.get(String(chatId)) ?? []).map((person) => String(person.user_id));
+    return [
+      { keys, event: { type: "chat", chatId: String(chatId), change: "members" } },
+      { keys, event: { type: "messages", chatId: String(chatId) } }
+    ];
+  });
+  await notices.publishMany("bots", news)
+    .catch((error) => console.warn("Telling people a chat's leader changed failed; they see it on their next read.", error));
 }
 
 /**

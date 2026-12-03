@@ -54,7 +54,7 @@ test("the data gate validates, audits atomically and never deletes", async (cont
   await context.test("an update records each changed field's old and new value, and a no-op writes nothing", async () => {
     await gate.update(ctx, "contacts", ana.id, { stage: "Won", email: "ana@example.com" });
     await gate.update(ctx, "contacts", ana.id, { stage: "Won" });
-    const history = await gate.history(ctx, "contacts", ana.id);
+    const { events: history } = await gate.history(ctx, "contacts", ana.id);
     assert.deepEqual(history.map((event) => event.action), ["update", "create"]);
     assert.deepEqual(history[0].changes, { [id("stage")]: ["New", "Won"] });
     assert.equal(history[0].actor.name, "Tester");
@@ -106,7 +106,7 @@ test("the data gate validates, audits atomically and never deletes", async (cont
     assert.deepEqual(withoutAna.map((row) => [row.key, row.count]).sort(), [["Lost", 1], ["Won", 1]], "totals skip obsolete records");
     await gate.restore(ctx, "contacts", ana.id);
     assert.equal((await gate.read(ctx, "contacts")).records.length, 3);
-    assert.deepEqual((await gate.history(ctx, "contacts", ana.id)).map((event) => event.action), ["restore", "obsolete", "update", "create"]);
+    assert.deepEqual((await gate.history(ctx, "contacts", ana.id)).events.map((event) => event.action), ["restore", "obsolete", "update", "create"]);
   });
 });
 

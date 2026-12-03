@@ -145,6 +145,20 @@ export function visitorInput(entry, table, ctx, input, { creating = false } = {}
   return out;
 }
 
+/**
+ * A fenced ctx that also writes `fieldIds` of `table` (D-66, amended 2026-12-02): a public form's fixed presets (a
+ * status, the day it came in), which the app sets whatever the visitor sends, written past the visitor rules' `write`
+ * for that one create, so those fields stay out of it and no visitor's request writes them. Never the owner, which the
+ * server fills in; a link still reaches only a table visitors may (visitorInput). Any other ctx comes back as it is.
+ */
+export function withPresets(ctx, table, fieldIds) {
+  const entry = isFenced(ctx) ? ctx.access?.tables?.get(table.id) : null;
+  const added = fieldIds.filter((id) => id && id !== entry?.owner && !entry?.write.has(id));
+  if (!entry || !added.length) return ctx;
+  const tables = new Map(ctx.access.tables).set(table.id, { ...entry, write: new Set([...entry.write, ...added]) });
+  return { ...ctx, access: { ...ctx.access, tables } };
+}
+
 /** Whether a fenced ctx may see the titles of a table's records, as link labels. */
 export const labelled = (ctx, target) => !isFenced(ctx) || Boolean(ctx.access?.tables?.get(target.id)?.read.has(target.titleFieldId));
 

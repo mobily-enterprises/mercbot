@@ -82,9 +82,7 @@
             "company",
             "email",
             "visiting",
-            "purpose",
-            "arrived",
-            "status"
+            "purpose"
           ]
         }
       }

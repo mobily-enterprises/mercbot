@@ -41,7 +41,7 @@ import { navigationParts } from "@/components/apps/appLists.js";
 import { useAppExit } from "@/components/apps/useAppExit.js";
 import { followAppScreens, screenShown } from "@/components/apps/appScroll.js";
 import { asksBeforeLeaving } from "@/components/apps/appExit.js";
-import { useAppStyle } from "@/components/apps/useAppStyle.js";
+import AppStyleArea from "@/components/apps/AppStyleArea.vue";
 import { APP_LAYER_KEY, APP_SCREEN_KEY } from "@/components/apps/screenKeys.js";
 import { useSnackbar } from "@/components/apps/useSnackbar.js";
 import { forWhatTheyMayChange } from "@/components/apps/appReadOnly.js";
@@ -339,10 +339,6 @@ provide(APP_SCREEN_KEY, new Proxy({}, { get: (_target, key) => runtime.value?.[k
 // someone else's change shows without reloading.
 useLiveData(computed(() => runtime.value));
 
-// The app's own CSS applies to its area (its screens), never the platform's bar and navigation around it; its dialogs
-// open over the whole page (AppDialog.vue).
-useAppStyle(computed(() => loaded.value?.style || ""));
-
 // Where the person is (D-168): the destination a screen belongs to, by JSKIT's trail of this app's screens, which the
 // rail and the More menu's Settings show.
 const trailKeys = useAppTrail(() => paths.page(`/apps/${slug.value}`), () => definition.value?.home);
@@ -568,9 +564,13 @@ async function publish() {
             </div>
           </v-alert>
 
-          <div
+          <!-- The app's own area, where its CSS applies, never to the platform's bar and navigation around it: inside a
+               fence that CSS can't take down (AppStyleArea). Its dialogs open over the whole page (AppDialog.vue). -->
+          <AppStyleArea
+            :area="loaded?.app?.id ?? ''"
+            :css="loaded?.style || ''"
+            grow
             class="app-frame__body"
-            :data-app-style="loaded?.app?.id"
             :data-screen="shownKey"
           >
             <v-progress-linear v-if="switching" indeterminate color="primary" height="3" absolute class="app-frame__switching" aria-label="Opening the screen" />
@@ -615,7 +615,7 @@ async function publish() {
               </div>
             </AppPane>
             <AppCelebration v-if="celebration" :key="celebration.key" :message="celebration.message" />
-          </div>
+          </AppStyleArea>
         </div>
       </div>
       <!-- Over the window, outside the app's area (D-168): a screen's FAB, and Point and ask's outline. -->
@@ -756,7 +756,8 @@ async function publish() {
   flex-direction: column;
   min-width: 0;
 }
-.app-frame__body {
+/* The area is AppStyleArea's own element, inside its fence: this frame's scope reaches it from the column. */
+.app-frame__column :deep(.app-frame__body) {
   position: relative;
   display: flex;
   flex: 1;

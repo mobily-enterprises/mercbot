@@ -1,10 +1,10 @@
 import { mayChangeBot } from "./botAdditions.js";
-import { botLeaves, leaderChooser, routinesTakenOver, tellLeadChanges } from "./chatLeader.js";
+import { botLeaves, leaderChooser, tellLeadChanges } from "./chatLeader.js";
+import { memberAdder } from "./chatInvites.js";
 import { leaderIn } from "./records/leader.js";
 import { BotsError, directChatRefusal } from "./botsError.js";
 import { cleanName, cloudShape, isId, previewOf, toMessage, toSection } from "./botRows.js";
 import { isDirect } from "./records/chatRepository.js";
-import { BOT_WINDOW } from "./records/seatWindows.js";
 import { createCallerReaders } from "./records/recordRows.js";
 
 // The line in an archived chat naming the routines and watches its archiving paused.
@@ -12,6 +12,33 @@ const ARCHIVED_LINE = Object.freeze({
   text: "Paused while archived",
   detail: (paused) => `This chat was archived, so its ${paused} paused. They stay paused when it's unarchived: resume them here.`
 });
+
+/**
+ * Each chat's change heard by its own people (`{ people, chatId, change }`), in one statement however many chats; a
+ * failure leaves it to their next read.
+ * @param {import("@local/notices/server/types").Notices} notices
+ * @param {Array<{ people: string[], chatId: string, change: string }>} news
+ */
+function tellEach(notices, news) {
+  const each = news.map(({ people, chatId, change }) => ({ keys: people, event: { type: "chat", chatId: String(chatId), change } }));
+  return notices.publishMany("bots", each)
+    .catch((error) => console.warn("Telling people about their chats' changes failed; they see them on their next read.", error));
+}
+
+/**
+ * What someone leaving the home tells (tellEach): them, of each of their chats deleted, and everyone still in each chat
+ * they left, them too, of its members. `people`: who is in each chat they left, read once for them all (peopleOf).
+ * @param {string} userId
+ * @param {{ left: string[], deleted: Array<{ chatId: string }> }} chats
+ * @param {Map<string, Array<{ user_id: string }>>} people
+ */
+function departureNews(userId, { left, deleted }, people) {
+  const inChat = (chatId) => (people.get(String(chatId)) ?? []).map((person) => String(person.user_id));
+  return [
+    ...deleted.map(({ chatId }) => ({ people: [userId], chatId, change: "deleted" })),
+    ...left.map((chatId) => ({ people: [...new Set([...inChat(chatId), userId])], chatId, change: "members" }))
+  ];
+}
 
 /**
  * Chats and their members (D-112, R2), as the chat routes answer them: the person's chat list, the public rooms they
@@ -210,17 +237,19 @@ export function createChatMembers({ records, notices, computer, systemContext, p
     muted: Boolean(place.muted)
   });
 
-  /**
-   * A page of the person's chat list: the chats they're in (hidden ones added with `hidden`, archived ones with
-   * `archived`), newest made first, and their sections. `next` is the `after` of the page after it, null on the last:
-   * the page reads them all and arranges the chats itself.
-   */
-  async function list({ hidden = false, archived = false, after = null } = {}, options) {
-    const page = await chats.ofPerson(options, { hidden, archived, after });
-    const [views, sections] = await Promise.all([viewsOf(page.chats, options), chats.sections.list(options)]);
+  // A page of the person's chats in use (chats.ofPerson), with their sections, and on the first how many archived chats
+  // they're in (`archivedCount`); `next` is the next page's `after`. `archived: "only"`: a page of their archived ones.
+  async function list({ hidden = false, archived = false, after = null, q = "", ids = null } = {}, options) {
+    const apart = archived === "only";
+    const [page, sections, archivedCount] = await Promise.all([
+      chats.ofPerson(options, { hidden, archived, after, q, ids }),
+      apart ? [] : chats.sections.list(options),
+      after || q || ids ? null : chats.archivedCount(options)
+    ]);
     // The everyone chat first in its page, pinned for everyone (O9): the whole list when it's one page.
-    views.sort((a, b) => Number(b.everyone) - Number(a.everyone));
-    return { chats: views, sections: sections.map(toSection), next: page.next };
+    const views = (await viewsOf(page.chats, options)).sort((a, b) => Number(b.everyone) - Number(a.everyone));
+    const counted = archivedCount === null ? {} : { archivedCount };
+    return { chats: views, ...(apart ? {} : { sections: sections.map(toSection) }), next: page.next, ...counted };
   }
 
   /**
@@ -320,19 +349,17 @@ export function createChatMembers({ records, notices, computer, systemContext, p
     return get(chat.id, options);
   }
 
+  // People and bots added to a room at once, Invite's picks (chatInvites.js).
+  const addMembers = memberAdder({ records, notices, openChat, requireInChat, requireMayInviteBots, tell, told, get });
+
   /** A person of the home added to a chat by someone in it. */
-  async function addPerson(chatId, userId, options) {
-    const chat = await openChat(chatId, options);
-    await requireInChat(chat, options);
-    if (await chats.addPerson(chat.id, String(userId ?? ""), options)) await told(chat.id, "members", options);
-    return get(chat.id, options);
-  }
+  const addPerson = (chatId, userId, options) => addMembers(chatId, { people: [userId] }, options);
 
   /** A public chat joined by the person. */
   async function join(chatId, options) {
     const chat = await openChat(chatId, options);
     if (chat.kind !== "public") throw new BotsError(404, "Chat not found.", { code: "bots_chat_not_found" });
-    if (await chats.addPerson(chat.id, personOf(options), options)) await told(chat.id, "members", options);
+    if (await chats.addPeople(chat.id, [personOf(options)], options)) await told(chat.id, "members", options);
     return get(chat.id, options);
   }
 
@@ -364,30 +391,8 @@ export function createChatMembers({ records, notices, computer, systemContext, p
   /** The person leaves a chat. */
   const leave = (chatId, options) => removePerson(chatId, personOf(options), options);
 
-  /**
-   * A bot of the home invited into a room (not an archived bot, D-108): a public room by anyone in the home, a private
-   * one by its people. It reads the room's last BOT_WINDOW messages and what's said after; when there were more, a line
-   * of Mercbot's own (no one's, so it marks nothing unread) says so, in the same transaction.
-   */
-  async function addBot(chatId, botId, options) {
-    const chat = await openChat(chatId, options);
-    await requireMayInviteBots(chat, options);
-    await chats.withTransaction(options, async (txOptions) => {
-      const { seat, windowed } = await chats.addBot(chat.id, String(botId ?? ""), txOptions);
-      // Routines waiting there with no bot become its leader's (D-197).
-      await routinesTakenOver(records, chat.id, txOptions);
-      if (!windowed) return;
-      const [bot] = (await chats.bots(chat.id, txOptions)).filter((entry) => String(entry.chat_bot_id) === String(seat.id));
-      const text = `${bot?.name || "The bot"} joined. It reads the last ${BOT_WINDOW} messages; ask it to read further back.`;
-      await messages.append(chat.id, [{ kind: "event", role: "system", body: { event: "bot_window", text } }], txOptions);
-    });
-    const people = (await chats.people(chat.id, options)).map((person) => person.user_id);
-    await tell(people, chat.id, "members");
-    // Its people's open pages read the joined line.
-    await notices.publishEach("bots", people, { type: "messages", chatId: String(chat.id) })
-      .catch((error) => console.warn("Telling people about a chat's new line failed; they see it on their next read.", error));
-    return get(chat.id, options);
-  }
+  /** A bot of the home invited into a room (addMembers). */
+  const addBot = (chatId, botId, options) => addMembers(chatId, { bots: [botId] }, options);
 
   /**
    * A bot out of a room, with its computer, routines and runs there: a public room's by anyone in the home, a private
@@ -539,14 +544,21 @@ export function createChatMembers({ records, notices, computer, systemContext, p
     return { ok: true };
   }
 
-  /** The person's pinned chats in a new order. */
+  // A section or pin command answers only what it changed (the sections; the pins, or a chat it moved), which the page
+  // merges into the list it has: a page of the list would leave out its hidden chats and those past its first page.
+  const sectionsNow = async (options) => ({ sections: (await chats.sections.list(options)).map(toSection) });
+
+  /** The person's pinned chats in a new order: `{ pins }`, their ids in it. */
   async function reorderPins(chatIds, options) {
-    const ids = Array.isArray(chatIds) ? chatIds.filter(isId).map(String) : [];
+    const ids = Array.isArray(chatIds) ? [...new Set(chatIds.filter(isId).map(String))] : [];
     if (!(await chats.reorderPins(ids, options))) throw new BotsError(409, "Your pinned chats changed. Reload and try again.", { code: "bots_pins_changed" });
-    return list({}, options);
+    return { pins: ids };
   }
 
-  /** A section of the person's chat list; made from a chat, it sits directly above the chat and holds it. */
+  /**
+   * A section of the person's chat list; made from a chat, it sits directly above the chat and holds it, unpinned:
+   * `{ sections }`, and that chat as `get` answers it.
+   */
   async function createSection({ name, chatId } = {}, options) {
     await chats.withTransaction(options, async (txOptions) => {
       const sections = await chats.sections.lock(txOptions);
@@ -556,7 +568,7 @@ export function createChatMembers({ records, notices, computer, systemContext, p
       const section = await chats.sections.insert(cleanName(name), current ? current.position : sections.length, sections, txOptions);
       if (place) await chats.updatePlace(String(chatId), { sectionId: String(section.id), pinPosition: null }, txOptions);
     });
-    return list({}, options);
+    return { ...(await sectionsNow(options)), ...(chatId ? await get(String(chatId), options) : {}) };
   }
 
   /** A section renamed, or collapsed and opened. */
@@ -568,7 +580,7 @@ export function createChatMembers({ records, notices, computer, systemContext, p
     return { section: toSection(Object.keys(fields).length ? await chats.sections.update(section.id, fields, options) : section) };
   }
 
-  /** A section moved one place up or down the list. */
+  /** A section moved one place up or down the list: `{ sections }`, in their new order. */
   async function moveSection(sectionId, direction, options) {
     await chats.withTransaction(options, async (txOptions) => {
       const sections = await chats.sections.lock(txOptions);
@@ -577,14 +589,14 @@ export function createChatMembers({ records, notices, computer, systemContext, p
       const other = sections[index + (direction === "up" ? -1 : 1)];
       if (other) await chats.sections.swap(sections[index], other, txOptions);
     });
-    return list({}, options);
+    return sectionsNow(options);
   }
 
-  /** A section deleted; its chats go back to the list's main part. */
+  /** A section deleted; its chats go back to the list's main part: `{ sections }`, those left. */
   async function deleteSection(sectionId, options) {
     const section = await chats.sections.owned(sectionId, options);
     await chats.sections.remove(section.id, options);
-    return list({}, options);
+    return sectionsNow(options);
   }
 
   /**
@@ -603,11 +615,8 @@ export function createChatMembers({ records, notices, computer, systemContext, p
     for (const userId of departed) {
       await leaving(userId, home);
       const { left, deleted } = await chats.personLeft(userId, home);
-      for (const { chatId, chatBotIds } of deleted) {
-        await chatRemoved(homeId, chatId, chatBotIds);
-        await tell([userId], chatId, "deleted");
-      }
-      for (const chatId of left) await told(chatId, "members", home, [userId]);
+      for (const { chatId, chatBotIds } of deleted) await chatRemoved(homeId, chatId, chatBotIds);
+      await tellEach(notices, departureNews(String(userId), { left, deleted }, await chats.peopleOf(left, home)));
     }
     return { joined, departed };
   }
@@ -621,6 +630,7 @@ export function createChatMembers({ records, notices, computer, systemContext, p
     create,
     direct,
     personDirect,
+    addMembers,
     addPerson,
     join,
     removePerson,

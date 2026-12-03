@@ -1,28 +1,72 @@
+<script>
+import { appsApi } from "./appsApi.js";
+
+// A view's cards in a chat read it once between them: its part and look (GET /apps/:slug/part?look=1), not the whole app
+// page each, while any of them shows it. A read that failed is dropped, so the next try reads again.
+const cardReads = new Map();
+
+/** A view's card read, shared by its cards: `{ read, release }`. */
+export function cardRead(slug) {
+  let entry = cardReads.get(slug);
+  if (!entry) {
+    entry = { holders: 0, read: null };
+    entry.read = appsApi.viewPart(slug, { look: true }).then(
+      ({ app, screen, tables, style, theme }) => ({ app, version: { id: app.id }, definition: { screens: { main: screen } }, tables, style, theme }),
+      (error) => {
+        if (cardReads.get(slug) === entry) cardReads.delete(slug);
+        throw error;
+      }
+    );
+    cardReads.set(slug, entry);
+  }
+  entry.holders += 1;
+  let released = false;
+  return {
+    read: entry.read,
+    release() {
+      if (released) return;
+      released = true;
+      entry.holders -= 1;
+      if (entry.holders <= 0 && cardReads.get(slug) === entry) cardReads.delete(slug);
+    }
+  };
+}
+</script>
+
 <script setup>
-import { onMounted, ref, shallowRef, watch } from "vue";
+import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import AppTheme from "./AppTheme.vue";
 import AppViewBody from "./AppViewBody.vue";
-import { appsApi } from "./appsApi.js";
 
 // A view by its key, in its own look, for its card and its viewer (D-55). `shown` holds it back until
 // it's first seen; `reloads` going up reads it again, after a restore. It tells the page when it
-// has loaded, and when it isn't there for this person.
+// has loaded, and when it isn't there for this person. On a card (`card`), it reads what the card draws alone, once for
+// all of the view's cards on the page (cardRead).
 const props = defineProps({
   slug: { type: String, required: true },
   shown: { type: Boolean, default: true },
   visible: { type: Boolean, default: true },
-  reloads: { type: Number, default: 0 }
+  reloads: { type: Number, default: 0 },
+  card: { type: Boolean, default: false }
 });
 const emit = defineEmits(["loaded", "missing"]);
 const loaded = shallowRef(null);
 // A view that isn't there (404: retired, D-62) is missing; a read that failed (the server, the connection) only failed,
 // and is read again when it next comes into sight.
 const failed = ref(false);
+let held = null;
+
+async function read() {
+  if (!props.card) return appsApi.get(props.slug);
+  held?.release();
+  held = cardRead(props.slug);
+  return held.read;
+}
 
 async function load() {
   failed.value = false;
   try {
-    loaded.value = await appsApi.get(props.slug);
+    loaded.value = await read();
     emit("loaded", loaded.value);
   } catch (error) {
     if (error?.status === 404) emit("missing");
@@ -30,6 +74,7 @@ async function load() {
   }
 }
 onMounted(() => props.shown && load());
+onBeforeUnmount(() => held?.release());
 watch(() => props.shown, (shown) => shown && !loaded.value && load());
 watch(() => props.visible, (visible) => visible && failed.value && load());
 watch(() => props.reloads, load);

@@ -40,6 +40,7 @@
     {
       "key": "job_applications",
       "label": "Job applications",
+      "personal": true,
       "fields": [
         {
           "key": "role",
@@ -121,6 +122,10 @@
     }
   ],
   "changes": [
+    {
+      "date": "2026-12-02",
+      "text": "Your job search is your own: the Job applications table it makes is each person's, as the Job applications app's is."
+    },
     {
       "date": "2026-12-02",
       "text": "Introduces itself and gets to work on what you ask: no setup questions first. It asks only what it must know, when it needs it, and offers its routine once it has done a first piece of work you like."

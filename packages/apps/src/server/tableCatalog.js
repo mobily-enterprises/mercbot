@@ -134,9 +134,10 @@ export function createTableCatalog({ registry, gate }) {
     let existing = await liveByKey(entry.key, options);
     let made = false;
     if (!existing) {
-      // A link to itself waits until the table is there.
+      // A link to itself waits until the table is there. One its template keeps each person's own is made so (D-145).
       const fields = entry.fields.filter((field) => !self(field));
-      made = await registry.createTable(actor, { key: entry.key, label: entry.label, fields }, options)
+      const personal = entry.personal === true ? { personal: true } : {};
+      made = await registry.createTable(actor, { key: entry.key, label: entry.label, fields, ...personal }, options)
         .then(() => true, (error) => {
           // Another bot made it a moment ago: reuse theirs.
           if (error?.code === "apps_table_key_taken") return false;

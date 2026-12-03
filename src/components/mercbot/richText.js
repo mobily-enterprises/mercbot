@@ -63,6 +63,15 @@ markdown.renderer.rules.link_open = (tokens, index, options, env, self) => {
   return self.renderToken(tokens, index, options);
 };
 
+// A picture a reply names is a link to it, by its words or else its address, never fetched as the chat opens: a reply a
+// stranger's email or web page steered would otherwise have the page call an address carrying what the bot read.
+// markdown-it has checked the address already (no javascript:, vbscript:, file: or data: but a picture's).
+markdown.renderer.rules.image = (tokens, index, options, env, self) => {
+  const src = tokens[index].attrGet("src") || "";
+  const words = self.renderInlineAsText(tokens[index].children || [], options, env) || src;
+  return `<a href="${escapeHtml(src)}" target="_blank" rel="noopener noreferrer" class="mb-link">${escapeHtml(words)}</a>`;
+};
+
 /** A link's host name; "" for a relative or malformed one. */
 function linkHost(href) {
   try {

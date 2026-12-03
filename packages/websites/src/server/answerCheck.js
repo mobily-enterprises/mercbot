@@ -4,6 +4,24 @@ import { publicFetch } from "@local/account/public-address";
 const REDIRECTS = 5;
 // How long the read-back waits for the website's answer.
 const SECONDS = 10;
+// How much of the answer it reads: the stamp is at the start of the copy's head (pageDocument.js withPublishedPolicy).
+export const READ_BYTES = 1024 * 1024;
+
+/** The start of an answer's body, at most READ_BYTES, as text; the rest is never read. */
+async function startOf(response) {
+  const reader = response.body?.getReader();
+  if (!reader) return "";
+  const chunks = [];
+  let size = 0;
+  while (size < READ_BYTES) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(Buffer.from(value));
+    size += value.length;
+  }
+  await reader.cancel().catch(() => {});
+  return Buffer.concat(chunks).subarray(0, READ_BYTES).toString("utf8");
+}
 
 /**
  * The answer at `url`. A website someone who runs the copy set up is read as fetch reads it, redirects followed. Anyone
@@ -55,7 +73,7 @@ export async function checkAnswer(url, stamp, { guarded = false, get = publicFet
     const status = response.status;
     return { ok: false, code: "websites_check_status", status, message: `The page was uploaded, but ${url} answered ${status}${status === 404 ? " (not found)" : ""}. ${advice}` };
   }
-  const text = await response.text().catch(() => "");
+  const text = await startOf(response).catch(() => "");
   if (!text.includes(stamp)) return { ok: false, code: "websites_check_other_page", message: `The page was uploaded, but ${url} answers with something else. ${advice}` };
   return { ok: true };
 }

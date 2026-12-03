@@ -314,3 +314,23 @@ test("a tryout hides what's inside a row its showIf hides, as the screen does", 
   const outcome = await capability.appTests.run({ options, userId, actor: person, via: { kind: "data" } }, { slug: "notes" });
   assert.equal(outcome.passed, true, JSON.stringify(outcome.results));
 });
+
+// A saved test names a row by what it shows (D-175): the row is looked for among all the query's rows, in the database,
+// never only on its first page; and a row that isn't there is told with how many rows the query really has.
+test("a tryout finds the row a test names past the query's first 100 rows, and says how many rows there are when it isn't there", async (context) => {
+  const { capability, ctx, options } = await pantryHome(context, "tests-row-far", []);
+  const { table } = await capability.gate.tableFor("items", options);
+  const field = (key) => table.fields.find((entry) => entry.key === key).id;
+  const items = Array.from({ length: 150 }, (_, index) => ({ [field("name")]: `Item ${String(index + 1).padStart(3, "0")}`, [field("got")]: "no" }));
+  assert.deepEqual(await capability.gate.importRecords(ctx, "items", items), { imported: 150, errors: [] });
+
+  const ticked = await capability.trial.tryScreen(ctx, { slug: "pantry", press: "(tick)", row: { name: " item 150 " } });
+  assert.equal(ticked.pressed.ok, true, ticked.pressed.error);
+  assert.deepEqual(ticked.pressed.saved.map(({ table: saved, action, changed }) => [saved, action, changed]), [["items", "update", { got: [false, true] }]]);
+  const missing = await capability.trial.tryScreen(ctx, { slug: "pantry", press: "(tick)", row: { name: "Nope" } });
+  assert.deepEqual(missing.pressed, {
+    button: "(tick)",
+    ok: false,
+    error: 'No row with {"name":"Nope"} in all\'s rows (149, such as {"name":"Item 001"}, {"name":"Item 002"}, {"name":"Item 003"}, {"name":"Item 004"}, {"name":"Item 005"}).'
+  });
+});

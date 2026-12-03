@@ -14,7 +14,7 @@ export function madeLine(at) {
 
 /**
  * The card's Rooms memory and the count of the home's common knowledge, read while its Details tab is open and again
- * when the bot changes. The count is the first page's: "50+" when there are more.
+ * when the bot changes. The count is the server's, up to 50: "50+" when there are more.
  * @param {{ bot: () => { id: string, name: string }, tab: import("vue").Ref<string>, onFailure: (error: unknown) => void }} options
  */
 export function useRoomsMemory({ bot, tab, onFailure }) {
@@ -28,10 +28,10 @@ export function useRoomsMemory({ bot, tab, onFailure }) {
   async function load() {
     const botId = bot().id;
     try {
-      const [remembered, listed] = await Promise.all([botsApi.roomsMemory(botId), botsApi.commonKnowledge()]);
+      const [remembered, counted] = await Promise.all([botsApi.roomsMemory(botId), botsApi.commonKnowledgeCount()]);
       if (bot().id !== botId) return;
       roomsMemory.value = remembered.roomsMemory;
-      common.value = { count: listed.entries.length, more: Boolean(listed.next) };
+      common.value = { count: counted.count, more: Boolean(counted.more) };
       loaded.value = true;
       loadFailed.value = false;
     } catch (error) {

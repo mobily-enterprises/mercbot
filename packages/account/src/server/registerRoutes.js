@@ -11,6 +11,9 @@ import { PHOTO_LIMIT } from "./vaultPhoto.js";
 
 const IN_HOME = Object.freeze({ auth: "required", contextPolicy: "required", visibility: checkRouteVisibility("workspace_user") });
 const SIGNED_IN = Object.freeze({ auth: "required", visibility: checkRouteVisibility("user") });
+// Reading a photo is a paid call to the images AI: ten a minute from one address, as signing in takes. Each server
+// counts its own (D-15).
+const IN_HOME_PAID = Object.freeze({ ...IN_HOME, rateLimit: { max: 10, timeWindow: "1 minute" } });
 
 /** Sends an account refusal with its status, message and code; any other error is thrown on. */
 function refuse(reply, error) {
@@ -62,8 +65,11 @@ export function registerRoutes(http, { account, spending, uploads, track, media,
     }
   }
 
+  // A page of the Vault: ?kind= (login, card or contact; every kind without it), ?q= (words in an item's label or plain
+  // fields) and ?after= (the page before's next).
   async function vault(request) {
-    return account.vault(await request.callOptions());
+    const { kind, q, after } = request.query || {};
+    return account.vault({ kind, q, after }, await request.callOptions());
   }
 
   async function addVaultItem(request) {
@@ -104,7 +110,7 @@ export function registerRoutes(http, { account, spending, uploads, track, media,
   http.router.register("GET", "/api/w/:workspaceSlug/vault", IN_HOME, answering(vault));
   http.router.register("POST", "/api/w/:workspaceSlug/vault", IN_HOME, answering(addVaultItem));
   http.router.register("POST", "/api/w/:workspaceSlug/vault/import", IN_HOME, answering(importVaultItems));
-  http.router.register("POST", "/api/w/:workspaceSlug/vault/read-photo", IN_HOME, answering(readVaultPhoto));
+  http.router.register("POST", "/api/w/:workspaceSlug/vault/read-photo", IN_HOME_PAID, answering(readVaultPhoto));
   http.router.register("DELETE", "/api/w/:workspaceSlug/vault/:itemId", IN_HOME, answering(deleteVaultItem));
   // Notifications (D-133) are the signed-in person's own, on their own devices, whichever home they're in.
   const me = (request) => String(request.user.id);

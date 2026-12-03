@@ -46,6 +46,23 @@ export function toChatRow(view) {
 export const isRoom = (chat) => !chat.directBotId && !chat.directPerson && !chat.botAppId;
 
 /**
+ * The public rooms the person isn't in (chatsApi.publicRooms) once one chat's news is read: `chat` as the server
+ * answers it now, or null when it's gone. It is listed while it's a public room, not archived, that the person has no
+ * place in (the server's own rule, publicRoomRepository.js), where it was or first; otherwise it's taken out. So a
+ * chat's news changes this one row instead of reading every page of the home's public rooms again.
+ * @param {Array<import("../../types.js").Chat>} rooms
+ * @param {string} chatId
+ * @param {object | null} chat
+ */
+export function withFadedRoom(rooms, chatId, chat) {
+  const id = String(chatId);
+  const faded = Boolean(chat) && chat.kind === "public" && !chat.archivedAt && !chat.directBotId && !chat.directPerson && !chat.place;
+  if (!faded) return rooms.filter((room) => room.id !== id);
+  const row = toChatRow(chat);
+  return rooms.some((room) => room.id === id) ? rooms.map((room) => (room.id === id ? row : room)) : [row, ...rooms];
+}
+
+/**
  * People or Bots: each entry is { id, entry: "person" | "bot", person | bot, templateName, templateLine, addedAt, chat,
  * unread, mentioned }, where `chat` is the person's direct chat with them (null until made), `id` is that chat's id,
  * else "person:<id>" or "bot:<id>", which the shell opens, and `addedAt` when the bot was made (null for a person:
@@ -110,13 +127,17 @@ const entryOf = (kind, member, chat) => ({
  *   more?: { rooms?: boolean, people?: boolean, bots?: boolean, archivedBots?: boolean },
  *   hiddenExpanded?: boolean,
  *   archivedExpanded?: boolean,
+ *   archivedCount?: number | null,
+ *   archivedMore?: boolean,
  *   now?: number
  * }} options `publicRooms` the public rooms the person isn't in (chatsApi.publicRooms); `openId` the chat shown;
- *   `folded` each section folded (per device and home); `more` each "N more" opened (for the visit)
+ *   `folded` each section folded (per device and home); `more` each "N more" opened (for the visit); `archivedCount`
+ *   how many archived chats the person has, read a page at a time when shown (useArchivedChats), `archivedMore` whether
+ *   a page of them is still unread
  */
 export function buildSidebarModel({
   chats: listed, sections, publicRooms, people, bots, me = "", openId = "", folded = {}, more = {},
-  hiddenExpanded = false, archivedExpanded = false, now = Date.now()
+  hiddenExpanded = false, archivedExpanded = false, archivedCount = null, archivedMore = false, now = Date.now()
 }) {
   const all = listed.filter((chat) => !chat.visiting);
   const live = all.filter((chat) => !chat.archivedAt);
@@ -182,6 +203,8 @@ export function buildSidebarModel({
     },
     hidden,
     archived,
+    archivedCount: archivedCount ?? archived.length,
+    archivedMore,
     // The person's chats with apps' bots (D-147), newest first: the Apps section's rows, with the pinned apps.
     appChats: live.filter((chat) => chat.botAppId && !chat.hidden).sort(byActivity)
   };

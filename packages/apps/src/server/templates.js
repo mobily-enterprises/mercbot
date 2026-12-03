@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
-import { resolveAuditActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
 import { canShare, canStartFresh, ownCopy } from "./templateCopies.js";
 import { CATALOG } from "./tableCatalog.js";
 import { OWNER_KEY, isPersonal } from "../shared/tableAccess.js";
 import { homeShapes, pendingUpgrades, stepWords, upgradeIds, upgradesProblems } from "./dataUpgrades.js";
+import { actingPerson } from "./tableGuard.js";
 
 // The ready-made apps (D-35, stage 3), kept as JSON next to the package: tables and fields, the app
 // (by names, as the Builder writes it) and optional sample records. Read once; they're data.
@@ -116,13 +116,14 @@ async function prepareTables({ registry, catalog }, ctx, template) {
  * Installs a template in a home (D-35): the shared tables it uses come from the catalog (D-130); each of its own
  * tables is reused when the home already has one with that key (adding only the fields it lacks) or made new; the app
  * is created and its screens saved as a draft for a person to preview and publish; sample records are added on request.
- * Nothing is removed or renamed. Returns the app and, if the draft didn't pass the save check
+ * Nothing is removed or renamed. One that would make tables everyone shares each person's own is an owner's or admin's
+ * (403 apps_upgrade_forbidden, before anything changes). Returns the app and, if the draft didn't pass the save check
  * (say, an existing field has another type), the errors for the Builder to fix. Sample records
  * that don't fit a table the home already had (say, other choices) are skipped and counted.
  * `ctx` is a gate ctx: `{ options, actor, via }`.
  */
 export async function installTemplate(parts, ctx, key, { sample = false, again = false, fresh = false, allowAi = false } = {}) {
-  const { registry, apps, gate, catalog, scripts, connected, connectedAccess } = parts;
+  const { registry, apps, gate, catalog, scripts, connected, connectedAccess, roleOf } = parts;
   const named = templateNamed(key);
   if (!named) throw new AppError(404, `There's no template "${key}".`, { code: "apps_template_missing", params: { key } });
   let template = named;
@@ -151,12 +152,17 @@ export async function installTemplate(parts, ctx, key, { sample = false, again =
   }
   const copy = made.length && fresh ? made.length + 1 : null;
   template = ownCopy(named, copy);
-  await prepareTables({ registry, catalog }, ctx, template);
   // A table the home has already, everyone's, that the template makes each person's own (an app removed and installed
   // again, or a copy sharing an app's tables before its update): made so now, as the update would (dataUpgrades.js own).
+  // That gives the whole home's records out, so only an owner or admin installs it then, as only they run an update's
+  // upgrades (D-169), refused before any table changes; an install that moves nobody's records stays any member's.
   const tables = await registry.loadTables(options);
   const everyones = (table) => tables.some((entry) => !entry.obsolete && entry.key === table.key && !isPersonal(entry));
   const shared = template.tables.filter((table) => table.personal && everyones(table));
+  if (shared.length) {
+    await mustManage(roleOf, ctx, `Installing ${named.name} makes records everyone in the home shares each person's own, so only the home's owners and admins can install it here: ask one of them to.`);
+  }
+  await prepareTables({ registry, catalog }, ctx, template);
   if (shared.length) {
     await gate.upgrade({ ...ctx, via: { kind: "upgrade", template: template.key } }, shared.map((table) => ({ own: { table: table.key } })));
   }
@@ -253,6 +259,20 @@ function upgradeFailed(app, upgrade, error, ran) {
 }
 
 /**
+ * Refuses (403 apps_upgrade_forbidden, `message`) a ctx whose person isn't an owner or admin of the home: moving the whole
+ * home's records with an app's upgrades is theirs (D-169), whether by Has updates, the Builder's update or by hand. The
+ * person is the call's (the one a bot works for), never its input; a call naming nobody is refused.
+ * @param {(userId: string, options: object) => Promise<string | null>} roleOf
+ * @param {object} ctx a gate ctx
+ * @param {string} message
+ */
+async function mustManage(roleOf, ctx, message) {
+  const person = actingPerson(ctx);
+  const role = person ? await roleOf(person, ctx.options) : null;
+  if (!["owner", "admin"].includes(role)) throw new AppError(403, message, { code: "apps_upgrade_forbidden" });
+}
+
+/**
  * Brings an app up to its template's latest version as a draft (D-130): the tables the template needs are made or
  * completed (nothing removed or renamed), the upgrades it hasn't run move its records (D-169), the template's screens
  * and scripts become the app's draft, and the app notes the version and the upgrades. The live app keeps working until
@@ -267,13 +287,15 @@ function upgradeFailed(app, upgrade, error, ran) {
  * rolls it all back, the records and the app exactly as they were: an upgrade that fails throws apps_template_upgrade_failed,
  * naming it, its step and why; with `strict`, a draft or script that doesn't pass, or a test that fails, throws UpdateDoesntFit.
  * The bot it comes with is made before, as its making locks the home, which the transaction holds shared.
- * @param {object} parts registry, apps, catalog, scripts, gate, connected
+ * An update with upgrades to run moves the whole home's records, so only an owner or admin takes it (403
+ * apps_upgrade_forbidden, before anything changes), as Has updates and app_data_upgrade are theirs; one without, any member.
+ * @param {object} parts registry, apps, catalog, scripts, gate, connected, roleOf
  * @param {{ actor: object, options: object }} ctx a gate ctx
  * @param {string} slugOrId the app
  * @param {{ strict?: boolean, then?: (txOptions: object) => Promise<unknown> }} [how]
  */
 export async function updateFromTemplate(parts, ctx, slugOrId, { strict = false, then = null } = {}) {
-  const { registry, apps, catalog, scripts, gate, connected, appTests } = parts;
+  const { registry, apps, catalog, scripts, gate, connected, appTests, roleOf } = parts;
   const { options, actor } = ctx;
   const before = await apps.get(slugOrId, { version: "draft" }, options);
   const found = templateOfApp(before.app);
@@ -285,11 +307,14 @@ export async function updateFromTemplate(parts, ctx, slugOrId, { strict = false,
   }
   // A copy that started fresh is brought up on its own tables.
   const template = ownCopy(found.template, before.app.templateCopy);
+  const pending = pendingUpgrades(template, before.app.templateUpgrades);
+  if (pending.length) {
+    await mustManage(roleOf, ctx, `${before.app.name}'s update moves the home's records, so only the home's owners and admins can update it: ask one of them to.`);
+  }
   await prepareTables({ registry, catalog }, ctx, template);
   // The bot it comes with (D-144), for an app made before its template brought one: the home's, made if it has none.
   // Its home is told once, in its Activity, as the app takes it ("Budget now comes with Nest Egg", D-148).
   const bot = found.template.bot && !before.app.botId && connected ? await connected().appBot(found.template.bot, options) : null;
-  const pending = pendingUpgrades(template, before.app.templateUpgrades);
   const updated = await gate.withTransaction(ctx, async (txOptions) => {
     const inside = { ...ctx, options: txOptions, txOptions, via: { kind: "upgrade", app: before.app.slug, template: template.key } };
     const upgrades = [];
@@ -340,11 +365,7 @@ export async function updateFromTemplate(parts, ctx, slugOrId, { strict = false,
  * @param {{ dryRun?: boolean }} [how]
  */
 export async function upgradeAppData({ apps, gate, roleOf }, ctx, slugOrId, steps, { dryRun = false } = {}) {
-  const person = ctx.person ?? resolveAuditActorId(ctx.options?.context) ?? null;
-  const role = person ? await roleOf(String(person), ctx.options) : null;
-  if (!["owner", "admin"].includes(role)) {
-    throw new AppError(403, "Only the home's owners and admins can move an app's records: ask one of them to.", { code: "apps_upgrade_forbidden" });
-  }
+  await mustManage(roleOf, ctx, "Only the home's owners and admins can move an app's records: ask one of them to.");
   const live = await apps.get(slugOrId, {}, ctx.options);
   const draft = await apps.get(slugOrId, { version: "draft" }, ctx.options);
   const found = templateOfApp(draft.app);

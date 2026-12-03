@@ -23,3 +23,14 @@ test("an app on the old Customer feedback takes the new template and keeps every
   assert.deepEqual(await shown("inbox", "feedback_shown", "comments"), ["Late"]);
   assert.deepEqual(await shown("inbox", "feedback_shown_2", "comments"), ["Late"]);
 });
+
+// Its form's fixed presets are the app's to write, past the visitor fence (D-66, amended 2026-12-02): an app made before
+// listed them in its visitor rules' write, so a visitor's request could set them; its update takes them out.
+test("an app on the old Customer feedback takes the update, and its visitors no longer write a status or the day it came in", async (context) => {
+  const { home, app, takeUpdate } = await oldTemplateApp(context, { key: "feedback", slug: "feedback-presets", before: BEFORE });
+  const written = async () => (await home.apps.apps.get(app.slug, {}, home.options)).definition.public.tables.feedback.write;
+  const preset = ["status", "received"];
+  assert.deepEqual(preset.filter((name) => BEFORE.definition.public.tables.feedback.write.includes(name)), preset, "the old one listed them");
+  assert.deepEqual(await takeUpdate(), { updated: true, forked: false });
+  assert.deepEqual((await written()).filter((name) => preset.includes(name)), []);
+});

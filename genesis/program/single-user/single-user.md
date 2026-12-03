@@ -44,7 +44,7 @@ browser has no Sign out, Add another account or Settings → Home; a copy built 
 `status`, `open` (a mode-600 page that takes the browser to `/open` with the key, so it's on no command line),
 `new-key` (a new key, and a restart if running), `backup` (the database, the data folder and the settings in one
 mode-600 archive), `restore` (with the backup's release when it's still kept, keeping this computer's database
-settings and what was there beside) and `upgrade` (a release archive prepared beside the running one, a backup, the
+settings and what was there beside; the database is dropped and restored in one transaction, so a backup that can't be read whole leaves it as it was) and `upgrade` (a release archive prepared beside the running one, a backup, the
 migration, the switch; a failed migration puts the database back and the release before runs on). Its settings are
 `NAME=value` lines that are read, never run.
 

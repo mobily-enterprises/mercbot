@@ -35,17 +35,19 @@ export function createAppMessages({ records, integrations, env, systemContext, n
 
   /**
    * A notice to each of `userIds` (members of the call's home): the home's main bot says `text` in their chat with it,
-   * made on first use. Answers how many it reached.
+   * made on first use. The same statements for every member at once, however many: their chats found or made together,
+   * and the notices written together. Answers how many it reached.
    */
   async function notifyMembers(call, { userIds, text }) {
     const home = resolveWorkspaceScopeValue(call?.context);
     const main = (await records.directory.homeBotFaces(call)).find((bot) => bot.main && !bot.archived);
     if (!main) throw new AppConnectedError("This home has no main bot to send the notice through.", "apps_notify_no_bot");
-    for (const userId of userIds) {
-      const asPerson = { context: systemContext("an app's notice to a member, from the home's main bot").forWorkspace(home, { actorId: String(userId) }) };
-      const chat = await records.chats.direct(String(main.id), asPerson);
-      await records.messages.append(String(chat.id), [{ kind: "text", role: "bot", authorBotId: String(main.id), body: { text } }], asPerson);
-    }
+    const asHome = { context: systemContext("an app's notice to the home's members, from its main bot").forWorkspace(home) };
+    const chats = await records.chats.directsWith(String(main.id), userIds.map(String), asHome);
+    await records.messages.appendEach(
+      userIds.map((userId) => ({ chatId: chats.get(String(userId)), kind: "text", role: "bot", authorBotId: String(main.id), body: { text } })),
+      asHome
+    );
     return userIds.length;
   }
 

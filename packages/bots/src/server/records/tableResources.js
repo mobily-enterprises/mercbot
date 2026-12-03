@@ -221,7 +221,8 @@ export const botRequestResource = defineTableResource({
     nextStep: { type: "string", maxLength: 12, noTrim: true, nullable: true },
     parentId: { type: "id", nullable: true, search: true },
     question: { type: "string", noTrim: true, nullable: true },
-    questions: { type: "integer" },
+    // Searched only by its own row's change: a question back counts once, of two at once (botRequests.js askBack).
+    questions: { type: "integer", search: true },
     reply: { type: "string", noTrim: true, nullable: true },
     runAfter: { type: "dateTime" },
     status: { type: "string", maxLength: 20, noTrim: true, search: true },

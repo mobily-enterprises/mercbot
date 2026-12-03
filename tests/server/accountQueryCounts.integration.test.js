@@ -1,0 +1,162 @@
+import assert from "node:assert/strict";
+import { text } from "node:stream/consumers";
+import test from "node:test";
+import { ACCOUNT_OWNS } from "../../packages/account/src/server/AccountFeature.js";
+import { createReports } from "../../packages/account/src/server/reports.js";
+import { createUsageRecorder } from "../../packages/account/src/server/usage.js";
+import { ownedHandles } from "../support/ownedHandles.mjs";
+import { plansDuring, queriesDuring } from "../support/queryCount.mjs";
+import { connectTestDatabase } from "../support/testDatabase.mjs";
+
+// What a home's usage costs to read and write (D-73, D-76) at the sizes a busy home reaches: its spending report and CSV
+// over many bots and people, a goal's spending in a home whose other work goes on beside it, and each finished piece of
+// work counted, the same statements and rows for a few as for many.
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** A home of its own with an owner and a bot, the account feature's handles, and a recorder on them. */
+async function setup(context) {
+  const knex = await connectTestDatabase();
+  const stamp = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+  const [owner] = await knex("users")
+    .insert({ auth_provider: "test", auth_provider_user_sid: `acq-${stamp}`, email: `acq-${stamp}@example.com`, username: `acq${stamp}`, display_name: "Olive" })
+    .returning("id");
+  const [home] = await knex("workspaces").insert({ slug: `acq-${stamp}`, name: `Counts ${stamp}`, owner_user_id: owner.id, is_personal: false }).returning("id");
+  await knex("workspace_memberships").insert({ workspace_id: home.id, user_id: owner.id, role_sid: "owner", status: "active" });
+  const [bot] = await knex("bots").insert({ made_by: owner.id, workspace_id: home.id, name: "Scout", color: "#1E86FC" }).returning("*");
+  const { features, profiles } = await ownedHandles(knex, context, { "mercbot.account": ACCOUNT_OWNS });
+  const { resources, systemContext } = features["mercbot.account"];
+  const homeId = Number(home.id);
+  context.after(async () => {
+    for (const table of ["usage_events", "usage_daily", "usage_monthly"]) await knex(table).where({ workspace_id: homeId }).delete();
+    await knex.destroy();
+  });
+  const directory = {
+    botMaker: async (botId) => (String(botId) === String(bot.id) ? { madeBy: String(owner.id), workspaceId: String(homeId), name: bot.name } : null)
+  };
+  const recorder = (now) => createUsageRecorder({ resources, systemContext, directory, now });
+  return { knex, resources, systemContext, profiles, recorder, homeId, ownerId: Number(owner.id), botId: Number(bot.id) };
+}
+
+test("a goal's spending reads its own bot's and person's calls, however busy the rest of its home is", async (context) => {
+  const { knex, recorder, homeId, ownerId, botId } = await setup(context);
+  const now = new Date();
+  const since = new Date(now.getTime() - 2 * DAY_MS);
+  // Calls half a minute apart, back from now, inside the days whose per-call rows are kept.
+  async function calls(count, { bot, user, cost }) {
+    await knex.raw(`
+      insert into usage_events (workspace_id, created_at, user_id, bot_id, kind, cost_nano)
+      select ?, ?::timestamptz - make_interval(secs => n * 30), ?, ?, 'premium', ?
+      from generate_series(1, ?) n`, [homeId, now.toISOString(), user, bot, cost, count]);
+  }
+  /** The goal's spending, and the rows its statement read. */
+  async function spentAndRead() {
+    let spent = null;
+    const plans = await plansDuring(knex, async () => {
+      spent = await recorder(() => now).spentSince({ workspaceId: String(homeId), userId: String(ownerId), botId: String(botId), since });
+    });
+    // Each partition's index on the goal's bot and person (ix_usage_events_goal's), whatever it was named when made.
+    const byGoal = plans.every((plan) => [...plan.indexes].length > 0 && [...plan.indexes].every((name) => /_goal$|bot_id_user_id_created/u.test(name)));
+    return { spent, statements: plans.length, rowsRead: plans.reduce((sum, plan) => sum + plan.rowsRead, 0), byGoal };
+  }
+  await calls(10, { bot: botId, user: ownerId, cost: 1_000_000 });
+  // The home's other bots and people: a few of their calls, then a busy two days' worth.
+  await calls(10, { bot: botId + 1_000_000, user: ownerId + 1_000_000, cost: 7 });
+  await knex.raw("analyze usage_events");
+  const few = await spentAndRead();
+  assert.deepEqual([few.spent, few.byGoal], [0.01, true], "ten calls of a thousandth of a dollar, read by the goal's bot and person");
+  await calls(3000, { bot: botId + 1_000_000, user: ownerId + 1_000_000, cost: 7 });
+  await knex.raw("analyze usage_events");
+  assert.deepEqual(await spentAndRead(), few, "beside 3,000 more calls of the home's other bots and people: the same spending, statements and rows read");
+});
+
+test("every day's partition of the per-call rows has the goal's index, the days made before it and after", async (context) => {
+  const { knex } = await setup(context);
+  const day = "usage_events_29990101";
+  await knex.raw("create table ?? partition of usage_events for values from ('2999-01-01') to ('2999-01-02')", [day]);
+  const { rows: [parent] } = await knex.raw("select indisvalid as valid from pg_index where indexrelid = 'ix_usage_events_goal'::regclass");
+  const { rows } = await knex.raw(`
+    select count(*)::int as days, count(attached.inhrelid)::int as indexed
+    from pg_inherits i
+    left join (select ii.inhrelid, x.indrelid from pg_inherits ii join pg_index x on x.indexrelid = ii.inhrelid
+      where ii.inhparent = 'ix_usage_events_goal'::regclass) attached on attached.indrelid = i.inhrelid
+    where i.inhparent = 'usage_events'::regclass`);
+  await knex.raw("drop table ??", [day]);
+  assert.equal(parent.valid, true, "whole: every partition has its own");
+  assert.equal(rows[0].indexed, rows[0].days, `each of the ${rows[0].days} days, the one made now among them`);
+});
+
+/** Each of `days` days of a home's totals for `bots` bots, `people` people and three kinds, and its month's. */
+async function writeTotals(knex, homeId, { from, days, bots, people }) {
+  await knex.raw(`
+    insert into usage_daily (workspace_id, day, bot_id, user_id, kind, bot_name, calls, images, seconds, cost_nano)
+    select ?, ?::date + d, b, u, k, 'Bot ' || b, 1, 0, 0, 1000
+    from generate_series(0, ? - 1) d, generate_series(1, ?) b, generate_series(1, ?) u, unnest(array['premium', 'economy', 'images']) k
+    on conflict do nothing`, [homeId, from, days, bots, people]);
+  await knex.raw("analyze usage_daily");
+}
+
+test("a home's spending report takes the same statements, each reading its home's range alone, for 2 bots and people as for 40 and 30", async (context) => {
+  const { knex, resources, systemContext, profiles, homeId } = await setup(context);
+  const reports = createReports({ resources, systemContext, profiles });
+  const month = new Date().toISOString().slice(0, 7);
+  await knex.raw("select mercbot_usage_daily_partition(?::date)", [`${month}-01`]);
+  const range = { from: `${month}-01`, to: `${month}-20` };
+  const owner = { userId: "1", manages: true, ...range };
+  async function reportAndCount() {
+    let report = null;
+    const statements = await queriesDuring(knex, async () => { report = await reports.report(String(homeId), owner); });
+    return { statements, days: report.byDay.length, total: report.totalNano };
+  }
+  await writeTotals(knex, homeId, { from: `${month}-01`, days: 20, bots: 2, people: 2 });
+  const few = await reportAndCount();
+  // Its days, kinds, bots and people from the totals, and the people's names.
+  assert.deepEqual(few, { statements: 5, days: 20, total: 20 * 2 * 2 * 3 * 1000 });
+  await writeTotals(knex, homeId, { from: `${month}-01`, days: 20, bots: 40, people: 30 });
+  const many = await reportAndCount();
+  assert.deepEqual(many, { ...few, total: 20 * 40 * 30 * 3 * 1000 }, "the same statements for 72,000 totals rows as for 240");
+});
+
+test("the spending CSV reads a page of rows a statement, however far into a busy home's range it is", async (context) => {
+  const { knex, resources, systemContext, profiles, homeId } = await setup(context);
+  const reports = createReports({ resources, systemContext, profiles });
+  const month = new Date().toISOString().slice(0, 7);
+  await knex.raw("select mercbot_usage_daily_partition(?::date)", [`${month}-01`]);
+  const owner = { userId: "1", manages: true, from: `${month}-01`, to: `${month}-10` };
+  const size = resources.usageDaily.pageLimits().request;
+  /** The export's lines, and the most rows one of its statements read. */
+  async function exported() {
+    let lines = 0;
+    const plans = await plansDuring(knex, async () => {
+      const { stream } = await reports.exportCsv(String(homeId), owner);
+      lines = (await text(stream)).trim().split("\r\n").length - 1;
+    });
+    const reads = plans.filter((plan) => /usage_daily/u.test(plan.sql)).map((plan) => plan.rowsRead);
+    return { lines, pages: reads.length, mostRead: Math.max(...reads) };
+  }
+  await writeTotals(knex, homeId, { from: `${month}-01`, days: 10, bots: 2, people: 2 });
+  const few = await exported();
+  // The premium and the economy AI are one line (Q32): 2 lines a day, bot and person.
+  assert.equal(few.lines, 10 * 2 * 2 * 2);
+  await writeTotals(knex, homeId, { from: `${month}-01`, days: 10, bots: 20, people: 20 });
+  const many = await exported();
+  assert.equal(many.lines, 10 * 20 * 20 * 2);
+  // A statement a page of rows, the last one short, each reading as many rows for 12,000 as for 120.
+  assert.equal(many.pages, Math.floor((10 * 20 * 20 * 3) / size) + 1);
+  assert.equal(many.mostRead, few.mostRead, "a page reads its own rows, however far into the range");
+});
+
+test("counting a piece of work takes the same statements in a home with a long history as in a new one", async (context) => {
+  const { knex, recorder, homeId, ownerId, botId } = await setup(context);
+  const now = new Date();
+  const counted = recorder(() => now);
+  const call = async () => {
+    const ticket = await counted.open({ userId: String(ownerId), botId: String(botId), workspaceId: String(homeId), provider: "together", requestChars: 400 });
+    return queriesDuring(knex, () => counted.finish(ticket, { state: "done", cacheHit: 1, cacheMiss: 2, output: 3 }));
+  };
+  await call();
+  const few = await call();
+  const month = now.toISOString().slice(0, 7);
+  await writeTotals(knex, homeId, { from: `${month}-01`, days: Number(now.toISOString().slice(8, 10)), bots: 30, people: 30 });
+  assert.equal(await call(), few, "the same statements beside a month of 30 bots' and 30 people's totals");
+});

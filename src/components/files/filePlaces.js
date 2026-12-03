@@ -1,4 +1,4 @@
-import { computed, ref, shallowRef } from "vue";
+import { computed, getCurrentScope, onScopeDispose, ref, shallowRef, watch } from "vue";
 import { isRoom } from "../mercbot/chatDirectory.js";
 import { filesApi } from "../mercbot/filesApi.js";
 
@@ -133,21 +133,70 @@ export function pickerAction(mode, chosen = 0) {
 }
 
 /**
- * The places a person can open, read when asked (`load`), in the browser's order for the chat it was opened from.
+ * The places a person can open, read when asked (`load`), in the browser's order for the chat it was opened from: the
+ * home's, its bots' and the newest of their chats, as the server lists them. `more` says they have older chats, which
+ * `search(text)` finds by name on the server (a room's title, a direct chat's bot or person), shown in place of the
+ * newest; an empty text shows the newest again. A search's answer that came after a later one is dropped.
  * @param {{ chat: () => Record<string, any> | null, chatBotId: () => string | null }} options
  */
 export function useFilePlaces({ chat, chatBotId }) {
-  const places = ref(null);
+  const listed = ref(null);
+  const found = ref(null);
+  const more = ref(false);
+  const searching = ref("");
   const problem = ref("");
+  const places = computed(() => {
+    if (!listed.value) return null;
+    const chats = found.value ? [...listed.value.filter((place) => place.kind !== "chat"), ...found.value] : listed.value;
+    return orderPlaces(chats, { chat: chat(), chatBotId: chatBotId() });
+  });
   async function load() {
     problem.value = "";
     try {
-      places.value = orderPlaces((await filesApi.places()).places || [], { chat: chat(), chatBotId: chatBotId() });
+      const answer = await filesApi.places();
+      listed.value = answer.places || [];
+      more.value = Boolean(answer.more);
+      found.value = null;
+      searching.value = "";
     } catch (error) {
       problem.value = error?.message || "The places couldn't load.";
     }
   }
-  return { places, problem, load };
+  async function search(text) {
+    const wanted = String(text ?? "").trim();
+    searching.value = wanted;
+    if (!wanted) {
+      found.value = null;
+      return;
+    }
+    try {
+      const answer = await filesApi.places(wanted);
+      if (searching.value === wanted) found.value = (answer.places || []).filter((place) => place.kind === "chat");
+    } catch {
+      // A search that fails finds nothing; the newest places come back once it's emptied.
+      if (searching.value === wanted) found.value = [];
+    }
+  }
+  return { places, more, searching, problem, load, search };
+}
+
+/** How long the person pauses typing in Find a room or chat before what they typed is searched for. */
+export const PLACE_SEARCH_PAUSE_MS = 250;
+
+/**
+ * Find a room or chat's text, as the file browser and the place picker show it: what's typed goes to `search` (useFilePlaces'
+ * search, or the picker's own `search` event) once the person pauses for PLACE_SEARCH_PAUSE_MS, never on every key.
+ * @param {(text: string) => unknown} search
+ */
+export function usePlaceSearch(search) {
+  const text = ref("");
+  let timer = null;
+  watch(text, (typed) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => search(String(typed ?? "")), PLACE_SEARCH_PAUSE_MS);
+  });
+  if (getCurrentScope()) onScopeDispose(() => clearTimeout(timer));
+  return text;
 }
 
 /**

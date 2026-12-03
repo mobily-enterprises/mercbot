@@ -5,7 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { createFileStore } from "../../packages/files/src/server/fileStore.js";
+import { createFilesVolume } from "../../packages/files/src/server/filesVolume.js";
 import { PROFILE_PICTURES, profilePictureDriver } from "../../packages/files/src/server/profilePictures.js";
+import { startS3Bucket } from "../support/s3Bucket.mjs";
 
 // People's profile pictures (D-19): on Mercbot's shared volume, never on a server's own disk; one
 // still in JSKIT's own storage from before moves over the first time it's read.
@@ -106,4 +108,47 @@ test("only a person's picture is reachable: other names are refused", async (t) 
   for (const key of ["..:avatar", "7:..", "7/../x", "", "7:av atar"]) {
     await assert.rejects(driver.setItemRaw(key, PICTURE), /isn't a profile picture's name/u, key);
   }
+});
+
+// The files key, kept in memory as the database keeps it (tests/server/filesKeys.integration.test.js).
+const keptKeys = new Map();
+const keys = Object.freeze({
+  async keep(bucket, record) {
+    if (!keptKeys.has(bucket)) keptKeys.set(bucket, record);
+    return keptKeys.get(bucket);
+  }
+});
+
+/** A server whose files are in the files bucket (D-91): its own folder here, and the pictures' driver as FilesFeature mounts it. */
+async function bucketServer(t, s3, earlier) {
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-pictures-bucket-"));
+  const volume = createFilesVolume({ env: { ...s3.env, MERCBOT_FILES_DIR: folder }, folder, keys, log: () => {} });
+  const store = createFileStore({ root: folder, fallback: folder, volume, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  t.after(async () => {
+    await volume.stop();
+    await fs.rm(folder, { recursive: true, force: true });
+  });
+  assert.equal(await volume.available(), true);
+  return profilePictureDriver({ folder: store.profilePicturesFolder, saved: store.settleProfilePicture, earlier, exists: store.profilePictureExists });
+}
+
+test("whether a person has a picture is one list of their folder in the files bucket, never a read of the picture", async (t) => {
+  const s3 = await startS3Bucket(t);
+  const earlier = earlierStorage({ [`${PROFILE_PICTURES}:8:avatar`]: PICTURE });
+  await (await bucketServer(t, s3, earlier)).setItemRaw("7:avatar", PICTURE);
+  // Another server, which has never seen it.
+  const other = await bucketServer(t, s3, earlier);
+  /** What hasItem answers, and the bucket requests it sent, by kind. */
+  const asked = async (key) => {
+    const before = s3.requests.length;
+    const has = await other.hasItem(key);
+    return { has, requests: s3.requests.slice(before).map((one) => (one.path.includes("list-type=2") ? "list" : one.method)) };
+  };
+  assert.deepEqual(await asked("7:avatar"), { has: true, requests: ["list"] });
+  assert.deepEqual(await asked("9:avatar"), { has: false, requests: ["list"] });
+  // One kept before the volume (JSKIT's own storage) is there too, and stays where it is until it's read.
+  assert.deepEqual(await asked("8:avatar"), { has: true, requests: ["list"] });
+  assert.equal(earlier.kept.has(`${PROFILE_PICTURES}:8:avatar`), true);
+  // Read, it comes whole.
+  assert.deepEqual(await other.getItemRaw("7:avatar"), PICTURE);
 });

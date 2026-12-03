@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import writeExcelFile from "write-excel-file/node";
 import { SHEET_LIMITS, sheetPreview } from "../../packages/files/src/server/sheetPreview.js";
+import { xlsxParts, zipOf } from "../support/zipArchive.mjs";
 
 // A spreadsheet in the viewer is a table per sheet (sheetPreview.js), never a printout whose narrow columns cut text
 // and turn dates into ####: every sheet by name, dates as dates, numbers as written, and within its limits.
@@ -57,4 +58,46 @@ test("a big sheet shows its first rows and columns, and says there's more", asyn
   const columns = await sheetPreview(wide, "csv");
   assert.equal(columns.sheets[0].rows[0].length, SHEET_LIMITS.columns);
   assert.equal(columns.sheets[0].more, true);
+});
+
+// An .xlsx is a .zip whose parts the preview reads whole, and a zip bomb is a small one whose parts unpack to gigabytes:
+// the preview reads at most SHEET_LIMITS.unpacked (30 MB) of them, by the sizes the archive's directory gives, before
+// unpacking any, and only the parts that directory lists, each no bigger than it says.
+const TOO_BIG = {
+  status: 413,
+  code: "files_preview_too_big",
+  message: "This spreadsheet is too big to preview: it unpacks to more than 30 MB. Download it to open it."
+};
+
+test("an .xlsx whose parts say they unpack to more than a preview reads is refused, saying so, before any is unpacked", async (context) => {
+  const dir = await folder(context);
+  const bomb = path.join(dir, "bomb.xlsx");
+  await writeFile(bomb, zipOf(xlsxParts({ name: "Gaps", cell: "Port", declared: 3 * 1024 ** 3 })));
+  const atTheLimit = path.join(dir, "big.xlsx");
+  await writeFile(atTheLimit, zipOf([
+    ...xlsxParts({ name: "Gaps", cell: "Port" }),
+    { name: "xl/worksheets/sheet2.xml", text: "<worksheet/>", declared: SHEET_LIMITS.unpacked }
+  ]));
+  for (const file of [bomb, atTheLimit]) {
+    await assert.rejects(sheetPreview(file, "xlsx"), (error) => {
+      assert.deepEqual({ status: error.status, code: error.code, message: error.message }, TOO_BIG, file);
+      return true;
+    });
+  }
+  assert.equal(SHEET_LIMITS.unpacked, 30 * 1024 ** 2);
+});
+
+test("an .xlsx part its archive's directory doesn't list is never read, however big it says it is", async (context) => {
+  const file = path.join(await folder(context), "hidden.xlsx");
+  await writeFile(file, zipOf([
+    ...xlsxParts({ name: "Gaps", cell: "Port" }),
+    { name: "xl/worksheets/sheet9.xml", text: "<worksheet/>", declared: 3 * 1024 ** 3, unlisted: true }
+  ]));
+  assert.deepEqual(await sheetPreview(file, "xlsx"), { sheets: [{ name: "Gaps", rows: [["Port"]], more: false }], more: false });
+});
+
+test("an .xlsx part that unpacks to more than it says is refused, not unpacked past it", async (context) => {
+  const file = path.join(await folder(context), "lying.xlsx");
+  await writeFile(file, zipOf(xlsxParts({ name: "Gaps", cell: "Port".repeat(1000), declared: 100 })));
+  await assert.rejects(sheetPreview(file, "xlsx"), { message: "This spreadsheet's xl/worksheets/sheet1.xml isn't the size its archive says." });
 });

@@ -342,11 +342,21 @@ test("visitor access lists what visitors may reach, and every public screen must
     'public.tables.deals.read: lists field names, like ["name", "email"].',
     "screens.mine.content[0]: visitors can't open records of users: add \"get\" to public.tables.users.can.",
     "screens.edit.content[0].fields[1]: visitors can't read users.status: add \"status\" to public.tables.users.read.",
-    "screens.mine.content[2].buttons[0].do[0].create.preset.status: visitors can't write users.status: add \"status\" to public.tables.users.write.",
+    "screens.edit.content[0].fields[1]: visitors can't write users.status: add \"status\" to public.tables.users.write.",
     "screens.mine.data.won.groupBy: visitors can't read deals.salesperson: add \"salesperson\" to public.tables.deals.read.",
     "screens.mine.data.won.sum: visitors can't read deals.amount: add \"amount\" to public.tables.deals.read."
   ]);
   assert.doesNotMatch(messages.join("\n"), /left_on/u, "screens visitors never see aren't held to it");
+  // A public form's fixed preset (status "Active") is written by the server past the fence (D-66, amended 2026-12-02),
+  // so it needs no place in write; a preset of the page's param is the visitor's to pick, so it does.
+  assert.doesNotMatch(messages.join("\n"), /create\.preset/u, "a fixed preset is never the visitor's to write");
+  const picked = access();
+  picked.screens.mine.params = { team: { type: "string" } };
+  picked.screens.mine.content[2].buttons[0].do[0].create.preset = { status: "Active", left_on: "=params.team" };
+  picked.public.tables.users.write = ["email"];
+  assert.deepEqual(checkApp(picked, tables).map((error) => `${error.path}: ${error.message}`).filter((line) => line.includes("create.preset")), [
+    "screens.mine.content[2].buttons[0].do[0].create.preset.left_on: visitors can't write users.left_on: add \"left_on\" to public.tables.users.write."
+  ]);
 
   const linked = [...tables, { id: "t_notes", key: "notes", label: "Notes", obsolete: false, fields: [field("f_note", "note", "text"), field("f_deal", "deal", "link", { target: "t_deals" })] }];
   const notes = { home: "add", public: { home: "add", tables: { notes: { can: ["create"], write: ["note", "deal"] } } }, screens: { add: { public: true, content: [{ type: "text", value: "Hi" }] } } };
@@ -384,7 +394,7 @@ test("an app on the earlier visitor rules can't be saved any more, and reaches w
   assert.match(refused, /public\.tables\.users: uses the earlier visitor rules/u);
   assert.match(refused, /public\.tables\.deals: uses the earlier visitor rules/u);
   assert.deepEqual(listedAccess(legacy, tables), {
-    users: { can: ["list", "get", "create", "update"], rows: "own", owner: "email", read: ["status", "name", "email"], write: ["name", "started"] },
+    users: { can: ["list", "get", "create", "update"], rows: "own", owner: "email", read: ["status", "name", "email"], write: ["name"] },
     deals: { can: ["list", "get"], rows: '=stage == "Won"', read: ["stage"], write: [] }
   });
   // A linked table that isn't listed is, for its records' titles alone, so link labels keep showing.

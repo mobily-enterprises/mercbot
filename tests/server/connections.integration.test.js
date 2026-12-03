@@ -11,7 +11,7 @@ import { seal, unseal } from "../../packages/account/src/server/vaultCrypto.js";
 import { auditEventResource } from "../../packages/apps/src/server/tableResources.js";
 import { createAccounts } from "../../packages/integrations/src/server/accounts.js";
 import { createConnections } from "../../packages/integrations/src/server/connections.js";
-import { INTEGRATIONS_OWNS } from "../../packages/integrations/src/server/IntegrationsFeature.js";
+import { INTEGRATIONS_OWNS, runsThisCopyOf } from "../../packages/integrations/src/server/IntegrationsFeature.js";
 import { createOAuth } from "../../packages/integrations/src/server/oauth.js";
 
 // Connected accounts and the bridge (D-31), against the disposable test database, with a stand-in provider in place
@@ -141,6 +141,7 @@ async function setup(context) {
   const knex = await connectTestDatabase();
   const userId = (await knex("users").first())?.id;
   assert.ok(userId, "the test database needs a user row");
+  const runners = new Set([String(userId)]);
   const who = { email: "pat@example.com" };
   const revocations = { sent: [], fail: false };
   const providers = await standInProvider(context, who, revocations);
@@ -155,9 +156,11 @@ async function setup(context) {
   const { memberships, features } = await ownedHandles(knex, context, { "mercbot.integrations": INTEGRATIONS_OWNS, "mercbot.apps": [auditEventResource] });
   const { resources, systemContext } = features["mercbot.integrations"];
   const { auditEvents } = features["mercbot.apps"].resources;
-  // As IntegrationsFeature passes them: a home's members from workspaces.memberships, and the apps' Activity trail.
+  // As IntegrationsFeature passes them: a home's members from workspaces.memberships, who runs this copy from
+  // mercbot.copy-runners (here the test's person, and whoever a test adds), and the apps' Activity trail.
   const homeDependencies = {
     isMember: async (homeId, memberId, options) => Boolean(await memberships.findActiveByWorkspaceIdAndUserId(homeId, memberId, passedOn(options))),
+    runsThisCopy: runsThisCopyOf({ runsThisCopy: async (id) => runners.has(id) }),
     recordActivity: (entry, options) => auditEvents.create(entry, { ...passedOn(options), returning: "none" })
   };
   const accounts = createAccounts({ pluginAccounts: resources.pluginAccounts, systemContext });
@@ -167,7 +170,7 @@ async function setup(context) {
   // The person signed in, in a home of the test's own where the account is, as the Connect apps routes' options
   // describe them (every account is a home's, D-111).
   const as = requestContextOptions({ user: { id: String(userId) }, workspace: { id: homeId } });
-  return { knex, userId, homeId, account, service, connections, accounts, as, who, revocations };
+  return { knex, userId, homeId, account, service, connections, accounts, as, who, revocations, runners };
 }
 
 const HUB_ENV = Object.freeze({ APP_PUBLIC_URL: "https://hub.example", TESTMAIL_CLIENT_ID: "client", TESTMAIL_CLIENT_SECRET: "secret", MERCBOT_VAULT_KEY: VAULT });
@@ -446,6 +449,9 @@ test("a sign-in finishes only in the browser it started in: from another, nothin
   ]) {
     await assert.rejects(local.callback({ code: "good", state }, cookies, NO_ONE), { statusCode: 400, code: "integrations_sign_in_other_browser" }, why);
   }
+  // A state this copy never gave out (a forged one), with any cookie under its name, finishes nothing.
+  const forged = "f".repeat(43);
+  await assert.rejects(local.callback({ code: "good", state: forged }, { [`mercbot_sign_in_${forged.slice(0, 16)}`]: "x" }, NO_ONE), { statusCode: 400, code: "integrations_sign_in_link_expired" });
   const row = await knex("plugin_accounts").where({ id: account.id }).first();
   assert.deepEqual([row.status, row.tokens, row.label], ["needs-auth", null, null], "no token is stored");
   assert.ok(await knex("oauth_states").where({ state }).first(), "the sign-in is left for its own browser");
@@ -619,6 +625,54 @@ test("the linker, and the owners and admins of a home the linker is in, may unli
     await knex("workspace_memberships").whereIn("workspace_id", [patHome, samHome]).del();
     await knex("workspaces").whereIn("id", [patHome, samHome]).del();
     await knex("users").whereIn("id", [lee, kim, sam]).del();
+  }
+});
+
+// Who may link (D-31): the link is this copy's, for every home, so only whoever runs the copy (D-84) may ask a hub for it
+// or claim it; anyone else, a home's owner or admin included (on a copy where people sign up, everyone owns a home of
+// their own), is refused, and nothing reaches the hub.
+test("only whoever runs this copy may start its link or claim it, not a home's admin who doesn't", async (context) => {
+  const { knex, connections, runners } = await setup(context);
+  const stamp = `${Date.now()}-${process.pid}`;
+  const people = await knex("users").insert(["lee", "kim"].map((name) => ({
+    auth_provider: "test", auth_provider_user_sid: `${name}-${stamp}`, email: `${name}-${stamp}@example.com`, username: `${name}${stamp.replace("-", "")}`, display_name: name
+  }))).returning("id");
+  const [lee, kim] = people.map((row) => String(row.id ?? row));
+  const homeId = await separateHome(knex, lee, [kim]);
+  await knex("workspace_memberships").where({ workspace_id: homeId, user_id: kim }).update({ role_sid: "admin" });
+  runners.add(lee);
+  try {
+    const asked = [];
+    const hubFor = () => ({
+      createLinkRequest: async (name) => {
+        asked.push(["link", name]);
+        return { id: "request-1", code: "KQ7M-3PXD", pollSecret: "poll-secret", approveUrl: "https://hub.example/account/link?link=KQ7M-3PXD" };
+      },
+      claim: async () => {
+        asked.push(["claim"]);
+        return { pending: true };
+      }
+    });
+    const env = { APP_PUBLIC_URL: "http://localhost:4000", MERCBOT_HUB_URL: "https://hub.example", MERCBOT_VAULT_KEY: VAULT };
+    const local = connections({ catalogue, env, providers: {}, hubFor });
+    const admin = requestContextOptions({ user: { id: kim }, workspace: { id: homeId } });
+    const refused = { statusCode: 403, code: "integrations_link_forbidden", message: "Only someone who runs this copy can link it to a Mercbot account." };
+    await knex("bridge_link").del();
+    assert.equal((await local.linkStatus(admin)).canLink, false, "Settings offers the admin no Link");
+    await assert.rejects(local.startLink("Kim's laptop", admin), refused);
+    assert.equal((await knex("bridge_link")).length, 0, "no link is started");
+    // A link the copy's runner started waits for approval: the admin can't claim it either.
+    const runner = requestContextOptions({ user: { id: lee }, workspace: { id: homeId } });
+    assert.equal((await local.linkStatus(runner)).canLink, true, "Settings offers the runner Link");
+    assert.equal((await local.startLink("Lee's laptop", runner)).code, "KQ7M-3PXD");
+    await assert.rejects(local.checkLink(admin), refused);
+    assert.deepEqual(asked, [["link", "Lee's laptop"]], "the hub is asked only for the runner's link");
+    assert.equal((await local.checkLink(runner)).pending, true);
+    assert.deepEqual(asked, [["link", "Lee's laptop"], ["claim"]]);
+  } finally {
+    await knex("bridge_link").del();
+    await knex("workspaces").where({ id: homeId }).del();
+    await knex("users").whereIn("id", [lee, kim]).del();
   }
 });
 

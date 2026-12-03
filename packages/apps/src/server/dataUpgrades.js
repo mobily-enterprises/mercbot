@@ -12,17 +12,23 @@ import { OWNER_KEY, isPersonal } from "../shared/tableAccess.js";
 // Moving an app's data along with a new version of it (D-169): the owner, "not full on migrations etc -- this is simple
 // stuff. But it needs to be simple and bullet proof." A template's `upgrades` are a short list, in order, each
 // `{ id, note, steps }`, of two kinds of step on the home's records:
-// - fill: `{ fill: { table, field, value | from, where? } }` sets `field` on the table's live records where it's empty,
-//   to a constant or to another field of the same record, in one statement.
+// - fill: `{ fill: { table, field, value | from, by?, where? } }` sets `field` on the table's live records where it's empty,
+//   to a constant or to another field of the same record, in one statement; with `by`, a link is set to the live record
+//   of its table whose `by` field holds the words the record's `from` field holds (case and spaces around them aside;
+//   the earliest made where several do), and a record whose words match none keeps its link empty (Hiring's text roles
+//   linked to their job openings). With `from` a list of 2 or 3 of the record's fields, a unique text field is set to their
+//   values joined by ":" (a key: Habits' habit and day), on the records no other live record of the same person shares the
+//   key with or holds it already; those that do keep it empty, and none is removed.
 // - copy: `{ copy: { from, where?, to, values, markSource? } }` makes one record in `to` for each live `from` record
 //   `where` keeps (at most COPY_MAX a step), its values by `to` field: a `from` field's name, "id" (the source record,
 //   for a link to it) or a constant (`{ "value": … }`, or any number or yes/no); a link is carried over by id, and a
 //   link to a record an earlier copy of the same upgrade copied goes to its copy. `markSource` sets constants on the
 //   source records copied (done: yes).
 // - own: `{ own: { table } }` makes a table everyone shared each person's own (D-145; the review's Q20, for Journal and
-//   Workouts): each record becomes the person's of the home who made it (its audit trail's create), one made by a bot
-//   or a job the person's running the upgrade, and the table's Whose field, made empty by the update's tables first,
-//   becomes its owner field. Refused while a stored total adds the table up onto one everyone shares.
+//   Workouts): each record becomes the person's of the home who made it (its audit trail's create), or the person a
+//   bot or script made it for (that create's via), one that names no person the person's running the upgrade, and the
+//   table's Whose field, made empty by the update's tables first, becomes its owner field. Refused while a stored total
+//   adds the table up onto one everyone shares.
 // Every step goes through the data gate's fences (the home, private tables the person may not change, each person's own
 // tables) and is checked against the tables before anything runs; a run is one transaction, all or nothing.
 
@@ -34,6 +40,8 @@ const NOTE_MAX = 300;
 // What a step's formula may read: the record's own fields, never a screen's or a person's.
 const PAGE_WORDS = /\b(state|params|me|visitor)\s*\./u;
 const NO_VALUE = ["file", "image", "link", "person"];
+// Fields that hold words, which a fill `by` matches.
+const WORDS = ["text", "longtext", "email", "phone", "url", "choice"];
 
 /** The words of a value the person reads: "Name", "Shopping items". */
 const tableWords = (table) => table.label || table.key;
@@ -194,7 +202,7 @@ export function stepProblems(steps, tables, { at = "", writable = () => null, fr
       return;
     }
     if (kinds[0] === "fill") {
-      const { table: key, field: fieldKey, value, from, where: filter, ...extra } = step.fill;
+      const { table: key, field: fieldKey, value, from, by, where: filter, ...extra } = step.fill;
       if (Object.keys(extra).length) return fail(`a fill has no "${Object.keys(extra)[0]}".`);
       const target = table(key);
       if (!target) return fail(`there's no table "${key}".`);
@@ -202,8 +210,36 @@ export function stepProblems(steps, tables, { at = "", writable = () => null, fr
       const field = target.fields.get(String(fieldKey ?? ""));
       if (!field) return fail(`${tableWords(target)} has no field "${fieldKey}".`);
       if (field.computed || field.owner) return fail(`${field.label} is worked out by the app, so an upgrade can't set it.`);
+      if (Array.isArray(from)) {
+        if (value !== undefined || by !== undefined) return fail("a fill sets either a value or from (another field), one of them.");
+        if (from.length < 2 || from.length > 3 || new Set(from).size !== from.length) return fail("a fill joins 2 or 3 fields of the record (from), each once.");
+        for (const key of from) {
+          const source = target.fields.get(String(key));
+          if (!source || source.computed) return fail(`${tableWords(target)} has no stored field "${key}" to fill from.`);
+          if (source.key === field.key) return fail("a fill takes from other fields.");
+        }
+        if (field.type !== "text" || !field.unique) return fail(`${field.label} (${field.type}) isn't unique: a fill joins fields into a unique text field only.`);
+        const problem = whereProblem(target, filter);
+        if (problem) fail(problem);
+        return;
+      }
       if (field.unique) return fail(`${field.label} is unique, so no upgrade fills it: each record's own value is given by hand.`);
       if (["file", "image"].includes(field.type)) return fail(`${field.label} holds files, which an upgrade can't fill.`);
+      if (by !== undefined) {
+        if (field.type !== "link") return fail(`${field.label} is a ${field.type} field: a fill by words fills a link.`);
+        if (from === undefined || value !== undefined) return fail("a fill by words takes them from another field of the record (from).");
+        const source = target.fields.get(String(from));
+        if (!source || source.computed) return fail(`${tableWords(target)} has no stored field "${from}" to fill from.`);
+        if (!WORDS.includes(source.type)) return fail(`${source.label} (${source.type}) isn't words to find ${field.label} by.`);
+        const linked = table(field.target);
+        if (!linked) return fail(`there's no table "${field.target}" for ${field.label} to link to.`);
+        if (linked.personal) return fail("each person's own records stay theirs: a fill finds a link by words only in a table everyone shares.");
+        const words = linked.fields.get(String(by));
+        if (!words || words.computed || !WORDS.includes(words.type)) return fail(`${tableWords(linked)} has no words field "${by}" to find ${field.label} by.`);
+        const problem = whereProblem(target, filter);
+        if (problem) fail(problem);
+        return;
+      }
       if ((value === undefined) === (from === undefined)) return fail("a fill sets either a value or from (another field), one of them.");
       if (value !== undefined) {
         const problem = valueProblem(field, value);
@@ -379,8 +415,8 @@ class DryRun extends Error {
  *   (ctx, table, field, txOptions)
  * @param {Function} gate.owning.tablesChanged the home's cached tables dropped once a run that made one personal
  *   committed: (options)
- * @param {Function} gate.owning.makerOf who made a record, `{ query }`: a subquery of its maker's actor, for the record the
- *   column `id` names: (ctx, table, id)
+ * @param {Function} gate.owning.makerOf who made a record, `{ query }`: a subquery of its maker's id (the person who made
+ *   it, or whom a bot or script made it for), for the record the column `id` names: (ctx, table, id)
  */
 export function createDataUpgrades({ loadTables, guard, apiFor, withTransaction, audited, followed, uniqueTakenIn, owning }) {
   const { makeOwner, tablesChanged, makerOf } = owning;
@@ -394,20 +430,53 @@ export function createDataUpgrades({ loadTables, guard, apiFor, withTransaction,
   const idsOf = (table) => new Map(table.fields.filter((field) => !field.obsolete).map((field) => [field.key, field.id]));
   const shapeOf = (shapes, table) => shapes.get(table.key);
 
-  /** One fill, in one statement: the field set where it's empty (and its source isn't), on live records `where` keeps. */
+  /**
+   * The match a fill `by` sets a link to, for the record the alias `r` names: the id of the linked table's live record
+   * whose `by` field holds the words in the record's `sourceSlot` (case and spaces around them aside), the earliest made
+   * of those that do, as a subquery (`{ query }`: a query builder answered by itself would run). The linked table is held to
+   * the person's fences as a read.
+   */
+  async function matchOf(ctx, tables, field, by, sourceSlot) {
+    const linkedTable = tables.find((entry) => !entry.obsolete && entry.id === field.options?.target);
+    const linked = linkedTable ? await tableOf(ctx, tables, linkedTable.key, false) : null;
+    const words = linked ? fieldOf(linked, by) : null;
+    if (!words) throw new GateError(409, `${field.label} links to no table with a field "${by}" to find it by.`, { code: "apps_upgrade_link_unmatched" });
+    const api = await apiFor(ctx, tables, linked);
+    const adapter = api.knex.helpers.getStorageAdapter(linked.id);
+    const db = ctx.txOptions.trx;
+    const id = `o.${adapter.getIdColumn()}`;
+    const query = adapter.buildBaseQuery({ transaction: db, tableAlias: "o" })
+      .select(db.raw("??::text", [id]))
+      .whereNull(`o.${adapter.translateColumn(OBSOLETE)}`)
+      .whereRaw("lower(btrim(??)) = lower(btrim(??))", [`o.${adapter.translateColumn(words.id)}`, `r.${sourceSlot}`])
+      .orderBy(id)
+      .limit(1);
+    return { query };
+  }
+
+  /**
+   * One fill, in one statement: the field set where it's empty (and its source isn't), on live records `where` keeps; with
+   * `by`, a link set to the linked record its source's words name, where one does; with `from` a list, the key (keyed).
+   */
   async function fill(ctx, tables, shapes, step) {
+    if (Array.isArray(step.from)) return keyed(ctx, tables, shapes, step);
     const table = await tableOf(ctx, tables, step.table, true);
     const field = fieldOf(table, step.field);
     const api = await apiFor(ctx, tables, table);
     const db = ctx.txOptions.trx;
     const adapter = api.knex.helpers.getStorageAdapter(table.id);
-    const slot = (fieldId) => (fieldId === "id" ? adapter.getIdColumn() : adapter.translateColumn(fieldId));
+    const alias = step.by === undefined ? "" : "r.";
+    const slot = (fieldId) => `${alias}${fieldId === "id" ? adapter.getIdColumn() : adapter.translateColumn(fieldId)}`;
     const source = step.from === undefined ? null : fieldOf(table, step.from);
     const value = source ? null : cleanValueOf(field, step.value);
-    const set = source ? { [slot(field.id)]: db.ref(slot(source.id)) } : adapter.toStorageRow({ [field.id]: value });
+    const match = step.by === undefined ? null : (await matchOf(ctx, tables, field, step.by, adapter.translateColumn(source.id))).query;
+    const set = match
+      ? { [adapter.translateColumn(field.id)]: db.raw("(?)", [match]) }
+      : source ? { [slot(field.id)]: db.ref(slot(source.id)) } : adapter.toStorageRow({ [field.id]: value });
     const links = table.fields.filter((entry) => entry.type === "link" && !entry.obsolete);
-    const query = adapter.buildBaseQuery({ transaction: db }).whereNull(slot(OBSOLETE)).whereNull(slot(field.id));
+    const query = adapter.buildBaseQuery({ transaction: db, ...(match ? { tableAlias: "r" } : {}) }).whereNull(slot(OBSOLETE)).whereNull(slot(field.id));
     if (source) query.whereNotNull(slot(source.id));
+    if (match) query.whereExists(match);
     const where = step.where ? whereOf(shapeOf(shapes, table), step.where, idsOf(table)) : null;
     if (where) query.where((builder) => applyPlan(builder, where.plan, where, slot, db));
     const returned = await query.update(set).returning([
@@ -417,6 +486,49 @@ export function createDataUpgrades({ loadTables, guard, apiFor, withTransaction,
     ]);
     const rows = returned.map((row) => ({ id: String(row.id), values: { [field.id]: source ? row.value : value }, links: Object.fromEntries(links.map((link) => [link.id, row[`l_${link.id}`] ?? null])) }));
     await audited(ctx, table, rows.map((row) => ({ id: row.id, changes: { [field.id]: [null, row.values[field.id]] } })), ctx.txOptions);
+    await followed(ctx, api, tables, table, rows.map((row) => [row.links, row.links]), ctx.txOptions);
+    return { fill: `${table.label}: ${field.label}`, filled: rows.length };
+  }
+
+  /**
+   * A key fill, in one statement: a unique text field set to the record's `from` fields' values joined by ":", on the live
+   * records `where` keeps whose fields are all filled, where it's empty and the key is free: no other live record (of the
+   * same person, on a table that's each person's own) shares it or holds it already, case aside, as the gate compares a
+   * unique field. Records sharing a key keep it empty, all of them, for the person to sort out; none is removed.
+   */
+  async function keyed(ctx, tables, shapes, step) {
+    const table = await tableOf(ctx, tables, step.table, true);
+    const field = fieldOf(table, step.field);
+    const sources = step.from.map((key) => fieldOf(table, key));
+    const api = await apiFor(ctx, tables, table);
+    const db = ctx.txOptions.trx;
+    const adapter = api.knex.helpers.getStorageAdapter(table.id);
+    const column = (fieldId) => (fieldId === "id" ? adapter.getIdColumn() : adapter.translateColumn(fieldId));
+    const slot = (fieldId) => `r.${column(fieldId)}`;
+    // The fields' values as text, joined by ":", one field at a time.
+    const keyOf = (alias) => sources.map((source) => `${alias}.${column(source.id)}`)
+      .reduce((joined, slotOf) => (joined ? db.raw("? || ':' || ??::text", [joined, slotOf]) : db.raw("??::text", [slotOf])), null);
+    const owner = table.fields.find((entry) => !entry.obsolete && entry.options?.owner === true);
+    const other = adapter.buildBaseQuery({ transaction: db, tableAlias: "o" })
+      .select(db.raw("1"))
+      .whereNull(`o.${column(OBSOLETE)}`)
+      .whereRaw("?? <> ??", [`o.${adapter.getIdColumn()}`, slot("id")])
+      .where((either) => either
+        .whereRaw("lower(?) = lower(?)", [keyOf("o"), keyOf("r")])
+        .orWhereRaw("lower(??) = lower(?)", [`o.${column(field.id)}`, keyOf("r")]));
+    if (owner) other.whereRaw("?? is not distinct from ??", [`o.${column(owner.id)}`, slot(owner.id)]);
+    const links = table.fields.filter((entry) => entry.type === "link" && !entry.obsolete);
+    const query = adapter.buildBaseQuery({ transaction: db, tableAlias: "r" }).whereNull(slot(OBSOLETE)).whereNull(slot(field.id)).whereNotExists(other);
+    for (const source of sources) query.whereNotNull(slot(source.id));
+    const where = step.where ? whereOf(shapeOf(shapes, table), step.where, idsOf(table)) : null;
+    if (where) query.where((builder) => applyPlan(builder, where.plan, where, slot, db));
+    const returned = await query.update({ [column(field.id)]: keyOf("r") }).returning([
+      { id: slot("id") },
+      { value: slot(field.id) },
+      ...links.map((link) => ({ [`l_${link.id}`]: slot(link.id) }))
+    ]);
+    const rows = returned.map((row) => ({ id: String(row.id), value: row.value, links: Object.fromEntries(links.map((link) => [link.id, row[`l_${link.id}`] ?? null])) }));
+    await audited(ctx, table, rows.map((row) => ({ id: row.id, changes: { [field.id]: [null, row.value] } })), ctx.txOptions);
     await followed(ctx, api, tables, table, rows.map((row) => [row.links, row.links]), ctx.txOptions);
     return { fill: `${table.label}: ${field.label}`, filled: rows.length };
   }
@@ -491,15 +603,17 @@ export function createDataUpgrades({ loadTables, guard, apiFor, withTransaction,
 
   /**
    * One own step (D-145, the review's Q20): each record without a person of its own (put away ones too) becomes the
-   * person's who made it, by its audit trail's create, in one statement; those no person made (a bot's, a job's, an
-   * import's before audits named people) the person's running it, in another; then the Whose field becomes the table's
+   * person's who made it, or whom a bot or script made it for, by its audit trail's create, in one statement; those whose
+   * create names no person (a job's whose person left, a bot's before audits named its person) the person's running it,
+   * in another; then the Whose field becomes the table's
    * owner field. A stored total adding the table up onto a table everyone shares would show everyone a sum of each
-   * person's own, so it's refused first (as making such a roll-up is, apps_rollup_personal).
+   * person's own, so it's refused first (as making such a roll-up is, apps_rollup_personal); a table an earlier step of the
+   * same run made each person's own (`owned`, ids) isn't one everyone shares (Habits' Ticks, adding up Habit checks).
    */
-  async function own(ctx, tables, step) {
+  async function own(ctx, tables, step, owned = new Set()) {
     const table = await tableOf(ctx, tables, step.table, true);
     const total = tables
-      .filter((other) => !other.obsolete && other.id !== table.id && !isPersonal(other))
+      .filter((other) => !other.obsolete && other.id !== table.id && !isPersonal(other) && !owned.has(other.id))
       .flatMap((other) => other.fields.filter((field) => !field.obsolete && field.options?.rollup?.from === table.id)
         .map((field) => ({ other, field })))[0];
     if (total) {
@@ -522,13 +636,14 @@ export function createDataUpgrades({ loadTables, guard, apiFor, withTransaction,
     const unowned = () => adapter.buildBaseQuery({ transaction: db, tableAlias: "r" }).whereNull(`r.${slot}`);
     const returned = [{ id: adapter.getIdColumn() }, { whose: slot }];
     const made = await unowned().whereExists(maker)
-      .update({ [slot]: db.raw("(?) ->> 'id'", [maker]) })
+      .update({ [slot]: db.raw("(?)", [maker]) })
       .returning(returned);
     const rest = await unowned().update({ [slot]: person }).returning(returned);
     const rows = [...made, ...rest];
     const changes = rows.map((row) => ({ id: String(row.id), changes: { [field.id]: [null, String(row.whose)] } }));
     await audited(ctx, table, changes, ctx.txOptions);
     await makeOwner(ctx, table, field, ctx.txOptions);
+    owned.add(table.id);
     return { own: table.label, owned: rows.length, givenToYou: rest.length };
   }
 
@@ -556,9 +671,11 @@ export function createDataUpgrades({ loadTables, guard, apiFor, withTransaction,
       const inside = { ...ctx, options: txOptions, txOptions };
       const done = [];
       const carried = new Map();
+      // The tables this run made each person's own, which the tables read before it still show as everyone's.
+      const owned = new Set();
       for (const [index, step] of steps.entries()) {
         try {
-          if (step.own) done.push(await own(inside, tables, step.own));
+          if (step.own) done.push(await own(inside, tables, step.own, owned));
           else if (step.fill) done.push(await fill(inside, tables, shapes, step.fill));
           else done.push(await copy(inside, tables, shapes, step.copy, carried));
         } catch (error) {

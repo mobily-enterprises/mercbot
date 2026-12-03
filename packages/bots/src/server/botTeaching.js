@@ -61,6 +61,17 @@ export function createBotTeaching({ records, computer, integrations, notices, ba
    */
   async function stopTeaching(chatId, botId, { discard = false } = {}, options) {
     await seatOf(chatId, botId, options);
+    // Anyone who can open the chat hands its computer back (discard), but only the person in control, who is recording,
+    // turns the recording into a skill: theirs, under their name. Refused before the recording stops, so it goes on.
+    if (!discard) {
+      const me = resolveAuditActorId(options?.context) ?? resolveUserScopeValue(options?.context);
+      const control = (await computer.status(String(chatId)))?.control;
+      if (!me || String(control?.userId ?? "") !== String(me)) {
+        throw new BotsError(403, "Only the person recording this demonstration can finish it. You can hand the computer back instead.", {
+          code: "bots_teach_not_yours"
+        });
+      }
+    }
     const recording = await computer.stopRecording(String(chatId));
     const handed = await computer.handBack(String(chatId), options);
     if (discard) return { messages: handed.messages, control: null };

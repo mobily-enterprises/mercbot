@@ -84,8 +84,21 @@ export function createSharedChatRepository({ conversations, chatPeople, chatBots
     return found.map((row) => String(row.id));
   }
 
+  /**
+   * How many archived chats the caller is in, counted in the query: what the chat list's Archived chats says.
+   * @param {import("@jskit-ai/resource-runtime/server/types").ResourceCallOptions} options
+   */
+  async function archivedCount(options) {
+    const [{ count = 0 } = {}] = await chatPeople.aggregate(
+      { filters: { userId: String(personOf(options)), inArchived: true }, measures: { count: { count: "*" } } },
+      passedOn(options)
+    );
+    return Number(count);
+  }
+
   return Object.freeze({
     tuckedAwayWith,
-    aloneIn
+    aloneIn,
+    archivedCount
   });
 }

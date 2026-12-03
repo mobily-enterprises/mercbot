@@ -132,3 +132,54 @@ test("the Vault is the home's: everyone in it reads its items, and an item is de
   await account.addVaultItem({ kind: "contact", data: { fullName: "Elsewhere" } }, memberOptions({ userId: other.people[0], homeId: other.homeId }));
   assert.deepEqual((await account.vault(as(kim))).items, []);
 });
+
+test("a card that names nobody is answered only in a person's own chat with its bot, by them", async (context) => {
+  const kit = await startChatTurns(context, { reply: async () => ({ text: "Noted.", transcript: [] }) });
+  const made = await homeOfPeople(kit, ["Pat", "Kim"]);
+  const [pat, kim] = made.people;
+  const [ada] = await botsOf(kit, made.homeId, pat, ["Ada"]);
+  const as = (person) => kit.as(person, made.homeId);
+  const question = { question: "Which day suits?", options: ["Monday", "Tuesday"], multi: false, chosen: null };
+  const { id: room } = await seedChat(kit.knex, { homeId: made.homeId, kind: "private", people: [pat, kim], bots: [ada] });
+  const { seedMessage } = await import("../support/chatFixtures.mjs");
+  const inRoom = await seedMessage(kit.knex, { homeId: made.homeId, chatId: room, kind: "choice", botId: ada, body: question });
+  for (const person of [pat, kim]) {
+    await assert.rejects(kit.turns.chat.answerChoice(room, inRoom, ["Monday"], as(person)), { statusCode: 403, code: "bots_card_not_yours" });
+  }
+  const form = await seedMessage(kit.knex, { homeId: made.homeId, chatId: room, kind: "secure_form", botId: ada, body: { form: "code", site: "example.org", status: "pending" } });
+  await assert.rejects(kit.turns.chat.settleSecureForm(room, form, { action: "close" }, as(pat)), { statusCode: 403, code: "bots_card_not_yours" });
+  const draft = await seedMessage(kit.knex, { homeId: made.homeId, chatId: room, kind: "draft", botId: ada, body: { text: "Hi", to: "kim@example.org", status: "pending" } });
+  await assert.rejects(kit.turns.chat.settleDraft(room, draft, { action: "discard" }, as(pat)), { statusCode: 403, code: "bots_card_not_yours" });
+  const handover = await seedMessage(kit.knex, { homeId: made.homeId, chatId: room, kind: "handover", botId: ada, body: { task: "Sign in", status: "pending" } });
+  await assert.rejects(kit.turns.chat.settleHandover(room, handover, "skipped", as(pat)), { statusCode: 403, code: "bots_card_not_yours" });
+  assert.deepEqual(
+    (await kit.knex("messages").whereIn("id", [inRoom, form, draft, handover]).orderBy("id")).map((row) => ("chosen" in row.body ? row.body.chosen : row.body.status)),
+    [null, "pending", "pending", "pending"],
+    "nothing was answered"
+  );
+
+  // Pat's own chat with Ada: the card is his to answer.
+  const { id: own } = await seedChat(kit.knex, { homeId: made.homeId, direct: { userId: pat, botId: ada } });
+  const mine = await seedMessage(kit.knex, { homeId: made.homeId, chatId: own, kind: "choice", botId: ada, body: question });
+  const answered = await kit.turns.chat.answerChoice(own, mine, ["Monday"], as(pat));
+  assert.equal(answered.messages.find((message) => message.id === mine)?.body.chosen, "Monday");
+});
+
+test("a message's client id finds only its author's own message: another person's same id is a message of their own", async (context) => {
+  const kit = await startChatTurns(context, { reply: async () => ({ text: "Noted.", transcript: [] }) });
+  const made = await homeOfPeople(kit, ["Pat", "Kim"]);
+  const [pat, kim] = made.people;
+  const as = (person) => kit.as(person, made.homeId);
+  const { id: room } = await seedChat(kit.knex, { homeId: made.homeId, kind: "private", people: [pat, kim] });
+  const pats = await kit.turns.chat.sendMessage(room, { text: "Pat's secret plan", clientId: "same-id" }, as(pat));
+  const kims = await kit.turns.chat.sendMessage(room, { text: "Kim's hello", clientId: "same-id" }, as(kim));
+  assert.deepEqual(kims.messages.map((message) => message.body.text), ["Kim's hello"]);
+  assert.notEqual(kims.messages[0].id, pats.messages[0].id);
+  // Pat's retry still finds Pat's own message, once.
+  const again = await kit.turns.chat.sendMessage(room, { text: "Pat's secret plan", clientId: "same-id" }, as(pat));
+  assert.deepEqual(again.messages.map((message) => message.id), [pats.messages[0].id]);
+  assert.deepEqual(
+    (await kit.knex("messages").where({ conversation_id: room, role: "user" }).orderBy("id")).map((row) => [String(row.author_user_id), row.body.text]),
+    [[String(pat), "Pat's secret plan"], [String(kim), "Kim's hello"]]
+  );
+});

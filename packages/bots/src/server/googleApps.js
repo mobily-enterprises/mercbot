@@ -71,9 +71,10 @@ async function allPages(read, url) {
 
 /**
  * Events on every calendar the person sees, between two local times in the account's time zone, every page of each;
- * `incomplete` when a calendar had more than one read takes (EVENT_PAGES), so nobody calls its later days free.
+ * `incomplete` when a calendar had more than one read takes (EVENT_PAGES), so nobody calls its later days free. With
+ * `q`, only those Google finds with the words (in their title, description, place or people): `searched` says so.
  */
-export async function calendarEvents(key, { from, to, timeZone }) {
+export async function calendarEvents(key, { from, to, timeZone, q = "" }) {
   const { items: calendars = [] } = await call(key, `${CALENDAR}/users/me/calendarList?minAccessRole=reader`);
   const zone = calendarZone(calendars, timeZone);
   const query = new URLSearchParams({
@@ -82,7 +83,8 @@ export async function calendarEvents(key, { from, to, timeZone }) {
     singleEvents: "true",
     orderBy: "startTime",
     maxResults: "250",
-    timeZone: zone
+    timeZone: zone,
+    ...(q ? { q } : {})
   });
   const lists = await Promise.all(calendars.filter((calendar) => calendar.selected !== false).map(async (calendar) => {
     const url = `${CALENDAR}/calendars/${encodeURIComponent(calendar.id)}/events?${query}`;
@@ -90,7 +92,7 @@ export async function calendarEvents(key, { from, to, timeZone }) {
     return { events: items.map((event) => toEvent(calendar, event)), more };
   }));
   const events = lists.flatMap((list) => list.events).sort((a, b) => String(a.start).localeCompare(String(b.start)));
-  return { timeZone: zone, events, ...(lists.some((list) => list.more) ? { incomplete: true } : {}) };
+  return { timeZone: zone, events, ...(q ? { searched: true } : {}), ...(lists.some((list) => list.more) ? { incomplete: true } : {}) };
 }
 
 const eventUrl = (calendarId, eventId) =>
@@ -416,13 +418,32 @@ async function labelId(key, name) {
 }
 
 /** Sorting one message: each action and, with undo, its reverse (out of the bin, not spam, unread…). */
-export async function organiseEmail(key, id, { action, undo = false, label }) {
-  const url = `${GMAIL}/messages/${encodeURIComponent(id)}`;
-  const modify = (add, remove) =>
-    call(key, `${url}/modify`, { method: "POST", body: JSON.stringify({ addLabelIds: add, removeLabelIds: remove }) });
+export async function organiseEmail(key, id, args) {
+  await organiseEmails(key, [id], args);
+  return { id };
+}
+
+// Gmail's batchModify changes the labels of up to 1,000 messages a request.
+const BATCH_MODIFY = 1000;
+
+/**
+ * Sorting several messages as organiseEmail sorts one: their labels changed together, a request for each 1,000 (Gmail's
+ * batchModify), the label looked up once; the bin, which Gmail empties and fills one message at a time, a request each.
+ * Answers their ids, which sorting doesn't change.
+ * @param {import("./connectedApps.js").AppKey} key
+ * @param {string[]} ids
+ * @param {{ action: string, undo?: boolean, label?: string }} args
+ */
+export async function organiseEmails(key, ids, { action, undo = false, label }) {
+  const modify = async (add, remove) => {
+    for (let start = 0; start < ids.length; start += BATCH_MODIFY) {
+      const batch = ids.slice(start, start + BATCH_MODIFY);
+      await call(key, `${GMAIL}/messages/batchModify`, { method: "POST", body: JSON.stringify({ ids: batch, addLabelIds: add, removeLabelIds: remove }) });
+    }
+  };
   const swap = (on, off) => (undo ? modify(off, on) : modify(on, off));
   if (action === "bin") {
-    await call(key, `${url}/${undo ? "untrash" : "trash"}`, { method: "POST" });
+    for (const id of ids) await call(key, `${GMAIL}/messages/${encodeURIComponent(id)}/${undo ? "untrash" : "trash"}`, { method: "POST" });
   } else if (action === "archive") {
     await swap([], ["INBOX"]);
   } else if (action === "spam") {
@@ -437,7 +458,7 @@ export async function organiseEmail(key, id, { action, undo = false, label }) {
   } else {
     throw new ConnectedAppError(`Gmail can't ${action}.`);
   }
-  return { id };
+  return { ids: [...ids] };
 }
 
 export async function createLabel(key, name) {

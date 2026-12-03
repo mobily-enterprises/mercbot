@@ -136,15 +136,19 @@ export function createS3Bucket({ bucket, region, endpoint, accessKeyId, secretAc
 
   /**
    * Every object under `under` (a key prefix, "" for all), in key order: `{ key, size, etag, modified }`, `modified` in
-   * ms. Read a page of 1,000 at a time, as S3 answers.
+   * ms. Read a page of 1,000 at a time, as S3 answers. With `shallow`, only what's straight under `under` (a prefix
+   * ending in "/"): its objects, and each folder below it once, as `{ key: "<folder>/" }` (S3's CommonPrefixes), so a
+   * folder's own files are listed in requests that follow them, not everything its sub-folders hold.
    * @param {string} under
+   * @param {{ shallow?: boolean }} [how]
    */
-  async function list(under) {
+  async function list(under, { shallow = false } = {}) {
     const found = [];
     for (let token = ""; ;) {
       const query = [
         "list-type=2",
         `prefix=${escape(prefix + under)}`,
+        ...(shallow ? [`delimiter=${escape("/")}`] : []),
         ...(token ? [`continuation-token=${escape(token)}`] : [])
       ].sort().join("&");
       const xml = (await send("GET", null, { query })).body.toString("utf8");
@@ -155,6 +159,9 @@ export function createS3Bucket({ bucket, region, endpoint, accessKeyId, secretAc
           etag: tag(entry, "ETag"),
           modified: Date.parse(tag(entry, "LastModified"))
         });
+      }
+      for (const [, entry] of xml.matchAll(/<CommonPrefixes>([\s\S]*?)<\/CommonPrefixes>/gu)) {
+        found.push({ key: tag(entry, "Prefix").slice(prefix.length), size: 0, etag: "", modified: 0 });
       }
       token = tag(xml, "IsTruncated") === "true" ? tag(xml, "NextContinuationToken") : "";
       if (!token) return found;

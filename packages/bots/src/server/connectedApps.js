@@ -30,6 +30,53 @@ export const unlessBusy = (fallback) => (error) => {
   return fallback;
 };
 
+/** The most of a file one download keeps: a copy among the bot's files (drive_read) is 50 MB at most. */
+export const DOWNLOAD_MAX_BYTES = 50 * 1024 * 1024;
+
+/**
+ * A response's body as it arrives, never more than `max` bytes of it: past it the read stops there, refused, or with
+ * `cut` the bytes so far are the answer, and `cut` is true. So a file of any size never fills the server's memory.
+ * With `tail` only the last `tail` bytes read are kept (a log, whose end says what went wrong).
+ * @param {Response} response
+ * @param {{ max?: number, cut?: boolean, tail?: number }} [limit]
+ * @returns {Promise<{ data: Buffer, cut: boolean }>}
+ */
+export async function cappedBody(response, { max = DOWNLOAD_MAX_BYTES, cut = false, tail = 0 } = {}) {
+  const tooBig = () => new ConnectedAppError(`That file is over ${Math.round(max / 1048576)} MB, too big to keep a copy.`);
+  if (!cut && Number(response.headers.get("content-length")) > max) {
+    await response.body?.cancel().catch(() => {});
+    throw tooBig();
+  }
+  let chunks = [];
+  let kept = 0;
+  let size = 0;
+  let stopped = false;
+  const keep = (chunk) => {
+    chunks.push(chunk);
+    kept += chunk.length;
+    if (tail && kept > tail * 2) {
+      chunks = [Buffer.concat(chunks).subarray(-tail)];
+      kept = tail;
+    }
+  };
+  const reader = response.body?.getReader();
+  while (reader) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (size + value.length > max) {
+      await reader.cancel().catch(() => {});
+      if (!cut) throw tooBig();
+      keep(Buffer.from(value).subarray(0, max - size));
+      stopped = true;
+      break;
+    }
+    size += value.length;
+    keep(Buffer.from(value));
+  }
+  const data = Buffer.concat(chunks);
+  return { data: tail ? data.subarray(-tail) : data, cut: stopped };
+}
+
 /**
  * An account's key as tools use it (D-96): the token, and `fetch`, the account's own way to its app, which every
  * request to the app goes through: it waits its turn in the account's Request pace and says when the app is busy.

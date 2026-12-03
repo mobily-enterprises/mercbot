@@ -67,19 +67,20 @@ describe("a bot's Rooms memory on its card, and the home's common knowledge in S
     answers.set(/\/common-knowledge\?after=/u, { entries: [entry("1")], next: null });
     answers.set(/\/common-knowledge$/u, { entries: [entry("3"), entry("2")], next: "2" });
     answers.set(/\/common-knowledge\/\d+$/u, { removed: true });
+    answers.set(/\/common-knowledge\/count$/u, { count: 50, more: true });
   };
 
-  it("reads the bot's rooms memory and counts the home's common knowledge for its link", async () => {
+  it("reads the bot's rooms memory and asks the server how much common knowledge the home has, never its entries", async () => {
     routes();
     const failures = [];
     const memory = useRoomsMemory({ bot: () => ({ id: "7", name: "Chef" }), tab: computed(() => "details"), onFailure: (error) => failures.push(error) });
     await nextTick();
     await vi.waitFor(() => expect(memory.loaded.value).toBe(true));
     expect(memory.hasRoomsMemory.value).toBe(true);
-    expect(memory.commonCount.value, "a first page with more after it").toBe("2+");
+    expect(memory.commonCount.value, "counted up to 50, with more").toBe("50+");
     expect(calls).toEqual([
       ["GET", "/api/w/casa/bots/7/rooms-memory"],
-      ["GET", "/api/w/casa/common-knowledge"]
+      ["GET", "/api/w/casa/common-knowledge/count"]
     ]);
     expect(failures).toEqual([]);
   });

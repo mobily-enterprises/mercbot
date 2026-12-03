@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { isPersonal } from "../../packages/apps/src/shared/tableAccess.js";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { createTableCatalog } from "../../packages/apps/src/server/tableCatalog.js";
 import { queriesDuring } from "../support/queryCount.mjs";
@@ -93,6 +94,9 @@ test("a template's own table comes after the shared tables it links to, and a se
   // A second template's contacts link to the organisations already there.
   assert.deepEqual((await catalog.ensureTable(ctx, "contacts")).made, ["contacts"]);
   assert.deepEqual(await keys(), ["bills", "contacts", "organisations"]);
+  // One its template keeps each person's own (D-145) is made so, with its Whose field.
+  const diary = await catalog.ensureOwnTable(ctx, { key: "diary_days", label: "Diary days", personal: true, fields: [{ key: "entry", type: "text" }] });
+  assert.equal(isPersonal(diary.table), true, "each person's own");
   await assert.rejects(catalog.ensureOwnTable(ctx, { key: "customers", fields: [{ key: "name", type: "text" }] }), { code: "apps_table_in_catalog" });
   await assert.rejects(catalog.ensureOwnTable(ctx, { key: "my_people", label: "People", fields: [{ key: "name", type: "text" }] }), { code: "apps_table_in_catalog" });
 });

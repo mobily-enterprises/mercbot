@@ -20,7 +20,7 @@ import MercbotPageShare from "./MercbotPageShare.vue";
 import MercbotRoomsMemorySection from "./MercbotRoomsMemorySection.vue";
 import MercbotTemplateTag from "./MercbotTemplateTag.vue";
 import { leftLine } from "./archiveBot.js";
-import { chatTitle, isDirect, kindIcon, kindLabel } from "./chatView.js";
+import { chatTitle, detailsNews, isDirect, kindIcon, kindLabel, libraryNews } from "./chatView.js";
 import extensions from "./extensions.js";
 import { fileUrl } from "./filesApi.js";
 import { shellPreferences } from "./shellPreferences.js";
@@ -41,6 +41,8 @@ const props = defineProps({
   chat: { type: Object, default: null },
   // The person's chat rows, for the chats you share.
   chats: { type: Array, default: () => [] },
+  // The loaded messages of `chat`, whose cards of what the bot made its Library follows (chatView.js libraryNews).
+  messages: { type: Array, default: () => [] },
   // The person looking.
   me: { type: String, default: "" },
   homeName: { type: String, default: "" },
@@ -76,7 +78,8 @@ const isMe = computed(() => Boolean(person.value) && Boolean(props.me) && person
 const tab = computed(() => (bot.value ? shellPreferences.detailsTab : ""));
 const NOBODY = Object.freeze({ id: "", name: "" });
 const shown = () => bot.value || NOBODY;
-const activity = () => props.chat?.lastActivityAt ?? null;
+// What may have changed its routines or instructions in the open chat (chatView.js detailsNews).
+const news = () => detailsNews({ chat: props.chat, messages: props.messages });
 const name = computed(() => bot.value?.name || person.value?.name || "");
 const initialsOf = (text) => String(text || "?").split(/\s+/u).filter(Boolean).map((part) => part[0]).join("").slice(0, 2).toUpperCase();
 
@@ -180,7 +183,7 @@ const { libraryItems, libraryLoaded, expandedDays, openItem, libraryGroups, shar
   useBotLibrary({
     bot: shown,
     tab,
-    activity,
+    activity: () => libraryNews({ chat: props.chat, messages: props.messages, botId: String(shown().id) }),
     onFailure: (error) => emit("failure", error),
     onMessages: (changed) => emit("messages", changed)
   });
@@ -209,6 +212,7 @@ const { routines, routinesLoaded, toggleRoutine, highlightedRoutineId, routineMe
     bot: shown,
     chat: () => props.chat,
     tab,
+    news,
     onEdit: (routine) => emit("edit-routine", routine),
     onFailure: (error) => emit("failure", error)
   });
@@ -225,7 +229,7 @@ const {
 } = useBotInstructions({
   bot: shown,
   tab,
-  activity,
+  activity: news,
   onSaved: (changed) => {
     emit("changed", changed);
     emit("notify", "Additions saved");

@@ -91,9 +91,11 @@ export function createHttpHub(base, installToken = null) {
  * @param {(value: object) => any} dependencies.opened
  * @param {import("./types.js").Accounts} dependencies.accounts
  * @param {(homeId: string, userId: string, options: object) => Promise<boolean>} dependencies.isMember
+ * @param {(userId: string, options: object) => Promise<boolean>} dependencies.runsThisCopy whether someone runs this
+ *   copy (D-84): who may start its link and claim it
  * @param {(entry: object, options: object) => Promise<unknown>} dependencies.recordActivity
  */
-export function createHubLink({ bridgeLink, env, hubFor, sealed, opened, accounts, isMember, recordActivity }) {
+export function createHubLink({ bridgeLink, env, hubFor, sealed, opened, accounts, isMember, runsThisCopy, recordActivity }) {
   /** This copy's one link to a hub, deployment-wide (bridge_link is `public`), or null. */
   async function linkRow(options) {
     const { records } = await bridgeLink.query({ sort: ["id"], page: { size: 1 } }, passedOn(options));
@@ -107,6 +109,23 @@ export function createHubLink({ bridgeLink, env, hubFor, sealed, opened, account
 
   const unlinkRules = { managesHome: accounts.managesHome, isMember };
 
+  /**
+   * Refuses, before anything reaches the hub, a call from someone who doesn't run this copy: the link is every home's,
+   * so a home's owner or admin can't start it or claim it either (on a copy where people sign up, everyone owns a home).
+   */
+  async function mayLink(options) {
+    if (await canLink(options)) return;
+    throw new ConnectionError(403, "Only someone who runs this copy can link it to a Mercbot account.", {
+      code: "integrations_link_forbidden"
+    });
+  }
+
+  /** Whether the call's person may start this copy's link or claim it: whoever runs the copy. */
+  async function canLink(options) {
+    const userId = resolveActorId(options.context);
+    return Boolean(userId) && runsThisCopy(String(userId), options);
+  }
+
   async function linkStatus(options) {
     const row = await linkRow(options);
     return {
@@ -114,12 +133,14 @@ export function createHubLink({ bridgeLink, env, hubFor, sealed, opened, account
       linked: Boolean(row?.token),
       pending: Boolean(row?.pending && !row?.token),
       name: row?.name || null,
-      canUnlink: Boolean(row?.token) && (await mayUnlink(row, options, unlinkRules))
+      canUnlink: Boolean(row?.token) && (await mayUnlink(row, options, unlinkRules)),
+      canLink: !row?.token && (await canLink(options))
     };
   }
 
-  /** Asks the hub for a link; the person approves it there, signed in to their account. */
+  /** Asks the hub for a link, for whoever runs this copy; the person approves it there, signed in to their account. */
   async function startLink(name, options) {
+    await mayLink(options);
     const row = await linkRow(options);
     if (row?.token) throw new ConnectionError(409, "This copy is already linked.", { code: "integrations_link_already_linked" });
     const clean = copyName(name);
@@ -140,8 +161,9 @@ export function createHubLink({ bridgeLink, env, hubFor, sealed, opened, account
     return { approveUrl: request.approveUrl, code: request.code };
   }
 
-  /** Picks up the install token once the person has approved the link. */
+  /** Picks up the install token once the person has approved the link, for whoever runs this copy. */
   async function checkLink(options) {
+    await mayLink(options);
     const row = await linkRow(options);
     if (row?.pending && !row.token) {
       const { id, pollSecret } = opened(row.pending);

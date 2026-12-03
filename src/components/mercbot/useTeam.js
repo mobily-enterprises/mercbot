@@ -11,6 +11,29 @@ const toPerson = (member) => ({
 });
 
 /**
+ * A read that news may ask for many times at once (D-15): asked while it's on its way, it runs once more after it, for
+ * every ask meanwhile, so a burst of news (a team of bots added, say) costs two reads however long it is. Each ask's
+ * promise settles once a read begun after it has.
+ * @template T
+ * @param {() => Promise<T>} read
+ */
+export function sharedRead(read) {
+  let running = null;
+  let again = null;
+  return function asked() {
+    if (!running) {
+      running = Promise.resolve().then(read).finally(() => { running = null; });
+      return running;
+    }
+    again ||= running.catch(() => {}).then(() => {
+      again = null;
+      return asked();
+    });
+    return again;
+  };
+}
+
+/**
  * The home's members (D3: people and bots alike): its people, from JSKIT's members list, and its bots, from the bots'
  * list, read when the shell opens and again when news says they changed. Every screen that lists members (People,
  * Bots, Invite, Chat details, the composer's @) reads these.
@@ -22,19 +45,17 @@ export function useTeam({ homeSlug, reportFailure }) {
   const people = ref(null);
   const failed = ref(false);
 
-  // Reads can answer out of order: only the one begun last is applied, so an older answer never drops a newer bot.
-  let botsRead = 0;
+  // The bots' list is read one at a time, news of many bots at once sharing one more read (sharedRead). People's reads
+  // can answer out of order: only the one begun last is applied, so an older answer never drops a newer person.
   let peopleRead = 0;
-  async function loadBots() {
-    const read = ++botsRead;
+  const loadBots = sharedRead(async () => {
     try {
-      const answer = (await botsApi.list()).bots;
-      if (read === botsRead) bots.value = answer;
+      bots.value = (await botsApi.list()).bots;
     } catch (error) {
       failed.value = true;
       reportFailure("Your home's people and bots didn't load. Try again in a moment.", error);
     }
-  }
+  });
 
   async function loadPeople() {
     const read = ++peopleRead;

@@ -458,9 +458,9 @@ test("the Builder's app_data_upgrade runs the steps on the app's tables, a dry r
 // it, one made by a bot or a job to the person updating, and only then is the table personal.
 const MINE = Object.freeze({ id: "mine", note: "Each thing is its maker's own.", steps: [{ own: { table: "lab_things" } }] });
 
-/** The lab's next version, whose things are each person's own, and Kim, a member, beside Pat. */
-async function personalLab(context, slug) {
-  const lab = await labHome(context, slug);
+/** The lab's next version, whose things are each person's own, and Kim, a member, beside Pat (`how`: labHome's). */
+async function personalLab(context, slug, how = {}) {
+  const lab = await labHome(context, slug, how);
   const stamp = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
   const [kim] = await lab.knex("users").insert({ auth_provider: "test", auth_provider_user_sid: `kim-${stamp}`, email: `kim-${stamp}@example.com`, username: `kim${stamp}`, display_name: "Kim" }).returning("id");
   const kimId = String(kim.id ?? kim);
@@ -475,16 +475,17 @@ async function personalLab(context, slug) {
   return { ...lab, kimId, asKim, release, names };
 }
 
-test("an own step gives each record to the person who made it, one a bot made to the person updating, and the table is theirs alone", async (context) => {
+test("an own step gives each record to the person who made it, one no person is recorded for to the person updating, and the table is theirs alone", async (context) => {
   const lab = await personalLab(context, "upg-own");
   const milk = await lab.add("lab_things", { name: "Milk" });
   const tea = await lab.capability.gate.create(lab.asKim, "lab_things", { name: "Tea" });
-  const bread = await lab.capability.gate.create({ ...lab.ctx, actor: { type: "bot", id: "1", name: "Helper" } }, "lab_things", { name: "Bread" });
+  // A job whose person has left the home records no person.
+  const bread = await lab.capability.gate.create({ ...lab.ctx, actor: { type: "script", id: "1", name: "Tidy" }, person: null }, "lab_things", { name: "Bread" });
   assert.deepEqual((await lab.names(lab.asKim)).sort(), [milk.id, tea.id, bread.id].sort(), "everyone's before");
   lab.release();
   const { upgrades } = await lab.capability.updateFromTemplate(lab.ctx, lab.app.slug);
   assert.deepEqual(upgrades, [{ id: "mine", note: MINE.note, steps: [{ own: "Lab things", owned: 3, givenToYou: 1 }] }]);
-  assert.deepEqual((await lab.names(lab.ctx)).sort(), [milk.id, bread.id].sort(), "Pat's own, and the bot's");
+  assert.deepEqual((await lab.names(lab.ctx)).sort(), [milk.id, bread.id].sort(), "Pat's own, and the job's");
   assert.deepEqual(await lab.names(lab.asKim), [tea.id], "Kim's own");
   const things = (await lab.capability.registry.loadTables(lab.options)).find((table) => table.key === "lab_things");
   assert.deepEqual(things.fields.filter((field) => field.key === "whose").map((field) => [field.label, field.type, field.options.owner]), [["Whose", "person", true]]);
@@ -494,6 +495,58 @@ test("an own step gives each record to the person who made it, one a bot made to
   assert.deepEqual((await lab.capability.updateFromTemplate(lab.ctx, lab.app.slug)).upgrades, []);
   const trail = await lab.knex("audit_events").where({ workspace_id: lab.workspaceId, table_id: things.id, action: "schema" }).whereRaw("changes \\? 'madePersonal'").select("changes");
   assert.deepEqual(trail.map((entry) => entry.changes.madePersonal.table), ["Lab things"], "in the home's Activity, once");
+});
+
+test("an own step gives a record a bot wrote for a person to that person, not to the person updating", async (context) => {
+  const lab = await personalLab(context, "upg-own-bot");
+  // Kim's bot, in Kim's chat, works with Kim's call: the record is hers, whoever runs the upgrade.
+  const forKim = { options: lab.asKim.options, actor: { type: "bot", id: "1", name: "Helper" }, via: { kind: "chat", botId: "1" } };
+  const bread = await lab.capability.gate.create(forKim, "lab_things", { name: "Bread" });
+  const made = await lab.knex("audit_events").where({ workspace_id: lab.workspaceId, record_id: bread.id, action: "create" }).first("via");
+  assert.deepEqual(made.via, { kind: "chat", botId: "1", person: lab.kimId });
+  lab.release();
+  const { upgrades } = await lab.capability.updateFromTemplate(lab.ctx, lab.app.slug);
+  assert.deepEqual(upgrades, [{ id: "mine", note: MINE.note, steps: [{ own: "Lab things", owned: 1, givenToYou: 0 }] }]);
+  assert.deepEqual(await lab.names(lab.asKim), [bread.id], "Kim's own");
+  assert.deepEqual(await lab.names(lab.ctx), [], "not Pat's, who ran the upgrade");
+});
+
+/** The Builder's tools in a chat on `call`'s behalf, as the Builder has them. */
+const builderTools = (lab, call) => buildAppTools({ apps: lab.capability, directory: lab.botRecords.directory, call, botId: "1", conversationId: null, userId: null, isBuilder: true, after: [], attempted: [], via: null, postLead: async () => {}, attempt: async () => ({ status: "waiting_for_approval" }) });
+
+/** Kim, a member of the lab's home (not an owner or admin), and her call. */
+async function memberKim(lab) {
+  const stamp = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
+  const [kim] = await lab.knex("users").insert({ auth_provider: "test", auth_provider_user_sid: `kim-${stamp}`, email: `kim-${stamp}@example.com`, username: `kim${stamp}`, display_name: "Kim" }).returning("id");
+  const kimId = String(kim.id ?? kim);
+  lab.cleanup.after(() => lab.knex("users").where({ id: kimId }).del());
+  await lab.knex("workspace_memberships").insert({ workspace_id: lab.workspaceId, user_id: kimId, role_sid: "member", status: "active" });
+  return lab.memberOptions(kimId, lab.workspace, { role: "member", permissions: [] });
+}
+
+test("a member's template_update through the Builder is refused, before anything changes, while it has upgrades to run", async (context) => {
+  const lab = await labHome(context, "upg-member", { records: "real" });
+  await lab.add("lab_things", { name: "Milk" });
+  const asKim = await memberKim(lab);
+  const before = await lab.appRow();
+  lab.template.tables = lab.template.tables.map((table) => (table.key === "lab_things" ? { ...table, fields: [...table.fields, { key: "shelf", type: "text" }] } : table));
+  lab.template.upgrades = [PLACES];
+  const answer = await builderTools(lab, asKim).templateUpdate.execute({ app: lab.app.slug }, {});
+  assert.deepEqual(answer, { error: "Lab upg-member's update moves the home's records, so only the home's owners and admins can update it: ask one of them to." });
+  assert.deepEqual(await lab.appRow(), before);
+  assert.deepEqual((await lab.rows("lab_things")).map((thing) => [thing.name, thing.place, Object.hasOwn(thing, "shelf")]), [["Milk", null, false]], "no field made, no record moved");
+  await assert.rejects(
+    lab.capability.updateFromTemplate({ options: asKim, actor: { type: "bot", id: "1", name: "Builder" }, via: { kind: "chat", botId: "1" } }, lab.app.slug),
+    { statusCode: 403, code: "apps_upgrade_forbidden" }
+  );
+});
+
+test("a member's template_update through the Builder goes through when it has no upgrades to run", async (context) => {
+  const lab = await labHome(context, "upg-member-none", { records: "real" });
+  const asKim = await memberKim(lab);
+  lab.template.definition = { home: "main", screens: { main: { content: [{ type: "text", value: "Lab, improved" }] } } };
+  const answer = await builderTools(lab, asKim).templateUpdate.execute({ app: lab.app.slug }, {});
+  assert.deepEqual([answer.status, answer.upgrades], ["draft saved", []]);
 });
 
 test("an install onto a table everyone shared makes it each person's own, as its update would", async (context) => {
@@ -520,4 +573,34 @@ test("an own step is refused, and nothing changes, while a stored total adds the
   assert.deepEqual(await lab.names(lab.asKim), [carrots.id], "still everyone's");
   const things = (await lab.capability.registry.loadTables(lab.options)).find((table) => table.key === "lab_things");
   assert.deepEqual(things.fields.filter((field) => field.key === "whose").map((field) => [field.type, Boolean(field.options.owner)]), [["person", false]], "its Whose field made first, empty, for the next try");
+});
+
+// Installing a template whose table is each person's own onto one everyone shares (installing again, or a copy that
+// shares) runs the own step over the whole home's records, as an update's upgrade does: only an owner or admin may, as
+// for updates (D-169, amended 2026-12-02). A plain install, which moves nobody's records, stays any member's.
+test("a member's template_install through the Builder is refused, before anything changes, when it would make the home's shared records each person's own", async (context) => {
+  const lab = await personalLab(context, "upg-own-member-install", { records: "real" });
+  const tea = await lab.capability.gate.create(lab.asKim, "lab_things", { name: "Tea" });
+  const milk = await lab.add("lab_things", { name: "Milk" });
+  lab.release();
+  const answer = await builderTools(lab, lab.asKim.options).templateInstall.execute({ key: lab.template.key, again: true }, {});
+  assert.deepEqual(answer, { error: `Installing ${lab.template.name} makes records everyone in the home shares each person's own, so only the home's owners and admins can install it here: ask one of them to.` });
+  const apps = await lab.knex("apps").where({ workspace_id: lab.workspaceId }).count({ count: "*" }).first();
+  assert.equal(Number(apps.count), 1, "no second app made");
+  assert.deepEqual((await lab.names(lab.asKim)).sort(), [tea.id, milk.id].sort(), "still everyone's");
+  const things = (await lab.capability.registry.loadTables(lab.options)).find((table) => table.key === "lab_things");
+  assert.deepEqual(things.fields.filter((field) => field.key === "whose").length, 0, "no Whose field made");
+  await assert.rejects(
+    lab.capability.installTemplate({ options: lab.asKim.options, actor: { type: "bot", id: "1", name: "Builder" }, via: { kind: "chat", botId: "1" } }, lab.template.key, { again: true }),
+    { statusCode: 403, code: "apps_upgrade_forbidden" }
+  );
+});
+
+test("a member's template_install through the Builder of a new app goes through", async (context) => {
+  const lab = await labHome(context, "upg-member-install", { records: "real" });
+  const asKim = await memberKim(lab);
+  const fresh = labTemplate("upg-member-install-new");
+  fresh.tables = [{ key: "lab_fresh_things", personal: true, fields: [{ key: "name", type: "text", required: true }] }];
+  const answer = await builderTools(lab, asKim).templateInstall.execute({ key: fresh.key }, {});
+  assert.equal(answer.status, "draft saved", JSON.stringify(answer));
 });

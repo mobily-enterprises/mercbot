@@ -640,11 +640,12 @@ export function createShell({
   async function sweep() {
     const stale = await runs.stopStale(limits.staleSeconds).catch(() => []);
     for (const row of stale) if (row.background) await ended(row);
-    // Whole outputs can hold secrets, so they go after a week (D-48); looked for once an hour, with homes' old
-    // internet days (D-127).
+    // Whole outputs can hold secrets, so they go after a week (D-48), and the runs' records with them (D-218); looked
+    // for once an hour, with homes' old internet days (D-127).
     if (Date.now() - lastOutputSweep > 3600 * 1000) {
       lastOutputSweep = Date.now();
       await removeOldOutputs().catch((error) => console.error(`Removing old command outputs: ${error.message}`));
+      await runs.removeOld(limits.outputFullDays).catch((error) => console.error(`Removing old command runs: ${error.message}`));
       await clearOldWork().catch((error) => console.error(`Emptying old working folders: ${error.message}`));
       await internet.removeOld().catch((error) => console.error(`Removing old internet days: ${error.message}`));
     }

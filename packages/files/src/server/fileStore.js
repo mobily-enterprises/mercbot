@@ -115,6 +115,72 @@ async function landsWritable(dirs, real) {
   throw new FilesError(400, "That's not one of the bot's files.", { code: "files_path_outside" });
 }
 
+/** fileStore's resolve, on a place's folders already found, without checking where a write's links lead. */
+function realIn(dirs, virtualPath, { reading }) {
+  const value = path.posix.normalize(String(virtualPath || "").trim());
+  for (const [prefix, dir, name] of rootsOf(dirs)) {
+    if (!value.startsWith(`${prefix}/`)) continue;
+    const real = path.join(dir, value.slice(prefix.length + 1));
+    if (!real.startsWith(dir + path.sep)) return null;
+    if (!reading && dirs.readOnly.includes(name)) throw onlyReads(prefix);
+    return real;
+  }
+  return null;
+}
+
+const outside = () => new FilesError(400, "That's not one of the bot's files.", { code: "files_path_outside" });
+const fileGone = () => new FilesError(404, "That file isn't there any more.", { code: "files_file_gone" });
+
+/** The place's folders by their link-free real paths, as [name, real folder, prefix], to tell where a link leads. */
+const allowedOf = (dirs) => Promise.all(rootsOf(dirs).map(async ([at, dir, name]) => [name, await fs.realpath(dir).catch(() => dir), at]));
+
+/** An entry that's there (`stat`), by its link-free real path and the folder it really is in, as existingEntry answers. */
+async function entryAt(dirs, allowed, real, stat, { reading }) {
+  const canonical = await fs.realpath(real);
+  const within = allowed.find(([, dir]) => canonical.startsWith(dir + path.sep));
+  if (!within) throw outside();
+  // A change goes where the link leads, so a folder the place only reads refuses it there too (D13, D-130).
+  if (!reading && dirs.readOnly.includes(within[0])) throw onlyReads(within[2]);
+  return { real: canonical, stat, folder: within[0] };
+}
+
+/**
+ * existingFile for many paths of one place at once (the files a command saved, D-90): where the home keeps its files
+ * is asked once, and they're pulled again at most once, when one isn't here. Answers, in the paths' order,
+ * `{ path, file }` (as existingFile answers) or `{ path, error }` (as existingFile throws).
+ * @param {(place: object, how: object) => Promise<{ dirs: object, synced: boolean, refresh: () => Promise<void> }>} foldersOf
+ *   the store's place folders
+ * @param {object} place
+ * @param {string[]} virtualPaths
+ * @returns {Promise<Array<{ path: string, file?: { real: string, stat: import("node:fs").Stats, folder: string }, error?: Error }>>}
+ */
+async function existingFilesIn(foldersOf, place, virtualPaths) {
+  const { dirs, synced, refresh } = await foldersOf(place, { reading: true });
+  const allowed = await allowedOf(dirs);
+  const look = async (virtualPath) => {
+    const real = realIn(dirs, virtualPath, { reading: true });
+    return { path: virtualPath, real, stat: real ? await fs.lstat(real).catch(() => null) : null };
+  };
+  const looked = [];
+  for (let start = 0; start < virtualPaths.length; start += STAT_BATCH) {
+    looked.push(...(await Promise.all(virtualPaths.slice(start, start + STAT_BATCH).map(look))));
+  }
+  if (synced && looked.some((one) => one.real && !one.stat?.isFile())) {
+    await refresh();
+    for (const one of looked) if (one.real && !one.stat?.isFile()) one.stat = await fs.lstat(one.real).catch(() => null);
+  }
+  const answers = [];
+  for (const one of looked) {
+    try {
+      if (!one.real) throw outside();
+      if (!one.stat?.isFile()) throw fileGone();
+      answers.push({ path: one.path, file: await entryAt(dirs, allowed, one.real, one.stat, { reading: true }) });
+    } catch (error) {
+      answers.push({ path: one.path, error });
+    }
+  }
+  return answers;
+}
 /** The folders a place has, in words: "/files/chat, /files/bot or /files/shared". */
 function placeFolders(place) {
   const named = [...(place.chatId != null ? [CHAT] : []), ...(place.botId != null && !place.home ? [BOT] : []), SHARED];
@@ -179,7 +245,16 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
    * while the home's files are being moved to other storage (D-80): every other call is refused then, so whatever writes
    * is refused unless it says it only reads.
    */
-  async function folders(place, { reading = false, fresh = false } = {}) {
+  async function folders(place, how = {}) {
+    return (await foldersOf(place, how)).dirs;
+  }
+
+  /**
+   * folders, with what keeps them up to date: `refresh()` pulls them again from where they're kept, even if they were
+   * pulled a moment ago, without asking again where the home keeps its files; `synced` says whether they're kept
+   * elsewhere at all (D-91), so a file missing here may have come since they were last pulled.
+   */
+  async function foldersOf(place, { reading = false, fresh = false, pull = true } = {}) {
     const { homeId, chatId = null, botId = null, home: homeOnly = false } = place ?? {};
     const named = (id) => id != null && /^\d+$/u.test(String(id));
     const malformed = (id) => id != null && !named(id);
@@ -195,8 +270,15 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
       // Database files are only read, wherever they're reached from (DB).
       readOnly: narrow(place) ? ["bot", "shared", "db"] : ["db"]
     };
-    await pullFolders(dirs, own, homeId, { fresh });
-    return dirs;
+    const roots = rootsOf(dirs).map(([, dir]) => dir);
+    if (pull) await pullFolders(roots, own, homeId, { fresh });
+    return {
+      dirs,
+      synced: Boolean(bucket || own?.tree),
+      refresh: () => pullFolders(roots, own, homeId, { fresh: true }),
+      // One folder of the place's (a real folder in it), alone: only what's straight in it (D-91).
+      pullOne: (dir, how = {}) => pullFolders([dir], own, homeId, { ...how, shallow: true })
+    };
   }
 
   /**
@@ -209,12 +291,12 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
    * Brings the place's folders here up to date from where they're kept (D-91): the home's own storage, through its
    * synced tree, or the files bucket. A home's own storage that doesn't answer says why when that's known, as below.
    */
-  async function pullFolders(dirs, own, homeId, { fresh }) {
+  async function pullFolders(dirs, own, homeId, { fresh = false, shallow = false }) {
     const tree = own ? own.tree : bucket?.tree;
     if (!tree) return;
     const relative = (dir) => (own ? path.relative(own.dir, dir).split(path.sep).join("/") : inBucket(dir));
     try {
-      await Promise.all([...new Set(rootsOf(dirs).map(([, dir]) => relative(dir)))].map((rel) => tree.pull(rel, { fresh })));
+      await Promise.all([...new Set(dirs.map(relative))].map((rel) => tree.pull(rel, { fresh, shallow })));
     } catch (error) {
       if (!own) {
         console.warn(`Reading files from the files bucket failed: ${error?.message}`);
@@ -253,7 +335,11 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
    * gets them while the files are being moved (see folders).
    */
   async function prepare(place, { reading = false } = {}) {
-    const dirs = await folders(place, { reading });
+    return madeHere(place, await folders(place, { reading }));
+  }
+
+  /** The place's folders made here when missing (prepare). */
+  async function madeHere(place, dirs) {
     try {
       for (const [, dir] of rootsOf(dirs)) await fs.mkdir(dir, { recursive: true });
     } catch (error) {
@@ -345,6 +431,18 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
   }
   /** Sends a person's profile picture written or removed here to the bucket. */
   const settleProfilePicture = (userId) => pushFolder(`profile-pictures/${userId}`);
+  /**
+   * Whether a person's picture ("<user>/avatar" in the pictures' folder) is kept, never reading it: with the bucket, one
+   * list of the person's folder there (settleProfilePicture sends a change at once), else the file on the volume.
+   */
+  async function profilePictureExists(rel) {
+    if (!await available()) throw unavailable();
+    const parts = String(rel).split("/");
+    if (!bucket?.tree) return Boolean((await fs.stat(path.join(base, "profile-pictures", ...parts)).catch(() => null))?.isFile());
+    const names = await bucket.tree.children(["profile-pictures", ...parts.slice(0, -1)].join("/")).catch(() => null);
+    if (!names) throw unavailable();
+    return names.includes(parts.at(-1));
+  }
 
   /**
    * A folder of a copy built on Mercbot's own, by its name, beside the store's folders on the shared volume (or in the
@@ -369,47 +467,37 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
    * that exists is checked by existingEntry instead).
    */
   async function resolve(place, virtualPath, { reading = false, entry = false } = {}) {
-    const value = path.posix.normalize(String(virtualPath || "").trim());
     const dirs = await folders(place, { reading });
-    for (const [prefix, dir, name] of rootsOf(dirs)) {
-      if (!value.startsWith(`${prefix}/`)) continue;
-      const real = path.join(dir, value.slice(prefix.length + 1));
-      if (!real.startsWith(dir + path.sep)) return null;
-      if (!reading && dirs.readOnly.includes(name)) throw onlyReads(prefix);
-      if (!reading && !entry) await landsWritable(dirs, real);
-      return real;
-    }
-    return null;
+    const real = realIn(dirs, virtualPath, { reading });
+    if (real && !reading && !entry) await landsWritable(dirs, real);
+    return real;
   }
 
   /**
    * An existing regular file the bot may reach, and the folder it really is in ("chat", "bot", "shared" or "db"). The app
    * sandbox lets a bot make links, so the link-free real path is checked too: a link never leads a download elsewhere.
+   * Where the home keeps its files is asked once.
    */
   async function existingEntry(place, virtualPath, { folder = false, reading = false } = {}) {
-    const real = await resolve(place, virtualPath, { reading, entry: true });
-    if (!real) throw new FilesError(400, "That's not one of the bot's files.", { code: "files_path_outside" });
+    const { dirs, synced, refresh } = await foldersOf(place, { reading });
+    const real = realIn(dirs, virtualPath, { reading });
+    if (!real) throw outside();
     const found = (stat) => stat?.isFile() || (folder && stat?.isDirectory());
     let stat = await fs.lstat(real).catch(() => null);
     // Kept elsewhere (D-91), it may have come since this server last looked: looked for once more, just pulled.
-    if (!found(stat) && (bucket || (await ownStorage(place.homeId, { reading: true }))?.tree)) {
-      await folders(place, { reading, fresh: true });
+    if (!found(stat) && synced) {
+      await refresh();
       stat = await fs.lstat(real).catch(() => null);
     }
-    if (!found(stat)) {
-      throw new FilesError(404, "That file isn't there any more.", { code: "files_file_gone" });
-    }
-    const dirs = await folders(place, { reading });
-    const canonical = await fs.realpath(real);
-    const allowed = await Promise.all(rootsOf(dirs).map(async ([at, dir, name]) => [name, await fs.realpath(dir).catch(() => dir), at]));
-    const within = allowed.find(([, dir]) => canonical.startsWith(dir + path.sep));
-    if (!within) throw new FilesError(400, "That's not one of the bot's files.", { code: "files_path_outside" });
-    // A change goes where the link leads, so a folder the place only reads refuses it there too (D13, D-130).
-    if (!reading && dirs.readOnly.includes(within[0])) throw onlyReads(within[2]);
-    return { real: canonical, stat, folder: within[0] };
+    if (!found(stat)) throw fileGone();
+    return entryAt(dirs, await allowedOf(dirs), real, stat, { reading });
   }
   /** An existing file to read, or to change in place with `writing` (refused while the home's files are moved). */
   const existingFile = (place, virtualPath, { writing = false } = {}) => existingEntry(place, virtualPath, { reading: !writing });
+
+  /** existingFile for many paths of one place at once (existingFilesIn). */
+  const existingFiles = (place, virtualPaths) => existingFilesIn(foldersOf, place, virtualPaths);
+
 
   /**
    * An existing folder the bot may reach and change, one of its folders ("/files/chat") or a folder in one, by its
@@ -508,14 +596,26 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
    * when it isn't there (any more), or an error outside the place's folders or for a file.
    */
   async function folderAt(place, at) {
-    const root = rootsOf(await prepare(place, { reading: true })).find(([prefix]) => prefix === at);
+    // Only that folder is brought up to date from where the files are kept, and only what's straight in it: showing a
+    // folder never fetches what its sub-folders, or the place's other folders, hold.
+    const { dirs, synced, pullOne } = await foldersOf(place, { reading: true, pull: false });
+    await madeHere(place, dirs);
+    const root = rootsOf(dirs).find(([prefix]) => prefix === at);
+    const real = root ? root[1] : realIn(dirs, at, { reading: true });
+    if (!real) throw outside();
+    const isEntry = (stat) => stat?.isFile() || stat?.isDirectory();
+    await pullOne(real);
     if (root) return root[1];
-    const found = await existingEntry(place, at, { folder: true, reading: true }).catch((error) => {
-      if (error?.code === "files_file_gone") return null;
-      throw error;
-    });
-    if (found && !found.stat.isDirectory()) throw new FilesError(400, "That's a file, not a folder.", { code: "files_not_folder" });
-    return found?.real ?? null;
+    let stat = await fs.lstat(real).catch(() => null);
+    // Kept elsewhere, it may have come since this server last looked: looked for once more, just pulled.
+    if (!isEntry(stat) && synced) {
+      await pullOne(real, { fresh: true });
+      stat = await fs.lstat(real).catch(() => null);
+    }
+    if (!isEntry(stat)) return null;
+    const found = await entryAt(dirs, await allowedOf(dirs), real, stat, { reading: true });
+    if (!found.stat.isDirectory()) throw new FilesError(400, "That's a file, not a folder.", { code: "files_not_folder" });
+    return found.real;
   }
 
   /**
@@ -666,6 +766,7 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
     prepare,
     resolve,
     existingFile,
+    existingFiles,
     existingFolder,
     list,
     changedSince,
@@ -696,6 +797,7 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
     removeComputerFolder: computers.removeComputerFolder,
     profilePicturesFolder,
     settleProfilePicture,
+    profilePictureExists,
     privateFolder,
     settlePrivate,
     writeRecordFile: recordFiles.writeRecordFile,

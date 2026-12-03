@@ -12,6 +12,11 @@ import { ConnectedAppError } from "./connectedApps.js";
  * @param {RequestInit} [options]
  */
 export async function call(key, url, options = {}) {
+  // An id, name or folder the model gave, put into the address: a "." or ".." segment would be resolved away and reach
+  // another of Google's endpoints with the person's key, so it's refused before anything is sent.
+  if (/(^|\/)(\.|%2e){1,2}(\/|$)/iu.test(String(url).split(/[?#]/u)[0])) {
+    throw new ConnectedAppError("An id, name or folder can't be \".\" or \"..\".");
+  }
   const response = await key.fetch(url, {
     ...options,
     headers: { authorization: `Bearer ${key.token}`, "content-type": "application/json", ...options.headers },

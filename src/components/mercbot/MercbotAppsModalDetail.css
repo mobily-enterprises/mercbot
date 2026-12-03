@@ -189,6 +189,17 @@
   transform: translateX(14px);
 }
 
+.mb-tools__switch:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.mb-tools__note {
+  margin: 4px 0;
+  font-size: 13px;
+  color: rgb(var(--v-theme-on-surface-variant));
+}
+
 .mb-tools__switch:focus-visible {
   outline: 2px solid rgb(var(--v-theme-secondary));
   outline-offset: 2px;

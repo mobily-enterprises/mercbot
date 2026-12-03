@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { text } from "node:stream/consumers";
 import test from "node:test";
 import { createFileStore } from "../../packages/files/src/server/fileStore.js";
 import { registerRoutes } from "../../packages/files/src/server/registerRoutes.js";
@@ -100,7 +101,7 @@ test("the files routes open a chat the caller can, a bot only in its chat, and n
     [200, ["bot", "chat", "shared"]], [200, ["chat", "shared"]], [200, ["bot", "chat", "shared"]], [200, ["bot", "shared"]], [200, ["shared"]]
   ]);
   const content = await call("GET", "/content", { homeId, userId: anna, query: { chat: plans.id, path: "/files/chat/plan.txt" } });
-  assert.deepEqual([content.status, String(content.body)], [200, "Rome in May"]);
+  assert.deepEqual([content.status, await text(content.body)], [200, "Rome in May"]);
 
   // Every other place is the same 404, whoever asks and whatever for.
   const refused = [
@@ -162,7 +163,8 @@ test("an archived chat's files can still be read and downloaded, and nothing is 
     asked("GET", "/folders", withBot)
   ]);
   assert.deepEqual(read.map((answer) => answer.status), [200, 200, 200]);
-  assert.equal(String(read[1].body), "- [ ] Rome in May");
+  assert.equal(await text(read[1].body), "- [ ] Rome in May");
+  read[0].body.destroy();
 
   const writes = [
     ["POST", "/upload", { ...chat, folder: "/files/chat" }, undefined, "an upload"],

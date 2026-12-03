@@ -167,6 +167,12 @@ function build(builder, plan, value, column, knex) {
         builder.where((no) => no.whereNull(slot).orWhere(slot, "=", false));
         return;
       }
+      // An empty number reads as 0 in formulas (formulaValue), so asking for 0 finds it too.
+      if (plan.op === "=" && operand === 0 && /(?:^|\.)number_\d+$/u.test(String(column(plan.field.name)))) {
+        const slot = target(plan.field);
+        builder.where((zero) => zero.whereNull(slot).orWhere(slot, "=", 0));
+        return;
+      }
       if (operand === null || operand === undefined) {
         if (plan.op === "=") {
           builder.whereNull(target(plan.field));

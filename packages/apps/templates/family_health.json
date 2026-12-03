@@ -8,7 +8,7 @@
     "family",
     "personal"
   ],
-  "description": "Each person's appointments, vaccinations, prescriptions and results, with what's due next. Best kept private.",
+  "description": "Each person's appointments, vaccinations, prescriptions and results, with what's due next. A family shares it: everyone in the home sees it.",
   "uses": [
     "contacts"
   ],

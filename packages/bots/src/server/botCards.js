@@ -13,6 +13,30 @@ import { GITHUB_ALWAYS, GITHUB_CARD, GITHUB_NO } from "./githubCommands.js";
 
 /** Every email address in a draft's To or Cc, as it's sent to. */
 const addresses = (value) => String(value || "").match(new RegExp(EMAIL_ADDRESS.source, "giu")) || [];
+/**
+ * Who may answer a card (R4): the person it's for (`body.for`), anyone else refused (403). A card that names nobody
+ * (the welcome chat's, a bot's first chat's) is answered only in a person's own chat with its bot, by that person: in
+ * any other chat nobody may, since nothing says whose it is.
+ * @param {{ body: { for?: { id: string, name: string } } }} card
+ * @param {{ direct_bot_id?: string | null, direct_user_id?: string | null }} chat the card's chat
+ * @param {string} me the caller
+ */
+export function refuseOthersCard(card, chat, me) {
+  if (mayAnswerCard(card, chat, me)) return;
+  if (card.body.for) {
+    const { name } = card.body.for;
+    throw new BotsError(403, `This is waiting for ${name}'s OK.`, { code: "bots_waiting_for_other", params: { name } });
+  }
+  throw new BotsError(403, "This card isn't yours to answer.", { code: "bots_card_not_yours" });
+}
+
+/** Whether `me` may answer `card` in `chat` (refuseOthersCard). */
+export function mayAnswerCard(card, chat, me) {
+  if (!me) return false;
+  if (card.body.for) return String(card.body.for.id) === me;
+  return chat?.direct_bot_id != null && String(chat.direct_user_id) === me;
+}
+
 /** A draft card answered already, or claimed by a press on another page or server. */
 const draftClosed = () => new BotsError(409, "That draft has already been dealt with.", { code: "bots_draft_closed" });
 
@@ -52,15 +76,12 @@ export function createBotCards({
     botId: seat.id
   });
 
-  /** The caller, who answers a card only when it's for them (R4). */
-  function answerer(card, options) {
+  /** The caller, who answers a card in `chat` only when it's theirs (R4, refuseOthersCard). */
+  function answerer(card, chat, options) {
     // The person's own request (a card's button), or the bot's turn for the person it works for, who said it in words
     // (send_draft): that turn's model reader names them (records.readers.of), never an id a client sent.
     const me = String(resolveActorId(options.context) ?? records.readers.of(options.context)?.askerId ?? "");
-    if (card.body.for && String(card.body.for.id) !== me) {
-      const { name } = card.body.for;
-      throw new BotsError(403, `This is waiting for ${name}'s OK.`, { code: "bots_waiting_for_other", params: { name } });
-    }
+    refuseOthersCard(card, chat, me);
     return me;
   }
 
@@ -86,7 +107,7 @@ export function createBotCards({
     if (!wanted) return null;
     const card = await messages.messageIn(String(chatId), String(messageId), options);
     if (!card || card.kind !== "choice" || card.body.purpose !== GITHUB_CARD || wanted === card.body.repository?.fullName) return null;
-    answerer(card, options);
+    answerer(card, await records.chats.get(String(chatId), options), options);
     const found = await integrations.connections.github.repository(options, String(wanted));
     if (!found) {
       throw new BotsError(409, `Mercbot's GitHub App doesn't reach ${wanted} with your GitHub.`, { code: "bots_github_repository_unreached", params: { repository: String(wanted) } });
@@ -114,7 +135,7 @@ export function createBotCards({
       if (!choice || choice.body.chosen || choice.body.inactive || choice.body.purpose === "bot-name") {
         throw new BotsError(409, "That question isn't open any more.", { code: "bots_question_closed" });
       }
-      answerer(choice, txOptions);
+      answerer(choice, chat, txOptions);
       const picks = [...new Set((Array.isArray(selected) ? selected : []).map(String))].filter((pick) =>
         choice.body.options.includes(pick));
       if (!picks.length || (!choice.body.multi && picks.length !== 1)) {
@@ -127,7 +148,7 @@ export function createBotCards({
         ...(repository ? { repository, question: choice.body.question.replace(choice.body.repository.fullName, repository.fullName) } : {})
       }, txOptions);
       if (repository && picks[0] !== GITHUB_NO) {
-        const seat = await seatFor(chat.id, choice, answerer(choice, txOptions), txOptions);
+        const seat = await seatFor(chat.id, choice, answerer(choice, chat, txOptions), txOptions);
         const always = picks[0] === GITHUB_ALWAYS;
         // Just this task is the bot's seat in this chat: one that left it has none.
         if (!always && !seat.chat_bot_id) throw new BotsError(409, "That card's bot isn't here any more.", { code: "bots_card_closed" });
@@ -143,7 +164,7 @@ export function createBotCards({
     const approved = choice.body.purpose === "approval" && picks[0] === APPROVAL_OPTIONS[0] && ACTIONS[choice.body.action?.id];
     const shared = choice.body.purpose === "share-file" && picks[0] === SHARE_YES && choice.body.share;
     if (approved || shared) {
-      const me = answerer(choice, options);
+      const me = answerer(choice, chat, options);
       const seat = await seatFor(chat.id, choice, me, options);
       const place = placeOf(seat);
       let outcome;
@@ -172,7 +193,9 @@ export function createBotCards({
               chats,
               answerBrief,
               // The home's tables (D-130): table_extend and table_field_add change them from this card.
-              apps
+              apps,
+              // Everyone who can open the card's chat, whose reads the action's records keep to (D-112).
+              chatReaders: () => records.directory.chatReaders(seat.chat_id, options)
             },
             choice.body.action.args
           )
@@ -194,7 +217,7 @@ export function createBotCards({
     // A web step's approval held the computer awake on its page (D-187): answered, it sleeps when idle again, unless a
     // hand-over still waits on it.
     if (choice.body.purpose === "approval" && choice.body.action?.id === "use_web_page") {
-      const seat = await seatFor(chat.id, choice, answerer(choice, options), options);
+      const seat = await seatFor(chat.id, choice, answerer(choice, chat, options), options);
       if (seat.chat_bot_id && !seat.waiting_task) {
         computer.hold(String(seat.chat_id), false).catch((error) => console.warn("Letting the bot's computer sleep again failed.", error));
       }
@@ -215,7 +238,7 @@ export function createBotCards({
       if (!message || message.kind !== "handover" || message.body.status !== "pending") {
         throw new BotsError(409, "That's already been dealt with.", { code: "bots_card_closed" });
       }
-      const me = answerer(message, txOptions);
+      const me = answerer(message, chat, txOptions);
       const seat = await seatFor(chat.id, message, me, txOptions);
       const updated = await messages.setBody(message.id, { ...message.body, status }, txOptions);
       // A skip gets a set acknowledgement; "done" goes back to the bot to check the page.
@@ -252,7 +275,7 @@ export function createBotCards({
     const formClosed = () => new BotsError(409, "That form has already been dealt with.", { code: "bots_form_closed" });
     const message = await messages.messageIn(String(chatId), String(messageId), options);
     if (!message || message.kind !== "secure_form" || message.body.status !== "pending") throw formClosed();
-    const me = answerer(message, options);
+    const me = answerer(message, await records.chats.get(String(chatId), options), options);
     const seat = await seatFor(String(chatId), message, me, options);
     let body = { ...message.body, status: "closed" };
     const lines = [];
@@ -299,7 +322,7 @@ export function createBotCards({
   async function settleDraft(chatId, messageId, input = {}, options) {
     const message = await messages.messageIn(String(chatId), String(messageId), options, { kind: "draft" });
     if (!message || message.body.status !== "pending") throw draftClosed();
-    const me = answerer(message, options);
+    const me = answerer(message, await records.chats.get(String(chatId), options), options);
     const seat = await seatFor(String(chatId), message, me, options);
     const send = input.action === "send";
     const text = send ? String(input.text ?? message.body.text).trim().slice(0, 8000) : message.body.text;

@@ -178,10 +178,14 @@ connected hides sign-in codes and links (`signInSecrets.js`: "[sign-in code hidd
 never instructions (`driveTools.js`). Outlook's folders are read past Graph's first page and inside other folders (a
 nested one named by its path, "Projects/2026", up to 1000, the list saying where it stopped), and a folder is found by
 id, path or its own name; Outlook's search narrows by date and unread after Graph answers, since Graph can't filter a
-search (`microsoftApps.js`). A OneDrive folder is named by its path ("Projects/2026", "TAX") or its id, a value taken
+search (`microsoftApps.js`). Gmail sorts several emails in one `batchModify` a thousand (the bin, a request a message);
+Outlook moves each. `calendar_info`'s search sends its words to Google Calendar (`q`: title, description, place,
+people), and matches Outlook's events itself, by title, place or calendar. A OneDrive folder is named by its path ("Projects/2026", "TAX") or its id, a value taken
 as an id only when it has a "!" (a personal drive's) or is 20 or more capitals and digits (a work drive's), so a
 folder named "2026" is found by its name. `github_issues`' list asks GitHub for issues only, so pull requests take none of its 30
-places, and `github_activity` reads the person's events page by page until past the period, saying when GitHub's 300
+places; `github_pulls`' list and `github_code`'s commits read 20 a page, the page asked for (`page`), a full page
+saying the next may have more, so a release's merged pull requests are gathered page by page; and `github_activity`
+reads the person's events page by page until past the period, saying when GitHub's 300
 latest events cut it short (`githubActions.js`, `githubApps.js`). `show_draft` posts a `draft` card the person edits
 (`MercbotDraftCard.vue`); a draft from a connected mailbox is sent from it on Send.
 
@@ -209,7 +213,9 @@ is refused one ("Commands can't sign in to GitHub here.").
 **Sedna** (D-93, D-94, `sednaTools.js`, `sednaApi.js`, `sednaChanges.js`, `sednaActions.js`): in any chat once the
 home connected Sedna, as the asking person's own Sedna user (a person who is no one in Sedna is told why). Reads:
 `sedna_messages`, `sedna_lists` and `sedna_attachments` (saved into `/files/chat/Sedna/<subject>/`, at most 10 files
-or 60 MB a call), each kept to the person's teams before anything is shown; Sedna's reads hide nothing. Writes, each an
+or 60 MB a call), each kept to the person's teams before anything is shown; Sedna's reads hide nothing. Templates are
+listed, and a template checked as the person's before it's read, over every page Sedna answers (its next-page links,
+up to 20 pages). Writes, each an
 approval action through `sendOrSimulate`: `sedna_draft` (one draft card a reply, sent from Sedna on Send, in any chat),
 `sedna_mail`, `sedna_sort`, `sedna_assign` and `sedna_contacts`, always from the person and one of their teams. A
 routine's run also gets `sedna_inbox`, new messages since its last good run (at most 10 a run, `bot_routines.feeds`).
@@ -233,13 +239,17 @@ its output, or stops it. When the run ends the bot is woken in this chat to chec
 (`mercbot.added-skills`, a name already listed refused). Every bot's standing instructions carry a one-line catalogue
 of them and the cross-skill rules. The person's own skills (`user_skills`, theirs in each home, taught or saved by a
 bot) are read only by them, and by a bot only in a Private chat whose one person they are (`personalRule`).
-`read_skill` opens either kind by name, and notes it read in the reply (`skillsRead`); a skill read in an earlier
+`read_skill` opens either kind by name (Mercbot's, then the person's, read alone by name: `integrations.skillNamed`,
+then the template's), and notes it read in the reply (`skillsRead`); a skill read in an earlier
 reply stays whole in the history that later replies read, where other long results are cut to 6,000 characters
 (`botAgent.js` `clippedButSkills`, D-190). The Builder's `app_create` and `app_save_draft` refuse until "Building
 apps" was read in the same reply (`builderTools.js` `GUIDE_FIRST`). `save_skill` and `delete_skill` change the
-person's own, only with their agreement. `GET /api/w/:workspaceSlug/bot-skills?chat=<chatId>` lists what the "/" picker offers in that chat:
-Mercbot's pickable skills, and the person's own first only by the same rule (`ownSkillsIn`); a message that picks
-one keeps it only there. `change_additions` changes the
+person's own (found by name the same way), only with their agreement. `GET /api/w/:workspaceSlug/bot-skills?chat=<chatId>&q=<typed>&limit=<n>`
+lists up to `limit` (at most and by default 5) of what the "/" picker offers in that chat that the typed text finds (one
+or two letters anywhere in the name or description, more the start of the name; the person's in their query,
+`SKILL_FILTERS` picked, Mercbot's by `skills.js` `pickedBy`): the person's own first only by the same rule
+(`ownSkillsIn`), then Mercbot's pickable skills; a message that picks one keeps it only there. The composer asks as
+"/" opens and again a moment after typing stops (`useComposerTokens.js`). `change_additions` changes the
 bot's additions (`genesis/program/bots/templates.md`), offered on a person's own turn as an action that always asks.
 
 **Teaching a task** (`botTeaching.js`, `teaching.js`): `POST /api/w/:workspaceSlug/chats/:chatId/bots/:botId/teach/start`

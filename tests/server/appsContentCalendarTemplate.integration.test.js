@@ -79,3 +79,51 @@ test("a post takes its brand, kind and limit from its channel, and one too long 
   const draft = await gate.create(ctx, "publishing_posts", { channel: channel.id, title: "Long", text: "x".repeat(281), status: "Draft" });
   assert.equal((await page(draft.id)).status, "Draft");
 });
+
+// Only a person approves a post (Queued): the rule marked any post saved without a status Queued, a bot's too, so that
+// rested on the bot's instructions alone. A bot's new post is a Draft, with no status or asking for Queued.
+test("a bot's new post is saved as a Draft, and a person's with no status is Queued", async (context) => {
+  const { home, ctx } = await publishingHome(context, "publishing-desk-bot-drafts");
+  const { app } = await home.apps.installTemplate(ctx, "content_calendar");
+  await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
+  const { gate } = home.apps;
+  const brand = await gate.create(ctx, "publishing_brands", { name: "Lantern Coffee" });
+  const kind = await gate.create(ctx, "publishing_kinds", { name: "X post", family: "Social", max_characters: 280 });
+  const channel = await gate.create(ctx, "publishing_channels", { name: "Lantern on X", brand: brand.id, kind: kind.id });
+  const bot = { ...ctx, actor: { type: "bot", id: "7", name: "Chorus" } };
+  const status = async (made) => (await home.apps.runtime.query(ctx, { slug: app.slug, screen: "post", query: "publishing_posts_record", params: { id: String(made.id) } })).record.status;
+  assert.equal(await status(await gate.create(bot, "publishing_posts", { channel: channel.id, text: "A bot's idea" })), "Draft");
+  assert.equal(await status(await gate.create(bot, "publishing_posts", { channel: channel.id, text: "A bot's push", status: "Queued" })), "Draft");
+  assert.equal(await status(await gate.create(ctx, "publishing_posts", { channel: channel.id, text: "Pat's post" })), "Queued");
+});
+
+// Only a person approves a post, yet a bot's data_update still moved a Draft to Queued (or straight to Typed in or Posted,
+// which due_now and publishing take as approved), and its new post asking for Typed in or Posted kept it. A bot never takes
+// a post out of Draft; a person does, and Approve all's script, which only a person's button runs, does too.
+test("a bot never takes a post out of Draft, and a person approves it", async (context) => {
+  const { home, ctx } = await publishingHome(context, "publishing-desk-bot-approve");
+  const { app } = await home.apps.installTemplate(ctx, "content_calendar");
+  await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
+  const { gate } = home.apps;
+  const brand = await gate.create(ctx, "publishing_brands", { name: "Lantern Coffee" });
+  const kind = await gate.create(ctx, "publishing_kinds", { name: "X post", family: "Social", max_characters: 280 });
+  const channel = await gate.create(ctx, "publishing_channels", { name: "Lantern on X", brand: brand.id, kind: kind.id });
+  const bot = { ...ctx, actor: { type: "bot", id: "7", name: "Chorus" } };
+  const status = async (made) => (await home.apps.runtime.query(ctx, { slug: app.slug, screen: "post", query: "publishing_posts_record", params: { id: String(made.id) } })).record.status;
+  assert.equal(await status(await gate.create(bot, "publishing_posts", { channel: channel.id, text: "Typed in already", status: "Typed in" })), "Draft");
+  assert.equal(await status(await gate.create(bot, "publishing_posts", { channel: channel.id, text: "Out already", status: "Posted" })), "Draft");
+  const idea = await gate.create(bot, "publishing_posts", { channel: channel.id, text: "A bot's idea" });
+  for (const next of ["Queued", "Typed in", "Posted"]) {
+    await assert.rejects(
+      gate.update(bot, "publishing_posts", idea.id, { status: next }),
+      { statusCode: 400, code: "apps_rule_refused", message: "Only a person approves a post: “A bot's idea” stays a draft until someone approves it." },
+      next
+    );
+  }
+  assert.equal(await status(idea), "Draft");
+  await gate.update(ctx, "publishing_posts", idea.id, { status: "Queued" });
+  assert.equal(await status(idea), "Queued");
+  // Once a person approved it, the bot records how publishing it went.
+  await gate.update(bot, "publishing_posts", idea.id, { status: "Posted" });
+  assert.equal(await status(idea), "Posted");
+});

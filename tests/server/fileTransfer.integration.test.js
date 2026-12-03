@@ -377,9 +377,10 @@ test("a moved page keeps its versions and link, a copied page is a page of its o
   ]);
 });
 
-test("the places a person can open, read in the same few statements at 3 chats and at 300", async (context) => {
+test("the places a person can open list their newest 30 chats, in the same few statements at 7 chats and at 300, and a search finds an older one", async (context) => {
   const f = await transferHome(context);
-  const places = async (userId = f.anna) => (await f.call("GET", "/places", { homeId: f.homeId, userId })).body.places;
+  const answer = async (userId = f.anna, query = {}) => (await f.call("GET", "/places", { homeId: f.homeId, userId, query })).body;
+  const places = async (userId = f.anna, query = {}) => (await answer(userId, query)).places;
   // Ben's chat with Anna, a chat of Anna's with Tripbot, a public room Anna isn't in, an archived one, Ben's private
   // room, and an archived bot.
   const [low, high] = [f.anna, f.ben].sort((a, b) => Number(a) - Number(b));
@@ -414,13 +415,64 @@ test("the places a person can open, read in the same few statements at 3 chats a
     "Ben's own room, and never Anna's private ones");
 
   const small = await queriesDuring(f.knex, () => places());
+  const searchedSmall = await queriesDuring(f.knex, () => places(f.anna, { q: "family" }));
   const rooms = Array.from({ length: 300 }, (_, index) => ({ workspace_id: f.homeId, kind: "public", title: `Room ${index}`, made_by: f.anna }));
   const made = await f.knex("conversations").insert(rooms).returning("id");
   await f.knex("chat_people").insert(made.slice(0, 150).map((row) => ({ conversation_id: row.id, workspace_id: f.homeId, user_id: f.anna })));
+  // And, newest, Anna's chat with Carla, so the newest chats name a person as the first list did.
+  const carla = String((await f.knex("users").orderBy("id").limit(3).pluck("id"))[2]);
+  const [low3, high3] = [f.anna, carla].sort((a, b) => Number(a) - Number(b));
+  const [withCarla] = await f.knex("conversations").insert({ workspace_id: f.homeId, kind: "private", direct_user_id: low3, direct_person_id: high3, made_by: f.anna }).returning("id");
+  await f.knex("chat_people").insert([f.anna, carla].map((userId) => ({ conversation_id: withCarla.id, workspace_id: f.homeId, user_id: userId })));
+  const carlaName = (await f.records.chats.names([carla], memberOptions({ userId: f.anna, homeId: f.homeId }))).get(carla);
   let large = null;
   const counted = await queriesDuring(f.knex, async () => {
     large = await places();
   });
-  assert.equal(chats(large).length, chats(seen).length + 300);
+  assert.equal((await answer()).more, true, "it says there are more to search for");
+  assert.deepEqual(chats(large).map(([, title]) => title), [carlaName, ...Array.from({ length: 29 }, (_, index) => `Room ${299 - index}`)], "the newest 30 chats she can open");
   assert.equal(counted, small, "the same statements at 300 more chats");
+  // A search, on the server, finds what the newest 30 leave out: by a room's title, a direct chat's bot or person, in any case.
+  assert.deepEqual(chats(await places(f.anna, { q: "family" })), [[f.family.id, "Family", false, null, false]]);
+  assert.deepEqual(chats(await places(f.anna, { q: "TRIP" })).map(([chatId]) => chatId), [withBot.id]);
+  assert.deepEqual(chats(await places(f.anna, { q: benName.toUpperCase() })).map(([chatId]) => chatId), [String(pair.id)]);
+  assert.deepEqual(chats(await places(f.anna, { q: "Ben's" })), [], "never a room she can't open");
+  assert.equal((await answer(f.anna, { q: "family" })).more, false);
+  const searched = await queriesDuring(f.knex, () => places(f.anna, { q: "family" }));
+  assert.equal(searched, searchedSmall, "a search takes the same statements at 300 more chats");
+});
+
+/** The rows the reads of chats (conversations) `work` sends answer, all told. */
+async function chatRowsDuring(knex, work) {
+  let rows = 0;
+  const answered = (response, query) => {
+    if (/from "conversations"/u.test(String(query?.sql || "")) && /^\s*select/iu.test(String(query?.sql || ""))) rows += Array.isArray(response) ? response.length : 0;
+  };
+  knex.on("query-response", answered);
+  try {
+    await work();
+  } finally {
+    knex.removeListener("query-response", answered);
+  }
+  return rows;
+}
+
+test("a transfer card's room is found by its name in the same statements among 3 chats and among 300 older ones, reading only the chats so named", async (context) => {
+  const f = await transferHome(context);
+  const call = memberOptions({ userId: f.anna, homeId: f.homeId });
+  const transfer = createFileTransfer({ files: { store: f.store, pages: f.pages, media: null }, records: f.records });
+  let found = null;
+  const few = await queriesDuring(f.knex, async () => {
+    found = await transfer.chatNamed("family", { userId: f.anna }, call);
+  });
+  assert.equal(found, f.family.id);
+  const rooms = Array.from({ length: 300 }, (_, index) => ({ workspace_id: f.homeId, kind: "public", title: `Room ${index}`, made_by: f.anna }));
+  await f.knex("conversations").insert(rooms);
+  const many = await queriesDuring(f.knex, async () => {
+    found = await transfer.chatNamed("Family", { userId: f.anna }, call);
+  });
+  assert.equal(found, f.family.id, "the oldest chat, past any first page");
+  assert.equal(many, few);
+  assert.equal(await chatRowsDuring(f.knex, () => transfer.chatNamed("Family", { userId: f.anna }, call)), 1, "the one chat so named, not every chat she can open");
+  await assert.rejects(transfer.chatNamed("Room", { userId: f.anna }, call), { code: "files_place_not_found" }, "only a whole name finds a room");
 });

@@ -3,9 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 
 // BotApp Center (D-35) whose list of apps or tables couldn't be read: it says so, with Try again, never an empty home with
-// no apps or tables. The apps routes are stand-ins that fail until the test says.
+// no apps or tables. The apps routes are stand-ins that fail until the test says. It opens on My data, where the tables
+// (read only when that tab is shown) and their Try again are.
 const calls = vi.hoisted(() => ({ failing: true, lists: 0 }));
-vi.mock("vue-router", () => ({ useRoute: () => ({ params: { workspaceSlug: "home" }, query: {} }), useRouter: () => ({ replace: () => {}, push: () => {} }) }));
+vi.mock("vue-router", () => ({ useRoute: () => ({ params: { workspaceSlug: "home" }, query: { tab: "data" } }), useRouter: () => ({ replace: () => {}, push: () => {} }) }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => path }) }));
 vi.mock("@jskit-ai/shell-web/client/components/ShellUpButton", () => ({ default: { render: () => null } }));
 vi.mock("@jskit-ai/shell-web/client/composables/useShellWindowSizeClass", () => ({ useShellWindowSizeClass: () => ({ isCompact: ref(false) }) }));

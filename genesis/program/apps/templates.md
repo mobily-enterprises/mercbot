@@ -6,7 +6,6 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 
 - `packages/apps/src/server/appCatalogue.js`
 - `migrations/20261221120100_app_catalogues.cjs`
-- `packages/apps/templates/calendar.json`
 
 - Main: `packages/apps/src/server/templates.js`
 - `packages/apps/src/server/templateFollow.js`
@@ -124,15 +123,41 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   Quotes and invoices (its invoice lines and its quote lines), customer orders, supplier orders and work orders bring a
   rule keeping each line's amount or line cost (quantity × price) and a `total` roll-up summing it; an accepted quote's
   Make the invoice (`invoice_from_quote`) makes a draft invoice with the next number, due in 30 days, with the quote's
-  lines (D-162's amendment); a button's run makes at most 50 record calls, so a quote with more than 46 lines is refused
-  before anything is made ("This quote has more than 46 lines, too many to make its invoice at once. Make the invoice
-  by hand."), never half invoiced. Expenses, trips, car log, pet care and habits bring roll-ups over stored
+  lines (D-162's amendment), and links the quote to it (`invoice`, a one-to-one link): the button shows while that's
+  empty, and a quote already invoiced is refused, naming its invoice ("This quote is already invoiced, as INV-1042.").
+  Apps made before take the link empty. A button's run makes at most 50 record calls, so a quote with more than 45
+  lines is refused before anything is made ("This quote has more than 45 lines, too many to make its invoice at once.
+  Make the invoice by hand."), never half invoiced. Expenses, trips, car log, pet care and habits bring roll-ups over stored
   fields. A roll-up adding up another roll-up is added after it (D-143).
 - **What other templates keep to (reviewed 2 Dec):**
   - A tick that changes a date keeps the dates it replaced, so its Undo (unticking) puts them back: Pet care's
     reminder tick clears its next due date and keeps it in `due_before`; Bills and subscriptions' tick, on the list or
     a bill's Paid, keeps `paid_before` and `due_before`; Home maintenance's tick or a job's Done today keeps
     `done_before` and `due_before`.
+  - A rule keeps what there's one of, in one read a save, however the record is written: Habit tracker's
+    `one_tick_a_day` refuses a second tick of a habit on a day it's ticked ("This habit is already ticked for
+    <day>: each habit is ticked once a day."), and Room bookings' `no_double_booking` a booking of a room at a time it's
+    booked (back to back is fine: "This room is already booked at that time, for <title>: pick another time or another
+    room.") and one that ends before it starts (`appsTemplateRules.integration.test.js`). Two saves at the same moment
+    can each pass the read before the other is written: Habit tracker's rule also fills the tick's `habit_day`
+    (Habit and day, "<habit id>:<day>", unique among the person's ticks), so the gate's unique check, under its lock,
+    refuses the second; its upgrade `habit-day-keys` fills it for ticks made before, a key fill (data.md), leaving it
+    empty where a habit was ticked twice a day. Room bookings' overlap has no such key yet.
+  - Learn to program keeps one progress in a lesson and one answer to a question per person (`prog_progress.lesson`,
+    `prog_answers.question` unique, per person, D-218; for apps installed from now on, as an update adds no check to a
+    field it has); `build_course` makes at most the 10 lessons Coach is asked for; and `put_away_progress` puts away
+    everyone's progress in the lessons a new plan put away, as Study's `put_away_lessons` does, within its 200 calls.
+  - The Publishing desk's posts copy their channel's brand, kind, family and limit as they're saved;
+    `posts_follow_channel` and `posts_follow_kind` (watching a channel's brand or kind, a kind's name, family or limit)
+    save its posts not yet out again a page at a time within a run's 200 calls, a queued one that no longer fits
+    keeping its old details, counted in the run's note. Insights' This week lists the screen's own `data.week`, so
+    `channel_week` runs once for it.
+  - Study's `put_away_lessons` puts away as many of a run's lessons as its 200 record calls allow, each with all its
+    progress (counted first, in one read), and returns how many are left with a note, kept with the run.
+  - Hiring pipeline keeps its roles in `job_openings` (Shortlist's table, under Roles: each role's page lists who
+    applied for it) and links each candidate to theirs (`opening`, Role), with `applied` and `next_step` dates for
+    Shortlist's weekly status; its upgrade `roles-as-openings` linked the text roles of apps made before to the opening
+    of that title, and a role with none stays in `role`, shown on the candidate's page as Role as written.
   - Budget's month (`month_categories`) reads its categories a page (100) at a time, so a home with more has every
     one.
   - Study's jobs work within a run's limits: `read_book` reads at most 3 files a run, its parts in one batch of at most
@@ -160,6 +185,11 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   keeping a part's heading; the formula function `time_left`; the sources `my_courses`, `up_next` and `quiz_choices`;
   and the buttons `answer`, `draw_picture`, `finish`, `next`, `retake`, `move`, `remove_unit` and `carry_on`) and its
   own `style`, and needs AI. Its course page counts lessons as they're written with a rough time left (`time_left`).
+  A course's lessons go by their unit's place, then their own (`next`, `up_next`, `carry_on` and the course page's next
+  lesson), so `move` swaps two units' places without renumbering their lessons, and a lesson added comes after its
+  unit's last (`last_lesson`, a roll-up); `remove_unit` puts away 40 lessons a press and says to press again for the
+  rest, the unit put away with the last. A unit's page reads the person's progress in its own course (its `course`
+  param).
   Learn (its home) opens with Carry on, naming the lesson `up_next` finds (the first not done in the course the person
   last finished a lesson in, else in the newest) and opening it (`carry_on`), shown only when there is one; then Your
   courses, cards from `my_courses` (the person's courses not archived, newest first, with lessons done and stars won;
@@ -203,7 +233,9 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   `open_days`; unopened: days since bought over `closed_days`; capped at 1; no `closed_days` "Keeps unopened", no
   `open_days` "No time set"), worded "N days left", "1 day left", "Use today", "Past its open life" or "Past its shelf
   life", open things first, then the most used, then the longest there; it reads at most the 100 longest in the kitchen
-  and says when there are more. The Kitchen screen (a main one) groups them Open then Unopened, each with its life ring
+  and, past them, the 100 opened and the 100 bought most lately too (so what goes off soonest is never missed), and says
+  when there are more, under the list and in Use first; Pantry's answer is the 100 that go off soonest of them. The
+  Kitchen screen (a main one) groups them Open then Unopened, each with its life ring
   (screens.md), Opened (`opened`, on unopened things) and Used up (`used_up`, a swipe or its button), each with Undo
   (`not_opened`, `put_in_kitchen`), and a Use first pane (the reddest three past half their life); Pantry reads the same
   script as its `kitchen()` tool.
@@ -278,7 +310,9 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   differences, opening the app's Builder chat with the request ready to send), and a note to other members.
 - A template's records move with its new versions (D-169, `dataUpgrades.js`): its optional `upgrades`, in order, each
   `{ id, note, steps }` (at most 20, of at most 5 steps; an id never used again), each step a `fill` (a field set where
-  it's empty, to a constant or another field of the record, `where` a formula over the record's fields) or a `copy`
+  it's empty, to a constant or another field of the record, `where` a formula over the record's fields; with `by`, a
+  link set to the linked table's live record whose `by` field holds the words of the record's `from` field, case and
+  spaces around them aside, the earliest made where several do, and left empty where none does) or a `copy`
   (one record in `to` for each live `from` record `where` keeps, at most 10,000 a step, its values a `from` field's
   name, "id" or `{ value }`, links to records an earlier copy of the upgrade copied going to their copies, `markSource`
   constants on the records copied), or an `own` (a table of the template's that everyone shared made each person's own,
@@ -289,7 +323,13 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   review's Q20) and their apps installed before take it with their update's `each-persons-own` upgrade: the update's
   tables first add the plain `whose` field (`prepareTables`, for a template table now personal that the home has
   shared), the upgrade gives each record its writer and makes the field the owner. An install onto a shared table the
-  template makes personal (an app removed and installed again) runs the same own step as it installs. An app keeps the ids it has run
+  template makes personal (an app removed and installed again) runs the same own step as it installs, and so, like an
+  update with upgrades, is an owner's or admin's (the Builder's `template_install` by a member: 403
+  `apps_upgrade_forbidden`, before anything changes); an install that moves nobody's records is any member's. Habit tracker
+  (`habits` and `habit_checks`) and Job applications (`job_applications`) are each person's own too (2026-12-02), with
+  the same upgrade; a run's own steps take a table an earlier step made personal as no longer shared, so Habit checks
+  follows Habits though Habits' Ticks adds it up. A bot template's own table that its app keeps personal is so too
+  (`"personal": true`, made so by `tableCatalog.ensureOwnTable`), for a bot added before its app. An app keeps the ids it has run
   (`apps.template_upgrades`); an install records all of its template's; the version hash takes them only when there
   are some. `updateFromTemplate` makes its tables first (each in its own transaction, as AnyAPI gives slots in one of
   its own and the registry's reads are outside the caller's: only ever added, found by the next try), then, in one
@@ -348,5 +388,7 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 - `tests/server/appsTemplateBots.integration.test.js`
 - `tests/server/appsUpgrades.test.js`
 - `tests/server/appsUpgrades.integration.test.js`
+- `tests/server/appsTemplateRules.integration.test.js`
+- `tests/server/appsHiringTemplate.integration.test.js`
 - `tests/server/builderTakeover.test.js`
 - `tests/client/appUpdateDialog.vitest.js`

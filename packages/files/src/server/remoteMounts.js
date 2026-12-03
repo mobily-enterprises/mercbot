@@ -11,6 +11,7 @@ import { promisify } from "node:util";
 import { dataFolder } from "@local/account/data-folder";
 import { driveStandIn } from "./driveStorage.js";
 import { FilesError } from "./fileStore.js";
+import { startGateway } from "./gateway.js";
 import { toolsDir } from "./gvisor.js";
 import { createSyncedTree } from "./syncedTree.js";
 import { ownOrigin } from "./ownMachine.js";
@@ -112,25 +113,11 @@ async function environment(env, settings, remote = "PERSON") {
   };
 }
 
-/**
- * Checks storage before it's saved: it must answer, and Mercbot's folder must be creatable there.
- * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} env
- * @param {object} settings
- */
-export async function checkStorage(env, settings) {
-  const rcloneEnv = await environment(env, settings);
-  try {
-    await run(rcloneBinary(env), [
-      "mkdir", "person:Mercbot", "--config", "/dev/null", "--contimeout", "10s", "--timeout", "15s", "--retries", "1"
-    ], { env: rcloneEnv, timeout: 30000 });
-  } catch (error) {
-    const said = String(error.stderr || "").split("\n").find((line) => /ERROR|CRITICAL|Failed/u.test(line)) || "";
-    if (/401|403|unauthori[sz]ed|forbidden/iu.test(said)) {
-      throw new FilesError(400, "The storage turned down that username and password.", { code: "files_storage_sign_in_refused" });
-    }
-    throw new FilesError(400, "Mercbot couldn't reach that storage. Check the address.", { code: "files_storage_unreachable" });
-  }
-}
+/** What a home's WebDAV storage at a private address is told where this copy reaches none (D-208, amended). */
+export const privateStorage = () =>
+  new FilesError(400, "That address is on a private network, which this copy of Mercbot doesn't reach. Use your storage's address on the internet.", {
+    code: "files_storage_webdav_private"
+  });
 
 /** An error rclone's remote control answered: its own sentence, such as "object not found". */
 class RcloneError extends Error {}
@@ -246,8 +233,14 @@ export class DriveKeyError extends Error {
  *   down (storageSettings.js)
  * @param {number} [dependencies.keySeconds] how long a key handed to rclone lasts: rclone, a process of its own, asks
  *   for the next on its own clock, which no test can move, so the toolbox tests hand it a short one
+ * @param {boolean} [dependencies.privateAddresses] whether a home's WebDAV storage may be at a private, loopback or
+ *   link-local address (D-208, amended: yes on a person's own copy, a NAS at home; `webdavStorage.privateAddresses`).
+ *   Off, rclone reaches it only through a gateway (`reach`).
+ * @param {typeof startGateway} [dependencies.gateway] how such a gateway starts (tests: one with stand-ins)
  */
-export function createRemoteMounts({ env, dataDir = dataFolder(env), driveKey, keySeconds = KEY_SECONDS }) {
+export function createRemoteMounts({
+  env, dataDir = dataFolder(env), driveKey, keySeconds = KEY_SECONDS, privateAddresses = true, gateway: openGateway = startGateway
+}) {
   // Sockets live in a short private folder of this process.
   const sockets = mkdtempSync(path.join(os.tmpdir(), "mbrc-"));
   const mounts = new Map();
@@ -263,6 +256,54 @@ export function createRemoteMounts({ env, dataDir = dataFolder(env), driveKey, k
 
   /** What a Drive mount, or a transfer's Drive (`transfer`), knows of its keys. */
   const driveEntry = (homeId, settings) => ({ homeId: String(homeId), settings, key: null, until: 0, handed: "", renewing: null, refused: "", retryAt: 0, backoff: 0, blocked: false });
+
+  /**
+   * rclone's settings for a home's WebDAV storage as the remote `remote`, and `close()` once that rclone is done. Where
+   * private addresses are off (D-208, amended) the address was checked when it was saved, but rclone resolves the name
+   * again each time it connects, and follows the storage's redirects: so this rclone's every request to the storage goes
+   * through a gateway of its own (gateway.js), on loopback with a random key, which resolves each name itself, connects
+   * only to the public address it checked, and refuses a redirect to a private one as it refuses any request. A name
+   * pointed at a private address after it was saved, or a redirect, reaches nothing there. Only this remote goes through
+   * it (rclone's `override.http_proxy`): a Drive in the same run still asks this server for its keys. `refusedPrivate()`
+   * says whether the gateway refused an address that isn't public. On a person's own copy rclone connects itself.
+   * @param {object} settings
+   * @param {string} [remote]
+   */
+  async function reach(settings, remote = "PERSON") {
+    const variables = await environment(env, settings, remote);
+    if (privateAddresses) return { variables, refusedPrivate: () => false, close: async () => {} };
+    const key = randomBytes(32).toString("hex");
+    const gateway = await openGateway({ loopback: true, key });
+    let closed = null;
+    return {
+      variables: { ...variables, [`RCLONE_CONFIG_${remote}_OVERRIDE.HTTP_PROXY`]: `http://mercbot:${key}@127.0.0.1:${gateway.port}` },
+      refusedPrivate: () => gateway.stats.notPublic > 0,
+      close: () => (closed ??= gateway.close())
+    };
+  }
+
+  /**
+   * Checks a home's WebDAV storage before it's saved: it must answer, and Mercbot's folder must be creatable there.
+   * One the gateway found at a private address (`reach`) is refused as such.
+   * @param {object} settings
+   */
+  async function check(settings) {
+    const reached = await reach(settings);
+    try {
+      await run(rcloneBinary(env), [
+        "mkdir", "person:Mercbot", "--config", "/dev/null", "--contimeout", "10s", "--timeout", "15s", "--retries", "1"
+      ], { env: reached.variables, timeout: 30000 });
+    } catch (error) {
+      if (reached.refusedPrivate()) throw privateStorage();
+      const said = String(error.stderr || "").split("\n").find((line) => /ERROR|CRITICAL|Failed/u.test(line)) || "";
+      if (/401|403|unauthori[sz]ed|forbidden/iu.test(said)) {
+        throw new FilesError(400, "The storage turned down that username and password.", { code: "files_storage_sign_in_refused" });
+      }
+      throw new FilesError(400, "Mercbot couldn't reach that storage. Check the address.", { code: "files_storage_unreachable" });
+    } finally {
+      await reached.close();
+    }
+  }
 
   /** This server listens at `address`; its own rclone reaches it there for Drive keys. */
   function listening(address) {
@@ -285,16 +326,26 @@ export function createRemoteMounts({ env, dataDir = dataFolder(env), driveKey, k
     await fs.mkdir(dir, { recursive: true });
     const driveKeyOf = drive ? randomBytes(32).toString("hex") : null;
     if (drive) driveMounts.set(driveKeyOf, driveEntry(userId, settings));
-    const child = spawn(rcloneBinary(env), [
-      "rcd", "--config", "/dev/null",
-      "--rc-addr", `unix://${socket}`, "--rc-no-auth",
-      ...(drive ? standInFlags(env) : [])
-    ], {
-      env: drive ? driveEnvironment(env, settings, { key: driveKeyOf, tokenUrl: `${origin}${DRIVE_TOKEN_PATH}` }) : await environment(env, settings),
-      // A Drive's log is read for Drive turning its key down, and goes nowhere else.
-      stdio: drive ? ["ignore", "ignore", "pipe"] : "ignore"
-    });
-    child.once("error", () => {});
+    const reached = drive ? null : await reach(settings);
+    let child;
+    try {
+      child = spawn(rcloneBinary(env), [
+        "rcd", "--config", "/dev/null",
+        "--rc-addr", `unix://${socket}`, "--rc-no-auth",
+        ...(drive ? standInFlags(env) : [])
+      ], {
+        env: drive ? driveEnvironment(env, settings, { key: driveKeyOf, tokenUrl: `${origin}${DRIVE_TOKEN_PATH}` }) : reached.variables,
+        // A Drive's log is read for Drive turning its key down, and goes nowhere else.
+        stdio: drive ? ["ignore", "ignore", "pipe"] : "ignore"
+      });
+    } catch (error) {
+      await reached?.close();
+      throw error;
+    }
+    // Its gateway, if it has one, goes with it.
+    const ended = () => reached?.close().catch(() => {});
+    child.once("error", ended);
+    child.once("close", ended);
     const refused = () => drive && keyRefused(driveMounts.get(driveKeyOf));
     if (drive) {
       createInterface({ input: child.stderr }).on("line", (line) => {
@@ -419,6 +470,7 @@ export function createRemoteMounts({ env, dataDir = dataFolder(env), driveKey, k
    */
   async function transfer(homeId, args, remotes, { onStats = () => {}, signal } = {}) {
     const keys = [];
+    const gateways = [];
     const variables = { PATH: env.PATH };
     // Node's own words, such as "spawn rclone ENOENT": never the settings, which only the environment holds.
     const notStarted = (error) => {
@@ -429,13 +481,14 @@ export function createRemoteMounts({ env, dataDir = dataFolder(env), driveKey, k
     try {
       for (const [remote, settings] of Object.entries(remotes)) {
         if (settings.kind !== "drive") {
-          let obscured;
+          let reached;
           try {
-            obscured = await environment(env, settings, remote.toUpperCase());
+            reached = await reach(settings, remote.toUpperCase());
           } catch (error) {
             return notStarted(error);
           }
-          Object.assign(variables, obscured);
+          gateways.push(reached);
+          Object.assign(variables, reached.variables);
           continue;
         }
         if (!origin) throw new Error("This server isn't listening yet.");
@@ -482,6 +535,7 @@ export function createRemoteMounts({ env, dataDir = dataFolder(env), driveKey, k
       return { code, stdout, errors, started: true };
     } finally {
       for (const key of keys) driveMounts.delete(key);
+      await Promise.all(gateways.map((reached) => reached.close().catch(() => {})));
     }
   }
 
@@ -543,6 +597,7 @@ export function createRemoteMounts({ env, dataDir = dataFolder(env), driveKey, k
 
   return Object.freeze({
     listening,
+    check,
     folder,
     token,
     refusal,

@@ -14,7 +14,6 @@ const props = defineProps({ slug: { type: String, required: true } });
 const emit = defineEmits(["ask"]);
 const scripts = ref(null);
 const canManage = ref(false);
-const rounds = ref([]);
 const problem = ref("");
 const open = ref(null);
 const view = ref("code");
@@ -48,14 +47,12 @@ function when(script) {
   return script.kind === "action" ? "When a button runs it" : "When a screen shows its data";
 }
 const lastError = (script) => script.runs.find((run) => !run.ok);
-const roundsOf = computed(() => (key) => rounds.value.filter((round) => round.script === key).slice(0, 5));
 
 async function load() {
   problem.value = "";
   try {
     const result = await appsApi.scripts(props.slug);
     scripts.value = result.scripts;
-    rounds.value = result.rounds;
     canManage.value = result.canManage;
     connected.value = result.connected;
     aiWork.value = result.aiWork || [];
@@ -161,8 +158,8 @@ onMounted(() => {
               </v-list-item>
             </v-list>
           </template>
-          <div v-if="roundsOf(script.key).length" class="text-on-surface-variant mt-3">
-            Written by the Builder's coding loop: {{ roundsOf(script.key).slice().reverse().map((round) => `round ${round.round}: ${round.passed} passed, ${round.failed} failed`).join(" · ") }}
+          <div v-if="script.rounds?.length" class="text-on-surface-variant mt-3">
+            Written by the Builder's coding loop: {{ script.rounds.slice().reverse().map((round) => `round ${round.round}: ${round.passed} passed, ${round.failed} failed`).join(" · ") }}
           </div>
           <div class="d-flex justify-end ga-2 mt-3">
             <v-btn v-if="canManage" size="small" variant="text" @click="toggle(script)">{{ script.enabled ? "Turn off" : "Turn on" }}</v-btn>

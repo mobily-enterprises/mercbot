@@ -1,3 +1,4 @@
+import { retryLostInsertRace } from "@jskit-ai/database-runtime/shared";
 import { resolveActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
 import { settledWithin } from "./backgroundWork.js";
 import { OPEN_REQUESTS } from "./records/workRepository.js";
@@ -120,14 +121,17 @@ export function createBotRequests({
     const chain = parent ? [...parent.chain, fromSeat.id] : [fromSeat.id];
     if (chain.includes(String(target.id))) return { error: `${target.name} is already working on this job, so it can't be asked again.` };
     const between = { fromChatBotId: fromSeat.chat_bot_id, toBotId: String(target.id), userId: fromSeat.user_id };
-    const open = await work.openRequestBetween(between, options);
-    if (open) return { error: `You've already asked ${target.name} something that isn't finished yet. Wait for that answer first.` };
+    const alreadyAsked = { error: `You've already asked ${target.name} something that isn't finished yet. Wait for that answer first.` };
+    if (await work.openRequestBetween(between, options)) return alreadyAsked;
     // A bot that's in this chat (D-124) is asked here, where everyone sees it (R3): a mention makes it answer in the chat.
     if (await directory.chatBotOf(target.id, fromSeat.chat_id, options)) {
       return { error: `${target.name} is in this chat: mention it (@${target.name}) so it answers here.` };
     }
     const person = await personName(fromSeat.user_id, options);
-    const request = await work.withTransaction(options, async (txOptions) => {
+    // One open request between them (ux_bot_requests_open): of two asks at once, the one whose insert loses the race runs
+    // again, finds the other's request and is told to wait for it.
+    const request = await retryLostInsertRace(options, () => work.withTransaction(options, async (txOptions) => {
+      if (await work.openRequestBetween(between, txOptions)) return null;
       const created = await work.createRequest({
         userId: fromSeat.user_id,
         kind,
@@ -150,7 +154,8 @@ export function createBotRequests({
         body: { requestId: String(created.id), kind, brief, person, status: "queued", side: "asker", other: look(target) }
       }], txOptions);
       return work.changeRequest(created.id, { messageId: String(card.id) }, txOptions);
-    });
+    }));
+    if (!request) return alreadyAsked;
     await seats.tell(fromSeat.chat_id, { type: "messages" }, options);
     wake();
     // This server starts on it straight away; the runner on any server is the fallback.
@@ -207,32 +212,41 @@ export function createBotRequests({
   }
 
   async function askBack(request, question, options) {
+    const closed = { status: "closed", note: "That request was cancelled or already finished." };
     const fresh = await work.request(request.id, options);
-    if (!fresh || !isOpen(fresh)) return { status: "closed", note: "That request was cancelled or already finished." };
+    if (!fresh || !isOpen(fresh)) return closed;
     if (fresh.questions >= limits.questions) {
       return {
         error: "You've asked enough questions about this request. Decide for yourself with what you have, or answer with what you could do."
       };
     }
-    await change(
+    // Only while it's as read: a Cancel or another question that landed meanwhile (here or on another server) stands,
+    // and its count of questions goes up once for each.
+    const asked = await change(
       fresh,
       { status: "question", question, questions: fresh.questions + 1, nextStep: "asker_turn", runAfter: work.now() },
       { status: "question", question },
-      options
+      options,
+      { status: fresh.status, questions: fresh.questions }
     );
+    if (!asked) return closed;
     return { status: "asked", note: "Your question has gone to the bot that asked. Stop here and wait for its answer." };
   }
 
   /** For the asking bot, while the asked bot waits on its question: the answer reaches it with its next turn's brief. */
   async function answerBot(request, text, options) {
+    const closed = { status: "closed", note: "There's no question waiting for an answer any more." };
     const fresh = await work.request(request.id, options);
-    if (!fresh || fresh.status !== "question") return { status: "closed", note: "There's no question waiting for an answer any more." };
-    await change(
+    if (!fresh || fresh.status !== "question") return closed;
+    // Only while the question still waits: a Cancel that landed meanwhile (here or on another server) stands.
+    const answered = await change(
       fresh,
       { status: "working", question: null, reply: text, nextStep: "target_turn", runAfter: work.now() },
       { status: "working", question: null },
-      options
+      options,
+      { status: "question" }
     );
+    if (!answered) return closed;
     background(runDue());
     return { status: "answered", note: "Your answer has gone back. Say in one line that you've answered it." };
   }
@@ -251,11 +265,13 @@ export function createBotRequests({
   async function approvalAnswered(requestId, options) {
     const request = await work.request(requestId, options, { status: "waiting_approval" });
     if (!request) return;
+    // Only while it still waits for the approval: a Cancel that landed meanwhile stands.
     await change(
       request,
       { status: "working", nextStep: "target_turn", runAfter: work.secondsFromNow(limits.resumeMs / 1000) },
       { status: "working" },
-      options
+      options,
+      { status: "waiting_approval" }
     );
   }
 

@@ -54,6 +54,21 @@ export function createBotDirectory(resources) {
   }
 
   /**
+   * The names of the home's bots among `ids` (null ones skipped), archived ones too, by id: one read of those bots
+   * alone, however many the home has, none for no ids. What names the bots a history, the common knowledge or a memory's
+   * direct chats mention.
+   * @param {Array<string | null | undefined>} ids
+   * @param {CallOptions} options
+   * @returns {Promise<Map<string, string>>}
+   */
+  async function botNames(ids, options) {
+    const wanted = [...new Set(ids.filter((id) => id != null).map(String))].filter(isId);
+    if (!wanted.length) return new Map();
+    const records = await bots.queryAll({ filters: { id: wanted }, fields: ["name"] }, passedOn(options));
+    return new Map(records.map((record) => [String(record.id), record.name]));
+  }
+
+  /**
    * The home's bots in id order, with how they look, whether they're archived and which is the home's main bot: the
    * home's Files page and its places.
    */
@@ -70,25 +85,33 @@ export function createBotDirectory(resources) {
   }
 
   /**
-   * Every chat the caller can open, newest made first, in one read whatever their history: their own, hidden and
-   * archived ones too, and the home's public rooms they aren't in, as the row policies decide. The file browser's
-   * places and Copy to… (the files package's fileTransfer.js).
+   * The chats the caller can open, newest made first, `size` of them at most, in one read whatever their history: their
+   * own, hidden and archived ones too, and the home's public rooms they aren't in, as the row policies decide; with `q`,
+   * only those named so (CHAT_SEARCH `named`: a room's title, a direct chat's bot or person; `exactly`, the whole name,
+   * `namedExactly`). `more` says there are
+   * others past them. The file browser's places and Copy to…, and a transfer card's room (the files package's
+   * fileTransfer.js).
    * @param {CallOptions} options
-   * @returns {Promise<Array<{ id: string, kind: string, title: string | null, directBotId: string | null,
-   *   directUserId: string | null, directPersonId: string | null, archivedAt: string | null }>>}
+   * @param {{ q?: string, exactly?: boolean, size?: number }} [which]
+   * @returns {Promise<{ chats: Array<{ id: string, kind: string, title: string | null, directBotId: string | null,
+   *   directUserId: string | null, directPersonId: string | null, archivedAt: string | null }>, more: boolean }>}
    */
-  async function openableChats(options) {
+  async function openableChats(options, { q = "", exactly = false, size = 30 } = {}) {
     const fields = ["kind", "title", "directBotId", "directUserId", "directPersonId", "archivedAt"];
-    const records = await conversations.queryAll({ sort: ["-id"], fields }, passedOn(options));
-    return records.map((record) => ({
-      id: String(record.id),
-      kind: record.kind,
-      title: record.title ?? null,
-      directBotId: idOrNull(record.directBotId),
-      directUserId: idOrNull(record.directUserId),
-      directPersonId: idOrNull(record.directPersonId),
-      archivedAt: record.archivedAt ?? null
-    }));
+    const filters = String(q).trim() ? { [exactly ? "namedExactly" : "named"]: String(q).trim() } : {};
+    const { records, page } = await conversations.query({ filters, sort: ["-id"], fields, page: { size } }, passedOn(options));
+    return {
+      more: Boolean(page?.hasMore),
+      chats: records.map((record) => ({
+        id: String(record.id),
+        kind: record.kind,
+        title: record.title ?? null,
+        directBotId: idOrNull(record.directBotId),
+        directUserId: idOrNull(record.directUserId),
+        directPersonId: idOrNull(record.directPersonId),
+        archivedAt: record.archivedAt ?? null
+      }))
+    };
   }
 
   /** One bot of the home, or null. @param {string} botId @param {CallOptions} options */
@@ -229,6 +252,19 @@ export function createBotDirectory(resources) {
   }
 
   /**
+   * Holds a seat (a chat_bots row the caller may read) until the caller's transaction ends, so what is unique among its
+   * own rows, such as an apps watch's name, is looked for and taken by one save at a time. False when it isn't one.
+   * @param {string} chatBotId
+   * @param {CallOptions} options the caller's transaction's
+   * @returns {Promise<boolean>}
+   */
+  async function lockSeat(chatBotId, options) {
+    if (!isId(String(chatBotId ?? ""))) return false;
+    const [held] = await chatBots.lockMany([String(chatBotId)], { ...passedOn(options), missing: "skip", fields: ["botId"] });
+    return Boolean(held);
+  }
+
+  /**
    * A bot's seats in the chats the caller may read, in id order, in one read: what its routines and watches are listed
    * by.
    * @param {string} botId
@@ -243,8 +279,10 @@ export function createBotDirectory(resources) {
 
   return Object.freeze({
     seats,
+    lockSeat,
     seatsOfBot,
     listHomeBots,
+    botNames,
     homeBotFaces,
     openableChats,
     findBot,

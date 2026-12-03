@@ -46,6 +46,7 @@ render across compact, medium, and expanded layouts.
 - `src/components/mercbot/paletteEntries.js`
 - `src/components/mercbot/usePaletteRunner.js`
 - `src/components/mercbot/useDrafts.js`
+- `src/components/mercbot/useArchivedChats.js`
 - `src/components/mercbot/MercbotContextMenu.vue`
 - `src/components/mercbot/MercbotConfirmDialog.vue`
 - `src/components/mercbot/MercbotChatAvatar.vue`
@@ -192,7 +193,10 @@ render across compact, medium, and expanded layouts.
   its template's tag after its name (the template chip's source, D-98), smaller and in `on-surface-variant`, shrinking
   long before the name so the bot's name is cut last; its tooltip and accessible description add "Template <tag>:
   <description>", while its accessible name stays the bot's name. A bot with no template shows its name alone. "Hidden chats" and "Archived chats"
-  (newest archived first, "Archived · read-only") follow, for rooms. Position hints, Go to chat (Ctrl+Alt+1…9),
+  (newest archived first, "Archived · read-only") follow, for rooms. The list the page loads leaves archived chats out
+  and counts them; Archived chats shows that count, and reads them 100 at a time when it opens (and as the page opens
+  when it was left open) and on its "N more" (`useArchivedChats.js`); one of the person's chats archived, unarchived
+  or deleted reads the first page and the count again. Position hints, Go to chat (Ctrl+Alt+1…9),
   previous/next (Alt+Up/Down) and Switch chats follow the visual order of what's shown (pins, the everyone chat, rooms, faded rooms,
   people, bots, then hidden and archived when open); the rail shows the same faces in groups with dividers. A room's
   menu (`chatMenus.js`, on right-click) has Pin, Move to (the sections, Unassigned, Create section) or Move to new
@@ -246,8 +250,9 @@ render across compact, medium, and expanded layouts.
   home's owners and admins select it to edit in a text box
   with Cancel and Save (pills, as Settings' forms); a refusal shows under the box
   in the server's words, and a note says who
-  can change them. They're read again as the bot's activity changes, so an
-  approved change card shows there too. An approval card that carries a
+  can change them. They're read again when Mercbot's own line comes in the open chat
+  (`chatView.js` `detailsNews`: an approved change, a routine set up or moved), never for each message, so an
+  approved change card shows there too; the bot's routines below are read again on the same lines and on a routine's run. An approval card that carries a
   `change` shows it as Before and After.
 - A bot's routines sit as rows in one bordered box on its card's Details tab, with an on/off switch. On a card opened
   in a chat they are that bot's routines in that chat alone (`?bot=`), so no row names its chat; on one opened outside
@@ -284,11 +289,12 @@ render across compact, medium, and expanded layouts.
   at once and saved to the account). Typing matches loosely, letters in order,
   ranking by where the first letter falls, and lists chats (by name or who's in them), the home's bots (by name or
   template tag; opens the direct chat) and people (with their role; opens their card), apps (by name or description; opens the app's
-  page), hidden and archived chats, commands, routines, made files and up to 5 messages from
-  `GET …/search` (each in its chat: "In <chat> · <when>"; opens the chat with the message at the top, ringed;
+  page), hidden chats, archived chats (the loaded ones, and those `GET …/chats?archived=only&q=` finds by the same
+  letters a moment after typing stops), commands, then from `GET …/search?q=` up to 20 routines (the server matches their
+  names the same way, from the first letter), made files and up to 5 messages (each in its chat: "In <chat> · <when>"; opens the chat with the message at the top, ringed;
   `genesis/program/bots/chats.md`). Contiguous
   runs are bold; five placeholder rows show while only messages are pending, then
-  results or "No results"; a search of messages and files that failed says "Messages and files couldn't be searched
+  results or "No results"; a search that failed says "Routines, archived chats, messages and files couldn't be searched
   just now. Try again.", never No results, and a found message whose older pages didn't load says "Older messages
   didn't load.". Up and Down stop at the ends.
 

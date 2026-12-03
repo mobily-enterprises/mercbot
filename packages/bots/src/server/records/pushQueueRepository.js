@@ -78,16 +78,29 @@ export function createPushQueueRepository({ resources, systemContext, now = () =
    * @param {object} home the call's options in the chat's home, as the system
    * @param {{ direct?: boolean }} [chat] whether the chat is two people's direct chat
    */
-  async function notePosted(chatId, homeId, added, home, { direct = false } = {}) {
-    const people = await chatPeople.queryAll({ filters: { conversationId: String(chatId) }, fields: ["userId", "muted"] }, home);
-    const recipients = pushRecipients(added, people, { work: currentWork(), personId: currentPerson(), direct });
-    if (!recipients.length) return;
-    const messageId = String(added.at(-1).id);
+  function notePosted(chatId, homeId, added, home, { direct = false } = {}) {
+    return notePostedEach([{ chatId, added, direct }], homeId, home);
+  }
+
+  /**
+   * Queues the notifications new messages in several chats of one home make, as notePosted does for one (each
+   * `{ chatId, added, direct }`): one read of those chats' people and one insert, however many chats and people.
+   * @param {Array<{ chatId: string, added: Array<{ id: string, role: string, kind: string, body?: any, authorUserId?: string | null }>, direct?: boolean }>} posts
+   * @param {string} homeId
+   * @param {object} home the call's options in the chats' home, as the system
+   */
+  async function notePostedEach(posts, homeId, home) {
+    const said = posts.filter((post) => post.added.length);
+    if (!said.length) return;
+    const found = await chatPeople.queryAll({ filters: { conversationIds: said.map((post) => String(post.chatId)) }, fields: ["conversationId", "userId", "muted"] }, home);
+    const peopleOf = Map.groupBy(found, (person) => String(person.conversationId));
     const sendAfter = new Date(now().getTime() + PUSH_DELAY_MS).toISOString();
-    await pushQueue.createMany(
-      recipients.map(({ userId, kind }) => ({ workspaceId: String(homeId), userId, chatId: String(chatId), kind, messageId, sendAfter })),
-      { ...home, returning: "none" }
-    );
+    const rows = said.flatMap(({ chatId, added, direct = false }) => {
+      const messageId = String(added.at(-1).id);
+      return pushRecipients(added, peopleOf.get(String(chatId)) ?? [], { work: currentWork(), personId: currentPerson(), direct })
+        .map(({ userId, kind }) => ({ workspaceId: String(homeId), userId, chatId: String(chatId), kind, messageId, sendAfter }));
+    });
+    if (rows.length) await pushQueue.createMany(rows, { ...home, returning: "none" });
   }
 
   /**
@@ -158,6 +171,7 @@ export function createPushQueueRepository({ resources, systemContext, now = () =
 
   return Object.freeze({
     notePosted,
+    notePostedEach,
     takeDue,
     stillUnread
   });

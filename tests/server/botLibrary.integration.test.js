@@ -222,23 +222,47 @@ test("search finds messages, made things and views in the chats the person can o
   assert.deepEqual(forBen.files.map((file) => file.kind), ["view"], "nor its files");
 });
 
-test("the palette reads the routines in the chats the person can open as it opens, and each query reads none", async (context) => {
+test("the palette finds the routines whose name has the typed letters in order, in the chats the person can open", async (context) => {
   const { kit, homeId, anna, as, chef, kitchenChat, secret } = await kitchen(context);
   const routine = async (chat, name, enabled) => String((await knex("bot_routines").insert({
     workspace_id: homeId, chat_bot_id: chat.chatBotIds.get(chef), name, schedule: "Every day at 08:00", made_by: anna, enabled
   }).returning("id"))[0].id);
   const news = await routine(kitchenChat, "Morning news", true);
   const party = await routine(secret, "Party countdown", false);
-  const opened = await kit.library.search("", as("anna"));
-  assert.deepEqual(opened.routines, [
-    { id: news, name: "Morning news", schedule: "Every day at 08:00", botId: chef, botName: "Chef", chatId: kitchenChat.id, chatName: "Kitchen" },
+  await routine(kitchenChat, "Weekly 100% check", true);
+  // "mnn": M-orni-n-g n-ews; "pty": P-ar-t-y; "rn" is in both, the earlier first letter first.
+  assert.deepEqual((await kit.library.search("mnn", as("anna"))).routines, [
+    { id: news, name: "Morning news", schedule: "Every day at 08:00", botId: chef, botName: "Chef", chatId: kitchenChat.id, chatName: "Kitchen" }
+  ]);
+  assert.deepEqual((await kit.library.search("PTY", as("anna"))).routines, [
     { id: party, name: "Party countdown", schedule: "Paused", botId: chef, botName: "Chef", chatId: secret.id, chatName: "Surprise" }
   ]);
-  assert.deepEqual((await kit.library.search("", as("ben"))).routines.map((entry) => entry.id), [news], "never a private chat's he isn't in");
-  let typed;
-  const routineReads = await statementsDuring(knex, async () => { typed = await kit.library.search("Morning", as("anna")); }, /bot_routines/u);
-  assert.deepEqual(typed.routines, []);
-  assert.equal(routineReads.length, 0, "typing doesn't read the routines again");
+  assert.deepEqual((await kit.library.search("o", as("anna"))).routines.map((entry) => entry.name), ["Morning news", "Party countdown"], "earliest first letter first");
+  assert.deepEqual((await kit.library.search("o", as("ben"))).routines.map((entry) => entry.id), [news], "never a private chat's he isn't in");
+  assert.deepEqual((await kit.library.search("0%", as("anna"))).routines.map((entry) => entry.name), ["Weekly 100% check"], "a typed % is a letter, not a wildcard");
+  assert.deepEqual((await kit.library.search("n%s", as("anna"))).routines, []);
+  const opened = await statementsDuring(knex, async () => { assert.deepEqual((await kit.library.search("", as("anna"))).routines, []); }, /bot_routines/u);
+  assert.equal(opened.length, 0, "opening the palette reads no routines");
+});
+
+test("typed search answers the 20 routines whose letters come earliest, in the same statements with 300 routines as with 3", async (context) => {
+  const { kit, homeId, anna, as, chef, kitchenChat } = await kitchen(context);
+  const seat = kitchenChat.chatBotIds.get(chef);
+  const grow = (from, count) => knex("bot_routines").insert(Array.from({ length: count }, (_, index) => ({
+    workspace_id: homeId, chat_bot_id: seat, name: `Report ${String(from + index).padStart(3, "0")}`, schedule: "Every day at 08:00", made_by: anna, enabled: true
+  })));
+  await grow(0, 3);
+  const searched = async () => {
+    let answer;
+    const statements = await queriesDuring(knex, async () => { answer = await kit.library.search("rpt", as("anna")); });
+    return { names: answer.routines.map((entry) => entry.name), statements };
+  };
+  const few = await searched();
+  assert.deepEqual(few.names, ["Report 000", "Report 001", "Report 002"]);
+  await grow(3, 297);
+  const many = await searched();
+  assert.deepEqual(many.names, Array.from({ length: 20 }, (_, index) => `Report ${String(index).padStart(3, "0")}`));
+  assert.equal(many.statements, few.statements, "the same statements");
 });
 
 test("search reads the same statements finding 2 things as finding its most, in a home of 5 chats or of 30", async (context) => {
@@ -267,4 +291,15 @@ test("a card rewritten in every chat of its bot answers each card the person rea
   // Every card changed; Ben reads the Kitchen's and his direct chat's, not Anna's private one's.
   assert.deepEqual((await knex("messages").whereIn("id", [inKitchen, inSecret, inBens]).orderBy("id")).map((row) => row.body.published), [false, false, false]);
   assert.deepEqual(answered.map((message) => [message.id, message.chatId]), [[inKitchen, String(kitchenChat.id)], [inBens, String(bens.id)]]);
+});
+
+test("in an archived chat, a Library entry is neither pinned nor deleted, and nothing changes", async (context) => {
+  const { kit, as, chef, kitchenChat, made } = await kitchen(context);
+  const [page] = await made(kitchenChat, [["page", { path: "/files/chat/Pages/old.md", title: "Old plan", summary: "" }]]);
+  await knex("conversations").where({ id: kitchenChat.id }).update({ archived_at: knex.fn.now() });
+  await assert.rejects(kit.library.pinItem(chef, { messageId: page, path: "/files/chat/Pages/old.md", pinned: true }, as("ben")), { statusCode: 409, code: "bots_chat_archived" });
+  await assert.rejects(kit.library.deletePage(chef, page, as("ben")), { statusCode: 409, code: "bots_chat_archived" });
+  const { body } = await knex("messages").where({ id: page }).first();
+  assert.deepEqual([body.pinned, body.removed], [undefined, undefined]);
+  assert.deepEqual(kit.calls.files, [], "no file was removed");
 });

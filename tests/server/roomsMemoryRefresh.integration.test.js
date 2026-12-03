@@ -78,6 +78,35 @@ test("a public chat's words ask for a refresh: soon past the threshold, else a d
   assert.equal(await f.row(), undefined, "a private chat asks for no refresh");
 });
 
+test("a public message asks for its bots' refreshes in the same statements with 1 bot in the room as with 10", async (context) => {
+  const f = await gardenHome(context, async () => "");
+  const say = (chatId, text) => seedMessage(f.kit.knex, { homeId: f.homeId, chatId, userId: f.anna, body: { text, authorName: "Anna" } });
+  await say(f.garden.id, "Tomatoes on the fourteenth");
+  const counted = () => queriesDuring(f.kit.knex, () => f.kit.roomsMemory.noticed(f.homeId, f.garden.id));
+  // The first message of a server's life reads what it keeps for the rest (cached handles); the second is the measure.
+  await counted();
+  const one = await counted();
+  assert.deepEqual((await f.kit.knex("rooms_memory_queue").where({ bot_id: f.chef }).select("asks")).map((row) => row.asks), [2]);
+
+  // Nine more bots in the room, one of which has already read it all: each bot's new words are its own.
+  const more = await botsOf(f.kit, f.homeId, f.anna, Array.from({ length: 9 }, (_, index) => `Helper ${index + 1}`));
+  const seat = await f.kit.knex("chat_bots").where({ conversation_id: f.garden.id }).max("position as top").first();
+  await f.kit.knex("chat_bots").insert(more.map((botId, index) => ({
+    workspace_id: f.homeId, conversation_id: f.garden.id, bot_id: botId, position: Number(seat.top) + index + 1, added_by: f.anna
+  })));
+  const newest = String((await f.kit.knex("messages").where({ conversation_id: f.garden.id }).max("id as id").first()).id);
+  // Helper 1 has read the Garden up to its newest message: nothing new for it there.
+  await f.kit.records.roomsMemory.saveDigest(more[0], null, { text: "", covers: { [f.garden.id]: newest }, upTo: null, tokens: 0 }, f.home);
+  const tens = await counted();
+  assert.equal(tens, one, "the same statements");
+  const asked = await f.kit.knex("rooms_memory_queue").whereIn("bot_id", [f.chef, ...more]).select("bot_id", "asks");
+  assert.deepEqual(
+    asked.map((row) => [String(row.bot_id), row.asks]).sort(),
+    [[f.chef, 3], ...more.slice(1).map((botId) => [botId, 1])].sort(),
+    "every bot with new words is asked, Helper 1, which read them all, not"
+  );
+});
+
 test("two servers claim one refresh once, and a digest written meanwhile isn't written over", async (context) => {
   const writing = gate();
   const release = gate();

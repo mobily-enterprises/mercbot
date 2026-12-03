@@ -91,12 +91,10 @@ export function createRoomsMemory({ records, systemContext, workspaces, model, m
     return "Untitled chat";
   }
 
-  /** The names chats are called by: one read of the people's, one of the home's bots'. */
+  /** The names chats are called by: one read of the people's, one of their bots'. */
   async function namesFor(chats, options) {
     const people = await records.chats.names(chats.map((chat) => chat.directUserId), options);
-    const bots = chats.some((chat) => chat.directBotId)
-      ? new Map((await records.directory.listHomeBots(options)).map((bot) => [bot.id, bot.name]))
-      : new Map();
+    const bots = await records.directory.botNames(chats.map((chat) => chat.directBotId), options);
     return (chat) => chatName(chat, people, bots);
   }
 
@@ -169,8 +167,9 @@ export function createRoomsMemory({ records, systemContext, workspaces, model, m
   /**
    * Something was said in a public chat (`chatId`): each of its bots' refreshes is asked for, due when D-113 says: soon
    * once the new words pass the threshold (but never sooner than the spacing after the last), else a day after the
-   * last refresh. A private chat's words never go in a digest, so they ask for nothing. One read of the chat, its bots
-   * and their digests, one bounded count a bot, and two writes.
+   * last refresh. A private chat's words never go in a digest, so they ask for nothing. One read of the chat, its bots,
+   * their digests and their new words (each bot's counted up to the threshold's lines), and two writes, whatever the
+   * bots.
    * @param {string} homeId
    * @param {string} chatId
    */
@@ -181,11 +180,13 @@ export function createRoomsMemory({ records, systemContext, workspaces, model, m
     const botIds = (await records.directory.botsInChat(chat.id, home)).map((seat) => seat.botId);
     if (!botIds.length) return;
     const digests = await records.roomsMemory.digestsOf(botIds, home);
+    // The memory's reader reads the home's public chats whichever bot it is for: one reads every bot's new words.
+    const reader = { context: records.readers.forHome({ homeId: String(homeId), botId: botIds[0] }) };
+    const words = await records.roomsMemory.newWordsOf(botIds, digests, limits.thresholdLines, reader);
     const asked = [];
     for (const botId of botIds) {
       const digest = digests.get(botId) ?? null;
-      const reader = { context: records.readers.forHome({ homeId: String(homeId), botId }) };
-      const fresh = await records.roomsMemory.newWords(botId, { covers: digest?.covers ?? {} }, limits.thresholdLines, reader);
+      const fresh = words.get(String(botId));
       if (!fresh.lines) continue;
       const since = digest ? minutesSince(digest.madeAt) : Infinity;
       const due = fresh.lines >= limits.thresholdLines || fresh.chars / CHARS_PER_TOKEN >= limits.threshold

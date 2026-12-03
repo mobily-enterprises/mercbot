@@ -24,9 +24,13 @@ const MAKE = `async function main(input) {
   });
 }`;
 
-test("a button's script makes an invoice's PDF from it and its lines, into its file field", async (context) => {
+/**
+ * A home with invoices and their lines, and the published Invoices app whose button's script makes an invoice's PDF
+ * (`press`); `pages` are the pages the office apps' stand-in made, and `installed(false)` takes them away.
+ */
+async function invoicesHome(context, slug) {
   const cleanup = cleanupStack(context);
-  const home = await appsHome(cleanup, { slug: "apps-docs" });
+  const home = await appsHome(cleanup, { slug });
   const dir = await mkdtemp(path.join(os.tmpdir(), "mercbot-docs-"));
   cleanup.after(() => rm(dir, { recursive: true, force: true }));
   const store = createFileStore({ root: "", fallback: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
@@ -68,7 +72,14 @@ test("a button's script makes an invoice's PDF from it and its lines, into its f
   await apps.publish(owner, "invoices", {}, home.options);
   const appId = (await apps.find("invoices", home.options)).id;
   const press = (input) => scripts.runNamed("action", appId, "make_pdf", input, { kind: "button" }, null, home.options);
+  const setInstalled = (value) => {
+    installed = value;
+  };
+  return { home, registry, gate, ctx, invoice, other, press, pages, setInstalled };
+}
 
+test("a button's script makes an invoice's PDF from it and its lines, into its file field", async (context) => {
+  const { home, registry, gate, ctx, invoice, press, pages, setInstalled } = await invoicesHome(context, "apps-docs");
   const made = await press({ id: invoice.id, number: "INV-1" });
   assert.equal(made.file.name, "Invoice INV-1.pdf");
   const tables = await registry.loadTables(home.options);
@@ -81,8 +92,28 @@ test("a button's script makes an invoice's PDF from it and its lines, into its f
     "<tr><td>Desk</td><td>1,200.00</td></tr><tr><td>Lamp &#60;LED&#62;</td><td>50.50</td></tr></tbody></table></body></html>", "its own lines, escaped, never another invoice's");
 
   await assert.rejects(press({ id: invoice.id, number: "INV-1", into: "logo" }), /must be a picture/u, "a picture field takes no PDF");
-  installed = false;
+  setInstalled(false);
   await assert.rejects(press({ id: invoice.id, number: "INV-1" }), /office apps aren't installed/u, "where documents can't be made, it says so");
+});
+
+// A PDF lists at most 200 of a record's lines: one with more is refused, saying how many it has and what the script can
+// do instead, never made with the first 200 as if they were all of them.
+test("a PDF of a record with 201 lines is refused, naming them, and one with 200 is made with all of them", async (context) => {
+  const { home, registry, gate, ctx, other, press, pages } = await invoicesHome(context, "apps-docs-lines");
+  const tables = await registry.loadTables(home.options);
+  const fieldOf = (table, key) => tables.find((entry) => entry.key === table).fields.find((field) => field.key === key).id;
+  const lines = (from, to) => Array.from({ length: to - from }, (_, index) => ({
+    [fieldOf("invoice_lines", "item")]: `Item ${from + index + 1}`, [fieldOf("invoice_lines", "price")]: "1.00", [fieldOf("invoice_lines", "invoice")]: other.id
+  }));
+  // INV-2 has its Chair already: 199 more make 200.
+  assert.deepEqual(await gate.importRecords(ctx, "invoice_lines", lines(0, 199)), { imported: 199, errors: [] });
+  await press({ id: other.id, number: "INV-2" });
+  assert.equal(pages.at(-1).match(/<tr><td>/gu).length, 200, "all 200 lines are on it");
+  assert.deepEqual(await gate.importRecords(ctx, "invoice_lines", lines(199, 200)), { imported: 1, errors: [] });
+  await assert.rejects(press({ id: other.id, number: "INV-2" }), {
+    message: "Something went wrong in “Makes the invoice's PDF”: Error: This invoices record has 201 invoice_lines, and a PDF lists at most 200 of them: give the PDF fewer lines (split the record), or write their totals in the template instead of each line."
+  });
+  assert.equal(pages.length, 1, "no PDF is made with some of the lines");
 });
 
 const READ = `async function main(input) {

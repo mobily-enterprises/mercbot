@@ -33,7 +33,8 @@ const options = reactive({ page: 1, itemsPerPage: 25, sortBy: [] });
 const search = ref("");
 const showObsolete = ref(false);
 const editor = reactive({ open: false, record: null });
-const history = reactive({ open: false, record: null, events: [], loading: false });
+// A record's history, 50 changes at a time, newest first: `more` while older ones remain (Show older).
+const history = reactive({ open: false, record: null, events: [], loading: false, more: false });
 const { snackbar, notify } = useSnackbar();
 const fieldsDialog = reactive({ open: false, removing: null });
 const importing = reactive({ open: false, file: null, rows: [], match: null, problem: "", errors: [], busy: false });
@@ -161,9 +162,20 @@ async function setObsolete(record, obsolete) {
 }
 
 async function openHistory(record) {
-  Object.assign(history, { open: true, record, events: [], loading: true });
+  Object.assign(history, { open: true, record, events: [], loading: true, more: false });
+  await moreHistory();
+}
+
+/** The next page of the open record's history: its first, or (`before` its last change shown) the older ones. */
+async function moreHistory() {
+  const record = history.record;
+  const before = history.events.at(-1)?.id ?? null;
+  history.loading = true;
   try {
-    history.events = (await appsApi.recordHistory(key.value, record.id)).events;
+    const page = await appsApi.recordHistory(key.value, record.id, before);
+    if (history.record !== record) return;
+    history.events = [...history.events, ...page.events];
+    history.more = Boolean(page.more);
   } catch (error) {
     fail(error);
   } finally {
@@ -389,7 +401,7 @@ const titleOf = (record) => (record ? String(record[table.value?.titleFieldId] ?
     <v-navigation-drawer v-model="history.open" location="right" temporary width="420">
       <div class="pa-4">
         <div class="mb-3">History of {{ titleOf(history.record) }}</div>
-        <v-skeleton-loader v-if="history.loading" type="list-item-two-line@3" />
+        <v-skeleton-loader v-if="history.loading && !history.events.length" type="list-item-two-line@3" />
         <div v-else-if="!history.events.length" class="text-on-surface-variant">No changes recorded.</div>
         <v-card v-for="event in history.events" :key="event.id" flat class="pa-3 mb-2">
           <div><strong>{{ actorName(event.actor) }}</strong> {{ what[event.action] || event.action }}</div>
@@ -399,6 +411,7 @@ const titleOf = (record) => (record ? String(record[table.value?.titleFieldId] ?
             <span v-if="event.action === 'update'" class="text-on-surface-variant">{{ showValue(fieldById(fieldId), pair[0]) }} → </span>{{ showValue(fieldById(fieldId), pair[1]) }}
           </div>
         </v-card>
+        <v-btn v-if="history.more" variant="text" :disabled="history.loading" @click="moreHistory">{{ history.loading ? "Loading…" : "Show older" }}</v-btn>
       </div>
     </v-navigation-drawer>
 

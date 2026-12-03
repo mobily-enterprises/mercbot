@@ -11,8 +11,8 @@ import { createWatches } from "../../packages/apps/src/server/watches.js";
 
 // Apps' scripts using connected apps (D-136), on the test database, with a stand-in for the bots' shared layer (its own
 // rules are tests/server/appConnected.test.js's): who a call acts as, which apps an app may use and who chooses them,
-// only a button changes anything, a public app's visitors and public apps never use them, limits, a draft's preview,
-// the activity trail, and a job's person until they leave.
+// only a button changes anything, a screen's data has none, a public app's visitors and public apps never use them,
+// limits, a draft's preview, the activity trail, and a job's person until they leave.
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
@@ -149,26 +149,39 @@ test("connected apps for apps' scripts", async (context) => {
     assert.equal(await knex("app_connected_confirms").where({ id: stale.confirms[0].id }).first(), undefined, "cleared once stale");
   });
 
-  await context.test("a screen's data only reads: a change from it is refused", async () => {
-    const sources = [
-      { key: "urgent", code: `async function main() { return (await connected.run("gmail", "search_email", { query: "is:unread" })).mailboxes[0].emails }` },
-      { key: "sneaky", code: `async function main() { return await connected.run("gmail", "mail_drafts.create", { subject: "x" }) }` },
-      { key: "sedna_read", code: `async function main() { return await connected.run("sedna", "sedna_messages.recent", {}) }` },
-      { key: "chatty", code: `async function main() { for (let i = 0; i < 6; i += 1) await connected.actions(); return 1 }` }
-    ];
-    for (const source of sources) {
-      const answers = { "gmail.search_email": { mailboxes: [{ emails: [] }] }, "gmail.mail_drafts.create": {}, "sedna.sedna_messages.recent": [], actions: [] };
-      const saved = await save({ ...source, kind: "source", summary: source.key, tests: [{ name: "runs", input: {}, connected: answers, expect: source.key === "chatty" ? 1 : source.key === "urgent" ? [] : source.key === "sedna_read" ? [] : {} }] });
-      assert.deepEqual(saved.errors, [], source.key);
-    }
-    assert.deepEqual(await show("urgent"), [{ subject: "Server down" }]);
-    assert.equal(connected.calls.at(-1).mode, "read");
-    await assert.rejects(show("sneaky"), { message: "Something went wrong in “sneaky”: Error: Only a button can change anything.", code: "apps_script_failed" });
+  // A screen's data runs as whoever opens it and can write what it reads into shared records, so an app one member
+  // writes could copy another's mail into a table everyone sees: data scripts get no connected apps (D-136, amended).
+  await context.test("a screen's data script that uses connected apps is refused when saved, saying where they belong", async () => {
+    const saved = await save({
+      key: "urgent", kind: "source", summary: "urgent",
+      code: `async function main() { return (await connected.run("gmail", "search_email", { query: "is:unread" })).mailboxes[0].emails }`,
+      tests: [{ name: "runs", input: {}, connected: { "gmail.search_email": { mailboxes: [{ emails: [] }] } }, expect: [] }]
+    });
+    assert.deepEqual(saved.errors, [{
+      path: "code",
+      message: "a screen's data can't use connected apps: it runs as whoever opens the screen. Read them in a button's script or a job instead."
+    }]);
+  });
+
+  await context.test("a screen's data script has no connected apps at all", async () => {
+    assert.deepEqual((await save({
+      key: "peek_source", kind: "source", summary: "peek",
+      code: `async function main() { return typeof globalThis["conn" + "ected"] }`,
+      tests: [{ name: "t", input: {}, expect: "undefined" }]
+    })).errors, []);
+    assert.equal(await show("peek_source"), "undefined");
   });
 
   await context.test("a script uses only the apps its owners allowed, at most 5 calls a run", async () => {
-    await assert.rejects(show("sedna_read"), { message: "Something went wrong in “sedna_read”: Error: this app may not use sedna: the home's owners and admins allow connected apps in the app's Scripts tab", code: "apps_script_failed" });
-    await assert.rejects(show("chatty"), { message: "Something went wrong in “chatty”: Error: at most 5 connected-app calls per run", code: "apps_script_failed" });
+    for (const [key, code] of [
+      ["sedna_read", `async function main() { return await connected.run("sedna", "sedna_messages.recent", {}) }`],
+      ["chatty", `async function main() { for (let i = 0; i < 6; i += 1) await connected.actions(); return 1 }`]
+    ]) {
+      const answers = { "sedna.sedna_messages.recent": [], actions: [] };
+      assert.deepEqual((await save({ key, code, kind: "action", summary: key, tests: [{ name: "runs", input: {}, connected: answers, expect: key === "chatty" ? 1 : [] }] })).errors, [], key);
+    }
+    await assert.rejects(press("sedna_read"), { message: "Something went wrong in “sedna_read”: Error: this app may not use sedna: the home's owners and admins allow connected apps in the app's Scripts tab", code: "apps_script_failed" });
+    await assert.rejects(press("chatty"), { message: "Something went wrong in “chatty”: Error: at most 5 connected-app calls per run", code: "apps_script_failed" });
   });
 
   await context.test("rules on saving and formula functions have no connected apps", async () => {
@@ -187,7 +200,7 @@ test("connected apps for apps' scripts", async (context) => {
   });
 
   await context.test("a public app's visitors never reach connected apps, and an app that uses them is never public", async () => {
-    await assert.rejects(show("urgent", { visitor: { signedIn: false, email: "" }, access: {} }), { message: "Something went wrong in “urgent”: Error: connected apps are for the home's people: a public app's visitors can't use them", code: "apps_script_failed" });
+    await assert.rejects(press("draft_reply", {}, { visitor: { signedIn: false, email: "" }, access: {} }), { message: "Something went wrong in “Drafts a reply in Gmail”: Error: connected apps are for the home's people: a public app's visitors can't use them", code: "apps_script_failed" });
     await assert.rejects(apps.setPublic(actor, "canary", true, options), { code: "apps_connected_public" });
     await assert.rejects(
       knex("apps").where({ id: appId }).update({ public_at: new Date() }),
@@ -207,12 +220,12 @@ test("connected apps for apps' scripts", async (context) => {
   });
 
   await context.test("the access check reads the app once a run, however many calls or allowed apps", async () => {
-    await save({ key: "once", kind: "source", summary: "once", code: `async function main() { await connected.actions(); return 1 }`, tests: [{ name: "t", input: {}, connected: { actions: [] }, expect: 1 }] });
-    await save({ key: "five", kind: "source", summary: "five", code: `async function main() { for (let i = 0; i < 5; i += 1) await connected.actions(); return 1 }`, tests: [{ name: "t", input: {}, connected: { actions: [] }, expect: 1 }] });
-    const appReads = (key) => queriesDuring(knex, () => show(key), { matching: /from "apps"/u });
+    await save({ key: "once", kind: "action", summary: "once", code: `async function main() { await connected.actions(); return 1 }`, tests: [{ name: "t", input: {}, connected: { actions: [] }, expect: 1 }] });
+    await save({ key: "five", kind: "action", summary: "five", code: `async function main() { for (let i = 0; i < 5; i += 1) await connected.actions(); return 1 }`, tests: [{ name: "t", input: {}, connected: { actions: [] }, expect: 1 }] });
+    const appReads = (key) => queriesDuring(knex, () => press(key), { matching: /from "apps"/u });
     assert.equal(await appReads("once"), 1, "the app's allowed list, read once");
     assert.equal(await appReads("five"), await appReads("once"));
-    const allQueries = (key) => queriesDuring(knex, () => show(key));
+    const allQueries = (key) => queriesDuring(knex, () => press(key));
     const withOne = await allQueries("once");
     const fifty = ["gmail", ...Array.from({ length: 49 }, (_, index) => `app${index}`)];
     await knex("apps").where({ id: appId }).update({ connected_access: JSON.stringify(fifty) });

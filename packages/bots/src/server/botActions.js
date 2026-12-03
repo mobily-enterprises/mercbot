@@ -254,8 +254,9 @@ export const ACTIONS = {
     question: ({ name, schedule }) => `Shall I set up "${name}" to run ${schedule}?`,
     async run({ work, call, chatBotId, userId }, args) {
       const nextRun = nextRunAt(args.cron, args.timezone);
-      // A routine runs in the chat it was set up in, by its bot (D-36), as the person who set it up (R4).
-      await work.createRoutine({
+      // A routine runs in the chat it was set up in, by its bot (D-36), as the person who set it up (R4). Its name is
+      // the bot's own in the chat: one of the same name set up meanwhile (another card's yes) refuses this one.
+      const made = await work.createRoutine({
         chatBotId: String(chatBotId),
         madeBy: String(userId),
         name: args.name,
@@ -268,6 +269,10 @@ export const ACTIONS = {
         nextRunAt: args.paused === "true" ? null : nextRun,
         once: args.once === "true"
       }, call);
+      if (!made) {
+        const text = `There's already a routine called "${args.name}" here, so this one wasn't set up.`;
+        return { kind: "event", role: "system", body: { text, detail: `${text} Nothing was changed.` } };
+      }
       return args.paused === "true" ? routineEvent("Created routine, paused", args, null) : routineEvent("Created routine", args, nextRun);
     }
   },
@@ -307,11 +312,12 @@ export const ACTIONS = {
       const bot = await bots.get(String(botId), call);
       const refused = (text) => ({ kind: "event", role: "system", body: { text, detail: `${text} Nothing was changed.` } });
       if (!mayChangeBot(bot.made_by, userId, call)) return refused(changeRefusal(bot.name));
-      // The card shows what they were; a change made since (in Details, or another card) is never overwritten.
-      if (String(bot.additions || "") !== String(before || "")) {
-        return refused(`${bot.name}'s additions changed after this card was made, so they were left as they are.`);
-      }
-      await bots.update(bot.id, additionsChange(additions), call);
+      // The card shows what they were; a change made since (in Details, or another card, even one answered at the same
+      // moment on another server) is never overwritten: the write holds only while they're still what the card showed.
+      const changedMeanwhile = `${bot.name}'s additions changed after this card was made, so they were left as they are.`;
+      if (String(bot.additions || "") !== String(before || "")) return refused(changedMeanwhile);
+      const changed = await bots.update(bot.id, additionsChange(additions), { ...call, onlyIf: { additions: bot.additions } });
+      if (!changed) return refused(changedMeanwhile);
       return {
         kind: "event",
         role: "system",

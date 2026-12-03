@@ -387,25 +387,53 @@ export function createRoomsMemoryRepository(resources) {
   }
 
   /**
-   * The words written in a bot's chats past where its digest read them (`read`), as characters, counted over at most
-   * `rows` lines: whether a refresh is due (D-113's threshold), and whether anything happened at all. One statement.
-   * @param {string} botId
-   * @param {{ covers?: Record<string, string>, upTo?: string | null }} read
+   * The words written in some bots' chats, each past where its own digest read them (`readOf`: bot id to its covers),
+   * as characters, counted over at most `rows` lines a bot: whether a refresh is due (D-113's threshold), and whether
+   * anything happened at all. A Map of bot id to `{ lines, chars }` (a bot with none, `{ lines: 0, chars: 0 }`).
+   * One statement whatever the bots, through the caller's options: the memory's reader (records.readers.forHome),
+   * which reads the home's public chats whichever bot it is for.
+   * @param {string[]} botIds
+   * @param {Map<string, { covers?: Record<string, string> }>} readOf
    * @param {number} rows
    * @param {CallOptions} options
-   * @returns {Promise<{ lines: number, chars: number }>}
+   * @returns {Promise<Map<string, { lines: number, chars: number }>>}
    */
-  // Knex: report - the lengths of a bot's new lines in the chats the caller reads, at most `rows` of them: a bounded
-  // measure no field or aggregate filter expresses (each chat is read past its own point)
-  async function newWords(botId, read, rows, options) {
-    const seats = await chatBots.scopedQuery({ alias: "s" }, passedOn(options));
-    seats.query.select(chatBots.column("conversationId", "s")).where(chatBots.column("botId", "s"), String(botId));
-    const { query } = await messages.scopedQuery({ alias: "m" }, passedOn(options));
-    const found = await pastRead(wordsOnly(query, "m"), "m", read)
-      .whereIn(messages.column("conversationId", "m"), seats.query)
-      .limit(Number(rows))
-      .select(messages.raw("length(?? ->> 'text') as chars", [messages.column("body", "m")]));
-    return { lines: found.length, chars: found.reduce((sum, row) => sum + Number(row.chars || 0), 0) };
+  // Knex: report - each bot's new lines in its chats the caller reads, at most `rows` a bot, as correlated subqueries of
+  // its seats grouped by bot (from the `rows`-th newest of them on, as countOfChat): a bounded measure per bot no field
+  // or aggregate filter expresses
+  async function newWordsOf(botIds, readOf, rows, options) {
+    const wanted = ids(botIds);
+    const measured = new Map(wanted.map((botId) => [botId, { lines: 0, chars: 0 }]));
+    if (!wanted.length) return measured;
+    const covers = JSON.stringify(Object.fromEntries(wanted.map((botId) => [botId, readOf.get(botId)?.covers ?? {}])));
+    const bot = chatBots.column("botId", "b");
+    // A bot's new lines (alias), in its chats, past where its own digest read each; answered inside an object, since a
+    // builder an async function answers is awaited, and runs as a statement of its own.
+    // Knex: subquery - the bot's (alias "b") lines past where its own digest read each of its chats
+    const newOf = async (alias) => {
+      const seats = await chatBots.scopedQuery({ alias: `${alias}s` }, passedOn(options));
+      seats.query.select(chatBots.column("conversationId", `${alias}s`)).whereColumn(chatBots.column("botId", `${alias}s`), bot);
+      const { query } = await messages.scopedQuery({ alias }, passedOn(options));
+      return {
+        query: wordsOnly(query, alias)
+          .whereIn(messages.column("conversationId", alias), seats.query)
+          .whereRaw("?? > coalesce(((?::jsonb -> ??::text) ->> ??::text)::bigint, 0)", [
+            messages.column("id", alias), covers, bot, messages.column("conversationId", alias)
+          ])
+      };
+    };
+    const nth = (await newOf("n")).query.orderBy(messages.column("id", "n"), "desc").offset(Number(rows) - 1).limit(1).select(messages.column("id", "n"));
+    const lines = (await newOf("m")).query
+      .where(messages.column("id", "m"), ">=", messages.raw("coalesce((?), 0)", [nth]))
+      .select(messages.raw("json_build_object('lines', count(*), 'chars', coalesce(sum(length(?? ->> 'text')), 0))", [messages.column("body", "m")]));
+    const { query } = await chatBots.scopedQuery({ alias: "b" }, passedOn(options));
+    const found = await query
+      .whereIn(bot, wanted)
+      .groupBy(bot)
+      .select({ bot_id: bot })
+      .select(lines.as("measured"));
+    for (const row of found) measured.set(String(row.bot_id), { lines: Number(row.measured.lines), chars: Number(row.measured.chars) });
+    return measured;
   }
 
   /**
@@ -555,7 +583,7 @@ export function createRoomsMemoryRepository(resources) {
     botsOfChats,
     chatsOf,
     newLines,
-    newWords,
+    newWordsOf,
     sinceThen,
     recall,
     window

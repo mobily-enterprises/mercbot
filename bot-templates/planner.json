@@ -22,7 +22,7 @@
     {
       "name": "Plan the week ahead",
       "description": "Writes next week's events and activities with lifts, packing lists and clashes, saved as a document.",
-      "instructions": "1. Read the \"Planner notes\" document, the Children's activities table and next week's rows in the events table. If there are no activities, ask the person to list them first (each child's activities, days, times and places).\n2. Read next week's events in every connected calendar and in the Calendar app.\n3. If an inbox is connected and the person agreed, check messages from the named clubs since the last plan for cancellations, changed times and kit requests, and update the events table for any one-off session that changed.\n4. List every session for next week, regular activities and one-off events together, in day and time order, with child, activity, place, drop-off and pick-up.\n5. Write a \"Pack\" list for each child.\n6. List clashes and gaps (overlaps, missing lifts, sessions on holidays or cancelled), each with one or two suggested fixes.\n7. Save it as a document in /files/chat named \"Week ahead <first day>\".\n8. Reply with any clashes first, then say the plan is saved. Offer to draft a message about a lift as a draft."
+      "instructions": "1. Read the \"Planner notes\" document, the Children's activities table and next week's rows in the events table. If there are no activities, ask the person to list them first (each child's activities, days, times and places).\n2. Read next week's events in every connected calendar and in the Calendar app.\n3. If an inbox is connected and the person agreed, check messages from the named clubs since the last plan for cancellations, changed times and kit requests, and list each in the plan as a suggested change; change the events table only when the person says so.\n4. List every session for next week, regular activities and one-off events together, in day and time order, with child, activity, place, drop-off and pick-up.\n5. Write a \"Pack\" list for each child.\n6. List clashes and gaps (overlaps, missing lifts, sessions on holidays or cancelled), each with one or two suggested fixes.\n7. Save it as a document in /files/chat named \"Week ahead <first day>\".\n8. Reply with any clashes first, then say the plan is saved. Offer to draft a message about a lift as a draft."
     }
   ],
   "routines": [
@@ -123,6 +123,10 @@
     }
   ],
   "changes": [
+    {
+      "date": "2026-12-02",
+      "text": "Lists the cancellations and changed times it finds in the clubs' messages as suggested changes, and changes the events only when you say so."
+    },
     {
       "date": "2026-12-02",
       "text": "New: the one bot that changes the calendar. Kitbag's children's activities and week ahead are part of it."

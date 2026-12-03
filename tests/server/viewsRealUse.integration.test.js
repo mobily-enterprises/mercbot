@@ -197,6 +197,19 @@ test("a view's own CSS stays in its own area", async (context) => {
   );
 });
 
+// A view's style is held to an app's (D-179's rails): the platform's own parts, colours of its own and !important are
+// refused, as is moving or unfencing its area, so a view a bot makes in a chat can't do what an app can't.
+test("a view's CSS that restyles the platform's parts, brings its own colours or moves its area is refused, saying why", async (context) => {
+  const f = await viewsFixture(context);
+  await makeDeals(f);
+  const refused = async (style) => (await f.views.save(f.ctx, { title: "Styled", definition: { ...list(), style } }, { userId: f.maker })).errors.map((error) => error.message);
+  assert.match((await refused(".v-btn { opacity: 0.5 }")).join(" | "), /^"\.v-btn" restyles one of the platform's parts/u);
+  assert.match((await refused(".x-card { background: #ff0000 }")).join(" | "), /^"background: #ff0000" is a colour of the app's own/u);
+  assert.match((await refused(".x-card { opacity: 0.5 !important }")).join(" | "), /^"opacity: … !important" fights the platform's own styles/u);
+  assert.match((await refused(":root { position: fixed; z-index: 99999 }")).join(" | "), /^":root \{ position \}" is the app's area itself.* \| ":root \{ z-index \}" is the app's area itself/u);
+  assert.deepEqual(await f.views.list(f.options), [], "none of them was saved");
+});
+
 test("columns and tables going away never break a view or widen it silently", async (context) => {
   const f = await viewsFixture(context);
   await makeDeals(f);

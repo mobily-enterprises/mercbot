@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { isPersonal, isPrivate } from "../../packages/apps/src/shared/tableAccess.js";
+import { __testables } from "../../packages/apps/src/server/templates.js";
 import { oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
 
 // Family health, remade on the ready-made pieces: an app made from the old template takes the new version and keeps
 // every person and health event exactly as they were: a person's visits, and what's coming up.
 const BEFORE = await templateBefore("familyHealthTemplateBefore.json");
+const { TEMPLATES } = __testables;
 
 test("an app on the old family health takes the new template and keeps every record where it belongs", async (context) => {
   const { home, ctx, app, takeUpdate } = await oldTemplateApp(context, { key: "family_health", slug: "family-health-update", before: BEFORE });
@@ -24,4 +27,16 @@ test("an app on the old family health takes the new template and keeps every rec
   assert.deepEqual(await shown("people", "family_members_shown", "name"), ["Maya"]);
   assert.deepEqual(await shown("member", "health_events_shown", "kind", { id: String(maya.id) }), ["Illness", "Dentist"]);
   assert.deepEqual(await shown("due", "health_events_shown", "kind"), ["Dentist"]);
+});
+
+// Family health said "Best kept private", yet a family shares it: every member of the home sees its people and their
+// health events, as an install or update leaves them. It says so now.
+test("Family health says everyone in the home sees it, as its install leaves its tables", async (context) => {
+  const { home, takeUpdate } = await oldTemplateApp(context, { key: "family_health", slug: "family-health-shared", before: BEFORE });
+  assert.deepEqual(await takeUpdate(), { updated: true, forked: false });
+  const tables = (await home.apps.registry.loadTables(home.options)).filter((table) => ["family_members", "health_events"].includes(table.key));
+  assert.deepEqual(tables.map((table) => [table.key, isPrivate(table), isPersonal(table)]).sort(), [["family_members", false, false], ["health_events", false, false]]);
+  const { description } = TEMPLATES.find((template) => template.key === "family_health");
+  assert.doesNotMatch(description, /private/u);
+  assert.match(description, /everyone in the home sees/u);
 });

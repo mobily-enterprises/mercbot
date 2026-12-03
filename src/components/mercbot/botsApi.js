@@ -18,7 +18,7 @@ export const botsApi = {
   search: (query) => request(`/search?q=${encodeURIComponent(query)}`),
   // The "/" picker's skills in a chat: Mercbot's pickable ones, and the person's own only in a Private chat whose one
   // person they are (the server decides); without a chat, Mercbot's only.
-  skills: (chatId = null) => request(chatId ? `/bot-skills?${new URLSearchParams({ chat: String(chatId) })}` : "/bot-skills"),
+  skills: (chatId = null, q = "") => request(`/bot-skills?${new URLSearchParams({ ...(chatId ? { chat: String(chatId) } : {}), q })}`),
   // What the bot made in the chats the person can open, for its Library.
   library: (botId) => request(`/bots/${botId}/library`),
   pinItem: (botId, item, pinned) => post(`/bots/${botId}/library/pin`, { messageId: item.messageId, path: item.path, pinned }),
@@ -57,6 +57,8 @@ export const botsApi = {
   removeGithubRepo: (botId, id) => remove(`/bots/${botId}/github-repos/${id}`),
   // The home's common knowledge, which people asked a bot to tell every bot (D-113), newest first a page at a time:
   // { entries, next }.
+  // How much common knowledge the home has, as a bot card counts it: { count, more }, `more` past 50.
+  commonKnowledgeCount: () => request("/common-knowledge/count"),
   commonKnowledge: (after = null) => request(after ? `/common-knowledge?${new URLSearchParams({ after: String(after) })}` : "/common-knowledge"),
   // An entry removed by its author or the home's owners and admins: { removed }.
   removeCommonKnowledge: (entryId) => remove(`/common-knowledge/${entryId}`),

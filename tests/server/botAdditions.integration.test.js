@@ -112,12 +112,14 @@ function seatIn(bot, chatId, chatBotId, userId) {
  * The approval card a turn of `bot` for `userId` leaves in a chat (`conversationId`, where its seat is `chatBotId`, by
  * default its direct chat's) when the bot is asked to change its additions.
  */
-async function cardFromTurn({ knex, records, bot, userId, conversationId, chatBotId = bot.chat_bot_id, call }, additions) {
+async function cardFromTurn({ knex, records, bot, userId, conversationId, chatBotId = bot.chat_bot_id, call, forPerson = userId }, additions) {
   const seat = seatIn(bot, conversationId, chatBotId, userId);
   const { tools, after } = buildTools(turnDoubles({ call, records, approvals: { decide: async () => "allow" }, computer: {}, seat }));
   assert.equal((await tools.changeAdditions.execute({ additions })).status, "waiting_for_approval");
+  // As the reply posts it (botReplies.js): for the person the turn worked for, who alone answers it (R4).
+  const body = { ...after[0].body, for: { id: String(forPerson), name: "The person" } };
   const [card] = await knex("messages")
-    .insert({ workspace_id: bot.workspace_id, author_bot_id: bot.id, conversation_id: conversationId, kind: after[0].kind, role: after[0].role, body: after[0].body })
+    .insert({ workspace_id: bot.workspace_id, author_bot_id: bot.id, conversation_id: conversationId, kind: after[0].kind, role: after[0].role, body })
     .returning("*");
   return card;
 }
@@ -162,14 +164,17 @@ test("in a chat of several people, a member who may not change its additions get
     `Only the person who made ${bot.name} and the home's owners and admins can change its template or additions. Say so politely: nothing was changed.`);
   assert.deepEqual(after, []);
 
-  // A card Pat's turn left there, which Kim presses: refused, as the person saying yes.
+  // A card Pat's turn left there is Pat's: Kim's press is refused before anything runs.
   const card = await cardFromTurn({ knex, records, bot, userId: pat, conversationId: chatId, chatBotId, call: as(pat) }, "Pat's rules.");
-  const refused = await bots.chat.answerChoice(chatId, card.id, ["Go ahead"], as(kim));
+  await assert.rejects(bots.chat.answerChoice(chatId, card.id, ["Go ahead"], as(kim)), { statusCode: 403, code: "bots_waiting_for_other" });
+  // One left for Kim (she may no longer change the bot): her yes is refused, as the person saying yes.
+  const kims = await cardFromTurn({ knex, records, bot, userId: pat, conversationId: chatId, chatBotId, call: as(pat), forPerson: kim }, "Pat's rules.");
+  const refused = await bots.chat.answerChoice(chatId, kims.id, ["Go ahead"], as(kim));
   assert.equal(refused.messages[1].body.text, `Only the person who made ${bot.name} and the home's owners and admins can change its template or additions.`);
   assert.equal((await stored(bot.id)).additions, "Plan the week's meals.");
 
-  // An admin's yes on the same kind of card does it.
-  const again = await cardFromTurn({ knex, records, bot, userId: pat, conversationId: chatId, chatBotId, call: as(pat) }, "Pat's rules.");
+  // An admin's yes on the same kind of card, left for them, does it.
+  const again = await cardFromTurn({ knex, records, bot, userId: pat, conversationId: chatId, chatBotId, call: as(pat), forPerson: ada }, "Pat's rules.");
   await bots.chat.answerChoice(chatId, again.id, ["Go ahead"], as(ada, { manages: true }));
   assert.equal((await stored(bot.id)).additions, "Pat's rules.");
 });

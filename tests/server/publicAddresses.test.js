@@ -19,3 +19,9 @@ test("the server's own requests refuse this machine's own addresses, as the comm
   assert.ok(own.length, "this machine has addresses");
   for (const address of own) assert.equal(isPrivateAddress(address.replace(/%.*$/u, "")), true, address);
 });
+
+test("the server's own requests refuse the NAT64 ranges, the well-known one and the one for local use", () => {
+  for (const address of ["64:ff9b::a00:1", "64:ff9b:1::a00:1", "64:ff9b:1:ffff::1"]) {
+    assert.equal(isPrivateAddress(address), true, address);
+  }
+});

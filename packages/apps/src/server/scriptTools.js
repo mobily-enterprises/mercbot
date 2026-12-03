@@ -86,8 +86,9 @@ export function createGroupedQuery({ apps, appScripts, registry, gate }) {
 /**
  * An app's function called by a bot: the app's live source or action script with a `tool`, with input of the tool's
  * declared types, run as a button's script runs (runRow), as the call's person in the call's home (another home's app
- * isn't found; a private table they may not read stays refused, D-138). A tool not marked `writes` only reads: what it
- * calls that could change something is refused (readOnlyRefusal). Answers { app, tool, writes, value }.
+ * isn't found; a private table they may not read stays refused, D-138, and in a chat one not everyone who can open it
+ * may read, D-112). A tool not marked `writes` only reads: what it calls that could change something is refused
+ * (readOnlyRefusal). Answers { app, tool, writes, value }.
  * @param {object} dependencies
  * @param {import("./types.js").AppStore} dependencies.apps
  * @param {import("@jskit-ai/resource-runtime/server/types").ResourceHandle} dependencies.appScripts
@@ -101,8 +102,9 @@ export function createRunTool({ apps, appScripts, runRow }) {
    * @param {unknown} input
    * @param {{ kind: "bot", botId: string }} via
    * @param {object} options the call's
+   * @param {{ chatReaders?: Function | null }} [made] the bot's chat's readers, when it calls from one (tableGuard.js)
    */
-  return async function runTool(appSlug, key, input, via, options) {
+  return async function runTool(appSlug, key, input, via, options, { chatReaders = null } = {}) {
     const app = await apps.find(appSlug, options);
     apps.notAView(app, "have tools");
     const [row] = await appScripts.queryAll({ filters: { appId: app.id, key: String(key), draft: false } }, passedOn(options));
@@ -120,7 +122,8 @@ export function createRunTool({ apps, appScripts, runRow }) {
         params: { tool: row.key }
       });
     }
-    const value = await runRow(row, input ?? {}, via, tool.writes ? null : { readOnly: true }, options);
+    const reach = { ...(tool.writes ? {} : { readOnly: true }), ...(chatReaders ? { chatReaders } : {}) };
+    const value = await runRow(row, input ?? {}, via, Object.keys(reach).length ? reach : null, options);
     return { app: { slug: app.slug, name: app.name }, tool: row.key, writes: Boolean(tool.writes), value };
   };
 }

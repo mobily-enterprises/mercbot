@@ -1,4 +1,4 @@
-import { ConnectedAppError, localTime, unlessBusy, zoned } from "./connectedApps.js";
+import { ConnectedAppError, cappedBody, localTime, unlessBusy, zoned } from "./connectedApps.js";
 
 // Bots using the person's connected Microsoft account (D-31): Outlook mail, calendar and contacts,
 // and OneDrive, through Microsoft Graph. The same calls as googleApps.js, so tools treat both alike. Every request goes
@@ -6,8 +6,20 @@ import { ConnectedAppError, localTime, unlessBusy, zoned } from "./connectedApps
 
 const GRAPH = "https://graph.microsoft.com/v1.0/me";
 
+/**
+ * An address in Graph, refused when a segment of its path is "." or ".." (an id, name or folder the model gave): the
+ * address would resolve it away and reach another of the account's endpoints with its key.
+ * @param {string} url a path under /me, or an address Graph gave (its next page)
+ */
+function graphUrl(url) {
+  if (/(^|\/)(\.|%2e){1,2}(\/|$)/iu.test(String(url).split(/[?#]/u)[0])) {
+    throw new ConnectedAppError("An id, name or folder can't be \".\" or \"..\".");
+  }
+  return url.startsWith("http") ? url : `${GRAPH}${url}`;
+}
+
 async function call(key, url, options = {}) {
-  const response = await key.fetch(url.startsWith("http") ? url : `${GRAPH}${url}`, {
+  const response = await key.fetch(graphUrl(url), {
     ...options,
     headers: { authorization: `Bearer ${key.token}`, "content-type": "application/json", ...options.headers },
     signal: AbortSignal.timeout(30000)
@@ -634,10 +646,18 @@ export async function fileDetails(key, id) {
   };
 }
 
-async function itemBytes(key, url) {
-  const response = await key.fetch(`${GRAPH}${url}`, { headers: { authorization: `Bearer ${key.token}` }, signal: AbortSignal.timeout(120000) });
+/** What a read of a file's text takes at most: its first 60,000 characters, 4 bytes each at most in UTF-8. */
+const TEXT_CHARS = 60000;
+
+/**
+ * A file's bytes as they arrive, never more than `max` (connectedApps.js cappedBody, 50 MB unless said): past it
+ * refused, or with `cut` the bytes so far. So a file of any size never fills the server's memory.
+ * @param {{ max?: number, cut?: boolean }} [limit]
+ */
+async function itemBytes(key, url, limit = {}) {
+  const response = await key.fetch(graphUrl(url), { headers: { authorization: `Bearer ${key.token}` }, signal: AbortSignal.timeout(120000) });
   if (!response.ok) await call(key, url);
-  return Buffer.from(await response.arrayBuffer());
+  return (await cappedBody(response, limit)).data;
 }
 
 export async function readFileText(key, id) {
@@ -646,7 +666,8 @@ export async function readFileText(key, id) {
   if (!/\.(txt|md|csv|json|xml|html?|log)$/iu.test(item.name)) {
     throw new ConnectedAppError(`${item.name} isn't a text file; download it and read your copy with read_file.`);
   }
-  return { name: item.name, text: (await itemBytes(key, `${ITEM(id)}/content`)).toString("utf8").slice(0, 60000) };
+  const text = await itemBytes(key, `${ITEM(id)}/content`, { max: TEXT_CHARS * 4, cut: true });
+  return { name: item.name, text: text.toString("utf8").slice(0, TEXT_CHARS) };
 }
 
 /** A file's bytes to keep, as it is or converted to PDF (the one format OneDrive converts to). */

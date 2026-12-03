@@ -85,7 +85,7 @@ archived chats refuse every write, `genesis/program/bots/chats.md`):
   `bots_find_too_long`).
 - `POST …/messages {clientId?, text, quotes?, attachments?, replyTo?}`: one of the chat's people writes; a person of the
   home who isn't in a Public room is seated in it by this message, in its transaction (no Join step, D-117), and
-  everyone in it hears; anyone else gets 403 `bots_chat_join_first` ("Join this chat to write in it."). The same `clientId` is stored once (D-19). The message
+  everyone in it hears; anyone else gets 403 `bots_chat_join_first` ("Join this chat to write in it."). The same `clientId` is stored once (D-19), even sent twice at once: the send holds its chat while it looks for the first. The message
   keeps its writer (`author_user_id`) and their name as written (`body.authorName`, R2), mentions of the chat's bots
   as `<@bot:ID>` (and `<@everyone>`, `<@app:ID>`; the model reads and writes plain `@Name`), of the chat's other
   people as `<@person:ID>`, kept by name in `body.mentionedPeople` (D-114: a marker naming the author, anyone not in

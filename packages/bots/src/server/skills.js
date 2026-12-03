@@ -59,11 +59,25 @@ export function findSkill(key, own = []) {
   return [...library, ...mine].find((skill) => skill.id === key || skill.name.toLowerCase() === wanted) || null;
 }
 
-/** What the "/" picker offers: Mercbot's pickable skills and all of the person's own. */
-export function pickable(own = []) {
+/**
+ * Whether the "/" picker's typed text finds a skill: one or two letters anywhere in its name or description, more the
+ * start of its name, in any case (the person's own are found by the same rule in their query, SKILL_FILTERS picked).
+ */
+export function pickedBy(skill, typed = "") {
+  const text = String(typed).trim().toLowerCase();
+  if (!text) return true;
+  return text.length > 2 ? skill.name.toLowerCase().startsWith(text) : `${skill.name} ${skill.description}`.toLowerCase().includes(text);
+}
+
+/**
+ * What the "/" picker offers: the person's own skills given (already found by `typed`), then Mercbot's pickable ones
+ * the typed text finds.
+ */
+export function pickable(own = [], typed = "") {
   return [
     ...own.map((skill) => ({ id: `u-${skill.id}`, name: skill.name, description: skill.description, own: true })),
-    ...library.filter((skill) => skill.pickable).map(({ id, name, description }) => ({ id, name, description, own: false }))
+    ...library.filter((skill) => skill.pickable && pickedBy(skill, typed))
+      .map(({ id, name, description }) => ({ id, name, description, own: false }))
   ];
 }
 

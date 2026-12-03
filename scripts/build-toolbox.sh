@@ -24,6 +24,8 @@ RUNSC="$TOOLS/bin/runsc"
 
 BASE_RELEASE="https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release"
 BASE="ubuntu-base-24.04.5-base-amd64.tar.gz"
+# Its SHA-256 sum, from Ubuntu's published sums when the release was pinned: a new release brings its own.
+BASE_SHA="e77b6f10c2590cef872b33ee9f635a0e3fd1f57fb074c0e52b5c7f56147a0c86"
 PACKAGES=(
   bash coreutils findutils grep sed gawk bc file less tree
   zip unzip p7zip-full xz-utils bzip2 zstd
@@ -93,14 +95,13 @@ STATE="$BOX/runsc-state"
 rm -rf "$NEW" "$APT" "$STATE"
 mkdir -p "$NEW" "$STATE"
 
-# Ubuntu's base system, checked against its published sums
-curl -fsSL --retry 3 -o "$BOX/downloads/SHA256SUMS" "$BASE_RELEASE/SHA256SUMS"
+# Ubuntu's base system, checked against the sum pinned above
 if [ ! -f "$BOX/downloads/$BASE" ]; then
   curl -fsSL --retry 3 -o "$BOX/downloads/$BASE.part" "$BASE_RELEASE/$BASE"
   mv "$BOX/downloads/$BASE.part" "$BOX/downloads/$BASE"
 fi
 # A download that doesn't match its sum goes, so the store never keeps it for the next build.
-(cd "$BOX/downloads" && grep " \*\?$BASE\$" SHA256SUMS | sed 's/ \*/  /' | sha256sum -c --quiet -) || { rm -f "$BOX/downloads/$BASE"; exit 1; }
+(cd "$BOX/downloads" && printf '%s  %s\n' "$BASE_SHA" "$BASE" | sha256sum -c --quiet -) || { rm -f "$BOX/downloads/$BASE"; exit 1; }
 tar -xzf "$BOX/downloads/$BASE" -C "$NEW" --exclude='./dev/*'
 # Package scripts copy files keeping their permissions, which fails on access lists the toolbox's files inherit from
 # the host's folders (gVisor can't set them: "cp: preserving permissions … Operation not supported"), so the toolbox

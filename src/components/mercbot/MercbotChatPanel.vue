@@ -267,7 +267,7 @@ function focusComposer() {
 // Add from files: the place picker over every place the person can open (read as it opens), copying what's chosen into
 // this chat and attaching it.
 const { question: widerQuestion, asking: widerAsking, confirm: confirmWider, transfer } = useFileTransfer({ report: (error) => emit("failure", error) });
-const { places: filePlaces, problem: placesProblem, load: loadPlaces } = useFilePlaces({ chat: () => props.chat, chatBotId: () => null });
+const { places: filePlaces, more: morePlaces, searching: searchingPlaces, problem: placesProblem, load: loadPlaces, search: searchPlaces } = useFilePlaces({ chat: () => props.chat, chatBotId: () => null });
 const addingFromFiles = ref(false);
 const { addFiles, addFileList, addCopies, remove: removeFile, stopAll: stopUploads } = useComposerFiles({
   attachments,
@@ -642,7 +642,7 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
             </v-list>
           </v-menu>
           <input ref="fileInput" type="file" multiple hidden @change="addFiles">
-          <MercbotPlacePicker v-model="addingFromFiles" mode="add" :places="filePlaces" :exclude="`chat:${chat.id}`" @choose="addPicked" />
+          <MercbotPlacePicker v-model="addingFromFiles" mode="add" :places="filePlaces" :more="morePlaces || Boolean(searchingPlaces)" :exclude="`chat:${chat.id}`" @choose="addPicked" @search="searchPlaces" />
           <MercbotConfirmDialog
             v-model="widerAsking"
             title="Let more people see it?"

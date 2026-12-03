@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
+import { cleanupStack } from "../support/cleanupStack.mjs";
 import { createFileStore } from "../../packages/files/src/server/fileStore.js";
 import { buildAppTools } from "../../packages/bots/src/server/appTools.js";
 import { compile } from "../../packages/apps/src/server/visitorAccess.js";
@@ -53,7 +54,7 @@ test("a record's picture through its life in Database files", async (context) =>
     first = set[idOf("picture")];
     assert.deepEqual(first, { path: `/files/db/tables/graphics/${poster.id}/picture/poster.png`, name: "poster.png", size: PNG.length, type: "image/png" });
     assert.ok(await exists(first.path));
-    assert.deepEqual((await gate.history(ctx, "graphics", poster.id))[0].changes[idOf("picture")][1].path, first.path, "audited");
+    assert.deepEqual((await gate.history(ctx, "graphics", poster.id)).events[0].changes[idOf("picture")][1].path, first.path, "audited");
   });
 
   await context.test("a replaced or cleared file goes once the change is in", async () => {
@@ -208,5 +209,39 @@ test("a visitor's file goes only on the record their submission made, into a fie
   await gate.attachFile(visitorCtx, "graphics", entry.id, "picture", await sourceFile("e.png", PNG), { made: true });
   const saved = await gate.get(ctx, "graphics", entry.id);
   assert.equal(saved[idOf("picture")].name, "e.png", "on their record");
-  assert.equal((await gate.history(ctx, "graphics", entry.id))[0].actor.type, "visitor", "as the visitor");
+  assert.equal((await gate.history(ctx, "graphics", entry.id)).events[0].actor.type, "visitor", "as the visitor");
+});
+
+// The gate asks whether the person may change the table before it writes their file to Database files, so a member a
+// private table's owners didn't choose never puts a file there, even for a moment (D-138).
+test("a member not chosen to change a private table adds no file to Database files, refused before it's written", async (context) => {
+  const cleanup = cleanupStack(context);
+  const home = await appsHome(cleanup, { slug: "apps-files-private" });
+  const { knex, workspaceId, workspace, userId } = home;
+  await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
+  const stamp = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
+  const kim = String((await knex("users").insert({
+    auth_provider: "test", auth_provider_user_sid: `kim-${stamp}`, email: `kim-${stamp}@example.com`, username: `kim${stamp}`, display_name: "Kim"
+  }).returning("id"))[0].id);
+  cleanup.after(() => knex("users").where({ id: kim }).del());
+  await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: kim, role_sid: "member", status: "active" });
+  const written = [];
+  const { registry, gate } = appsParts(home, { recordFiles: {
+    write: async (homeId, at) => (written.push(at), { path: `/files/db/tables/${at.table}/${at.record}/${at.field}/x.pdf`, name: "x.pdf", size: 1 }),
+    remove: async () => {},
+    real: async () => null
+  } });
+  const owner = { type: "person", id: String(userId), name: "Pat" };
+  await registry.createTable(owner, { key: "contracts", fields: [{ key: "label", type: "text" }, { key: "scan", type: "file" }] }, home.options);
+  await registry.chooseAccess(owner, "contracts", { read: "everyone", change: "managers" }, home.options);
+  const lease = await gate.create(home.ctx(owner), "contracts", { label: "Lease" });
+  const dir = await mkdtemp(path.join(os.tmpdir(), "mercbot-record-files-private-"));
+  cleanup.after(() => rm(dir, { recursive: true, force: true }));
+  await writeFile(path.join(dir, "lease.pdf"), "%PDF-1.7");
+  const asKim = { options: home.memberOptions(kim, workspace, { role: "member", permissions: [] }), actor: { type: "person", id: kim, name: "Kim" }, via: { kind: "data" } };
+  await assert.rejects(
+    gate.attachFile(asKim, "contracts", lease.id, "scan", { source: path.join(dir, "lease.pdf"), name: "lease.pdf", type: "application/pdf" }),
+    { statusCode: 403, code: "apps_table_private", message: "Contracts is private: only owners and admins can change its records." }
+  );
+  assert.deepEqual(written, [], "nothing written to Database files");
 });

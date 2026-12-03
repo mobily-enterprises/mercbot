@@ -162,7 +162,7 @@ test("a copy's update is found and taken from the copied view alone", async (con
   assert.deepEqual(await views.copyUpdates(definition, h.options), [{ screen, view: kept.key, title: "Kept", from: 1, to: 2 }]);
   assert.deepEqual([h.rows.apps, h.rows.appVersions], [1, 1], "the copied view and its live version, of five views");
 
-  // Taking the update reads every view once, for the draft's save check, and the copied one beside it.
+  // Taking the update reads the copied view, for the update and for the draft's save check, however many views there are.
   const updated = async () => {
     h.reset();
     await views.updateCopy(h.person, keeps.slug, screen, h.options);
@@ -171,8 +171,28 @@ test("a copy's update is found and taken from the copied view alone", async (con
   const withFive = await updated();
   for (const name of ["Four", "Five", "Six"]) await saveView(h, name, name);
   const withEight = await updated();
-  assert.equal(withEight - withFive, 3 * 2, `each view adds its row and live version to the save check alone (${withFive} → ${withEight} rows)`);
+  assert.equal(withEight, withFive, `the home's other views add nothing to the save (${withFive} → ${withEight} rows)`);
   assert.equal((await apps.get(keeps.slug, { version: "draft" }, h.options)).definition.screens[screen].copiedFrom.version, 2);
+});
+
+test("saving a draft reads the views it names alone, however many the home has", async (context) => {
+  const { h, shown } = await viewsHome(context, "narrow-draft-views");
+  const { apps } = h.parts;
+  const app = await apps.createApp(h.person, { name: "Drafts" }, h.options);
+  const save = async (content) => {
+    h.reset();
+    const { errors } = await apps.saveDraft(h.person, app.slug, { home: "main", screens: { main: { content } } }, "", h.options);
+    return { errors, versions: h.rows.appVersions };
+  };
+  const plain = [{ type: "text", value: "Hello" }];
+  assert.deepEqual(await save(plain), { errors: [], versions: 0 }, "a draft naming no view reads none of the five");
+  assert.deepEqual(await save([{ type: "view", view: shown.key }]), { errors: [], versions: 1 }, "one named view, its live version alone");
+  for (const name of ["Four", "Five", "Six"]) await saveView(h, name, name);
+  assert.deepEqual(await save([{ type: "view", view: shown.key }]), { errors: [], versions: 1 }, "with eight views, still the one");
+  // A view that isn't there is refused with every view's key, to pick the right one.
+  const missing = await save([{ type: "view", view: "nope" }]);
+  assert.equal(missing.errors.length, 1);
+  assert.match(missing.errors[0].message, /there is no view "nope"\..* Views: .*, .*, .*, .*, .*, .*, .*, .*\./u);
 });
 
 test("an app that shows a view names it from that view's row alone", async (context) => {
@@ -218,6 +238,24 @@ test("a view part reads the view's screen, tables and style alone", async (conte
   const app = await apps.createApp(h.person, { name: "Not a view" }, h.options);
   assert.equal((await call("GET", `${base}/${app.slug}/part`)).status, 404, "an app is no view part");
   assert.equal((await call("GET", `${base}/nothing-here/part`)).status, 404);
+});
+
+test("a view's card in a chat reads its part and the look it's drawn in, not the app's whole page", async (context) => {
+  const h = await home(context, "narrow-card");
+  const { views } = h.apps;
+  await h.apps.registry.createTable(h.person, DEALS, h.options);
+  const { view } = await views.save(h.ctx, { title: "Open deals", definition: viewDefinition() }, { userId: h.userId, botId: null });
+  const call = h.browser({ member: { userId: h.userId, workspace: h.workspace } });
+  const base = `/api/w/${h.workspace.slug}/apps`;
+  const full = await call("GET", `${base}/${view.key}`);
+  let card = null;
+  const before = { ...h.bots.calls };
+  const cardReads = await queriesDuring(h.knex, async () => (card = await call("GET", `${base}/${view.key}/part?look=1`)));
+  assert.equal(card.status, 200, JSON.stringify(card.body));
+  assert.deepEqual(Object.keys(card.body).sort(), ["app", "screen", "style", "tables", "theme"]);
+  assert.deepEqual([card.body.app, card.body.theme], [{ id: full.body.app.id, slug: view.key, name: "Open deals" }, full.body.theme]);
+  assert.deepEqual(h.bots.calls, before, "no bot is read");
+  assert.equal(cardReads, 3, "the view, its live version and the home's look");
 });
 
 test("a button finds its one bot without listing the home's bots", async (context) => {

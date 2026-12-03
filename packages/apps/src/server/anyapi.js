@@ -375,9 +375,27 @@ export function createAnyapi({ knex, notices, loadTables, maxInstances = 500 }) 
     return new Map(rows.map((row) => [row.table_id, Number(row.count)]));
   }
 
+  /**
+   * Locks one record of `table` in `api` (a home's instance or its practice copy's, bound to a transaction: the gate's
+   * apiFor with the ctx's `txOptions`) until that transaction ends: a read-then-write such as a button's
+   * `=row.quantity - 1` reads the record after it, so two presses at once each count. A record that isn't there locks
+   * nothing (the read that follows answers it missing).
+   * @param {object} api
+   * @param {{ id: string, label: string }} table
+   * @param {string} id
+   */
+  async function lockRecord(api, table, id) {
+    if (!api.trx) throw new Error("A record is locked only in a transaction.");
+    const adapter = api.knex.helpers.getStorageAdapter(table.id);
+    if (!adapter?.isCanonical()) throw new Error(`${table.label}'s records can't be locked here.`);
+    const column = adapter.getIdColumn();
+    await adapter.buildBaseQuery({ transaction: api.trx }).where(column, String(id)).select(column).forUpdate();
+  }
+
   return Object.freeze({
     origin,
     everyGroups,
+    lockRecord,
     liveCounts,
     instanceFor,
     practiceFor,

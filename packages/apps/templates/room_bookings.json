@@ -76,6 +76,265 @@
       ]
     }
   ],
+  "scripts": [
+    {
+      "key": "no_double_booking",
+      "kind": "rule",
+      "summary": "Keeps each room booked once at a time, and each booking ending after it starts.",
+      "settings": {
+        "table": "room_bookings",
+        "on": [
+          "create",
+          "update"
+        ]
+      },
+      "code": "// A room is booked once at a time, and a booking ends after it starts: a booking of a room at a time it's already\n// booked is refused, however it's made (a form, the calendar, the Data tab, a bot), in one read. Back to back is fine.\nasync function main(input) {\n  const record = input.record || {};\n  if (!record.starts || !record.ends) return {};\n  if (Date.parse(record.ends) <= Date.parse(record.starts)) return { refuse: \"A booking ends after it starts: check its start and end times.\" };\n  const room = String(record.room || \"\");\n  if (!room) return {};\n  const previous = input.previous;\n  if (previous && String(previous.room || \"\") === room && previous.starts === record.starts && previous.ends === record.ends) return {};\n  const clashes = await records.list(\"room_bookings\", { where: \"=room == params.room && starts < params.ends && ends > params.starts\", params: { room, starts: record.starts, ends: record.ends }, sort: \"starts\", limit: 2 });\n  const clash = clashes.find((booking) => String(booking.id) !== String(record.id || \"\"));\n  if (clash) return { refuse: \"This room is already booked at that time, for \" + clash.title + \": pick another time or another room.\" };\n  return {};\n}\n",
+      "tests": [
+        {
+          "name": "a booking over another of the same room is refused",
+          "input": {
+            "action": "create",
+            "record": {
+              "room": "1",
+              "title": "Call",
+              "starts": "2026-12-01T10:30:00.000Z",
+              "ends": "2026-12-01T11:30:00.000Z"
+            },
+            "actor": {
+              "type": "person",
+              "id": "2",
+              "name": "Pat"
+            }
+          },
+          "records": {
+            "rooms": [
+              {
+                "name": "Atlas",
+                "seats": 8
+              },
+              {
+                "name": "Nook",
+                "seats": 3
+              }
+            ],
+            "room_bookings": [
+              {
+                "room": "1",
+                "title": "Planning",
+                "starts": "2026-12-01T10:00:00.000Z",
+                "ends": "2026-12-01T11:00:00.000Z"
+              },
+              {
+                "room": "1",
+                "title": "Interview",
+                "starts": "2026-12-01T11:00:00.000Z",
+                "ends": "2026-12-01T12:00:00.000Z"
+              }
+            ]
+          },
+          "expect": {
+            "refuse": "This room is already booked at that time, for Planning: pick another time or another room."
+          }
+        },
+        {
+          "name": "a booking moved over another of the same room is refused",
+          "input": {
+            "action": "update",
+            "record": {
+              "id": "2",
+              "room": "1",
+              "title": "Interview",
+              "starts": "2026-12-01T10:45:00.000Z",
+              "ends": "2026-12-01T12:00:00.000Z"
+            },
+            "previous": {
+              "id": "2",
+              "room": "1",
+              "title": "Interview",
+              "starts": "2026-12-01T11:00:00.000Z",
+              "ends": "2026-12-01T12:00:00.000Z"
+            },
+            "actor": {
+              "type": "person",
+              "id": "2",
+              "name": "Pat"
+            }
+          },
+          "records": {
+            "rooms": [
+              {
+                "name": "Atlas",
+                "seats": 8
+              },
+              {
+                "name": "Nook",
+                "seats": 3
+              }
+            ],
+            "room_bookings": [
+              {
+                "room": "1",
+                "title": "Planning",
+                "starts": "2026-12-01T10:00:00.000Z",
+                "ends": "2026-12-01T11:00:00.000Z"
+              },
+              {
+                "room": "1",
+                "title": "Interview",
+                "starts": "2026-12-01T11:00:00.000Z",
+                "ends": "2026-12-01T12:00:00.000Z"
+              }
+            ]
+          },
+          "expect": {
+            "refuse": "This room is already booked at that time, for Planning: pick another time or another room."
+          }
+        },
+        {
+          "name": "a booking that ends before it starts is refused",
+          "input": {
+            "action": "create",
+            "record": {
+              "room": "2",
+              "title": "Call",
+              "starts": "2026-12-01T11:00:00.000Z",
+              "ends": "2026-12-01T10:00:00.000Z"
+            },
+            "actor": {
+              "type": "person",
+              "id": "2",
+              "name": "Pat"
+            }
+          },
+          "records": {
+            "rooms": [
+              {
+                "name": "Atlas",
+                "seats": 8
+              },
+              {
+                "name": "Nook",
+                "seats": 3
+              }
+            ],
+            "room_bookings": [
+              {
+                "room": "1",
+                "title": "Planning",
+                "starts": "2026-12-01T10:00:00.000Z",
+                "ends": "2026-12-01T11:00:00.000Z"
+              },
+              {
+                "room": "1",
+                "title": "Interview",
+                "starts": "2026-12-01T11:00:00.000Z",
+                "ends": "2026-12-01T12:00:00.000Z"
+              }
+            ]
+          },
+          "expect": {
+            "refuse": "A booking ends after it starts: check its start and end times."
+          }
+        },
+        {
+          "name": "back to back bookings of a room, and another room at the same time",
+          "input": {
+            "action": "create",
+            "record": {
+              "room": "2",
+              "title": "Call",
+              "starts": "2026-12-01T10:00:00.000Z",
+              "ends": "2026-12-01T11:00:00.000Z"
+            },
+            "actor": {
+              "type": "person",
+              "id": "2",
+              "name": "Pat"
+            }
+          },
+          "records": {
+            "rooms": [
+              {
+                "name": "Atlas",
+                "seats": 8
+              },
+              {
+                "name": "Nook",
+                "seats": 3
+              }
+            ],
+            "room_bookings": [
+              {
+                "room": "1",
+                "title": "Planning",
+                "starts": "2026-12-01T10:00:00.000Z",
+                "ends": "2026-12-01T11:00:00.000Z"
+              },
+              {
+                "room": "1",
+                "title": "Interview",
+                "starts": "2026-12-01T11:00:00.000Z",
+                "ends": "2026-12-01T12:00:00.000Z"
+              }
+            ]
+          },
+          "expect": {}
+        },
+        {
+          "name": "a booking's own longer time",
+          "input": {
+            "action": "update",
+            "record": {
+              "id": "2",
+              "room": "1",
+              "title": "Interview",
+              "starts": "2026-12-01T11:00:00.000Z",
+              "ends": "2026-12-01T12:30:00.000Z"
+            },
+            "previous": {
+              "id": "2",
+              "room": "1",
+              "title": "Interview",
+              "starts": "2026-12-01T11:00:00.000Z",
+              "ends": "2026-12-01T12:00:00.000Z"
+            },
+            "actor": {
+              "type": "person",
+              "id": "2",
+              "name": "Pat"
+            }
+          },
+          "records": {
+            "rooms": [
+              {
+                "name": "Atlas",
+                "seats": 8
+              },
+              {
+                "name": "Nook",
+                "seats": 3
+              }
+            ],
+            "room_bookings": [
+              {
+                "room": "1",
+                "title": "Planning",
+                "starts": "2026-12-01T10:00:00.000Z",
+                "ends": "2026-12-01T11:00:00.000Z"
+              },
+              {
+                "room": "1",
+                "title": "Interview",
+                "starts": "2026-12-01T11:00:00.000Z",
+                "ends": "2026-12-01T12:00:00.000Z"
+              }
+            ]
+          },
+          "expect": {}
+        }
+      ]
+    }
+  ],
   "definition": {
     "home": "bookings",
     "navigation": {

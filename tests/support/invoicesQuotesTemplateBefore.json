@@ -1,0 +1,1244 @@
+{
+  "key": "invoices",
+  "name": "Quotes and invoices",
+  "icon": "check",
+  "glyph": "receipt",
+  "color": "#0B7A5B",
+  "audiences": [
+    "business"
+  ],
+  "description": "Quotes and invoices with their lines and totals: a quote from draft to accepted, then its invoice in one press, from sent to paid, with what's overdue flagged.",
+  "bot": "receipts-and-invoices",
+  "uses": [
+    "contacts",
+    "organisations"
+  ],
+  "tables": [
+    {
+      "key": "invoices",
+      "fields": [
+        {
+          "key": "number",
+          "type": "text",
+          "required": true,
+          "unique": true
+        },
+        {
+          "key": "customer",
+          "type": "link",
+          "target": "organisations"
+        },
+        {
+          "key": "contact",
+          "type": "link",
+          "target": "contacts"
+        },
+        {
+          "key": "issued",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "due",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "status",
+          "type": "choice",
+          "choices": [
+            "Draft",
+            "Sent",
+            "Paid",
+            "Cancelled"
+          ]
+        },
+        {
+          "key": "paid_on",
+          "type": "date"
+        },
+        {
+          "key": "overdue",
+          "type": "yesno",
+          "formula": "=status == \"Sent\" && due < today()"
+        },
+        {
+          "key": "notes",
+          "type": "longtext",
+          "label": "Notes on the invoice"
+        },
+        {
+          "key": "document",
+          "type": "file",
+          "label": "PDF"
+        },
+        {
+          "key": "total",
+          "type": "money",
+          "label": "Total",
+          "rollup": {
+            "from": "invoice_lines",
+            "link": "invoice",
+            "measure": "sum",
+            "field": "amount"
+          }
+        }
+      ]
+    },
+    {
+      "key": "invoice_lines",
+      "fields": [
+        {
+          "key": "invoice",
+          "type": "link",
+          "target": "invoices",
+          "required": true
+        },
+        {
+          "key": "item",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "quantity",
+          "type": "number",
+          "required": true,
+          "min": 0
+        },
+        {
+          "key": "unit_price",
+          "type": "money",
+          "required": true
+        },
+        {
+          "key": "amount",
+          "type": "money"
+        }
+      ]
+    },
+    {
+      "key": "quotes",
+      "fields": [
+        {
+          "key": "number",
+          "type": "text",
+          "required": true,
+          "unique": true
+        },
+        {
+          "key": "title",
+          "type": "text",
+          "required": true,
+          "label": "For"
+        },
+        {
+          "key": "customer",
+          "type": "link",
+          "target": "organisations"
+        },
+        {
+          "key": "contact",
+          "type": "link",
+          "target": "contacts"
+        },
+        {
+          "key": "issued",
+          "type": "date"
+        },
+        {
+          "key": "valid_until",
+          "type": "date"
+        },
+        {
+          "key": "status",
+          "type": "choice",
+          "choices": [
+            "Draft",
+            "Sent",
+            "Accepted",
+            "Declined",
+            "Expired"
+          ]
+        },
+        {
+          "key": "notes",
+          "type": "longtext"
+        },
+        {
+          "key": "document",
+          "type": "file",
+          "label": "PDF"
+        },
+        {
+          "key": "total",
+          "type": "money",
+          "label": "Total",
+          "rollup": {
+            "from": "quote_lines",
+            "link": "quote",
+            "measure": "sum",
+            "field": "amount"
+          }
+        }
+      ]
+    },
+    {
+      "key": "quote_lines",
+      "fields": [
+        {
+          "key": "quote",
+          "type": "link",
+          "target": "quotes",
+          "required": true
+        },
+        {
+          "key": "item",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "quantity",
+          "type": "number",
+          "required": true,
+          "min": 0
+        },
+        {
+          "key": "unit_price",
+          "type": "money",
+          "required": true
+        },
+        {
+          "key": "amount",
+          "type": "money"
+        }
+      ]
+    }
+  ],
+  "definition": {
+    "home": "invoices",
+    "navigation": {
+      "items": [
+        {
+          "screen": "invoices",
+          "label": "Invoices",
+          "icon": "money"
+        },
+        {
+          "screen": "quotes",
+          "label": "Quotes",
+          "icon": "document"
+        },
+        {
+          "screen": "all",
+          "label": "All",
+          "icon": "notes"
+        },
+        {
+          "screen": "summary",
+          "label": "Summary",
+          "icon": "chart"
+        }
+      ]
+    },
+    "screens": {
+      "invoices": {
+        "content": [
+          {
+            "type": "records",
+            "kind": "list",
+            "from": "invoices",
+            "where": "=status == \"Sent\"",
+            "sort": "due",
+            "name": "invoice",
+            "title": "=row.customer",
+            "overline": "=row.number",
+            "supporting": "=money(row.total)",
+            "groupBy": "=row.overdue ? \"Overdue\" : \"Waiting to be paid\"",
+            "image": "=row.customer",
+            "colour": "=row.overdue ? \"red\" : \"blue\"",
+            "chip": {
+              "value": "=due_words(row.due)",
+              "tone": "=due_tone(row.due)"
+            },
+            "open": "invoice",
+            "preset": {
+              "status": "Draft",
+              "issued": "=today()"
+            },
+            "fields": [
+              "number",
+              "customer",
+              "contact",
+              "issued",
+              "due",
+              "notes",
+              "document"
+            ],
+            "empty": "Nothing waiting to be paid: an invoice shows here once it's sent."
+          },
+          {
+            "type": "supporting",
+            "label": "Drafts",
+            "narrow": "below",
+            "content": [
+              {
+                "type": "records",
+                "kind": "list",
+                "from": "invoices",
+                "where": "=status == \"\" || status == \"Draft\"",
+                "sort": "-issued",
+                "label": "Drafts",
+                "icon": "edit",
+                "name": "invoice",
+                "title": "=row.customer",
+                "overline": "=row.number",
+                "supporting": "=money(row.total)",
+                "image": "=row.customer",
+                "colour": "grey",
+                "open": "invoice",
+                "add": false,
+                "empty": "No drafts: every invoice is sent."
+              }
+            ]
+          }
+        ]
+      },
+      "all": {
+        "content": [
+          {
+            "type": "records",
+            "kind": "list",
+            "from": "invoices",
+            "sort": "-issued",
+            "name": "invoice",
+            "title": "=row.number",
+            "overline": "=row.customer",
+            "supporting": "=money(row.total) + \" · \" + formatDate(row.issued, \"d MMM yyyy\")",
+            "image": "=row.customer",
+            "colour": "=invoice_colour(invoice_status(row.status))",
+            "chip": {
+              "value": "=invoice_status(row.status)",
+              "tone": "=invoice_tone(invoice_status(row.status))"
+            },
+            "open": "invoice",
+            "add": false,
+            "search": "Find an invoice",
+            "empty": "No invoices yet."
+          }
+        ]
+      },
+      "invoice": {
+        "params": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "parent": "invoices",
+        "data": {
+          "item": {
+            "record": "invoices",
+            "id": "=params.id"
+          }
+        },
+        "content": [
+          {
+            "type": "record",
+            "from": "invoices",
+            "name": "invoice",
+            "title": "=row.number",
+            "subtitle": "=row.customer",
+            "focus": {
+              "value": "=money(row.total)",
+              "label": "=invoice_status(row.status) == \"Paid\" ? \"Paid\" : \"Total\"",
+              "tone": "=row.overdue ? \"danger\" : \"primary\""
+            },
+            "chips": [
+              {
+                "value": "=invoice_status(row.status)",
+                "tone": "=invoice_tone(invoice_status(row.status))"
+              },
+              {
+                "value": "=due_words(row.due)",
+                "tone": "=due_tone(row.due)",
+                "showIf": "=row.status == \"Sent\""
+              }
+            ],
+            "notices": [
+              {
+                "tone": "danger",
+                "title": "Overdue",
+                "text": "=\"It was due \" + formatDate(row.due, \"d MMM\") + \": chase it, or mark it paid once it is.\"",
+                "showIf": "=row.overdue == true"
+              }
+            ],
+            "fields": [
+              {
+                "field": "customer",
+                "label": "Customer",
+                "icon": "shop"
+              },
+              {
+                "field": "contact",
+                "label": "Contact",
+                "icon": "person"
+              },
+              {
+                "field": "issued",
+                "label": "Issued",
+                "icon": "calendar"
+              },
+              {
+                "field": "due",
+                "label": "Due",
+                "icon": "clock"
+              },
+              {
+                "field": "paid_on",
+                "label": "Paid on",
+                "icon": "done"
+              },
+              {
+                "field": "notes",
+                "label": "Notes on the invoice"
+              },
+              {
+                "field": "document",
+                "label": "PDF",
+                "icon": "document"
+              }
+            ],
+            "actions": [
+              {
+                "label": "Mark as sent",
+                "icon": "mail",
+                "showIf": "=invoice_status(row.status) == \"Draft\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Sent"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Marked as sent."
+                  }
+                ]
+              },
+              {
+                "label": "Mark as paid",
+                "icon": "done",
+                "showIf": "=row.status == \"Sent\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Paid",
+                        "paid_on": "=today()"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Marked as paid."
+                  }
+                ]
+              },
+              {
+                "label": "Cancel it",
+                "icon": "close",
+                "showIf": "=invoice_status(row.status) == \"Draft\" || row.status == \"Sent\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Cancelled"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Cancelled."
+                  }
+                ]
+              }
+            ],
+            "edit": [
+              "number",
+              "customer",
+              "contact",
+              "issued",
+              "due",
+              "notes",
+              "document",
+              "status",
+              "paid_on"
+            ],
+            "remove": true
+          },
+          {
+            "type": "lines",
+            "label": "Lines",
+            "record": "=data.item",
+            "table": "invoice_lines",
+            "link": "invoice",
+            "columns": [
+              {
+                "label": "Item",
+                "value": "=row.item"
+              },
+              {
+                "label": "Qty",
+                "value": "=row.quantity"
+              },
+              {
+                "label": "Unit price",
+                "value": "=row.unit_price"
+              },
+              {
+                "label": "Amount",
+                "value": "=row.amount"
+              }
+            ],
+            "fields": [
+              "item",
+              "quantity",
+              "unit_price"
+            ]
+          }
+        ]
+      },
+      "quotes": {
+        "content": [
+          {
+            "type": "records",
+            "kind": "list",
+            "from": "quotes",
+            "sort": "-issued",
+            "name": "quote",
+            "title": "=row.title",
+            "overline": "=row.number",
+            "supporting": "=money(row.total)",
+            "image": "=row.title",
+            "colour": "=quote_colour(quote_status(row.status))",
+            "chip": {
+              "value": "=quote_status(row.status)",
+              "tone": "=quote_tone(quote_status(row.status))"
+            },
+            "open": "quote",
+            "preset": {
+              "status": "Draft",
+              "issued": "=today()"
+            },
+            "fields": [
+              "number",
+              {
+                "field": "title",
+                "label": "What it's for"
+              },
+              "customer",
+              "contact",
+              "issued",
+              {
+                "field": "valid_until",
+                "label": "Valid until"
+              },
+              "notes",
+              "document"
+            ],
+            "search": "Find a quote",
+            "empty": "No quotes yet: write one with the button."
+          }
+        ]
+      },
+      "quote": {
+        "params": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "parent": "quotes",
+        "data": {
+          "item": {
+            "record": "quotes",
+            "id": "=params.id"
+          }
+        },
+        "content": [
+          {
+            "type": "record",
+            "from": "quotes",
+            "name": "quote",
+            "title": "=row.title",
+            "subtitle": "=row.number",
+            "focus": {
+              "value": "=money(row.total)",
+              "label": "Total",
+              "tone": "primary"
+            },
+            "chips": [
+              {
+                "value": "=quote_status(row.status)",
+                "tone": "=quote_tone(quote_status(row.status))"
+              }
+            ],
+            "notices": [
+              {
+                "tone": "warning",
+                "text": "=\"It was valid until \" + formatDate(row.valid_until, \"d MMM\") + \": mark it expired, or send a new one.\"",
+                "showIf": "=row.status == \"Sent\" && row.valid_until != \"\" && row.valid_until < today()"
+              },
+              {
+                "tone": "success",
+                "text": "Accepted: make its invoice when the work is done.",
+                "showIf": "=row.status == \"Accepted\""
+              }
+            ],
+            "fields": [
+              {
+                "field": "customer",
+                "label": "Customer",
+                "icon": "shop"
+              },
+              {
+                "field": "contact",
+                "label": "Contact",
+                "icon": "person"
+              },
+              {
+                "field": "issued",
+                "label": "Issued",
+                "icon": "calendar"
+              },
+              {
+                "field": "valid_until",
+                "label": "Valid until",
+                "icon": "clock"
+              },
+              {
+                "field": "notes",
+                "label": "Notes"
+              },
+              {
+                "field": "document",
+                "label": "PDF",
+                "icon": "document"
+              }
+            ],
+            "actions": [
+              {
+                "label": "Mark as sent",
+                "icon": "mail",
+                "showIf": "=quote_status(row.status) == \"Draft\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Sent"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Marked as sent."
+                  }
+                ]
+              },
+              {
+                "label": "Accepted",
+                "icon": "done",
+                "showIf": "=row.status == \"Sent\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Accepted"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Marked accepted."
+                  }
+                ]
+              },
+              {
+                "label": "Make the invoice",
+                "icon": "add",
+                "showIf": "=row.status == \"Accepted\"",
+                "do": [
+                  {
+                    "runScript": {
+                      "script": "invoice_from_quote",
+                      "input": {
+                        "quote": "=row.id"
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "edit": [
+              "number",
+              {
+                "field": "title",
+                "label": "What it's for"
+              },
+              "customer",
+              "contact",
+              "issued",
+              {
+                "field": "valid_until",
+                "label": "Valid until"
+              },
+              "notes",
+              "document",
+              "status"
+            ],
+            "remove": true
+          },
+          {
+            "type": "lines",
+            "label": "Lines",
+            "record": "=data.item",
+            "table": "quote_lines",
+            "link": "quote",
+            "columns": [
+              {
+                "label": "Item",
+                "value": "=row.item"
+              },
+              {
+                "label": "Qty",
+                "value": "=row.quantity"
+              },
+              {
+                "label": "Unit price",
+                "value": "=row.unit_price"
+              },
+              {
+                "label": "Amount",
+                "value": "=row.amount"
+              }
+            ],
+            "fields": [
+              "item",
+              "quantity",
+              "unit_price"
+            ]
+          }
+        ]
+      },
+      "summary": {
+        "data": {
+          "owed": {
+            "from": "invoices",
+            "where": "=status == \"Sent\"",
+            "groupBy": "customer",
+            "sum": "total",
+            "grandTotal": true
+          },
+          "byMonth": {
+            "from": "invoices",
+            "where": "=status != \"Cancelled\" && issued >= addMonths(today(), -12)",
+            "groupBy": "issued",
+            "by": "month",
+            "sum": "total"
+          },
+          "quotesByStatus": {
+            "from": "quotes",
+            "groupBy": "status"
+          }
+        },
+        "content": [
+          {
+            "type": "totals",
+            "label": "Waiting to be paid, by customer",
+            "rows": "=data.owed"
+          },
+          {
+            "type": "chart",
+            "kind": "bar",
+            "label": "Invoiced each month",
+            "rows": "=data.byMonth",
+            "measure": "total"
+          },
+          {
+            "type": "chart",
+            "kind": "pie",
+            "label": "Quotes by status",
+            "rows": "=data.quotesByStatus",
+            "measure": "count"
+          }
+        ]
+      }
+    },
+    "brief": "You help with Quotes and invoices. Answer what's owed, what's overdue, what's quoted and what was accepted from the app's own invoices (number, customer, issued, due, status, paid_on, overdue, total) and quotes (number, title, customer, issued, valid_until, status, total), with their lines, never from memory. Money is in cents. An accepted quote becomes a draft invoice with Make the invoice.",
+    "suggestions": {
+      "invoices": [
+        "What's overdue?",
+        "Who owes us the most?"
+      ],
+      "quotes": [
+        "Which quotes are still waiting for an answer?",
+        "What did we quote this month?"
+      ]
+    },
+    "formulas": {
+      "money": {
+        "params": [
+          "cents"
+        ],
+        "formula": "=formatMoney(double(cents))"
+      },
+      "due_words": {
+        "params": [
+          "due"
+        ],
+        "formula": "=due == \"\" ? \"No due date\" : daysBetween(due, today()) > 0 ? string(daysBetween(due, today())) + (daysBetween(due, today()) == 1 ? \" day late\" : \" days late\") : daysBetween(today(), due) == 0 ? \"Due today\" : daysBetween(today(), due) == 1 ? \"Due tomorrow\" : \"Due in \" + string(daysBetween(today(), due)) + \" days\""
+      },
+      "due_tone": {
+        "params": [
+          "due"
+        ],
+        "formula": "=due == \"\" ? \"neutral\" : daysBetween(due, today()) > 0 ? \"danger\" : daysBetween(today(), due) <= 3 ? \"warning\" : \"neutral\""
+      },
+      "invoice_status": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"\" ? \"Draft\" : status"
+      },
+      "invoice_tone": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"Paid\" ? \"success\" : status == \"Sent\" ? \"primary\" : status == \"Cancelled\" ? \"danger\" : \"neutral\""
+      },
+      "invoice_colour": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"Paid\" ? \"green\" : status == \"Sent\" ? \"blue\" : status == \"Cancelled\" ? \"red\" : \"grey\""
+      },
+      "quote_status": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"\" ? \"Draft\" : status"
+      },
+      "quote_tone": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"Accepted\" ? \"success\" : status == \"Sent\" ? \"primary\" : status == \"Declined\" ? \"danger\" : \"neutral\""
+      },
+      "quote_colour": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"Accepted\" ? \"green\" : status == \"Sent\" ? \"blue\" : status == \"Declined\" ? \"red\" : status == \"Expired\" ? \"brown\" : \"grey\""
+      }
+    },
+    "tests": [
+      {
+        "name": "A late invoice is under Overdue, saying how late",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "organisations",
+            "values": {
+              "name": "Greenleaf Café"
+            }
+          },
+          {
+            "table": "invoices",
+            "values": {
+              "number": "INV-1041",
+              "customer": "Greenleaf Café",
+              "issued": "2026-05-01",
+              "due": "2026-06-05",
+              "status": "Sent"
+            }
+          },
+          {
+            "table": "invoices",
+            "values": {
+              "number": "INV-1042",
+              "customer": "Greenleaf Café",
+              "issued": "2026-05-01",
+              "due": "2026-06-20",
+              "status": "Sent"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Overdue",
+                "INV-1041",
+                "3 days late",
+                "Waiting to be paid",
+                "INV-1042",
+                "Due in 12 days"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Marking an invoice paid takes it off the list",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "organisations",
+            "values": {
+              "name": "Greenleaf Café"
+            }
+          },
+          {
+            "table": "invoices",
+            "values": {
+              "number": "INV-1041",
+              "customer": "Greenleaf Café",
+              "issued": "2026-05-01",
+              "due": "2026-06-20",
+              "status": "Sent"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/onOpen",
+            "row": {
+              "number": "INV-1041"
+            },
+            "expect": {
+              "screen": "invoice",
+              "shows": [
+                "INV-1041",
+                "Sent",
+                "Due in 12 days"
+              ]
+            }
+          },
+          {
+            "press": "Mark as paid",
+            "expect": {
+              "saved": [
+                {
+                  "table": "invoices",
+                  "action": "update",
+                  "values": {
+                    "status": "Paid",
+                    "paid_on": "2026-06-08"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "An accepted quote says to make its invoice",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "organisations",
+            "values": {
+              "name": "Greenleaf Café"
+            }
+          },
+          {
+            "table": "quotes",
+            "values": {
+              "number": "Q-0317",
+              "title": "New signage",
+              "customer": "Greenleaf Café",
+              "issued": "2026-06-01",
+              "status": "Accepted"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "quotes",
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "New signage"
+            },
+            "expect": {
+              "screen": "quote",
+              "shows": [
+                "New signage",
+                "Accepted",
+                "Accepted: make its invoice when the work is done.",
+                "Make the invoice"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "sample": {
+    "organisations": [
+      {
+        "name": "Greenleaf Café",
+        "kind": "Company"
+      },
+      {
+        "name": "Harbour Dental",
+        "kind": "Company"
+      }
+    ],
+    "invoices": [
+      {
+        "number": "INV-1041",
+        "customer": {
+          "sample": "organisations",
+          "name": "Greenleaf Café"
+        },
+        "issued": "2026-11-02",
+        "due": "2026-12-02",
+        "status": "Sent"
+      },
+      {
+        "number": "INV-1042",
+        "customer": {
+          "sample": "organisations",
+          "name": "Greenleaf Café"
+        },
+        "issued": "2026-11-24",
+        "due": "2026-12-24",
+        "status": "Draft"
+      }
+    ],
+    "invoice_lines": [
+      {
+        "invoice": {
+          "sample": "invoices",
+          "number": "INV-1041"
+        },
+        "item": "Menu design",
+        "quantity": 1,
+        "unit_price": 45000,
+        "amount": 45000
+      },
+      {
+        "invoice": {
+          "sample": "invoices",
+          "number": "INV-1041"
+        },
+        "item": "Printed menus",
+        "quantity": 40,
+        "unit_price": 350,
+        "amount": 14000
+      },
+      {
+        "invoice": {
+          "sample": "invoices",
+          "number": "INV-1042"
+        },
+        "item": "Website updates (hours)",
+        "quantity": 3,
+        "unit_price": 6500,
+        "amount": 19500
+      }
+    ],
+    "quotes": [
+      {
+        "number": "Q-0317",
+        "title": "New reception signage",
+        "customer": {
+          "sample": "organisations",
+          "name": "Harbour Dental"
+        },
+        "issued": "2026-11-20",
+        "valid_until": "2026-12-20",
+        "status": "Sent"
+      }
+    ],
+    "quote_lines": [
+      {
+        "quote": {
+          "sample": "quotes",
+          "number": "Q-0317"
+        },
+        "item": "Sign design",
+        "quantity": 1,
+        "unit_price": 38000,
+        "amount": 38000
+      },
+      {
+        "quote": {
+          "sample": "quotes",
+          "number": "Q-0317"
+        },
+        "item": "Brushed steel sign, fitted",
+        "quantity": 1,
+        "unit_price": 129000,
+        "amount": 129000
+      }
+    ]
+  },
+  "scripts": [
+    {
+      "key": "invoice_lines_amount",
+      "kind": "rule",
+      "summary": "Keeps each line's amount as its quantity times its price",
+      "settings": {
+        "table": "invoice_lines",
+        "on": [
+          "create",
+          "update"
+        ]
+      },
+      "code": "function main(input) {\n  const line = input.record || {};\n  return { set: { amount: Math.round(Number(line.quantity || 0) * Number(line.unit_price || 0)) } };\n}",
+      "tests": [
+        {
+          "name": "two at 15.00",
+          "input": {
+            "action": "create",
+            "record": {
+              "quantity": 2,
+              "unit_price": 1500
+            }
+          },
+          "expect": {
+            "set": {
+              "amount": 3000
+            }
+          }
+        },
+        {
+          "name": "no price yet",
+          "input": {
+            "action": "create",
+            "record": {
+              "quantity": 3
+            }
+          },
+          "expect": {
+            "set": {
+              "amount": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "key": "quote_lines_amount",
+      "kind": "rule",
+      "summary": "Keeps each line's amount as its quantity times its price",
+      "settings": {
+        "table": "quote_lines",
+        "on": [
+          "create",
+          "update"
+        ]
+      },
+      "code": "function main(input) {\n  const line = input.record || {};\n  return { set: { amount: Math.round(Number(line.quantity || 0) * Number(line.unit_price || 0)) } };\n}",
+      "tests": [
+        {
+          "name": "two at 15.00",
+          "input": {
+            "action": "create",
+            "record": {
+              "quantity": 2,
+              "unit_price": 1500
+            }
+          },
+          "expect": {
+            "set": {
+              "amount": 3000
+            }
+          }
+        },
+        {
+          "name": "no price yet",
+          "input": {
+            "action": "create",
+            "record": {
+              "quantity": 3
+            }
+          },
+          "expect": {
+            "set": {
+              "amount": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "key": "invoice_from_quote",
+      "kind": "action",
+      "summary": "Makes an accepted quote's invoice: a draft with the next number, due in 30 days, and the quote's lines.",
+      "settings": {},
+      "code": "// An accepted quote's invoice: a draft with the next number, for the same customer, due in 30 days, with the quote's lines.\nasync function main(input) {\n  const quote = await records.get(\"quotes\", String((input && input.quote) || \"\"));\n  if (!quote) return { notify: \"That quote is no longer there.\" };\n  if (quote.status !== \"Accepted\") return { notify: \"Only an accepted quote becomes an invoice.\" };\n  // A button's run makes at most 50 record calls: reading the quote, its lines and the invoices and making the invoice\n  // leave room for 46 lines, so a longer quote is refused before anything is made, never half invoiced.\n  const lines = await records.list(\"quote_lines\", { where: \"=quote == params.quote\", params: { quote: quote.id }, limit: 47 });\n  if (lines.length > 46) return { notify: \"This quote has more than 46 lines, too many to make its invoice at once. Make the invoice by hand.\" };\n  // The next number follows the highest among the newest page of invoices (the store can't take the highest of a number\n  // inside a text); the number is unique, so a clash is refused, never saved twice.\n  const invoices = await records.list(\"invoices\", { sort: \"-issued\" });\n  const last = invoices.reduce((most, row) => Math.max(most, Number((/(\\d+)\\D*$/u.exec(String(row.number || \"\")) || [])[1] || 0)), 1000);\n  const issued = today();\n  const due = new Date(issued + \"T00:00:00Z\");\n  due.setUTCDate(due.getUTCDate() + 30);\n  const invoice = await records.create(\"invoices\", { number: \"INV-\" + (last + 1), customer: quote.customer || null, contact: quote.contact || null, issued, due: due.toISOString().slice(0, 10), status: \"Draft\", notes: \"From quote \" + quote.number + \": \" + quote.title });\n  for (const line of lines) await records.create(\"invoice_lines\", { invoice: invoice.id, item: line.item, quantity: line.quantity, unit_price: line.unit_price });\n  return { go: { screen: \"invoice\", params: { id: invoice.id } } };\n}\n",
+      "tests": [
+        {
+          "name": "an accepted quote becomes a draft invoice with its lines",
+          "input": {
+            "quote": "1"
+          },
+          "records": {
+            "quotes": [
+              {
+                "number": "Q-0317",
+                "title": "Signage",
+                "issued": "2026-06-01",
+                "status": "Accepted"
+              }
+            ],
+            "quote_lines": [
+              {
+                "quote": "1",
+                "item": "Sign",
+                "quantity": 2,
+                "unit_price": 5000
+              }
+            ],
+            "invoices": [
+              {
+                "number": "INV-1041",
+                "issued": "2026-05-01",
+                "due": "2026-05-31",
+                "status": "Paid"
+              }
+            ]
+          },
+          "expect": {
+            "go": {
+              "screen": "invoice",
+              "params": {
+                "id": "1001"
+              }
+            }
+          }
+        },
+        {
+          "name": "a quote still waiting isn't invoiced",
+          "input": {
+            "quote": "1"
+          },
+          "records": {
+            "quotes": [
+              {
+                "number": "Q-0318",
+                "title": "Logo",
+                "status": "Sent"
+              }
+            ]
+          },
+          "expect": {
+            "notify": "Only an accepted quote becomes an invoice."
+          }
+        }
+      ]
+    }
+  ]
+}

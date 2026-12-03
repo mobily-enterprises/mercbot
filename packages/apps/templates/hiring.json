@@ -12,6 +12,58 @@
   "bot": "recruiting-coordinator",
   "tables": [
     {
+      "key": "job_openings",
+      "label": "Job openings",
+      "fields": [
+        {
+          "key": "title",
+          "label": "Role",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "must_haves",
+          "label": "Must-haves",
+          "type": "longtext"
+        },
+        {
+          "key": "nice_to_haves",
+          "label": "Nice-to-haves",
+          "type": "longtext"
+        },
+        {
+          "key": "steps",
+          "label": "Hiring steps",
+          "type": "longtext"
+        },
+        {
+          "key": "interviewers",
+          "label": "Who interviews",
+          "type": "text"
+        },
+        {
+          "key": "job_description",
+          "label": "Job description",
+          "type": "file"
+        },
+        {
+          "key": "status",
+          "label": "Status",
+          "type": "choice",
+          "choices": [
+            "Open",
+            "Filled",
+            "Closed"
+          ]
+        },
+        {
+          "key": "opened",
+          "label": "Opened",
+          "type": "date"
+        }
+      ]
+    },
+    {
       "key": "candidates",
       "fields": [
         {
@@ -24,7 +76,14 @@
           "type": "email"
         },
         {
+          "key": "opening",
+          "label": "Role",
+          "type": "link",
+          "target": "job_openings"
+        },
+        {
           "key": "role",
+          "label": "Role as written",
           "type": "text"
         },
         {
@@ -37,6 +96,16 @@
             "Hired",
             "Rejected"
           ]
+        },
+        {
+          "key": "applied",
+          "label": "Applied on",
+          "type": "date"
+        },
+        {
+          "key": "next_step",
+          "label": "Next step on",
+          "type": "date"
         },
         {
           "key": "notes",
@@ -53,6 +122,11 @@
           "screen": "candidates",
           "label": "Candidates",
           "icon": "person"
+        },
+        {
+          "screen": "roles",
+          "label": "Roles",
+          "icon": "document"
         },
         {
           "screen": "pipeline",
@@ -72,7 +146,7 @@
             "sort": "stage",
             "name": "candidate",
             "title": "=row.name",
-            "supporting": "=row.role",
+            "supporting": "=row.opening",
             "groupBy": "=stage_of(row.stage)",
             "image": "=row.name",
             "colour": "=stage_colour(stage_of(row.stage))",
@@ -82,12 +156,17 @@
             },
             "open": "candidate",
             "preset": {
-              "stage": "Applied"
+              "stage": "Applied",
+              "applied": "=today()"
             },
             "fields": [
               "name",
               "email",
-              "role",
+              "opening",
+              {
+                "field": "applied",
+                "label": "Applied on"
+              },
               "notes"
             ],
             "search": "Find a candidate",
@@ -108,7 +187,7 @@
                 "icon": "done",
                 "name": "candidate",
                 "title": "=row.name",
-                "supporting": "=row.role",
+                "supporting": "=row.opening",
                 "image": "=row.name",
                 "colour": "=stage_colour(row.stage)",
                 "chip": {
@@ -152,7 +231,7 @@
             "from": "candidates",
             "name": "candidate",
             "title": "=row.name",
-            "subtitle": "=row.role",
+            "subtitle": "=row.opening",
             "focus": {
               "value": "=stage_of(row.stage)",
               "label": "Stage",
@@ -163,6 +242,21 @@
                 "field": "email",
                 "label": "Email",
                 "icon": "mail"
+              },
+              {
+                "field": "applied",
+                "label": "Applied on",
+                "icon": "calendar"
+              },
+              {
+                "field": "next_step",
+                "label": "Next step on",
+                "icon": "calendar"
+              },
+              {
+                "field": "role",
+                "label": "Role as written",
+                "icon": "notes"
               },
               {
                 "field": "notes",
@@ -228,7 +322,15 @@
             "edit": [
               "name",
               "email",
-              "role",
+              "opening",
+              {
+                "field": "applied",
+                "label": "Applied on"
+              },
+              {
+                "field": "next_step",
+                "label": "Next step on"
+              },
               "notes",
               "stage"
             ],
@@ -267,13 +369,164 @@
             "id": "=params.id"
           }
         }
+      },
+      "roles": {
+        "content": [
+          {
+            "type": "records",
+            "kind": "list",
+            "from": "job_openings",
+            "sort": "title",
+            "name": "role",
+            "title": "=row.title",
+            "supporting": "=row.opened != \"\" ? \"Opened \" + formatDate(row.opened, \"d MMM yyyy\") : \"\"",
+            "groupBy": "=row.status != \"\" ? row.status : \"Open\"",
+            "chip": {
+              "value": "=row.status != \"\" ? row.status : \"Open\"",
+              "tone": "=row.status == \"Filled\" ? \"success\" : row.status == \"Closed\" ? \"neutral\" : \"primary\""
+            },
+            "open": "role",
+            "preset": {
+              "status": "Open",
+              "opened": "=today()"
+            },
+            "fields": [
+              {
+                "field": "title",
+                "label": "Role"
+              },
+              {
+                "field": "must_haves",
+                "label": "Must-haves"
+              },
+              {
+                "field": "nice_to_haves",
+                "label": "Nice-to-haves"
+              }
+            ],
+            "search": "Find a role",
+            "empty": "No roles yet: add each role you're hiring for."
+          }
+        ]
+      },
+      "role": {
+        "params": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "parent": "roles",
+        "content": [
+          {
+            "type": "record",
+            "from": "job_openings",
+            "name": "role",
+            "title": "=row.title",
+            "subtitle": "=row.opened != \"\" ? \"Opened \" + formatDate(row.opened, \"d MMM yyyy\") : \"\"",
+            "focus": {
+              "value": "=row.status != \"\" ? row.status : \"Open\"",
+              "label": "Status",
+              "tone": "=row.status == \"Filled\" ? \"success\" : row.status == \"Closed\" ? \"neutral\" : \"primary\""
+            },
+            "fields": [
+              {
+                "field": "must_haves",
+                "label": "Must-haves"
+              },
+              {
+                "field": "nice_to_haves",
+                "label": "Nice-to-haves"
+              },
+              {
+                "field": "steps",
+                "label": "Hiring steps"
+              },
+              {
+                "field": "interviewers",
+                "label": "Who interviews",
+                "icon": "person"
+              },
+              {
+                "field": "job_description",
+                "label": "Job description"
+              }
+            ],
+            "edit": [
+              {
+                "field": "title",
+                "label": "Role"
+              },
+              {
+                "field": "must_haves",
+                "label": "Must-haves"
+              },
+              {
+                "field": "nice_to_haves",
+                "label": "Nice-to-haves"
+              },
+              {
+                "field": "steps",
+                "label": "Hiring steps"
+              },
+              {
+                "field": "interviewers",
+                "label": "Who interviews"
+              },
+              {
+                "field": "job_description",
+                "label": "Job description"
+              },
+              "status",
+              "opened"
+            ],
+            "remove": true
+          },
+          {
+            "type": "records",
+            "kind": "list",
+            "from": "candidates",
+            "where": "=opening == params.id",
+            "sort": "name",
+            "name": "candidate",
+            "label": "Candidates",
+            "icon": "person",
+            "title": "=row.name",
+            "supporting": "=stage_of(row.stage)",
+            "image": "=row.name",
+            "colour": "=stage_colour(stage_of(row.stage))",
+            "chip": {
+              "value": "=stage_of(row.stage)",
+              "tone": "=stage_tone(stage_of(row.stage))"
+            },
+            "open": "candidate",
+            "preset": {
+              "opening": "=params.id",
+              "stage": "Applied",
+              "applied": "=today()"
+            },
+            "fields": [
+              "name",
+              "email",
+              {
+                "field": "applied",
+                "label": "Applied on"
+              },
+              "notes"
+            ],
+            "empty": "Nobody has applied for this role yet."
+          }
+        ]
       }
     },
-    "brief": "You help with the Hiring pipeline. Answer who has applied for which role, who's at interview or offer, and who was hired or turned down from the app's own candidates (name, email, role, stage, notes), never from memory.",
+    "brief": "You help with the Hiring pipeline. Answer who has applied for which role, who's at interview or offer, who's waiting on a reply and whose next step is coming up, and who was hired or turned down, from the app's own candidates (name, email, role: a link to its job opening, or the role as written for one with none, stage, applied on, next step on, notes) and roles (job_openings: title, must-haves, status, opened), never from memory.",
     "suggestions": {
       "candidates": [
         "Who's at interview stage?",
-        "How many applied for the designer role?"
+        "Who has been waiting more than five working days?"
+      ],
+      "roles": [
+        "Which roles are still open?",
+        "Who has applied for the designer role?"
       ]
     },
     "formulas": {
@@ -302,10 +555,17 @@
         "today": "2026-06-08",
         "given": [
           {
+            "table": "job_openings",
+            "values": {
+              "title": "Designer",
+              "status": "Open"
+            }
+          },
+          {
             "table": "candidates",
             "values": {
               "name": "Ada",
-              "role": "Designer",
+              "opening": "Designer",
               "stage": "Interview"
             }
           },
@@ -313,7 +573,7 @@
             "table": "candidates",
             "values": {
               "name": "Ben",
-              "role": "Designer",
+              "opening": "Designer",
               "stage": "Applied"
             }
           }
@@ -337,10 +597,17 @@
         "today": "2026-06-08",
         "given": [
           {
+            "table": "job_openings",
+            "values": {
+              "title": "Designer",
+              "status": "Open"
+            }
+          },
+          {
             "table": "candidates",
             "values": {
               "name": "Ben",
-              "role": "Designer",
+              "opening": "Designer",
               "stage": "Applied"
             }
           }
@@ -374,23 +641,153 @@
             }
           }
         ]
+      },
+      {
+        "name": "A candidate from before roles were linked shows the role as written",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "candidates",
+            "values": {
+              "name": "Cy",
+              "role": "Barista",
+              "stage": "Applied"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Cy"
+            },
+            "expect": {
+              "screen": "candidate",
+              "shows": [
+                "Cy",
+                "Role as written",
+                "Barista"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A role's page lists who applied for it",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "job_openings",
+            "values": {
+              "title": "Designer",
+              "status": "Open"
+            }
+          },
+          {
+            "table": "job_openings",
+            "values": {
+              "title": "Developer",
+              "status": "Open"
+            }
+          },
+          {
+            "table": "candidates",
+            "values": {
+              "name": "Ada",
+              "opening": "Designer",
+              "stage": "Interview"
+            }
+          },
+          {
+            "table": "candidates",
+            "values": {
+              "name": "Dev",
+              "opening": "Developer",
+              "stage": "Applied"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "roles",
+            "expect": {
+              "shows": [
+                "Designer",
+                "Developer"
+              ]
+            }
+          },
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Designer"
+            },
+            "expect": {
+              "screen": "role",
+              "shows": [
+                "Designer",
+                "Ada",
+                "Interview"
+              ]
+            }
+          }
+        ]
       }
     ]
   },
   "sample": {
+    "job_openings": [
+      {
+        "title": "Designer",
+        "must_haves": "A portfolio of product design work",
+        "status": "Open",
+        "opened": "2026-11-02"
+      },
+      {
+        "title": "Developer",
+        "must_haves": "Two years building web apps",
+        "status": "Open",
+        "opened": "2026-11-09"
+      }
+    ],
     "candidates": [
       {
         "name": "Carla Mendes",
         "email": "carla@example.com",
-        "role": "Designer",
-        "stage": "Interview"
+        "opening": {
+          "sample": "job_openings",
+          "title": "Designer"
+        },
+        "stage": "Interview",
+        "applied": "2026-11-10",
+        "next_step": "2026-12-08"
       },
       {
         "name": "Dev Patel",
         "email": "dev@example.com",
-        "role": "Developer",
-        "stage": "Applied"
+        "opening": {
+          "sample": "job_openings",
+          "title": "Developer"
+        },
+        "stage": "Applied",
+        "applied": "2026-11-24"
       }
     ]
-  }
+  },
+  "upgrades": [
+    {
+      "id": "roles-as-openings",
+      "note": "Each candidate's role, written as text, is linked to the job opening of the same title; a role with no opening of that title stays as written.",
+      "steps": [
+        {
+          "fill": {
+            "table": "candidates",
+            "field": "opening",
+            "from": "role",
+            "by": "title"
+          }
+        }
+      ]
+    }
+  ]
 }

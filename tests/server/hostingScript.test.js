@@ -240,3 +240,22 @@ test("bots' computers and the speed script start their display the same way, wit
   const script = readFileSync(path.join(ROOT, "scripts/measure-browser-speed.mjs"), "utf8");
   assert.ok(script.includes('spawn(process.env.MERCBOT_XVFB || "Xvfb", xvfbArgs(display), { stdio: "ignore" })'));
 });
+
+// A download is checked against a sum the repository pins, never one fetched beside it: a release whose files and
+// sums were both replaced would pass a check against its own sums (gVisor is the sandbox's boundary itself).
+test("every download the install makes is checked against a sum pinned in the script", () => {
+  const install = readFileSync(path.join(ROOT, "scripts/install-tools.sh"), "utf8");
+  assert.doesNotMatch(install, /SHA256SUMS/u);
+  const calls = install.split("\n").filter((line) => /^\s*fetch "/u.test(line));
+  assert.equal(calls.length, 4, "rclone, an ArtCraft app, PdfCraft's command line and gVisor");
+  for (const call of calls) assert.match(call, /^\s*fetch "\$base\/\$\w+" "\$\w+" "\$\w+"$/u, call);
+  const sums = [...install.matchAll(/\b[0-9a-f]{64}\b/gu)].map(([sum]) => sum);
+  assert.equal(sums.length, 10, "rclone, gVisor, four apps, PdfCraft's command line and Piper's three");
+});
+
+test("the toolbox's Ubuntu base is checked against a sum pinned in the build script", () => {
+  const build = readFileSync(path.join(ROOT, "scripts/build-toolbox.sh"), "utf8");
+  assert.doesNotMatch(build, /SHA256SUMS/u);
+  assert.match(build, /^BASE_SHA="[0-9a-f]{64}"$/mu);
+  assert.match(build, /printf '%s {2}%s\\n' "\$BASE_SHA" "\$BASE" \| sha256sum -c --quiet -/u);
+});

@@ -414,6 +414,12 @@ test("only the card's person can start its follow-up, from a connect card still 
   const { id: room } = await seedChat(knex, { homeId, title: "Receipts", people: [bot.person.id, kim], bots: [bot.id] });
   const [shared] = await knex("messages").insert({ ...connectCard(bot), conversation_id: room }).returning("*");
   await assert.rejects(b.turns.chat.connectFromCard(room, shared.id, {}, b.as(kim, homeId)), { statusCode: 403, code: "bots_waiting_for_other" });
+  // A card that names nobody is answered only in a person's own chat with its bot, by them: in a room, by nobody.
+  const nobodys = { ...connectCard(bot).body };
+  delete nobodys.for;
+  const [unnamed] = await knex("messages").insert({ ...connectCard(bot), conversation_id: room, body: nobodys }).returning("*");
+  await assert.rejects(b.turns.chat.connectFromCard(room, unnamed.id, {}, b.as(kim, homeId)), { statusCode: 403, code: "bots_card_not_yours" });
+  await assert.rejects(b.turns.chat.connectFromCard(room, unnamed.id, {}, as), { statusCode: 403, code: "bots_card_not_yours" });
   const [text] = await knex("messages").insert({ ...connectCard(bot), kind: "text", body: { text: "Hello." } }).returning("*");
   await assert.rejects(b.turns.chat.connectFromCard(bot.chat_id, text.id, {}, as), { code: "bots_connect_card_closed" });
   await knex("messages").where({ id: card.id }).update({ body: { ...connectCard(bot).body, status: "connected" } });

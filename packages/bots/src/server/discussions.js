@@ -7,6 +7,7 @@ import { BotsError } from "./botsError.js";
 import { discussionNow, toMessage } from "./botRows.js";
 import { settledWithin } from "./backgroundWork.js";
 import { HAND_OVER_MS } from "./runLease.js";
+import { CHARS_PER_TOKEN } from "./knowledgePrompt.js";
 import { languageName } from "./botWriting.js";
 import { plainMentions } from "./mentions.js";
 import { validTimeZone } from "./routineSchedule.js";
@@ -141,12 +142,14 @@ export function createDiscussions({ records, systemContext, meter, env, seats, c
     return (tokens) => Math.ceil((tokens.input * Number(input || 0) + tokens.output * Number(output || 0)) / 1e6);
   }
 
-  /** What a discussion in this chat may cost, for 1 to 3 rounds: two reads of the chat (its summary and what's after). */
+  /**
+   * What a discussion in this chat may cost, for 1 to 3 rounds: two reads of the chat (its summary, and the tokens of
+   * what's after it, which the database sums), at 4 characters a token, each message rounded up.
+   */
   async function estimate(chat, bots, options) {
     const { summary = "", after = 0 } = (await chatHistory.compaction.current(String(chat.id))) || {};
-    const rows = await records.messages.messagesAfter(String(chat.id), after, options);
-    const tokensOf = (text) => Math.ceil(String(text).length / 4);
-    const chatTokens = tokensOf(summary) + rows.reduce((sum, row) => sum + tokensOf(JSON.stringify(row.body ?? {})), 0);
+    const chatTokens = Math.ceil(String(summary).length / CHARS_PER_TOKEN) +
+      await records.messages.tokensAfter(String(chat.id), after, CHARS_PER_TOKEN, options);
     const cost = await pricesPerMillion(chat.workspace_id);
     return discussionTokens({ bots: bots.length, baseTokens: LIMITS.prefixTokens + chatTokens, limits: LIMITS }).map((choice) => ({
       rounds: choice.rounds,

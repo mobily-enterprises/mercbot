@@ -34,10 +34,11 @@ const RETRY_MS = 30000;
  */
 function bucketRemote(bucket, filesKey, temporary) {
   return {
-    async list(prefix) {
+    // `shallow`: what's straight in the folder, and its sub-folders by name, in requests that follow them alone.
+    async list(prefix, { shallow = false } = {}) {
       const found = [];
       const dirs = new Set();
-      for (const object of await bucket.list(`${prefix}/`)) {
+      for (const object of await bucket.list(`${prefix}/`, { shallow })) {
         const rel = object.key.replace(/\/$/u, "");
         // A folder holding files is one even without its own object, as S3 shows it.
         for (let at = rel.lastIndexOf("/"); at > prefix.length; at = rel.lastIndexOf("/", at - 1)) dirs.add(rel.slice(0, at));

@@ -53,30 +53,45 @@ describe("the doorway to apps", () => {
     app: { slug: "quizzes", name: "Quizzes" },
     definition: { home: "list", screens: { list: {}, lesson: { params: { lessonId: { type: "string" }, part: { type: "string" } } } } }
   };
+  // The home's apps as GET /apps/:slug answers them: one by its slug (or its id, which a page's link never means), a
+  // 404 for any other. Each request is recorded; the home's whole list is never asked for.
   const asked = [];
+  const apps = { quizzes, draft: { app: { slug: "draft", name: "Draft" }, definition: null }, 12: quizzes };
   const home = {
-    listApps: async () => ({ apps: [{ slug: "quizzes" }, { slug: "draft" }] }),
+    listApps: async () => {
+      asked.push("the whole list");
+      return { apps: [{ slug: "quizzes" }, { slug: "draft" }] };
+    },
     getApp: async (slug) => {
       asked.push(slug);
-      return slug === "quizzes" ? quizzes : { app: { slug, name: "Draft" }, definition: null };
+      if (!apps[slug]) throw Object.assign(new Error("No app."), { status: 404 });
+      return apps[slug];
     },
     appAddress: (slug) => `/w/home/apps/${slug}`
   };
 
-  it("opens the app's screen with only the parameters that screen takes", async () => {
+  it("opens the app's screen with only the parameters that screen takes, asking for that one app alone", async () => {
+    asked.length = 0;
     await expect(doorwayLocation({ app: "quizzes", screen: "lesson", params: { lessonId: "12", part: "2", sneaky: "x" } }, home))
       .resolves.toEqual({ location: { path: "/w/home/apps/quizzes/lesson/12", query: { part: "2" } } });
+    expect(asked, "one request: the app itself, never the home's list").toEqual(["quizzes"]);
   });
 
   it("opens the app's first screen when the page names one it hasn't", async () => {
     await expect(doorwayLocation({ app: "quizzes", screen: "toString", params: {} }, home)).resolves.toEqual({ location: { path: "/w/home/apps/quizzes/list", query: {} } });
   });
 
-  it("opens nothing that isn't on the home's list, or was never published", async () => {
+  it("opens nothing that isn't one of the home's apps, an app's id in place of its slug, or one never published", async () => {
     asked.length = 0;
     await expect(doorwayLocation({ app: "payroll", screen: "", params: {} }, home)).resolves.toEqual({ problem: 'There\'s no app "payroll" in this home.' });
-    expect(asked, "an app not on the list isn't even asked for").toEqual([]);
+    await expect(doorwayLocation({ app: "12", screen: "", params: {} }, home)).resolves.toEqual({ problem: 'There\'s no app "12" in this home.' });
     await expect(doorwayLocation({ app: "draft", screen: "", params: {} }, home)).resolves.toEqual({ problem: "Draft hasn't been published yet." });
+    expect(asked, "each asked for alone").toEqual(["payroll", "12", "draft"]);
+  });
+
+  it("says what went wrong when the home's apps can't be read, rather than that the app isn't there", async () => {
+    const failing = { ...home, getApp: async () => { throw Object.assign(new Error("Bad gateway"), { status: 502 }); } };
+    await expect(doorwayLocation({ app: "quizzes", screen: "", params: {} }, failing)).rejects.toThrow("Bad gateway");
   });
 });
 

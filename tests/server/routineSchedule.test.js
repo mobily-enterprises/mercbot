@@ -18,3 +18,12 @@ test("the next run is counted from now in the routine's time zone", () => {
   assert.equal(nextRunAt("0 9 * * 1", "Europe/London", after), "2026-10-26T09:00:00.000Z");
   assert.equal(describeRun(new Date("2026-10-24T16:40:00Z"), "UTC"), "Saturday, October 24 at 4:40 PM UTC");
 });
+
+test("a schedule that runs twice within 10 minutes anywhere in its week is refused, whenever it's checked", (context) => {
+  // At 16:32 its next four runs are ten minutes apart (17:00 to 17:30); 17:30 and 17:31 come only after them.
+  context.mock.timers.enable({ apis: ["Date"], now: new Date("2026-10-24T16:32:00Z") });
+  assert.equal(scheduleProblem("0,10,20,30,31 * * * *", "UTC"), "Routines can run at most every 10 minutes.");
+  // On Mondays only, at 09:00 and 09:05: checked on a Tuesday, with the week's other runs between.
+  assert.equal(scheduleProblem("0,5 9 * * 1", "UTC"), "Routines can run at most every 10 minutes.");
+  assert.equal(scheduleProblem("0 9,21 * * *", "UTC"), "");
+});

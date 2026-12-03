@@ -83,6 +83,8 @@ function missingScopes(tokens, scopes) {
  * @param {typeof createHttpHub} [dependencies.hubFor]
  * @param {(homeId: string, userId: string, options: object) => Promise<boolean>} dependencies.isMember whether someone is
  *   an active member of a home (workspaces.memberships)
+ * @param {(userId: string, options: object) => Promise<boolean>} dependencies.runsThisCopy whether someone runs this
+ *   copy (mercbot.copy-runners, D-84): who may link it to a hub
  * @param {(entry: object, options: object) => Promise<unknown>} dependencies.recordActivity adds an entry to the call's
  *   home's Activity trail (mercbot.apps)
  * @param {typeof fetch} [dependencies.fetch] how the general connector reaches apps: public addresses only (tests: publicFetch(true))
@@ -106,6 +108,7 @@ export function createConnections({
   oauthClient = createOAuth({ env }),
   hubFor = createHttpHub,
   isMember,
+  runsThisCopy,
   recordActivity,
   fetch: fetchImpl = publicFetch(),
   bridgedSignIns,
@@ -205,8 +208,7 @@ export function createConnections({
   }
 
   // This copy's one link to a hub (hubLink.js).
-  const hubLink = createHubLink({ bridgeLink, env, hubFor, sealed, opened, accounts, isMember, recordActivity });
-  const { linkedHub } = hubLink;
+  const hubLink = createHubLink({ bridgeLink, env, hubFor, sealed, opened, accounts, isMember, runsThisCopy, recordActivity });
 
   // ---- This copy's accounts ----
 
@@ -226,7 +228,7 @@ export function createConnections({
       const row = { provider: plugin.mcp ? CONNECTOR : plugin.oauth.provider, accountId: account.id };
       return startSignIn(provider, scopes, row, options, { loginHint: account.label || "" });
     }
-    const hub = await linkedHub(options);
+    const hub = await hubLink.linkedHub(options);
     if (!hub) {
       throw new ConnectionError(
         409,
@@ -256,7 +258,7 @@ export function createConnections({
       filters: { userId: person, hasBridgeRef: true, statusNot: "connected", ...one }
     });
     if (!waiting.length) return;
-    const hub = await linkedHub(options);
+    const hub = await hubLink.linkedHub(options);
     if (!hub) return;
     for (const account of waiting) {
       const result = await hub.status(account.bridgeRef).catch(() => null);
@@ -292,7 +294,7 @@ export function createConnections({
       const { tokens, renewed } = await renewedTokens(account, provider, refused || stored.access, options);
       return { accessToken: tokens.access, expiresAt: tokens.expiresAt, renewed, fetch: paced };
     }
-    const hub = account.bridgeRef ? await linkedHub(options) : null;
+    const hub = account.bridgeRef ? await hubLink.linkedHub(options) : null;
     if (hub) return { ...await hub.token(account.bridgeRef), fetch: paced };
     throw new ConnectionError(409, `${account.name} isn't signed in to ${provider.name}.`, {
       code: "integrations_account_signed_out",
@@ -383,7 +385,7 @@ export function createConnections({
       }
     }
     if (account.bridgeRef) {
-      await (await linkedHub(options))
+      await (await hubLink.linkedHub(options))
         ?.disconnect(account.bridgeRef)
         .catch((error) => console.warn("Telling the hub about a removed account failed; the account is removed here anyway.", error));
     }

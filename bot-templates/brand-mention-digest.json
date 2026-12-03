@@ -50,7 +50,8 @@
         {
           "key": "link",
           "label": "Link",
-          "type": "url"
+          "type": "url",
+          "unique": true
         },
         {
           "key": "mentioned_on",
@@ -88,6 +89,10 @@
     }
   ],
   "changes": [
+    {
+      "date": "2026-12-02",
+      "text": "Keeps one row per link in the Mentions log: a mention whose link is there already is refused, so none is reported twice."
+    },
     {
       "date": "2026-12-02",
       "text": "Introduces itself and gets to work on what you ask: no setup questions first. It asks only what it must know, when it needs it, and offers its routine once it has done a first piece of work you like."

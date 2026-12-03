@@ -1,7 +1,7 @@
 import http from "node:http";
 
 // A stand-in for S3-compatible storage, for tests only: one bucket on 127.0.0.1, reached path-style as the AWS SDK
-// reaches any endpoint (PutObject, GetObject, DeleteObject, ListObjectsV2), refusing every request not signed with its
+// reaches any endpoint (PutObject, GetObject, DeleteObject, DeleteObjects, ListObjectsV2), refusing every request not signed with its
 // one access key. It also serves the bucket as a website does, at /website/<key> (index.html for an address ending in
 // a slash), so a page published there can be read back. It never checks signatures: only which key signed.
 
@@ -61,6 +61,12 @@ export async function startFakeS3(context, { bucket, accessKeyId }) {
       if (!found) return fail(response, 404, "NoSuchKey");
       response.writeHead(200, { "content-type": found.type, "content-length": found.body.length });
       return response.end(found.body);
+    }
+    if (request.method === "POST" && !key && url.searchParams.has("delete")) {
+      const keys = [...body.toString("utf8").matchAll(/<Key>([\s\S]*?)<\/Key>/gu)].map((match) => match[1].replace(/&amp;/gu, "&"));
+      for (const one of keys) objects.delete(one);
+      response.writeHead(200, { "content-type": "application/xml" });
+      return response.end('<?xml version="1.0" encoding="UTF-8"?><DeleteResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"></DeleteResult>');
     }
     if (request.method === "DELETE" && key) {
       objects.delete(key);

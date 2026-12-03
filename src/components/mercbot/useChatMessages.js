@@ -27,18 +27,23 @@ export function useChatMessages({ chats, currentChatId }) {
   const oldestLoaded = (chatId) =>
     (messagesByChat.value[chatId] || []).map((message) => String(message.id)).find((id) => /^\d+$/u.test(id)) ?? null;
 
+  // When this page added each chat it made, opened or heard of itself (New room, [Message], news), for mergeChats.
+  const addedAt = new Map();
   const knowsChat = (chatId) => chats.value.some((chat) => chat.id === chatId);
   const chatsNow = () => chats.value;
   const chatOf = (chatId) => chats.value.find((chat) => chat.id === chatId) ?? null;
 
   /**
    * A chat's new fields merged into the list: a ChatView from the server (read into a row) or a row's few fields. A
-   * chat the list doesn't have yet (one just made, joined or opened) is added.
+   * chat the list doesn't have yet (one just made, joined or opened, or one news named) is added, and kept by a list
+   * read begun before it was (mergeChats).
    */
   function updateChat(chat) {
     if (!chat?.id) return;
     const row = "place" in chat ? toChatRow(chat) : chat;
-    chats.value = knowsChat(row.id)
+    const known = knowsChat(row.id);
+    if (!known) addedAt.set(row.id, performance.now());
+    chats.value = known
       ? chats.value.map((existing) => (existing.id === row.id ? { ...existing, ...row } : existing))
       : [...chats.value, { preview: "", ...row }];
     if (row.unread && row.id === currentChatId()) markSeen(row.id);
@@ -156,8 +161,6 @@ export function useChatMessages({ chats, currentChatId }) {
     await reloadMessages(chatId);
   }
 
-  // When this page added each chat it made or opened itself (New room, [Message]), for mergeChats.
-  const addedAt = new Map();
   function addChat(view) {
     const row = toChatRow(view);
     addedAt.set(row.id, performance.now());
@@ -168,15 +171,24 @@ export function useChatMessages({ chats, currentChatId }) {
   /**
    * The list as a read answered it (ChatViews). `startedAt` is when that read began (chatsApi.list): news can read the
    * list while a chat is being made, and a chat this page added after the read began stays, since the read couldn't
-   * know it. Without it, the list counts as read just now.
+   * know it. Without it, the list counts as read just now. The list leaves archived chats out, so those read here
+   * (useArchivedChats, an archived chat opened) stay.
    * @param {object[]} list
    * @param {number} [startedAt]
    */
   function mergeChats(list, startedAt = Infinity) {
     const known = new Map(chats.value.map((chat) => [chat.id, chat]));
     const listed = new Set(list.map((chat) => String(chat.id)));
-    const newer = chats.value.filter((chat) => !listed.has(chat.id) && addedAt.get(chat.id) > startedAt);
-    chats.value = [...list.map((view) => ({ preview: "", ...known.get(String(view.id)), ...toChatRow(view) })), ...newer];
+    const kept = chats.value.filter((chat) => !listed.has(chat.id) && (chat.archivedAt || addedAt.get(chat.id) > startedAt));
+    chats.value = [...list.map((view) => ({ preview: "", ...known.get(String(view.id)), ...toChatRow(view) })), ...kept];
+  }
+
+  /** Chats read apart from the list (a page of archived ones): each one's row updated, or added, at once. */
+  function takeChats(list) {
+    const rows = new Map(list.map((view) => [String(view.id), toChatRow(view)]));
+    const updated = chats.value.map((chat) => (rows.has(chat.id) ? { ...chat, ...rows.get(chat.id) } : chat));
+    const known = new Set(chats.value.map((chat) => chat.id));
+    chats.value = [...updated, ...[...rows.values()].filter((row) => !known.has(row.id)).map((row) => ({ preview: "", ...row }))];
   }
 
   function appendMessages(chatId, messages) {
@@ -220,6 +232,7 @@ export function useChatMessages({ chats, currentChatId }) {
     findOlder,
     addChat,
     mergeChats,
+    takeChats,
     appendMessages,
     replaceMessage,
     removeMessage

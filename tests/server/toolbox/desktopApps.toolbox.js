@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { xvfbArgs } from "../../../packages/computer/src/server/computerManager.js";
 import { program } from "../../../packages/computer/src/server/desktop.js";
+import { openOnScreen } from "../../../packages/computer/src/server/helperProcess.js";
 import { startDesktopSandbox } from "../../../packages/computer/src/server/desktopSandbox.js";
 import { craftCommand, openAppsIn, reopenCommand } from "../../../packages/computer/src/server/openApps.js";
 import { toolboxSkip } from "../../support/toolbox.mjs";
@@ -81,4 +82,33 @@ test("the office apps open on a computer's desktop are read with their files, an
   const second = await start();
   for (const kept of left) show(reopenCommand(second, kept));
   assert.deepEqual(byApp(await openApps(second, left.length)), byApp(left));
+});
+
+// A bot can put a link among the chat's files after Mercbot checked the file it names: the desktop's own check, in its
+// sandbox, refuses it there, so no app opens the browser's profile (/profile: cookies, saved logins) for a screenshot.
+test("an office app doesn't open a link in the chat's files to the browser's profile, and opens a file there", { skip: SKIP }, async (context) => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-desktop-links-"));
+  const computer = {};
+  let box = null;
+  context.after(async () => {
+    for (const child of computer.opened || []) if (child.exitCode === null) child.kill("SIGTERM");
+    await box?.stop();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const folders = { chat: path.join(dir, "chat"), shared: path.join(dir, "shared") };
+  const profile = path.join(dir, "profile");
+  await Promise.all([folders.chat, folders.shared, profile].map((folder) => mkdir(folder)));
+  await writeFile(path.join(profile, "Cookies.csv"), "host,cookie\nmail.example.com,session=secret\n");
+  await writeFile(path.join(folders.chat, "budget.csv"), "item,cost\nshampoo,12\n");
+  // Links as the bot makes them, in the sandbox: to a file of the profile, and to the profile's folder.
+  await symlink("/profile/Cookies.csv", path.join(folders.chat, "cookies.csv"));
+  await symlink("/profile", path.join(folders.chat, "saved"));
+  box = await startDesktopSandbox({ runtimeEnv: testServerEnv(), computerId: "links", display: await display(context), profile, folders });
+  const opened = (file) => openOnScreen(computer, craftCommand(box, "sheet", file)).then(() => "opened", (error) => error.message);
+
+  for (const file of ["/files/chat/cookies.csv", "/files/chat/saved/Cookies.csv"]) {
+    assert.equal(await opened(file), `${file} wasn't opened: only a file in the computer's folders opens, by its own path, never through a link.`);
+  }
+  assert.equal(await opened("/files/chat/budget.csv"), "opened");
+  assert.deepEqual(await openApps(box, 1), [{ app: "sheet", file: "/files/chat/budget.csv" }]);
 });

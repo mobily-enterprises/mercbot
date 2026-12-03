@@ -56,7 +56,8 @@ export function takeWayBack() {
   try {
     const back = window.sessionStorage.getItem(BACK) || "";
     window.sessionStorage.removeItem(BACK);
-    return /^\/(?!\/)/u.test(back) ? back : "";
+    // A path on this site only: never //host, nor /\host, which a browser reads the same way.
+    return /^\/(?![/\\])/u.test(back) ? back : "";
   } catch {
     return "";
   }

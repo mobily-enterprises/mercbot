@@ -5,7 +5,8 @@ import { useChatEvents } from "../../src/components/mercbot/useChatEvents.js";
 import { useChatMessages } from "../../src/components/mercbot/useChatMessages.js";
 
 // What the open page reads from the chat routes when news comes (D-15, D-112): a chat's news reads that chat alone, its
-// messages only from where they were read up to, and only a chat the page doesn't know yet brings the whole list. The
+// messages only from where they were read up to, and only messages in a chat the page doesn't know yet bring the whole
+// list; the faded public rooms take the one chat read in or out. The
 // routes are stand-ins that record each call; the page's event stream is a stand-in the test sends events on.
 
 vi.mock("vue", async (importOriginal) => ({ ...(await importOriginal()), onMounted: (run) => run(), onBeforeUnmount: () => {} }));
@@ -40,6 +41,7 @@ function storeWith(chatIds, rows = {}) {
   const known = new Set(chatIds);
   return {
     knowsChat: (chatId) => known.has(chatId),
+    chatOf: (chatId) => (known.has(chatId) ? { id: chatId, ...rows[chatId] } : null),
     chatsNow: () => chatIds.map((id) => ({ id, directBotId: null, bots: [], ...rows[id] })),
     updateChat: vi.fn(),
     dropChat: vi.fn((chatId) => known.delete(chatId)),
@@ -50,18 +52,21 @@ function storeWith(chatIds, rows = {}) {
 }
 
 /** The page listening to its news, with what it gave useChatEvents. */
-function listening(chatIds, rows) {
+function listening(chatIds, rows, archivedCount = 0) {
   const store = storeWith(chatIds, rows);
   const dropped = [];
   const computers = [];
   const rooms = [];
   const page = {
     store,
-    work: { replyNews: vi.fn() },
+    work: { replyNews: vi.fn(), chatFromServer: vi.fn() },
     team: { load: vi.fn(async () => {}), loadBots: vi.fn(), loadPeople: vi.fn(), dropBot: vi.fn() },
     onDropped: (chatId) => dropped.push(chatId),
     onComputer: (news) => computers.push(news),
-    onRooms: () => rooms.push("read")
+    onRooms: () => rooms.push("read"),
+    onRoom: (chatId, chat) => rooms.push([chatId, chat]),
+    // The person's archived chats (useArchivedChats): how often they're read again, and the counts lists said.
+    archived: { archivedCount: ref(archivedCount), changed: vi.fn(async () => {}), counted: vi.fn() }
   };
   const { computerNews } = useChatEvents(page);
   return { ...page, dropped, computers, rooms, computerNews, events: FakeEvents.opened.at(-1) };
@@ -89,11 +94,12 @@ describe("news of a chat's messages (D-15)", () => {
   });
 
   it("brings the whole list for a chat the page doesn't know yet, with when that read began", async () => {
-    chatsApi.list.mockResolvedValue({ chats: [{ id: "7", title: "New" }], sections: [], startedAt: 12 });
-    const { store, events } = listening(["4"]);
+    chatsApi.list.mockResolvedValue({ chats: [{ id: "7", title: "New" }], sections: [], startedAt: 12, archivedCount: 3 });
+    const { store, events, archived } = listening(["4"]);
     events.send("messages", { chatId: "7" });
     await settled();
-    expect(chatsApi.list).toHaveBeenCalledWith({ hidden: true, archived: true });
+    expect(chatsApi.list, "archived chats left out").toHaveBeenCalledWith({ hidden: true });
+    expect(archived.counted, "and counted").toHaveBeenCalledWith(3);
     expect(chatsApi.get).not.toHaveBeenCalled();
     expect(store.catchUp).not.toHaveBeenCalled();
     expect(store.mergeChats, "with when the read began").toHaveBeenCalledWith([{ id: "7", title: "New" }], 12);
@@ -124,23 +130,49 @@ describe("news that a chat changed (D-112)", () => {
     expect(store.dropChat).toHaveBeenCalledTimes(1);
   });
 
-  it("drops a deleted chat without reading it, and reads the list for a chat someone started with the person", async () => {
-    chatsApi.list.mockResolvedValue({ chats: [{ id: "8" }], sections: [], startedAt: 30 });
+  it("drops a deleted chat without reading it, and reads only the chat someone started with the person, which joins the list", async () => {
+    chatsApi.get.mockResolvedValue({ chat: { id: "8", title: "Plans", place: { pinPosition: null } } });
     const { store, dropped, events } = listening(["4"]);
     events.send("chat", { chatId: "4", change: "deleted" });
     expect([store.dropChat.mock.calls, dropped]).toEqual([[["4"]], ["4"]]);
     events.send("chat", { chatId: "8", change: "created" });
     await settled();
-    expect(chatsApi.get).not.toHaveBeenCalled();
-    expect(store.mergeChats).toHaveBeenCalledWith([{ id: "8" }], 30);
+    expect(chatsApi.get.mock.calls).toEqual([["8"]]);
+    expect(chatsApi.list, "not the person's whole list").not.toHaveBeenCalled();
+    expect(store.updateChat).toHaveBeenCalledWith({ id: "8", title: "Plans", place: { pinPosition: null } });
   });
 
-  it("reads the public rooms the person isn't in again on every chat's news, a room they aren't in included", () => {
-    const { rooms, events } = listening(["4"]);
+  it("takes each chat's news into the faded public rooms as that chat is now, never reading them all again", async () => {
+    const renamed = { id: "4", title: "Kitchen", place: { pinPosition: null } };
+    const made = { id: "60", kind: "public", title: "Garden", place: null };
+    chatsApi.get.mockImplementation(async (chatId) => ({ chat: { 4: renamed, 60: made }[chatId] }));
+    const { store, rooms, events } = listening(["4"]);
     events.send("chat", { chatId: "4", change: "renamed" });
     events.send("chat", { chatId: "60", change: "created" });
     events.send("chat", { chatId: "61", change: "deleted" });
-    expect(rooms).toEqual(["read", "read", "read"]);
+    await settled();
+    expect(rooms, "no whole read of the rooms").toEqual([["61", null], ["4", renamed], ["60", made]]);
+    expect(store.updateChat.mock.calls, "a room the person isn't in stays off their list").toEqual([[renamed]]);
+  });
+});
+
+describe("news that one of the person's chats was archived, unarchived or deleted (D-101)", () => {
+  it("reads the archived chats' count again, never for a room the person isn't in or a chat in use deleted", async () => {
+    chatsApi.get.mockImplementation(async (chatId) => ({ chat: { id: chatId, title: "Plans", place: chatId === "60" ? null : {}, archivedAt: "2026-12-01" } }));
+    const { events, archived } = listening(["4", "5"], { 5: { archivedAt: "2026-12-01" } });
+    events.send("chat", { chatId: "4", change: "archived" });
+    events.send("chat", { chatId: "60", change: "archived" });
+    events.send("chat", { chatId: "4", change: "renamed" });
+    await settled();
+    expect(archived.changed, "the person's own chat archived").toHaveBeenCalledTimes(1);
+    events.send("chat", { chatId: "5", change: "unarchived" });
+    events.send("chat", { chatId: "5", change: "deleted" });
+    await settled();
+    expect(archived.changed, "and unarchived, and an archived chat deleted").toHaveBeenCalledTimes(3);
+    events.send("chat", { chatId: "4", change: "deleted" });
+    events.send("chat", { chatId: "61", change: "deleted" });
+    await settled();
+    expect(archived.changed, "a chat in use, or one unknown while they have no archived chats").toHaveBeenCalledTimes(3);
   });
 });
 

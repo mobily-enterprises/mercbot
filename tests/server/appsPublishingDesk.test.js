@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createScriptChecks } from "../../packages/apps/src/server/scriptChecks.js";
 import { createScriptPool } from "../../packages/apps/src/server/scriptPool.js";
 import { __testables } from "../../packages/apps/src/server/templates.js";
 
@@ -49,4 +50,82 @@ test("a post's day is the day its time falls on in the home's time zone: the day
   const tonight = { id: "1", title: "Tonight", status: "Queued", ideal_at: "2026-12-02T18:00:00.000Z", channel: "5" };
   const due = await inPerth("due_now", {}, async (group, name, [table]) => (table === "publishing_posts" ? [tonight] : []));
   assert.deepEqual(due.value, [], "its time is tomorrow in Perth");
+});
+
+// The desk's tables as an installed app has them, for a script run against fake records (as saving runs a script's tests).
+const tables = () => desk().tables.map(({ key, fields }) => ({
+  id: `t_${key}`,
+  key,
+  label: key,
+  obsolete: false,
+  fields: fields.map((field) => ({
+    id: `f_${key}_${field.key}`,
+    key: field.key,
+    label: field.label || field.key,
+    type: field.type,
+    options: { required: field.required, choices: field.choices, target: field.target && `t_${field.target}`, ...(field.rollup ? { rollup: field.rollup } : {}) },
+    obsolete: false
+  }))
+}));
+
+/** One run of `key` with a test of its own: whether it gave `expect`, and its record calls. */
+async function run(pool, key, scriptTest) {
+  const calls = [];
+  const counting = { run: (options) => pool.run({ ...options, call: (group, name, args) => (calls.push([group, name, args]), options.call(group, name, args)) }) };
+  const { runTests } = createScriptChecks({ pool: counting, ready: null });
+  const [result] = await runTests({ ...desk().scripts.find((script) => script.key === key), tests: [{ name: key, ...scriptTest }] }, tables());
+  return { result, records: calls.filter(([group]) => group === "records") };
+}
+
+/** Channel 1 moved to Harbour (brand 2) as a Thread (kind 2), and `count` of its posts not yet out still Lantern's X posts. */
+const moved = (count) => ({
+  publishing_brands: [{ name: "Lantern Coffee" }, { name: "Harbour Dental" }],
+  publishing_kinds: [{ name: "X post", family: "Social", max_characters: 280 }, { name: "Thread", family: "Blog", max_characters: 500 }],
+  publishing_channels: [{ name: "On X", brand: "2", kind: "2" }],
+  publishing_posts: [
+    { title: "Out", text: "Out.", channel: "1", status: "Posted", brand: "1", kind: "X post", family: "Social", limit: 280 },
+    { title: "Already", text: "Moved.", channel: "1", status: "Queued", brand: "2", kind: "Thread", family: "Blog", limit: 500 },
+    ...Array.from({ length: count }, (_, index) => ({ title: `Post ${index + 1}`, text: "Soon.", channel: "1", status: index % 2 ? "Draft" : "Queued", brand: "1", kind: "X post", family: "Social", limit: 280 }))
+  ]
+});
+const channelChanged = { changes: [{ action: "update", changed: ["brand", "kind"], record: { id: "1" } }] };
+const saves = (records) => records.filter(([, name]) => name === "update").map(([, , [table, id, values]]) => [table, id, values]);
+
+test("posts_follow_channel saves again each of a channel's posts not yet out whose copy is stale, past a page of them", async (context) => {
+  const pool = createScriptPool({ warm: 1, size: 1 });
+  context.after(() => pool.close());
+  const { result, records } = await run(pool, "posts_follow_channel", { input: channelChanged, records: moved(150), expect: { posts: 150 } });
+  assert.equal(result.passed, true, JSON.stringify(result));
+  const saved = saves(records);
+  assert.deepEqual(new Set(saved.map(([, , values]) => JSON.stringify(values))), new Set([JSON.stringify({ brand: "2", kind: "Thread", family: "Blog", limit: 500 })]));
+  assert.deepEqual(saved.map(([, id]) => Number(id)).sort((a, b) => a - b), Array.from({ length: 150 }, (_, index) => index + 3), "neither the post out nor the one already moved");
+  // The channel, its kind, two pages of its posts, and the 150 saves.
+  assert.equal(records.length, 154);
+});
+
+test("posts_follow_channel stops within its run's 200 record calls, saying the next change carries on", async (context) => {
+  const pool = createScriptPool({ warm: 1, size: 1 });
+  context.after(() => pool.close());
+  const note = "Some posts not yet out keep their channel's old brand or kind: a run saves what its 200 record calls allow, and the next change to the channel or its kind carries on.";
+  const { result, records } = await run(pool, "posts_follow_channel", { input: channelChanged, records: moved(250), expect: { posts: 196, unfinished: true, note } });
+  assert.equal(result.passed, true, JSON.stringify(result));
+  assert.equal(records.length, 200);
+});
+
+test("posts_follow_kind saves again the posts not yet out of every channel of a kind whose limit changed", async (context) => {
+  const pool = createScriptPool({ warm: 1, size: 1 });
+  context.after(() => pool.close());
+  const records = {
+    publishing_kinds: [{ name: "X post", family: "Social", max_characters: 300 }],
+    publishing_channels: [{ name: "On X", brand: "1", kind: "1" }, { name: "Also on X", brand: "1", kind: "1" }],
+    publishing_posts: [
+      { title: "One", text: "One.", channel: "1", status: "Queued", brand: "1", kind: "X post", family: "Social", limit: 280 },
+      { title: "Two", text: "Two.", channel: "2", status: "Draft", brand: "1", kind: "X post", family: "Social", limit: 280 },
+      { title: "Out", text: "Out.", channel: "2", status: "Posted", brand: "1", kind: "X post", family: "Social", limit: 280 }
+    ]
+  };
+  const input = { changes: [{ action: "update", changed: ["max_characters"], record: { id: "1" } }] };
+  const { result, records: calls } = await run(pool, "posts_follow_kind", { input, records, expect: { posts: 2 } });
+  assert.equal(result.passed, true, JSON.stringify(result));
+  assert.deepEqual(saves(calls).map(([, id, values]) => [id, values.limit]), [["1", 300], ["2", 300]]);
 });

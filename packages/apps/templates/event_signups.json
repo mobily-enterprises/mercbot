@@ -90,9 +90,7 @@
             "name",
             "email",
             "guests",
-            "note",
-            "status",
-            "signed_up"
+            "note"
           ]
         }
       }

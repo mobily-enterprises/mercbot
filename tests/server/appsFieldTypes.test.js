@@ -306,3 +306,35 @@ test("an import skips a file or picture column, which holds a file's name: files
   const table = { fields: [{ id: "f1", key: "title", label: "Title", type: "text" }, { id: "f2", key: "picture", label: "Picture", type: "image" }, { id: "f3", key: "source", label: "Source", type: "file" }] };
   assert.deepEqual(fromSheet(table, { f1: "Poster", f2: "poster.png", f3: "poster.psd" }, new Map()), { f1: "Poster" });
 });
+
+// An empty number reads as 0 in formulas, as an empty yes/no reads as No: asking for 0 finds it too, in SQL as in the
+// formula. A field is never null in a formula, so a where comparing one with null is refused, for screens (the save
+// check's types) and for scripts' and bots' wheres (compileWhere), with what to write instead.
+test("== 0.0 finds an empty number as formulas read it, and a comparison with null is refused", () => {
+  const knex = knexLib({ client: "pg" });
+  const variables = { hours: "double", status: "string", params: {} };
+  const slots = { hours: "number_2", status: "string_1" };
+  const sql = (where) => knex("records")
+    .where((builder) => applyPlan(builder, compileWhere(variables, where), { variables, values: { params: {} } }, (field) => `records.${slots[field]}`, knex))
+    .toSQL().toNative();
+  const ofEmpty = (where) => evaluateFormula(variables, where, { params: {}, hours: formulaValue({ type: "number" }, null), status: "" });
+
+  assert.equal(ofEmpty("=hours == 0.0"), true);
+  assert.deepEqual(sql("=hours == 0.0"), { sql: 'select * from "records" where (("records"."number_2" is null or "records"."number_2" = $1))', bindings: [0] });
+  assert.deepEqual(sql("=0.0 == hours"), sql("=hours == 0.0"));
+  assert.equal(ofEmpty("=!(hours != 0.0)"), true);
+  assert.deepEqual(sql("=!(hours != 0.0)"), sql("=hours == 0.0"));
+  // Any other number leaves an empty one out, as the formula does.
+  assert.equal(ofEmpty("=hours == 3.0"), false);
+  assert.deepEqual(sql("=hours == 3.0"), { sql: 'select * from "records" where ("records"."number_2" = $1)', bindings: [3] });
+
+  for (const where of ["=hours == null", "=status != null", "=null == hours"]) {
+    assert.throws(() => compileWhere(variables, where), /never null: compare with "", 0\.0 or false/u, where);
+  }
+  const tables = [{ id: "t1", key: "items", label: "Items", fields: [{ id: "f1", key: "name", type: "text", label: "Name" }, { id: "f2", key: "hours", type: "number", label: "Hours" }] }];
+  const screen = (where) => ({ home: "main", screens: { main: { data: { all: { from: "items", where } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Name", value: "=row.name" }], empty: "No items yet: add one." }] } } });
+  assert.deepEqual(checkApp(screen("=hours == null"), tables).map((problem) => problem.message), [
+    "no such overload: double == null",
+    '"hours == null": a field is never null: compare with "", 0.0 or false, as an empty one reads'
+  ]);
+});

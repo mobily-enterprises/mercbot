@@ -138,3 +138,29 @@ test("a bot's card in a chat reads that bot's routines there in the query, never
   assert.deepEqual(await read(kitchenChat.id, chef), [menu]);
   assert.deepEqual((await read(shared.id)).sort((a, b) => a - b), [chefs, souss].sort((a, b) => a - b), "without a bot, the chat's every routine");
 });
+
+test("two routines of one name set up at once for a bot in a chat make one, and the second is refused plainly", async (context) => {
+  const { kit, homeId, anna, chef, kitchenChat } = await kitchen(context);
+  const chatBotId = kitchenChat.chatBotIds.get(chef);
+  const asked = {
+    work: kit.records.work,
+    call: { context: kit.records.readers.forBot({ homeId, botId: chef, chatId: kitchenChat.id, askerId: anna }) },
+    chatBotId,
+    userId: anna
+  };
+  const plan = (instructions) => ({ name: "Daily plan", schedule: "Every day at 9:00 (UTC)", cron: "0 9 * * *", timezone: "UTC", instructions });
+
+  // Both cards were checked before either was approved; their yeses land together, on two servers.
+  const answers = await Promise.all([ACTIONS.create_routine.run(asked, plan("First.")), ACTIONS.create_routine.run(asked, plan("Second."))]);
+
+  const texts = answers.map((answer) => answer.body.text);
+  assert.equal(texts.filter((text) => /^Created routine/u.test(text)).length, 1, texts.join(" | "));
+  assert.deepEqual(texts.filter((text) => !/^Created routine/u.test(text)), [
+    "There's already a routine called \"Daily plan\" here, so this one wasn't set up."
+  ]);
+  const made = await knex("bot_routines").where({ chat_bot_id: chatBotId }).whereRaw("lower(name) = 'daily plan'").select("instructions");
+  assert.equal(made.length, 1);
+  // A name taken in any case is refused the same way.
+  const again = await ACTIONS.create_routine.run(asked, { ...plan("Third."), name: "DAILY PLAN" });
+  assert.equal(again.body.text, "There's already a routine called \"DAILY PLAN\" here, so this one wasn't set up.");
+});

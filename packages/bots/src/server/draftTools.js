@@ -4,6 +4,8 @@ import { EMAIL_ADDRESS } from "./botActions.js";
 import { ConnectedAppError, appBusy, busyAnswer, connectedKey } from "./connectedApps.js";
 import { MAIL } from "./mailTools.js";
 
+const withoutPerson = () => ({ error: "This run works without the person, so it never sends their draft: they press Send on its card." });
+
 /**
  * Mail drafts: an editable card; nothing goes out until the person
  * presses Send or tells the bot in words to send it. A reply is filled from the email it answers:
@@ -13,12 +15,14 @@ import { MAIL } from "./mailTools.js";
  * @param {import("./types.js").CallOptions} shared.call the turn's call options
  * @param {string} shared.conversationId
  * @param {boolean} shared.viaBot
- * @param {boolean} [shared.routineRun] a routine's run, which never sends a Sedna draft card: the person presses Send
+ * @param {boolean} [shared.routineRun] a routine's run, which never sends a draft card: the person presses Send (D-94)
+ * @param {{ kind: string } | null} [shared.appsVia] an Apps task's run (a watch, a button's task), which never sends one
+ *   either: it runs without the person, and can be set off by what others write
  * @param {import("./types.js").SettleDraft} shared.settleDraft
  * @param {import("./types.js").AppFor} shared.appFor
  * @param {object[]} shared.after
  */
-export function buildDraftTools({ turns, call, conversationId, viaBot, routineRun = false, settleDraft, appFor, after }) {
+export function buildDraftTools({ turns, call, conversationId, viaBot, routineRun = false, appsVia = null, settleDraft, appFor, after }) {
   const tools = {};
   async function showDraft({ replyTo, to, cc, via, from, subject, text }) {
     if (after.some((message) => message.kind === "draft")) return { status: "already shown" };
@@ -113,10 +117,13 @@ export function buildDraftTools({ turns, call, conversationId, viaBot, routineRu
   async function sendDraft() {
     // Only the person can say "send" (D-46): another bot's request never does.
     if (viaBot) return { error: "Only the person can send this: they press Send on the card, or tell you in their own chat." };
+    // A run without the person has no words of theirs to send on: a routine's (D-94) and an Apps task's wait for Send.
+    if (appsVia) return withoutPerson();
     const draft = await latestDraft();
     if (!draft) return { error: "There's no draft waiting to be sent." };
     // A Sedna draft a routine wrote waits for the person's Send (D-94).
     if (routineRun && draft.body.sedna) return { error: "A routine never sends a Sedna draft: the person presses Send on its card." };
+    if (routineRun) return withoutPerson();
     try {
       const { messages } = await settleDraft(draft.id, { action: "send" });
       return messages[0]?.body.status === "sent"

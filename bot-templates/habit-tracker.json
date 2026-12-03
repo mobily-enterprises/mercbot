@@ -41,6 +41,7 @@
     {
       "key": "habits",
       "label": "Habits",
+      "personal": true,
       "fields": [
         {
           "key": "name",
@@ -72,6 +73,7 @@
     {
       "key": "habit_checks",
       "label": "Habit checks",
+      "personal": true,
       "fields": [
         {
           "key": "habit",
@@ -87,6 +89,12 @@
         {
           "key": "note",
           "type": "text"
+        },
+        {
+          "key": "habit_day",
+          "type": "text",
+          "unique": true,
+          "label": "Habit and day"
         }
       ]
     }
@@ -95,6 +103,14 @@
     {
       "date": "2026-12-02",
       "text": "Hands calendar changes to Planner, the home's one bot that adds, moves and removes events; it still reads calendars to spot clashes."
+    },
+    {
+      "date": "2026-12-02",
+      "text": "Habit checks keep each tick's habit and day as one value, as the Habit tracker app's do, so a habit is ticked once a day even when two ticks come at once."
+    },
+    {
+      "date": "2026-12-02",
+      "text": "Each person's habits are their own: the Habits and Habit checks tables it makes are each person's, as the Habit tracker app's are."
     },
     {
       "date": "2026-12-02",

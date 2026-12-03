@@ -8,7 +8,7 @@
     "corporate",
     "business"
   ],
-  "description": "A staff directory for everyone, with salaries and private details in a table only chosen people can open.",
+  "description": "A staff directory for everyone, with salaries and private details in a table of their own, which everyone in the home sees until an owner or admin makes it private.",
   "uses": [
     "departments"
   ],
@@ -358,7 +358,7 @@
         "content": [
           {
             "type": "text",
-            "value": "Salaries and HR notes. Ask an owner or admin to make this table private in Data → Staff private details → Who can see it.",
+            "value": "Salaries and HR notes. Everyone in the home sees them until an owner or admin makes this table private (Data → Who can see it).",
             "size": "body"
           },
           {

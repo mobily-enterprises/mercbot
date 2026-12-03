@@ -59,6 +59,202 @@
       ]
     }
   ],
+  "scripts": [
+    {
+      "key": "chores_grown_up_approves",
+      "kind": "rule",
+      "summary": "Keeps approving a chore, taking an approval back and changing an approved chore's points to the home's grown-ups (its owners and admins).",
+      "settings": {
+        "table": "chores",
+        "on": [
+          "create",
+          "update"
+        ]
+      },
+      "code": "// A chore's points count once a grown-up approves it: only the home's owners and admins (its grown-ups) approve one, take\n// an approval back, or change an approved chore's points. Its doer ticks it Done; a bot, a job or a child never approves.\nconst GROWN_UPS = [\"owner\", \"admin\"];\n\nasync function main(input) {\n  const actor = input.actor || {};\n  if (actor.type === \"person\" && GROWN_UPS.includes(actor.role)) return {};\n  const chore = input.record || {};\n  const was = input.previous;\n  const approved = chore.status === \"Approved\";\n  const wasApproved = Boolean(was && was.status === \"Approved\");\n  if (approved && !wasApproved) return { refuse: \"Only a grown-up (an owner or admin of this home) approves a chore.\" };\n  if (wasApproved && !approved) return { refuse: \"Only a grown-up (an owner or admin of this home) takes an approval back.\" };\n  if (wasApproved && Number(chore.points || 0) !== Number(was.points || 0)) {\n    return { refuse: \"Only a grown-up (an owner or admin of this home) changes an approved chore's points.\" };\n  }\n  return {};\n}",
+      "tests": [
+        {
+          "name": "a child's Done chore isn't theirs to approve",
+          "input": {
+            "action": "update",
+            "record": {
+              "task": "Tidy up",
+              "who": "Maya",
+              "points": 5,
+              "status": "Approved"
+            },
+            "previous": {
+              "task": "Tidy up",
+              "who": "Maya",
+              "points": 5,
+              "status": "Done"
+            },
+            "actor": {
+              "type": "person",
+              "id": "2",
+              "name": "Maya",
+              "role": "member"
+            }
+          },
+          "expect": {
+            "refuse": "Only a grown-up (an owner or admin of this home) approves a chore."
+          }
+        },
+        {
+          "name": "a bot never approves a chore",
+          "input": {
+            "action": "update",
+            "record": {
+              "task": "Tidy up",
+              "who": "Maya",
+              "points": 5,
+              "status": "Approved"
+            },
+            "previous": {
+              "task": "Tidy up",
+              "who": "Maya",
+              "points": 5,
+              "status": "Done"
+            },
+            "actor": {
+              "type": "bot",
+              "id": "7",
+              "name": "Sweep",
+              "role": "bot"
+            }
+          },
+          "expect": {
+            "refuse": "Only a grown-up (an owner or admin of this home) approves a chore."
+          }
+        },
+        {
+          "name": "a chore isn't added already approved, but by a grown-up",
+          "input": {
+            "action": "create",
+            "record": {
+              "task": "Tidy up",
+              "who": "Maya",
+              "points": 5,
+              "status": "Approved"
+            },
+            "actor": {
+              "type": "person",
+              "id": "2",
+              "name": "Maya",
+              "role": "member"
+            }
+          },
+          "expect": {
+            "refuse": "Only a grown-up (an owner or admin of this home) approves a chore."
+          }
+        },
+        {
+          "name": "a grown-up approves a chore",
+          "input": {
+            "action": "update",
+            "record": {
+              "task": "Tidy up",
+              "who": "Maya",
+              "points": 5,
+              "status": "Approved"
+            },
+            "previous": {
+              "task": "Tidy up",
+              "who": "Maya",
+              "points": 5,
+              "status": "Done"
+            },
+            "actor": {
+              "type": "person",
+              "id": "1",
+              "name": "Pat",
+              "role": "owner"
+            }
+          },
+          "expect": {}
+        },
+        {
+          "name": "a child doesn't take an approval back",
+          "input": {
+            "action": "update",
+            "record": {
+              "task": "Tidy up",
+              "who": "Maya",
+              "points": 5,
+              "status": "Done"
+            },
+            "previous": {
+              "task": "Tidy up",
+              "who": "Maya",
+              "points": 5,
+              "status": "Approved"
+            },
+            "actor": {
+              "type": "person",
+              "id": "2",
+              "name": "Maya",
+              "role": "member"
+            }
+          },
+          "expect": {
+            "refuse": "Only a grown-up (an owner or admin of this home) takes an approval back."
+          }
+        },
+        {
+          "name": "a child doesn't change an approved chore's points",
+          "input": {
+            "action": "update",
+            "record": {
+              "task": "Tidy up",
+              "who": "Maya",
+              "points": 50,
+              "status": "Approved"
+            },
+            "previous": {
+              "task": "Tidy up",
+              "who": "Maya",
+              "points": 5,
+              "status": "Approved"
+            },
+            "actor": {
+              "type": "person",
+              "id": "2",
+              "name": "Maya",
+              "role": "member"
+            }
+          },
+          "expect": {
+            "refuse": "Only a grown-up (an owner or admin of this home) changes an approved chore's points."
+          }
+        },
+        {
+          "name": "a child ticks their chore Done",
+          "input": {
+            "action": "update",
+            "record": {
+              "task": "Tidy up",
+              "who": "Maya",
+              "points": 5,
+              "status": "Done"
+            },
+            "previous": {
+              "task": "Tidy up",
+              "who": "Maya",
+              "points": 5,
+              "status": "To do"
+            },
+            "actor": {
+              "type": "person",
+              "id": "2",
+              "name": "Maya",
+              "role": "member"
+            }
+          },
+          "expect": {}
+        }
+      ]
+    }
+  ],
   "definition": {
     "suggestions": {
       "chores": [

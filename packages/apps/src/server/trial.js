@@ -325,7 +325,8 @@ export function createTrial({ apps, runtime, scripts }) {
    * The row a press on rows runs on. The browser sends a script's row whole (D-166), so the Builder names it by its `id` among
    * the script's rows as the screen reads them now, or by its place (1 for the first). A table's row is its record's id, as
    * given. A saved test (D-175) names a row by what it shows, `{ "name": "Milk" }`, on any rows, so it never holds an id:
-   * the first row whose values those are.
+   * the first row whose values those are, among all a table's query's rows (the database narrows them to those values,
+   * runtime.js rowWhere), and when none is, the query's real number of rows.
    */
   async function rowOf(ctx, slug, loaded, screenKey, path, row, state, params) {
     const name = DATA_REFERENCE.exec(String(rowsPartAt(loaded.definition.screens[screenKey], path)?.rows || ""))?.[1];
@@ -337,18 +338,23 @@ export function createTrial({ apps, runtime, scripts }) {
     if (!name) {
       throw new GateError(400, "This press isn't on a list or table's rows, so it has no row to name.", { code: "apps_try_row_missing", params: { query: null } });
     }
-    const { records = [], totals } = await runtime.query(ctx, { slug, version: "draft", screen: screenKey, query: name, state, params, loaded });
-    const rows = query?.groupBy && Array.isArray(totals) ? totals : Array.isArray(records) ? records : [];
+    const ask = { slug, version: "draft", screen: screenKey, query: name, state, params, loaded };
+    const rowsOf = ({ records = [], totals }) => (query?.groupBy && Array.isArray(totals) ? totals : Array.isArray(records) ? records : []);
     if (byValues) {
       const matches = (entry) => entry && typeof entry === "object" && Object.entries(row).every(([key, wanted]) => sameValue(entry[key], wanted));
-      const found = rows.find(matches);
+      const narrowed = await runtime.query(ctx, script ? ask : { ...ask, testRow: row });
+      const found = rowsOf(narrowed).find(matches);
       if (found) return script ? found : String(found.id);
+      const all = script ? narrowed : await runtime.query(ctx, ask);
+      const rows = rowsOf(all);
+      const count = all.total ?? rows.length;
       const shown = rows.slice(0, 5).map((entry) => JSON.stringify(Object.fromEntries(Object.keys(row).map((key) => [key, entry?.[key] ?? null])))).join(", ");
-      throw new GateError(400, `No row with ${JSON.stringify(row)} in ${name}'s rows (${rows.length}${rows.length ? `, such as ${shown}` : ""}).`, {
+      throw new GateError(400, `No row with ${JSON.stringify(row)} in ${name}'s rows (${count}${rows.length ? `, such as ${shown}` : ""}).`, {
         code: "apps_try_row_missing",
         params: { query: name }
       });
     }
+    const rows = rowsOf(await runtime.query(ctx, ask));
     const place = /^[1-9]\d*$/u.test(String(row ?? "")) ? Number(row) : null;
     const byId = rows.find((entry) => entry?.id !== undefined && entry?.id !== null && String(entry.id) === String(row));
     const found = byId ?? (place ? rows[place - 1] : undefined);

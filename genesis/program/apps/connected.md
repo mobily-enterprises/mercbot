@@ -23,8 +23,8 @@ admins allowed it, and never in a public app.
   tab (`GET …/apps/:app/scripts` answers `connected: { allowed, choices, isPublic }`), each change audited. An app with
   any is never public and a public app gets none (409 `apps_connected_public` both ways; `ck_apps_connected_internal` in
   the database).
-- `connected.actions()` and `connected.run(app, action, input, account?)` for `action`, `source` and `job` scripts
-  (`hostFor`), through the bots' `mercbot.app-connected` (apps' late requirement): as the member in the call, or for a
+- `connected.actions()` and `connected.run(app, action, input, account?)` for `action` and `job` scripts
+  (`hostFor`; never `source`, refused when saved, D-136 amended 2026-12-02), through the bots' `mercbot.app-connected` (apps' late requirement): as the member in the call, or for a
   job `app_scripts.runs_as_user_id` (set from the call's person when a job is saved or turned on, cleared by
   `scripts.forgetPerson` when the bots see them leave); refused for a visitor, an app not allowed, a job with no person,
   past 5 calls a run and an answer over 1 MB. A button (`"button"`) may change; everything else reads (`"read"`). A

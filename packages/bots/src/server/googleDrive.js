@@ -2,7 +2,7 @@
 // comments, and copies of the bot's own files kept there. googleApps.js offers these with the rest
 // of the Google calls.
 
-import { ConnectedAppError, unlessBusy } from "./connectedApps.js";
+import { ConnectedAppError, cappedBody, unlessBusy } from "./connectedApps.js";
 import { call } from "./googleApi.js";
 
 const DRIVE = "https://www.googleapis.com/drive/v3/files";
@@ -189,10 +189,20 @@ const EXPORTS = {
     txt: "text/plain"
   }
 };
-async function bytes(key, url) {
+/** What a read of a file's text takes at most: its first 60,000 characters, 4 bytes each at most in UTF-8. */
+const TEXT_CHARS = 60000;
+
+/**
+ * A file's bytes as they arrive, never more than `max` (connectedApps.js cappedBody): past it refused, or with `cut`
+ * the bytes so far.
+ * @param {import("./connectedApps.js").AppKey} key
+ * @param {string} url
+ * @param {{ max?: number, cut?: boolean }} [limit]
+ */
+async function bytes(key, url, limit = {}) {
   const response = await key.fetch(url, { headers: { authorization: `Bearer ${key.token}` }, signal: AbortSignal.timeout(120000) });
   if (!response.ok) await call(key, url);
-  return Buffer.from(await response.arrayBuffer());
+  return (await cappedBody(response, limit)).data;
 }
 
 /** A file's contents as text, for Google's documents and text files. */
@@ -207,7 +217,7 @@ export async function readFileText(key, id) {
   const url = exported
     ? `${DRIVE}/${encodeURIComponent(id)}/export?mimeType=${encodeURIComponent(exported)}`
     : `${DRIVE}/${encodeURIComponent(id)}?alt=media`;
-  return { name: file.name, text: (await bytes(key, url)).toString("utf8").slice(0, 60000) };
+  return { name: file.name, text: (await bytes(key, url, { max: TEXT_CHARS * 4, cut: true })).toString("utf8").slice(0, TEXT_CHARS) };
 }
 
 /** A file's bytes to keep, as it is or exported to another format (pdf, docx, xlsx, pptx, csv, txt, html). */

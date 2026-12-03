@@ -27,6 +27,8 @@ import { createAppWebhooks } from "./appWebhooks.js";
 // (on a timetable, or when a table's records change). They run sealed off in QuickJS; everything
 // they read or write goes through the data gate, audited as the script.
 const RUNS_KEPT = 200;
+// The coding loop's rounds the Logic tab shows of each script, newest first.
+const ROUNDS_SHOWN = 5;
 // What a claimed job's run reads of its script, with the home it runs in.
 const SCRIPT_FIELDS = [
   "id",
@@ -45,6 +47,21 @@ const SCRIPT_FIELDS = [
 ];
 // Run rows written per statement: 7 values each, well under PostgreSQL's 65,535 parameters.
 const RUNS_PER_INSERT = 1000;
+// A script's coding-loop rounds kept (its Logic tab shows the newest 5), and the batches of a thousand one sweep deletes.
+const ROUNDS_KEPT = 50;
+const PRUNE_BATCHES = 50;
+
+/**
+ * Each script's coding-loop rounds past its newest ROUNDS_KEPT, in every home, deleted a thousand at a time, so a sweep
+ * after a long while holds no lock for long.
+ */
+async function pruneRounds(repository, appScriptRounds, options) {
+  for (let batch = 0; batch < PRUNE_BATCHES; batch += 1) {
+    const rounds = await repository.roundsPastNewest(ROUNDS_KEPT, RUNS_PER_INSERT, options);
+    if (rounds.length) await appScriptRounds.deleteWhere({ id: rounds }, options);
+    if (rounds.length < RUNS_PER_INSERT) return;
+  }
+}
 // The kinds of script whose run changes records all or nothing, in one transaction (D-140): rules only read.
 const WHOLE_RUNS = new Set(["action", "job", "source"]);
 
@@ -63,6 +80,27 @@ async function wholeRun(gate, ctx, start) {
     }
   });
 }
+
+/**
+ * What a run's ctx takes from what started it (`reach`, execute): a visitor's access (D-66), a draft preview's practice
+ * copy (D-71), a bot's call of a tool that only reads, so nothing it calls may change anything (D-164), and a bot's run
+ * in a chat (an app's tool, a tryout, a view's query, a rule on its save), which reaches only the private tables
+ * everyone who can open the chat may read (D-112, tableGuard.js).
+ */
+const reachedBy = (reach) => ({
+  ...(reach?.visitor ? { visitor: reach.visitor, access: reach.access } : {}),
+  ...(reach?.practice ? { practice: reach.practice } : {}),
+  ...(reach?.readOnly ? { readOnly: true } : {}),
+  ...(reach?.chatReaders ? { chatReaders: reach.chatReaders } : {})
+});
+
+/**
+ * A rule's reach from the save it's on: a save in a transaction (a script's run, a template update's tests) runs its
+ * rules in it, reading what it wrote; a bot's in a chat, as the chat may (D-112).
+ */
+const ruleReach = (ctx) => (ctx.practice || ctx.txOptions || ctx.chatReaders
+  ? { practice: ctx.practice, joins: Boolean(ctx.txOptions), chatReaders: ctx.chatReaders }
+  : null);
 
 /**
  * A removed app's jobs start again as it's brought back (D-149), from then on: each timetable's next slot from now, and
@@ -316,16 +354,19 @@ export function createScripts({
         via: run.via
       }))
     }));
-    const { records: rounds } = await appScriptRounds.query({ filters: { appId: app.id }, sort: ["-id"], page: { size: 50 } }, passedOn(options));
+    // Each script's newest coding-loop rounds, in one statement however many rounds the app had (appsRepository latestRounds).
+    const latest = await repository.latestRounds(app.id, rows.map((row) => row.key), ROUNDS_SHOWN, passedOn(options));
+    const roundsOf = Map.groupBy(latest, (round) => round.scriptKey);
     return {
-      scripts,
-      rounds: rounds.map((round) => ({
-        script: round.scriptKey,
-        round: round.round,
-        passed: round.passed,
-        failed: round.failed,
-        failures: round.failures,
-        at: round.createdAt
+      scripts: scripts.map((script) => ({
+        ...script,
+        rounds: (roundsOf.get(script.key) || []).map((round) => ({
+          round: round.round,
+          passed: round.passed,
+          failed: round.failed,
+          failures: round.failures,
+          at: round.createdAt
+        }))
       })),
       // The bots' and pictures' work its scripts queued (D-136).
       aiWork: await aiWork.listFor(app.id, options)
@@ -460,10 +501,7 @@ export function createScripts({
       options: passedOn(options),
       actor: { type: "script", id: row.id, name: row.summary.slice(0, 80) },
       via: { kind: "script", appId: row.appId, scriptId: row.id, script: row.key, trigger: via },
-      ...(reach?.visitor ? { visitor: reach.visitor, access: reach.access } : {}),
-      ...(reach?.practice ? { practice: reach.practice } : {}),
-      // A bot's call of a tool that only reads (D-164): nothing it calls may change anything.
-      ...(reach?.readOnly ? { readOnly: true } : {}),
+      ...reachedBy(reach),
       // Private tables as its person (D-138); personal tables, everyone's records, each new one naming whose (D-145).
       ...(row.kind === "job" ? { person: row.runsAsUserId ?? null, everyone: true } : {})
     };
@@ -592,8 +630,7 @@ export function createScripts({
           actor: await whoActed({ type: "person", ...ctx.actor }, ctx.options)
         },
         { kind: "rule", table: table.key, by: ctx.via?.kind || null },
-        // A save in a transaction (a script's run, a template update's tests) runs its rules in it, reading what it wrote.
-        ctx.practice || ctx.txOptions ? { practice: ctx.practice, joins: Boolean(ctx.txOptions) } : null,
+        ruleReach(ctx),
         runs,
         ctx.txOptions ?? ctx.options
       );
@@ -708,14 +745,15 @@ export function createScripts({
     }
   }
 
-  /** Keeps each script's newest RUNS_KEPT runs, in every home. */
+  /** Keeps each script's newest RUNS_KEPT runs and its coding rounds (pruneRounds), and apps' recent send counts. */
   async function prune() {
     const options = { context: systemContext("prune old script runs") };
-    await Promise.all([connectedApps.prune(options), webhooks.prune(options)]);
+    await Promise.all([connectedApps.prune(options), webhooks.prune(options), sending.prune(options)]);
     const ids = await repository.runsPastNewest(RUNS_KEPT, options);
     for (let start = 0; start < ids.length; start += RUNS_PER_INSERT) {
       await appScriptRuns.deleteWhere({ id: ids.slice(start, start + RUNS_PER_INSERT) }, options);
     }
+    await pruneRounds(repository, appScriptRounds, options);
   }
 
   const appOf = (slug, options) => apps.find(slug, options);

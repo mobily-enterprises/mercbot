@@ -56,9 +56,7 @@
           "write": [
             "name",
             "email",
-            "message",
-            "status",
-            "received"
+            "message"
           ]
         }
       }

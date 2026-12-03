@@ -35,6 +35,16 @@ test("any kind of AI may be left out without stopping startup", () => {
   assert.deepEqual(aiSettingsProblems({ ...ALL, AI_ECONOMY_API_KEY: "  " }), []);
 });
 
+test("a staging or production start stops while MERCBOT_TRACE_DIR, which writes what the AI is sent to disk, is set", () => {
+  for (const APP_ENV of ["staging", "production"]) {
+    assert.throws(() => checkAiSettings({ ...ALL, APP_ENV, NODE_ENV: "production", MERCBOT_TRACE_DIR: "/tmp/traces" }), {
+      message: `Mercbot's AI isn't set up. MERCBOT_TRACE_DIR is set, and it writes everything sent to the AI to disk: it's for development only, so remove it in ${APP_ENV}.`
+    });
+    assert.doesNotThrow(() => checkAiSettings({ ...ALL, APP_ENV, NODE_ENV: "production", MERCBOT_TRACE_DIR: "  " }), APP_ENV);
+  }
+  assert.doesNotThrow(() => checkAiSettings({ ...ALL, APP_ENV: "development", MERCBOT_TRACE_DIR: "/tmp/traces" }));
+});
+
 test("what a kind of AI still needs is its type and its key, or only the one missing", () => {
   assert.deepEqual(aiSettingsNeeded({}, "premium"), ["AI_PREMIUM_PROVIDER", "AI_PREMIUM_API_KEY"]);
   assert.deepEqual(aiSettingsNeeded({ ...ALL, AI_ECONOMY_API_KEY: "  " }, "economy"), ["AI_ECONOMY_API_KEY"]);

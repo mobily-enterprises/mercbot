@@ -10,7 +10,7 @@ import { GateError } from "./validate.js";
 
 // Outside web services for scripts (D-35, owner 2026-10-29): only https origins a home's owners or
 // admins allowed, never private network addresses (checked on the address actually connected to,
-// so DNS can't be switched after the check), no redirects, 10 s and 1 MB per call. Secret headers
+// so DNS can't be switched after the check), no redirects, 10 s in all and 1 MB per call. Secret headers
 // (API keys) are sealed with the vault key and added here; scripts never see them. The list is AppsFeature's
 // app_web_access, in the home of each call's options. A call that can change something there (any method but
 // GET) is an outbound webhook: outside production (APP_ENV, D-87) a test copy checks it like a real one, logs it and
@@ -130,7 +130,16 @@ export function createWebAccess({ resources, env, insecure = false }) {
       return { status: 200, ok: true, headers: { "content-type": "" }, text: "", json: null, simulated: true };
     }
     const client = url.protocol === "https:" ? https : http;
-    return new Promise((resolve, reject) => {
+    return new Promise((resolveCall, rejectCall) => {
+      // 10 s for the whole call, not only between bytes: an address that keeps sending a little at a time never
+      // holds the connection past the run that made it.
+      let deadline = null;
+      const settled = (done) => (value) => {
+        clearTimeout(deadline);
+        done(value);
+      };
+      const resolve = settled(resolveCall);
+      const reject = settled(rejectCall);
       const request = client.request(
         url,
         { method: verb, headers: { "user-agent": "Mercbot-script", ...sent }, lookup: checkedLookup, timeout: TIMEOUT_MS },
@@ -169,6 +178,7 @@ export function createWebAccess({ resources, env, insecure = false }) {
       );
       request.on("timeout", () => request.destroy(new Error("the address didn't answer within 10 seconds")));
       request.on("error", (error) => reject(new Error(error.message)));
+      deadline = setTimeout(() => request.destroy(new Error("the address didn't finish answering within 10 seconds")), TIMEOUT_MS);
       if (payload !== null) request.write(payload);
       request.end();
     });

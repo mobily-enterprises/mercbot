@@ -33,3 +33,22 @@ describe("the team's reads", () => {
     expect(team.people.value.map((person) => person.name)).toEqual(["Anna Rossi", "Ben Neri"]);
   });
 });
+
+describe("news of many bots at once", () => {
+  /** How many times news of `count` bots, all heard while the first read is on its way, reads the bots' list. */
+  async function readsFor(count) {
+    botsApi.list.mockReset();
+    const first = held();
+    botsApi.list.mockReturnValueOnce(first.answer).mockResolvedValue({ bots: [{ id: "1", name: "Mercbot" }, { id: "2", name: "Chef" }] });
+    const team = useTeam({ homeSlug: () => "casa", reportFailure: vi.fn() });
+    const reads = Array.from({ length: count }, () => team.loadBots());
+    first.release({ bots: [{ id: "1", name: "Mercbot" }] });
+    await Promise.all(reads);
+    return { reads: botsApi.list.mock.calls.length, names: team.bots.value.map((bot) => bot.name) };
+  }
+
+  it("reads the bots' list twice for eight bots' news, as for two, and shows the list read after the last news", async () => {
+    expect(await readsFor(2)).toEqual({ reads: 2, names: ["Mercbot", "Chef"] });
+    expect(await readsFor(8)).toEqual({ reads: 2, names: ["Mercbot", "Chef"] });
+  });
+});

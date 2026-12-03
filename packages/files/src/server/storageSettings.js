@@ -7,7 +7,7 @@ import { hasPermission } from "@jskit-ai/kernel/shared/support";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { GOING, alreadyMoving } from "./fileMoves.js";
 import { FilesError } from "./fileStore.js";
-import { checkStorage } from "./remoteMounts.js";
+import { privateStorage } from "./remoteMounts.js";
 
 // While a move of the home's files runs, they're read-only (D-80).
 const moving = () =>
@@ -69,17 +69,14 @@ export function createStorageSettings({
 
   /**
    * Refuses a WebDAV address that is, or whose name resolves to, a private, loopback or link-local address (D-208,
-   * amended). A name that doesn't resolve is left to the storage's own check, which then can't reach it either. The
-   * check is at saving: the copy's own rclone resolves the name again when it connects.
+   * amended). A name that doesn't resolve is left to the storage's own check, which then can't reach it either. Its
+   * rclone then reaches it only through a gateway that checks every connection and redirect again (remoteMounts.js
+   * `reach`), so a name pointed at a private address later reaches nothing there either.
    */
   async function refusePrivate(url) {
     const host = new URL(url).hostname.replace(/^\[(.*)\]$/u, "$1");
     const addresses = isIP(host) ? [host] : (await lookupAll(host).catch(() => [])).map((answer) => answer.address);
-    if (addresses.some(isPrivateAddress)) {
-      throw new FilesError(400, "That address is on a private network, which this copy of Mercbot doesn't reach. Use your storage's address on the internet.", {
-        code: "files_storage_webdav_private"
-      });
-    }
+    if (addresses.some(isPrivateAddress)) throw privateStorage();
   }
 
   /** Where a running move takes the home's files (fileMoves.js), unsealed, or null. */
@@ -264,7 +261,7 @@ export function createStorageSettings({
    */
   async function unreadable(homeId, current) {
     try {
-      if (current.kind === "webdav") await checkStorage(env, current);
+      if (current.kind === "webdav") await mounts.check(current);
       if (current.kind !== "drive") return null;
       await drive.ready(homeId, current);
       const look = await drive.look(homeId, current);
@@ -322,7 +319,7 @@ export function createStorageSettings({
         : previous?.url === url && previous?.user === user ? previous.password : "";
       const settings = { url, user, password, vendor: input.vendor === "nextcloud" ? "nextcloud" : "other" };
       if (!webdavPrivate) await refusePrivate(url);
-      await checkStorage(env, settings);
+      await mounts.check(settings);
       next = { kind: "webdav", ...settings, ...remembered };
     }
     const current = previous?.kind ? previous : { kind: "mercbot" };

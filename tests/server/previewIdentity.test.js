@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { executeManagedPreviewIdentityRequest } from "@jskit-ai/auth-web/server/managedPreviewIdentity";
 import { SINGLE_USER_EMAIL } from "../../packages/account/src/server/thisCopy.js";
 import { loadKey } from "../../packages/single-user/src/server/key.js";
@@ -54,4 +57,51 @@ test("the Preview opens the copy with its key as its one person, and closes it b
   status = 401;
   const turnedBack = await run(ask("login-as", SINGLE_USER_EMAIL));
   assert.deepEqual([turnedBack.ok, turnedBack.code, turnedBack.statusCode, turnedBack.setCookie], [false, "mercbot_not_opened", 502, []]);
+});
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+
+/** tools/preview-identity run as the host runs it, with the copy's data folder and one request; answers its reply. */
+function previewIdentityCommand(dataFolder, request) {
+  return new Promise((resolve, reject) => {
+    const command = spawn(process.execPath, ["tools/preview-identity", dataFolder], {
+      cwd: ROOT,
+      env: { PATH: process.env.PATH, HOME: process.env.HOME },
+      stdio: ["pipe", "pipe", "inherit"]
+    });
+    let output = "";
+    command.stdout.on("data", (chunk) => {
+      output += chunk;
+    });
+    command.once("error", reject);
+    command.once("exit", () => resolve(JSON.parse(output)));
+    command.stdin.end(JSON.stringify(request));
+  });
+}
+
+test("the Preview's command sends the copy's key only to this computer or the host's own launch address", async (t) => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "mercbot-preview-command-"));
+  const asked = [];
+  const copy = http.createServer((request, response) => {
+    asked.push(request.url);
+    response.writeHead(200, { "set-cookie": "mercbot_key=k; Path=/; HttpOnly; SameSite=Strict" }).end("Open Mercbot");
+  });
+  await new Promise((resolve) => copy.listen(0, "127.0.0.1", resolve));
+  t.after(() => {
+    copy.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const key = loadKey({ MERCBOT_DATA_DIR: dir });
+  const signIn = (origin) => ({ ...ask("login-as", SINGLE_USER_EMAIL), target: { origin } });
+
+  // Nowhere else: another host, the host's launch name inside another name, or this computer over https.
+  for (const origin of ["http://mercbot.invalid", "http://vibe64-launch-0123456789ab.invalid", "http://x.vibe64-launch-0123456789ab.invalid", `https://127.0.0.1:${copy.address().port}`]) {
+    const refused = await previewIdentityCommand(dir, signIn(origin));
+    assert.deepEqual([refused.ok, refused.code], [false, "jskit_managed_preview_identity_target_invalid"], origin);
+  }
+  assert.deepEqual(asked, []);
+
+  const opened = await previewIdentityCommand(dir, signIn(`http://127.0.0.1:${copy.address().port}`));
+  assert.equal(opened.ok, true);
+  assert.deepEqual(asked, [`/open?key=${key}`]);
 });

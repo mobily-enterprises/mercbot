@@ -5,6 +5,8 @@ import MercbotChatAvatar from "./MercbotChatAvatar.vue";
 import MercbotTemplateTag from "./MercbotTemplateTag.vue";
 import MercbotPluginLogo from "./MercbotPluginLogo.vue";
 import { botsApi } from "./botsApi.js";
+import { chatsApi } from "./chatsApi.js";
+import { toChatRow } from "./chatDirectory.js";
 import { paletteCommands, paletteEntries } from "./paletteEntries.js";
 import { pluginsApi } from "./pluginsApi.js";
 import { useShellInitials } from "./shellInitials.js";
@@ -32,6 +34,8 @@ const input = ref(null);
 const list = ref(null);
 const apps = ref([]);
 const routines = ref([]);
+// The archived chats the server found by the typed letters: the shell's list leaves them out until shown.
+const archivedFound = ref([]);
 const messages = ref([]);
 // Files, charts and pages bots made in the person's chats, found by name before messages.
 const files = ref([]);
@@ -48,28 +52,35 @@ watch(open, async (value) => {
   input.value?.focus();
   if (list.value) list.value.scrollTop = 0;
   pluginsApi.list().then((result) => { apps.value = result.plugins; }).catch(() => { apps.value = []; });
-  botsApi.search("").then((result) => { routines.value = result.routines; }).catch(() => { routines.value = []; });
 });
 
-// Message text is searched on the server, a moment after typing stops.
+// Routines and archived chats (from the first letter), and message text and made files (from the second), are searched
+// on the server, a moment after typing stops.
 let messageTimer = null;
 watch(query, (text) => {
   active.value = 0;
   clearTimeout(messageTimer);
+  routines.value = [];
+  archivedFound.value = [];
   messages.value = [];
   files.value = [];
   searchProblem.value = "";
-  if (text.trim().length < 2) {
+  if (!text.trim()) {
     searching.value = false;
     return;
   }
   searching.value = true;
   messageTimer = setTimeout(async () => {
-    const found = await botsApi.search(text.trim()).catch(() => null);
+    const [found, tucked] = await Promise.all([
+      botsApi.search(text.trim()).catch(() => null),
+      chatsApi.archived({ q: text.trim() }).catch(() => null)
+    ]);
     if (query.value !== text) return;
+    routines.value = found?.routines || [];
+    archivedFound.value = (tucked?.chats || []).map(toChatRow);
     messages.value = found?.messages || [];
     files.value = found?.files || [];
-    searchProblem.value = found ? "" : "Messages and files couldn't be searched just now. Try again.";
+    searchProblem.value = found && tucked ? "" : "Routines, archived chats, messages and files couldn't be searched just now. Try again.";
     searching.value = false;
   }, 150);
 });
@@ -79,7 +90,7 @@ const COMMANDS = computed(() => paletteCommands({ settingsSections: props.settin
 const entries = computed(() => paletteEntries({
   needle: query.value.trim().toLowerCase(),
   me: props.me,
-  chats: props.chats,
+  chats: [...props.chats, ...archivedFound.value.filter((found) => !props.chats.some((chat) => chat.id === found.id))],
   bots: props.bots,
   people: props.people,
   commands: COMMANDS.value,

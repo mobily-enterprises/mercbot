@@ -117,6 +117,20 @@ owner.
 
 Browser profiles no longer stay on one machine: see D-19.
 
+*Still single-server (2026-12-02): a route's rate limit (JSKIT's route `rateLimit`: signing in, and the routes that
+call a paid AI or another service, reading a Vault photo, an account's sign-in, its API credentials and its app's
+users, and this copy's link to a hub) is counted in each server process's memory, so behind a proxy one address gets
+the limit once from every server: ten a minute is ten times the number of servers. To fix: JSKIT counts each route's
+requests in PostgreSQL, shared by every server, a change for JSKIT's owner in the framework.*
+
+*Database connections (2026-12-02): each server keeps its own pool of PostgreSQL connections, plus one that listens
+for notices. JSKIT gave Knex no pool size, so every server kept Knex's default (2 open while idle, up to 10), and about
+nine servers filled PostgreSQL's default `max_connections` of 100. A server's pool now takes `DB_POOL_MIN` (default 0:
+none kept open while idle) and `DB_POOL_MAX` (default 10) from its environment, so an operator sizes the servers
+together: their number times `DB_POOL_MAX` plus one each stays under the database's limit. A value that isn't a whole
+number, or a minimum past the maximum, stops the server starting, saying which. JSKIT's database runtime is patched for
+it (`patches/@jskit-ai+database-runtime+0.1.297.patch`) until JSKIT reads them itself.*
+
 ## D-16 — The copy's own keys, no plans (2026-10-25)
 
 Mercbot runs on the copy's own model provider keys. There are no plans, weekly
@@ -1067,6 +1081,37 @@ Visitors:
   what their public screens use.
 - Mercbot keeps the grammar, the save check, which app is public and the fence; a copy built on Mercbot that serves
   visitors adds their routes and sign-in.
+
+*Amended 2026-12-02 (security pass, templates' questions 1 and 3; the person chose the recommended answers): a public
+form's fixed presets (a status, "=today()", "=now()") are the app's to write, never a visitor's, so they're no longer in
+`write`: the runtime writes them past the fence for that one create (`runtime.action`, `withPresets` in
+`server/visitorAccess.js`), and the save check and the earlier apps' derivation leave them out (`isFixedPreset` in
+`shared/visitorAccess.js`). A preset of the page's param ("=params.id") is still the visitor's to pick, held to `write`
+and to the records they reach. Customer feedback's visitor could file theirs as "Followed up": Customer feedback, Event
+sign-ups, Contact form and Visitor sign-in list them no more, and an app made before loses them with its update (a
+narrowing). Inside the home, two templates' approvals are held by a rule on saving, which sees who acted
+(`input.actor`'s role): on Chores and points only a grown-up (an owner or admin) approves a chore, takes an approval
+back or changes an approved chore's points; on Expense claims only an owner or admin approves, rejects or pays a claim
+or takes that back, never on a claim of their own. A bot or a job does neither. And the Publishing desk's rule saves a
+bot's (or a job's) new post as a Draft, whatever status it asks for: only a person queues one. Proved by
+`appsPublicTemplates.integration.test.js`, `appsCheck.test.js`, the four apps' template tests and
+`appsChoresTemplate`, `appsExpensesTemplate` and `appsContentCalendarTemplate.integration.test.js`, each seen to fail
+first.*
+
+*Amended again 2026-12-02 (security pass, follow-ups): "never on a claim of their own" is gone. On a person's own copy
+(D-81) its one person is the home's only owner and its only claimant, so they could never approve an expense: owners
+and admins decide any claim, their own too; members, bots and jobs none. And a claim's total adds up its items, which a
+claimant could still add or change once their claim was approved or paid, raising what was approved: Expense claims'
+second rule (`claim_items_settled`) lets only an owner or admin add an item to an Approved or Paid claim, change one of
+its items or move one in or out of it, never a bot or a job ("Lyon is approved: only an owner or admin of this home adds
+to it or changes what it claims."). Taking an item away isn't held: rules see creates and updates, not removals. The
+Publishing desk's rule also refuses a bot (or any caller that isn't a person or a script) taking a post out of Draft,
+to Queued, Typed in or Posted ("Only a person approves a post: “<title>” stays a draft until someone approves it."), as
+its data_update could, and a bot's new post is a Draft whatever status it asks for, Typed in and Posted included. Approve
+all's script still queues: an action runs only from a person's button, or as a tool its makers marked, which
+`approve_story` isn't. Apps made before take both with their update. Proved by `appsExpensesTemplate` (the home's only
+owner approves their own claim; an approved or paid claim's items change only by an owner or admin) and
+`appsContentCalendarTemplate.integration.test.js` (a bot never takes a post out of Draft), each seen to fail first.*
 
 ## D-67 — Every app moves to visitor access; Overview narrows it (2026-11-08)
 
@@ -4677,6 +4722,13 @@ columns, the everyone chat Rooms' first row with no block while it's the only pi
 
 *Amended by D-137 (2026-11-27): jobs and public forms may notify members and send email, switched on per app.*
 
+*Amended (2026-12-02, the person, in the Security pass): a screen's data script has no connected apps. It runs as
+whoever opens the screen and can write what it reads into shared records, so an app one member writes could copy
+another member's mail into a table everyone sees. `hostFor` gives `connected` only to buttons and jobs (a button is the
+person's own press; a job uses its own person's), and saving a data script that uses it is refused, saying to read
+them in a button's script or a job instead; the Builder is told the same. No shipped template's data script used it.
+Below, "a screen's data" no longer has `connected.actions()` and `connected.run`.*
+
 *Amended (2026-11-28, the person, after Study on a live server couldn't read a book: installed without AI, its job was
 refused and the book sat "Waiting for its file"): an owner or admin installing a template that needs AI switches it on
 with the install (`installTemplate`'s `allowAi`, which only the install route, owners and admins, passes); the Builder,
@@ -4763,6 +4815,20 @@ The owner chose, per table: everyone, owners and admins only, or named people.
 - A public app's visitors keep to its visitor access (D-66), private or not.
 
 Proved by `tests/server/appsPrivateTables.integration.test.js`, with the same queries at 1 private table and 50.
+
+*Amended 2026-12-02 (security pass, templates' question 2; the person chose the recommended answer): a template can't
+make a table private as it installs, so none promises it. Staff records says its private details are everyone's in the
+home until an owner or admin makes the table private (its Private page says where: Data → Who can see it), where it
+promised "a table only chosen people can open"; Leeway (Time off tracker) says the same of the Leave requests table, sick leave
+included, the first time someone's sick leave is recorded, and keeps the reason out of its note. Proved by
+`appsStaffTemplate.integration.test.js`, seen to fail first.*
+
+*Amended again 2026-12-02 (security pass, chat readers): a bot in a chat reads as the person it helps and, with D-112's
+one reading rule, as everyone who can open the chat. The gate keeps both: a bot's call carries the chat's readers
+(`ctx.chatReaders`), and a private table counts as readable only when every one of them may read it (`tableGuard.js`
+readableByAll). So its data tools, links, roll-ups and the calculated fields from them, `app_call`, `app_try`, a view's
+queries and the rules on its saves reach it no further than the chat may; direct reads are refused 403
+`apps_table_private`. Proved by `chatTableReach.integration.test.js`, seen to fail first.*
 
 ## D-139 — Scripts belong to an app's draft (2026-11-27)
 
@@ -5052,6 +5118,28 @@ saw them. `journal_entries` and `workouts` are personal now. An app made before 
 Proved by `appsUpgrades.test.js`, `appsUpgrades.integration.test.js`, `appsJournalTemplate.integration.test.js`,
 `appsWorkoutsTemplate.integration.test.js` and `tests/client/appsActivityLoads.vitest.js`, each seen to fail first.
 
+*Amended 2026-12-02 (security pass, question 1; the person chose the recommended answer): no audit entry said whom a bot
+or script was working for, so the own step gave a record a person's bot wrote (a journal entry, a workout) to whoever
+pressed Update. From now on a change a bot or script makes records, in its audit entry's `via`, the `person` it acted
+for: the call's own (the person the bot works for, a button's presser, a job's person), never its input
+(`dataGate.auditRow`, `tableGuard.actingPerson`). The own step gives a record to the person of its first create that
+names one, the actor when a person made it, else that `via.person` (`appsRepository.recordMaker`); only a record whose
+create names no person (one made before this, a job's whose person had left) goes to the person running the upgrade.
+Proved by `appsUpgrades.integration.test.js` (a bot writes a record for Kim, Pat runs the upgrade, the record is Kim's;
+a job's record naming no person is Pat's), seen to fail first.*
+
+*Amended 2026-12-02 (security pass, templates' questions; the person chose the recommended answers): Habit tracker
+(`habits`, `habit_checks`) and Job applications (`job_applications`) read as each person's own, yet every member of the
+home saw them: they're personal now, and an app made before takes it with the same `each-persons-own` upgrade. A run's
+own steps take a table an earlier step of the same run made personal as no longer shared (`own`'s `owned` in
+`dataUpgrades.js`), so Habit checks follows Habits though Habits' Ticks adds it up, in an update and in an install onto
+shared tables alike. A bot template's own table can say `"personal": true` (`tableCatalog.ensureOwnTable`), and one its
+app keeps personal must: Streak's habits and Waypoint's job applications are each person's own when the bot comes before
+its app. A home whose bot made them shared before keeps them so until its app is installed or updated. Family health
+stays the family's, as a family shares it: its words now say everyone in the home sees it, where they said "Best kept
+private". Proved by `appsHabitsTemplate`, `appsJobApplicationsTemplate`, `appsFamilyHealthTemplate` and
+`appsCatalog.integration.test.js` and `templateChecks.test.js`, each seen to fail first.*
+
 ## D-146 — Apps run programs on their bot's computer; Learn to program and Make your own LLM (2026-11-28)
 
 *Amends D-145: an app's job watching a personal table hears every person's changes, as its run already reads them.*
@@ -5192,6 +5280,13 @@ system part byte for byte across turns while what's on screen differs, a new bri
 `appTellChats.integration.test.js`, `appsCourseChats.integration.test.js` (one exchange a course), `appsStudy.integration.test.js`,
 `appsLearnToProgram.toolbox.js`, and the client tests `appSnapshot.vitest.js`, `appBotChat.vitest.js`,
 `sidebarApps.vitest.js`, `chatDirectory.vitest.js` and `chatList.vitest.js`.
+
+*Amended 2026-12-02 (security pass, question 3; the person chose the recommended answer): the guide is one text for
+everyone who talks to the app's bot, yet it described private tables' (D-138) fields, choices and formulas, and the
+private tables the app's tables only link to. A table not everyone may read is now left out unless the app's screens or
+scripts name it; one they name is listed by its name alone ("private: only some people may see it, so its fields aren't
+described here"), its links followed no further; and a roll-up adding one up says what it adds up, never which of its
+fields. Proved by `appGuide.test.js`, seen to fail first.*
 
 ## D-148 — Templates come with their natural bot from the library (2026-11-28)
 
@@ -6109,6 +6204,24 @@ removed a fork) and `tests/client/appUpdateDialog.vitest.js`, each seen to fail 
 *Amended 2026-12-02 (review, question 20, D-145): a third kind of step, `own: { table }`, makes a template's table each
 person's own in an app installed before.*
 
+*Amended 2026-12-02 (security pass, question 2; the person chose the recommended answer): the Builder's template_update
+let any member run an update's pending upgrades over the whole home's records, while Has updates and app_data_upgrade
+were already owners' and admins'. An update with upgrades to run is now an owner's or admin's however it comes
+(`updateFromTemplate`): anyone else is refused with 403 `apps_upgrade_forbidden` ("<App>'s update moves the home's
+records, so only the home's owners and admins can update it: ask one of them to."), checked before any table, bot or
+record changes. An update with no upgrades to run is still any member's. Proved by `appsUpgrades.integration.test.js`
+(a member's template_update through the Builder, refused and nothing changed; one with no upgrades, done), seen to fail
+first.*
+
+*Amended again 2026-12-02 (security pass, follow-ups): an install does the same work when the template makes a table
+each person's own that the home already shares (installing again, or a copy that shares): its own step gives out the
+whole home's records. The Builder's template_install and the install route are any member's, so a member reassigned
+everyone's records. That install is now an owner's or admin's too, refused with 403 `apps_upgrade_forbidden`
+("Installing <Template> makes records everyone in the home shares each person's own, so only the home's owners and
+admins can install it here: ask one of them to.") before any table, app or record changes; an install that moves
+nobody's records is still any member's. Proved by `appsUpgrades.integration.test.js` (a member's template_install through
+the Builder, refused and nothing changed; a member's install of a new app, done), seen to fail first.*
+
 ## D-170 — An app's screens in Material 3's canonical layouts, actions in the bar, and dialogs in Mercbot's frame (2026-11-30)
 
 The owner wants an app's screens to be a Material 3 masterclass, with Shopping the reference. An independent audit of
@@ -6337,6 +6450,10 @@ list's swipe named with its item), `tests/client/appNavigation.vitest.js` (Setti
 (`narrow`, the guide), `tests/server/appsKitchen.test.js` (the script's own tests: its last day, past it, one item's;
 the screen, Use first, the item's page) and `tests/server/appsKitchen.integration.test.js`; and in Preview at 390, 800
 and 1400 px, light and dark.
+
+*Amended 2026-12-02 (the Data pass): past 100 things the Kitchen also reads the 100 opened and the 100 bought most
+recently, so something opened yesterday shows among the longest-kept; Pantry's answer is the 100 that go off soonest
+and a more row.*
 
 ## D-172 — Stop on a bot's working line ends its work on the server (2026-11-30)
 
@@ -7691,6 +7808,17 @@ there. `enabled: false` stays for a copy that offers no WebDAV at all. Proved by
 seen failing first (the address was reached), and `toolbox/webdavStorage.toolbox.js` for a private address allowed on a
 person's own copy.*
 
+*Amended 2026-12-02 (the person, security pass): checking the address only when it's saved left a name re-pointed at a
+private address later (DNS rebinding), or a storage redirecting to one, reaching the private network. Where private
+addresses are off, every rclone run that reaches a home's WebDAV storage (its mount, a check, a move) goes through a
+gateway of its own (`gateway.js`, the bots' sandboxes' own, here on loopback with a random key, as rclone takes a proxy
+only by address), which resolves each name itself, connects only to the public address it checked, and checks each
+redirect as a request of its own; only that remote goes through it (rclone's `override.http_proxy`), so a Drive in the
+same move still reaches this server for its keys. A check the gateway refused for a private address answers 400
+`files_storage_webdav_private`, as at saving. A person's own copy connects directly, as before (a NAS at home). Proved by
+`toolbox/webdavStorage.toolbox.js` (seen failing first: a move and a mount reached the private address) and
+`gateway.test.js` (the key).*
+
 ## D-209 — Teaching records only what the person does (2026-12-02)
 
 A page could add steps to a skill being taught: the recorder's script ran in the page's own world, where the page's
@@ -7906,6 +8034,38 @@ calendars, an all-day event, a calendar since unlinked, a refused channel asked 
   never reads a repository, even one its configuration names, so tests never reach GitHub
   (`appsCatalogue.integration.test.js`). The apps in `packages/apps/templates/` stay the fallback; a change to an app
   is made in the repository, and copied back here now and then.
+
+## D-218 — What the Data pass settled about the home's data (2026-12-02)
+
+The person chose the recommended answer for each (standing rule, 2026-12-02); each rule has the test that trips it.
+
+- **Unique on a personal table is per person.** A unique field on a table that is each person's own (D-145) is unique
+  among that person's records, the person in the uniqueness lock; one person's value never blocks another's, and the
+  refusal never says someone else holds it. Turning unique on later counts duplicates per person.
+- **Names unique within a seat are kept under the seat's lock.** A watch's name, and a routine's, for one bot in one chat
+  are checked and saved in one transaction with the seat (`chat_bots`) row locked. No unique index: copies may already
+  hold duplicates, and an index would stop their migration.
+- **An empty number is 0 in filters as in formulas.** `== 0` matches an empty number; `== null` is refused everywhere
+  (screens, scripts and bots' filters), saying to write `== 0` or test emptiness.
+- **What grows without use is pruned.** Coding rounds keep each script's newest 50; send counts 90 days; command runs
+  as long as their outputs are kept (the hourly sweeps).
+- **Reads ask for what is shown.** Calendars and timelines read the days on screen; a list past its first page is read
+  again in one read; exports page by record id; the file browser's places are the newest 30 chats with a search for the
+  rest; the Vault is 50 at a time with a server search; the search palette and the `/` skill picker search on the server; a person's archived chats load on demand, a page at a time, counted, and searched on the server.
+- **Each server's database pool is sized by `DB_POOL_MIN` and `DB_POOL_MAX`** (D-15), so several servers fit within
+  PostgreSQL's connections.
+- **A button's update step re-reads its record under a lock** before working out what to set, so two presses at once
+  both count (Stock's One used and One more).
+- **What must happen once has a key.** A quote is invoiced once (its unique invoice link); a habit is ticked once a day
+  (a unique `habit_day` the rule fills; an upgrade's key fill builds it for existing ticks, leaving duplicates empty and
+  deleting nothing); Learn to program keeps one progress and answer per person. A rule that only reads first (room
+  bookings' overlaps, two presses of Make the invoice at the very same instant) can still let two through at once:
+  closing those needs a lock a rule can take by key, a platform feature for later.
+- **Copied details follow their source.** Publishing desk posts are re-saved when their channel or kind changes.
+- **Order comes from position, not renumbering.** Study's lessons go in unit order then lesson order, so moving a
+  unit changes two positions and no lesson.
+- **Unique added to an existing field reaches new installs.** A template update never adds a check to a field an app
+  already has, so Learn to program's per-person uniques apply to apps installed from now on.
 
 ## D-219 — The Calendar app's sync reads a page's links at once, and two syncs of one calendar never meet (2026-12-02)
 *Amends D-217, from the Data pass.*

@@ -11,7 +11,7 @@ function uploadRoute({ truncated }) {
   const attached = [];
   const appsRuntime = {
     recordUploads: () => ({ limit: 25 * 1024 * 1024, receive: async (stream) => { for await (const chunk of stream) void chunk; } }),
-    gate: { attachFile: async (...args) => attached.push(args) && { id: "5" } }
+    gate: { tableAs: async () => ({}), attachFile: async (...args) => attached.push(args) && { id: "5" } }
   };
   const uploads = {
     readSingleMultipartFile: async () => {

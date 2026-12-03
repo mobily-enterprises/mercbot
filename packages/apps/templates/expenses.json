@@ -8,7 +8,7 @@
     "corporate",
     "business"
   ],
-  "description": "People claim what they spent, with receipts; an approver approves, rejects or marks it paid.",
+  "description": "People claim what they spent, with receipts; the home's owners and admins approve, reject or mark it paid.",
   "tables": [
     {
       "key": "expense_claims",
@@ -99,6 +99,515 @@
         {
           "key": "receipt",
           "type": "image"
+        }
+      ]
+    }
+  ],
+  "scripts": [
+    {
+      "key": "claims_decided_by_approver",
+      "kind": "rule",
+      "summary": "Keeps approving, rejecting and paying a claim (and taking one back) to the home's owners and admins.",
+      "settings": {
+        "table": "expense_claims",
+        "on": [
+          "create",
+          "update"
+        ]
+      },
+      "code": "// An approver decides a claim: approved, rejected or paid. Only the home's owners and admins decide one or take a\n// decision back, their own claims too (a home's only owner is often its only claimant); a claimant drafts and submits it.\n// A bot or a job never decides.\nconst DECIDED = [\"Approved\", \"Rejected\", \"Paid\"];\nconst APPROVERS = [\"owner\", \"admin\"];\n\nasync function main(input) {\n  const status = (input.record && input.record.status) || \"\";\n  const was = input.previous ? input.previous.status || \"\" : \"\";\n  if (status === was || (!DECIDED.includes(status) && !DECIDED.includes(was))) return {};\n  const actor = input.actor || {};\n  if (actor.type !== \"person\" || !APPROVERS.includes(actor.role)) return { refuse: \"Only an owner or admin of this home approves, rejects or pays a claim.\" };\n  return {};\n}",
+      "tests": [
+        {
+          "name": "a claimant doesn't approve their claim",
+          "input": {
+            "action": "update",
+            "record": {
+              "title": "Lyon",
+              "claimant": "2",
+              "status": "Approved"
+            },
+            "previous": {
+              "title": "Lyon",
+              "claimant": "2",
+              "status": "Submitted"
+            },
+            "actor": {
+              "type": "person",
+              "id": "2",
+              "name": "Sam",
+              "role": "member"
+            }
+          },
+          "expect": {
+            "refuse": "Only an owner or admin of this home approves, rejects or pays a claim."
+          }
+        },
+        {
+          "name": "a member doesn't mark a claim paid",
+          "input": {
+            "action": "update",
+            "record": {
+              "title": "Lyon",
+              "claimant": "2",
+              "status": "Paid"
+            },
+            "previous": {
+              "title": "Lyon",
+              "claimant": "2",
+              "status": "Approved"
+            },
+            "actor": {
+              "type": "person",
+              "id": "2",
+              "name": "Sam",
+              "role": "member"
+            }
+          },
+          "expect": {
+            "refuse": "Only an owner or admin of this home approves, rejects or pays a claim."
+          }
+        },
+        {
+          "name": "a bot doesn't decide a claim",
+          "input": {
+            "action": "update",
+            "record": {
+              "title": "Lyon",
+              "claimant": "2",
+              "status": "Rejected"
+            },
+            "previous": {
+              "title": "Lyon",
+              "claimant": "2",
+              "status": "Submitted"
+            },
+            "actor": {
+              "type": "bot",
+              "id": "7",
+              "name": "Tally",
+              "role": "bot"
+            }
+          },
+          "expect": {
+            "refuse": "Only an owner or admin of this home approves, rejects or pays a claim."
+          }
+        },
+        {
+          "name": "a claim isn't added already approved by its claimant",
+          "input": {
+            "action": "create",
+            "record": {
+              "title": "Lyon",
+              "claimant": "2",
+              "status": "Approved"
+            },
+            "actor": {
+              "type": "person",
+              "id": "2",
+              "name": "Sam",
+              "role": "member"
+            }
+          },
+          "expect": {
+            "refuse": "Only an owner or admin of this home approves, rejects or pays a claim."
+          }
+        },
+        {
+          "name": "an owner approves their own claim",
+          "input": {
+            "action": "update",
+            "record": {
+              "title": "Lyon",
+              "claimant": "1",
+              "status": "Approved"
+            },
+            "previous": {
+              "title": "Lyon",
+              "claimant": "1",
+              "status": "Submitted"
+            },
+            "actor": {
+              "type": "person",
+              "id": "1",
+              "name": "Pat",
+              "role": "owner"
+            }
+          },
+          "expect": {}
+        },
+        {
+          "name": "an admin approves someone else's claim",
+          "input": {
+            "action": "update",
+            "record": {
+              "title": "Lyon",
+              "claimant": "2",
+              "status": "Approved"
+            },
+            "previous": {
+              "title": "Lyon",
+              "claimant": "2",
+              "status": "Submitted"
+            },
+            "actor": {
+              "type": "person",
+              "id": "1",
+              "name": "Pat",
+              "role": "admin"
+            }
+          },
+          "expect": {}
+        },
+        {
+          "name": "a claimant doesn't take a decision back",
+          "input": {
+            "action": "update",
+            "record": {
+              "title": "Lyon",
+              "claimant": "2",
+              "status": "Submitted"
+            },
+            "previous": {
+              "title": "Lyon",
+              "claimant": "2",
+              "status": "Rejected"
+            },
+            "actor": {
+              "type": "person",
+              "id": "2",
+              "name": "Sam",
+              "role": "member"
+            }
+          },
+          "expect": {
+            "refuse": "Only an owner or admin of this home approves, rejects or pays a claim."
+          }
+        },
+        {
+          "name": "a claimant submits their claim",
+          "input": {
+            "action": "update",
+            "record": {
+              "title": "Lyon",
+              "claimant": "2",
+              "status": "Submitted"
+            },
+            "previous": {
+              "title": "Lyon",
+              "claimant": "2",
+              "status": "Draft"
+            },
+            "actor": {
+              "type": "person",
+              "id": "2",
+              "name": "Sam",
+              "role": "member"
+            }
+          },
+          "expect": {}
+        }
+      ]
+    },
+    {
+      "key": "claim_items_settled",
+      "kind": "rule",
+      "summary": "Once a claim is approved or paid, only the home's owners and admins add, change or move its items.",
+      "settings": {
+        "table": "expense_items",
+        "on": [
+          "create",
+          "update"
+        ]
+      },
+      "code": "// A claim's total adds up its items, so what an approver approved stays what's claimed: once a claim is Approved or Paid,\n// only the home's owners and admins add an item to it, change one of its items or move one in or out. A claimant (or a\n// bot, or a job) changes the items of a claim still being drafted, submitted or rejected.\nconst SETTLED = [\"Approved\", \"Paid\"];\nconst APPROVERS = [\"owner\", \"admin\"];\n\nasync function main(input) {\n  const actor = input.actor || {};\n  if (actor.type === \"person\" && APPROVERS.includes(actor.role)) return {};\n  const ids = [input.record && input.record.claim, input.previous && input.previous.claim].filter(Boolean).map(String);\n  for (const id of ids.filter((claim, index) => ids.indexOf(claim) === index)) {\n    const claim = await records.get(\"expense_claims\", id);\n    if (claim && SETTLED.includes(claim.status)) {\n      return { refuse: `${claim.title} is ${claim.status.toLowerCase()}: only an owner or admin of this home adds to it or changes what it claims.` };\n    }\n  }\n  return {};\n}",
+      "tests": [
+        {
+          "name": "a claimant doesn't add an item to an approved claim",
+          "input": {
+            "action": "create",
+            "record": {
+              "claim": "1",
+              "spent_on": "2026-11-17",
+              "category": "Travel",
+              "description": "Train",
+              "amount": 50000
+            },
+            "actor": {
+              "type": "person",
+              "id": "2",
+              "name": "Sam",
+              "role": "member"
+            }
+          },
+          "records": {
+            "expense_claims": [
+              {
+                "id": "1",
+                "title": "Lyon",
+                "claimant": "2",
+                "status": "Approved"
+              },
+              {
+                "id": "2",
+                "title": "Offsite",
+                "claimant": "2",
+                "status": "Draft"
+              },
+              {
+                "id": "3",
+                "title": "Berlin",
+                "claimant": "2",
+                "status": "Paid"
+              }
+            ]
+          },
+          "expect": {
+            "refuse": "Lyon is approved: only an owner or admin of this home adds to it or changes what it claims."
+          }
+        },
+        {
+          "name": "a claimant doesn't raise an item of a paid claim",
+          "input": {
+            "action": "update",
+            "record": {
+              "claim": "3",
+              "spent_on": "2026-11-17",
+              "category": "Travel",
+              "description": "Train",
+              "amount": 99999
+            },
+            "previous": {
+              "claim": "3",
+              "spent_on": "2026-11-17",
+              "category": "Travel",
+              "description": "Train",
+              "amount": 12800
+            },
+            "actor": {
+              "type": "person",
+              "id": "2",
+              "name": "Sam",
+              "role": "member"
+            }
+          },
+          "records": {
+            "expense_claims": [
+              {
+                "id": "1",
+                "title": "Lyon",
+                "claimant": "2",
+                "status": "Approved"
+              },
+              {
+                "id": "2",
+                "title": "Offsite",
+                "claimant": "2",
+                "status": "Draft"
+              },
+              {
+                "id": "3",
+                "title": "Berlin",
+                "claimant": "2",
+                "status": "Paid"
+              }
+            ]
+          },
+          "expect": {
+            "refuse": "Berlin is paid: only an owner or admin of this home adds to it or changes what it claims."
+          }
+        },
+        {
+          "name": "a claimant doesn't move an item into an approved claim",
+          "input": {
+            "action": "update",
+            "record": {
+              "claim": "1",
+              "spent_on": "2026-11-17",
+              "category": "Travel",
+              "description": "Train",
+              "amount": 2399
+            },
+            "previous": {
+              "claim": "2",
+              "spent_on": "2026-11-17",
+              "category": "Travel",
+              "description": "Train",
+              "amount": 2399
+            },
+            "actor": {
+              "type": "person",
+              "id": "2",
+              "name": "Sam",
+              "role": "member"
+            }
+          },
+          "records": {
+            "expense_claims": [
+              {
+                "id": "1",
+                "title": "Lyon",
+                "claimant": "2",
+                "status": "Approved"
+              },
+              {
+                "id": "2",
+                "title": "Offsite",
+                "claimant": "2",
+                "status": "Draft"
+              },
+              {
+                "id": "3",
+                "title": "Berlin",
+                "claimant": "2",
+                "status": "Paid"
+              }
+            ]
+          },
+          "expect": {
+            "refuse": "Lyon is approved: only an owner or admin of this home adds to it or changes what it claims."
+          }
+        },
+        {
+          "name": "a bot doesn't add an item to an approved claim",
+          "input": {
+            "action": "create",
+            "record": {
+              "claim": "1",
+              "spent_on": "2026-11-17",
+              "category": "Travel",
+              "description": "Train",
+              "amount": 50000
+            },
+            "actor": {
+              "type": "bot",
+              "id": "7",
+              "name": "Tally",
+              "role": "bot"
+            }
+          },
+          "records": {
+            "expense_claims": [
+              {
+                "id": "1",
+                "title": "Lyon",
+                "claimant": "2",
+                "status": "Approved"
+              },
+              {
+                "id": "2",
+                "title": "Offsite",
+                "claimant": "2",
+                "status": "Draft"
+              },
+              {
+                "id": "3",
+                "title": "Berlin",
+                "claimant": "2",
+                "status": "Paid"
+              }
+            ]
+          },
+          "expect": {
+            "refuse": "Lyon is approved: only an owner or admin of this home adds to it or changes what it claims."
+          }
+        },
+        {
+          "name": "an admin changes an item of an approved claim",
+          "input": {
+            "action": "update",
+            "record": {
+              "claim": "1",
+              "spent_on": "2026-11-17",
+              "category": "Travel",
+              "description": "Train",
+              "amount": 12000
+            },
+            "previous": {
+              "claim": "1",
+              "spent_on": "2026-11-17",
+              "category": "Travel",
+              "description": "Train",
+              "amount": 12800
+            },
+            "actor": {
+              "type": "person",
+              "id": "1",
+              "name": "Pat",
+              "role": "admin"
+            }
+          },
+          "records": {
+            "expense_claims": [
+              {
+                "id": "1",
+                "title": "Lyon",
+                "claimant": "2",
+                "status": "Approved"
+              },
+              {
+                "id": "2",
+                "title": "Offsite",
+                "claimant": "2",
+                "status": "Draft"
+              },
+              {
+                "id": "3",
+                "title": "Berlin",
+                "claimant": "2",
+                "status": "Paid"
+              }
+            ]
+          },
+          "expect": {}
+        },
+        {
+          "name": "a claimant changes an item of their draft claim",
+          "input": {
+            "action": "update",
+            "record": {
+              "claim": "2",
+              "spent_on": "2026-11-17",
+              "category": "Travel",
+              "description": "Train",
+              "amount": 2500
+            },
+            "previous": {
+              "claim": "2",
+              "spent_on": "2026-11-17",
+              "category": "Travel",
+              "description": "Train",
+              "amount": 2399
+            },
+            "actor": {
+              "type": "person",
+              "id": "2",
+              "name": "Sam",
+              "role": "member"
+            }
+          },
+          "records": {
+            "expense_claims": [
+              {
+                "id": "1",
+                "title": "Lyon",
+                "claimant": "2",
+                "status": "Approved"
+              },
+              {
+                "id": "2",
+                "title": "Offsite",
+                "claimant": "2",
+                "status": "Draft"
+              },
+              {
+                "id": "3",
+                "title": "Berlin",
+                "claimant": "2",
+                "status": "Paid"
+              }
+            ]
+          },
+          "expect": {}
         }
       ]
     }

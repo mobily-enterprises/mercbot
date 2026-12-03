@@ -40,7 +40,9 @@ const fillStep = z.object({
   table: z.string().min(1).max(64),
   field: z.string().min(1).max(64).describe("The field set where it's empty"),
   value: z.any().optional().describe("A constant, as the field takes it"),
-  from: z.string().max(64).optional().describe("Or another field of the same record to take its value from"),
+  from: z.union([z.string().max(64), z.array(z.string().max(64)).min(2).max(3)]).optional()
+    .describe("Or another field of the same record to take its value from; or 2 or 3 of its fields, joined by \":\" into a unique text field where no other record shares the result"),
+  by: z.string().max(64).optional().describe("For a link filled from a field of words: the linked table's field whose words match them (case aside), e.g. \"title\""),
   where: z.string().max(2000).optional().describe("Only the records this formula over the table's fields keeps, e.g. \"=status == 'Open'\"")
 }).strict();
 const copyStep = z.object({

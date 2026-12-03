@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import test, { after } from "node:test";
 import { createChatMembers } from "../../packages/bots/src/server/chatMembers.js";
 import { memberOptions, startChatRecords } from "../support/botRecords.mjs";
+import { seedChat } from "../support/chatFixtures.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 // The sections of a person's chat list (PATCH, POST …/move and DELETE /chat-sections/:sectionId, through
@@ -89,4 +90,28 @@ test("a person's section in another home is not found from this one", async (con
   await assert.rejects(chats.moveSection(String(renovation), "down", inOffice), NOT_FOUND);
   await assert.rejects(chats.deleteSection(String(renovation), inOffice), NOT_FOUND);
   assert.deepEqual(await sectionsOf(rossi, anna), [["Renovation", 0, false]]);
+});
+
+// The page merges what a section or pin command answers into the chat list it has: a page of the list there would drop
+// the hidden chats and those past its first page, so it answers only what the command changed.
+test("a section or pin command answers the sections, the pins or the chat it moved, never a page of the chat list", async (context) => {
+  const { anna, homeOf, chats } = await start(context);
+  const homeId = await homeOf("Rossi");
+  const asAnna = memberOptions({ userId: anna, homeId });
+  const [first, second] = [await seedChat(knex, { homeId, title: "Kitchen", people: [anna] }), await seedChat(knex, { homeId, title: "Garden", people: [anna] })];
+  for (const chat of [first, second]) await chats.changePlace(chat.id, { pinned: true }, asAnna);
+  const sectionOf = (answer) => answer.sections.map((section) => [section.name, section.collapsed]);
+
+  assert.deepEqual(await chats.reorderPins([second.id, first.id], asAnna), { pins: [second.id, first.id] });
+  const made = await chats.createSection({ name: "Renovation", chatId: first.id }, asAnna);
+  assert.deepEqual(Object.keys(made).sort(), ["chat", "sections"]);
+  assert.deepEqual(sectionOf(made), [["Renovation", false]]);
+  const [renovation] = made.sections;
+  assert.deepEqual([made.chat.id, made.chat.place.sectionId, made.chat.place.pinPosition], [first.id, renovation.id, null], "the chat it was made from is in it, unpinned");
+  const school = await chats.createSection({ name: "School" }, asAnna);
+  assert.deepEqual([Object.keys(school), sectionOf(school)], [["sections"], [["Renovation", false], ["School", false]]]);
+  const moved = await chats.moveSection(school.sections[1].id, "up", asAnna);
+  assert.deepEqual([Object.keys(moved), sectionOf(moved)], [["sections"], [["School", false], ["Renovation", false]]]);
+  const deleted = await chats.deleteSection(renovation.id, asAnna);
+  assert.deepEqual([Object.keys(deleted), sectionOf(deleted)], [["sections"], [["School", false]]]);
 });

@@ -1,26 +1,30 @@
 <script setup>
-import { computed, inject, ref } from "vue";
+import { computed, inject, ref, watch } from "vue";
 import { homeDay, showValue } from "@local/apps/shared";
 import AppBoardCard from "./AppBoardCard.vue";
 import { APP_SCREEN_KEY } from "./screenKeys.js";
+import { TIMELINE_DAYS } from "./partDays.js";
 import { addDay, daysApart, mondayOf, useBoardCards } from "./useBoardCards.js";
 
 // A timeline (D-140): four weeks of days, each record a row with its title on the left and a bar from its start to its
 // end (in the home's time zone), in lanes by `groupBy` when it's set. A bar dragged to another day, or moved with its
-// menu, starts there: its start and end move by as many days. It scrolls sideways on a narrow screen.
-const DAYS = 28;
+// menu, starts there: its start and end move by as many days. It scrolls sideways on a narrow screen. Its four weeks
+// narrow its query when nothing else on the screen reads it (runtime.showDays).
+const DAYS = TIMELINE_DAYS;
 const props = defineProps({
   node: { type: Object, required: true },
   path: { type: String, required: true }
 });
 /** @type {import("../../types.js").ScreenRuntime} */
 const runtime = inject(APP_SCREEN_KEY);
-const { cards, loading, shownNote, fieldOf, titleOf, subtitleOf, dayOf, movable, open, move, dragged, dropped } = useBoardCards(props, runtime);
+const { queryName, cards, loading, shownNote, fieldOf, titleOf, subtitleOf, dayOf, movable, open, move, dragged, dropped } = useBoardCards(props, runtime);
 
 const today = homeDay(new Date().toISOString());
 const cursor = ref(mondayOf(today));
 const days = computed(() => Array.from({ length: DAYS }, (_, index) => addDay(cursor.value, index)));
 const last = computed(() => days.value.at(-1));
+const placedBy = () => ({ start: props.node.start, ...(props.node.end ? { end: props.node.end } : {}) });
+watch(days, (shown) => runtime.showDays(queryName.value, placedBy(), shown[0], shown.at(-1)), { immediate: true });
 const lane = computed(() => fieldOf("groupBy"));
 const dayLabel = (day) => new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: "UTC", day: "numeric", month: "short" });
 

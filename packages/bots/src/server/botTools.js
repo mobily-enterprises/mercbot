@@ -130,6 +130,8 @@ export function buildTools({
   const botId = String(seat.id);
   const chatId = String(seat.chat_id);
   const seated = seat.chat_bot_id ? String(seat.chat_bot_id) : null;
+  // Everyone who can open the chat (D-112): a bot's data there reaches only the private tables they all may read.
+  const readersOfChat = () => records.directory.chatReaders(chatId, call);
   // A private chat's bot reads /files/bot and /files/shared but saves wider only through a card (D13).
   const privateChat = seat.chat.kind !== "public";
   // The chat's computer (D-197): its leader's alone.
@@ -221,9 +223,9 @@ export function buildTools({
    * shows before and after, for a change of text (the bot's instructions, D-95).
    */
   async function attempt(actionId, input, lead = "", change = null) {
-    // Work another bot asked for is never the person's own request (D-46): whatever the model
-    // says, the person approves anything that needs it.
-    const args = viaBot ? { ...input, personAsked: false } : input;
+    // Work another bot asked for, and a routine's run (D-94), are never the person's own request (D-46): whatever the
+    // model says, the person approves anything that needs it.
+    const args = viaBot || routineRun ? { ...input, personAsked: false } : input;
     attempted.push(actionId);
     const action = ACTIONS[actionId];
     const reversible = action.reversible(args);
@@ -256,7 +258,9 @@ export function buildTools({
         userId,
         files,
         place,
-        apps
+        apps,
+        // Everyone who can open this chat, whose reads an action's records keep to (D-112).
+        chatReaders: readersOfChat
       };
       ran = await action.run(context, args);
     } catch (error) {
@@ -293,7 +297,9 @@ export function buildTools({
     Object.assign(tools, buildRoutineTools({ work: records.work, call, chatBotId: seated, userId, attempt, acknowledge }));
   }
   Object.assign(tools, buildBotRequestTools({ requestTools, goalOperations }));
-  const drafts = buildDraftTools({ turns: records.turns, call, conversationId: chatId, viaBot, routineRun, settleDraft, appFor, after });
+  const drafts = buildDraftTools({
+    turns: records.turns, call, conversationId: chatId, viaBot, routineRun, appsVia, settleDraft, appFor, after
+  });
   Object.assign(tools, drafts);
   Object.assign(tools, buildCardTools({ integrations, after, call }));
   // Searching what the bot knows that's too long to keep in mind (D-107).
@@ -457,7 +463,12 @@ export function buildTools({
         githubRepos: records.githubRepos,
         botName: seat.name,
         after,
-        bulkData: createBulkData({ apps, ctx: botGateCtx({ directory: records.directory, call, botId, via: appsVia }).ctx, call })
+        bulkData: createBulkData({
+          apps,
+          // Everyone who can open this chat reads what the bot writes in it (D-112).
+          ctx: botGateCtx({ directory: records.directory, call, botId, via: appsVia, chatReaders: readersOfChat }).ctx,
+          call
+        })
       })
     );
   }
@@ -580,9 +591,13 @@ export function buildTools({
       saved.add(wanted);
     },
     privateChat: place?.chatId != null && place.chatKind !== "public",
+    // The pictures make_picture drew in this reply, which alone a private chat's app tile may take (D13).
+    drewPicture: (wanted) => pictures.some((images) => images.some((image) => image.path === wanted)),
     postLead,
     attempt,
-    scriptModel: (prompt) => writeScriptRound(model, prompt)
+    scriptModel: (prompt) => writeScriptRound(model, prompt),
+    // Everyone who can open this chat reads what the bot writes in it, so it uses only the private tables they all may (D-112).
+    chatReaders: readersOfChat
   }));
   // Actions switched off for every connected app that offers them aren't offered at all.
   for (const [key, tool] of Object.entries(tools)) if (toolSwitches.removed.includes(tool.id)) delete tools[key];

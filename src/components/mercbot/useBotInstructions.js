@@ -2,8 +2,9 @@ import { computed, nextTick, ref, watch } from "vue";
 import { botsApi } from "./botsApi.js";
 
 /**
- * A bot card's Instructions (D-98), its template and its additions. Read on the Details tab, and read again there as the
- * open chat's activity changes (an approved card may have changed its additions), unless they're being edited.
+ * A bot card's Instructions (D-98), its template and its additions. Read on the Details tab, and read again there when
+ * the open chat's news says Mercbot's own line came (an approved card may have changed its additions: chatView.js
+ * detailsNews), unless they're being edited.
  * Its maker and the home's owners and admins edit the additions in place: Save writes them, Cancel puts them back, and a
  * refusal (too long, not allowed) shows under the box in the server's words. The template is read-only here.
  * @param {{
@@ -12,7 +13,7 @@ import { botsApi } from "./botsApi.js";
  *   activity: () => string | null,
  *   onSaved: (bot: import("../../types.js").Bot) => void,
  *   onFailure: (error: unknown) => void
- * }} options `activity` is the open chat's last activity, or nothing beside another chat
+ * }} options `activity` is the open chat's news (detailsNews), or nothing beside another chat
  */
 export function useBotInstructions({ bot, tab, activity, onSaved, onFailure }) {
   const instructions = ref(null);

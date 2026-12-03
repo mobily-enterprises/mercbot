@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs the desktop apps bots use on their computers, and rclone for people's own storage,
-# into .tools/ without root. Versions are pinned and every download is checked against the
-# project's published SHA-256 sums. Run it on every machine image. Each tool is installed once per
+# into .tools/ without root. Versions are pinned and every download is checked against the SHA-256
+# sum pinned here, taken from the project's published sums when its version was pinned. Run it on every machine image. Each tool is installed once per
 # version into the tools' store and linked into .tools/ (scripts/tools-store.sh, D-70), so a
 # tool already in the store at its pinned version is reused and only a missing or changed one is
 # installed.
@@ -42,33 +42,36 @@ rm -rf "$TOOLS/downloads"
 
 # Raised when an install step below changes, so stores install those tools again.
 REVISION=1
+# Each with its download's SHA-256 sum: a new version brings its sum from the project's published sums.
 GVISOR_RELEASE="release-20261026.0"
+GVISOR_SHA="096589d2d6078ba4caa26aa0200932f571aa5da9d08a5156b98ab1d93fa54468"
 RCLONE_VERSION="1.75.2"
+RCLONE_SHA="efbfe852181f7191eb3c9043ed1ab49c9b2d0ba045c61c926a5da111c939ec5c"
 APPS=(
-  "wordcraft 0.10.0"
-  "gridcraft 0.11.1"
-  "deckcraft 0.10.0"
-  "pdfcraft 0.13.0"
+  "wordcraft 0.10.0 ca99ea350ba0aea4103fc8020cad98f051c58d9e9fcf670c119d810108cc45ff"
+  "gridcraft 0.11.1 f2c83e6c26449a6c45983e903bf32c1d4c302b2042f263ead995271129c70e87"
+  "deckcraft 0.10.0 546616eb2300ce8efb20b44a53e60abfe6b96d71ac606b452a36fd21c6b1ff28"
+  "pdfcraft 0.13.0 598519ea2bc77c66ca9a906241e1fe3eccf745f50627ce3cdbd5b5e675a456d3"
 )
+PDFCRAFT_CLI_SHA="fd40f80157856cadd4348a464ef0acde8f19894d831d78e9823708ecf70a3352"
 # What the host's way gives depends on the hosting script and the system's release.
 HOST_KEY="$( { cat "$ROOT/${HOSTING_SCRIPT:-scripts/hosting/vibe64.sh}" "$ROOT"/scripts/hosting/lib/*.sh; cat /etc/os-release 2>/dev/null || true; } | sha256sum | cut -c1-12)"
 
-fetch() { # url sums-url name
-  local url="$1" sums="$2" name="$3"
+fetch() { # url sha256 name
+  local url="$1" sum="$2" name="$3"
   if [ ! -f "$DOWNLOADS/$name" ]; then
     curl -fsSL --retry 3 -o "$DOWNLOADS/$name.part" "$url"
     mv "$DOWNLOADS/$name.part" "$DOWNLOADS/$name"
   fi
-  curl -fsSL --retry 3 -o "$DOWNLOADS/$name.sums" "$sums"
-  # One that doesn't match its sum goes, so the next run downloads it again.
-  (cd "$DOWNLOADS" && grep " \*\?$name\$" "$name.sums" | sed 's/ \*/  /' | sha256sum -c --quiet -) || { rm -f "$DOWNLOADS/$name"; return 1; }
+  # One that doesn't match its pinned sum goes, so the next run downloads it again.
+  (cd "$DOWNLOADS" && printf '%s  %s\n' "$sum" "$name" | sha256sum -c --quiet -) || { rm -f "$DOWNLOADS/$name"; return 1; }
 }
 
 # rclone reaches a person's own storage (WebDAV, Nextcloud, Google Drive) for their working copy (D-26, D-91)
 install_rclone() { # dir
   local name="rclone-v$RCLONE_VERSION-linux-amd64.deb"
   local base="https://github.com/rclone/rclone/releases/download/v$RCLONE_VERSION"
-  fetch "$base/$name" "$base/SHA256SUMS" "$name"
+  fetch "$base/$name" "$RCLONE_SHA" "$name"
   host_unpack_deb "$DOWNLOADS/$name" "$1/package"
   mkdir -p "$1/bin"
   cp "$1/package/usr/bin/rclone" "$1/bin/rclone"
@@ -97,22 +100,22 @@ install_piper() { # dir
 tools_install piper "$(echo "$PIPER_SHA $VOICE_SHA $VOICE_JSON_SHA" | sha256sum | cut -c1-12)-r$REVISION" install_piper piper
 
 # ArtCraft apps (the tarballs carry both the app and its -cli, which serves MCP)
-install_app() { # dir; the loop below sets app and version
+install_app() { # dir; the loop below sets app, version and sum
   local name="$app-$version-linux-x86_64.tar.gz"
   local base="https://github.com/storytold/$app/releases/download/v$version"
-  fetch "$base/$name" "$base/SHA256SUMS.txt" "$name"
+  fetch "$base/$name" "$sum" "$name"
   mkdir -p "$1/apps/$app"
   tar -xzf "$DOWNLOADS/$name" -C "$1/apps/$app" --strip-components=1
   if [ "$app" = "pdfcraft" ] && [ ! -x "$1/apps/$app/bin/pdfcraft-cli" ]; then
     local cli="pdfcraft-cli-$version-linux-x86_64.tar.gz"
-    fetch "$base/$cli" "$base/SHA256SUMS.txt" "$cli"
+    fetch "$base/$cli" "$PDFCRAFT_CLI_SHA" "$cli"
     tar -xzf "$DOWNLOADS/$cli" -C "$1/apps/$app" --strip-components=1
   fi
   echo "$version" > "$1/apps/$app/VERSION"
   echo "$app $version installed"
 }
 for entry in "${APPS[@]}"; do
-  read -r app version <<<"$entry"
+  read -r app version sum <<<"$entry"
   tools_install "$app" "$version-r$REVISION" install_app "apps/$app"
 done
 
@@ -144,7 +147,7 @@ install_gvisor() { # dir
   local name="gvisor-x86_64.tar.bz2"
   local base="https://github.com/google/gvisor/releases/download/$GVISOR_RELEASE"
   rm -f "$DOWNLOADS/$name"
-  fetch "$base/$name" "$base/SHA256SUMS" "$name"
+  fetch "$base/$name" "$GVISOR_SHA" "$name"
   mkdir -p "$1/bin"
   tar -xjf "$DOWNLOADS/$name" -C "$1/bin" runsc gvisor-bin
   echo "gVisor $GVISOR_RELEASE installed"

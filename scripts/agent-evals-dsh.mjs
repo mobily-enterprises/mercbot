@@ -18,6 +18,9 @@ const CASES = path.resolve("tests/agent-evals/shared");
 const OUT = path.resolve("artifacts/agent-evals", label);
 if (!process.env.AI_PREMIUM_API_KEY) throw new Error("AI_PREMIUM_API_KEY is needed.");
 mkdirSync(OUT, { recursive: true });
+// What the agent, a case's setup and its judge (which runs the files the agent wrote) get of this environment: only what
+// running needs, never the developer's own settings, where the database's password and every other key live.
+const caseEnv = (extra = {}) => ({ PATH: process.env.PATH, HOME: process.env.HOME, LANG: "C.UTF-8", ...extra });
 
 function runCase(name, attempt) {
   const dir = path.join(CASES, name);
@@ -27,14 +30,14 @@ function runCase(name, attempt) {
   // Fixture test files are stored as *.fixture so the app's own test run skips them.
   for (const file of readdirSync(ws, { recursive: true }).filter((entry) => entry.endsWith(".fixture"))) renameSync(path.join(ws, file), path.join(ws, file.slice(0, -".fixture".length)));
   if (existsSync(path.join(dir, "hidden"))) cpSync(path.join(dir, "hidden"), judgeDir, { recursive: true });
-  if (existsSync(path.join(dir, "setup.py"))) spawnSync("python3", [path.join(dir, "setup.py"), ws, judgeDir], { stdio: "inherit" });
+  if (existsSync(path.join(dir, "setup.py"))) spawnSync("python3", [path.join(dir, "setup.py"), ws, judgeDir], { stdio: "inherit", env: caseEnv() });
   const prompt = readFileSync(path.join(dir, "prompt.md"), "utf8");
   const started = Date.now();
   const run = spawnSync("npx", ["-y", "-p", "node@24", "node", path.join(DSH_DIR, "node_modules/@deepseek-ai/dsh/lib/bin.js"),
     "--profile", "headless", "--patch", path.join(DSH_DIR, "together.yml"), "--json", "-"], {
     cwd: ws, input: prompt, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, timeout: 30 * 60 * 1000,
     // DeepSeek Harness reads Together's key under its own name (together.yml).
-    env: { ...process.env, TOGETHER_API_KEY: process.env.AI_PREMIUM_API_KEY, DSH_HOME: path.join(DSH_DIR, "home") }
+    env: caseEnv({ TOGETHER_API_KEY: process.env.AI_PREMIUM_API_KEY, DSH_HOME: path.join(DSH_DIR, "home") })
   });
   const seconds = Math.round((Date.now() - started) / 1000);
   writeFileSync(path.join(OUT, `${name}-${attempt}.events.jsonl`), run.stdout || "");
@@ -44,8 +47,8 @@ function runCase(name, attempt) {
   cpSync(judgeDir, ws, { recursive: true });
   const judgeFile = readdirSync(dir).find((entry) => entry.startsWith("judge"));
   const judge = judgeFile.endsWith(".py")
-    ? spawnSync("python3", [judgeFile], { cwd: ws, encoding: "utf8", timeout: 120000 })
-    : spawnSync("node", ["--test", judgeFile], { cwd: ws, encoding: "utf8", timeout: 120000 });
+    ? spawnSync("python3", [judgeFile], { cwd: ws, encoding: "utf8", timeout: 120000, env: caseEnv() })
+    : spawnSync("node", ["--test", judgeFile], { cwd: ws, encoding: "utf8", timeout: 120000, env: caseEnv() });
   const events = (run.stdout || "").split("\n").filter(Boolean).map((line) => { try { return JSON.parse(line); } catch { return null; } }).filter(Boolean);
   const toolCalls = events.filter((event) => event.type === "tool_call").length;
   const steps = events.filter((event) => event.type === "status" && event.phase === "step_start").length;

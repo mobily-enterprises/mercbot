@@ -13,6 +13,35 @@ export const ACTION_SWITCH_FILTERS = Object.freeze({
   actionId: { type: "string", actualField: "action_id", filterOperator: "=" }
 });
 
+/** A LIKE pattern's text taken literally: its wildcards and the escape character escaped. */
+const literally = (text) => text.replace(/[\\%_]/gu, "\\$&");
+
+/**
+ * user_skills filters beyond its `search: true` fields.
+ * - nameIs: the name, in any case (a skill read, changed or deleted by name);
+ * - picked: what the "/" picker's typed text finds (skills.js pickedBy says the same of Mercbot's skills): one or two
+ *   letters anywhere in the name or the description, more the start of the name, in any case.
+ * - ids: these skills (the ones a message picked).
+ */
+export const SKILL_FILTERS = Object.freeze({
+  ids: { type: "array", actualField: "id", filterOperator: "in", items: { type: "id" } },
+  nameIs: {
+    type: "string",
+    applyFilter(query, name, { column }) {
+      query.whereRaw("lower(??) = lower(?)", [column("name"), String(name).trim()]);
+    }
+  },
+  picked: {
+    type: "string",
+    applyFilter(query, typed, { column }) {
+      const text = String(typed).trim().toLowerCase();
+      if (!text) return;
+      if (text.length > 2) query.whereRaw("lower(??) like ?", [column("name"), `${literally(text)}%`]);
+      else query.whereRaw("lower(?? || ' ' || ??) like ?", [column("name"), column("description"), `%${literally(text)}%`]);
+    }
+  }
+});
+
 /**
  * An account as Connect apps shows it (D-111): who added it, and whether the call's person may change it (the person
  * who added it, and the home's owners and admins).
@@ -354,14 +383,25 @@ export function createIntegrationsService({ resources, accounts, catalogue, conn
     return (await userSkills.queryAll({ sort: ["id"] }, own(options))).map(toSkill);
   }
 
+  /** The person's skill of this name, in any case (the first made, should two share it), or null. */
+  async function skillNamed(name, options) {
+    const { records } = await userSkills.query({ filters: { nameIs: String(name) }, sort: ["id"], page: { size: 1 } }, own(options));
+    return records[0] ? toSkill(records[0]) : null;
+  }
+
   /**
    * The person's skills as a list of them shows them, `{ id, name, description }` in id order,
-   * without their instructions (up to 50,000 characters each). `limit` keeps the first ones.
+   * without their instructions (up to 50,000 characters each). `limit` keeps the first ones; `q`, the ones the "/"
+   * picker's typed text finds (SKILL_FILTERS picked); `ids`, those skills alone (none for an empty list).
    * @param {object} options
-   * @param {{ limit?: number }} [params]
+   * @param {{ limit?: number, q?: string, ids?: string[] | null }} [params]
    */
-  async function skillNames(options, { limit = 0 } = {}) {
-    const params = { sort: ["id"], fields: ["name", "description"] };
+  async function skillNames(options, { limit = 0, q = "", ids = null } = {}) {
+    const typed = String(q || "").trim();
+    const only = Array.isArray(ids) ? [...new Set(ids.map(String).filter((id) => /^[1-9]\d{0,17}$/u.test(id)))] : null;
+    if (only && !only.length) return [];
+    const filters = { ...(typed ? { picked: typed } : {}), ...(only ? { ids: only } : {}) };
+    const params = { sort: ["id"], fields: ["name", "description"], ...(Object.keys(filters).length ? { filters } : {}) };
     const mine = own(options);
     const records = limit
       ? (await userSkills.query({ ...params, page: { size: limit } }, mine)).records
@@ -538,6 +578,7 @@ export function createIntegrationsService({ resources, accounts, catalogue, conn
     createSkill,
     skills,
     skillNames,
+    skillNamed,
     reachableAccounts,
     accountStatus,
     reachableAccount,

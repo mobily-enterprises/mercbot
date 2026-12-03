@@ -120,7 +120,7 @@ export const ROUTINE_SEARCH = Object.freeze({
  * @param {{ botRequests: ResourceHandle, botRoutines: ResourceHandle, messages: ResourceHandle }} handles the messages
  *   handle is BotRecordsFeature's `messages`
  */
-export function createWorkRepository({ botRequests, botRoutines, messages: botMessages }) {
+export function createWorkRepository({ botRequests, botRoutines, chatBots, messages: botMessages }) {
   /** The database's now(), as a write's value. */
   const now = () => botRequests.raw("now()");
 
@@ -418,11 +418,21 @@ export function createWorkRepository({ botRequests, botRoutines, messages: botMe
   }
 
   /**
+   * A routine made for a bot in a chat (`fields.chatBotId`), unless the bot already has one of its name there, in any
+   * case: answers whether it was made. Its seat is held while the name is checked and the routine written, so two
+   * set up at once, on any servers, make one (D-15). The store holds no unique index on the name: copies may already
+   * hold two of one name, which an index would refuse to build over.
    * @param {object} fields
    * @param {CallOptions} options
+   * @returns {Promise<boolean>}
    */
   async function createRoutine(fields, options) {
-    await botRoutines.create(fields, { ...options, returning: "none" });
+    return botRoutines.withTransaction(options, async (txOptions) => {
+      await chatBots.lock(String(fields.chatBotId), { ...passedOn(txOptions), lockMode: "noKeyUpdate", fields: ["id"] });
+      if (await routineNamed(fields.chatBotId, fields.name, txOptions)) return false;
+      await botRoutines.create(fields, { ...txOptions, returning: "none" });
+      return true;
+    });
   }
 
   /**
@@ -470,6 +480,30 @@ export function createWorkRepository({ botRequests, botRoutines, messages: botMe
     if (!chatBotIds.length) return [];
     const parked = { chatBotId: null, conversationId: String(chatId), enabled: false, nextRunAt: null };
     return botRoutines.patchWhere({ chatBotIds: chatBotIds.map(String) }, parked, { ...options, returning: "records" });
+  }
+
+  /**
+   * The routines of many bots' seats, each seat in its own chat, passed on at once (D-197), each `{ fromChatBotId,
+   * toChatBotId }` (to the chat's leader, each as it is, as moveRoutines moves them) or `{ fromChatBotId, waitIn }` (to
+   * wait in that chat, paused, with no bot, as parkRoutines parks them): one read of them and one write, however many
+   * seats and routines. Answers the routines passed on, in id order, each with the seat it was on (`chatBotId`) and its
+   * `name`.
+   * @param {Array<{ fromChatBotId: string, toChatBotId?: string, waitIn?: string }>} moves
+   * @param {CallOptions} options
+   * @returns {Promise<Array<{ id: string, chatBotId: string, name: string }>>}
+   */
+  async function passRoutinesOn(moves, options) {
+    const moveOf = new Map(moves.map((move) => [String(move.fromChatBotId), move]));
+    if (!moveOf.size) return [];
+    const routines = await botRoutines.queryAll({ filters: { chatBotIds: [...moveOf.keys()] }, sort: ["id"], fields: ["chatBotId", "name"] }, options);
+    if (!routines.length) return [];
+    await botRoutines.patchMany(routines.map((routine) => {
+      const move = moveOf.get(String(routine.chatBotId));
+      return move.waitIn != null
+        ? { id: String(routine.id), chatBotId: null, conversationId: String(move.waitIn), enabled: false, nextRunAt: null }
+        : { id: String(routine.id), chatBotId: String(move.toChatBotId) };
+    }), { ...options, returning: "none" });
+    return routines.map((routine) => ({ id: String(routine.id), chatBotId: String(routine.chatBotId), name: routine.name }));
   }
 
   /**
@@ -550,6 +584,7 @@ export function createWorkRepository({ botRequests, botRoutines, messages: botMe
     pauseRoutinesIn,
     moveRoutines,
     parkRoutines,
+    passRoutinesOn,
     takeRoutines,
     waitingIn,
     waitingCounts,

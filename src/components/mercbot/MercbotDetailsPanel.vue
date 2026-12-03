@@ -49,6 +49,7 @@ const botCommand = (name, args = {}) => emit("command", { name, args: { botId: S
       :key="member.kind === 'bot' ? `bot-${member.bot.id}` : `person-${member.person.id}`"
       :member="member"
       :chat="chat"
+      :messages="chatMessages"
       :chats="chats"
       :me="me"
       :home-name="homeName"

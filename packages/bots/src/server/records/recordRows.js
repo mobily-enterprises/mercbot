@@ -14,8 +14,17 @@ export function rowOf(record, home) {
   return { ...Object.fromEntries(Object.entries(record).map(([field, value]) => [toSnakeCase(field), value])), workspace_id: home };
 }
 
-/** Whether a value is a row's id as the bots' tables take it: digits only. @param {unknown} value */
-export const isId = (value) => /^\d+$/u.test(String(value ?? ""));
+// The largest id the bots' tables hold (PostgreSQL's bigint).
+const LARGEST_ID = 9223372036854775807n;
+
+/**
+ * Whether a value is a row's id as the bots' tables take it: a positive bigint, written plainly. Anything else, one past
+ * the bigint too, is no row, so a read by it finds none rather than failing in PostgreSQL. @param {unknown} value
+ */
+export const isId = (value) => {
+  const text = String(value ?? "");
+  return /^[1-9]\d{0,18}$/u.test(text) && BigInt(text) <= LARGEST_ID;
+};
 
 /**
  * Columns as a record's fields, for what callers give in the rows' own names.

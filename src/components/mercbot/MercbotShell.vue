@@ -28,7 +28,7 @@ import MercbotInstallSection from "./MercbotInstallSection.vue";
 import MercbotSettingsDialog from "./MercbotSettingsDialog.vue";
 import { EVERYONE_SECTIONS } from "./settingsSections.js";
 import MercbotSidebar from "./MercbotSidebar.vue";
-import { buildSidebarModel, railOrder, toChatRow } from "./chatDirectory.js";
+import { buildSidebarModel, railOrder, toChatRow, withFadedRoom } from "./chatDirectory.js";
 import { BOT_COLOURS } from "@/theme/palettes.js";
 import { botFace, computerLine, isDirect, leaderLine, leaderOf, readersLine } from "./chatView.js";
 import { initialsOf } from "./messageAuthors.js";
@@ -50,6 +50,7 @@ import { useChatWork } from "./useChatWork.js";
 import { useChatActions } from "./useChatActions.js";
 import { useConnectApps } from "./useConnectApps.js";
 import { useDrafts } from "./useDrafts.js";
+import { useArchivedChats } from "./useArchivedChats.js";
 import { useNewChat } from "./useNewChat.js";
 import { useLiveView } from "./useLiveView.js";
 import { useNewBot } from "./useNewBot.js";
@@ -69,7 +70,9 @@ import { useTeam } from "./useTeam.js";
 // dialogs.
 const props = defineProps({
   initialChats: { type: Array, required: true },
-  initialSections: { type: Array, default: () => [] }
+  initialSections: { type: Array, default: () => [] },
+  // How many archived chats the person has: the list at open leaves them out (useArchivedChats).
+  initialArchivedCount: { type: Number, default: 0 }
 });
 
 const chats = ref(props.initialChats.map(toChatRow));
@@ -103,7 +106,8 @@ function notify(message) {
 const team = useTeam({ homeSlug: currentHome, reportFailure });
 team.load();
 
-// The home's public rooms the person isn't in, listed faded: read as the shell opens, and again on any chat's news.
+// The home's public rooms the person isn't in, listed faded: read as the shell opens and after a reconnect; a chat's
+// news takes that one room in or out (withFadedRoom).
 const publicRooms = ref([]);
 async function loadPublicRooms() {
   try {
@@ -155,7 +159,9 @@ const sidebarModel = computed(() => buildSidebarModel({
   folded: folded.value,
   more: sidebarMore.value,
   hiddenExpanded: shellPreferences.hiddenExpanded,
-  archivedExpanded: shellPreferences.archivedExpanded
+  archivedExpanded: shellPreferences.archivedExpanded,
+  archivedCount: archived.archivedCount.value,
+  archivedMore: Boolean(archived.more.value)
 }));
 const visualOrder = computed(() => (geometry.value.compact ? railOrder(sidebarModel.value) : sidebarModel.value.visualOrder));
 
@@ -163,6 +169,9 @@ const visualOrder = computed(() => (geometry.value.compact ? railOrder(sidebarMo
 const currentChatId = () => currentChat.value?.id || "";
 const store = useChatMessages({ chats, currentChatId });
 const { messagesByChat, olderByChat, markSeen } = store;
+// The person's archived chats, read when Archived chats is open (as the page opens when it was left open).
+const archived = useArchivedChats({ store, count: props.initialArchivedCount });
+if (shellPreferences.archivedExpanded) archived.load().catch(() => {});
 const work = useChatWork({ store });
 const { workByChat, speakersByChat, moodByChat } = work;
 // Bots already working when the page opened show it, and their step, as on the pages open since they started (R9).
@@ -225,7 +234,14 @@ followUnlistedChat({
 // Opening a faded public room joins it, so its news reaches the person live.
 useRoomJoin({ currentChat, store, reportFailure });
 
-const { drafts, currentDraft } = useDrafts({ currentChatId });
+// The page loads the person's chats in use (hidden ones too): a draft of a chat neither in it nor archived is forgotten.
+const { drafts, currentDraft } = useDrafts({
+  currentChatId,
+  listed: {
+    chatIds: props.initialChats.map((chat) => String(chat.id)),
+    archivedAmong: async (chatIds) => (await chatsApi.archived({ ids: chatIds })).chats.map((chat) => String(chat.id))
+  }
+});
 const currentMessages = computed(() => (currentChat.value ? messagesByChat.value[currentChat.value.id] || [] : []));
 const botName = (botId) => team.botById(botId)?.name || "";
 const { openPage, showPage, closePage } = useOpenPage({ route, router, messages: currentMessages, botName, chatQuery, currentChatId });
@@ -307,7 +323,9 @@ const { computerNews } = useChatEvents({
     if (chatId === addressedChatId.value) router.replace({ query: firstChatQuery() });
   },
   onComputer,
-  onRooms: loadPublicRooms
+  onRooms: loadPublicRooms,
+  onRoom: (chatId, chat) => { publicRooms.value = withFadedRoom(publicRooms.value, chatId, chat); },
+  archived
 });
 
 // Someone else took over the computer this person had open in control: the live view goes back to watching, and says so.
@@ -458,16 +476,13 @@ const { runCommand } = useSidebarCommands({
   reportFailure,
   homeName: () => homeName.value,
   homeSlug: currentHome,
-  more: sidebarMore
+  more: sidebarMore,
+  archived
 });
 
-// Invite's picks: each person or bot into the open room, one by one.
+// Invite's picks: the people and bots into the open room, in one request.
 function invite(picks) {
-  const chatId = currentChatId();
-  for (const { kind, id } of picks) {
-    if (kind === "person") runCommand({ name: "addPerson", args: { chatId, userId: id } });
-    else runCommand({ name: "addBot", args: { chatId, botId: id } });
-  }
+  runCommand({ name: "invite", args: { chatId: currentChatId(), picks } });
 }
 
 // A member's card opens in Details beside the chat, again if it's the one the address names already (a closed card

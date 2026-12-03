@@ -1,9 +1,10 @@
-import { isPersonal } from "../shared/tableAccess.js";
+import { accessOf, isPersonal } from "../shared/tableAccess.js";
 import { resolveAuditActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
 import { passedOn, resolveUserScopeValue } from "@jskit-ai/resource-runtime/server";
 import { celSchema, checkFormula, evaluateFormula, isFormula } from "../shared/formulas.js";
 import { dataOnly, isCalculated, withCalculated } from "../shared/index.js";
 import { formulaRecord } from "./runtime.js";
+import { readableByAll } from "./tableGuard.js";
 import { GateError } from "./validate.js";
 
 const ON = { create: ["create"], update: ["update"], any: ["create", "update"] };
@@ -40,8 +41,8 @@ const WATCH_FIELDS = [
  * @param {import("./types.js").Registry} dependencies.registry
  * @param {import("./types.js").DataGate} dependencies.gate
  * @param {import("./types.js").AppStore} dependencies.apps
- * @param {{ directory: { seats: Function, seatsOfBot: Function, botsInChat: Function } }} dependencies.records
- *   mercbot.bots.records: the bots in chats the watches are of
+ * @param {{ directory: { seats: Function, lockSeat: Function, seatsOfBot: Function, botsInChat: Function, chatReaders: Function } }} dependencies.records
+ *   mercbot.bots.records: the bots in chats the watches are of, and who can open those chats
  */
 export function createWatches({ resources, repository, systemContext, registry, gate, apps, records }) {
   const { appWatches } = resources;
@@ -82,6 +83,16 @@ export function createWatches({ resources, repository, systemContext, registry, 
     }
   }
 
+  /**
+   * Whether everyone who can open a watch's chat may read a table's records (D-112's one reading rule, D-138): the
+   * watch's runs write there. The gate's own rule (tableGuard.js readableByAll), with who can open the chat read only
+   * for a private table.
+   */
+  async function chatMayRead(chatId, table, options) {
+    if (accessOf(table).read === "everyone") return true;
+    return readableByAll(table, chatId == null ? null : await records.directory.chatReaders(String(chatId), options));
+  }
+
   // Paused by Mercbot for firing more than PER_HOUR times in an hour (D-134), rather than by a person.
   const pausedByLimit = (row) => !row.enabled && Number(row.runsInHour) > PER_HOUR;
 
@@ -114,6 +125,14 @@ export function createWatches({ resources, repository, systemContext, registry, 
         params: { table: table.label }
       });
     }
+    // Its runs write in its chat, which everyone who can open it reads (D-112): a private table some of them may not read
+    // isn't watched there, whoever asks.
+    if (!(await chatMayRead(seat.chatId, table, options))) {
+      throw new GateError(403, `${table.label} is private, and not everyone who can open this chat may see its records: a watch here would show them to them.`, {
+        code: "apps_table_private",
+        params: { table: table.label }
+      });
+    }
     // A watch tells its bot about every change to a table: a personal table's are each person's own (D-145).
     if (isPersonal(table)) {
       throw new GateError(400, `${table.label} is each person's own, so a watch can't follow it: an app's job can.`, {
@@ -128,15 +147,18 @@ export function createWatches({ resources, repository, systemContext, registry, 
       throw new GateError(400, "A watch needs instructions: what to do when it fires.", { code: "apps_watch_instructions_missing" });
     }
     const condition = checkCondition(table, input.condition || null);
-    const { records: [taken] } = await appWatches.query(
-      { filters: { chatBotId: String(chatBotId), name }, page: { size: 1 } },
-      passedOn(options)
-    );
-    if (taken) {
-      throw new GateError(400, `You already have a watch called "${name}".`, { code: "apps_watch_name_taken", params: { name } });
-    }
-    const row = await appWatches.withTransaction(options, async (txOptions) =>
-      appWatches.create({
+    const row = await appWatches.withTransaction(options, async (txOptions) => {
+      // Its name is looked for and taken under the seat's lock, so two saves at once can't both take it. Not a unique
+      // index: real copies may hold two of one name from before, which an index would stop the migration on.
+      if (!(await records.directory.lockSeat(String(chatBotId), txOptions))) {
+        throw new GateError(404, "That bot isn't in a chat you can open.", { code: "apps_watch_chat_not_found" });
+      }
+      const sameName = { filters: { chatBotId: String(chatBotId), name }, page: { size: 1 } };
+      const { records: [taken] } = await appWatches.query(sameName, txOptions);
+      if (taken) {
+        throw new GateError(400, `You already have a watch called "${name}".`, { code: "apps_watch_name_taken", params: { name } });
+      }
+      return appWatches.create({
         chatBotId: String(chatBotId),
         createdBy: createdBy == null ? null : Number(createdBy),
         name,
@@ -146,7 +168,8 @@ export function createWatches({ resources, repository, systemContext, registry, 
         instructions: String(input.instructions).slice(0, 4000),
         // A watch starts at the change horizon, read in its transaction.
         cursor: await appWatches.changeHorizon(txOptions)
-      }, txOptions));
+      }, txOptions);
+    });
     return show(table, row);
   }
 
@@ -349,6 +372,13 @@ export function createWatches({ resources, repository, systemContext, registry, 
         await appWatches.patch(watch.id, { ...advance, enabled: false }, { ...home, returning: "none" });
         return true;
       }
+      // Its run is its bot's in its chat, as the person who made it (R4), and writes there for everyone who can open it:
+      // a private table one of them may not read (someone joined since) pauses it before any record is read (D-112).
+      const [seat] = await records.directory.seats([String(watch.chatBotId)], home);
+      if (!(await chatMayRead(seat?.chatId, table, home))) {
+        await appWatches.patch(watch.id, { ...advance, enabled: false }, { ...home, returning: "none" });
+        return true;
+      }
       // A bot's own run of this watch never sets it off again.
       const { matches: shown, count } = await matchChanges(home, {
         table,
@@ -377,8 +407,6 @@ export function createWatches({ resources, repository, systemContext, registry, 
         { ...advance, ...(paused ? { enabled: false, runsInHour: counted + 1 } : {}) },
         { ...home, returning: "none" }
       );
-      // Its run is its bot's in its chat, as the person who made it (R4).
-      const [seat] = await records.directory.seats([String(watch.chatBotId)], home);
       const more = count - shown.length;
       await apps.queueTask(
         {

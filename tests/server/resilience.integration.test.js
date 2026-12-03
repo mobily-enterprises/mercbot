@@ -577,7 +577,7 @@ test("a picture attached to the latest message is shown to the model", async (co
   const picture = Buffer.from("not really a png");
   await writeFile(path.join(dir, "receipt.png"), picture);
   const files = {
-    store: { existingFile: async (_place, virtualPath) => ({ real: path.join(dir, path.basename(virtualPath)) }), list: async () => ({ mine: [], shared: [] }), placeFor: () => ({}) },
+    store: { existingFile: async (_place, virtualPath) => { const real = path.join(dir, path.basename(virtualPath)); return { real, stat: await stat(real) }; }, list: async () => ({ mine: [], shared: [] }), placeFor: () => ({}) },
     apps: { session: () => ({ close() {} }) }
   };
   const seen = [];
@@ -857,7 +857,7 @@ test("pictures are made, edited from an earlier one, shown in a row and listed i
     const files = {
       store: {
         resolve: async (_place, virtualPath) => path.join(dir, virtualPath),
-        existingFile: async (_place, virtualPath) => ({ real: path.join(dir, virtualPath) }),
+        existingFile: async (_place, virtualPath) => { const real = path.join(dir, virtualPath); return { real, stat: await stat(real) }; },
         settle: async () => {},
         list: async () => ({ mine: [], shared: [] })
       },
@@ -913,7 +913,7 @@ test("a reply that claims a picture without making one is sent back to make it",
   globalThis.fetch = async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: "cG5n" } }] } }] }), { status: 200 });
   const dir = await mkdtemp(path.join(os.tmpdir(), "mb-claims-"));
   try {
-    const files = { store: { resolve: async (_place, p) => path.join(dir, p), existingFile: async (_place, p) => ({ real: path.join(dir, p) }), settle: async () => {}, list: async () => ({ mine: [], shared: [] }), placeFor: () => ({}) }, apps: { session: () => ({ close() {} }) } };
+    const files = { store: { resolve: async (_place, p) => path.join(dir, p), existingFile: async (_place, p) => ({ real: path.join(dir, p), stat: await stat(path.join(dir, p)) }), settle: async () => {}, list: async () => ({ mine: [], shared: [] }), placeFor: () => ({}) }, apps: { session: () => ({ close() {} }) } };
     const prompts = [];
     const bots = startBotsService(cleanup, {
       knex, ...parts, files, approvals: { decide: async () => "allow" },
@@ -996,7 +996,7 @@ test("a picture made in the reply isn't questioned, and a refusal draws its alte
   globalThis.fetch = async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: "cG5n" } }] } }] }), { status: 200 });
   const dir = await mkdtemp(path.join(os.tmpdir(), "mb-refusal-"));
   try {
-    const files = { store: { resolve: async (_place, p) => path.join(dir, p), existingFile: async (_place, p) => ({ real: path.join(dir, p) }), settle: async () => {}, list: async () => ({ mine: [], shared: [] }), placeFor: () => ({}) }, apps: { session: () => ({ close() {} }) } };
+    const files = { store: { resolve: async (_place, p) => path.join(dir, p), existingFile: async (_place, p) => ({ real: path.join(dir, p), stat: await stat(path.join(dir, p)) }), settle: async () => {}, list: async () => ({ mine: [], shared: [] }), placeFor: () => ({}) }, apps: { session: () => ({ close() {} }) } };
     const prompts = [];
     const bots = startBotsService(cleanup, {
       knex, ...parts, files, approvals: { decide: async () => "allow" },

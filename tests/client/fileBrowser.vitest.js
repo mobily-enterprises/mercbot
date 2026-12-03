@@ -1,4 +1,4 @@
-import { createSSRApp, h, ref } from "vue";
+import { createSSRApp, effectScope, h, nextTick, ref } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { createVuetify } from "vuetify";
 import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
@@ -10,7 +10,7 @@ import { theme } from "../../src/theme/index.js";
 // place versus a transfer between places, the question before a private chat's file goes wider and the retry once
 // it's answered yes, what a drag says it will do (Ctrl, or ⌥ on a Mac, copies), Add from files copying into the chat
 // and attaching, and the places as a picker at the top on a phone. The file routes are stand-ins.
-const api = vi.hoisted(() => ({ calls: [], places: [], transfer: null, send: null }));
+const api = vi.hoisted(() => ({ calls: [], places: [], more: false, searches: [], search: null, transfer: null, send: null }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => path }) }));
 vi.mock("../../src/components/mercbot/filesApi.js", async (original) => ({
   ...(await original()),
@@ -19,7 +19,12 @@ vi.mock("../../src/components/mercbot/filesApi.js", async (original) => ({
     return api.send(file);
   },
   filesApi: {
-    places: async () => ({ places: api.places }),
+    // The newest places, and `more` when there are older chats; with `q`, the chats found (api.search answers them).
+    places: async (q = "") => {
+      if (!q) return { places: api.places, more: api.more };
+      api.searches.push(q);
+      return api.search(q);
+    },
     list: async (botId, folder, chat) => {
       api.calls.push(["list", botId, folder, chat]);
       return { path: folder, entries: [{ path: `${folder}/Invoices`, folder: true }, { path: `${folder}/budget.xlsx`, size: 2048, modified: "2026-11-20T10:00:00Z" }] };
@@ -35,7 +40,9 @@ vi.mock("../../src/components/mercbot/filesApi.js", async (original) => ({
   }
 }));
 
-const { dropLabel, dropMode, orderPlaces, pickerAction, pickerLabel, pickerRefusal, startKey, useFolderListing } = await import("../../src/components/files/filePlaces.js");
+const {
+  PLACE_SEARCH_PAUSE_MS, dropLabel, dropMode, orderPlaces, pickerAction, pickerLabel, pickerRefusal, startKey, useFilePlaces, useFolderListing, usePlaceSearch
+} = await import("../../src/components/files/filePlaces.js");
 const { useFileTransfer } = await import("../../src/components/files/useFileTransfer.js");
 const { useComposerFiles } = await import("../../src/components/mercbot/useComposerFiles.js");
 const { default: FileBrowser } = await import("../../src/components/files/FileBrowser.vue");
@@ -53,6 +60,9 @@ const KITCHEN = { id: "9", title: "Kitchen reno", kind: "private", bots: [{ botI
 beforeEach(() => {
   api.calls = [];
   api.places = PLACES;
+  api.more = false;
+  api.searches = [];
+  api.search = null;
   api.transfer = async (request) => ({ path: `${request.to.folder}/${request.from.path.split("/").pop()}` });
 });
 
@@ -349,5 +359,89 @@ describe("files going up in the browser", () => {
     expect(words).toBe("cat.png Didn't upload: This file can't be used. Try again Remove");
     expect(api.calls.filter(([name]) => name === "send").map(([, , name]) => name)).toEqual(["cat.png", "notes.txt"]);
     expect(api.calls.filter(([name]) => name === "list").length - listsBefore, "read once, after both").toBe(1);
+  });
+});
+
+// Older chats than the newest 30 the places list (D-47, data pass 2 Dec 2026): Find a room or chat, shown only when the
+// server says there are more, sends what's typed to the server once the person pauses, and shows the chats it finds in
+// place of the newest; an answer to an earlier search that comes after a later one is dropped.
+describe("finding an older room or chat", () => {
+  const FIELD = "Find a room or chat";
+  /** The browser's HTML at `clientWidth` once its places and first folder have come. */
+  async function browserHtml(clientWidth) {
+    const app = createSSRApp({ render: () => h(FileBrowser, { chat: KITCHEN }) });
+    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: { clientWidth } }));
+    app.mixin({ serverPrefetch() { return this.$.type === FileBrowser ? listed(this.$.setupState) : undefined; } });
+    return renderToString(app);
+  }
+  // The place picker shows it on the same condition (tests/client/placePickerSearch.vitest.js).
+  it("shows the field in the browser, wide or on a phone, only when the places say there are more", async () => {
+    api.more = false;
+    expect([await browserHtml(1280), await browserHtml(390)].map((html) => html.includes(FIELD))).toEqual([false, false]);
+    api.more = true;
+    expect([await browserHtml(1280), await browserHtml(390)].map((html) => html.includes(FIELD))).toEqual([true, true]);
+  });
+
+  it("sends what's typed once the person pauses, never on every key", async () => {
+    vi.useFakeTimers();
+    const sent = [];
+    const scope = effectScope();
+    const text = scope.run(() => usePlaceSearch((typed) => sent.push(typed)));
+    /** The person types `typed`, then waits `ms`. */
+    const type = async (typed, ms) => {
+      text.value = typed;
+      await nextTick();
+      vi.advanceTimersByTime(ms);
+    };
+    try {
+      await type("G", PLACE_SEARCH_PAUSE_MS - 1);
+      await type("Ga", PLACE_SEARCH_PAUSE_MS - 1);
+      await type("Gar", PLACE_SEARCH_PAUSE_MS - 1);
+      expect(sent, "nothing while the person keeps typing").toEqual([]);
+      vi.advanceTimersByTime(1);
+      expect(sent).toEqual(["Gar"]);
+      // Cleared (the field's clear button sets null): the newest places come back.
+      await type(null, PLACE_SEARCH_PAUSE_MS);
+      expect(sent).toEqual(["Gar", ""]);
+      // Typed and left before the pause ends: nothing is sent.
+      text.value = "Old";
+      await nextTick();
+      scope.stop();
+      vi.advanceTimersByTime(PLACE_SEARCH_PAUSE_MS);
+      expect(sent).toEqual(["Gar", ""]);
+    } finally {
+      scope.stop();
+      vi.useRealTimers();
+    }
+  });
+
+  it("asks the server with q and shows the chats it finds in place of the newest, and the newest again once emptied", async () => {
+    api.more = true;
+    api.search = async () => ({ places: [{ kind: "home", label: "Home files" }, { kind: "chat", chatId: "5", title: "Old garden", private: false, direct: null, archived: false }], more: false });
+    const { places, more, load, search } = useFilePlaces({ chat: () => null, chatBotId: () => null });
+    await load();
+    expect(more.value).toBe(true);
+    await search("  garden ");
+    expect(api.searches).toEqual(["garden"]);
+    expect(places.value.map((item) => item.label)).toEqual(["Home files", "Database files", "Chef", "Ledger", "Old garden"]);
+    await search("");
+    expect(api.searches, "an empty search asks nothing").toEqual(["garden"]);
+    expect(places.value.map((item) => item.label)).toEqual(["Home files", "Database files", "Chef", "Ledger", "Garden", "Kitchen reno", "Old trip"]);
+  });
+
+  it("drops a late answer to an earlier search", async () => {
+    const answers = new Map();
+    api.search = (q) => new Promise((resolve) => answers.set(q, resolve));
+    const chat = (chatId, title) => ({ places: [{ kind: "chat", chatId, title, private: false, direct: null, archived: false }], more: false });
+    const { places, load, search } = useFilePlaces({ chat: () => null, chatBotId: () => null });
+    await load();
+    const first = search("gar");
+    const second = search("garden");
+    answers.get("garden")(chat("5", "Old garden"));
+    await second;
+    answers.get("gar")(chat("6", "Garage sale"));
+    await first;
+    expect(api.searches).toEqual(["gar", "garden"]);
+    expect(places.value.filter((item) => item.kind === "chat").map((item) => item.label)).toEqual(["Old garden"]);
   });
 });

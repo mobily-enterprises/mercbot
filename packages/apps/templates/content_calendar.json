@@ -469,7 +469,7 @@
           "update"
         ]
       },
-      "code": "// A post as it's saved. Its brand, kind, family and character limit come from its channel, so lists, filters and bots\n// read them on the post; a post without a headline takes its first words; a new one with no status is Queued (a person\n// adding one approves it; a bot adds Drafts). A post can't be queued too long for its channel, without a picture where\n// the channel needs one, or with one where it takes words only. A post that goes out is dated (its day for the charts),\n// dated again when its time is corrected, and one taken back from Posted loses its dates.\nconst HEADLINE_WORDS = 8;\n\nasync function main(input) {\n  const post = input.record || {};\n  const text = String(post.text || \"\").trim();\n  const title = String(post.title || \"\").trim();\n  if (!title && !text) return { refuse: \"Give the post a headline or some words.\" };\n  const set = {};\n  if (!title) {\n    const words = text.split(/\\s+/);\n    set.title = words.slice(0, HEADLINE_WORDS).join(\" \") + (words.length > HEADLINE_WORDS ? \"…\" : \"\");\n  }\n  const status = post.status || \"Queued\";\n  if (!post.status) set.status = status;\n  const channel = post.channel ? await records.get(\"publishing_channels\", String(post.channel)) : null;\n  const kind = channel && channel.kind ? await records.get(\"publishing_kinds\", String(channel.kind)) : null;\n  set.brand = channel && channel.brand ? String(channel.brand) : null;\n  set.kind = kind ? String(kind.name || \"\") : \"\";\n  set.family = kind ? String(kind.family || \"\") : \"\";\n  const limit = kind && Number(kind.max_characters) > 0 ? Number(kind.max_characters) : null;\n  set.limit = limit;\n  if (status === \"Queued\" || status === \"Typed in\") {\n    const length = [...String(post.text || \"\")].length;\n    if (limit && length > limit) {\n      return { refuse: `Too long for ${kind.name}: ${length} characters, and it takes ${limit}. Shorten it, or keep it as a draft.` };\n    }\n    if (kind && kind.pictures === \"Required\" && !post.picture) return { refuse: `${kind.name} needs a picture: add one before it's queued.` };\n    if (kind && kind.pictures === \"None\" && post.picture) return { refuse: `${kind.name} takes words only: take the picture off before it's queued.` };\n  }\n  if (status === \"Posted\") {\n    // A time corrected after it went out moves its day with it.\n    const retimed = Boolean(post.posted_at && input.previous && input.previous.status === \"Posted\" && input.previous.posted_at !== post.posted_at);\n    if (!post.posted_at) set.posted_at = new Date().toISOString();\n    if (!post.posted_on || retimed) set.posted_on = post.posted_at ? homeDay(post.posted_at) : today();\n  } else if (input.previous && input.previous.status === \"Posted\") {\n    set.posted_at = null;\n    set.posted_on = null;\n  }\n  return { set };\n}",
+      "code": "// A post as it's saved. Its brand, kind, family and character limit come from its channel, so lists, filters and bots\n// read them on the post; a post without a headline takes its first words; a person's new one with no status is Queued\n// (a person adding one approves it), and a bot's (or a job's) new one is a Draft, whatever it asks: only a person approves.\n// Nor does a bot take a draft out of Draft (queued, typed in or posted): a person does, by hand or with Approve all,\n// whose script only a person's button runs. A post can't be queued too long for its channel, without a picture where\n// the channel needs one, or with one where it takes words only. A post that goes out is dated (its day for the charts),\n// dated again when its time is corrected, and one taken back from Posted loses its dates.\nconst HEADLINE_WORDS = 8;\n\nasync function main(input) {\n  const post = input.record || {};\n  const text = String(post.text || \"\").trim();\n  const title = String(post.title || \"\").trim();\n  if (!title && !text) return { refuse: \"Give the post a headline or some words.\" };\n  const set = {};\n  if (!title) {\n    const words = text.split(/\\s+/);\n    set.title = words.slice(0, HEADLINE_WORDS).join(\" \") + (words.length > HEADLINE_WORDS ? \"…\" : \"\");\n  }\n  const actor = input.actor || {};\n  const byPerson = actor.type === \"person\";\n  const status = byPerson ? post.status || \"Queued\" : input.action === \"create\" ? \"Draft\" : post.status || \"Draft\";\n  const wasDraft = Boolean(input.previous) && (input.previous.status || \"Draft\") === \"Draft\";\n  if (!byPerson && actor.type !== \"script\" && wasDraft && status !== \"Draft\") {\n    return { refuse: `Only a person approves a post: “${post.title || set.title}” stays a draft until someone approves it.` };\n  }\n  if (status !== post.status) set.status = status;\n  const channel = post.channel ? await records.get(\"publishing_channels\", String(post.channel)) : null;\n  const kind = channel && channel.kind ? await records.get(\"publishing_kinds\", String(channel.kind)) : null;\n  set.brand = channel && channel.brand ? String(channel.brand) : null;\n  set.kind = kind ? String(kind.name || \"\") : \"\";\n  set.family = kind ? String(kind.family || \"\") : \"\";\n  const limit = kind && Number(kind.max_characters) > 0 ? Number(kind.max_characters) : null;\n  set.limit = limit;\n  if (status === \"Queued\" || status === \"Typed in\") {\n    const length = [...String(post.text || \"\")].length;\n    if (limit && length > limit) {\n      return { refuse: `Too long for ${kind.name}: ${length} characters, and it takes ${limit}. Shorten it, or keep it as a draft.` };\n    }\n    if (kind && kind.pictures === \"Required\" && !post.picture) return { refuse: `${kind.name} needs a picture: add one before it's queued.` };\n    if (kind && kind.pictures === \"None\" && post.picture) return { refuse: `${kind.name} takes words only: take the picture off before it's queued.` };\n  }\n  if (status === \"Posted\") {\n    // A time corrected after it went out moves its day with it.\n    const retimed = Boolean(post.posted_at && input.previous && input.previous.status === \"Posted\" && input.previous.posted_at !== post.posted_at);\n    if (!post.posted_at) set.posted_at = new Date().toISOString();\n    if (!post.posted_on || retimed) set.posted_on = post.posted_at ? homeDay(post.posted_at) : today();\n  } else if (input.previous && input.previous.status === \"Posted\") {\n    set.posted_at = null;\n    set.posted_on = null;\n  }\n  return { set };\n}",
       "tests": [
         {
           "name": "a queued post takes its brand, kind and limit from its channel",
@@ -480,6 +480,12 @@
               "text": "Our winter blend is back.",
               "channel": "1",
               "status": "Queued"
+            },
+            "actor": {
+              "type": "person",
+              "id": "1",
+              "name": "Pat",
+              "role": "owner"
             }
           },
           "records": {
@@ -542,12 +548,18 @@
           }
         },
         {
-          "name": "a new post with no status is queued, and one with no headline takes its first words",
+          "name": "a person's new post with no status is queued, and one with no headline takes its first words",
           "input": {
             "action": "create",
             "record": {
               "text": "Our winter blend is back on the shelves this Friday, with a new label",
               "channel": "1"
+            },
+            "actor": {
+              "type": "person",
+              "id": "1",
+              "name": "Pat",
+              "role": "owner"
             }
           },
           "records": {
@@ -604,6 +616,554 @@
             "set": {
               "title": "Our winter blend is back on the shelves…",
               "status": "Queued",
+              "brand": "10",
+              "kind": "X post",
+              "family": "Social",
+              "limit": 280
+            }
+          }
+        },
+        {
+          "name": "a bot's new post with no status is a draft",
+          "input": {
+            "action": "create",
+            "record": {
+              "title": "Winter blend",
+              "text": "Our winter blend is back.",
+              "channel": "1"
+            },
+            "actor": {
+              "type": "bot",
+              "id": "7",
+              "name": "Chorus",
+              "role": "bot"
+            }
+          },
+          "records": {
+            "publishing_channels": [
+              {
+                "id": "1",
+                "name": "Lantern on X",
+                "brand": "10",
+                "kind": "20",
+                "per_week": 3,
+                "handle": "@lanterncoffee",
+                "posted_by": "A bot, by API",
+                "how": "X's API"
+              },
+              {
+                "id": "2",
+                "name": "Lantern on Instagram",
+                "brand": "10",
+                "kind": "21",
+                "per_week": 2
+              },
+              {
+                "id": "3",
+                "name": "Lantern newsletter",
+                "brand": "10",
+                "kind": "22",
+                "per_week": 1
+              }
+            ],
+            "publishing_kinds": [
+              {
+                "id": "20",
+                "name": "X post",
+                "family": "Social",
+                "max_characters": 280,
+                "pictures": "Optional"
+              },
+              {
+                "id": "21",
+                "name": "Instagram post",
+                "family": "Social",
+                "max_characters": 2200,
+                "pictures": "Required"
+              },
+              {
+                "id": "22",
+                "name": "Newsletter issue",
+                "family": "Newsletter",
+                "pictures": "None"
+              }
+            ]
+          },
+          "expect": {
+            "set": {
+              "status": "Draft",
+              "brand": "10",
+              "kind": "X post",
+              "family": "Social",
+              "limit": 280
+            }
+          }
+        },
+        {
+          "name": "a bot's new post asking to be queued is a draft",
+          "input": {
+            "action": "create",
+            "record": {
+              "title": "Winter blend",
+              "text": "Our winter blend is back.",
+              "channel": "1",
+              "status": "Queued"
+            },
+            "actor": {
+              "type": "bot",
+              "id": "7",
+              "name": "Chorus",
+              "role": "bot"
+            }
+          },
+          "records": {
+            "publishing_channels": [
+              {
+                "id": "1",
+                "name": "Lantern on X",
+                "brand": "10",
+                "kind": "20",
+                "per_week": 3,
+                "handle": "@lanterncoffee",
+                "posted_by": "A bot, by API",
+                "how": "X's API"
+              },
+              {
+                "id": "2",
+                "name": "Lantern on Instagram",
+                "brand": "10",
+                "kind": "21",
+                "per_week": 2
+              },
+              {
+                "id": "3",
+                "name": "Lantern newsletter",
+                "brand": "10",
+                "kind": "22",
+                "per_week": 1
+              }
+            ],
+            "publishing_kinds": [
+              {
+                "id": "20",
+                "name": "X post",
+                "family": "Social",
+                "max_characters": 280,
+                "pictures": "Optional"
+              },
+              {
+                "id": "21",
+                "name": "Instagram post",
+                "family": "Social",
+                "max_characters": 2200,
+                "pictures": "Required"
+              },
+              {
+                "id": "22",
+                "name": "Newsletter issue",
+                "family": "Newsletter",
+                "pictures": "None"
+              }
+            ]
+          },
+          "expect": {
+            "set": {
+              "status": "Draft",
+              "brand": "10",
+              "kind": "X post",
+              "family": "Social",
+              "limit": 280
+            }
+          }
+        },
+        {
+          "name": "a bot's new post asking to be typed in is a draft",
+          "input": {
+            "action": "create",
+            "record": {
+              "title": "Winter blend",
+              "text": "Our winter blend is back.",
+              "channel": "1",
+              "status": "Typed in"
+            },
+            "actor": {
+              "type": "bot",
+              "id": "7",
+              "name": "Chorus",
+              "role": "bot"
+            }
+          },
+          "records": {
+            "publishing_channels": [
+              {
+                "id": "1",
+                "name": "Lantern on X",
+                "brand": "10",
+                "kind": "20",
+                "per_week": 3,
+                "handle": "@lanterncoffee",
+                "posted_by": "A bot, by API",
+                "how": "X's API"
+              },
+              {
+                "id": "2",
+                "name": "Lantern on Instagram",
+                "brand": "10",
+                "kind": "21",
+                "per_week": 2
+              },
+              {
+                "id": "3",
+                "name": "Lantern newsletter",
+                "brand": "10",
+                "kind": "22",
+                "per_week": 1
+              }
+            ],
+            "publishing_kinds": [
+              {
+                "id": "20",
+                "name": "X post",
+                "family": "Social",
+                "max_characters": 280,
+                "pictures": "Optional"
+              },
+              {
+                "id": "21",
+                "name": "Instagram post",
+                "family": "Social",
+                "max_characters": 2200,
+                "pictures": "Required"
+              },
+              {
+                "id": "22",
+                "name": "Newsletter issue",
+                "family": "Newsletter",
+                "pictures": "None"
+              }
+            ]
+          },
+          "expect": {
+            "set": {
+              "status": "Draft",
+              "brand": "10",
+              "kind": "X post",
+              "family": "Social",
+              "limit": 280
+            }
+          }
+        },
+        {
+          "name": "a bot doesn't queue a draft",
+          "input": {
+            "action": "update",
+            "record": {
+              "title": "Winter blend",
+              "text": "Our winter blend is back.",
+              "channel": "1",
+              "status": "Queued"
+            },
+            "previous": {
+              "title": "Winter blend",
+              "text": "Our winter blend is back.",
+              "channel": "1",
+              "status": "Draft"
+            },
+            "actor": {
+              "type": "bot",
+              "id": "7",
+              "name": "Chorus",
+              "role": "bot"
+            }
+          },
+          "records": {
+            "publishing_channels": [
+              {
+                "id": "1",
+                "name": "Lantern on X",
+                "brand": "10",
+                "kind": "20",
+                "per_week": 3,
+                "handle": "@lanterncoffee",
+                "posted_by": "A bot, by API",
+                "how": "X's API"
+              },
+              {
+                "id": "2",
+                "name": "Lantern on Instagram",
+                "brand": "10",
+                "kind": "21",
+                "per_week": 2
+              },
+              {
+                "id": "3",
+                "name": "Lantern newsletter",
+                "brand": "10",
+                "kind": "22",
+                "per_week": 1
+              }
+            ],
+            "publishing_kinds": [
+              {
+                "id": "20",
+                "name": "X post",
+                "family": "Social",
+                "max_characters": 280,
+                "pictures": "Optional"
+              },
+              {
+                "id": "21",
+                "name": "Instagram post",
+                "family": "Social",
+                "max_characters": 2200,
+                "pictures": "Required"
+              },
+              {
+                "id": "22",
+                "name": "Newsletter issue",
+                "family": "Newsletter",
+                "pictures": "None"
+              }
+            ]
+          },
+          "expect": {
+            "refuse": "Only a person approves a post: “Winter blend” stays a draft until someone approves it."
+          }
+        },
+        {
+          "name": "a bot doesn't mark a draft posted",
+          "input": {
+            "action": "update",
+            "record": {
+              "title": "Winter blend",
+              "text": "Our winter blend is back.",
+              "channel": "1",
+              "status": "Posted"
+            },
+            "previous": {
+              "title": "Winter blend",
+              "text": "Our winter blend is back.",
+              "channel": "1",
+              "status": "Draft"
+            },
+            "actor": {
+              "type": "bot",
+              "id": "7",
+              "name": "Chorus",
+              "role": "bot"
+            }
+          },
+          "records": {
+            "publishing_channels": [
+              {
+                "id": "1",
+                "name": "Lantern on X",
+                "brand": "10",
+                "kind": "20",
+                "per_week": 3,
+                "handle": "@lanterncoffee",
+                "posted_by": "A bot, by API",
+                "how": "X's API"
+              },
+              {
+                "id": "2",
+                "name": "Lantern on Instagram",
+                "brand": "10",
+                "kind": "21",
+                "per_week": 2
+              },
+              {
+                "id": "3",
+                "name": "Lantern newsletter",
+                "brand": "10",
+                "kind": "22",
+                "per_week": 1
+              }
+            ],
+            "publishing_kinds": [
+              {
+                "id": "20",
+                "name": "X post",
+                "family": "Social",
+                "max_characters": 280,
+                "pictures": "Optional"
+              },
+              {
+                "id": "21",
+                "name": "Instagram post",
+                "family": "Social",
+                "max_characters": 2200,
+                "pictures": "Required"
+              },
+              {
+                "id": "22",
+                "name": "Newsletter issue",
+                "family": "Newsletter",
+                "pictures": "None"
+              }
+            ]
+          },
+          "expect": {
+            "refuse": "Only a person approves a post: “Winter blend” stays a draft until someone approves it."
+          }
+        },
+        {
+          "name": "Approve all's script queues a draft",
+          "input": {
+            "action": "update",
+            "record": {
+              "title": "Winter blend",
+              "text": "Our winter blend is back.",
+              "channel": "1",
+              "status": "Queued"
+            },
+            "previous": {
+              "title": "Winter blend",
+              "text": "Our winter blend is back.",
+              "channel": "1",
+              "status": "Draft"
+            },
+            "actor": {
+              "type": "script",
+              "id": "40",
+              "name": "Queues a story's drafts that fit their channels; the others stay drafts, and it says why.",
+              "role": "script"
+            }
+          },
+          "records": {
+            "publishing_channels": [
+              {
+                "id": "1",
+                "name": "Lantern on X",
+                "brand": "10",
+                "kind": "20",
+                "per_week": 3,
+                "handle": "@lanterncoffee",
+                "posted_by": "A bot, by API",
+                "how": "X's API"
+              },
+              {
+                "id": "2",
+                "name": "Lantern on Instagram",
+                "brand": "10",
+                "kind": "21",
+                "per_week": 2
+              },
+              {
+                "id": "3",
+                "name": "Lantern newsletter",
+                "brand": "10",
+                "kind": "22",
+                "per_week": 1
+              }
+            ],
+            "publishing_kinds": [
+              {
+                "id": "20",
+                "name": "X post",
+                "family": "Social",
+                "max_characters": 280,
+                "pictures": "Optional"
+              },
+              {
+                "id": "21",
+                "name": "Instagram post",
+                "family": "Social",
+                "max_characters": 2200,
+                "pictures": "Required"
+              },
+              {
+                "id": "22",
+                "name": "Newsletter issue",
+                "family": "Newsletter",
+                "pictures": "None"
+              }
+            ]
+          },
+          "expect": {
+            "set": {
+              "brand": "10",
+              "kind": "X post",
+              "family": "Social",
+              "limit": 280
+            }
+          }
+        },
+        {
+          "name": "a bot marks a queued post typed in",
+          "input": {
+            "action": "update",
+            "record": {
+              "title": "Winter blend",
+              "text": "Our winter blend is back.",
+              "channel": "1",
+              "status": "Typed in"
+            },
+            "previous": {
+              "title": "Winter blend",
+              "text": "Our winter blend is back.",
+              "channel": "1",
+              "status": "Queued"
+            },
+            "actor": {
+              "type": "bot",
+              "id": "7",
+              "name": "Chorus",
+              "role": "bot"
+            }
+          },
+          "records": {
+            "publishing_channels": [
+              {
+                "id": "1",
+                "name": "Lantern on X",
+                "brand": "10",
+                "kind": "20",
+                "per_week": 3,
+                "handle": "@lanterncoffee",
+                "posted_by": "A bot, by API",
+                "how": "X's API"
+              },
+              {
+                "id": "2",
+                "name": "Lantern on Instagram",
+                "brand": "10",
+                "kind": "21",
+                "per_week": 2
+              },
+              {
+                "id": "3",
+                "name": "Lantern newsletter",
+                "brand": "10",
+                "kind": "22",
+                "per_week": 1
+              }
+            ],
+            "publishing_kinds": [
+              {
+                "id": "20",
+                "name": "X post",
+                "family": "Social",
+                "max_characters": 280,
+                "pictures": "Optional"
+              },
+              {
+                "id": "21",
+                "name": "Instagram post",
+                "family": "Social",
+                "max_characters": 2200,
+                "pictures": "Required"
+              },
+              {
+                "id": "22",
+                "name": "Newsletter issue",
+                "family": "Newsletter",
+                "pictures": "None"
+              }
+            ]
+          },
+          "expect": {
+            "set": {
               "brand": "10",
               "kind": "X post",
               "family": "Social",
@@ -1381,6 +1941,225 @@
       ]
     },
     {
+      "key": "posts_follow_channel",
+      "kind": "job",
+      "summary": "Gives a channel's posts not yet out its new brand or kind, which each post keeps a copy of.",
+      "settings": {
+        "watch": {
+          "table": "publishing_channels",
+          "on": "update",
+          "condition": "=\"brand\" in changed || \"kind\" in changed"
+        }
+      },
+      "code": "// Posts not yet out take their channel's brand, kind, family and character limit again when the channel's brand or kind\n// changes, or its kind's name, family or limit: the post rule copies them as a post is saved, so lists, filters and bots\n// read them on the post. Each channel's posts are read a page (100) at a time, and those whose copy differs are saved,\n// as many as a run's 200 record calls allow; the next change to the channel or its kind carries on with the rest. A\n// queued post the change no longer lets through (too long now, or a picture its kind doesn't take) keeps its old details\n// until someone edits it, and the run says how many.\nconst CALLS = 200;\nconst P = \"publishing_posts\";\n// The rule's refusals of a queued post that no longer fits its channel.\nconst NO_LONGER_FITS = /^Too long for |needs a picture: add one|takes words only: take/u;\nlet calls = 0;\n\nfunction changedIds(input) {\n  const ids = [];\n  for (const change of (input && input.changes) || []) {\n    const id = String((change.record && change.record.id) || \"\");\n    if (id && !ids.includes(id)) ids.push(id);\n  }\n  return ids.slice(0, 100);\n}\n\nconst list = (table, options) => {\n  calls += 1;\n  return records.list(table, options);\n};\n\n// Every record a read matches, a page (at most 100) at a time.\nasync function everyRecord(table, options) {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await list(table, { ...options, limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\nconst copyOf = (channel, kind) => ({\n  brand: channel.brand ? String(channel.brand) : null,\n  kind: kind ? String(kind.name || \"\") : \"\",\n  family: kind ? String(kind.family || \"\") : \"\",\n  limit: kind && Number(kind.max_characters) > 0 ? Number(kind.max_characters) : null\n});\nconst holds = (post, copy) =>\n  String(post.brand || \"\") === String(copy.brand || \"\") &&\n  String(post.kind || \"\") === copy.kind &&\n  String(post.family || \"\") === copy.family &&\n  (Number(post.limit) > 0 ? Number(post.limit) : null) === copy.limit;\n\n// The channels' posts not yet out saved again with their channel's copy where theirs differs.\nasync function follow(channels) {\n  const kindIds = [...new Set(channels.map((channel) => String(channel.kind || \"\")).filter(Boolean))];\n  const kinds = new Map();\n  for (let start = 0; start < kindIds.length; start += 100) {\n    const rows = await list(\"publishing_kinds\", { where: \"=id in params.ids\", params: { ids: kindIds.slice(start, start + 100) }, limit: 100 });\n    for (const kind of rows) kinds.set(String(kind.id), kind);\n  }\n  let saved = 0;\n  let refused = 0;\n  let unfinished = false;\n  for (const channel of channels) {\n    const copy = copyOf(channel, kinds.get(String(channel.kind || \"\")));\n    for (let page = 1; !unfinished; page += 1) {\n      if (calls >= CALLS) {\n        unfinished = true;\n        break;\n      }\n      const posts = await list(P, { where: \"=channel == params.channel && status != \\\"Posted\\\"\", params: { channel: channel.id }, sort: \"id\", limit: 100, page });\n      for (const post of posts.filter((entry) => !holds(entry, copy))) {\n        if (calls >= CALLS) {\n          unfinished = true;\n          break;\n        }\n        calls += 1;\n        try {\n          await records.update(P, post.id, copy);\n          saved += 1;\n        } catch (error) {\n          if (!NO_LONGER_FITS.test(String((error && error.message) || error))) throw error;\n          refused += 1;\n        }\n      }\n      if (posts.length < 100) break;\n    }\n    if (unfinished) break;\n  }\n  const result = { posts: saved };\n  const notes = [];\n  if (refused) {\n    result.refused = refused;\n    notes.push(refused + (refused === 1 ? \" queued post no longer fits its channel and keeps\" : \" queued posts no longer fit their channel and keep\") + \" its old details until edited.\");\n  }\n  if (unfinished) {\n    result.unfinished = true;\n    notes.push(\"Some posts not yet out keep their channel's old brand or kind: a run saves what its 200 record calls allow, and the next change to the channel or its kind carries on.\");\n  }\n  if (notes.length) {\n    result.note = notes.join(\" \");\n    console.log(result.note);\n  }\n  return result;\n}\n\nasync function main(input) {\n  const ids = changedIds(input);\n  const channels = ids.length ? await list(\"publishing_channels\", { where: \"=id in params.ids\", params: { ids }, limit: 100 }) : [];\n  return follow(channels);\n}\n",
+      "tests": [
+        {
+          "name": "a channel's new brand and kind reach its posts not yet out",
+          "input": {
+            "changes": [
+              {
+                "action": "update",
+                "changed": [
+                  "brand",
+                  "kind"
+                ],
+                "record": {
+                  "id": "1"
+                }
+              }
+            ]
+          },
+          "records": {
+            "publishing_brands": [
+              {
+                "name": "Lantern Coffee"
+              },
+              {
+                "name": "Harbour Dental"
+              }
+            ],
+            "publishing_kinds": [
+              {
+                "name": "X post",
+                "family": "Social",
+                "max_characters": 280
+              },
+              {
+                "name": "Blog post",
+                "family": "Blog"
+              }
+            ],
+            "publishing_channels": [
+              {
+                "name": "Harbour blog",
+                "brand": "2",
+                "kind": "2"
+              }
+            ],
+            "publishing_posts": [
+              {
+                "title": "Soon",
+                "text": "Soon.",
+                "channel": "1",
+                "status": "Queued",
+                "brand": "1",
+                "kind": "X post",
+                "family": "Social",
+                "limit": 280
+              },
+              {
+                "title": "Out",
+                "text": "Out.",
+                "channel": "1",
+                "status": "Posted",
+                "brand": "1",
+                "kind": "X post",
+                "family": "Social",
+                "limit": 280
+              }
+            ]
+          },
+          "expect": {
+            "posts": 1
+          }
+        },
+        {
+          "name": "posts that already have the channel's details aren't saved again",
+          "input": {
+            "changes": [
+              {
+                "action": "update",
+                "changed": [
+                  "kind"
+                ],
+                "record": {
+                  "id": "1"
+                }
+              }
+            ]
+          },
+          "records": {
+            "publishing_brands": [
+              {
+                "name": "Lantern Coffee"
+              }
+            ],
+            "publishing_kinds": [
+              {
+                "name": "X post",
+                "family": "Social",
+                "max_characters": 280
+              }
+            ],
+            "publishing_channels": [
+              {
+                "name": "On X",
+                "brand": "1",
+                "kind": "1"
+              }
+            ],
+            "publishing_posts": [
+              {
+                "title": "Soon",
+                "text": "Soon.",
+                "channel": "1",
+                "status": "Draft",
+                "brand": "1",
+                "kind": "X post",
+                "family": "Social",
+                "limit": 280
+              }
+            ]
+          },
+          "expect": {
+            "posts": 0
+          }
+        }
+      ]
+    },
+    {
+      "key": "posts_follow_kind",
+      "kind": "job",
+      "summary": "Gives the posts not yet out of a kind's channels its new name, family or character limit, which each post keeps a copy of.",
+      "settings": {
+        "watch": {
+          "table": "publishing_kinds",
+          "on": "update",
+          "condition": "=\"name\" in changed || \"family\" in changed || \"max_characters\" in changed"
+        }
+      },
+      "code": "// Posts not yet out take their channel's brand, kind, family and character limit again when the channel's brand or kind\n// changes, or its kind's name, family or limit: the post rule copies them as a post is saved, so lists, filters and bots\n// read them on the post. Each channel's posts are read a page (100) at a time, and those whose copy differs are saved,\n// as many as a run's 200 record calls allow; the next change to the channel or its kind carries on with the rest. A\n// queued post the change no longer lets through (too long now, or a picture its kind doesn't take) keeps its old details\n// until someone edits it, and the run says how many.\nconst CALLS = 200;\nconst P = \"publishing_posts\";\n// The rule's refusals of a queued post that no longer fits its channel.\nconst NO_LONGER_FITS = /^Too long for |needs a picture: add one|takes words only: take/u;\nlet calls = 0;\n\nfunction changedIds(input) {\n  const ids = [];\n  for (const change of (input && input.changes) || []) {\n    const id = String((change.record && change.record.id) || \"\");\n    if (id && !ids.includes(id)) ids.push(id);\n  }\n  return ids.slice(0, 100);\n}\n\nconst list = (table, options) => {\n  calls += 1;\n  return records.list(table, options);\n};\n\n// Every record a read matches, a page (at most 100) at a time.\nasync function everyRecord(table, options) {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await list(table, { ...options, limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\nconst copyOf = (channel, kind) => ({\n  brand: channel.brand ? String(channel.brand) : null,\n  kind: kind ? String(kind.name || \"\") : \"\",\n  family: kind ? String(kind.family || \"\") : \"\",\n  limit: kind && Number(kind.max_characters) > 0 ? Number(kind.max_characters) : null\n});\nconst holds = (post, copy) =>\n  String(post.brand || \"\") === String(copy.brand || \"\") &&\n  String(post.kind || \"\") === copy.kind &&\n  String(post.family || \"\") === copy.family &&\n  (Number(post.limit) > 0 ? Number(post.limit) : null) === copy.limit;\n\n// The channels' posts not yet out saved again with their channel's copy where theirs differs.\nasync function follow(channels) {\n  const kindIds = [...new Set(channels.map((channel) => String(channel.kind || \"\")).filter(Boolean))];\n  const kinds = new Map();\n  for (let start = 0; start < kindIds.length; start += 100) {\n    const rows = await list(\"publishing_kinds\", { where: \"=id in params.ids\", params: { ids: kindIds.slice(start, start + 100) }, limit: 100 });\n    for (const kind of rows) kinds.set(String(kind.id), kind);\n  }\n  let saved = 0;\n  let refused = 0;\n  let unfinished = false;\n  for (const channel of channels) {\n    const copy = copyOf(channel, kinds.get(String(channel.kind || \"\")));\n    for (let page = 1; !unfinished; page += 1) {\n      if (calls >= CALLS) {\n        unfinished = true;\n        break;\n      }\n      const posts = await list(P, { where: \"=channel == params.channel && status != \\\"Posted\\\"\", params: { channel: channel.id }, sort: \"id\", limit: 100, page });\n      for (const post of posts.filter((entry) => !holds(entry, copy))) {\n        if (calls >= CALLS) {\n          unfinished = true;\n          break;\n        }\n        calls += 1;\n        try {\n          await records.update(P, post.id, copy);\n          saved += 1;\n        } catch (error) {\n          if (!NO_LONGER_FITS.test(String((error && error.message) || error))) throw error;\n          refused += 1;\n        }\n      }\n      if (posts.length < 100) break;\n    }\n    if (unfinished) break;\n  }\n  const result = { posts: saved };\n  const notes = [];\n  if (refused) {\n    result.refused = refused;\n    notes.push(refused + (refused === 1 ? \" queued post no longer fits its channel and keeps\" : \" queued posts no longer fit their channel and keep\") + \" its old details until edited.\");\n  }\n  if (unfinished) {\n    result.unfinished = true;\n    notes.push(\"Some posts not yet out keep their channel's old brand or kind: a run saves what its 200 record calls allow, and the next change to the channel or its kind carries on.\");\n  }\n  if (notes.length) {\n    result.note = notes.join(\" \");\n    console.log(result.note);\n  }\n  return result;\n}\n\nasync function main(input) {\n  const ids = changedIds(input);\n  const channels = ids.length ? await everyRecord(\"publishing_channels\", { where: \"=kind in params.ids\", params: { ids }, sort: \"id\" }) : [];\n  return follow(channels);\n}\n",
+      "tests": [
+        {
+          "name": "a kind's new limit reaches the posts not yet out of each of its channels",
+          "input": {
+            "changes": [
+              {
+                "action": "update",
+                "changed": [
+                  "max_characters"
+                ],
+                "record": {
+                  "id": "1"
+                }
+              }
+            ]
+          },
+          "records": {
+            "publishing_brands": [
+              {
+                "name": "Lantern Coffee"
+              }
+            ],
+            "publishing_kinds": [
+              {
+                "name": "X post",
+                "family": "Social",
+                "max_characters": 300
+              }
+            ],
+            "publishing_channels": [
+              {
+                "name": "On X",
+                "brand": "1",
+                "kind": "1"
+              },
+              {
+                "name": "Also on X",
+                "brand": "1",
+                "kind": "1"
+              }
+            ],
+            "publishing_posts": [
+              {
+                "title": "One",
+                "text": "One.",
+                "channel": "1",
+                "status": "Queued",
+                "brand": "1",
+                "kind": "X post",
+                "family": "Social",
+                "limit": 280
+              },
+              {
+                "title": "Two",
+                "text": "Two.",
+                "channel": "2",
+                "status": "Draft",
+                "brand": "1",
+                "kind": "X post",
+                "family": "Social",
+                "limit": 280
+              }
+            ]
+          },
+          "expect": {
+            "posts": 2
+          }
+        }
+      ]
+    },
+    {
       "key": "channel_week",
       "kind": "source",
       "summary": "Each channel's week against its posts a week: out, queued, to approve, how many short and the days still free.",
@@ -1392,7 +2171,7 @@
           }
         }
       },
-      "code": "// Each channel's week against its posts a week, this week (from Monday) or next: what's out, what's queued and what's\n// still a draft, how many it's short, and the days with nothing on them yet. The Insights screen's This week and Next\n// week, and a tool for the app's bot planning the gaps.\nconst DAYS = [\"Mon\", \"Tue\", \"Wed\", \"Thu\", \"Fri\", \"Sat\", \"Sun\"];\nconst P = \"publishing_posts\";\n\nfunction addDays(day, n) {\n  const date = new Date(day + \"T00:00:00Z\");\n  date.setUTCDate(date.getUTCDate() + n);\n  return date.toISOString().slice(0, 10);\n}\n\nasync function main(input) {\n  const next = String((input && input.week) || \"this\").toLowerCase() === \"next\";\n  const day = today();\n  const monday = addDays(day, -((new Date(day + \"T00:00:00Z\").getUTCDay() + 6) % 7));\n  const from = next ? addDays(monday, 7) : monday;\n  const to = addDays(from, 7);\n  const channels = await records.list(\"publishing_channels\", { sort: \"name\", limit: 100, titles: true });\n  if (!channels.length) return [];\n  const kinds = await records.list(\"publishing_kinds\", { limit: 100 });\n  const params = { from, to };\n  // Counted in the store, so a busy week is counted whole.\n  const count = async (where) => {\n    const groups = await records.totals(P, { groupBy: \"channel\", where, params });\n    return new Map(groups.map((group) => [String(group.key), Number(group.count) || 0]));\n  };\n  const out = await count('=status == \"Posted\" && posted_on >= params.from && posted_on < params.to');\n  const queued = await count('=(status == \"Queued\" || status == \"Typed in\") && ideal_at >= params.from && ideal_at < params.to');\n  const drafts = await count('=status == \"Draft\" && ideal_at >= params.from && ideal_at < params.to');\n  // The days already taken on each channel: what went out that day, and what's planned for it.\n  const taken = new Map();\n  for (let page = 1; page <= 3; page += 1) {\n    const posts = await records.list(P, { where: '=status != \"Failed\" && ((posted_on >= params.from && posted_on < params.to) || (ideal_at >= params.from && ideal_at < params.to))', params, limit: 100, page });\n    for (const post of posts) {\n      const key = String(post.channel);\n      if (!taken.has(key)) taken.set(key, new Set());\n      taken.get(key).add(post.posted_on || homeDay(post.ideal_at));\n    }\n    if (posts.length < 100) break;\n  }\n  const open = [];\n  for (let index = 0; index < 7; index += 1) {\n    const date = addDays(from, index);\n    if (date >= day) open.push({ date, name: DAYS[index] });\n  }\n  const rows = channels.map((channel) => {\n    const id = String(channel.id);\n    const kind = kinds.find((entry) => String(entry.id) === String(channel.kind)) || {};\n    const perWeek = Number(channel.per_week) || 0;\n    const done = out.get(id) || 0;\n    const planned = queued.get(id) || 0;\n    const waiting = drafts.get(id) || 0;\n    const short = Math.max(0, perWeek - done - planned);\n    const days = taken.get(id) || new Set();\n    const freeDays = short > 0 ? open.filter((entry) => !days.has(entry.date)).map((entry) => entry.name) : [];\n    const words = [];\n    if (next) words.push(perWeek ? `${planned} of ${perWeek} queued` : `${planned} queued`);\n    else {\n      words.push(perWeek ? `${done} of ${perWeek} out` : `${done} out`);\n      if (planned) words.push(`${planned} queued`);\n    }\n    if (waiting) words.push(waiting === 1 ? \"1 draft\" : `${waiting} drafts`);\n    let state = \"\";\n    let tone = \"neutral\";\n    if (channel.paused) state = \"Paused\";\n    else if (perWeek && !next && done >= perWeek) [state, tone] = [\"Done\", \"success\"];\n    else if (perWeek && short === 0) [state, tone] = [\"On track\", \"success\"];\n    else if (perWeek) [state, tone] = [`${short} short`, \"warning\"];\n    return {\n      id,\n      name: channel.name,\n      brand: channel.brand ? String(channel.brand) : null,\n      brand_name: (channel.titles && channel.titles.brand) || \"\",\n      kind: kind.name || \"\",\n      family: kind.family || \"\",\n      paused: Boolean(channel.paused),\n      per_week: perWeek,\n      out: done,\n      queued: planned,\n      drafts: waiting,\n      short: channel.paused ? 0 : short,\n      free_days: channel.paused ? [] : freeDays,\n      words: words.join(\" · \"),\n      state,\n      tone\n    };\n  });\n  return rows.sort((a, b) => a.brand_name.localeCompare(b.brand_name) || a.name.localeCompare(b.name));\n}",
+      "code": "// Each channel's week against its posts a week, this week (from Monday) or next: what's out, what's queued and what's\n// still a draft, how many it's short, and the days with nothing on them yet. The Insights screen's This week and Next\n// week, and a tool for the app's bot planning the gaps.\nconst DAYS = [\"Mon\", \"Tue\", \"Wed\", \"Thu\", \"Fri\", \"Sat\", \"Sun\"];\nconst P = \"publishing_posts\";\n\nfunction addDays(day, n) {\n  const date = new Date(day + \"T00:00:00Z\");\n  date.setUTCDate(date.getUTCDate() + n);\n  return date.toISOString().slice(0, 10);\n}\n\n// Every record a read matches, a page (at most 100) at a time: the list is never cut short.\nasync function everyRecord(table, options) {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(table, { ...options, limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\n// The records with these ids, by id, 100 ids a read.\nasync function byId(table, ids) {\n  const found = new Map();\n  for (let start = 0; start < ids.length; start += 100) {\n    const rows = await records.list(table, { where: \"=id in params.ids\", params: { ids: ids.slice(start, start + 100) }, limit: 100 });\n    for (const row of rows) found.set(String(row.id), row);\n  }\n  return found;\n}\n\nasync function main(input) {\n  const next = String((input && input.week) || \"this\").toLowerCase() === \"next\";\n  const day = today();\n  const monday = addDays(day, -((new Date(day + \"T00:00:00Z\").getUTCDay() + 6) % 7));\n  const from = next ? addDays(monday, 7) : monday;\n  const to = addDays(from, 7);\n  const channels = await everyRecord(\"publishing_channels\", { sort: \"name\", titles: true });\n  if (!channels.length) return [];\n  const kinds = await byId(\"publishing_kinds\", [...new Set(channels.map((channel) => String(channel.kind || \"\")).filter(Boolean))]);\n  const params = { from, to };\n  // Counted in the store, so a busy week is counted whole.\n  const count = async (where) => {\n    const groups = await records.totals(P, { groupBy: \"channel\", where, params });\n    return new Map(groups.map((group) => [String(group.key), Number(group.count) || 0]));\n  };\n  const out = await count('=status == \"Posted\" && posted_on >= params.from && posted_on < params.to');\n  const queued = await count('=(status == \"Queued\" || status == \"Typed in\") && ideal_at >= params.from && ideal_at < params.to');\n  const drafts = await count('=status == \"Draft\" && ideal_at >= params.from && ideal_at < params.to');\n  // How many a channel is short of its week, and the days already taken on each channel short of it: what went out that\n  // day, and what's planned for it, every one of their posts in the week read, 100 channels a read. Only those channels'\n  // free days are worked out.\n  const shortOf = (channel) => Math.max(0, (Number(channel.per_week) || 0) - (out.get(String(channel.id)) || 0) - (queued.get(String(channel.id)) || 0));\n  const short = channels.filter((channel) => !channel.paused && shortOf(channel) > 0).map((channel) => String(channel.id));\n  const taken = new Map();\n  for (let start = 0; start < short.length; start += 100) {\n    const posts = await everyRecord(P, { where: '=channel in params.ids && status != \"Failed\" && ((posted_on >= params.from && posted_on < params.to) || (ideal_at >= params.from && ideal_at < params.to))', params: { ...params, ids: short.slice(start, start + 100) } });\n    for (const post of posts) {\n      const key = String(post.channel);\n      if (!taken.has(key)) taken.set(key, new Set());\n      taken.get(key).add(post.posted_on || homeDay(post.ideal_at));\n    }\n  }\n  const open = [];\n  for (let index = 0; index < 7; index += 1) {\n    const date = addDays(from, index);\n    if (date >= day) open.push({ date, name: DAYS[index] });\n  }\n  const rows = channels.map((channel) => {\n    const id = String(channel.id);\n    const kind = kinds.get(String(channel.kind)) || {};\n    const perWeek = Number(channel.per_week) || 0;\n    const done = out.get(id) || 0;\n    const planned = queued.get(id) || 0;\n    const waiting = drafts.get(id) || 0;\n    const short = shortOf(channel);\n    const days = taken.get(id) || new Set();\n    const freeDays = short > 0 ? open.filter((entry) => !days.has(entry.date)).map((entry) => entry.name) : [];\n    const words = [];\n    if (next) words.push(perWeek ? `${planned} of ${perWeek} queued` : `${planned} queued`);\n    else {\n      words.push(perWeek ? `${done} of ${perWeek} out` : `${done} out`);\n      if (planned) words.push(`${planned} queued`);\n    }\n    if (waiting) words.push(waiting === 1 ? \"1 draft\" : `${waiting} drafts`);\n    let state = \"\";\n    let tone = \"neutral\";\n    if (channel.paused) state = \"Paused\";\n    else if (perWeek && !next && done >= perWeek) [state, tone] = [\"Done\", \"success\"];\n    else if (perWeek && short === 0) [state, tone] = [\"On track\", \"success\"];\n    else if (perWeek) [state, tone] = [`${short} short`, \"warning\"];\n    return {\n      id,\n      name: channel.name,\n      brand: channel.brand ? String(channel.brand) : null,\n      brand_name: (channel.titles && channel.titles.brand) || \"\",\n      kind: kind.name || \"\",\n      family: kind.family || \"\",\n      paused: Boolean(channel.paused),\n      per_week: perWeek,\n      out: done,\n      queued: planned,\n      drafts: waiting,\n      short: channel.paused ? 0 : short,\n      free_days: channel.paused ? [] : freeDays,\n      words: words.join(\" · \"),\n      state,\n      tone\n    };\n  });\n  return rows.sort((a, b) => a.brand_name.localeCompare(b.brand_name) || a.name.localeCompare(b.name));\n}",
       "tests": [
         {
           "name": "this week: what's out, queued and to approve on each channel, and the days still free",
@@ -1910,7 +2689,7 @@
           "input": {}
         }
       },
-      "code": "// What's due to go out, for whoever publishes: each approved post (Queued or Typed in) whose ideal time is today or\n// earlier, or that has none, the earliest first, with everything needed to publish it and its channel's way in.\nconst P = \"publishing_posts\";\n\nasync function main() {\n  const day = today();\n  const due = [];\n  for (let page = 1; page <= 2; page += 1) {\n    const posts = await records.list(P, { where: '=status == \"Queued\" || status == \"Typed in\"', sort: \"ideal_at\", limit: 100, page, titles: true });\n    due.push(...posts.filter((post) => !post.ideal_at || homeDay(post.ideal_at) <= day));\n    if (posts.length < 100) break;\n  }\n  if (!due.length) return [];\n  const ids = [...new Set(due.map((post) => String(post.channel)))].slice(0, 100);\n  const channels = await records.list(\"publishing_channels\", { where: \"=id in params.ids\", params: { ids }, limit: 100 });\n  const kinds = await records.list(\"publishing_kinds\", { limit: 100 });\n  return due.map((post) => {\n    const channel = channels.find((entry) => String(entry.id) === String(post.channel)) || {};\n    const kind = kinds.find((entry) => String(entry.id) === String(channel.kind)) || {};\n    return {\n      id: String(post.id),\n      title: post.title,\n      status: post.status,\n      ideal_at: post.ideal_at || null,\n      channel: (post.titles && post.titles.channel) || channel.name || \"\",\n      brand: (post.titles && post.titles.brand) || \"\",\n      kind: post.kind || kind.name || \"\",\n      text: post.text || \"\",\n      subtitle: post.subtitle || \"\",\n      picture: post.picture ? String(post.picture) : null,\n      alt_text: post.alt_text || \"\",\n      link: post.link || \"\",\n      hashtags: post.hashtags || [],\n      notes: post.notes || \"\",\n      handle: channel.handle || \"\",\n      address: channel.address || \"\",\n      who_posts: channel.posted_by || \"\",\n      how: channel.how || \"\",\n      channel_notes: channel.notes || \"\",\n      links: kind.links || \"\",\n      best_times: kind.best_times || \"\"\n    };\n  });\n}",
+      "code": "// What's due to go out, for whoever publishes: each approved post (Queued or Typed in) whose ideal time is today or\n// earlier, or that has none, the earliest first, with everything needed to publish it and its channel's way in.\nconst P = \"publishing_posts\";\n\nfunction addDays(day, n) {\n  const date = new Date(day + \"T00:00:00Z\");\n  date.setUTCDate(date.getUTCDate() + n);\n  return date.toISOString().slice(0, 10);\n}\n\n// Every record a read matches, a page (at most 100) at a time: the list is never cut short.\nasync function everyRecord(table, options) {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(table, { ...options, limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\n// The records with these ids, by id, 100 ids a read.\nasync function byId(table, ids) {\n  const found = new Map();\n  for (let start = 0; start < ids.length; start += 100) {\n    const rows = await records.list(table, { where: \"=id in params.ids\", params: { ids: ids.slice(start, start + 100) }, limit: 100 });\n    for (const row of rows) found.set(String(row.id), row);\n  }\n  return found;\n}\n\nasync function main() {\n  const day = today();\n  // Only the due ones are read: a time is compared with a day at midnight UTC, so the read stops two days on, after the\n  // end of today in every time zone, and the home's own day (homeDay) leaves out what's left of tomorrow.\n  const posts = await everyRecord(P, { where: '=(status == \"Queued\" || status == \"Typed in\") && (ideal_at == \"\" || ideal_at < params.until)', params: { until: addDays(day, 2) }, sort: \"ideal_at\", titles: true });\n  const due = posts.filter((post) => !post.ideal_at || homeDay(post.ideal_at) <= day);\n  if (!due.length) return [];\n  const channels = await byId(\"publishing_channels\", [...new Set(due.map((post) => String(post.channel)))]);\n  const kinds = await byId(\"publishing_kinds\", [...new Set([...channels.values()].map((channel) => String(channel.kind || \"\")).filter(Boolean))]);\n  return due.map((post) => {\n    const channel = channels.get(String(post.channel)) || {};\n    const kind = kinds.get(String(channel.kind)) || {};\n    return {\n      id: String(post.id),\n      title: post.title,\n      status: post.status,\n      ideal_at: post.ideal_at || null,\n      channel: (post.titles && post.titles.channel) || channel.name || \"\",\n      brand: (post.titles && post.titles.brand) || \"\",\n      kind: post.kind || kind.name || \"\",\n      text: post.text || \"\",\n      subtitle: post.subtitle || \"\",\n      picture: post.picture ? String(post.picture) : null,\n      alt_text: post.alt_text || \"\",\n      link: post.link || \"\",\n      hashtags: post.hashtags || [],\n      notes: post.notes || \"\",\n      handle: channel.handle || \"\",\n      address: channel.address || \"\",\n      who_posts: channel.posted_by || \"\",\n      how: channel.how || \"\",\n      channel_notes: channel.notes || \"\",\n      links: kind.links || \"\",\n      best_times: kind.best_times || \"\"\n    };\n  });\n}",
       "tests": [
         {
           "name": "approved posts due today or before, or at any time, the earliest first, with how to publish them",
@@ -2247,7 +3026,7 @@
           "writes": true
         }
       },
-      "code": "// A brand's week in one newsletter issue: what went out on its other channels in the last 7 days (today included),\n// gathered as a Draft on the brand's newsletter channel, each post's headline, channel and live link, for the person or\n// the writing bot to polish; then the new draft opens.\nconst P = \"publishing_posts\";\n\nfunction addDays(day, n) {\n  const date = new Date(day + \"T00:00:00Z\");\n  date.setUTCDate(date.getUTCDate() + n);\n  return date.toISOString().slice(0, 10);\n}\n\nasync function main(input) {\n  const brand = await records.get(\"publishing_brands\", String((input && input.brand) || \"\"));\n  if (!brand) return { notify: \"That brand is no longer there.\" };\n  const channels = await records.list(\"publishing_channels\", { where: \"=brand == params.brand\", params: { brand: brand.id }, sort: \"name\", limit: 100 });\n  const newsletters = await records.list(\"publishing_kinds\", { where: '=family == \"Newsletter\"', limit: 100 });\n  const channel = channels.find((entry) => !entry.paused && newsletters.some((kind) => String(kind.id) === String(entry.kind)));\n  if (!channel) return { notify: `${brand.name} has no newsletter channel yet: add one in Settings, Channels.` };\n  const since = addDays(today(), -6);\n  const posts = (await records.list(P, { where: '=brand == params.brand && status == \"Posted\" && posted_on >= params.since', params: { brand: brand.id, since }, sort: \"posted_on\", limit: 50, titles: true }))\n    .filter((post) => post.family !== \"Newsletter\");\n  if (!posts.length) return { notify: `Nothing from ${brand.name} went out in the last 7 days yet.` };\n  const lines = posts.map((post) => `• ${post.title} (${(post.titles && post.titles.channel) || \"elsewhere\"})${post.live_link ? `\\n  ${post.live_link}` : \"\"}`);\n  const issue = await records.create(P, {\n    channel: channel.id,\n    status: \"Draft\",\n    title: `This week at ${brand.name}`,\n    subtitle: posts.length === 1 ? \"One thing we shared this week, in case you missed it.\" : `${posts.length} things we shared this week, in case you missed them.`,\n    text: `Hello!\\n\\nHere's what we shared this week:\\n\\n${lines.join(\"\\n\")}\\n\\nSee you next week.`\n  });\n  return { notify: `A newsletter draft gathers ${posts.length === 1 ? \"1 post\" : `${posts.length} posts`}`, go: { screen: \"post\", params: { id: String(issue.id) } } };\n}",
+      "code": "// A brand's week in one newsletter issue: what went out on its other channels in the last 7 days (today included),\n// gathered as a Draft on the brand's newsletter channel, each post's headline, channel and live link, for the person or\n// the writing bot to polish; then the new draft opens.\nconst P = \"publishing_posts\";\n\nfunction addDays(day, n) {\n  const date = new Date(day + \"T00:00:00Z\");\n  date.setUTCDate(date.getUTCDate() + n);\n  return date.toISOString().slice(0, 10);\n}\n\n// Every record a read matches, a page (at most 100) at a time: the list is never cut short.\nasync function everyRecord(table, options) {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(table, { ...options, limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\nasync function main(input) {\n  const brand = await records.get(\"publishing_brands\", String((input && input.brand) || \"\"));\n  if (!brand) return { notify: \"That brand is no longer there.\" };\n  // The brand's first newsletter channel by name that isn't paused, found by the store among its channels of the\n  // newsletter kinds, 100 kinds a read.\n  const newsletters = (await everyRecord(\"publishing_kinds\", { where: '=family == \"Newsletter\"' })).map((kind) => String(kind.id));\n  let channel = null;\n  for (let start = 0; start < newsletters.length; start += 100) {\n    const [found] = await records.list(\"publishing_channels\", { where: \"=brand == params.brand && paused != true && kind in params.kinds\", params: { brand: brand.id, kinds: newsletters.slice(start, start + 100) }, sort: \"name\", limit: 1 });\n    if (found && (!channel || String(found.name) < String(channel.name))) channel = found;\n  }\n  if (!channel) return { notify: `${brand.name} has no newsletter channel yet: add one in Settings, Channels.` };\n  const since = addDays(today(), -6);\n  const posts = await everyRecord(P, { where: '=brand == params.brand && status == \"Posted\" && posted_on >= params.since && family != \"Newsletter\"', params: { brand: brand.id, since }, sort: \"posted_on\", titles: true });\n  if (!posts.length) return { notify: `Nothing from ${brand.name} went out in the last 7 days yet.` };\n  const lines = posts.map((post) => `• ${post.title} (${(post.titles && post.titles.channel) || \"elsewhere\"})${post.live_link ? `\\n  ${post.live_link}` : \"\"}`);\n  const issue = await records.create(P, {\n    channel: channel.id,\n    status: \"Draft\",\n    title: `This week at ${brand.name}`,\n    subtitle: posts.length === 1 ? \"One thing we shared this week, in case you missed it.\" : `${posts.length} things we shared this week, in case you missed them.`,\n    text: `Hello!\\n\\nHere's what we shared this week:\\n\\n${lines.join(\"\\n\")}\\n\\nSee you next week.`\n  });\n  return { notify: `A newsletter draft gathers ${posts.length === 1 ? \"1 post\" : `${posts.length} posts`}`, go: { screen: \"post\", params: { id: String(issue.id) } } };\n}",
       "tests": [
         {
           "name": "the brand's last 7 days, gathered into a newsletter draft that opens",
@@ -2601,7 +3380,7 @@
       "kind": "action",
       "summary": "Queues a story's drafts that fit their channels; the others stay drafts, and it says why.",
       "settings": {},
-      "code": "// Approving a story's drafts at once: each that fits its channel is queued; one that doesn't (too long, a picture\n// missing where the channel needs one, or one where it takes words only) stays a draft, and the answer says why.\nconst P = \"publishing_posts\";\n\nasync function main(input) {\n  const story = await records.get(\"publishing_stories\", String((input && input.story) || \"\"));\n  if (!story) return { notify: \"That story is no longer there.\" };\n  const drafts = await records.list(P, { where: '=story == params.story && status == \"Draft\"', params: { story: story.id }, sort: \"ideal_at\", limit: 40 });\n  if (!drafts.length) return { notify: \"Nothing to approve in this story.\" };\n  const kinds = await records.list(\"publishing_kinds\", { limit: 100 });\n  let queued = 0;\n  const kept = [];\n  for (const post of drafts) {\n    const kind = kinds.find((entry) => entry.name === post.kind) || {};\n    const length = [...String(post.text || \"\")].length;\n    const why = Number(post.limit) > 0 && length > Number(post.limit) ? `too long for ${post.kind}`\n      : kind.pictures === \"Required\" && !post.picture ? `${post.kind} needs a picture`\n        : kind.pictures === \"None\" && post.picture ? `${post.kind} takes words only` : \"\";\n    if (why) {\n      kept.push(`${post.title}: ${why}`);\n      continue;\n    }\n    await records.update(P, post.id, { status: \"Queued\" });\n    queued += 1;\n  }\n  const done = queued === 0 ? \"None queued\" : queued === 1 ? \"1 post queued\" : `${queued} posts queued`;\n  if (!kept.length) return { notify: done };\n  const stays = kept.length === 1 ? \"1 stays a draft\" : `${kept.length} stay drafts`;\n  return { notify: `${done} · ${stays} (${kept[0]}${kept.length > 1 ? \"…\" : \"\"})` };\n}",
+      "code": "// Approving a story's drafts at once: each that fits its channel is queued; one that doesn't (too long, a picture\n// missing where the channel needs one, or one where it takes words only) stays a draft, and the answer says why. Every\n// draft is read first, however many; a button's run makes at most 50 record calls, so once they're spent the rest that\n// fit wait for the next press, and the answer says so.\nconst P = \"publishing_posts\";\nconst CALLS = 50;\n\nasync function main(input) {\n  let calls = 1;\n  const story = await records.get(\"publishing_stories\", String((input && input.story) || \"\"));\n  if (!story) return { notify: \"That story is no longer there.\" };\n  const drafts = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(P, { where: '=story == params.story && status == \"Draft\"', params: { story: story.id }, sort: \"ideal_at\", limit: 100, page });\n    calls += 1;\n    drafts.push(...rows);\n    if (rows.length < 100) break;\n  }\n  if (!drafts.length) return { notify: \"Nothing to approve in this story.\" };\n  // Their kinds, by name (each kind's is its own), 100 names a read.\n  const names = [...new Set(drafts.map((post) => String(post.kind || \"\")).filter(Boolean))];\n  const kinds = new Map();\n  for (let start = 0; start < names.length; start += 100) {\n    const rows = await records.list(\"publishing_kinds\", { where: \"=name in params.names\", params: { names: names.slice(start, start + 100) }, limit: 100 });\n    calls += 1;\n    for (const kind of rows) kinds.set(kind.name, kind);\n  }\n  let queued = 0;\n  let waiting = 0;\n  const kept = [];\n  for (const post of drafts) {\n    const kind = kinds.get(post.kind) || {};\n    const length = [...String(post.text || \"\")].length;\n    const why = Number(post.limit) > 0 && length > Number(post.limit) ? `too long for ${post.kind}`\n      : kind.pictures === \"Required\" && !post.picture ? `${post.kind} needs a picture`\n        : kind.pictures === \"None\" && post.picture ? `${post.kind} takes words only` : \"\";\n    if (why) {\n      kept.push(`${post.title}: ${why}`);\n      continue;\n    }\n    if (calls >= CALLS) {\n      waiting += 1;\n      continue;\n    }\n    await records.update(P, post.id, { status: \"Queued\" });\n    calls += 1;\n    queued += 1;\n  }\n  const done = queued === 0 ? \"None queued\" : queued === 1 ? \"1 post queued\" : `${queued} posts queued`;\n  const more = waiting ? ` · ${waiting} more fit: press Approve all again` : \"\";\n  if (!kept.length) return { notify: done + more };\n  const stays = kept.length === 1 ? \"1 stays a draft\" : `${kept.length} stay drafts`;\n  return { notify: `${done}${more} · ${stays} (${kept[0]}${kept.length > 1 ? \"…\" : \"\"})` };\n}\n",
       "tests": [
         {
           "name": "the story's drafts that fit are queued, and one that doesn't stays a draft with why",
@@ -3387,28 +4166,37 @@
             "tone": "primary"
           },
           {
-            "type": "records",
-            "kind": "list",
-            "from": "publishing_channels",
-            "rows": {
-              "script": "channel_week",
-              "input": {
-                "week": "this"
-              }
-            },
-            "label": "This week",
-            "icon": "calendar",
+            "type": "text",
+            "value": "This week",
+            "size": "title",
+            "icon": "calendar"
+          },
+          {
+            "type": "list",
+            "rows": "=data.week",
             "title": "=row.name",
             "overline": "=row.brand_name",
             "supporting": "=row.words",
-            "image": "=row.kind",
-            "colour": "=family_colour(row.family)",
-            "chip": {
-              "value": "=row.state",
-              "tone": "=row.tone"
+            "leading": {
+              "avatar": "=row.kind"
             },
-            "open": "channel",
-            "add": false,
+            "colour": "=family_colour(row.family)",
+            "trailing": {
+              "chip": {
+                "value": "=row.state",
+                "tone": "=row.tone"
+              }
+            },
+            "onOpen": [
+              {
+                "go": {
+                  "screen": "channel",
+                  "params": {
+                    "id": "=row.id"
+                  }
+                }
+              }
+            ],
             "empty": "No channels yet: add each account, blog or newsletter in Settings."
           },
           {

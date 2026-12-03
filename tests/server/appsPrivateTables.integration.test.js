@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { Readable } from "node:stream";
 import test from "node:test";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
@@ -87,6 +88,31 @@ test("a private table's records reach only whom its owners chose, every way in",
     const reviewPay = (await registry.loadTables(options)).find((table) => table.key === "reviews").fields.find((field) => field.key === "pay").id;
     assert.deepEqual((await gate.get(ctxOf.kim, "reviews", review.id))[reviewPay], { id: pay.id, label: null }, "a link into it shows its number only");
     assert.equal((await gate.get(ctxOf.ann, "reviews", review.id))[reviewPay].label, "Sam's pay");
+  });
+
+  await context.test("a roll-up over a private table can't be filtered, sorted or totalled by someone who can't read it", async () => {
+    const payOver = (amount) => ({ plan: { kind: "compare", op: ">", field: { name: ids["staff.pay"], lower: false }, value: String(amount) }, variables: {}, values: {} });
+    assert.equal(await code(gate.read(ctxOf.kim, "staff", { where: payOver(550000) })), "apps_table_private", "a filter on it would tell what Sam is paid");
+    assert.equal(await code(gate.read(ctxOf.kim, "staff", { sort: [{ field: ids["staff.pay"], desc: true }] })), "apps_table_private");
+    assert.equal(await code(gate.totals(ctxOf.kim, "staff", { groupBy: ids["staff.name"], measure: "sum", field: ids["staff.pay"] })), "apps_table_private");
+    assert.equal(await code(gate.grandTotal(ctxOf.kim, "staff", { where: payOver(0) })), "apps_table_private");
+    assert.equal(await code(gate.every(ctxOf.kim, "staff", { where: payOver(0), groupBy: ids["staff.name"], date: ids["staff.name"] })), "apps_table_private");
+    assert.equal((await gate.read(ctxOf.ann, "staff", { where: payOver(550000) })).records.length, 1, "Ann, who may read it, filters by it");
+    assert.equal((await gate.read(ctxOf.kim, "staff", {})).records.length, 1, "Kim still lists the staff");
+    // A calculated field worked out from it is as hidden as it is.
+    const payInUnits = (await registry.addField(owner, "staff", { key: "pay_units", type: "number", formula: "=pay / 100.0" }, options)).id;
+    assert.equal((await gate.get(ctxOf.kim, "staff", sam.id))[payInUnits], null, "Kim reads no value worked out from Sam's pay");
+    assert.equal((await gate.get(ctxOf.ann, "staff", sam.id))[payInUnits], 6000);
+    assert.equal(await code(gate.totals(ctxOf.kim, "staff", { groupBy: ids["staff.name"], measure: "sum", field: payInUnits })), "apps_table_private");
+  });
+
+  await context.test("the home's Activity shows a private table's changes without what they held to a member not chosen", async () => {
+    const salaries = (await registry.loadTables(options)).find((table) => table.key === "salaries").id;
+    const changesOf = async (who) => (await gate.activity(who, { table: salaries })).filter((entry) => entry.recordId === String(pay.id)).map((entry) => entry.changes);
+    const kimSees = await changesOf(ctxOf.kim);
+    assert.equal(kimSees.length, 2, "Kim sees that the record was made and changed");
+    assert.deepEqual(kimSees, [null, null], "but none of its values");
+    assert.deepEqual((await changesOf(ctxOf.ann)).map((changes) => changes?.[ids["salaries.amount"]]), [[500000, 600000], [null, 500000]], "Ann, named, sees them");
   });
 
   await context.test("a bot works as the person it helps: its table list leaves the table out, and its reads are refused", async () => {
@@ -186,4 +212,40 @@ test("a job watching a private table hears its changes as its person, who may re
   await scripts.runDue({ matchChanges: watches.matchChanges });
   const seen = (await registry.loadTables(options)).find((table) => table.key === "salaries").fields.find((field) => field.key === "seen").id;
   assert.equal((await gate.get(home.ctx(owner), "salaries", pay.id))[seen], true, "the job, as Pat, heard the new pay and marked it");
+});
+
+// A record's file comes through its route (D-130): the whole upload is read and checked as a picture or video before
+// the gate sets it, so whether the person may change the table is asked first, and a member who can't is refused before
+// any of what they send is read.
+test("a member not chosen to change a private table who sends a record's file is refused before any of it is read", async (context) => {
+  const cleanup = cleanupStack(context);
+  const reads = [];
+  // The multipart reader, as JSKIT's would answer: a scanned contract's bytes, each read noted.
+  const uploads = {
+    readSingleMultipartFile: async () => {
+      reads.push("read");
+      return { fileName: "lease.pdf", mimeType: "application/pdf", stream: Readable.from([Buffer.from("%PDF-1.7")]) };
+    }
+  };
+  const home = await appsHome(cleanup, { slug: "apps-private-upload", extras: { inputs: { "runtime.uploads": uploads } } });
+  const { knex, workspaceId, workspace, userId, options } = home;
+  await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
+  const stamp = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
+  const kim = String((await knex("users").insert({
+    auth_provider: "test", auth_provider_user_sid: `kim-${stamp}`, email: `kim-${stamp}@example.com`, username: `kim${stamp}`, display_name: "Kim"
+  }).returning("id"))[0].id);
+  cleanup.after(() => knex("users").where({ id: kim }).del());
+  await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: kim, role_sid: "member", status: "active" });
+  // The files feature's reader, plugged in as the server's is: it would read every byte sent.
+  home.apps.useRecordFiles({ limit: 25 * 1024 * 1024, receive: async () => reads.push("received") });
+  const owner = { type: "person", id: String(userId), name: "Pat" };
+  const { registry, gate } = home.apps;
+  await registry.createTable(owner, { key: "contracts", fields: [{ key: "label", type: "text" }, { key: "scan", type: "file" }] }, options);
+  await registry.chooseAccess(owner, "contracts", { read: "everyone", change: "managers" }, options);
+  const contract = await gate.create(home.ctx(owner), "contracts", { label: "Lease" });
+  const asKim = home.browser({ member: { userId: kim, workspace, role: "member", permissions: [] } });
+  const refused = await asKim("POST", `/api/w/${workspace.slug}/app-data/tables/contracts/records/${contract.id}/files/scan`);
+  assert.deepEqual([refused.status, refused.body?.code], [403, "apps_table_private"]);
+  assert.equal(refused.body.error, "Contracts is private: only owners and admins can change its records.");
+  assert.deepEqual(reads, [], "nothing Kim sent was read");
 });

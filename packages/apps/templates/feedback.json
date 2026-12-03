@@ -85,9 +85,7 @@
             "comments",
             "name",
             "email",
-            "wants_reply",
-            "status",
-            "received"
+            "wants_reply"
           ]
         }
       }

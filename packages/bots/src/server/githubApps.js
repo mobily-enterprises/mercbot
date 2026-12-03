@@ -1,4 +1,4 @@
-import { ConnectedAppError } from "./connectedApps.js";
+import { ConnectedAppError, cappedBody } from "./connectedApps.js";
 
 // Bots using the person's connected GitHub account (D-31): finding and reading issues and pull
 // requests, with their comments, reviews and test results, and commenting once approved. Real
@@ -15,8 +15,20 @@ const headersFor = (key) => ({
   "user-agent": "Mercbot"
 });
 
+/**
+ * A path in the API, refused when a segment of it is "." or ".." (a repository, file path or id the model gave): the
+ * address would resolve it away and reach another of the account's endpoints with its key.
+ * @param {string} path
+ */
+function apiUrl(path) {
+  if (/(^|\/)(\.|%2e){1,2}(\/|$)/iu.test(String(path).split(/[?#]/u)[0])) {
+    throw new ConnectedAppError("A repository, path or id can't be \".\" or \"..\".");
+  }
+  return `${API}${path}`;
+}
+
 async function call(key, path, options = {}) {
-  const response = await key.fetch(`${API}${path}`, {
+  const response = await key.fetch(apiUrl(path), {
     ...options,
     headers: { ...headersFor(key), ...(options.body ? { "content-type": "application/json" } : {}) },
     signal: AbortSignal.timeout(30000)
@@ -197,11 +209,23 @@ export async function graphql(key, query, variables = {}) {
   return body.data;
 }
 
+/** How much of a text answer (a run's log) is read at most, and how much of its end the bot is given. */
+const TEXT_MAX_BYTES = 50 * 1024 * 1024;
+const TEXT_TAIL_CHARS = 20000;
+
+/**
+ * A text answer's end, its last 20,000 characters, which is where a log says what went wrong: only that end is held
+ * as it arrives, and nothing past its first 50 MB is read; then the answer starts by saying so.
+ */
 export async function githubText(key, path) {
-  const response = await key.fetch(`${API}${path}`, {
+  const response = await key.fetch(apiUrl(path), {
     headers: headersFor(key),
     signal: AbortSignal.timeout(60000)
   });
   if (!response.ok) await call(key, path);
-  return (await response.text()).slice(-20000);
+  const { data, cut } = await cappedBody(response, { max: TEXT_MAX_BYTES, cut: true, tail: TEXT_TAIL_CHARS * 4 });
+  const text = data.toString("utf8").slice(-TEXT_TAIL_CHARS);
+  return cut
+    ? `[This log is over ${TEXT_MAX_BYTES / 1048576} MB, so only its first ${TEXT_MAX_BYTES / 1048576} MB were read; what follows is the end of those.]\n${text}`
+    : text;
 }

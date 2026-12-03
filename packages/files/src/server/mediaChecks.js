@@ -102,27 +102,34 @@ export function createMediaChecks({ guard, mediaChecks, systemContext, store }) 
     }]);
   }
 
-  /** Whether a saved file may be a picture or video: it is by its first bytes, or they can't be read now. */
-  async function mayBeMedia(place, virtualPath) {
+  /**
+   * Whether a saved file (as store.existingFiles found it) may be a picture or video: it is by its first bytes, or they
+   * can't be read now.
+   */
+  async function mayBeMedia({ file, error }) {
     try {
-      const file = await store.existingFile(place, virtualPath);
+      if (error) throw error;
       return Boolean(sniffMedia(await headOf(file.real)));
-    } catch (error) {
-      return !missing(error);
+    } catch (failure) {
+      return !missing(failure);
     }
   }
 
   /**
    * The files a bot's turn saved, by their paths in its place (fileStore.js): the pictures and videos among them are
-   * queued.
+   * queued. Where the home keeps its files is asked once for them all (store.existingFiles); when that can't be told
+   * now, every one may be a picture or video.
    * @param {{ place: object, paths: Iterable<string>, workspaceId: string, userId?: string | null, chatBotId?: string | null }} saved
    */
   async function filesLater({ place, paths, workspaceId, userId = null, chatBotId = null }) {
     if (!guard.on) return;
+    const unique = [...new Set(paths)];
+    if (!unique.length) return;
+    const found = await store.existingFiles(place, unique).catch((error) => unique.map((path) => ({ path, error })));
     const rows = [];
     const conversationId = place?.chatId ?? null;
-    for (const virtualPath of new Set(paths)) {
-      if (await mayBeMedia(place, virtualPath)) rows.push({ origin: "saved_file", place, path: virtualPath, userId, chatBotId, conversationId });
+    for (const one of found) {
+      if (await mayBeMedia(one)) rows.push({ origin: "saved_file", place, path: one.path, userId, chatBotId, conversationId });
     }
     await queue(workspaceId, rows);
   }

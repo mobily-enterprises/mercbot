@@ -70,7 +70,10 @@ const GUIDE_FIRST = Object.freeze({
   error: `Read the skill "${BUILDING_APPS}" with read_skill first, in this reply: an app is built only from its rules, in full. An earlier reply's reading doesn't count: you only see the start of it now. Then build the app again from them.`
 });
 
-/** The refusal of a private chat's file for an app's tile, which the whole home sees. */
+/**
+ * The refusal of a private chat's file for an app's tile, which the whole home sees: only a picture this reply drew is
+ * the bot's own; a person's upload moved into the Pictures folder is still theirs.
+ */
 const PRIVATE_PICTURE =
   "That file is in this private chat, and an app's tile is the whole home's: draw the picture with make_picture here, or copy the file to /files/shared with transfer_file first, which asks the person.";
 
@@ -87,20 +90,33 @@ const PRIVATE_PICTURE =
  * @param {(prompt: string) => Promise<object>} shared.scriptModel asks for a script and its tests
  * @param {(path: string) => Promise<{ real: string, folder: string }>} shared.fileAt one of the bot's files by its path
  * @param {boolean} shared.privateChat whether the turn's chat is private
+ * @param {(path: string) => boolean} shared.drewPicture whether make_picture drew the picture at this path in this reply
  * @param {Set<string>} shared.skillsRead the skills read in this reply (skillTools.js)
  */
-export function buildBuilderTools({ apps, call, actor, ctx, failed, after, scriptModel, fileAt, privateChat, skillsRead }) {
+export function buildBuilderTools({
+  apps, call, actor, ctx, failed, after, scriptModel, fileAt, privateChat, drewPicture = () => false, skillsRead
+}) {
   const { registry, gate, apps: appStore, scripts, runtime, trial } = apps;
 
-  /** Each screen's queries run on the saved draft, as its preview runs them (D-48), on its practice copy (D-71). */
+  /**
+   * Each screen's queries run on the saved draft, as its preview runs them (D-48), on its practice copy (D-71): the
+   * draft, its functions and its practice copy loaded once for them all.
+   */
   async function screensThatFail(slug, definition) {
     const problems = [];
     // Its records pieces' queries too (library.js), as the screens run them.
     const running = expandApp(definition, await registry.loadTables(call));
+    const gateContext = await ctx();
+    let draft = null;
+    try {
+      draft = await runtime.prepared(gateContext, slug, "draft");
+    } catch (error) {
+      return [`The draft didn't load: ${error?.message || error}`];
+    }
     for (const [screen, body] of Object.entries(running?.screens || {})) {
       for (const query of Object.keys(body?.data || {})) {
         try {
-          const loaded = await runtime.query(await ctx(), { slug, version: "draft", screen, query });
+          const loaded = await runtime.query(gateContext, { slug, version: "draft", screen, query, loaded: draft });
           if (loaded?.needsAttention) problems.push(`Screen ${screen}, query ${query}: a table or field it uses doesn't exist.`);
         } catch (error) {
           problems.push(`Screen ${screen}, query ${query}: ${error?.message || error}`);
@@ -202,12 +218,14 @@ export function buildBuilderTools({ apps, call, actor, ctx, failed, after, scrip
   }
   /**
    * An app's picture and colour (D-141): a set picture, or a picture the bot drew (make_picture's path) kept as the app's
-   * own. In a private chat only the bot's own pictures (/files/chat/Pictures) go on a tile, which is the whole home's.
+   * own. In a private chat only a picture it drew in this reply goes from the chat's folder onto a tile, which is the
+   * whole home's.
    */
   async function appSetIcon({ app, icon, color, picture }) {
     try {
       if (!picture) return { status: "changed", ...(await apps.icons.set(await actor(), app, { icon, color }, call)) };
-      const own = /^\/files\/chat\/Pictures\/[^/]+$/u.test(String(picture));
+      // In a private chat, its folder's only picture the bot may put on a tile is one it drew in this reply.
+      const own = drewPicture(String(picture));
       if (privateChat && /^\/files\/chat(?:\/|$)/u.test(String(picture)) && !own) return { error: PRIVATE_PICTURE };
       const { real, folder } = await fileAt(picture);
       if (privateChat && folder === "chat" && !own) return { error: PRIVATE_PICTURE };

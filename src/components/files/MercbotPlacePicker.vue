@@ -2,7 +2,7 @@
 import { computed, ref, watch } from "vue";
 import { useDisplay } from "vuetify";
 import { fileKind, formatSize } from "../mercbot/filesApi.js";
-import { nameOf, pickerAction, pickerLabel, pickerRefusal, useFolderListing } from "./filePlaces.js";
+import { nameOf, pickerAction, pickerLabel, pickerRefusal, useFolderListing, usePlaceSearch } from "./filePlaces.js";
 
 // The one place picker (D-47): a place, then a folder in it, for Copy to… and Move to… ("Copy here", "Move here"), or,
 // for Add from files in a chat's message box, files in any place ("Add 2 files"). It only chooses; whoever opened it
@@ -19,9 +19,14 @@ const props = defineProps({
   path: { type: String, default: "" },
   from: { type: String, default: "" },
   // A place not offered (Add from files leaves out the chat it adds to).
-  exclude: { type: String, default: "" }
+  exclude: { type: String, default: "" },
+  // Whether the person has older chats than the places list, found by name (`search`, filePlaces.js useFilePlaces).
+  more: { type: Boolean, default: false }
 });
-const emit = defineEmits(["choose"]);
+const emit = defineEmits(["choose", "search"]);
+
+// Older chats are found by name, on the server, as the person types.
+const placeSearch = usePlaceSearch((text) => emit("search", text));
 
 const display = useDisplay();
 const { at, current, failure, crumbs, go, reload } = useFolderListing();
@@ -78,6 +83,16 @@ function choose() {
       <v-card-text class="mb-picker__body">
         <div v-if="!places" class="mb-picker__skeleton" aria-hidden="true" />
         <template v-else>
+          <v-text-field
+            v-if="more"
+            v-model="placeSearch"
+            label="Find a room or chat"
+            prepend-inner-icon="$search"
+            variant="outlined"
+            density="compact"
+            hide-details
+            clearable
+          />
           <!-- readable-check: allow selection-field - data: the places the browser already read, by key -->
           <v-select
             :model-value="placeKey"

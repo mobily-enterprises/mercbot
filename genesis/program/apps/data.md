@@ -166,10 +166,13 @@ home, with every change audited and nothing ever deleted (D-35).
 - Upgrades (D-169, `gate.upgrade(ctx, steps, { dryRun, writable })`, `dataUpgrades.js`): a template's (or the Builder's)
   fills and copies on the home's live records, as the ctx's person, never a visitor's or a practice copy's. The steps
   are checked against the home's tables first (`stepProblems`: tables and fields that exist, values that fit, never a
-  computed, owner, unique or file field set, never a personal table copied), then run in order in one transaction (the
+  computed, owner, unique or file field set, but for a key fill, never a personal table copied), then run in order in
+  one transaction (the
   ctx's `txOptions`, an update's, or one of their own): each table through `tableAs` (403 for a private one the person
   may not change, or read for a copy's source), a fill as one UPDATE on AnyAPI's slots through its storage adapter
-  (where the field is empty, and its source isn't, `where` compiled as a list's), a copy reading its source's live
+  (where the field is empty, and its source isn't, `where` compiled as a list's; a key fill's `from` lists 2 or 3 fields
+  whose values, joined by ":", fill a unique text field where no other live record of the same person shares or holds
+  that key, those that do left empty), a copy reading its source's live
   records at once (more than 10,000 refused 409 `apps_upgrade_copy_too_many`, in words), each new record cleaned as a
   create's (`cleanRecord`, its unique values checked by `uniqueTakenIn`) and made with AnyAPI's `postMany`, its marks
   one UPDATE. Every change is audited (`via { kind: "upgrade", … }`, the entries written together, the table's notice

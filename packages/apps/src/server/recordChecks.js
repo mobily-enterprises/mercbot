@@ -1,6 +1,7 @@
 // readable-check: allow no-transaction-reader - infrastructure: a one-to-one link is checked in the AnyAPI write's own transaction (the audit_events handle's), under a lock taken in it, as the data gate writes
 import { PAGE_MAX } from "../shared/index.js";
 import { CASELESS_TYPES, uniqueKey } from "../shared/fieldChecks.js";
+import { ownerFieldOf } from "../shared/tableAccess.js";
 import { GateError } from "./validate.js";
 
 /**
@@ -52,8 +53,19 @@ export function createRecordChecks({ people, homeOf }) {
 
   // One-to-one links and unique fields, each value's lock, and the refusal of a second live record with one.
   const uniqueFields = (table) => table.fields.filter((entry) => entry.options?.unique && !entry.obsolete);
-  // A field's lock (an import takes it alone, a single write shares it) and each target's under it.
-  const lockKey = (ctx, table, field, target = "") => `apps-unique:${homeOf(ctx)}:${ctx.practice?.id ?? ""}:${table.id}:${field.id}:${target}`;
+  // A field's lock (an import takes it alone, a single write shares it) and each target's under it; on a personal table
+  // (D-145), each person's own (`owner`), as its values are unique among each person's records alone.
+  const lockKey = (ctx, table, field, owner, target = "") =>
+    `apps-unique:${homeOf(ctx)}:${ctx.practice?.id ?? ""}:${table.id}:${field.id}:${owner ?? ""}:${target}`;
+  /** A personal table's records of one person (`owner`), as a where part; null for a table everyone shares. */
+  const ownedBy = (table, owner) => {
+    const field = ownerFieldOf(table);
+    return field ? { kind: "compare", op: "=", field: { name: field.id, lower: false }, value: JSON.stringify(String(owner ?? "")) } : null;
+  };
+  const ownerOf = (table, row) => {
+    const field = ownerFieldOf(table);
+    return field ? String(row?.[field.id] ?? "") : null;
+  };
   const taken = (field) =>
     field.type === "link"
       ? new GateError(409, `${field.label}: that record already has one, and it can have only one.`, {
@@ -74,14 +86,16 @@ export function createRecordChecks({ people, homeOf }) {
    * itself, when it exists.
    */
   async function checkUnique(ctx, api, table, row, selfId, txOptions) {
+    const owner = ownerOf(table, row);
     for (const field of uniqueFields(table).filter((entry) => row[entry.id] !== null && row[entry.id] !== undefined && row[entry.id] !== "")) {
       const target = uniqueKey(field, field.type === "link" ? String(row[field.id]) : row[field.id]);
-      await txOptions.trx.raw("select pg_advisory_xact_lock_shared(hashtext(?))", [lockKey(ctx, table, field)]);
-      await txOptions.trx.raw("select pg_advisory_xact_lock(hashtext(?))", [lockKey(ctx, table, field, String(target))]);
+      await txOptions.trx.raw("select pg_advisory_xact_lock_shared(hashtext(?))", [lockKey(ctx, table, field, owner)]);
+      await txOptions.trx.raw("select pg_advisory_xact_lock(hashtext(?))", [lockKey(ctx, table, field, owner, String(target))]);
       // The value as written: the database folds its case on both sides (sqlPlan), as it folds the field's.
       const same = holding(field, field.type === "link" ? String(row[field.id]) : row[field.id]);
-      const notSelf = { kind: "compare", op: "<>", field: { name: "id", lower: false }, value: JSON.stringify(String(selfId ?? "")) };
-      const where = { plan: selfId ? { kind: "and", items: [same, notSelf] } : same, variables: {}, values: {} };
+      const notSelf = selfId ? { kind: "compare", op: "<>", field: { name: "id", lower: false }, value: JSON.stringify(String(selfId)) } : null;
+      const items = [same, notSelf, ownedBy(table, owner)].filter(Boolean);
+      const where = { plan: items.length === 1 ? same : { kind: "and", items }, variables: {}, values: {} };
       const found = await api.resources[table.id].query({ queryParams: { page: { size: 1 } }, transaction: txOptions.trx }, { where });
       if (found.data.length) throw taken(field);
     }
@@ -98,37 +112,44 @@ export function createRecordChecks({ people, homeOf }) {
   async function uniqueTakenIn(ctx, api, table, rows, txOptions = null, { before = [] } = {}) {
     const refused = [];
     const own = new Set(before.map((record) => String(record.id)));
+    // On a personal table each person's values are their own (D-145): the rows are checked by their owner, a group each
+    // (an import's are all its person's), and a value is a target within its owner's group.
+    const groups = Map.groupBy([...rows.entries()], ([, row]) => ownerOf(table, row));
     for (const field of uniqueFields(table)) {
-      const firstRow = new Map();
-      const written = new Map();
-      const holds = (index, target) => {
-        const held = before[index]?.[field.id];
-        return held !== null && held !== undefined && held !== "" && String(uniqueKey(field, held)) === target;
-      };
-      for (const [index, row] of rows.entries()) {
-        if (row[field.id] === null || row[field.id] === undefined || row[field.id] === "") continue;
-        const target = String(uniqueKey(field, row[field.id]));
-        if (firstRow.has(target)) {
-          const keeps = holds(index, target);
-          refused.push({ index: keeps ? firstRow.get(target) : index, error: taken(field) });
-          if (keeps) firstRow.set(target, index);
-        } else {
-          firstRow.set(target, index);
-          written.set(target, row[field.id]);
+      for (const [owner, entries] of groups) {
+        const firstRow = new Map();
+        const written = new Map();
+        const holds = (index, target) => {
+          const held = before[index]?.[field.id];
+          return held !== null && held !== undefined && held !== "" && String(uniqueKey(field, held)) === target;
+        };
+        for (const [index, row] of entries) {
+          if (row[field.id] === null || row[field.id] === undefined || row[field.id] === "") continue;
+          const target = String(uniqueKey(field, row[field.id]));
+          if (firstRow.has(target)) {
+            const keeps = holds(index, target);
+            refused.push({ index: keeps ? firstRow.get(target) : index, error: taken(field) });
+            if (keeps) firstRow.set(target, index);
+          } else {
+            firstRow.set(target, index);
+            written.set(target, row[field.id]);
+          }
         }
-      }
-      const targets = [...firstRow.keys()];
-      // The field's lock alone: no single write of the field gets in while the import checks and writes.
-      if (txOptions && targets.length) await txOptions.trx.raw("select pg_advisory_xact_lock(hashtext(?))", [lockKey(ctx, table, field)]);
-      for (let start = 0; start < targets.length; start += PAGE_MAX) {
-        const batch = targets.slice(start, start + PAGE_MAX);
-        // The values as written: the database folds their case as it folds the field's (sqlPlan).
-        const values = field.type === "number" ? batch.map(Number) : batch.map((target) => String(written.get(target)));
-        const where = { plan: { kind: "in", field: { name: field.id, lower: CASELESS_TYPES.has(field.type) }, value: "targets" }, variables: { targets: "dyn" }, values: { targets: values } };
-        const params = { queryParams: { page: { size: batch.length } }, ...(txOptions ? { transaction: txOptions.trx } : {}) };
-        const found = await api.resources[table.id].query(params, { where });
-        for (const record of found.data.filter((entry) => !own.has(String(entry.id)))) {
-          refused.push({ index: firstRow.get(String(uniqueKey(field, record[field.id]))), error: taken(field) });
+        const targets = [...firstRow.keys()];
+        // The field's lock alone: no single write of the field gets in while the import checks and writes.
+        if (txOptions && targets.length) await txOptions.trx.raw("select pg_advisory_xact_lock(hashtext(?))", [lockKey(ctx, table, field, owner)]);
+        for (let start = 0; start < targets.length; start += PAGE_MAX) {
+          const batch = targets.slice(start, start + PAGE_MAX);
+          // The values as written: the database folds their case as it folds the field's (sqlPlan).
+          const values = field.type === "number" ? batch.map(Number) : batch.map((target) => String(written.get(target)));
+          const holdingAny = { kind: "in", field: { name: field.id, lower: CASELESS_TYPES.has(field.type) }, value: "targets" };
+          const mine = ownedBy(table, owner);
+          const where = { plan: mine ? { kind: "and", items: [holdingAny, mine] } : holdingAny, variables: { targets: "dyn" }, values: { targets: values } };
+          const params = { queryParams: { page: { size: batch.length } }, ...(txOptions ? { transaction: txOptions.trx } : {}) };
+          const found = await api.resources[table.id].query(params, { where });
+          for (const record of found.data.filter((entry) => !own.has(String(entry.id)))) {
+            refused.push({ index: firstRow.get(String(uniqueKey(field, record[field.id]))), error: taken(field) });
+          }
         }
       }
     }
