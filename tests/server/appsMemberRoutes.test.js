@@ -188,11 +188,12 @@ function updateAllRoutes(listed, take, read = () => {}, known = () => true) {
   const taken = [];
   const asked = [];
   const freshened = [];
+  const listedWith = [];
   const appsRuntime = {
     takeTemplateUpdate: async (slug, _actor, _options, how) => (taken.push(slug), asked.push(how), take(slug)),
     starterApps: { ensure: async () => {} },
     apps: {
-      list: async () => ({ apps: listed }),
+      list: async (how) => (listedWith.push(how), { apps: listed }),
       find: async (slug) => listed.find((app) => app.slug === slug),
       builder: async () => null,
       // An app's own page (GET /apps/:slug), and the gallery's apps in this home.
@@ -218,7 +219,7 @@ function updateAllRoutes(listed, take, read = () => {}, known = () => true) {
     await handlers.get(key)(request, reply);
     return answered;
   }
-  return { call, taken, freshened, asked };
+  return { call, taken, freshened, asked, listedWith };
 }
 // Two apps whose templates have no version here (a key no template has) show no update; study and learn_to_program
 // carry an old version, so each has one.
@@ -255,6 +256,13 @@ test("Update all takes every app's template update, leaves a fork out, and says 
   assert.equal(owner.body.remaining, 0);
   // A failed one is named, not handed to the Builder (AI work); its own Has updates does that (D-221).
   assert.deepEqual(asked, [{ handOff: false }, { handOff: false }]);
+});
+
+// Each round reads the home's apps once, as the apps list does, but without the person's pins, which it never uses.
+test("Update all reads the home's apps without the person's pins", async () => {
+  const { call, listedWith } = updateAllRoutes([APP("study", "study")], () => ({ updated: true }));
+  await call(UPDATE_ALL, ["workspace.settings.update"]);
+  assert.deepEqual(listedWith, [{ withPins: false }]);
 });
 
 // A home's every app can take minutes, longer than a proxy waits for one answer: each request updates apps for about

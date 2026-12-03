@@ -126,7 +126,8 @@ function openReads(appsRuntime, canChange, request, ctx, { app, definition, tabl
  */
 async function updateEveryApp({ apps, takeTemplateUpdate, catalogue }, ctx, triedSlugs) {
   const tried = new Set([triedSlugs].flat().filter((slug) => typeof slug === "string"));
-  const following = (await apps.list({}, ctx.options)).apps.filter((app) => app.templateKey && !app.forked && !tried.has(app.slug));
+  const { apps: listed } = await apps.list({ withPins: false }, ctx.options);
+  const following = listed.filter((app) => app.templateKey && !app.forked && !tried.has(app.slug));
   await catalogue.freshen(following.map((app) => app.templateKey));
   const due = following.map((app) => withTemplateState(app, catalogue.known)).filter((app) => app.templateUpdate);
   const results = [];
