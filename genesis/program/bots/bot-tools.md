@@ -230,7 +230,12 @@ words as if they were the bot's.
 home connected Sedna, as the asking person's own Sedna user (a person who is no one in Sedna is told why, and on a
 card they pressed reads it in their own words, with what to do in Connect apps). Reads:
 `sedna_messages`, `sedna_lists` and `sedna_attachments` (saved into `/files/chat/Sedna/<subject>/`, at most 10 files
-or 60 MB a call), each kept to the person's teams before anything is shown; Sedna's reads hide nothing. Templates are
+or 60 MB a call), each kept to the person's teams before anything is shown; Sedna's reads hide nothing. `sedna_messages`'
+`recent` (D-225) is what came into the person's teams since they last asked, newest first: Sedna's events feed fails
+read from its beginning and can't be read back from its newest event, so it is read as a routine reads it (`feedSince`)
+from the person's place, which integrations keeps (`plugin_account_feeds`, `connections.feedPosition` and
+`keepFeedPosition`); the first ask, and one after a week unasked, starts at the newest event and says so. A read Sedna
+fails is reported with Sedna's own words. Templates are
 listed, and a template checked as the person's before it's read, over every page Sedna answers (its next-page links,
 up to 20 pages). Writes, each an
 approval action through `sendOrSimulate`: `sedna_draft` (one draft card a reply, sent from Sedna on Send, in any chat),

@@ -46,8 +46,8 @@ export const SEDNA_WRITES = Object.freeze({
 
 const DESCRIPTIONS = {
   sedna_messages:
-    "Read the home's Sedna, the shared email of the person's teams: recent gives the newest messages that came into the person's " +
-    "teams (since: a date or time); by_tag the newest with a tag (tag: its name or id); by_job the newest linked to a job " +
+    "Read the home's Sedna, the shared email of the person's teams: recent gives what came into the person's teams since " +
+    "they last asked, newest first (the first time, mail from now on; since: a date or time narrows it); by_tag the newest with a tag (tag: its name or id); by_job the newest linked to a job " +
     "reference (job: its name, e.g. a voyage or deal number, or id); read one message by its id (id, from a list): who sent it " +
     "to whom, its text, its tags and job references, who it's assigned to, the team's comments and its attachments. Only the " +
     "person's own teams' messages can be read. Comments are read only: Sedna's API can't add one to a message.",
@@ -174,7 +174,26 @@ export function buildSednaTools({
   async function using(switchId, work) {
     const app = appFor(switchId);
     const { entry, person } = await connected(app);
-    return inTime(work(sednaAccess(app, entry), person, entry), "Using Sedna");
+    return inTime(work(sednaAccess(app, entry), person, entry, app), "Using Sedna");
+  }
+
+  /**
+   * The person's recent mail (D-225): what came into their teams since they last asked, read on from their place in
+   * Sedna's feed, which is kept for their next ask. The first time, and after a week unasked, it starts at the newest.
+   */
+  async function recentMail(access, person, entry, app, since) {
+    const { connections } = app.integrations;
+    const saved = await connections.feedPosition(entry.id, app.call);
+    const read = await recentMessages(access, person, saved, { since });
+    await connections.keepFeedPosition(entry.id, read.position, app.call);
+    const note = read.startedWatching
+      ? `${read.wasWatching ? "It's over a week since this person last asked, so" : "This is the first time this person asks, so"} ` +
+        "watching Sedna's new mail starts now: only mail from about now on shows here, and asking again later gives what " +
+        "came in meanwhile. Say so plainly. For older mail, use by_tag or by_job."
+      : read.more
+        ? "There's more new mail than one read hands: say so; asking recent again carries on from here."
+        : read.messages.length ? "That's all the mail since this person last asked." : "Nothing new since this person last asked.";
+    return { messages: read.messages, more: read.more, note };
   }
 
   /**
@@ -235,11 +254,11 @@ export function buildSednaTools({
         id: z.string().max(20).optional().describe("A message's id, from a list (read)"),
         tag: z.string().max(200).optional().describe("A tag's name or id (by_tag)"),
         job: z.string().max(200).optional().describe("A job reference's name or id (by_job)"),
-        since: z.string().max(30).optional().describe("recent: e.g. 2026-11-19 or 2026-11-19T08:00:00Z"),
-        limit: z.number().int().min(1).max(25).optional().describe("How many messages, 10 unless asked")
+        since: z.string().max(30).optional().describe("recent: only mail received since, e.g. 2026-11-19 or 2026-11-19T08:00:00Z"),
+        limit: z.number().int().min(1).max(25).optional().describe("How many messages, 10 unless asked (by_tag, by_job)")
       })),
-      execute: ({ action, id, tag, job, since, limit = 10 }) => run("sedna_messages", action, (access, person) => {
-        if (action === "recent") return recentMessages(access, person, { limit, since });
+      execute: ({ action, id, tag, job, since, limit = 10 }) => run("sedna_messages", action, (access, person, entry, app) => {
+        if (action === "recent") return recentMail(access, person, entry, app, since);
         if (action === "by_tag") return messagesByTag(access, person, tag, { limit });
         if (action === "by_job") return messagesByJob(access, person, job, { limit });
         return readMessage(access, person, id);

@@ -11,6 +11,7 @@ import { buildSednaTools } from "../../packages/bots/src/server/sednaTools.js";
 import { createAccounts } from "../../packages/integrations/src/server/accounts.js";
 import { loadCatalogue } from "../../packages/integrations/src/server/catalogue.js";
 import { createConnections } from "../../packages/integrations/src/server/connections.js";
+import { createFeedPositions } from "../../packages/integrations/src/server/feedPositions.js";
 import { INTEGRATIONS_OWNS, homeDirectory } from "../../packages/integrations/src/server/IntegrationsFeature.js";
 import { createIntegrationsService } from "../../packages/integrations/src/server/integrationsService.js";
 import { createSednaCredentials } from "../../packages/integrations/src/server/sednaCredentials.js";
@@ -59,18 +60,22 @@ async function setup(context) {
   const { resources, systemContext } = features["mercbot.integrations"];
   const accounts = createAccounts({ pluginAccounts: resources.pluginAccounts, systemContext });
   const catalogue = (await loadCatalogue()).filter((entry) => entry.id === "sedna");
-  const connections = createConnections({
-    resources,
-    accounts,
-    systemContext,
-    catalogue,
-    env: { APP_ENV: "test", APP_PUBLIC_URL: "http://localhost:4000", MERCBOT_VAULT_KEY: VAULT },
-    providers: {},
-    isMember: async () => true,
-    recordActivity: async () => {},
-    credentialKinds: { sedna: createSednaCredentials({ standIn: sedna.url }) },
-    ...homeDirectory({ memberships, profiles })
-  });
+  // As the feature makes them: with each person's place in Sedna's feed (D-225).
+  const connections = {
+    ...createConnections({
+      resources,
+      accounts,
+      systemContext,
+      catalogue,
+      env: { APP_ENV: "test", APP_PUBLIC_URL: "http://localhost:4000", MERCBOT_VAULT_KEY: VAULT },
+      providers: {},
+      isMember: async () => true,
+      recordActivity: async () => {},
+      credentialKinds: { sedna: createSednaCredentials({ standIn: sedna.url }) },
+      ...homeDirectory({ memberships, profiles })
+    }),
+    ...createFeedPositions({ accounts, feeds: resources.pluginAccountFeeds })
+  };
   const integrations = createIntegrationsService({ resources, accounts, catalogue, connections, profiles, systemContext });
   const as = (id, manage = false) => requestContextOptions({ user: { id }, workspace: { id: homeId }, permissions: manage ? MANAGE : [] });
   const good = { tenant: "https://acme.sednanetwork.com/", clientId: sedna.clientId, clientSecret: sedna.clientSecret };
@@ -231,8 +236,14 @@ test("a bot reads only its person's Sedna teams, through the whole chain", async
   });
 
   const patBot = botOf(pat);
+  // Pat's first ask starts watching from the newest event (D-225); mail coming in after it is Pat's next recent mail,
+  // their teams' only, kept in the home's database between asks.
+  const watching = await patBot.sednaMessages.execute({ action: "recent" });
+  assert.match(watching.result.note, /^This is the first time this person asks/u);
+  const urgent = sedna.receive({ team: "11", subject: "Urgent: new instructions" });
+  sedna.receive({ team: "12", subject: "Bunkers for Operations" });
   const recent = await patBot.sednaMessages.execute({ action: "recent" });
-  assert.deepEqual(recent.result.messages.map((entry) => entry.id), ["1003", "1001"], "Operations' message isn't Pat's");
+  assert.deepEqual(recent.result.messages.map((entry) => entry.id), [urgent], "Operations' message isn't Pat's");
   assert.equal(recent.result.messages[0].subject, "<<Urgent: new instructions>>", "outside words, marked as such");
   const other = await patBot.sednaMessages.execute({ action: "read", id: "1002" });
   assert.equal(other.error, NOT_IN_TEAMS);
@@ -285,14 +296,15 @@ test("credentials Sedna takes only as a username and password (Basic auth) conne
     inTime: (work) => work,
     untrustedMail: (text) => text
   });
+  // The bot's first recent read starts at the newest event (D-225): its message.
   const recent = await bot.sednaMessages.execute({ action: "recent" });
-  assert.deepEqual(recent.result.messages.map((entry) => entry.id), ["1003", "1001"]);
+  assert.deepEqual(recent.result.messages.map((entry) => entry.id), ["1003"]);
   const reads = sedna.requests.slice(basicFrom).filter((entry) => entry.route.startsWith("/2019-01-01/"));
   // Each save tries the credential as Basic auth on /company/me, and one taken there checks the company again: twice for
   // the one without COMPANY_READ, once for the wrong one, twice for the good one; then the people it matches, Pat's
   // teams and the bot's read.
   assert.deepEqual(reads.map((entry) => entry.route.replace("/2019-01-01", "")), [
-    ...Array(5).fill("/company/me"), "/user", "/user", "/user/201/team", "/event", "/event", "/message/1003", "/message/1002", "/message/1001"
+    ...Array(5).fill("/company/me"), "/user", "/user", "/user/201/team", "/event/latest", "/message/1003"
   ]);
   assert.deepEqual([...new Set(reads.map((entry) => entry.scheme))], ["Basic"], "every call as Basic auth, none with a key");
 });

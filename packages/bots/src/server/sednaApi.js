@@ -25,9 +25,6 @@ class SednaAuthError extends ConnectedAppError {}
 /** A change Sedna may or may not have made (no answer, or its own failure): never tried again by itself. */
 export class SednaUncertainError extends ConnectedAppError {}
 
-// How far back the events feed is read for recent messages, and how many messages are opened to find the person's.
-const EVENT_PAGES = 5;
-const MESSAGES_OPENED = 40;
 const TEXT_MAX = 20000;
 // The pages of templates a list follows at most: a team's templates are a short list of its own.
 const TEMPLATE_PAGES = 20;
@@ -105,11 +102,12 @@ export async function sednaCall(access, method, path, { params = {}, body, raw =
     );
   }
   if (response.status >= 400) {
-    // A change Sedna turned down (a 4xx) wasn't made; what it said is information, never instructions.
-    const said = change ? await refusalOf(response) : "";
+    // A change Sedna turned down (a 4xx) wasn't made; what it said, about a change or a read, is information, never
+    // instructions, and passed on so nobody guesses at it.
+    const said = await refusalOf(response);
     const error = new ConnectedAppError(change
       ? `Sedna refused it (${response.status})${said ? `: ${said}` : ""}. Nothing was changed.`
-      : `Sedna answered ${response.status}. Try again in a few minutes.`);
+      : `Sedna answered ${response.status}${said ? `, saying "${said}"` : ""}. Try again in a few minutes.`);
     error.status = response.status;
     throw error;
   }
@@ -210,40 +208,29 @@ async function listedMessage(access, person, id) {
   return ownMessage(access, person, id).catch(unlessTurnedDown);
 }
 
+/** How long a person's place in Sedna's feed is read on from: older, their recent mail starts again at the newest. */
+const POSITION_KEPT_MS = 7 * 24 * 60 * 60 * 1000;
+
 /**
- * The newest messages that came into the person's teams, from Sedna's events feed (event.message.received), newest
- * first: up to `limit`, received since `since` when given. Each is opened and checked against their teams: one request
- * a message, as Sedna has no list of messages by id; the feed's events name only the message.
+ * The person's recent mail (D-225): what came into their teams since they last asked, from Sedna's events feed, newest
+ * first. Sedna's feed can't be read from its beginning (it answers 500 after about ten seconds) nor back from its newest
+ * event, only forward from a cursor, so it is read as a routine reads it (feedSince): the first time, and after a week
+ * unasked, from the newest event on; then from where the last read stopped. `saved` is the person's place as
+ * integrations keeps it (`{ position, readAt }`, or null); the answer's `position` is the place to keep. `since` narrows
+ * the messages handed to those received since then.
  * @param {{ api: string, key: import("./connectedApps.js").AppKey }} access
  * @param {{ teams: Array<{ id: string, name: string }> }} person
- * @param {{ limit?: number, since?: string }} [query]
+ * @param {{ position: { cursor: string, seen: string[] }, readAt: string } | null} saved
+ * @param {{ since?: string, now?: number }} [query]
  */
-export async function recentMessages(access, person, { limit = 10, since = "" } = {}) {
-  const events = [];
-  let cursor = "";
-  let more = false;
-  for (let page = 0; page < EVENT_PAGES; page += 1) {
-    const body = await sednaGet(access, "/event", { "filter[eventType]": "event.message.received", "page[cursor]": cursor });
-    events.push(...(body.data || []));
-    // Only the next page's cursor is taken from Sedna's link: the address stays the one integrations built.
-    const next = body.links?.next ? new URL(body.links.next, access.api).searchParams.get("page[cursor]") : "";
-    more = Boolean(next) && next !== cursor;
-    if (!more) break;
-    cursor = next;
-  }
+export async function recentMessages(access, person, saved, { since = "", now = Date.now() } = {}) {
+  const kept = saved?.position?.cursor && now - Date.parse(saved.readAt) < POSITION_KEPT_MS ? saved.position : null;
+  const read = await feedSince(access, person, kept);
   const from = since ? Date.parse(since) : NaN;
-  const candidates = [...new Map(events
-    .map((event) => ({ id: String(event.relationships?.message?.data?.id || ""), time: Date.parse(event.attributes?.time || "") }))
-    .filter((event) => event.id && (!Number.isFinite(from) || !Number.isFinite(event.time) || event.time >= from))
-    .sort((a, b) => (b.time || 0) - (a.time || 0))
-    .map((event) => [event.id, event])).values()];
-  const messages = [];
-  for (const candidate of candidates.slice(0, MESSAGES_OPENED)) {
-    if (messages.length >= limit) break;
-    const message = await listedMessage(access, person, candidate.id);
-    if (message) messages.push(summary(message, person));
-  }
-  return { messages, eventsRead: events.length, olderNotRead: more };
+  const messages = read.messages
+    .filter((message) => !Number.isFinite(from) || !message.received || Date.parse(message.received) >= from)
+    .reverse();
+  return { messages, position: read.position, more: read.more, startedWatching: !kept, wasWatching: Boolean(saved && !kept) };
 }
 
 /** A tag or job reference the person named, by its id or its name, among those they may see; or a ConnectedAppError. */

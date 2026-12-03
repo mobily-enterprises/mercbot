@@ -62,7 +62,7 @@ const NOW = Date.parse("2026-11-19T09:00:00Z");
  * The tools for a person, with the account's key and who they are in Sedna as integrations would give them: one account,
  * whose requests all go through its own paced fetch (`paced.sent` counts them).
  */
-function tools({ person = PAT, who = null, removed = [], renewed = [] } = {}) {
+function tools({ person = PAT, who = null, removed = [], renewed = [], places = new Map() } = {}) {
   const paced = appKey("9", { app: "Sedna", now: () => NOW });
   const integrations = {
     reachableAccounts: async () => [{ id: "9", pluginId: "sedna", name: "", label: "Acme Shipping", status: "connected", home: true }],
@@ -71,7 +71,12 @@ function tools({ person = PAT, who = null, removed = [], renewed = [] } = {}) {
         if (refused) renewed.push(refused);
         return { accessToken: refused ? "key-2" : "key-1", api: API, fetch: paced.fetch };
       },
-      appPerson: async () => who || { person, via: "email" }
+      appPerson: async () => who || { person, via: "email" },
+      // The person's place in Sedna's feed for recent mail, as integrations keeps it (D-225).
+      feedPosition: async () => places.get("9") || null,
+      keepFeedPosition: async (_id, position) => {
+        places.set("9", { position, readAt: new Date().toISOString() });
+      }
     }
   };
   const attempted = [];
@@ -91,14 +96,17 @@ function tools({ person = PAT, who = null, removed = [], renewed = [] } = {}) {
     inTime: (work) => work,
     untrustedMail: (text) => `<<${text}>>`
   });
-  return { ...built, attempted, paced };
+  return { ...built, attempted, paced, places };
 }
 
 test("reads stay in the person's own teams: lists ask Sedna for them, a message read by id is checked first", async (context) => {
   const calls = fakeSedna(context, {
     ...MESSAGES,
-    // Two pages of the events feed, oldest first; the next page's link names another host, whose cursor alone is used.
-    "GET /event": (url) => (url.searchParams.get("page[cursor]") === "p2"
+    // Two pages of the events feed after the person's place (p1), oldest first; the next page's link names another host,
+    // whose cursor alone is used. Like Sedna, the feed read from its beginning (no cursor) fails.
+    "GET /event": (url) => (!url.searchParams.get("page[cursor]")
+      ? [500, { code: 500, message: "HTTP 500 Internal Server Error" }]
+      : url.searchParams.get("page[cursor]") === "p2"
       ? [200, { data: [{ id: "e3", attributes: { time: "2026-11-19T09:00:00Z" }, relationships: { message: { data: { id: "1003" } } } }], links: {} }]
       : [200, {
         data: [
@@ -117,7 +125,8 @@ test("reads stay in the person's own teams: lists ask Sedna for them, a message 
       { id: "503", attributes: { firstName: "Shared", lastName: "Desk", emailAddresses: [], phoneNumbers: [] }, relationships: teams() }
     ] }]
   });
-  const { sednaMessages, sednaLists, attempted, paced } = tools();
+  const places = new Map([["9", { position: { cursor: "p1", seen: [] }, readAt: new Date().toISOString() }]]);
+  const { sednaMessages, sednaLists, attempted, paced } = tools({ places });
 
   const recent = await sednaMessages.execute({ action: "recent" });
   assert.deepEqual(recent.result.messages.map((entry) => entry.id), ["1003", "1001"], "newest first, the other team's message left out");
@@ -153,6 +162,46 @@ test("reads stay in the person's own teams: lists ask Sedna for them, a message 
   assert.equal(paced.sent, calls.length, "every request to Sedna went through the account's paced fetch");
 });
 
+
+// Recent mail (D-225): Sedna's feed fails read from its beginning and can't be read back from its newest event, so the
+// person's first ask starts at the newest event and keeps their place; the next ask reads on from it; a place unused for
+// over a week starts again at the newest. A read Sedna fails is reported in Sedna's own words.
+test("recent starts at the newest event, then reads on from the person's place, never from the feed's beginning", async (context) => {
+  const event = (id, msg, time) => ({ id, attributes: { eventType: "event.message.received", time }, relationships: { message: { data: { id: msg } } } });
+  const calls = fakeSedna(context, {
+    ...MESSAGES,
+    "GET /event/latest": [200, { data: [event("e1", "1001", "2026-11-19T07:00:00Z")], links: { next: "https://x.example/event/latest?page%5Bcursor%5D=c1" } }],
+    "GET /event": (url) => ({
+      "": [500, { code: 500, message: "HTTP 500 Internal Server Error" }],
+      c1: [200, { data: [event("e3", "1003", "2026-11-19T09:00:00Z")], links: { next: "https://x.example/event?page%5Bcursor%5D=c2" } }],
+      c2: [200, { data: [], links: { next: "https://x.example/event?page%5Bcursor%5D=c3" } }]
+    })[url.searchParams.get("page[cursor]") || ""]
+  });
+  const { sednaMessages, places } = tools();
+
+  const first = await sednaMessages.execute({ action: "recent" });
+  assert.deepEqual(first.result.messages.map((entry) => entry.id), ["1001"], "the newest event's message");
+  assert.match(first.result.note, /^This is the first time this person asks, so watching Sedna's new mail starts now/u);
+  assert.deepEqual(places.get("9").position, { cursor: "c1", seen: ["e1"] });
+
+  const next = await sednaMessages.execute({ action: "recent" });
+  assert.deepEqual([next.result.messages.map((entry) => entry.id), next.result.note], [["1003"], "That's all the mail since this person last asked."]);
+  assert.deepEqual(places.get("9").position, { cursor: "c2", seen: [] }, "an empty page keeps its own cursor, so nothing coming in is skipped");
+  assert.ok(calls.every((call) => !call.url.pathname.endsWith("/event") || call.url.searchParams.get("page[cursor]")), "the feed is never read from its beginning");
+
+  places.set("9", { position: { cursor: "c1", seen: [] }, readAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString() });
+  const stale = await sednaMessages.execute({ action: "recent" });
+  assert.match(stale.result.note, /^It's over a week since this person last asked, so watching Sedna's new mail starts now/u);
+  assert.equal(calls.at(-2).url.pathname.endsWith("/event/latest"), true, "a week-old place starts again at the newest event");
+});
+
+test("a read Sedna fails is reported in Sedna's own words", async (context) => {
+  fakeSedna(context, { "GET /event/latest": [500, { code: 500, message: "HTTP 500 Internal Server Error" }] });
+  const { sednaMessages, places } = tools();
+  const failed = await sednaMessages.execute({ action: "recent" });
+  assert.equal(failed.error, 'Sedna answered 500, saying "HTTP 500 Internal Server Error". Try again in a few minutes.');
+  assert.equal(places.size, 0, "no place is kept from a read that failed");
+});
 test("a message whose answer doesn't name its teams is checked against Sedna's list of them", async (context) => {
   const calls = fakeSedna(context, {
     "GET /message/1002": [200, { data: message("1002", null, "Bunkers at Rotterdam") }],

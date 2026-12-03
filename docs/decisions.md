@@ -8274,3 +8274,24 @@ The person chose the recommended answer for each (standing rule, 2026-12-03); fo
 - Proved by `tests/client/appOpenEarly.vitest.js`, `tests/server/startupSplash.test.js` and
   `tests/client/homeGatePage.vitest.js`.
 
+## D-225 — Sedna's recent mail reads on from the person's place (2026-12-03)
+*The owner, 3 Dec 2026, after the bot's "recent" kept failing with a 500: "Cursor only please".*
+
+- **Why it failed.** `recent` read Sedna's events feed with no cursor, from its very beginning. Tested against a real
+  organisation, Sedna answers that with `500 HTTP 500 Internal Server Error` after about ten seconds, filtered or not,
+  and with any date filter; `/event/latest` answers in under a second, and from its cursor the feed goes only forward.
+  Sedna's API has no other list of all mail (only by tag or job reference), so recent mail can only be read forward
+  from a place in the feed.
+- **What `recent` is now.** What came into the person's teams since they last asked, newest first, read as a routine
+  reads the feed (`feedSince`: pages from the place, never past an empty page, nothing dropped at its limit). The
+  person's place is kept by integrations, one row a person and account (`plugin_account_feeds`, migration
+  `20261224120000`: the position and when it was read). The first ask, and one after a week unasked, starts at the
+  newest event and says plainly that older mail is found by tag or job reference. `since` narrows what's handed.
+- **Sedna's own words.** A read Sedna fails now says what Sedna answered (`Sedna answered 500, saying "…"`), and the
+  bots' guide tells them to pass it on and never guess where the fault is.
+- Nothing of the mail is kept: only the place in the feed.
+
+Proved by `sednaTools.test.js` (the first ask, reading on, a week-old place, Sedna's words; the feed never read from its
+beginning), `sednaCredentials.integration.test.js` (the place kept between asks in the database, other teams' mail left
+out) and `requestPace.integration.test.js`.
+

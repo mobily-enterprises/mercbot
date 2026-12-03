@@ -47,6 +47,22 @@ export const pluginAccountPersonResource = defineTableResource({
   }
 });
 
+/** plugin_account_feeds
+ * where each person last read an app's events feed, Sedna's for "recent" mail (D-225, feedPositions.js)
+ */
+export const pluginAccountFeedResource = defineTableResource({
+  name: "pluginAccountFeeds",
+  tableName: "plugin_account_feeds",
+  ownership: "workspace",
+  schema: {
+    accountId: { type: "id", required: true, search: true },
+    position: { type: "object", required: true, additionalProperties: true },
+    readAt: { type: "dateTime", required: true },
+    userId: { type: "id", required: true, search: true },
+    workspaceId: { type: "id", hidden: true, search: true }
+  }
+});
+
 /** plugin_account_turns
  * each connected account's next turn to send a request to its app, shared by every server (D-96, appRequests.js)
  */
@@ -184,6 +200,7 @@ export const TABLE_RESOURCES = Object.freeze([
   pluginAccountResource,
   pluginAccountPersonResource,
   pluginAccountTurnResource,
+  pluginAccountFeedResource,
   oauthStateResource,
   homePluginResource,
   userSkillResource,

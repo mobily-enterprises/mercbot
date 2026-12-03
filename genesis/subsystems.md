@@ -154,6 +154,7 @@ between copies of Mercbot (D-31), and the general connector to apps that host th
 - Table `database` `default` `home_plugins`
 - Table `database` `default` `plugin_accounts`
 - Table `database` `default` `plugin_account_people`
+- Table `database` `default` `plugin_account_feeds`
 - Table `database` `default` `plugin_account_turns`
 - Table `database` `default` `user_skills`
 - Table `database` `default` `app_interest`

@@ -8,7 +8,7 @@ import http from "node:http";
 // - POST /oauth/token: an hourly key for the client id and secret (client credentials, a form), else 401;
 // - GET /2019-01-01/company/me; /user (filter[user.search], filter[user.individualEmail], filter[user.id] and
 //   filter[user.team] comma-separated, page[limit] and page[offset], meta.total), /user/:id, /user/:id/team;
-//   /team; /event (event.message.received, two a page, oldest first, page[cursor]); /message/:id and its /team,
+//   /team; /event (event.message.received, two a page, oldest first, from a page[cursor]: none answers 500, as Sedna does); /message/:id and its /team,
 //   /category-tag, /job-reference, /document and /comment; /category-tag and /job-reference (filter[name]) and their
 //   /:id/messageV2 (filter[team]: without it, every team's messages, as Sedna's own); /contact (filter[name]).
 // Writes (D-94): POST /message (a draft, from `fromUser`, its sender), PATCH /message/:id, POST /message/:id/send and
@@ -212,6 +212,8 @@ export async function startFakeSedna() {
       // Two a page, oldest first. A cursor is "page-N" (the Nth page) or "after-eN" (the events after eN); the last page
       // has no next link.
       const cursor = String(query.get("page[cursor]") || "");
+      // Like Sedna, the feed read from its beginning fails after about ten seconds (D-225).
+      if (!cursor) return [500, { code: 500, message: "HTTP 500 Internal Server Error" }];
       const after = cursor.startsWith("after-") ? feed.findIndex((event) => event.id === cursor.slice(6)) + 1 : 0;
       const start = cursor.startsWith("page-") ? (Number(cursor.slice(5)) - 1) * 2 : after;
       const shown = feed.slice(start, start + 2);

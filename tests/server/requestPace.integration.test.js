@@ -10,6 +10,7 @@ import { buildSednaTools } from "../../packages/bots/src/server/sednaTools.js";
 import { createAccounts } from "../../packages/integrations/src/server/accounts.js";
 import { loadCatalogue } from "../../packages/integrations/src/server/catalogue.js";
 import { createConnections } from "../../packages/integrations/src/server/connections.js";
+import { createFeedPositions } from "../../packages/integrations/src/server/feedPositions.js";
 import { INTEGRATIONS_OWNS, homeDirectory } from "../../packages/integrations/src/server/IntegrationsFeature.js";
 import { createSednaCredentials } from "../../packages/integrations/src/server/sednaCredentials.js";
 
@@ -59,18 +60,22 @@ async function setup(context, { members = 0 } = {}) {
   const { resources, systemContext } = features["mercbot.integrations"];
   const accounts = createAccounts({ pluginAccounts: resources.pluginAccounts, systemContext });
   const catalogue = (await loadCatalogue()).filter((entry) => entry.id === "sedna");
-  const connections = createConnections({
-    resources,
-    accounts,
-    catalogue,
-    systemContext,
-    env: { APP_ENV: "test", APP_PUBLIC_URL: "http://localhost:4000", MERCBOT_VAULT_KEY: VAULT },
-    providers: {},
-    isMember: async () => true,
-    recordActivity: async () => {},
-    credentialKinds: { sedna: createSednaCredentials({ standIn: sedna.url }) },
-    ...homeDirectory({ memberships, profiles })
-  });
+  // As the feature makes them: with each person's place in Sedna's feed (D-225).
+  const connections = {
+    ...createConnections({
+      resources,
+      accounts,
+      catalogue,
+      systemContext,
+      env: { APP_ENV: "test", APP_PUBLIC_URL: "http://localhost:4000", MERCBOT_VAULT_KEY: VAULT },
+      providers: {},
+      isMember: async () => true,
+      recordActivity: async () => {},
+      credentialKinds: { sedna: createSednaCredentials({ standIn: sedna.url }) },
+      ...homeDirectory({ memberships, profiles })
+    }),
+    ...createFeedPositions({ accounts, feeds: resources.pluginAccountFeeds })
+  };
   const as = (id, manage = false) => requestContextOptions({ user: { id }, workspace: { id: homeId }, permissions: manage ? MANAGE : [] });
   const good = { tenant: "acme", clientId: sedna.clientId, clientSecret: sedna.clientSecret };
   return { knex, sedna, connections, accounts, account, pat, as, good, clear };
@@ -109,11 +114,12 @@ test("a busy Sedna answers once: the read stops and says when to try again, and 
   const setUp = await setup(context);
   const { sedna, connections, account, pat, as, good } = setUp;
   await connections.saveCredentials(account.id, good, as(pat, true));
-  // A morning's mail in Pat's team, and Sedna taking 8 requests a minute from these credentials (the organisation's
-  // other programs use the rest).
+  // Pat has looked at their recent mail before (D-225); then a morning's mail in Pat's team, and Sedna taking 8 requests
+  // a minute from these credentials (the organisation's other programs use the rest).
+  const bot = patBot(setUp);
+  await bot.sednaMessages.execute({ action: "recent" });
   for (let at = 0; at < 30; at += 1) sedna.receive({ subject: `Fixture ${at}` });
   sedna.state.window = { requests: 8, ms: 60000 };
-  const bot = patBot(setUp);
 
   const recent = await bot.sednaMessages.execute({ action: "recent", limit: 25 });
   context.diagnostic(`recent with Sedna busy: ${apiCalls(sedna)} API requests in all, ${sedna.state.refused} answered 429`);

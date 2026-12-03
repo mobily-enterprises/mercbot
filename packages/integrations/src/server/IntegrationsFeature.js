@@ -3,6 +3,7 @@ import { isStagingOrProduction } from "@jskit-ai/kernel/shared/support/appEnviro
 import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { personName } from "@local/homes/server/personName";
 import { ACCOUNT_FILTERS, createAccounts } from "./accounts.js";
+import { createFeedPositions } from "./feedPositions.js";
 import { loadCatalogue } from "./catalogue.js";
 import { SIGN_IN_STATE_FILTERS, createConnections } from "./connections.js";
 import { createDepartures } from "./departures.js";
@@ -144,20 +145,24 @@ const IntegrationsFeature = defineFeature({
   async setup({ http, env, events, profiles, memberships, apps, bridgedSignIns, copyRunners = null, resources, systemContext }) {
     const catalogue = await loadCatalogue();
     const accounts = createAccounts({ pluginAccounts: resources.pluginAccounts, systemContext });
-    const connections = createConnections({
-      resources,
-      accounts,
-      catalogue,
-      env,
-      isMember: async (homeId, userId, options) =>
-        Boolean(await memberships.findActiveByWorkspaceIdAndUserId(homeId, userId, passedOn(options))),
-      runsThisCopy: runsThisCopyOf(copyRunners),
-      recordActivity: (entry, options) => apps.activity.record(entry, options),
-      bridgedSignIns: bridgedSignIns || null,
-      credentialKinds: credentialKinds(env),
-      systemContext,
-      ...homeDirectory({ memberships, profiles }),
-      ...standInGoogle(env)
+    const connections = Object.freeze({
+      ...createConnections({
+        resources,
+        accounts,
+        catalogue,
+        env,
+        isMember: async (homeId, userId, options) =>
+          Boolean(await memberships.findActiveByWorkspaceIdAndUserId(homeId, userId, passedOn(options))),
+        runsThisCopy: runsThisCopyOf(copyRunners),
+        recordActivity: (entry, options) => apps.activity.record(entry, options),
+        bridgedSignIns: bridgedSignIns || null,
+        credentialKinds: credentialKinds(env),
+        systemContext,
+        ...homeDirectory({ memberships, profiles }),
+        ...standInGoogle(env)
+      }),
+      // Where each person last read an app's events feed (D-225): Sedna's, for their recent mail.
+      ...createFeedPositions({ accounts, feeds: resources.pluginAccountFeeds })
     });
     const integrations = createIntegrationsService({ resources, accounts, catalogue, connections, profiles, systemContext });
     const departures = createDepartures({
