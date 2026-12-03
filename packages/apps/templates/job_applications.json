@@ -177,9 +177,9 @@
             "where": "=next_date >= today()",
             "sort": "next_date",
             "name": "application",
-            "title": "=row.next_step",
+            "title": "=row.next_step != \"\" ? row.next_step : row.role",
             "overline": "=row.company",
-            "supporting": "=row.role",
+            "supporting": "=row.next_step != \"\" ? row.role : \"\"",
             "groupBy": "=due_group(row.next_date)",
             "image": "=row.company",
             "colour": "=status_colour(row.status)",
@@ -189,7 +189,7 @@
             },
             "open": "application",
             "add": false,
-            "empty": "Nothing coming up."
+            "empty": "Nothing coming up: give an application its next step and when."
           }
         ]
       },
@@ -404,9 +404,52 @@
             }
           }
         ]
+      },
+      {
+        "name": "A next date with no step named shows the role",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "job_applications",
+            "values": {
+              "role": "Designer",
+              "status": "Applied",
+              "next_date": "2026-06-10"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "next",
+            "expect": {
+              "shows": [
+                "Designer",
+                "In 2 days"
+              ],
+              "hides": [
+                "—"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Next steps with none says how one gets there",
+        "today": "2026-06-08",
+        "steps": [
+          {
+            "screen": "next",
+            "expect": {
+              "shows": [
+                "Nothing coming up: give an application its next step and when."
+              ]
+            }
+          }
+        ]
       }
     ]
   },
+  "sampleDay": "2026-11-28",
   "sample": {
     "organisations": [
       {

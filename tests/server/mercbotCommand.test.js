@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -21,6 +21,7 @@ case "$*" in
   *disable*|*stop*) rm -f "$STATE/active" ;;
 esac`,
   pg_dump: `echo "pg_dump $* password:\${PGPASSWORD:+set}" >>"$CALLS"
+[ -z "\${DUMP_STATUS:-}" ] || exit "$DUMP_STATUS"
 for arg; do case "$arg" in --file=*) echo "the database at $(cat "$STATE/database")" >"\${arg#--file=}" ;; esac; done`,
   // The restore's SQL comes on its input (mercbot_restore_database): written down once it has all come, after
   // pg_restore's call, and kept as the database unless it ends with the statement that fails.
@@ -33,7 +34,9 @@ for arg; do last="$arg"; done
 cat "$last"`,
   npm: `echo "npm $* in $PWD" >>"$CALLS"
 [ "$*" != "run --silent db:migrate" ] || exit "\${MIGRATE_STATUS:-0}"`,
-  "xdg-open": 'echo "xdg-open $*" >>"$CALLS"'
+  "xdg-open": 'echo "xdg-open $*" >>"$CALLS"',
+  // start's wait asks again every second: here the next ask comes at once, as a clock moved on would have it.
+  sleep: "exit 0"
 };
 
 const ENABLE = "systemctl --user --quiet enable --now mercbot.service";
@@ -66,8 +69,12 @@ async function computer(context, { groupAcl = false } = {}) {
   writeFileSync(path.join(home, "data", "files", "notes.txt"), "a person's file");
   writeFileSync(path.join(state, "database"), "0.1.0's data");
 
-  const server = { healthy: true };
-  const health = http.createServer((request, response) => response.writeHead(request.url === "/api/health" && server.healthy ? 200 : 503).end());
+  // `asked`, when a test sets it, hears each health check before it's answered.
+  const server = { healthy: true, asked: null };
+  const health = http.createServer((request, response) => {
+    server.asked?.();
+    response.writeHead(request.url === "/api/health" && server.healthy ? 200 : 503).end();
+  });
   await new Promise((resolve) => health.listen(0, "127.0.0.1", resolve));
   context.after(() => {
     health.close();
@@ -308,4 +315,127 @@ test("the settings are NAME=value lines: anything else stops the command without
   assert.equal(refused.status, 1);
   assert.equal(refused.stderr, `Line 2 of Mercbot's settings (${home}/mercbot.env) isn't NAME=value.\n`);
   assert.equal((await mercbot(["nothing"])).status, 2);
+});
+
+const USAGE = "Usage: mercbot start | stop | status | open | new-key | backup [FILE] | restore FILE | upgrade RELEASE.tar.gz";
+
+test("--help, -h and help say what each command does on standard output, before Mercbot has any settings", async (context) => {
+  const { home, mercbot } = await computer(context);
+  rmSync(path.join(home, "mercbot.env"));
+  for (const asked of ["--help", "-h", "help"]) {
+    const helped = await mercbot([asked]);
+    assert.deepEqual([helped.status, helped.stderr], [0, ""], asked);
+    assert.equal(helped.stdout, [
+      USAGE,
+      "",
+      "  start            Start Mercbot, and keep it running after this computer restarts",
+      "  stop             Stop Mercbot until the next mercbot start",
+      "  status           Say whether Mercbot is running and where: exit 0 running, 1 not answering, 3 stopped",
+      "  open             Open Mercbot in your browser with its key",
+      "  new-key          Give Mercbot a new key, which signs every browser out",
+      "  backup [FILE]    Save the database, the data and the settings in one archive, for you alone",
+      "  restore FILE     Bring a backup back, keeping what was there beside it",
+      "  upgrade ARCHIVE  Move to a new release of Mercbot, backing up first",
+      "",
+      `Mercbot lives in ${home}.`,
+      ""
+    ].join("\n"), asked);
+  }
+});
+
+test("a command mercbot doesn't have is named on standard error, with the usage, and exits 2", async (context) => {
+  const { mercbot } = await computer(context);
+  const unknown = await mercbot(["strat"]);
+  assert.deepEqual([unknown.status, unknown.stdout], [2, ""]);
+  assert.equal(unknown.stderr, `mercbot has no command called "strat".\n${USAGE}\nSee what each one does with: mercbot --help\n`);
+  const none = await mercbot([]);
+  assert.deepEqual([none.status, none.stdout], [2, ""]);
+  assert.equal(none.stderr, `${USAGE}\nSee what each one does with: mercbot --help\n`);
+});
+
+test("restore and upgrade name a file that isn't there as missing, before anything changes", async (context) => {
+  const { root, home, mercbot } = await computer(context);
+  const missing = path.join(root, "mercbot-backup.tar.gz");
+  const restore = await mercbot(["restore", missing]);
+  assert.deepEqual([restore.status, restore.stderr, restore.calls], [1, `There's no backup at ${missing}.\n`, []]);
+  const upgrade = await mercbot(["upgrade", missing]);
+  assert.deepEqual([upgrade.status, upgrade.stderr, upgrade.calls], [1, `There's no release archive at ${missing}.\n`, []]);
+  assert.equal((await mercbot(["restore"])).stderr, "Name the backup to bring back: mercbot restore FILE\n");
+  assert.equal((await mercbot(["upgrade"])).stderr, "Name the new release's archive: mercbot upgrade mercbot-<version>.tar.gz\n");
+  assert.equal(readlinkSync(path.join(home, "current")), "releases/0.1.0");
+});
+
+test("an upgrade, a backup and a restore say each long step as it starts on standard error, keeping standard output for the result", async (context) => {
+  const { root, home, mercbot, running } = await computer(context);
+  running(true);
+  const upgraded = await mercbot(["upgrade", await release(root, "0.2.0")]);
+  assert.equal(upgraded.status, 0, upgraded.stderr);
+  assert.equal(upgraded.stderr, [
+    "Preparing Mercbot 0.2.0 beside 0.1.0, which runs on meanwhile. This takes a few minutes.",
+    "Stopping Mercbot 0.1.0 to back it up and move it to 0.2.0.",
+    "Backing up Mercbot's database, data and settings.",
+    "Bringing the database up to date for Mercbot 0.2.0.",
+    ""
+  ].join("\n"));
+  const backup = upgraded.stdout.match(/to go back to it, mercbot restore (\S+)\n/u)[1];
+
+  const saved = await mercbot(["backup", path.join(home, "kept.tar.gz")]);
+  assert.equal(saved.stderr, "Backing up Mercbot's database, data and settings.\n");
+
+  const back = await mercbot(["restore", backup]);
+  assert.equal(back.status, 0, back.stderr);
+  assert.equal(back.stderr, [
+    `Stopping Mercbot to bring back ${backup}.`,
+    "Bringing the database up to date for Mercbot 0.1.0.",
+    ""
+  ].join("\n"));
+});
+
+test("start says once that it's waiting while Mercbot runs but doesn't answer yet", async (context) => {
+  const { address, server, mercbot } = await computer(context);
+  let checks = 0;
+  server.healthy = false;
+  // Mercbot answers its fourth health check.
+  server.asked = () => {
+    checks += 1;
+    server.healthy = checks >= 4;
+  };
+  const started = await mercbot(["start"]);
+  assert.equal(started.status, 0, started.stderr);
+  assert.equal(checks, 4);
+  assert.equal(started.stderr, `Waiting for Mercbot to answer at ${address}. It can take a minute.\n`);
+  assert.equal(started.stdout, `Mercbot is running at ${address}. Open it with: mercbot open\n`);
+});
+
+test("an upgrade whose backup fails says the upgrade stopped before changing anything, and Mercbot runs on", async (context) => {
+  const { root, home, mercbot, running } = await computer(context);
+  running(true);
+  const failed = await mercbot(["upgrade", await release(root, "0.2.0")], { DUMP_STATUS: "1" });
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, /Mercbot couldn't save its database, so there's no backup\.\nThe upgrade to Mercbot 0\.2\.0 stopped there, before changing anything: Mercbot 0\.1\.0 runs on\.\n$/u);
+  assert.equal(readlinkSync(path.join(home, "current")), "releases/0.1.0");
+  assert.equal(withoutWaiting(failed.calls).at(-1), ENABLE, "Mercbot started again");
+  assert.ok(!failed.calls.some((call) => call.includes("db:migrate")), "nothing migrated");
+});
+
+test("a restore whose database can't be brought up to date says Mercbot wasn't started, what to do, and where what was there is kept", async (context) => {
+  const { home, mercbot, running } = await computer(context);
+  const archive = path.join(home, "kept.tar.gz");
+  assert.equal((await mercbot(["backup", archive])).status, 0);
+  writeFileSync(path.join(home, "data", "files", "notes.txt"), "changed later");
+  running(true);
+  const failed = await mercbot(["restore", archive], { MIGRATE_STATUS: "1" });
+  assert.equal(failed.status, 1);
+  const [data] = readdirSync(home).filter((name) => name.startsWith("data.before-restore-"));
+  const settings = `mercbot.env.before-restore-${data.slice("data.before-restore-".length)}`;
+  assert.equal(failed.stderr, [
+    `Stopping Mercbot to bring back ${archive}.`,
+    "Bringing the database up to date for Mercbot 0.1.0.",
+    "Mercbot 0.1.0 couldn't bring the restored database up to date, so Mercbot wasn't started.",
+    `Once the reason above is fixed, bring the backup back again with: mercbot restore ${archive}`,
+    `What was there before is kept as ${path.join(home, data)} and ${path.join(home, settings)}.`,
+    ""
+  ].join("\n"));
+  assert.equal(readFileSync(path.join(home, data, "files", "notes.txt"), "utf8"), "changed later");
+  assert.ok(!failed.calls.includes(ENABLE), "Mercbot isn't started on a database not brought up to date");
 });

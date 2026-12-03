@@ -231,3 +231,25 @@ test("the Activity filter's people and one person's page read by actor, not the 
   assert.equal(large.list.rowsRead, small.list.rowsRead, `the people list read ${large.list.rowsRead} rows of 2,000 (${small.list.rowsRead} of 50): ${plan(large.list)}`);
   assert.equal(large.filtered.rowsRead, small.filtered.rowsRead, `Cy's page read ${large.filtered.rowsRead} rows of 2,000 (${small.filtered.rowsRead} of 50): ${plan(large.filtered)}`);
 });
+
+test("the Activity tab names the people a person field held, in the same reads for a page of two changes or twelve", async (context) => {
+  const home = await appsHome(context, { slug: "apps-gate-activity-people" });
+  const { knex, userId, workspaceId, options } = home;
+  // Pat is in the home now, as a person field's value must be.
+  await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
+  const { registry, gate } = appsParts(home, { trustMs: Infinity });
+  const pat = { type: "person", id: String(userId), name: "Pat" };
+  const ctx = home.ctx(pat, { kind: "data" });
+  const tasks = await registry.createTable(pat, { key: "tasks", fields: [{ key: "title", type: "text" }, { key: "owner", type: "person" }] }, options);
+  const owner = tasks.fields.find((entry) => entry.key === "owner").id;
+  const user = await knex("users").where({ id: userId }).first("display_name", "username");
+  const me = { id: String(userId), label: user.display_name || user.username };
+  const made = await gate.create(ctx, "tasks", { title: "Call Sam", owner: String(userId) });
+  await gate.update(ctx, "tasks", made.id, { owner: null });
+  const page = async () => (await gate.activity(ctx, { table: tasks.id })).filter((entry) => entry.recordId).map((entry) => entry.changes[owner]);
+  assert.deepEqual(await page(), [[me, null], [null, me]], "the person by name, the change newest first");
+  const two = await queriesDuring(knex, () => gate.activity(ctx, { table: tasks.id }));
+  for (let index = 0; index < 10; index += 1) await gate.create(ctx, "tasks", { title: `Task ${index}`, owner: String(userId) });
+  const twelve = await queriesDuring(knex, () => gate.activity(ctx, { table: tasks.id }));
+  assert.equal(twelve, two, "the names are read once for the page, never once a change");
+});

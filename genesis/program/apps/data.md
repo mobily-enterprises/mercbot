@@ -176,8 +176,9 @@ home, with every change audited and nothing ever deleted (D-35).
   records at once (more than 10,000 refused 409 `apps_upgrade_copy_too_many`, in words), each new record cleaned as a
   create's (`cleanRecord`, its unique values checked by `uniqueTakenIn`) and made with AnyAPI's `postMany`, its marks
   one UPDATE. Every change is audited (`via { kind: "upgrade", … }`, the entries written together, the table's notice
-  once) and roll-ups follow. A step that fails throws `apps_upgrade_step_failed` naming the step, why and what came
-  before, and nothing of the run stays; a dry run runs them and rolls them back, answering the same counts. Its
+  once) and roll-ups follow. A step refused (a 4xx) throws `apps_upgrade_step_failed` with its status, naming the step,
+  why and what came before; a step that fails for the server's own reason stays a server error, never a refusal's
+  text; either way nothing of the run stays; a dry run runs them and rolls them back, answering the same counts. Its
   statements are as many for 500 records as for 5. The scripts' rules on saving don't run for an upgrade's records.
   A third kind, `own` (`{ own: { table } }`, a template's, the review's Q20), makes a table everyone shared each
   person's own: refused 409 `apps_upgrade_own_rollup` while a roll-up of a shared table adds it up, then two UPDATEs give
@@ -206,10 +207,14 @@ home, with every change audited and nothing ever deleted (D-35).
   `trx`). The soonest due first, then by key, at most `EVERY_GROUPS` (100), `capped` when there were more.
 - The Data tab's record form picks a link from the target table's first 100 records, or those whose
   text has what the person types, searched on the server (`src/components/apps/linkPickers.js`); the
-  record a field links to now is always offered, under its label. A newer read wins in the Data tab and in Activity: an
+  record a field links to now is always offered, under its label; a page of choices that couldn't load says so under
+  its field until a later one answers. A newer read wins in the Data tab and in Activity: an
   answer for a table, page, search or filter left meanwhile is never shown over the next one's, and another table opens
   at its first page in its own order. Activity's failed read says "The changes couldn't load. Try again." with Try
-  again, never "No changes yet".
+  again, never "No changes yet"; with a filter of the person's own on, nothing found says "No changes match these
+  filters." with Clear filters. The Data tab's failed read says why (the server's words for a refusal, such as a
+  private table) with Try again; a search that finds nothing says "Nothing matches that search." with Clear search; a
+  record's history that couldn't load says so in its drawer with Try again, never "No changes recorded."
 - Calculated fields (D-78): a field whose `options.formula` is a CEL formula over the same record's
   other fields, stored by field ids (`=f_… * f_…`) and handed to browsers and bots by names
   (`fieldByNames`). Types text, number, money (rounded to whole cents), date or yesno; never
@@ -239,7 +244,10 @@ home, with every change audited and nothing ever deleted (D-35).
   uses, for its details, and `brief=true` answers the tables alone, for pickers and filters), `app-data/tables/:key/records` (search, sort,
   pages, show obsolete; create; `PATCH :id`; `:id/obsolete`; `:id/restore`; `:id/history`), `app-data/tables/:key/import`
   (`{rows, dryRun, firstRow, file}`, rows keyed by field id),
-  `app-data/tables/:key/records/:id/related`, `app-activity` (filters table, app, person or bot, dates; paged by id). The person-or-bot filter
+  `app-data/tables/:key/records/:id/related`, `app-activity` (filters table, app, person or bot, dates; paged by id; From and To are whole days in the home's time
+  zone, To running to its next midnight there (`homeZone.js` `dayStart`), and one that isn't a day such as 2026-12-01
+  is refused 400 `apps_activity_day_invalid` saying so; a change to a person field names the person, "Former member"
+  once gone, with one read of names whatever the page). The person-or-bot filter
   reads `ix_audit_events_actor` (home, actor id, id desc): its list jumps from one actor id to the
   next (a recursive loose index scan), each with their latest entry's type and name, and one
   actor's page reads only their entries, so neither grows with the home's history.
@@ -281,7 +289,8 @@ home, with every change audited and nothing ever deleted (D-35).
 - **The home's time zone (D-140):** `app_settings.time_zone` (null is UTC), chosen by owners and admins
   (`PUT /api/w/:home/apps-time-zone`, audited); `homeZone.js` holds it (kept a minute a home) around every gate call
   and screen query, so `today()` in a filter follows it, and every date function reads a date and time field as the day
-  it falls on there, `formatDate`'s `HH:mm` its time of day there (`formulas.js`, `tests/server/appsDates.test.js`). Totals group a date field by day, week, month or year
+  it falls on there, `formatDate`'s `HH:mm` its time of day there (`formulas.js`, `tests/server/appsDates.test.js`).
+  A number that isn't whole is shown with at most 10 significant digits (`showValue`), so arithmetic's noise never shows. Totals group a date field by day, week, month or year
   (`periodTotals.js`: groups read by day, 200 days a read, at most 4,000, folded into the newest 100 periods).
 - **Filters (D-140):** a comparison of two of a record's fields, or of arithmetic over number fields and calculated
   number or money fields made of it, compiles to a `compareExpr` plan built from fixed SQL pieces (`sqlPlan.js`); such a

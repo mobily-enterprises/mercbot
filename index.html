@@ -21,8 +21,8 @@
       /* Mercbot's splash, which the app replaces when it opens. It paints before any script, so its colours are
          literal: the app's Material 3 roles, which JSKIT's material-web makes from src/theme/index.js's seed
          (background, on-surface, on-surface-variant), and Mercbot's orange (D-44) for the bar, with the orange's own
-         Material 3 roles for the bar's track (its container) and the reload (tone 40, and 80 in dark). The cloud is
-         favicon.svg's. tests/e2e/startup.spec.ts checks the background against the app's, in light and dark. */
+         Material 3 roles for the bar's track (its container) and the reload (tone 40, and 80 in dark). The reload's focus
+         ring is the app's secondary (docs/ui-style.md, section 10). The cloud is favicon.svg's. tests/e2e/startup.spec.ts checks the background against the app's, in light and dark. */
       #startup-shell {
         --startup-background: #f9f9ff;
         --startup-on-surface: #191c20;
@@ -30,6 +30,7 @@
         --startup-orange: #fd690f;
         --startup-orange-container: #ffdbcd;
         --startup-on-orange-text: #a23f00;
+        --startup-secondary: #565f71;
         position: fixed;
         inset: 0;
         display: flex;
@@ -54,6 +55,7 @@
           --startup-on-surface-variant: #c4c6d0;
           --startup-orange-container: #7c2e00;
           --startup-on-orange-text: #ffb595;
+          --startup-secondary: #bec7dc;
         }
       }
       #startup-shell[data-theme="dark"] {
@@ -62,6 +64,7 @@
         --startup-on-surface-variant: #c4c6d0;
         --startup-orange-container: #7c2e00;
         --startup-on-orange-text: #ffb595;
+        --startup-secondary: #bec7dc;
       }
       #startup-shell p {
         margin: 0;
@@ -174,8 +177,8 @@
         background: color-mix(in srgb, currentColor 10%, transparent);
       }
       #startup-shell .startup-reload:focus-visible {
-        outline: 2px solid currentColor;
-        outline-offset: 0;
+        outline: 2px solid var(--startup-secondary);
+        outline-offset: 2px;
       }
       #startup-shell noscript {
         margin-top: 24px;

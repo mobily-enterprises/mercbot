@@ -152,6 +152,42 @@
   gap: 8px;
 }
 
+/* The chats and members on their way: the chat's shape where it will be, the composer's pill where the dock puts it. */
+.mb-chat__loading {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.mb-chat__loading-column {
+  max-width: calc(100% - 32px);
+  margin: 0 auto;
+  padding-top: 10px;
+}
+
+.mb-chat__loading-head {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 14px;
+  background: transparent;
+}
+
+.mb-chat__loading-message {
+  background: transparent;
+}
+
+.mb-chat__loading-composer {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  max-width: calc(100% - 32px);
+  height: 44px;
+  border: 1px solid rgb(var(--v-theme-outline-variant));
+  border-radius: 22px;
+  background: rgb(var(--v-theme-surface));
+  transform: translateX(-50%);
+}
+
 /* What public means, the first time (plan 8), above the composer. */
 .mb-public-notice {
   display: flex;
@@ -223,6 +259,7 @@
 
 .mb-composer__kind:focus-visible {
   outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 
 .mb-chip {
@@ -391,6 +428,11 @@
   outline: none;
 }
 
+.mb-find__input:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
+}
+
 .mb-find__count {
   flex: none;
   font-size: 12px;
@@ -425,6 +467,10 @@
 
 .mb-toast__icon {
   color: rgb(var(--v-theme-success));
+}
+
+.mb-toast--error .mb-toast__icon {
+  color: rgb(var(--v-theme-error));
 }
 
 .mb-toast__text {
@@ -565,6 +611,13 @@
 
 .mb-composer--focused {
   border-color: rgb(var(--v-theme-outline));
+}
+
+/* The message box draws no ring of its own (outline: none), so its rounded box takes the focus ring
+   (docs/ui-style.md, section 10). */
+.mb-composer:has(.mb-composer__input:focus-visible) {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 
 .mb-composer__main {

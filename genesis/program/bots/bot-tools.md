@@ -77,7 +77,8 @@ work the office apps; `send_files` attaches existing files as cards (reporting m
 `transfer_file` (D-120). In a Private chat the bot can't write to `/files/bot` or `/files/shared` (the files answer 403
 `files_wider_needs_card`). `transfer_file {mode: "copy" | "move", from: {path, room?}, to: {folder, room?}}` copies
 or moves a file or folder to another place: another of the bot's folders, or a room's or chat's `/files/chat` named by
-`room` (the name the person sees it by). It checks a file of this place is there, then always asks on an approval card
+`room` (the name the person sees it by); a folder named with a slash after it is that folder, named on the card by
+its name. It checks a file of this place is there, then always asks on an approval card
 for the person the bot works for, whatever approvals say (`ACTIONS.transfer_file`, `alwaysAsks`: "Copy <name> from
 this chat to Home files?", "my files" for `/files/bot`, a room by its quoted name). Only that person answers it (403
 `bots_waiting_for_other` for anyone else); their Go ahead runs the files' transfer (`files.transfer.transfer`,
@@ -143,14 +144,19 @@ links on the site's own pages instead of guessing addresses.", and any other err
 answered, with the page's text, as it may be a wall (a sign-in, a check that the visitor is a person). Sign-ins, in order: a login the person gave for the task, `sign_in_with_saved_login`
 (a login from the home's Vault, D8, filled by the computer and never shown to the model; `vaultLogins.js` matches a
 saved login to the page only on the same host or the same registered domain, by the Public Suffix List through `tldts`
-with private suffixes, so a bare suffix such as com or github.io never matches every login under it), `ask_for_login` (a
+with private suffixes, so a bare suffix such as com or github.io never matches every login under it; a page with no
+sign-in form has nothing typed, its screenshot reads "No sign-in form found" and the bot is told to open the site's
+sign-in page first), `ask_for_login` (a
 `secure_form` card), then `ask_for_help`. At each sign-in the chat gets D14's one line, "Everyone who can open this
 chat can use this sign-in.", and the computer notes it in its sign-ins list.
 
 **Sign-in codes** (`signInCodes.js`, D6, D-77): `fill_sign_in_code` first checks the computer's page is registered as
 the site the bot names (the Public Suffix List through `tldts`, with private suffixes, so two sites under ltd.uk or
 github.io are never one), then reads only the mailboxes the asker connected (never another person's in the home,
-with the mail action's switch), for mail of the last 10 minutes from that site, waiting up to a minute. The code is
+with the mail action's switch), for mail of the last 10 minutes from that site, waiting up to a minute. A mailbox it
+can't read (its sign-in expired, or it didn't answer) is named with why, never taken for one with no code, and once
+none can be read it stops looking; a code not found says to ask the site for a new one, and a page with no code field
+to open the page that asks for it. The code is
 never returned to the model or shown; an event line says only that it was typed, from which mailbox, into which
 address and from which sign-in. `start_sign_in` opens a sign-in only for a site the asker named in their last 10
 messages in this chat (nobody else's words ask for their sign-in), only at its front page or an address they wrote,
@@ -180,14 +186,22 @@ nested one named by its path, "Projects/2026", up to 1000, the list saying where
 id, path or its own name; Outlook's search narrows by date and unread after Graph answers, since Graph can't filter a
 search (`microsoftApps.js`). Gmail sorts several emails in one `batchModify` a thousand (the bin, a request a message);
 Outlook moves each. `calendar_info`'s search sends its words to Google Calendar (`q`: title, description, place,
-people), and matches Outlook's events itself, by title, place or calendar. A OneDrive folder is named by its path ("Projects/2026", "TAX") or its id, a value taken
+people), and matches Outlook's events itself, by title, place or calendar. A calendar read that can't read one of the
+calendars names it (`unreadCalendars`, with `incomplete`), so no time is called free for a calendar unseen, and an
+all-day Outlook event is its dates, as Google's is, never moved a day by a time zone. An account that didn't allow an
+action when it was signed in is said to the bot as such, and to a person pressing a card in their own words (sign it
+in again in Connect apps, allowing everything). A message Gmail gives no snippet reads as empty text. A OneDrive folder is named by its path ("Projects/2026", "TAX") or its id, a value taken
 as an id only when it has a "!" (a personal drive's) or is 20 or more capitals and digits (a work drive's), so a
 folder named "2026" is found by its name. `github_issues`' list asks GitHub for issues only, so pull requests take none of its 30
 places; `github_pulls`' list and `github_code`'s commits read 20 a page, the page asked for (`page`), a full page
 saying the next may have more, so a release's merged pull requests are gathered page by page; and `github_activity`
 reads the person's events page by page until past the period, saying when GitHub's 300
-latest events cut it short (`githubActions.js`, `githubApps.js`). `show_draft` posts a `draft` card the person edits
-(`MercbotDraftCard.vue`); a draft from a connected mailbox is sent from it on Send.
+latest events cut it short, and a `since` that isn't a date is refused saying to give one ("2026-10-20")
+(`githubActions.js`, `githubApps.js`). `show_draft` posts a `draft` card the person edits
+(`MercbotDraftCard.vue`); a draft from a connected mailbox is sent from it on Send. A reply to an email whose sender
+has no address, and no address given, makes no draft: the bot is told to say so and ask who it goes to. An action
+switched off for an app in the home's Connect apps isn't run, and the bot says so and that an owner or admin can switch
+it on there, never blaming the account.
 
 **GitHub in the bot's commands** (D-128, `githubCommands.js`; the command line is `genesis/program/files/shell.md`,
 the GitHub App `genesis/program/integrations/connect-apps.md`): a command that names a repository (`run_command`'s
@@ -208,10 +222,13 @@ task." or "No, don't use *owner/name*.". `GET /api/w/:workspaceSlug/bots/:botId/
 standing yeses for a bot on its card's Details (`MercbotGithubReposSection.vue`). `DELETE …/github-repos/:grantId`
 removes one of theirs, an archived bot's too: another person's or a missing one is 404 `bots_github_repo_not_found`.
 The answer is the list left, and the bot asks again next time. Work another bot asked for (D-46) has no `github` and
-is refused one ("Commands can't sign in to GitHub here.").
+is refused one ("Commands can't sign in to GitHub here."). When the person's own GitHub isn't connected, or needs
+signing in again, the bot is told it's the person's GitHub and what they do in Connect apps, never the person's own
+words as if they were the bot's.
 
 **Sedna** (D-93, D-94, `sednaTools.js`, `sednaApi.js`, `sednaChanges.js`, `sednaActions.js`): in any chat once the
-home connected Sedna, as the asking person's own Sedna user (a person who is no one in Sedna is told why). Reads:
+home connected Sedna, as the asking person's own Sedna user (a person who is no one in Sedna is told why, and on a
+card they pressed reads it in their own words, with what to do in Connect apps). Reads:
 `sedna_messages`, `sedna_lists` and `sedna_attachments` (saved into `/files/chat/Sedna/<subject>/`, at most 10 files
 or 60 MB a call), each kept to the person's teams before anything is shown; Sedna's reads hide nothing. Templates are
 listed, and a template checked as the person's before it's read, over every page Sedna answers (its next-page links,
@@ -219,7 +236,9 @@ up to 20 pages). Writes, each an
 approval action through `sendOrSimulate`: `sedna_draft` (one draft card a reply, sent from Sedna on Send, in any chat),
 `sedna_mail`, `sedna_sort`, `sedna_assign` and `sedna_contacts`, always from the person and one of their teams. A
 routine's run also gets `sedna_inbox`, new messages since its last good run (at most 10 a run, `bot_routines.feeds`).
-A change Sedna didn't answer is never tried again.
+A change Sedna didn't answer is never tried again. Each Sedna refusal has the person's own words beside the bot's, for
+a draft's Send (`ConnectedAppError`'s `person`, `turns.md`): one Sedna may have sent all the same says to check Sent in
+Sedna before pressing Send again, and a draft Sedna saved without its attachments says to finish it in Sedna Drafts.
 
 **Test copies** (D-69, D-87): what a bot sends to other people from a connected account goes out only when this
 copy's `APP_ENV` is `production`; development, test and staging log it with JSKIT's line and answer with the live

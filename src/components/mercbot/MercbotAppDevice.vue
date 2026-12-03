@@ -4,6 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 import MercbotNotifyNudge from "./MercbotNotifyNudge.vue";
 import { chatTitle } from "./chatView.js";
 import { readShare, waitForChat } from "./sharedIn.js";
+import { useReturnFocus } from "./useReturnFocus.js";
 
 // Mercbot as an app on this device (D-133): the installed app's shortcuts (?go=new-chat), what another app shares into
 // Mercbot (?go=share, kept by the service worker until a chat is chosen) and the unread count on the app's icon. Asking
@@ -28,6 +29,7 @@ const said = (words) => Object.assign(new Error(words), { said: words });
 
 // The shortcuts and sharing arrive as ?go=…; each is done once, then the address is left as it was.
 const shared = ref(null);
+useReturnFocus(() => Boolean(shared.value));
 const sharedFilter = ref("");
 function dropGo() {
   const { go: _go, key: _key, ...rest } = route.query;
@@ -67,6 +69,12 @@ const choices = computed(() => {
     .filter((chat) => !words || chat.title.toLowerCase().includes(words))
     .slice(0, 50);
 });
+// With nothing listed: no chats yet, or (only for a search) none by that name.
+const emptyWords = computed(() => {
+  if (choices.value.length) return "";
+  const listable = props.chats.some((chat) => !chat.visiting && !chat.archivedAt);
+  return listable && sharedFilter.value.trim() ? "No chat by that name." : "No chats yet.";
+});
 async function sendTo(chatId) {
   const payload = shared.value;
   shared.value = null;
@@ -102,7 +110,7 @@ watch(unreadChats, (count) => {
         <v-list-item v-for="chat in choices" :key="chat.id" min-height="40" @click="sendTo(chat.id)">
           <span class="mb-app-share__chat">{{ chat.title }}</span>
         </v-list-item>
-        <p v-if="!choices.length" class="mb-app-share__empty">No chat by that name.</p>
+        <p v-if="emptyWords" class="mb-app-share__empty">{{ emptyWords }}</p>
       </v-list>
       <div class="mb-app-share__actions">
         <v-btn variant="text" @click="shared = null">Cancel</v-btn>

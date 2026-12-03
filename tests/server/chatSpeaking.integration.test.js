@@ -138,3 +138,21 @@ test("find in chat answers only the chat's people, then refuses a place that is 
   await assert.rejects(find({ q: "x".repeat(201), before: "1" }), { statusCode: 400, code: "bots_find_too_long" });
   assert.deepEqual(await find({ q: "", before: "1" }), { count: 0, newest: null, oldest: null }, "no words, nothing found");
 });
+
+test("someone outside a private chat is told it isn't there, or it's private, as for one nobody made", async (context) => {
+  const { knex, turns, as, homeId, pat, kim, ada } = await setup(context);
+  const { id: theirs } = await seedChat(knex, { homeId, kind: "private", people: [pat], bots: [ada] });
+  const refusal = { statusCode: 404, code: "bots_chat_not_found", message: "That chat isn't there, or it's private." };
+  await assert.rejects(turns.chat.findOlder(theirs, { q: "x", before: "1" }, as(kim, homeId)), refusal);
+  await assert.rejects(turns.chat.findOlder("999999999", { q: "x", before: "1" }, as(pat, homeId)), refusal);
+});
+
+test("find in chat's words past 200 characters are refused saying how many it finds", async (context) => {
+  const { knex, turns, as, homeId, pat, ada } = await setup(context);
+  const { id: theirs } = await seedChat(knex, { homeId, kind: "private", people: [pat], bots: [ada] });
+  await assert.rejects(turns.chat.findOlder(theirs, { q: "x".repeat(201), before: "1" }, as(pat, homeId)), {
+    statusCode: 400,
+    code: "bots_find_too_long",
+    message: "That's too long to find: find up to 200 characters at a time."
+  });
+});

@@ -1,9 +1,12 @@
 <script setup>
 import { computed, reactive, ref } from "vue";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
+import { saidByServer } from "./accountApi.js";
 import { pluginsApi } from "./pluginsApi.js";
 
 // An app's API credentials, entered by an owner or admin of the home (D-93): the fields its plugin.json declares, checked
-// with the app before anything is saved. The app's page for making them opens from here once its address is typed.
+// with the app before anything is saved, once: Save is pending (v-pending) while the app is asked. The app's page for
+// making them opens from here once its address is typed.
 const props = defineProps({
   plugin: { type: Object, required: true },
   account: { type: Object, required: true }
@@ -22,12 +25,13 @@ const page = computed(() => {
 });
 
 async function save() {
+  if (saving.value) return;
   saving.value = true;
   problem.value = "";
   try {
     emit("saved", await pluginsApi.enterCredentials(props.account.id, { ...values }));
   } catch (error) {
-    problem.value = error?.message || "That didn't work. Check the values and try again.";
+    problem.value = saidByServer(error, "That didn't work. Check the values and try again.");
   } finally {
     saving.value = false;
   }
@@ -55,7 +59,7 @@ async function save() {
     <a v-if="page" class="mb-credentials__page" :href="page.url" target="_blank" rel="noopener">{{ page.label }}</a>
     <span v-if="problem" class="mb-credentials__problem" role="alert">{{ problem }}</span>
     <div class="mb-credentials__actions">
-      <button type="submit" class="mb-credentials__pill mb-credentials__pill--primary" :disabled="saving || !filled">
+      <button v-pending="saving" type="submit" class="mb-credentials__pill mb-credentials__pill--primary" :disabled="!filled">
         {{ saving ? "Checking with " + plugin.name + "…" : "Save" }}
       </button>
       <button type="button" class="mb-credentials__pill" :disabled="saving" @click="emit('cancel')">Cancel</button>

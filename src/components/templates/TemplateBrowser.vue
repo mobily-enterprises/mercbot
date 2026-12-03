@@ -65,6 +65,12 @@ const entryOf = (template) => (props.picking
   : { to: paths.page(`/${encodeURIComponent(template.slug)}`) });
 const shareLink = (slug) => paths.page(`/${encodeURIComponent(slug)}`, { surface: "share" });
 
+// A search that found nothing offers clearing it: the search box is emptied and keeps the keyboard.
+function clearSearch() {
+  query.value = "";
+  search.value?.focus();
+}
+
 function moveFocus(step) {
   const entries = [...(list.value?.querySelectorAll("[data-template-entry]") || [])];
   const at = entries.indexOf(document.activeElement);
@@ -177,6 +183,10 @@ defineExpose({ focusSearch: () => search.value?.focus(), searchWords: () => quer
           </component>
         </section>
         <component :is="heading" v-if="view.found" class="mb-tbrowse__section-title">{{ view.found.length ? `Found ${view.found.length}` : "Nothing found" }}</component>
+        <div v-if="view.found && !view.found.length" class="mb-tbrowse__none">
+          <p>No bot, tag or creator has "{{ query.trim() }}".</p>
+          <button type="button" class="mb-set-pill" @click="clearSearch">Clear search</button>
+        </div>
         <section v-for="section in view.found ? [{ id: 'found', rows: view.found }] : view.sections" :key="section.id" class="mb-tbrowse__section" :aria-label="section.name">
           <div v-if="section.name" class="mb-tbrowse__section-head">
             <component :is="heading" class="mb-tbrowse__section-title">{{ section.name }}</component>
@@ -259,8 +269,11 @@ defineExpose({ focusSearch: () => search.value?.focus(), searchWords: () => quer
   color: rgb(var(--v-theme-on-surface-variant));
 }
 
+/* The field draws no ring of its own, so its box takes the focus ring (docs/ui-style.md, section 10). */
 .mb-tbrowse__search:focus-within {
   border-color: rgb(var(--v-theme-outline));
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 
 .mb-tbrowse__search input {
@@ -397,6 +410,7 @@ defineExpose({ focusSearch: () => search.value?.focus(), searchWords: () => quer
 }
 
 .mb-tbrowse__view-all {
+  position: relative;
   border: 0;
   background: transparent;
   color: rgb(var(--v-theme-on-surface-variant));
@@ -514,6 +528,7 @@ defineExpose({ focusSearch: () => search.value?.focus(), searchWords: () => quer
 }
 
 .mb-tbrowse__add {
+  position: relative;
   flex: none;
   padding: 5px 14px;
   border-radius: 14px;
@@ -522,6 +537,19 @@ defineExpose({ focusSearch: () => search.value?.focus(), searchWords: () => quer
   font-size: 13px;
   font-weight: 500;
   text-decoration: none;
+}
+
+/* Add and View all look small (about 26px and 20px high) but take a 48px touch, centred on them: the row has 10px
+   above and below Add for it, and View all has the 32px between sections above it. */
+.mb-tbrowse__add::before,
+.mb-tbrowse__view-all::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, 48px);
+  height: 48px;
+  transform: translate(-50%, -50%);
 }
 
 .mb-tbrowse__open {
@@ -577,6 +605,22 @@ defineExpose({ focusSearch: () => search.value?.focus(), searchWords: () => quer
 
 .mb-tbrowse__state p {
   margin: 0;
+}
+
+/* A search that found nothing: why, and Clear search under it. */
+.mb-tbrowse__none {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 24px;
+  color: rgb(var(--v-theme-on-surface-variant));
+  font-size: 14px;
+}
+
+.mb-tbrowse__none p {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 @container mb-tbrowse (max-width: 600px) {

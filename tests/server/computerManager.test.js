@@ -167,3 +167,26 @@ test("a wake that stops before its browser could close keeps the last saved brow
   assert.deepEqual(saved, [], "the browser that didn't close isn't saved");
   await manager.shutdown();
 });
+
+// A wake refused because every computer here stayed busy is a refusal the person reads (D-88), with its own status and
+// code, never an unknown error the route answers "Internal server error." with.
+test("a wake refused because every computer here stayed busy is a 503 refusal with its own code", async (context) => {
+  context.mock.timers.enable({ apis: ["Date", "setTimeout", "setInterval"], now: 1_000_000 });
+  const starts = [];
+  const manager = managerWith({
+    maxAwake: 1,
+    // Computer 1 is in the middle of a coding run, so it stays busy.
+    coding: { stop: async () => {}, running: (computer) => computer.computerId === "1" },
+    startBrowser: () => new Promise((_resolve, reject) => starts.push(reject))
+  });
+  const first = manager.wake("1").catch((error) => error);
+  await settled();
+  const refused = await outcomeOf(context, manager.wake("2"));
+  assert.deepEqual(
+    { status: refused.statusCode, code: refused.code, message: refused.message },
+    { status: 503, code: "computer_all_busy", message: "All 1 computers are in use right now. Try again in a moment." }
+  );
+  for (const reject of starts) reject(new Error("A stand-in for the desktop and Chrome."));
+  await first;
+  await manager.shutdown();
+});

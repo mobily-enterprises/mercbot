@@ -42,3 +42,13 @@ test("reversible actions only ask when a rule says so", async () => {
   const askRule = createApprovals({ policies: fakePolicies({ rules: [rule(1, "ask")] }), match: matchAll });
   assert.equal(await askRule.decide("create a routine", { reversible: true }, call), "ask");
 });
+
+// A rule deleted in another tab is gone when this one saves its change: the refusal says so, not a bare "not found".
+test("changing a rule that's no longer there is refused with why", async () => {
+  const approvals = createApprovals({ policies: { updateRule: async () => false }, match: async () => [] });
+  await assert.rejects(approvals.updateRule("7", { action: "send email", behaviour: "ask" }, {}), {
+    statusCode: 404,
+    code: "bots_rule_not_found",
+    message: "That rule isn't there any more: it may have been deleted in another tab."
+  });
+});

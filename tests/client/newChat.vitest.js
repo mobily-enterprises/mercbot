@@ -94,7 +94,8 @@ describe("New room", () => {
     expect(refused).toMatch(/<input id="mb-new-chat-name"[^>]*aria-invalid="true"[^>]*aria-describedby="mb-new-chat-problem"/u);
     expect(refused).toContain("<p id=\"mb-new-chat-problem\" class=\"mb-new-chat__problem\" role=\"alert\">Give the room a name.</p>");
     const making = buttons(await rendered({ choice: choice({ name: "Kitchen reno" }), starting: true }));
-    expect(making.find((entry) => entry.text === "Creating…")?.disabled).toBe(true);
+    // Pending while it's made (v-pending, a browser's directive: aria-disabled there), never disabled, so focus stays on it.
+    expect(making.find((entry) => entry.text === "Creating…")?.disabled).toBe(false);
     expect(making.find((entry) => entry.text === "Cancel")?.disabled).toBe(true);
   });
 
@@ -184,6 +185,20 @@ describe("making a room", () => {
     expect(log.filter(([what]) => what === "reportFailure")).toEqual([]);
   });
 
+  it("says the server's own sentence when it refuses the room for another reason, and Mercbot's when it failed on the way", async () => {
+    answers.made = Object.assign(new Error("This home has as many rooms as it can hold. Archive one to start another."), { status: 409, code: "bots_room_limit" });
+    const flow = newChatFlow();
+    flow.openNewChat();
+    flow.changeNewChat({ name: "Kitchen" });
+    await flow.startNewChat();
+    answers.made = Object.assign(new Error("Failed to fetch"), { status: 0 });
+    await flow.startNewChat();
+    expect(log.filter(([what]) => what === "reportFailure").map(([, words]) => words)).toEqual([
+      "This home has as many rooms as it can hold. Archive one to start another.",
+      "The room didn't start. Try again."
+    ]);
+  });
+
   it("keeps the name typed while the room was being made when the server refuses the name", async () => {
     answers.made = Object.assign(new Error("That name is taken."), { status: 400 });
     let answer;
@@ -266,5 +281,12 @@ describe("Continue with others", () => {
     await failed.startNewChat();
     expect(log.find(([what]) => what === "reportFailure")).toEqual(["reportFailure", "Chef is archived. Unarchive it to continue.", expect.any(Error)]);
     expect(failed.drafts.value[55]).toBeUndefined();
+
+    log.length = 0;
+    const offline = flowWith(Object.assign(new Error("Failed to fetch"), { status: 0 }));
+    offline.continueWithOthers(DIRECT);
+    offline.changeNewChat({ name: "Dinner" });
+    await offline.startNewChat();
+    expect(log.find(([what]) => what === "reportFailure")?.[1]).toBe("The note didn't come. Write the first message yourself.");
   });
 });

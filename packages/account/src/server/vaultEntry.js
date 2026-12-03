@@ -29,7 +29,7 @@ function cardBrand(digits) {
 export function vaultEntry(input, key) {
   const data = input.data || {};
   if (input.kind !== "contact" && !key) {
-    throw new AccountError(503, "The vault isn't set up to keep passwords and cards on this server.", {
+    throw new AccountError(503, "The vault isn't set up to keep passwords and cards on this server. Contact info can still be saved; whoever runs this copy sets MERCBOT_VAULT_KEY.", {
       code: "account_vault_unavailable"
     });
   }

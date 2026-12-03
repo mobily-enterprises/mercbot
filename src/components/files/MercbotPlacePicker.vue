@@ -2,12 +2,15 @@
 import { computed, ref, watch } from "vue";
 import { useDisplay } from "vuetify";
 import { fileKind, formatSize } from "../mercbot/filesApi.js";
+import { saidByServer } from "../mercbot/accountApi.js";
 import { nameOf, pickerAction, pickerLabel, pickerRefusal, useFolderListing, usePlaceSearch } from "./filePlaces.js";
+import { useReturnFocus } from "../mercbot/useReturnFocus.js";
 
 // The one place picker (D-47): a place, then a folder in it, for Copy to… and Move to… ("Copy here", "Move here"), or,
 // for Add from files in a chat's message box, files in any place ("Add 2 files"). It only chooses; whoever opened it
 // copies or moves (useFileTransfer).
 const open = defineModel({ type: Boolean, default: false });
+useReturnFocus(open);
 const props = defineProps({
   // "copy", "move" or "add".
   mode: { type: String, required: true },
@@ -112,7 +115,7 @@ function choose() {
             </template>
           </nav>
           <p v-if="failure" class="mb-picker__note" role="alert">
-            {{ failure.message || "The folder couldn't load." }}
+            {{ saidByServer(failure, "The folder couldn't load.") }}
             <v-btn size="small" variant="text" @click="reload">Try again</v-btn>
           </p>
           <div v-else-if="!current" class="mb-picker__skeleton" aria-hidden="true" />
@@ -180,6 +183,12 @@ function choose() {
 .mb-picker__row:hover,
 .mb-picker__row:focus-visible {
   background: rgba(var(--v-theme-on-surface), 0.06);
+}
+
+.mb-picker__crumb:focus-visible,
+.mb-picker__row:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: -2px;
 }
 
 .mb-picker__sep,

@@ -1,0 +1,86 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PLACE_ALERT, buttonNamed, elements, keepsFocus, rendered } from "./ssrRendered.js";
+
+// The draft screen (MercbotTemplateDraft.vue) while a draft is written and when it couldn't be: the shape of the template
+// while Mercbot writes it, the failure in place with Try again, the fields and buttons keeping the keyboard's focus while
+// a call runs, and the request box named by the words beside it. The drafting route is a stand-in the test settles.
+const server = vi.hoisted(() => ({ draft: null }));
+vi.mock("../../src/components/mercbot/botsApi.js", () => ({ botsApi: { draftTemplate: () => server.draft } }));
+vi.mock("../../src/components/templates/templatesApi.js", () => ({ templatesApi: { gallery: async () => ({ templates: [] }) } }));
+
+const { default: MercbotTemplateDraft } = await import("../../src/components/mercbot/MercbotTemplateDraft.vue");
+
+const OFFLINE = Object.assign(new TypeError("Failed to fetch"), { status: 0 });
+const DRAFT = {
+  tag: "garden",
+  description: "Keeps the garden watered.",
+  greeting: "Hi {firstName}, I'll keep your garden watered.",
+  instructions: "You keep the garden watered. Ask before buying anything.",
+  skills: [{ name: "Getting started", description: "What to know first.", instructions: "- Plants: which ones they have." }]
+};
+const FROM_BOT = { purpose: "from-bot", bot: { id: "7", name: "Chef" }, saveLabel: "Save" };
+const EDIT = { purpose: "edit", start: DRAFT, templateId: "4", saveLabel: "Save" };
+const waiting = () => new Promise(() => {});
+
+beforeEach(() => {
+  server.draft = null;
+});
+
+describe("drafting a template from a bot", () => {
+  it("shows the template's shape while Mercbot writes it, and says so as it starts", async () => {
+    server.draft = waiting();
+    const { html, text } = await rendered(MercbotTemplateDraft, FROM_BOT, (setup) => { setup.foldChanged(); });
+    expect(html).toContain("v-skeleton-loader");
+    expect(html).toMatch(/<p class="mb-tdraft__state" role="status">Drafting a template from Chef…<\/p>/u);
+    expect(text).not.toContain("Try again");
+  });
+
+  it("says it couldn't be written in place, once, with Try again", async () => {
+    server.draft = Promise.reject(OFFLINE);
+    server.draft.catch(() => {});
+    const { html, text } = await rendered(MercbotTemplateDraft, FROM_BOT, (setup) => setup.foldChanged());
+    expect(html).toMatch(PLACE_ALERT);
+    expect(text).toContain("The draft couldn't be written. Try again. Try again");
+    expect(text.split("The draft couldn't be written.").length - 1, "said once").toBe(1);
+    expect(html).not.toContain("v-skeleton-loader");
+  });
+});
+
+describe("the draft screen while a call runs", () => {
+  it("keeps Draft it and the sentence box focusable, marked unavailable, while Mercbot drafts", async () => {
+    server.draft = waiting();
+    const { html } = await rendered(MercbotTemplateDraft, { purpose: "new", saveLabel: "Save and use" }, (setup) => {
+      setup.describe = "plan our dinners";
+      setup.draftIt();
+    });
+    expect(keepsFocus(buttonNamed(html, "Drafting…"))).toEqual(["enabled", "true"]);
+    const [box] = elements(html, /id="mb-tdraft-describe"/u);
+    expect(["disabled" in box, "readonly" in box]).toEqual([false, true]);
+  });
+
+  it("keeps Ask for changes and every field focusable while the change is written", async () => {
+    server.draft = waiting();
+    const { html } = await rendered(MercbotTemplateDraft, EDIT, (setup) => {
+      setup.request = "Add the pond.";
+      setup.askForChanges();
+    });
+    expect(keepsFocus(buttonNamed(html, "Changing…"))).toEqual(["enabled", "true"]);
+    const fields = elements(html, /^<(input|textarea)\b(?![^>]*type="checkbox")/u);
+    expect(fields.length).toBe(7);
+    expect(fields.filter((field) => "disabled" in field || !("readonly" in field)).map((field) => field.id)).toEqual([]);
+  });
+
+  it("keeps Save focusable, marked unavailable, while it saves", async () => {
+    const { html } = await rendered(MercbotTemplateDraft, { ...EDIT, saving: true });
+    expect(keepsFocus(buttonNamed(html, "Saving…"))).toEqual(["enabled", "true"]);
+  });
+});
+
+describe("Ask for changes", () => {
+  it("is named by the words above it, not by a different hidden label", async () => {
+    const { html } = await rendered(MercbotTemplateDraft, EDIT);
+    const [box] = elements(html, /id="mb-tdraft-request"/u);
+    expect(box["aria-label"]).toBe(undefined);
+    expect(html).toMatch(/<label for="mb-tdraft-request" class="mb-tdraft__question">Ask for changes<\/label>/u);
+  });
+});

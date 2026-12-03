@@ -6,7 +6,7 @@ import { useChatWork } from "../../src/components/mercbot/useChatWork.js";
 // A long reply finishes on the server in the background: the page waits for the chat's news and asks again every 30
 // seconds. The reply route is a stand-in that says the reply is still going until the test says it's done; the clock
 // is the test's.
-vi.mock("@jskit-ai/http-runtime/client", () => ({ createHttpClient: () => ({ request: async () => ({}) }) }));
+vi.mock("@jskit-ai/http-runtime/client", async (importOriginal) => ({ ...(await importOriginal()), createHttpClient: () => ({ request: async () => ({}) }) }));
 vi.mock("../../src/components/mercbot/chatsApi.js", () => ({
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   chatsApi: { reply: vi.fn() }

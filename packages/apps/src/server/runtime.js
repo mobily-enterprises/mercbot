@@ -16,7 +16,7 @@ import { isFixedPreset } from "../shared/visitorAccess.js";
 import { withPresets } from "./visitorAccess.js";
 import { expandLines } from "../shared/lines.js";
 import { isBoard, movedValues } from "../shared/boards.js";
-import { SHOWN_RECORDS, checkboxUndo, scriptRowMessage, scriptRowRefusal } from "../shared/listParts.js";
+import { SHOWN_RECORDS, checkboxUndo, scriptRowRefusal } from "../shared/listParts.js";
 import { sendOnSubmit } from "./submitSends.js";
 import { PAGE_MAX, calculate, calculatedFormulas, dataOnly, isCalculated, isWorkedOut, storedFieldIds, withNamedFormulas } from "../shared/index.js";
 import { NeedsAttention, calculatedOrder, compileWhere, planToIds } from "../shared/where.js";
@@ -34,6 +34,16 @@ const PAGE_SIZE = 100;
 const STATE_DEFAULTS = { string: "", double: 0, bool: false };
 const DATA_REFERENCE = /^=data\.(\w+)$/u;
 const DAY_TEXT = /^\d{4}-\d{2}-\d{2}$/u;
+// A step refused on a row a script or a totals query worked out (scriptRowRefusal), in the person's words.
+const WORKED_OUT_ROW = "That row is worked out, not a record of its own, so this button can't change it: ask the Builder to fix the button.";
+// Totals worked out from too many records (periodTotals.js, calculatedTotals.js): their words tell the Builder what to
+// filter, which a person viewing the screen can't; they're told who can. A bot (the Builder trying a screen) keeps them.
+const TOO_MANY_TOTALS = new Set(["apps_period_too_long", "apps_calculated_totals_too_many"]);
+const TOO_MANY_FOR_A_VIEWER = "These totals cover too many records to work out here: ask the Builder to narrow them down.";
+/** A screen query's failure as the one viewing it reads it: totals too many to work out in a person's words, else as it is. */
+const asViewerReads = (error, ctx) => (TOO_MANY_TOTALS.has(error?.code) && ctx.actor?.type !== "bot"
+  ? new GateError(error.statusCode, TOO_MANY_FOR_A_VIEWER, { code: error.code, params: error.params })
+  : error);
 // A calendar and a timeline ask for at most this many windows of days (one each, on one query).
 const WINDOWS_MAX = 4;
 
@@ -371,7 +381,7 @@ export function createRuntime({ apps, gate, scripts, practices }) {
       }
     } catch (error) {
       if (error instanceof NeedsAttention) return { needsAttention: true, records: [] };
-      throw error;
+      throw asViewerReads(error, ctx);
     }
     // The person's own sort of a list (a column's stored field, or a calculated number worked out in the database,
     // "-" for descending) wins over the screen's.
@@ -561,9 +571,9 @@ export function createRuntime({ apps, gate, scripts, practices }) {
     if (rowsQuery?.script || rowsQuery?.groupBy) {
       // A script's row (D-166), or a totals query's group (D-198, a filter chip's): no table to read it again from, so
       // what the browser sends of it is only ever handed to a script, which works through the gate as the person, or
-      // shown; a step that would change it is refused.
+      // shown; a step that would change it is refused, in the person's words (the Builder's are scriptRowMessage).
       const refused = scriptRowRefusal(steps);
-      if (refused) throw new GateError(400, scriptRowMessage(refused), { code: "apps_script_row_step" });
+      if (refused) throw new GateError(400, WORKED_OUT_ROW, { code: "apps_script_row_step", params: { step: refused } });
       variables.row = "map";
       scope.row = scriptRowValues(rowId);
     } else if (tableNode) {

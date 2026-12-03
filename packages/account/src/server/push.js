@@ -99,6 +99,10 @@ export function inQuietHours({ quietFrom, quietTo, timeZone }, at = new Date()) 
 }
 
 const refusal = (message, code) => new AccountError(400, message, { code });
+/** A device whose push address isn't a known push service's (PUSH_SERVICES): most often a browser that has none of them. */
+const NOT_A_PUSH_SERVICE = "This browser's notification service isn't one Mercbot can send to. Turn notifications on in Chrome, Edge, Firefox or Safari.";
+/** A device that isn't the person's: removed already, often from another page still showing it. */
+const NO_SUCH_DEVICE = "That device isn't on your list any more: it was already removed.";
 
 /**
  * @param {object} dependencies
@@ -185,9 +189,9 @@ export function createPush({ resources, systemContext, env, sendNotification = w
    */
   async function addDevice(userId, subscription = {}) {
     if (!keys) throw new AccountError(409, "Notifications aren't set up on this server.", { code: "account_push_off" });
-    if (!isObject(subscription)) throw refusal("That isn't a push address.", "account_push_endpoint");
+    if (!isObject(subscription)) throw refusal(NOT_A_PUSH_SERVICE, "account_push_endpoint");
     const { endpoint, keys: sealing = {}, label = "" } = subscription;
-    if (!isPushServiceAddress(endpoint)) throw refusal("That isn't a push address.", "account_push_endpoint");
+    if (!isPushServiceAddress(endpoint)) throw refusal(NOT_A_PUSH_SERVICE, "account_push_endpoint");
     if (!isObject(sealing) || !/^[\w-]{20,200}$/u.test(String(sealing.p256dh || "")) || !/^[\w-]{8,100}$/u.test(String(sealing.auth || ""))) {
       throw refusal("That device's keys aren't valid.", "account_push_keys");
     }
@@ -213,10 +217,10 @@ export function createPush({ resources, systemContext, env, sendNotification = w
 
   /** Forgets one of a person's devices (only theirs). */
   async function removeDevice(userId, deviceId) {
-    if (!/^\d+$/u.test(String(deviceId))) throw new AccountError(404, "There's no such device.", { code: "account_push_device_missing" });
+    if (!/^\d+$/u.test(String(deviceId))) throw new AccountError(404, NO_SUCH_DEVICE, { code: "account_push_device_missing" });
     const options = system("forget one of a person's notification devices for them");
     const removed = await pushDevices.deleteWhere({ id: [String(deviceId)], userId: Number(userId) }, { ...options, returning: "count" });
-    if (!removed) throw new AccountError(404, "There's no such device.", { code: "account_push_device_missing" });
+    if (!removed) throw new AccountError(404, NO_SUCH_DEVICE, { code: "account_push_device_missing" });
     return mine(userId);
   }
 
@@ -225,7 +229,7 @@ export function createPush({ resources, systemContext, env, sendNotification = w
    * the person's own device or nothing, so the server sends that browser nothing more even if it can't unsubscribe.
    */
   async function forgetDevice(userId, endpoint) {
-    if (typeof endpoint !== "string" || !endpoint || endpoint.length > ENDPOINT_MAX) throw refusal("That isn't a push address.", "account_push_endpoint");
+    if (typeof endpoint !== "string" || !endpoint || endpoint.length > ENDPOINT_MAX) throw refusal(NOT_A_PUSH_SERVICE, "account_push_endpoint");
     const options = system("forget the device a person signs out of, for them");
     const removed = await pushDevices.deleteWhere({ endpoint, userId: Number(userId) }, { ...options, returning: "count" });
     return { forgotten: removed > 0 };

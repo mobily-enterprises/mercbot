@@ -326,3 +326,13 @@ test("without AUTH_LOCAL_SESSION_SECRET, a development server's pages open in th
   const shown = await pagesOn().serve({ frameToken: token, rest: "party.html" });
   assert.match(String(shown.body), /<h1>Party<\/h1>/u);
 });
+
+// ui-style §8: every animation stops for a person who asks for reduced motion. A checklist's switch slides its knob
+// and fades its colour; with reduced motion it changes at once. (What the browser draws is the e2e's; this is the rule
+// every page's shell carries.)
+test("a page's checklist switches don't move for a person who asks for reduced motion", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const css = await readFile(new URL("../../packages/files/src/server/page-shell/shell.css", import.meta.url), "utf8");
+  const reduced = /@media \(prefers-reduced-motion: reduce\) \{([^@]*)\}\s*$/u.exec(css)?.[1] ?? "";
+  assert.match(reduced, /:where\(\.mb-switch\),\s*:where\(\.mb-switch\)::after \{\s*transition: none;\s*\}/u);
+});

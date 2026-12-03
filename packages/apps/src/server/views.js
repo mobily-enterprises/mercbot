@@ -41,9 +41,12 @@ export function freeName(name, taken) {
 export function createViews({ resources, records, systemContext, registry, apps, runtime }) {
   const { apps: appRows, appVersions, appPins, auditEvents } = resources;
 
-  /** A view by key or id; anything else in the home isn't one. */
+  /** A view by key or id; anything else in the home isn't one. A read that failed stays that failure. */
   async function find(key, options) {
-    const row = await apps.find(key, options).catch(() => null);
+    const row = await apps.find(key, options).catch((error) => {
+      if (error?.statusCode === 404) return null;
+      throw error;
+    });
     if (row?.kind !== "view") throw notFound(key);
     return row;
   }
@@ -249,8 +252,12 @@ export function createViews({ resources, records, systemContext, registry, apps,
     const copy = { ...view.body, copiedFrom: { view: view.key, version: view.number } };
     const next = { ...definition, screens: { ...definition.screens, [screen]: copy } };
     const { errors } = await apps.saveDraft(actor, slug, next, `Updated its copy of the view ${view.title} to version ${view.number}`, options, { movesNoScreen: true });
+    // The person reads what to do; the save check's place and words stay in params, for the Builder.
     if (errors.length) {
-      throw new RegistryError(409, `This app can't take the new version yet: ${errors[0].path}: ${errors[0].message} Ask the Builder.`, { code: "apps_view_copy_refused" });
+      throw new RegistryError(409, "This app can't take the view's new version as it is: ask the Builder to bring it in.", {
+        code: "apps_view_copy_refused",
+        params: { path: errors[0].path, problem: errors[0].message }
+      });
     }
     return { draft: true };
   }

@@ -21,7 +21,7 @@ chat (D-35).
 ## Public contract
 
 - Every bot: `data_tables`, `data_query` (CEL filter over field names, results marked as data,
-  never instructions), `data_create`, `data_update`, `data_mark_obsolete` — through the data gate,
+  never instructions; a sort by a field the table hasn't is refused naming the fields it may sort by), `data_create`, `data_update`, `data_mark_obsolete` — through the data gate,
   audited as the bot (`via: chat`). A bot reads a link or person by its label, a file by its path, and tags as
   their list.
 - Shared tables (D-130, `tableTools.js`), for every bot:
@@ -30,7 +30,8 @@ chat (D-35).
   - `table_ensure` adds a shared table by its name or another word for it, with what it links to, in one line
     (`postLead`) and no card. A table already there is reused.
   - `table_field_add` and `table_extend` (a one-to-one extension) always ask on a card (`TABLE_ACTIONS` in
-    `botActions.js`, run on the person's yes as the bot that asked; approval cards get `apps`).
+    `botActions.js`, run on the person's yes as the bot that asked; approval cards get `apps`), which names the table by
+    its name, never its key.
   - `data_attach_file` copies one of the bot's files onto a record's file or picture field; in a private chat, never
     one that is really in the chat's own folder (`existingFile`'s `folder`), whatever its path says.
   - Bulk actions (D-183, `bulkData.js`): `data_export` writes a table's records, or those a filter picks, as a CSV in
@@ -71,7 +72,7 @@ chat (D-35).
 - The Builder's scripts (genesis/program/apps/scripts.md): `script_list`, `script_remove`, `script_save` (saved
   only when every test passes) and `script_write`, our own small coding loop (`scriptWriter.js`):
   the model drafts code and tests, they run in the sandbox, failures go back, at most 5 rounds and
-  90 s, metered like other model calls, each round kept for the Logic tab; nothing is saved
+  90 s (one round when the model call itself fails, saying why), metered like other model calls, each round kept for the Logic tab; nothing is saved
   unless every test passes, and settings the model can't fix fail before any model call. What
   scripts can do is in the Builder's instructions (`BUILDER_RULES`), so a long chat never drops it.
 - `template_list` and `template_install` (genesis/program/apps/templates.md), and `template_check` and
@@ -80,7 +81,7 @@ chat (D-35).
 - Every bot also has `watch_create`, `watch_list`, `watch_pause`, `watch_resume` and `watch_remove`
   (genesis/program/apps/automation.md). `packages/bots/src/server/appJobRunner.js` runs the tasks
   Apps queues (watch runs, button hand-offs) through `runAppTask` in `botReplies.js`, drained on
-  shutdown; a reply claiming a watch change without a watch tool is sent back once.
+  shutdown, a task that fails logged with why; a reply claiming a watch change without a watch tool is sent back once.
 - Every bot also has `view_save`, `view_list` and `view_get` (D-55): a view saved at once, with one `view` card
   per reply, for what the person it's working for can see. Only the Builder may change a view an app shares. No
   tool shares, restores or retires a view.

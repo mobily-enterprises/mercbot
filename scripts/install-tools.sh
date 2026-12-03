@@ -34,9 +34,14 @@ bash "$ROOT/scripts/namespace.sh" --check-install
 . "$ROOT/scripts/tools-store.sh"
 DOWNLOADS="$STORE/downloads"
 mkdir -p "$TOOLS" "$DOWNLOADS"
+# Progress and what went wrong, on standard error; standard output says what was installed.
+say() { printf '%s\n' "$*" >&2; }
 # One install at a time per store.
 exec 9>"$STORE/.lock"
-flock 9
+if ! flock -n 9; then
+  say "Waiting for another install of Mercbot's tools to finish."
+  flock 9
+fi
 # A checkout's downloads from before the store.
 rm -rf "$TOOLS/downloads"
 
@@ -60,11 +65,15 @@ HOST_KEY="$( { cat "$ROOT/${HOSTING_SCRIPT:-scripts/hosting/vibe64.sh}" "$ROOT"/
 fetch() { # url sha256 name
   local url="$1" sum="$2" name="$3"
   if [ ! -f "$DOWNLOADS/$name" ]; then
+    say "Downloading $name."
     curl -fsSL --retry 3 -o "$DOWNLOADS/$name.part" "$url"
     mv "$DOWNLOADS/$name.part" "$DOWNLOADS/$name"
   fi
   # One that doesn't match its pinned sum goes, so the next run downloads it again.
-  (cd "$DOWNLOADS" && printf '%s  %s\n' "$sum" "$name" | sha256sum -c --quiet -) || { rm -f "$DOWNLOADS/$name"; return 1; }
+  (cd "$DOWNLOADS" && printf '%s  %s\n' "$sum" "$name" | sha256sum -c --quiet -) && return 0
+  rm -f "$DOWNLOADS/$name"
+  say "$name doesn't match the SHA-256 sum pinned in scripts/install-tools.sh, so it was deleted. Run scripts/install-tools.sh again to download it again; if it still doesn't match, $url isn't the file that was pinned."
+  return 1
 }
 
 # rclone reaches a person's own storage (WebDAV, Nextcloud, Google Drive) for their working copy (D-26, D-91)
@@ -88,10 +97,9 @@ VOICE_BASE="https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/en_GB/
 VOICE_SHA="401369c4a81d09fdd86c32c5c864440811dbdcc66466cde2d64f7133a66ad03b"
 VOICE_JSON_SHA="aa965a2f02ecced632c2694e1fc72bbff6d65f265fab567ca945918c73dd89f4"
 install_piper() { # dir
-  curl -fsSL --retry 3 -o "$DOWNLOADS/piper_linux_x86_64.tar.gz" "$PIPER_URL"
-  curl -fsSL --retry 3 -o "$DOWNLOADS/piper-voice.onnx" "$VOICE_BASE.onnx"
-  curl -fsSL --retry 3 -o "$DOWNLOADS/piper-voice.onnx.json" "$VOICE_BASE.onnx.json"
-  (cd "$DOWNLOADS" && printf '%s  %s\n%s  %s\n%s  %s\n' "$PIPER_SHA" piper_linux_x86_64.tar.gz "$VOICE_SHA" piper-voice.onnx "$VOICE_JSON_SHA" piper-voice.onnx.json | sha256sum -c --quiet -)
+  fetch "$PIPER_URL" "$PIPER_SHA" piper_linux_x86_64.tar.gz
+  fetch "$VOICE_BASE.onnx" "$VOICE_SHA" piper-voice.onnx
+  fetch "$VOICE_BASE.onnx.json" "$VOICE_JSON_SHA" piper-voice.onnx.json
   tar -xzf "$DOWNLOADS/piper_linux_x86_64.tar.gz" -C "$1"
   cp "$DOWNLOADS/piper-voice.onnx" "$1/piper/voice.onnx"
   cp "$DOWNLOADS/piper-voice.onnx.json" "$1/piper/voice.onnx.json"
@@ -123,6 +131,7 @@ done
 # the person's own account. Pinned in scripts/coding-tools, with npm's integrity check of every
 # package in its lock; the computers' gVisor sandboxes see them read-only as /opt/coding.
 install_coding() { # dir
+  say "Installing Claude Code and Codex CLI with npm."
   mkdir -p "$1/coding"
   cp "$ROOT/scripts/coding-tools/package.json" "$ROOT/scripts/coding-tools/package-lock.json" "$1/coding/"
   (cd "$1/coding" && npm ci --omit=dev --no-audit --no-fund --loglevel=error)
@@ -133,6 +142,7 @@ tools_install coding "$(sha256sum < "$ROOT/scripts/coding-tools/package-lock.jso
 # The bots' desktops' own programs on the host, the host's way (D-68), which depend on what the
 # system has; a store host has them in its store (D-92).
 install_desktop() { # dir
+  say "Installing the desktops' programs."
   host_desktop_tools "$1" "$DOWNLOADS"
 }
 if host_store_toolbox; then

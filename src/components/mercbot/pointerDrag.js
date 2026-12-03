@@ -17,3 +17,18 @@ function trackPointerDrag(event, onMove) {
 export function emitResizeDrag(event, emit) {
   trackPointerDrag(event, (x) => emit("resize", { x }));
 }
+
+// A resize handle sits 4px outside its panel's edge (left: -4px); the arrows move that edge this far.
+const HANDLE_OUTSET = 4;
+const KEY_STEP = 16;
+
+/**
+ * A panel's resize handle by keyboard: the left and right arrows move its edge `KEY_STEP`px, emitting `resize` with the
+ * edge's new clientX as `{ x }`, as dragging it would. Other keys pass.
+ */
+export function emitResizeKey(event, emit) {
+  const step = { ArrowLeft: -KEY_STEP, ArrowRight: KEY_STEP }[event.key];
+  if (!step) return;
+  event.preventDefault();
+  emit("resize", { x: event.currentTarget.getBoundingClientRect().left + HANDLE_OUTSET + step });
+}

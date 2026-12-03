@@ -102,7 +102,8 @@ with the home's API credentials, such as Sedna, is used in any chat as the perso
   (`https://oauth2.googleapis.com/revoke`, its long-lived key, `oauth.js`), for a removal or a departure alike; a
   revocation that fails is logged and the removal goes ahead.
 - `PATCH …/skills/:skillId` and `DELETE …/skills/:skillId`: a private skill is its person's in
-  the home it's open in (D-112), so another home's skill of theirs answers 404 there (`tests/server/skillRoutes.integration.test.js`).
+  the home it's open in (D-112), so another home's skill of theirs answers 404 there, as a deleted one does (404
+  `integrations_skill_not_found`, "That skill isn't there any more: it was deleted, perhaps in another tab.") (`tests/server/skillRoutes.integration.test.js`).
 - `PUT …/plugin-accounts/:accountId/pace {pace}`: the account's Request pace, `gentle`, `normal` or `fast` (400
   otherwise), answering the list.
 - Changing an account (rename, sign in, remove, its pace) is for the person who added it and the home's owners and
@@ -132,6 +133,14 @@ Microsoft, GitHub or the app>**, or a line's own Sign in again (hidden while the
   (`GET …/plugin-accounts/:accountId`) until it shows as connected; for an app that lists its own actions (D-34) it then
   reads the whole list once, which brings its **Tools**. Back in the same tab, `?connect=<id>` opens Connect apps on the
   app.
+
+**The modal** is a dialog named by its page's heading (Connect apps, Your apps and skills, or the app or skill open).
+While its list loads it shows placeholder rows in their shape; a list that didn't load says so in place (the server's
+refusal, else "Your apps and skills didn't load.") with Try again, never an empty list or a count. Each app's badge
+(D-33) reads its word, Beta, Tested or Works well, with what it means on hover and as its name. Add, Finish, Save
+(credentials) and a Request pace choice are each sent once, pending with their words until the answer. Wherever a
+request fails, the modal, the connect page and the parts below show the server's refusal (`accountApi.js`
+`saidByServer`), else their own sentence, never the transport's.
 
 **An app's page** shows its description, accounts, Request pace and Tools, then **What your bots learn** (its skills'
 descriptions; their and its connectors' code names are in View source) and the Information table.
@@ -183,6 +192,8 @@ such as Preview or a home server):
 - A plugin's `actions` list names the bot tools that work with it. A grouped tool's actions are listed one by one as `tool.action` (D-42), so Gmail shows 24 rows, Google Drive 19 and GitHub 52.
 - A connected app's page shows "N of N enabled". It opens to a switch per action (`PUT …/plugins/:pluginId/actions/:actionId {enabled}`, stored in `plugin_actions_off` per home, app and action; the home's owners and admins change them, since they hold
 for everyone's bots in every chat: 403 otherwise).
+- An action switched off is refused when a bot calls it (403, "The <action> action of <app> is switched off for this
+  home in Connect apps, so it wasn't run. An owner or admin of the home can switch it on there.").
 - `integrations.toolSwitches(options)` gives each reply the apps to skip per tool, the tools to drop when every connected app has them off, and the switched-off actions in words. The bot is told not to do those on the app's website either.
 
 **Account states:**
@@ -207,6 +218,7 @@ Mercbot** (the way back of a same-tab sign-in, else `/`).
 - **Close** calls `window.close()`; a window the browser keeps (one a page didn't open) shows "You can close this tab
   now." 300 ms later instead. Only a path on this site is followed. The script is served at
   `/api/connections/sign-in-page.js`, for a Content Security Policy without inline scripts.
+- `/account/connect` says "Getting the sign-in ready…" (under "Signing in") while it reads the apps, never a blank page.
 - `/account/connect` for an app this copy doesn't connect (a Try again kept from before it was removed) says so ("That
   app isn't one this copy of Mercbot connects. Close this and choose it again in Connect apps."), never a blank page.
 - `/account/connect` without a `home` (a sign-in link cut short) asks nothing of the server and says "This sign-in
@@ -266,8 +278,9 @@ the general connector's actions and listings, a credentials kind's reads and the
   `seconds / (share / 2)`, rounded up to a whole millisecond, as the turn is kept).
 - An account's next turn is `plugin_account_turns.next_at`, one row per account, taken under the row's lock
   (`lockOrCreate`), so every server's requests share it (D-15); a request then waits its turn. One more than 20 s off is
-  refused with `AppBusyError` (503 `integrations_app_busy`, `{ app, seconds }`, "Sedna is busy: try again in 24 s.
-  Nothing was done.").
+  refused with `AppBusyError` (503 `integrations_app_busy`, `{ app, seconds }`, "Sedna is busy: try again in 24
+  seconds. Nothing was done."; the wait is said in seconds below two minutes, whole minutes below two hours, then hours,
+  each rounded up).
 - A busy answer (429 or 529; 503 with Retry-After; 403 with Retry-After, or with no requests left until the window's
   reset; Google's 403 rate-limit reasons) moves the account's next turn past the wait it names (5 s when it names none,
   an hour at most). A wait of 10 s or less is waited out once, in turn; a longer one, or a second busy answer, is
@@ -377,7 +390,8 @@ before: `lacksAccess` is true for it, so it shows **Sign in again**, and signing
   own connected GitHub accounts in the call's home that were signed in through the App (`ownAccounts`; every home
   account is everyone's for reading, D-111, but a key that pushes acts as its person). Refusals: 409
   `integrations_github_app_unset` (no App), `integrations_github_sign_in_again` (only accounts from before the App, or
-  GitHub turned the key down) and `integrations_github_not_connected`. `repository(options, owner/name)` answers `{
+  GitHub turned the key down) and `integrations_github_not_connected`, each said to the person themselves ("Your own
+  GitHub isn't connected in this home: connect it in Connect apps, then try again."). `repository(options, owner/name)` answers `{
   repository: { id, fullName, private, write, defaultBranch }, accountId }` as their own key sees it (`write` from
   their push, maintain or admin), or null. `repositories(options, { words, after })`, behind `GET
   /api/w/:workspaceSlug/github/repositories?q=&after=`, answers a page of 20 of their repositories in the App's
@@ -391,13 +405,15 @@ before: `lacksAccess` is true for it, so it shows **Sign in again**, and signing
   otherwise, and never Workflows. GitHub's answer must reach exactly that repository, or the key is withdrawn and 502
   `integrations_github_key_too_wide`. The key lasts at most an hour (GitHub's limit), and `revoke` withdraws it
   (`DELETE /installation/token`). The private key never leaves this module.
+- Picking repositories (`MercbotGithubRepoPick.vue`) that finds none says "None of yours matches “<words>”.", or with
+  no words "Mercbot's GitHub App reaches none of your repositories yet."
 - A copy linked to a hub has no App key, so its bots' commands can't push (not built).
 
 Unlinking (D-31) signs out every account that borrowed the hub's sign-in, in every home. The person who
 linked the copy may unlink it; so may the owners and admins (`workspace.settings.update`) of a home that
 person is an active member of (`workspaces.memberships`), asking from that home, or of any home once the
 linker's account is gone (`linked_by` null). Anyone else gets 403 `integrations_unlink_forbidden` (`unlinking.js`);
-the status says `canUnlink`, and Settings asks before unlinking. An unlink from a home is recorded in that
+the status says `canUnlink`, and Settings asks before unlinking. Settings' "This copy of Mercbot" section shows a placeholder while the link is read, and "This copy's link couldn't be read." with Try again if it wasn't. An unlink from a home is recorded in that
 home's Activity trail through `mercbot.apps`' `activity.record` (via `settings`, `changes.unlinkedCopy`).
 
 **Apps connected with a home's API credentials** (D-93): a plugin's `credentials` block names its `kind`
@@ -408,7 +424,7 @@ answers a member 403 `integrations_home_app_forbidden`, and makes one home accou
 same moment: the partial unique index `ix_plugin_accounts_home_app_unlabelled` on `(workspace_id, plugin_id)` where
 `name` is empty, for these apps only (D-110; other apps' home accounts may all go unlabelled), makes the second add
 lose the insert race and find the first, D-94), add its accounts (a second one needs a label, 400
-`integrations_account_label_missing`), enter its credentials (403 `integrations_home_app_forbidden` for anyone else) and
+`integrations_account_label_missing`, also when two unlabelled adds come at once: the second finds the first's), enter its credentials (403 `integrations_home_app_forbidden` for anyone else) and
 remove it with its bin, which forgets its people matches too; **Change credentials** enters new ones.
 - `POST …/plugin-accounts/:accountId/credentials {fields…}` checks the values with the app before saving anything:
   each declared field (400 `integrations_credentials_field_missing`, `_long`), the kind's `normalize` (Sedna: the
@@ -439,8 +455,11 @@ remove it with its bin, which forgets its people matches too; **Change credentia
   `integrations_app_person_matched` otherwise); 404 `integrations_app_user_unknown` for no such active user, 409
   `integrations_app_user_taken` for one another person of the home has by address or is confirmed as. It waits as
   `asked`, unless the person is an owner or admin, whose pick is `confirmed` at once.
-- `GET …/people` (owners and admins): the home's people with who each is; `POST …/people/:userId/confirm` confirms a
-  waiting pick, checked again (404 `integrations_app_person_not_asked`); `DELETE …/people/:userId` forgets a pick, one's
+- While who the person is loads, the account shows a line in its shape; a read that failed says why with Try again.
+- `GET …/people` (owners and admins, else 403 `integrations_app_people_forbidden`, "Only the home's owners and admins
+  can say who its people are at this app."): the home's people with who each is; `POST …/people/:userId/confirm` confirms a
+  waiting pick, checked again (404 `integrations_app_person_not_asked`, "There's nothing to confirm for that person
+  any more: their pick was already confirmed or withdrawn."); `DELETE …/people/:userId` forgets a pick, one's
   own (`me`) or, for owners and admins, anyone's. No two people are confirmed as one user of one organisation (a unique
   index), and a pick holds only for the organisation (`org`, Sedna's tenant) it was made in.
 

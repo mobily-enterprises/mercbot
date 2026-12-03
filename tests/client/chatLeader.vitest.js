@@ -5,7 +5,7 @@ import { setCurrentHome } from "../../src/components/mercbot/homeApi.js";
 // another bot in it the leader, from Chat details (MercbotChatDetails' "makeLeader" command). The route is a stand-in
 // that records each call and answers the chat as the server would.
 const calls = vi.hoisted(() => []);
-vi.mock("@jskit-ai/http-runtime/client", () => ({
+vi.mock("@jskit-ai/http-runtime/client", async (importOriginal) => ({ ...(await importOriginal()),
   createHttpClient: () => ({
     async request(url, options = {}) {
       calls.push({ url, method: options.method || "GET", body: options.body });

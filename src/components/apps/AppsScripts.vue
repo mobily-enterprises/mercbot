@@ -20,8 +20,13 @@ const entries = ref([]);
 const canManage = ref(false);
 const saving = ref(false);
 
-// Each address: its origin and headers. A stored header is `kept`: left empty, its secret stays.
-const toEntry = (item) => ({ origin: item.origin, headers: item.secretHeaders.map((name) => ({ name, value: "", kept: true })) });
+// Each address: its origin and headers. A stored header is `kept`: left empty, its secret stays. `unreadable`: this server
+// can't read its secret headers (no vault key, or another one than they were saved with), which the card says.
+const toEntry = (item) => ({
+  origin: item.origin,
+  headers: item.secretHeaders.map((name) => ({ name, value: "", kept: true })),
+  unreadable: Boolean(item.secretHeadersUnavailable)
+});
 
 async function load() {
   problem.value = "";
@@ -91,6 +96,10 @@ onMounted(load);
         <div class="d-flex ga-2 align-center">
           <v-text-field v-model="entry.origin" label="Address (e.g. https://api.example.com)" variant="outlined" density="compact" hide-details :disabled="!canManage" />
           <v-btn v-if="canManage" variant="text" size="small" @click="entries.splice(index, 1)">Remove</v-btn>
+        </div>
+        <div v-if="entry.unreadable" class="apps-scripts__unreadable mt-2" data-testid="web-secrets-unreadable">
+          <v-icon icon="$warning" size="16" aria-hidden="true" />
+          Its secret headers can't be read on this server: its vault isn't set up with the key they were saved with. Whoever runs this copy of Mercbot sets that key (MERCBOT_VAULT_KEY).
         </div>
         <div v-for="(header, headerIndex) in entry.headers" :key="headerIndex" class="d-flex ga-2 align-center mt-2">
           <v-text-field v-model="header.name" label="Header" variant="outlined" density="compact" hide-details :disabled="!canManage || header.kept" />
@@ -202,6 +211,15 @@ onMounted(load);
   font-size: 13px;
   color: rgb(var(--v-theme-on-surface-variant));
   white-space: nowrap;
+}
+
+.apps-scripts__unreadable {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  font-size: 13px;
+  line-height: 18px;
+  color: rgb(var(--v-theme-on-surface-variant));
 }
 
 .apps-scripts__run--failed {

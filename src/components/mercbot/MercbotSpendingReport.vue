@@ -1,6 +1,6 @@
 <script setup>
 import { computed, defineAsyncComponent, ref, watch } from "vue";
-import { accountApi, nanoMoney } from "./accountApi.js";
+import { accountApi, nanoMoney, saidByServer } from "./accountApi.js";
 import { homeChanges } from "./homesApi.js";
 import MercbotSettingsSelect from "./MercbotSettingsSelect.vue";
 import { PERIODS, barWidths, daysKeptFrom, isoDay, kindAmount, kindRows, periodRange, rangeProblem, stepPeriod } from "./spendingView.js";
@@ -9,7 +9,7 @@ import { PERIODS, barWidths, daysKeptFrom, isoDay, kindAmount, kindRows, periodR
 // kind, by bot and, for owners and admins, by person; the whole home for its owners and admins, a member's own use
 // otherwise; and the same as a CSV. Read from the totals the server keeps by day (13 months) and by month (for good),
 // never each call; days are UTC's, as the totals keep them.
-const emit = defineEmits(["failure"]);
+defineEmits(["failure"]);
 const MercbotSpendingChart = defineAsyncComponent(() => import("./MercbotSpendingChart.vue"));
 
 const period = ref("month");
@@ -17,6 +17,8 @@ const anchor = ref(new Date());
 const custom = ref(periodRange("month", new Date()));
 const report = ref(null);
 const loading = ref(false);
+// Why the report didn't load (the server's refusal, else Mercbot's words), said in place with Try again; "" otherwise.
+const loadProblem = ref("");
 
 const problem = computed(() => (period.value === "custom" ? rangeProblem(custom.value.from, custom.value.to) : ""));
 const range = computed(() => (period.value === "custom" ? { from: custom.value.from, to: custom.value.to, label: "" } : periodRange(period.value, anchor.value)));
@@ -36,15 +38,22 @@ const charted = computed(() => (report.value?.byDay.length || 0) > 1 && report.v
 const totalNote = computed(() => `${report.value.scope === "own" ? "What your bots did for you" : "Everyone in this home"}, ${report.value.daysKept ? "by day" : "the whole month"} in UTC.`);
 const csvUrl = computed(() => (problem.value ? "" : accountApi.spendingExportUrl(range.value)));
 
+/** Whether `asked` is still the period shown: an answer for one the person has left is dropped. */
+const stillShown = (asked) => asked.from === range.value.from && asked.to === range.value.to;
+
 async function load() {
   if (problem.value) return;
   const asked = range.value;
   loading.value = true;
+  loadProblem.value = "";
   try {
     const answer = await accountApi.spending(asked);
-    if (asked === range.value) report.value = answer;
+    if (stillShown(asked)) report.value = answer;
   } catch (error) {
-    emit("failure", error);
+    if (!stillShown(asked)) return;
+    // No figures of another period stay under this one's name.
+    report.value = null;
+    loadProblem.value = saidByServer(error, "The spending report didn't load.");
   } finally {
     loading.value = false;
   }
@@ -83,6 +92,10 @@ defineExpose({ load });
       </div>
       <p v-if="problem" class="mb-set-row mb-report__hint" role="alert">{{ problem }}</p>
 
+      <v-alert v-else-if="loadProblem" type="error" variant="tonal" density="compact" class="mb-report__problem">
+        {{ loadProblem }}
+        <template #append><v-btn variant="text" size="small" @click="load">Try again</v-btn></template>
+      </v-alert>
       <template v-else-if="report">
         <div class="mb-set-row mb-report__total">
           <span class="mb-set-row__text">
@@ -120,7 +133,7 @@ defineExpose({ load });
           </template>
         </template>
       </template>
-      <div v-else class="mb-report__loading" aria-hidden="true" />
+      <v-skeleton-loader v-else type="heading, text@4" class="mb-report__loading" aria-hidden="true" />
     </div>
   </section>
 </template>
@@ -139,8 +152,14 @@ defineExpose({ load });
   margin-bottom: 0;
 }
 
+/* The report on its way: its total and rows in their shape. */
 .mb-report__loading {
-  height: 160px;
+  min-height: 160px;
+  background: transparent;
+}
+
+.mb-report__problem {
+  margin: 8px 16px;
 }
 
 .mb-set-card .mb-set-row.mb-report__range {

@@ -1,5 +1,6 @@
 import { ref } from "vue";
 import { chatsApi } from "./chatsApi.js";
+import { saidByServer } from "./accountApi.js";
 
 /**
  * New room (plan 4.3, D15): Public (the default) or Private, and its name, which it needs. Create makes the room with
@@ -34,7 +35,7 @@ export function useNewChat({ currentChat, currentDraft, store, showChat, onPriva
     const chatId = String(chat.id);
     newChat.value = { kind: "public", name: "", problem: "", continuing: { chatId, botId: String(chat.directBotId) } };
     note = chatsApi.handOverNote(chatId).then(({ note: written }) => written || "", (error) => {
-      reportFailure(error?.message || "The note didn't come. Write the first message yourself.", error);
+      reportFailure(saidByServer(error, "The note didn't come. Write the first message yourself."), error);
       return "";
     });
   }
@@ -65,7 +66,7 @@ export function useNewChat({ currentChat, currentDraft, store, showChat, onPriva
       // What the server says of the name shows under it, with what the person typed meanwhile kept; anything else, as
       // a failure.
       if (error?.status === 400 && error.message) newChat.value = { ...(newChat.value || choice), problem: error.message };
-      else reportFailure(error?.status === 403 && error.message ? error.message : "The room didn't start. Try again.", error);
+      else reportFailure(saidByServer(error, "The room didn't start. Try again."), error);
       return;
     } finally {
       starting.value = false;

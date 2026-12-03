@@ -91,7 +91,9 @@ export function startRoutineRunner({ work, systemContext, notices, run }) {
       const held = keepLease(() => work.renewRoutineRun(routine, RUN_LEASE.seconds, options()), `Routine ${routine.id} ("${routine.name}")`);
       const job = Promise.resolve()
         .then(() => run(routine, held.signal))
-        .catch(() => {})
+        // A run that fails in its chat's turn says so there (backgroundRuns.js); one that fails before or after it is
+        // said here, and its lease runs out for another run to try it again.
+        .catch((error) => console.error(`Routine ${routine.id} ("${routine.name}") failed: ${error?.message || error}. Its lease runs out, and another run tries it again.`))
         .finally(() => {
           held.stop();
           active -= 1;

@@ -4,12 +4,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // once the person's typing pauses, so a record past the first page can be picked, and always offer the
 // record a field links to now, under its label. Against a stand-in for the records route that pages and
 // searches as the server does (text fields, any case); the clock is the test's.
-const server = vi.hoisted(() => ({ tables: {}, calls: [], hold: null }));
+const server = vi.hoisted(() => ({ tables: {}, calls: [], hold: null, down: false }));
 vi.mock("../../src/components/apps/appsApi.js", () => ({
   appsApi: {
     records: async (table, params = {}) => {
       server.calls.push({ table, ...params });
       if (server.hold) await server.hold;
+      if (server.down) throw Object.assign(new Error("Request failed with status 503."), { status: 503 });
       const text = String(params.search || "").toLowerCase();
       const found = server.tables[table].filter((record) => !text || String(record.f_name).toLowerCase().includes(text));
       return { records: found.slice(0, Number(params.size) || 50) };
@@ -99,3 +100,21 @@ describe("a record form's link pickers", () => {
     expect({ ...links.loading }).toEqual({ f_owner: false, f_company: false });
   });
 });
+
+describe("a record form's link picker whose records couldn't be read", () => {
+  it("says so under the field, and stops saying so once a search answers", async () => {
+    vi.useFakeTimers();
+    serverWith(3);
+    server.down = true;
+    const links = useLinkPickers();
+    await links.open(fields, [people, companies], null);
+    expect([links.problem("f_owner"), links.problem("f_company")]).toEqual([
+      "The records to pick from couldn't load. Type to search again.",
+      "The records to pick from couldn't load. Type to search again."
+    ]);
+    server.down = false;
+    await typed(links, "f_owner", "Person");
+    expect([links.problem("f_owner"), values(links.choices.f_owner)]).toEqual(["", ["1", "2", "3"]]);
+  });
+});
+

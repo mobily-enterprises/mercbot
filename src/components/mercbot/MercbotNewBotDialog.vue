@@ -16,8 +16,10 @@ import { BOT_COLOURS, BOT_PALETTE } from "@/theme/palettes.js";
 import { isBlack } from "./accent.js";
 import { SHAPES, SPECIAL_SHAPE } from "./avatarShapes.js";
 import { botsApi } from "./botsApi.js";
+import { saidByServer } from "./accountApi.js";
 import { appOf } from "./teamChoice.js";
 import { useBotPlan } from "./useBotPlan.js";
+import { useReturnFocus } from "./useReturnFocus.js";
 
 // Add bots (D-109), which was New bot (D-98, amended 20 November): it opens on Describe what you need, and two ways to
 // choose yourself, One bot and A ready-made set. Describing asks Mercbot for a plan (useBotPlan.js), shown on Suggested
@@ -28,7 +30,10 @@ import { useBotPlan } from "./useBotPlan.js";
 // Next. Then its name, cloud and colour, and Create: the shell creates it (useNewBot.js) and opens its chat. A template a
 // link opens (?template=) starts on it chosen, and a name typed in New chat on One bot; a bot a person shared keeps its
 // own name and look, so it's added from there. A ready-made set adds a few bots at once (D-105: MercbotTeamScreen.vue);
-// the welcome chat opens there. On a phone it fills the screen.
+// the welcome chat opens there. On a phone it fills the screen. A template chosen shows its shape while it loads; one that
+// didn't load says why in place (a link whose bot is gone, else the server's words or Mercbot's) with Try again, as do the
+// home's own templates on One bot. While Mercbot plans, a click outside can't close it; while a bot is made, Create says
+// it's unavailable but keeps the keyboard's focus.
 const props = defineProps({
   busy: { type: Boolean, default: false },
   error: { type: String, default: "" },
@@ -40,6 +45,7 @@ const props = defineProps({
   screen: { type: String, default: "start" }
 });
 const open = defineModel({ type: Boolean, default: false });
+useReturnFocus(open);
 const emit = defineEmits(["create", "addTeam", "addBots"]);
 
 const display = useDisplay();
@@ -54,7 +60,11 @@ const home = ref(null);
 // The template chosen: as the browser gave it ({ library }, { home }), { link } from a link, { general } or { draft }.
 const chosen = shallowRef(null);
 const detail = ref(null);
-const loadFailed = ref(false);
+// Why the template chosen didn't load, and whether Try again can help (a link whose bot is gone can't).
+const loadProblem = ref("");
+const loadAgain = ref(false);
+// Why the home's own templates didn't load, said on One bot with Try again.
+const homeProblem = ref("");
 const appChoice = ref(null);
 const withApp = ref(true);
 const browser = ref(null);
@@ -110,25 +120,41 @@ watch(open, (value) => {
   name.value = "";
   shape.value = pickFresh(SHAPES.map((entry) => entry.id), new Set(bots.map((bot) => bot.shape)));
   color.value = pickFresh(BOT_PALETTE.map((entry) => entry.color), new Set(bots.map((bot) => (isBlack(bot.color) ? BOT_COLOURS.Black : String(bot.color).toUpperCase()))));
-  botsApi.homeTemplates().then((read) => { home.value = read.templates; }).catch(() => { home.value = []; });
+  loadHome();
   team.value = "";
   if (props.screen === "teams") return toTeams();
   if (props.templateSlug) return choose({ link: props.templateSlug });
 }, { immediate: true });
 
+/** The home's own templates, for One bot; one that didn't load leaves Mercbot's library to choose from. */
+async function loadHome() {
+  homeProblem.value = "";
+  try {
+    home.value = (await botsApi.homeTemplates()).templates;
+  } catch (error) {
+    home.value = [];
+    homeProblem.value = saidByServer(error, "Your home's templates didn't load.");
+  }
+}
+
 async function choose(choice) {
   chosen.value = choice;
   detail.value = null;
   appChoice.value = null;
-  loadFailed.value = false;
+  loadProblem.value = "";
   if (choice.general) return toLook();
   step.value = "preview";
   try {
     const read = choice.home ? await botsApi.homeTemplate(choice.home) : await templatesApi.template(choice.library || choice.link);
     if (chosen.value !== choice) return;
     detail.value = read;
-  } catch {
-    if (chosen.value === choice) loadFailed.value = true;
+  } catch (error) {
+    if (chosen.value !== choice) return;
+    const gone = Boolean(choice.link) && error?.status === 404;
+    loadAgain.value = !gone;
+    loadProblem.value = gone
+      ? "There's no bot at that link. It may have been removed."
+      : saidByServer(error, choice.link ? "That bot couldn't be loaded." : "That template couldn't be loaded.");
     return;
   }
   if (detail.value.appTemplate) {
@@ -199,6 +225,7 @@ function pickColour(value) {
 
 /** What Create asks the shell to make: the look and the template chosen (none for the General helper). */
 function create() {
+  if (props.busy) return;
   if (shared.value) {
     emit("create", { name: detail.value.name, link: props.templateSlug });
     return;
@@ -209,8 +236,10 @@ function create() {
   emit("create", { name: name.value.trim(), shape: shape.value, color: shownColor.value, ...(template ? { template } : {}), ...(app ? { app } : {}) });
 }
 
+// Closing loses a plan being asked for, or a bot being made: neither closes it.
+const holding = computed(() => props.busy || planner.asking.value);
 function close() {
-  if (!props.busy) open.value = false;
+  if (!holding.value) open.value = false;
 }
 
 function onKeydown(event) {
@@ -222,11 +251,11 @@ function onKeydown(event) {
 </script>
 
 <template>
-  <v-dialog :model-value="open" width="auto" :fullscreen="phone" :persistent="busy || step === 'plan'" @update:model-value="close">
+  <v-dialog :model-value="open" width="auto" :fullscreen="phone" :persistent="holding || step === 'plan'" @update:model-value="close">
     <div class="mb-ctemp" :class="{ 'mb-ctemp--phone': phone }" role="dialog" aria-label="Add bots" @keydown="onKeydown">
       <div class="mb-ctemp__head">
         <h2 class="mb-ctemp__title">{{ title }}</h2>
-        <button type="button" class="mb-ctemp__close" aria-label="Close" :disabled="busy" @click="close">
+        <button type="button" class="mb-ctemp__close" aria-label="Close" :disabled="holding" @click="close">
           <v-icon icon="$close" :size="phone ? 18 : 14" />
         </button>
       </div>
@@ -264,6 +293,10 @@ function onKeydown(event) {
         <div v-show="step === 'pick'" class="mb-ctemp__step mb-ctemp__picker" :inert="step !== 'pick'">
           <button type="button" class="mb-ctemp__step-link mb-newbot__back" @click="toStart"><v-icon icon="$chevronLeft" size="16" /> Add bots</button>
           <p class="mb-newbot__question">What will it do?</p>
+          <v-alert v-if="homeProblem" type="error" variant="tonal" density="compact" class="mb-newbot__home-problem">
+            {{ homeProblem }}
+            <template #append><v-btn variant="text" size="small" @click="loadHome">Try again</v-btn></template>
+          </v-alert>
           <TemplateBrowser ref="browser" picking :home="home || []" class="mb-ctemp__browser" @pick="choose">
             <template #lead>
               <button type="button" class="mb-newbot__lead" data-template-entry @click="choose({ general: true })">
@@ -292,11 +325,13 @@ function onKeydown(event) {
           <div v-if="step === 'preview'" class="mb-ctemp__step">
             <div class="mb-ctemp__scroll">
               <button type="button" class="mb-ctemp__step-link" @click="back"><v-icon icon="$chevronLeft" size="16" /> All templates</button>
-              <div v-if="loadFailed" class="mb-ctemp__state" role="alert">
-                <p>{{ chosen?.link ? "There's no bot at that link. It may have been removed." : "That template couldn't be loaded." }}</p>
-                <button v-if="!chosen?.link" type="button" class="mb-set-pill" @click="choose(chosen)">Try again</button>
+              <v-alert v-if="loadProblem" type="error" variant="tonal" density="compact" class="mb-newbot__load-problem">
+                {{ loadProblem }}
+                <template v-if="loadAgain" #append><v-btn variant="text" size="small" @click="choose(chosen)">Try again</v-btn></template>
+              </v-alert>
+              <div v-else-if="!detail" class="mb-newbot__loading" aria-busy="true">
+                <v-skeleton-loader type="list-item-avatar-two-line, paragraph, paragraph" aria-hidden="true" />
               </div>
-              <div v-else-if="!detail" class="mb-ctemp__state" role="status" aria-label="Loading the template" />
               <template v-else-if="chosen.home">
                 <div class="mb-ctemp__who">
                   <span class="mb-ctemp__home-face"><v-icon icon="$home" size="26" /></span>
@@ -342,7 +377,9 @@ function onKeydown(event) {
             <p v-if="error && shared" class="mb-ctemp__error" role="alert">{{ error }}</p>
             <div class="mb-ctemp__foot">
               <button type="button" class="mb-ctemp__button" :disabled="busy" @click="back">Back</button>
-              <button v-if="shared" type="button" class="mb-ctemp__button mb-ctemp__button--primary" :disabled="busy" @click="create">{{ busy ? "Adding…" : "Add bot" }}</button>
+              <button v-if="shared" type="button" class="mb-ctemp__button mb-ctemp__button--primary" :aria-disabled="busy ? 'true' : undefined" @click="create">
+                {{ busy ? "Adding…" : "Add bot" }}
+              </button>
               <button v-else type="button" class="mb-ctemp__button mb-ctemp__button--primary" :disabled="!detail" @click="toLook">Next</button>
             </div>
           </div>
@@ -373,7 +410,7 @@ function onKeydown(event) {
                 aria-label="Bot name"
                 placeholder="What should your bot be called?"
                 maxlength="80"
-                :disabled="busy"
+                :readonly="busy"
                 @keydown.enter.prevent="create"
               >
 
@@ -417,7 +454,13 @@ function onKeydown(event) {
             <p v-if="error" class="mb-ctemp__error" role="alert">{{ error }}</p>
             <div class="mb-ctemp__foot">
               <button type="button" class="mb-ctemp__button" :disabled="busy" @click="back">Back</button>
-              <button type="button" class="mb-ctemp__button mb-ctemp__button--primary" :disabled="!canCreate" @click="create">
+              <button
+                type="button"
+                class="mb-ctemp__button mb-ctemp__button--primary"
+                :disabled="!name.trim()"
+                :aria-disabled="busy ? 'true' : undefined"
+                @click="create"
+              >
                 {{ busy ? "Creating…" : "Create" }}
               </button>
             </div>

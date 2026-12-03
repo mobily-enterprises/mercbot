@@ -1,11 +1,14 @@
 <script setup>
 import { ref } from "vue";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
+import { saidByServer } from "./accountApi.js";
 import { accountTitle } from "./appsCatalogue.js";
 import { pluginsApi } from "./pluginsApi.js";
 
 // Each connected account's Request pace (D-96): how fast Mercbot sends the app requests, as a share of the app's own
 // limit. Gentle is every account's until someone who may change the account chooses another: a home's account, its
-// owners and admins; a person's own, that person.
+// owners and admins; a person's own, that person. A choice is sent once: the choices are pending (v-pending) until the
+// answer.
 const PACES = [
   { id: "gentle", name: "Gentle" },
   { id: "normal", name: "Normal" },
@@ -16,21 +19,22 @@ defineProps({
   accounts: { type: Array, required: true }
 });
 const emit = defineEmits(["changed"]);
-const busy = ref(false);
+// The choice being saved, as "account:pace", or "".
+const choosing = ref("");
 const problem = ref("");
 
 // Who may change an account's pace (`canChange`): the person who added it and the home's owners and admins (D-111), as
 // the server says.
 async function choose(account, pace) {
-  if (account.pace === pace || !account.canChange) return;
-  busy.value = true;
+  if (account.pace === pace || !account.canChange || choosing.value) return;
+  choosing.value = `${account.id}:${pace}`;
   problem.value = "";
   try {
     emit("changed", (await pluginsApi.choosePace(account.id, pace)).plugins);
   } catch (error) {
-    problem.value = error?.message || "That didn't change.";
+    problem.value = saidByServer(error, "That didn't change.");
   } finally {
-    busy.value = false;
+    choosing.value = "";
   }
 }
 </script>
@@ -52,7 +56,8 @@ async function choose(account, pace) {
             type="button"
             role="radio"
             :aria-checked="account.pace === pace.id"
-            :disabled="busy || !account.canChange"
+            v-pending="Boolean(choosing)"
+            :disabled="!account.canChange"
             @click="choose(account, pace.id)"
           >
             {{ pace.name }}

@@ -41,6 +41,7 @@ follow-ups after a sign-in, summaries of long chats, and the news every open pag
 - `packages/bots/src/server/joiningIn.js`
 - `packages/bots/src/server/discussions.js`
 - `packages/bots/src/server/registerRoutes.js`
+- `packages/bots/src/server/botRows.js`
 - `packages/bots/src/server/records/messageRepository.js`
 - `packages/bots/src/server/records/turnRepository.js`
 - `packages/bots/src/server/records/followUpRepository.js`
@@ -82,10 +83,12 @@ archived chats refuse every write, `genesis/program/bots/chats.md`):
 - `GET …/find?q=&before=`: Find in chat in the part the page hasn't read: how many times the words appear in the text
   of the messages before `before`, case-insensitively, and the newest and oldest message holding them
   (`{ count, newest, oldest }`), so the page never reads the whole chat to search it (400 past 200 characters,
-  `bots_find_too_long`).
+  `bots_find_too_long`, saying to find up to 200 at a time).
 - `POST …/messages {clientId?, text, quotes?, attachments?, replyTo?}`: one of the chat's people writes; a person of the
   home who isn't in a Public room is seated in it by this message, in its transaction (no Join step, D-117), and
-  everyone in it hears; anyone else gets 403 `bots_chat_join_first` ("Join this chat to write in it."). The same `clientId` is stored once (D-19), even sent twice at once: the send holds its chat while it looks for the first. The message
+  everyone in it hears; anyone else gets 403 `bots_chat_join_first` ("Join this chat to write in it."). A message holds
+  up to 8,000 characters (`botRows.js` `messageBody`): a longer one is 400 `bots_message_too_long`, saying its length
+  and the limit, and to shorten it or attach the text as a file. The same `clientId` is stored once (D-19), even sent twice at once: the send holds its chat while it looks for the first. The message
   keeps its writer (`author_user_id`) and their name as written (`body.authorName`, R2), mentions of the chat's bots
   as `<@bot:ID>` (and `<@everyone>`, `<@app:ID>`; the model reads and writes plain `@Name`), of the chat's other
   people as `<@person:ID>`, kept by name in `body.mentionedPeople` (D-114: a marker naming the author, anyone not in
@@ -193,7 +196,8 @@ in this chat, claimed in `agent_runs` under its seat (`chat_bots.id`) with a hea
 another page never starts a second one and a reply whose server stopped beating for a minute is taken over (D-15,
 D-19). A claim first looks: a run there and still beating is busy without an insert (`records.agent.createRuns`,
 `agentTables.js` `lookingRuns`, D-124), since json-rest-api logs every refused insert as "Error in POST method" and a
-request's step or a goal round tries a busy bot again every few seconds. The request waits up to 20 seconds, then answers `{ pending: true }`; the reply finishes as background work and
+request's step or a goal round tries a busy bot again every few seconds. The request waits up to 20 seconds, then answers `{ pending: true }`; the reply finishes as background work (a failure there,
+which nobody waits on, logged, `backgroundWork.js`) and
 tells pages through bot events; it also answers `{ pending: true }` when the bots it would ask were all still busy
 with an earlier reply in the chat, as each answers once it's free (`answerWaiting`). Only those four fields come from
 the page: a turn's prompt is the server's own. A message that arrived while its bot was busy is named in the turn's
@@ -244,12 +248,25 @@ waiting); `…/connect-cards/:messageId
 {timeZone, language}` marks a Connect card `connecting` (409 `bots_connect_card_closed` once settled);
 `…/drafts/:messageId {action: "send", text, subject?} | {action: "discard"}` keeps the person's edits and sends exactly
 that text (from a connected mailbox, or Sedna as the person's own user, D-94; else by the bot on its computer) or
-marks it `discarded`. A secure form is claimed before it's filled (`filling`, opened again when the fill fails) and a
+marks it `discarded`. A Send that fails says so in the person's words, never the bot's instructions: 502
+`bots_draft_send_failed` "It wasn't sent: <why>", `bots_draft_send_unsure` when Sedna may have sent it all the same (it
+says to check Sent in Sedna before pressing Send again), and 409 `bots_draft_mailbox_gone` when the mailbox it comes
+from was disconnected since ("<address> isn't connected any more, so it wasn't sent. Connect it again in Connect apps,
+then press Send."). A fill the computer refused (its page left the site or moved on) is 409 `bots_form_fill_failed`
+with the computer's words and to ask the bot to open its sign-in page again; any other fill failure is logged and said
+to have gone wrong on the bot's computer. A Connect card is claimed before its wait is kept, so two presses at once
+keep one wait. A secure form is claimed before it's filled (`filling`, opened again when the fill fails) and a
 draft as it's sent or discarded, so of two presses at once, or on two servers, one acts and the other is refused (409
 `bots_form_closed`, `bots_draft_closed`). The page then asks for the card's bot's reply (`afterCard`); when that reply
 fails, the "Couldn't get a reply." line remembers it followed a card, and its Try again asks for the card's reply
 (`afterCard`) again rather than the latest message's (`useChatWork.js` `requestReply`, `useChatActions.js` `retry`,
-D-204; an app's chat does the same, apps/screens). The composer invites an answer
+D-204; an app's chat does the same, apps/screens); a reply the server refused says its refusal instead. Every chat
+action that fails (a message, reaction, card answer, discussion, Stop, a request's Cancel) shows the server's refusal
+in its words, and the page's own sentence otherwise (`saidByServer`). A card is answered once: a question card's picks,
+a draft's Send or Discard, a hand-over's Skip or I'm done ("Skipping…", "Handing back…"), a discussion's buttons and a
+request's Cancel ("Cancelling…") stay pending while they go, a second press sending nothing, and are ready again when
+one didn't go through. A screenshot in the chat whose picture can't load (the computer's files cleared) says "This
+screenshot couldn't load." in its tile. The composer invites an answer
 while the latest choice card waits for the person looking (`composerPlaceholder.js`).
 
 **Asking first** (architecture §3.7): an action (routines, final steps on a web page, mail, drive, GitHub, Sedna and
@@ -258,7 +275,10 @@ Permissions (`bot_policies`, `approval_rules`): a matching "Always ask" rule win
 rule lets it run, otherwise auto-review (on by default) asks; reversible actions only ask when a rule says so. Rules
 are matched to the action by a model call that reads only the action and the asker's rules. Asking parks the action
 on a "Go ahead" / "Don't do it" card; approving claims the card in a short transaction, then runs exactly the stored
-action outside it and adds its event line. A web step asks first only when it sends, buys, books, posts, deletes or
+action outside it and adds its event line; one that fails adds "That didn't work" with why for the bot to tell the
+person: an app's or Mercbot's own refusal as it said it, anything else logged and said to be a failure on Mercbot's
+side. A rule edited or deleted that's gone is 404 `bots_rule_not_found`, "That rule isn't there any more: it may have
+been deleted in another tab." A web step asks first only when it sends, buys, books, posts, deletes or
 saves a change, and the reply straight after a decision takes no new actions. Routes: `GET`/`PATCH
 /api/w/:workspaceSlug/bot-policy` (auto-review) and `…/bot-policy/rules` to add, edit and delete rules.
 
@@ -345,7 +365,9 @@ after the step let go never locks the next step for a lease no server holds. A s
 due again with its turns, attempts and reply as they were, and `bots-requests` has another server carry it on from the
 steps it kept. Request turns are `viaBot`: anything needing approval asks the person, and the answer resumes the request.
 Limits: passed on at most twice, no bot already in the chain, one open request per pair and person, 3 questions, 8
-turns; three failed attempts fail it. A request whose asked bot was archived or deleted after it was asked ends as
+turns; three failed attempts fail it. When the asking bot's own turn keeps failing while the request is open (a
+question back waiting on it), the request stops as Couldn't finish with no question left on its card, so it never
+waits for ever. A request whose asked bot was archived or deleted after it was asked ends as
 Couldn't finish, and the asking bot hears so, while the asking chat is still open. `POST /api/w/:workspaceSlug/bot-requests/:requestId/cancel` is the person's it's for (404
 `bots_request_not_found` otherwise); a step still running stops with it, mid model call too, so nothing more of it
 runs, calls a tool or is posted: at once on the server running it, at the step's next heartbeat from another server

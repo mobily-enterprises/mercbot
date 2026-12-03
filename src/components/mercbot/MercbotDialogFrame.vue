@@ -1,17 +1,19 @@
 <script setup>
 import { computed, ref, useId, watch } from "vue";
 import { useDisplay } from "vuetify";
+import { useReturnFocus } from "./useReturnFocus.js";
 
 // JSKIT's Dialog role (shell-web's UI kit) in Mercbot's shared dialog frame (docs/ui-style.md, section 6, the `.mb-ctemp`
-// CSS): a head with the title, which names the dialog, and its close (first on a phone, which it fills, last
+// CSS): a head with the title, which names the dialog (Vuetify's own, role="dialog"), and its close (first on a phone, which it fills, last
 // otherwise), the body, and a foot with the actions, the main one last. Escape, a click outside and the close ask the
-// view to close it (`close`); the view decides, and gives focus back. The body and actions are made afresh each time it
-// opens, so a field's autofocus takes the focus.
+// view to close it (`close`); the view decides, and as it closes the frame gives focus back to what opened it
+// (useReturnFocus.js). The body and actions are made afresh each time it opens, so a field's autofocus takes the focus.
 const props = defineProps({
   open: { type: Boolean, required: true },
   title: { type: String, required: true }
 });
 const emit = defineEmits(["close"]);
+useReturnFocus(() => props.open);
 const display = useDisplay();
 const phone = computed(() => display.width.value < 600);
 const titleId = useId();
@@ -27,9 +29,10 @@ watch(() => props.open, (open) => {
     width="auto"
     :fullscreen="phone"
     @update:model-value="(value) => value || emit('close')"
+    :aria-labelledby="titleId"
     @after-leave="shown = false"
   >
-    <div class="mb-ctemp mb-dialog-frame" :class="{ 'mb-ctemp--phone': phone }" role="dialog" :aria-labelledby="titleId">
+    <div class="mb-ctemp mb-dialog-frame" :class="{ 'mb-ctemp--phone': phone }">
       <div class="mb-ctemp__head">
         <button v-if="phone" type="button" class="mb-ctemp__close" aria-label="Close" @click="emit('close')">
           <v-icon icon="$close" size="18" />

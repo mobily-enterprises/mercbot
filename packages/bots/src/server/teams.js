@@ -1,5 +1,4 @@
-import { readFileSync } from "node:fs";
-import { TEAMS_FILE } from "./templateResults.js";
+import { TEAMS_FILE, parseJsonFile } from "./templateResults.js";
 import { GALLERY } from "./templates.js";
 
 // Mercbot's teams (D-105): a set of the library's templates for one purpose, such as a family home or a shop, which Add
@@ -66,7 +65,7 @@ export function checkTeams(teams, library = GALLERY) {
 }
 
 /** Mercbot's teams, in the order they are offered. */
-export const TEAMS = checkTeams(JSON.parse(readFileSync(TEAMS_FILE, "utf8")).teams);
+export const TEAMS = checkTeams(parseJsonFile(TEAMS_FILE).teams);
 
 /** A team by its id, or null. @param {unknown} teamId */
 export const teamById = (teamId) => TEAMS.find((team) => team.id === teamId) || null;

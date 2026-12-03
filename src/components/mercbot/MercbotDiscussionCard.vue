@@ -1,7 +1,8 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import MercbotAvatar from "./MercbotAvatar.vue";
-import { nanoMoney } from "./accountApi.js";
+import { nanoMoney, saidByServer } from "./accountApi.js";
 import { botFace, discussionState } from "./chatView.js";
 import { chatsApi } from "./chatsApi.js";
 
@@ -75,12 +76,13 @@ const passedLine = computed(() => (state.value !== "proposed" && body.value.pass
 const busy = ref("");
 const failure = ref("");
 async function press(verb, input = {}) {
+  if (busy.value) return;
   busy.value = verb;
   failure.value = "";
   try {
     pressed.value = (await chatsApi.discussion(props.chat.id, props.message.id, verb, input)).message;
   } catch (error) {
-    failure.value = error?.message || "That didn't go through. Try again.";
+    failure.value = saidByServer(error, "That didn't go through. Try again.");
   } finally {
     busy.value = "";
   }
@@ -121,15 +123,15 @@ async function press(verb, input = {}) {
 
     <div v-if="state !== 'ended'" class="mb-discussion__actions">
       <template v-if="state === 'proposed' && mine">
-        <button type="button" class="mb-discussion__button" :disabled="Boolean(busy)" @click="press('cancel')">Cancel</button>
-        <button type="button" class="mb-discussion__button mb-discussion__button--go" :disabled="Boolean(busy)" @click="press('start', { rounds })">Start</button>
+        <button type="button" class="mb-discussion__button" v-pending="Boolean(busy)" @click="press('cancel')">Cancel</button>
+        <button type="button" class="mb-discussion__button mb-discussion__button--go" v-pending="Boolean(busy)" @click="press('start', { rounds })">Start</button>
       </template>
       <template v-else-if="awaitsPress && mine">
-        <button type="button" class="mb-discussion__button" :disabled="Boolean(busy)" @click="press('stop')">Stop</button>
-        <button v-if="body.round < body.rounds && !body.wrapping" type="button" class="mb-discussion__button" :disabled="Boolean(busy)" @click="press('round')">One more round</button>
-        <button type="button" class="mb-discussion__button mb-discussion__button--go" :disabled="Boolean(busy)" @click="press('wrap')">Wrap up</button>
+        <button type="button" class="mb-discussion__button" v-pending="Boolean(busy)" @click="press('stop')">Stop</button>
+        <button v-if="body.round < body.rounds && !body.wrapping" type="button" class="mb-discussion__button" v-pending="Boolean(busy)" @click="press('round')">One more round</button>
+        <button type="button" class="mb-discussion__button mb-discussion__button--go" v-pending="Boolean(busy)" @click="press('wrap')">Wrap up</button>
       </template>
-      <button v-else-if="state !== 'proposed' && mayStop" type="button" class="mb-discussion__button" :disabled="Boolean(busy)" @click="press('stop')">Stop</button>
+      <button v-else-if="state !== 'proposed' && mayStop" type="button" class="mb-discussion__button" v-pending="Boolean(busy)" @click="press('stop')">Stop</button>
     </div>
   </section>
 </template>

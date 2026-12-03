@@ -56,7 +56,7 @@ async function turn(t) {
   });
   const copy = copyChecker();
   const queued = [];
-  const media = { ...createMediaChecks({ guard: createMediaGuard(copy), mediaChecks: null, systemContext: null, store: null }), filesLater: async (saved) => queued.push({ ...saved, paths: [...saved.paths] }) };
+  const media = { ...createMediaChecks({ guard: createMediaGuard(copy), mediaChecks: null, systemContext: null, store: null, records: null, notices: null }), filesLater: async (saved) => queued.push({ ...saved, paths: [...saved.paths] }) };
   const posted = [];
   const pagesDouble = { standalone: async () => ({ name: "plan.html", html: "<html><body>Plan</body></html>" }) };
   const run = buildTools(turnDoubles({

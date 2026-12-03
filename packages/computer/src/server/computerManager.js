@@ -119,6 +119,9 @@ async function stepResult(shown, result, screenshot) {
   return { ...result, ...about, screenshot: await screenshot(shown) };
 }
 
+/** A fill refused, typing nothing, in words for whoever filled the form in (its card shows them): 409, with its code. */
+const fillRefused = (message, code) => new AppError(409, message, { code });
+
 /**
  * The bot computers this server runs.
  * @param {object} dependencies
@@ -232,7 +235,7 @@ export function createComputerManager({
       }
       if (Date.now() > deadline) {
         noted({ kind: "refused", computerId: except.computerId, code: "computer_all_busy" });
-        throw new Error(`All ${maxAwake} computers are in use right now. Try again in a moment.`);
+        throw new AppError(503, `All ${maxAwake} computers are in use right now. Try again in a moment.`, { code: "computer_all_busy" });
       }
       await sleep(2000);
     }
@@ -649,8 +652,8 @@ export function createComputerManager({
       await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 }).catch(() => {});
       await settled(page);
     }
-    if (!onSite()) throw new Error(`The page open on the computer isn't on ${wanted}.`);
-    if (onlyAt && page.url() !== onlyAt) throw new Error("The page has moved on since, so nothing was typed.");
+    if (!onSite()) throw fillRefused(`The page open on the computer isn't on ${wanted}.`, "computer_page_off_site");
+    if (onlyAt && page.url() !== onlyAt) throw fillRefused("The page has moved on since, so nothing was typed.", "computer_page_moved_on");
     const fields = await loginFields(page);
     // Checked last, just before typing: the page may have moved on while the code was found.
     if (inChain && !computer.chain.holds(page)) {

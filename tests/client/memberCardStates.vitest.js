@@ -1,0 +1,172 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { shellPreferences } from "../../src/components/mercbot/shellPreferences.js";
+import { PLACE_ALERT, rendered } from "./ssrRendered.js";
+
+// A bot's card (MercbotMemberCard.vue) while its parts are read and when they couldn't be: its Instructions' shape while
+// they load, a failed read said in place with Try again (never a blank where they'd be), its Library's rows' shape while
+// it loads, the template's lock said in words, and Delete's question keeping the routine's name while it closes. The
+// routes are stand-ins; the parts with screens of their own render nothing, and its questions render what they'd ask.
+const api = vi.hoisted(() => ({}));
+const answer = vi.hoisted(() => (name, fallback) => (...args) => (api[name] ? api[name](...args) : fallback()));
+vi.mock("../../src/components/mercbot/botsApi.js", () => ({
+  botsApi: { instructions: answer("instructions", () => new Promise(() => {})), library: answer("library", () => new Promise(() => {})) }
+}));
+vi.mock("../../src/components/mercbot/chatsApi.js", () => ({
+  chatsApi: { routinesOf: answer("routinesOf", async () => ({ routines: [] })), routinesIn: answer("routinesIn", async () => ({ routines: [] })) }
+}));
+const none = vi.hoisted(() => ({ default: { render: () => null } }));
+vi.mock("../../src/components/apps/MercbotAppsSection.vue", () => none);
+vi.mock("../../src/components/apps/MercbotViewViewer.vue", () => none);
+vi.mock("../../src/components/files/FileBrowser.vue", () => none);
+vi.mock("../../src/components/mercbot/MercbotAvatar.vue", () => none);
+vi.mock("../../src/components/mercbot/MercbotBotArchive.vue", () => none);
+vi.mock("../../src/components/mercbot/MercbotBotMain.vue", () => none);
+vi.mock("../../src/components/mercbot/MercbotChangeTemplateDialog.vue", () => none);
+vi.mock("../../src/components/mercbot/MercbotChatComputers.vue", () => none);
+vi.mock("../../src/components/mercbot/MercbotContextMenu.vue", () => none);
+vi.mock("../../src/components/mercbot/MercbotFileViewer.vue", () => none);
+vi.mock("../../src/components/mercbot/MercbotGithubReposSection.vue", () => none);
+vi.mock("../../src/components/mercbot/MercbotKnowledgeSection.vue", () => none);
+vi.mock("../../src/components/mercbot/MercbotPageShare.vue", () => none);
+vi.mock("../../src/components/mercbot/MercbotRoomsMemorySection.vue", () => none);
+vi.mock("../../src/components/mercbot/MercbotTemplateTag.vue", () => none);
+vi.mock("../../src/components/mercbot/MercbotConfirmDialog.vue", async () => {
+  const { defineComponent, h } = await import("vue");
+  return {
+    default: defineComponent({
+      props: { modelValue: Boolean, title: { type: String, default: "" } },
+      setup: (props) => () => h("div", { "data-question": props.title, "data-open": String(props.modelValue) })
+    })
+  };
+});
+
+const { default: MercbotMemberCard } = await import("../../src/components/mercbot/MercbotMemberCard.vue");
+
+const OFFLINE = Object.assign(new TypeError("Failed to fetch"), { status: 0 });
+const CHEF = { id: "7", name: "Chef", canArchive: true, madeBy: "2" };
+const INSTRUCTIONS = {
+  canChange: true,
+  additions: "",
+  template: { tag: "cook", source: "library", instructions: "Plan the week's dinners.", skills: [], tested: null, changed: null }
+};
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** Chef's card on `tab`, after `drive`, and the failures it handed the shell. */
+async function card(tab, drive = () => {}) {
+  shellPreferences.detailsTab = tab;
+  const failures = [];
+  const shown = await rendered(MercbotMemberCard, { member: { kind: "bot", bot: CHEF }, me: "2", allBots: [CHEF], onFailure: (error) => failures.push(error) }, drive);
+  return { ...shown, failures };
+}
+/** The Instructions' section, as one piece of HTML. */
+const section = (html) => /<section[^>]*aria-labelledby="mb-instructions-title"[\s\S]*?<\/section>/u.exec(html)?.[0] || "";
+
+beforeEach(() => {
+  for (const name of Object.keys(api)) delete api[name];
+});
+afterEach(() => {
+  shellPreferences.detailsTab = "details";
+});
+
+describe("a bot's Instructions on its card", () => {
+  it("show their shape while they're read", async () => {
+    const { html } = await card("details");
+    expect(section(html)).toMatch(/^<section[^>]*aria-busy="true"/u);
+    expect(section(html)).toContain("v-skeleton-loader");
+  });
+
+  it("say they didn't load in place, with Try again, and nothing for the shell to say", async () => {
+    api.instructions = async () => { throw OFFLINE; };
+    const { html, failures } = await card("details", settle);
+    expect(section(html)).toMatch(PLACE_ALERT);
+    expect(section(html).replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ")).toContain("Chef's instructions didn't load. Try again");
+    expect(failures).toEqual([]);
+  });
+
+  it("show once Try again reads them", async () => {
+    api.instructions = async () => { throw OFFLINE; };
+    const { html } = await card("details", async (setup) => {
+      await settle();
+      api.instructions = async () => INSTRUCTIONS;
+      await setup.loadInstructions();
+    });
+    expect(section(html)).toContain("Plan the week's dinners.");
+    expect(html).not.toMatch(PLACE_ALERT);
+  });
+
+  it("say the server's own words when it refused them", async () => {
+    api.instructions = async () => { throw Object.assign(new Error("Only people in this home see its bots' instructions."), { status: 403 }); };
+    const { html } = await card("details", settle);
+    expect(section(html).replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ")).toContain("Only people in this home see its bots' instructions. Try again");
+  });
+
+  it("say the template is read-only in words a screen reader reads, not in a hidden icon's label", async () => {
+    api.instructions = async () => INSTRUCTIONS;
+    const { html } = await card("details", settle);
+    expect(html).not.toContain("aria-label=\"Read-only: the bot never changes it\"");
+    expect(html).toContain("<span class=\"d-sr-only\">Read-only: the bot never changes it</span>");
+  });
+});
+
+describe("a bot's Library on its card", () => {
+  it("shows its rows' shape while it's read", async () => {
+    const { html } = await card("library");
+    expect(html.split("v-skeleton-loader__list-item-avatar-two-line").length - 1).toBe(3);
+    expect(html).not.toContain("mb-card__skeleton");
+  });
+  // A failed read says so in place, with Try again, never the empty sentence ("Anything Chef makes… will be kept here.").
+  const words = (html) => html.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").replaceAll("&#39;", "'");
+
+  it("says it didn't load in place, with Try again, never that nothing is kept there, and nothing for the shell to say", async () => {
+    api.library = async () => { throw OFFLINE; };
+    const { html, failures } = await card("library", settle);
+    expect(html).toMatch(PLACE_ALERT);
+    expect(words(html)).toContain("Chef's library didn't load. Try again");
+    expect(words(html)).not.toContain("will be kept here");
+    expect(failures).toEqual([]);
+  });
+
+  it("says the server's own words when it refused it", async () => {
+    api.library = async () => { throw Object.assign(new Error("Only people in this home see its bots' library."), { status: 403, code: "bots_not_in_home" }); };
+    const { html } = await card("library", settle);
+    expect(words(html)).toContain("Only people in this home see its bots' library. Try again");
+  });
+
+  it("shows what it keeps once Try again reads it", async () => {
+    api.library = async () => { throw OFFLINE; };
+    const { html } = await card("library", async (setup) => {
+      await settle();
+      api.library = async () => ({ items: [{ kind: "file", name: "menu.pdf", path: "/files/bot/menu.pdf", size: 2048, createdAt: "2026-12-01T10:00:00.000Z", pinned: false }] });
+      await setup.loadLibrary();
+    });
+    expect(words(html)).toContain("menu.pdf");
+    expect(html).not.toMatch(PLACE_ALERT);
+  });
+
+  // A picture's thumbnail that didn't load shows a picture's icon in its square, never a blank one; the others stay.
+  it("shows a picture's icon in place of a thumbnail that couldn't load", async () => {
+    const picture = (name) => ({ kind: "picture", name, path: `/files/bot/Pictures/${name}`, size: 2048, createdAt: "2026-12-01T10:00:00.000Z", pinned: false });
+    api.library = async () => ({ items: [picture("menu.png"), picture("cake.png")] });
+    const { html } = await card("library", async (setup) => {
+      await settle();
+      setup.thumbFailed("/files/bot/Pictures/menu.png");
+    });
+    const row = (name) => new RegExp(`<button[^>]*aria-label="Open ${name}"[^>]*>([\\s\\S]*?)</button>`, "u").exec(html)?.[1] || "";
+    expect(row("menu.png")).not.toContain("<img");
+    expect(row("menu.png")).toMatch(/^<span class="mb-library__icon"[^>]*><i[^>]*mdi-image|^<span class="mb-library__icon"[^>]*><i[^>]*><svg/u);
+    expect(row("cake.png")).toMatch(/^<img class="mb-library__icon mb-library__thumb" src="[^"]*cake\.png[^"]*"/u);
+  });
+});
+
+describe("deleting a routine from a bot's card", () => {
+  it("keeps the routine's name in the question while it closes", async () => {
+    const routine = { id: "1", name: "Daily plan", enabled: true, schedule: "Every day at 8:00" };
+    api.routinesOf = async () => ({ routines: [routine] });
+    const { html } = await card("details", async (setup) => {
+      await settle();
+      setup.pendingRoutineDelete = routine;
+      setup.pendingRoutineDelete = null;
+    });
+    expect(html).toContain("data-question=\"Delete Daily plan?\" data-open=\"false\"");
+  });
+});

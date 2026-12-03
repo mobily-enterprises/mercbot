@@ -43,6 +43,7 @@ export function roomsToVisit(conversations, chatPeople) {
     if (more) found.pop();
     if (!found.length) return { chats: [], next: null };
     const records = await conversations.queryAll({ filters: { id: found.map((row) => String(row.id)) }, sort: ["-id"] }, passedOn(options));
-    return { chats: records.map((record) => asRow(record, options)), next: more ? String(records.at(-1).id) : null };
+    // The page goes on from the last id read: a room deleted between the two reads is left out, never the paging.
+    return { chats: records.map((record) => asRow(record, options)), next: more ? String(found.at(-1).id) : null };
   };
 }

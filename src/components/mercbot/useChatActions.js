@@ -1,3 +1,4 @@
+import { saidByServer } from "./accountApi.js";
 import { botsApi } from "./botsApi.js";
 import { chatsApi } from "./chatsApi.js";
 import { copyPictureToClipboard } from "./messageMenus.js";
@@ -54,8 +55,8 @@ export function useChatActions({ currentChat, store, work, reportFailure, notify
       result = await chatsApi.send(chat.id, { ...payload, clientId: pending.id });
     } catch (error) {
       replaceMessage(chat.id, { ...pending, payload, pending: false, failed: true });
-      // A chat archived meanwhile says so: unarchive it to write there.
-      reportFailure(error?.code === "bots_chat_archived" ? error.message : "Your message didn't send.", error);
+      // A refusal says why (a chat archived meanwhile: unarchive it to write there; a limit; a right gone).
+      reportFailure(saidByServer(error, "Your message didn't send."), error);
       return;
     }
     removeMessage(chat.id, pending.id);
@@ -90,14 +91,19 @@ export function useChatActions({ currentChat, store, work, reportFailure, notify
       for (const updated of result.messages) replaceMessage(chatId, updated);
     } catch (error) {
       replaceMessage(chatId, message);
-      reportFailure("That reaction didn't stick. Try again.", error);
+      reportFailure(saidByServer(error, "That reaction didn't stick. Try again."), error);
     }
   }
 
-  // Question cards: the picks are the answer, then the bots reply.
+  // Question cards: the picks are the answer, then the bots reply. A card is answered once: pressed again before the
+  // server has the first answer, nothing more is sent.
+  const cardsAnswering = new Set();
   async function answerChoice({ message, selected, repository = null }) {
     const chat = currentChat.value;
     const chatId = chat.id;
+    const card = `${chatId}:${message.id}`;
+    if (cardsAnswering.has(card)) return;
+    cardsAnswering.add(card);
     try {
       const result = await chatsApi.answer(chatId, message.id, selected, repository);
       appendMessages(chatId, result.messages);
@@ -111,8 +117,10 @@ export function useChatActions({ currentChat, store, work, reportFailure, notify
       // The chat the card was in, as it is now while it's still open: another may have opened meanwhile.
       if ((currentChat.value?.id === chatId ? currentChat.value : chat).onboardingStep) return;
     } catch (error) {
-      reportFailure("That answer didn't go through. Try again.", error);
+      reportFailure(saidByServer(error, "That answer didn't go through. Try again."), error);
       return;
+    } finally {
+      cardsAnswering.delete(card);
     }
     await requestReply(chatId, { afterCard: true });
   }
@@ -128,7 +136,7 @@ export function useChatActions({ currentChat, store, work, reportFailure, notify
       appendMessages(chatId, result.messages);
     } catch (error) {
       onFail();
-      reportFailure(error?.message || "That didn't go through. Try again.", error);
+      reportFailure(saidByServer(error, "That didn't go through. Try again."), error);
       return;
     }
     if (answer.action === "send" && result.messages[0]?.body.status === "send") await requestReply(chatId, { afterCard: true });
@@ -141,7 +149,7 @@ export function useChatActions({ currentChat, store, work, reportFailure, notify
       const result = await chatsApi.settleSecureForm(chatId, message.id, answer);
       appendMessages(chatId, result.messages);
     } catch (error) {
-      reportFailure(error?.message || "That didn't go through. Try again.", error);
+      reportFailure(saidByServer(error, "That didn't go through. Try again."), error);
       return;
     }
     await requestReply(chatId, { afterCard: true });
@@ -154,7 +162,7 @@ export function useChatActions({ currentChat, store, work, reportFailure, notify
       const result = await chatsApi.voiceCall(chatId, botId, seconds);
       appendMessages(chatId, result.messages);
     } catch (error) {
-      reportFailure("The conversation's record didn't save.", error);
+      reportFailure(saidByServer(error, "The conversation's record didn't save."), error);
     }
   }
 
@@ -171,7 +179,7 @@ export function useChatActions({ currentChat, store, work, reportFailure, notify
       }
       onDone();
     } catch (error) {
-      reportFailure(error?.message || "That discussion didn't start. Try again.", error);
+      reportFailure(saidByServer(error, "That discussion didn't start. Try again."), error);
     }
   }
 
@@ -186,16 +194,23 @@ export function useChatActions({ currentChat, store, work, reportFailure, notify
       const { stopped } = await chatsApi.stopWork(chatId);
       if (!stopped) notify("Nothing here was running that Stop can end. A request between bots or a discussion stops from its own card.");
     } catch (error) {
-      reportFailure(error?.code === "bots_stop_not_yours" ? error.message : "That couldn't be stopped. Try again.", error);
+      reportFailure(saidByServer(error, "That couldn't be stopped. Try again."), error);
     }
   }
 
   // The person stops a request between bots from its card (D-46); the cards update on their own.
-  async function cancelRequest(requestId) {
+  // A request between bots' Cancel: asked once while it's on its way; a failure tells the card, which can be pressed again.
+  const requestsCancelling = new Set();
+  async function cancelRequest(requestId, onFail = () => {}) {
+    if (requestsCancelling.has(requestId)) return;
+    requestsCancelling.add(requestId);
     try {
       await botsApi.cancelRequest(requestId);
     } catch (error) {
-      reportFailure("That request couldn't be cancelled. Try again.", error);
+      onFail();
+      reportFailure(saidByServer(error, "That request couldn't be cancelled. Try again."), error);
+    } finally {
+      requestsCancelling.delete(requestId);
     }
   }
 

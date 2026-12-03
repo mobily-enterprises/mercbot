@@ -1,5 +1,6 @@
 <script setup>
-import { computed, reactive, ref, watch } from "vue";
+import { computed, reactive, ref, useId, watch } from "vue";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import SelectField from "@jskit-ai/http-web/client/components/SelectField";
 import { calculate, formulaRecord, isCalculated, isFileField, isRollup, isWorkedOut, limitProblem, showValue } from "@local/apps/shared";
 import { appsApi, errorText } from "./appsApi.js";
@@ -7,6 +8,7 @@ import { useLinkPickers } from "./linkPickers.js";
 import { EMAIL, SHARED_TYPES, TEXT_INPUT, inputOf, personChoices, storedOf } from "./fieldValues.js";
 import RecordFileField from "./RecordFileField.vue";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
+import { useReturnFocus } from "../mercbot/useReturnFocus.js";
 
 // Adding or editing one record in the Data tab (D-35). Inputs follow the field types; links pick a
 // record of the target table, searched on the server as the person types. Calculated fields (D-78)
@@ -22,8 +24,11 @@ const props = defineProps({
   // The home's people ({ id, name }), for person fields.
   people: { type: Array, default: () => [] }
 });
+useReturnFocus(() => props.open);
 // `changed`: the record was saved, but a file after it failed: the table reads it again while the dialog stays open.
 const emit = defineEmits(["update:open", "saved", "changed"]);
+// Its title names it, for a screen reader as it opens.
+const titleId = useId();
 
 const draft = reactive({});
 // The files chosen for file and picture fields, by field id, uploaded after the save.
@@ -169,13 +174,13 @@ async function save() {
 </script>
 
 <template>
-  <v-dialog :model-value="open" max-width="560" @update:model-value="emit('update:open', $event)">
+  <v-dialog :model-value="open" max-width="560" :aria-labelledby="titleId" @update:model-value="emit('update:open', $event)">
     <v-card v-if="table" rounded="lg" class="pa-4">
-      <div class="mb-4">{{ record ? `Edit ${table.label}` : `New in ${table.label}` }}</div>
+      <div :id="titleId" class="mb-4">{{ record ? `Edit ${table.label}` : `New in ${table.label}` }}</div>
       <template v-for="field in fields" :key="field.id">
         <!-- readable-check: allow selection-field - data: a choice field's options are part of its table's definition, which the dialog was given -->
         <v-select v-if="field.type === 'choice'" v-model="draft[field.id]" :items="field.options?.choices || []" :label="labelOf(field)" :error-messages="problemOf(field)" variant="outlined" density="comfortable" clearable />
-        <SelectField v-else-if="field.type === 'link'" v-model="draft[field.id]" :items="links.choices[field.id] || []" :loading="Boolean(links.loading[field.id])" searchable no-filter :label="labelOf(field)" :error-messages="problemOf(field)" variant="outlined" density="comfortable" clearable @update:search="(text) => links.search(field.id, text, draft[field.id])" />
+        <SelectField v-else-if="field.type === 'link'" v-model="draft[field.id]" :items="links.choices[field.id] || []" :loading="Boolean(links.loading[field.id])" searchable no-filter :label="labelOf(field)" :error-messages="problemOf(field) || links.problem(field.id)" variant="outlined" density="comfortable" clearable @update:search="(text) => links.search(field.id, text, draft[field.id])" />
         <v-switch v-else-if="field.type === 'yesno'" v-model="draft[field.id]" :label="field.label" color="primary" inset hide-details class="mb-4" />
         <!-- readable-check: allow selection-field - data: the home's people come with the Data tab's tables, read once -->
         <v-select v-else-if="field.type === 'person'" v-model="draft[field.id]" :items="personChoices(people, record?.[field.id])" item-title="name" item-value="id" :label="labelOf(field)" :error-messages="problemOf(field)" variant="outlined" density="comfortable" clearable />
@@ -240,9 +245,7 @@ async function save() {
       <v-alert v-if="problem" type="error" variant="tonal" density="compact" class="mb-3">{{ problem }}</v-alert>
       <div class="d-flex justify-end ga-2">
         <v-btn variant="text" :disabled="saving" @click="emit('update:open', false)">Cancel</v-btn>
-        <v-btn color="primary" variant="flat" :disabled="!valid || saving" @click="save">
-          {{ sending.field ? "Waiting for the file…" : saving ? "Saving…" : "Save" }}
-        </v-btn>
+        <v-btn v-pending="saving" color="primary" variant="flat" :disabled="!valid" @click="save">Save</v-btn>
       </div>
     </v-card>
   </v-dialog>

@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref, watch } from "vue";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { useDisplay } from "vuetify";
 import { useRouter } from "vue-router";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
@@ -9,6 +10,7 @@ import { appGlyph } from "./appRuntime.js";
 import AppTile from "./AppTile.vue";
 import { iconGroups, iconWords, lookToSave, startingLook } from "./appIconChoices.js";
 import { APP_COLOURS } from "@/theme/palettes.js";
+import { useReturnFocus } from "../mercbot/useReturnFocus.js";
 
 // Choosing an app's picture and colour (D-141): the pictures by group with a search, the tile colours, and a preview.
 // It answers the choice with "save"; the caller sends it and closes the dialog. Ask the Builder to draw one opens the
@@ -23,6 +25,7 @@ const props = defineProps({
   picture: { type: String, default: null },
   saving: { type: Boolean, required: true }
 });
+useReturnFocus(() => props.open);
 const emit = defineEmits(["update:open", "save", "failed"]);
 const router = useRouter();
 const paths = usePaths();
@@ -108,7 +111,7 @@ async function draw() {
         <v-btn variant="text" prepend-icon="$smartToy" :disabled="saving" @click="draw">Ask the Builder to draw one</v-btn>
         <v-spacer />
         <v-btn variant="text" :disabled="saving" @click="close">Cancel</v-btn>
-        <v-btn variant="flat" color="primary" :disabled="saving" @click="emit('save', lookToSave(chosen))">{{ saving ? "Saving…" : "Save" }}</v-btn>
+        <v-btn v-pending="saving" variant="flat" color="primary" @click="emit('save', lookToSave(chosen))">Save</v-btn>
       </v-card-actions>
     </v-card>
   </v-dialog>

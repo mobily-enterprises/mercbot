@@ -31,6 +31,14 @@ const queryName = computed(() => (creating.value ? null : runtime.referenced(pro
 const table = computed(() => (creating.value ? runtime.tableNamed(props.node.table) : runtime.queryTable(queryName.value)));
 const record = computed(() => (creating.value ? null : runtime.data[queryName.value]));
 const loading = computed(() => !creating.value && runtime.loading.has(queryName.value));
+// Why an edit form has no record: its read failed or its table is private (the runtime's `attention`), else it isn't
+// there. A read that failed offers Try again, which reads it again.
+const missing = computed(() => {
+  const why = runtime.attention?.[queryName.value];
+  if (why === "private") return { text: "This record isn't available to you: its table is private.", retry: false };
+  if (why === "failed") return { text: "This record couldn't load.", retry: true };
+  return { text: "This record doesn't exist.", retry: false };
+});
 const draft = reactive({});
 // The file field being uploaded or taken away (`field`, its `file`, how much has gone and how to stop it), and the one
 // that didn't go up (`failed`, why, and its file for Try again). `steps`: the button a new record's file waits on, which
@@ -50,8 +58,10 @@ const entries = computed(() => (props.node.fields || [])
 const pending = reactive({});
 
 // A link field's picker: the record it links to now, and the records it can be set to, read through the screen's
-// runtime (a page of 100, or those whose title has what was typed), so a visitor sees only what they may read.
-const links = reactive({ now: {}, choices: {}, loading: {} });
+// runtime (a page of 100, or those whose title has what was typed), so a visitor sees only what they may read. A read
+// that failed says so under the field (`failed`) until the next one answers.
+const links = reactive({ now: {}, choices: {}, loading: {}, failed: {} });
+const linkProblem = (key) => (links.failed[key] ? "The records to pick from couldn't load. Type to search again." : "");
 const searching = {};
 // Each field's searches in order: only the last one's answer shows, whichever answers last.
 const asked = {};
@@ -65,8 +75,12 @@ async function findLinks(key, text = "") {
       if (turn !== asked[key]) return;
       const now = links.now[key];
       links.choices[key] = now && !items.some((item) => item.value === now.value) ? [now, ...items] : items;
+      links.failed[key] = false;
     } catch {
-      if (turn === asked[key]) links.choices[key] = links.now[key] ? [links.now[key]] : [];
+      if (turn === asked[key]) {
+        links.choices[key] = links.now[key] ? [links.now[key]] : [];
+        links.failed[key] = true;
+      }
     } finally {
       if (turn === asked[key]) links.loading[key] = false;
     }
@@ -317,7 +331,10 @@ provide(APP_FORM_KEY, {
     <template v-if="loading">
       <v-skeleton-loader v-for="index in entries.length || 3" :key="index" type="text" class="mb-4" />
     </template>
-    <div v-else-if="!creating && !record" class="text-on-surface-variant">This record doesn't exist.</div>
+    <div v-else-if="!creating && !record" class="d-flex align-center flex-wrap ga-2 text-on-surface-variant" role="status" data-testid="app-form-missing">
+      {{ missing.text }}
+      <v-btn v-if="missing.retry" variant="text" size="small" @click="runtime.load(queryName)">Try again</v-btn>
+    </div>
     <template v-else>
       <!-- While a new record's file goes up, what was typed waits with it: Cancel on its card stays enabled. A record of
            a table the person may only read shows its values, which they can't change (appReadOnly.js). -->
@@ -427,10 +444,12 @@ provide(APP_FORM_KEY, {
               searchable
               no-filter
               :clearable="!entry.def.options?.required"
-              :label="entry.def.label"
+              :label="labelOf(entry)"
+              :error-messages="shownProblem(entry) || linkProblem(entry.field)"
               variant="outlined"
               density="comfortable"
               class="mb-2"
+              @update:model-value="touched.add(entry.field)"
               @focus="!links.choices[entry.field] && findLinks(entry.field)"
               @update:search="(text) => findLinks(entry.field, text)"
             />

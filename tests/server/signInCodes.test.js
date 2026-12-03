@@ -150,7 +150,7 @@ function signInTool({
   });
   // The approved card's action runs for the person who answered it, on the same computer (botCards.answerChoice).
   const approve = (args) => SIGN_IN_CODE_ACTIONS.fill_sign_in_code.run({ integrations, call, computer, computerId: "11" }, args);
-  return { tool: tools.tools.fillSignInCode, start: tools.tools.startSignIn, finished: tools.finished, approve, typed, before, after, read, started, ended, signIns };
+  return { tool: tools.tools.fillSignInCode, start: tools.tools.startSignIn, finished: tools.finished, approve, computer, typed, before, after, read, started, ended, signIns };
 }
 
 test("a code the site emailed is typed into its page from the person's own inbox, never shown, and only the site's own mail counts", async (context) => {
@@ -210,6 +210,45 @@ test("a page on another site gets no code, and with nothing found the bot uses t
   const noInbox = signInTool({ accounts: [{ id: "2", pluginId: "outlook", label: "office@example.org", userId: "8" }] });
   const without = await noInbox.tool.execute({ site: "example.com" });
   assert.equal(without.status, "no inbox to check", "a mailbox someone else in the home connected isn't the person's");
+});
+
+// A mailbox that can't be read (its sign-in expired, its app refused) is named with why: never taken for one with no
+// code, which would send the person to look for an email that may well be there.
+test("a mailbox that can't be read is named with why, to the bot and on the person's card, never taken for no code", async (context) => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ error: { message: "Invalid Credentials" } }), { status: 401 });
+  context.after(() => {
+    globalThis.fetch = original;
+  });
+  const expired = signInTool();
+  const { answer } = await lookedFor(context, () => expired.tool.execute({ site: "example.com" }));
+  assert.equal(answer.status, "inbox not read");
+  assert.equal(answer.note,
+    "Couldn't read Gmail: Pat · pat@example.org (Google refused: the connection may need signing in again in Connect apps.), so the code " +
+      "wasn't looked for there. Tell the person in a line; if they'd rather not sign it in again, use ask_for_login with kind code.");
+  assert.deepEqual(expired.typed, []);
+
+  const url = "https://docs.example.com/forms/d/e/1FAIpQLSf-form/viewform";
+  const card = signInTool({ url, inChain: false });
+  const said = await card.approve({ url, site: "example.com", from: "no-reply@example.com" });
+  assert.equal(said.body.text, "Couldn't type in the sign-in code");
+  assert.equal(said.body.detail,
+    "Couldn't read Gmail: Pat · pat@example.org (Google refused: the connection may need signing in again in Connect apps.), so the code " +
+      "wasn't looked for there. Once it can be read, ask again.");
+});
+
+test("a card's code that never came, or a page with no field for it, says what to do next", async (context) => {
+  fakeMail(context, { "/messages?q=after": { messages: [] } });
+  const url = "https://docs.example.com/forms/d/e/1FAIpQLSf-form/viewform";
+  const none = signInTool({ url, inChain: false });
+  const missed = await none.approve({ url, site: "example.com", from: "nobody@example.com" });
+  assert.equal(missed.body.detail,
+    "No email with a code from nobody@example.com came to their own inboxes in the last 10 minutes. Ask the site to send a new code, then ask again.");
+  codeMail(context, "Forms <nobody@example.com>");
+  const fieldless = signInTool({ url, inChain: false });
+  fieldless.computer.fill = async () => ({ filled: [], url });
+  const nowhere = await fieldless.approve({ url, site: "example.com", from: "nobody@example.com" });
+  assert.equal(nowhere.body.detail, `The page ${url} has no field for a code right now. Open the page that asks for the code, then ask again.`);
 });
 
 test("the code is typed only into a page of the site that sent it, whatever site the bot names", async (context) => {

@@ -121,16 +121,16 @@ test("the Vault is the home's: everyone in it reads its items, and an item is de
 
   const { item } = await account.addVaultItem({ kind: "contact", data: { label: "Office", fullName: "Front desk" } }, as(kim));
   assert.equal(item.madeBy, kim);
-  assert.deepEqual((await account.vault(as(lee))).items.map((entry) => entry.id), [item.id], "Lee reads Kim's item: it's the home's");
+  assert.deepEqual((await account.vault({}, as(lee))).items.map((entry) => entry.id), [item.id], "Lee reads Kim's item: it's the home's");
   await assert.rejects(account.deleteVaultItem(item.id, as(lee)), { statusCode: 403, code: "account_vault_delete_forbidden" });
   const second = (await account.addVaultItem({ kind: "contact", data: { fullName: "Courier" } }, as(lee))).item;
   assert.deepEqual(await account.deleteVaultItem(second.id, as(lee)), { deleted: second.id }, "who added it deletes it");
   assert.deepEqual(await account.deleteVaultItem(item.id, owner), { deleted: item.id }, "an owner deletes anyone's");
-  assert.deepEqual((await account.vault(as(kim))).items, []);
+  assert.deepEqual((await account.vault({}, as(kim))).items, []);
   // Another home's Vault is another home's.
   const other = await homeOfPeople(kit, ["Sam"]);
   await account.addVaultItem({ kind: "contact", data: { fullName: "Elsewhere" } }, memberOptions({ userId: other.people[0], homeId: other.homeId }));
-  assert.deepEqual((await account.vault(as(kim))).items, []);
+  assert.deepEqual((await account.vault({}, as(kim))).items, []);
 });
 
 test("a card that names nobody is answered only in a person's own chat with its bot, by them", async (context) => {

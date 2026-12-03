@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from "vue";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import AppIconPicker from "./AppIconPicker.vue";
 import AppLogic from "./AppLogic.vue";
@@ -14,6 +15,7 @@ import { toYaml } from "./yaml.js";
 import extensions from "../mercbot/extensions.js";
 import MercbotConfirmDialog from "../mercbot/MercbotConfirmDialog.vue";
 import { removeQuestion } from "./appRemoval.js";
+import { useReturnFocus } from "../mercbot/useReturnFocus.js";
 
 // Behind an app (D-35): what it is, its screens (read-only source), the tables it uses, its
 // versions with Restore, and the changes made through it. Code and screens are never edited here:
@@ -40,8 +42,14 @@ const tables = ref(null);
 const alsoUsing = (table) => otherApps(app.value, table);
 const source = ref(null);
 const confirm = ref(null);
+useReturnFocus(() => Boolean(source.value));
+useReturnFocus(() => Boolean(confirm.value));
 const restoring = ref(false);
+// What didn't load or didn't work, said above the tabs; `retry` reads again what didn't load (Try again).
 const problem = ref("");
+const retry = ref(null);
+// Whether the first page of versions is in: until then the Versions tab shows their shape.
+const versionsRead = ref(false);
 
 const app = computed(() => props.loaded.app);
 const definition = computed(() => props.loaded.definition);
@@ -51,26 +59,37 @@ const formulas = computed(() => Object.entries(definition.value?.formulas || {})
 // Parts that still point at a removed field are skipped when the app runs.
 const hidden = computed(() => (JSON.stringify(definition.value || {}).match(/\bf_[0-9a-z]{16}\b/gu) || []).length);
 
+function failed(error, fallback, again = null) {
+  problem.value = errorText(error, fallback);
+  retry.value = again;
+}
 async function load() {
   problem.value = "";
+  retry.value = null;
   try {
     const [versionList, tableList] = await Promise.all([appsApi.versions(app.value.slug), appsApi.tables({ app: app.value.id })]);
     versions.value = versionList.versions;
     moreVersions.value = versionList.more;
     tables.value = tableList.tables;
+    versionsRead.value = true;
   } catch (error) {
-    problem.value = error?.message || "Details couldn't load.";
+    failed(error, "Details couldn't load.", load);
   }
 }
 async function olderVersions() {
   problem.value = "";
+  retry.value = null;
   try {
     const older = await appsApi.versions(app.value.slug, versions.value.at(-1)?.id);
     versions.value = [...versions.value, ...older.versions];
     moreVersions.value = older.more;
   } catch (error) {
-    problem.value = error?.message || "Details couldn't load.";
+    failed(error, "The older versions couldn't load.", olderVersions);
   }
+}
+/** Try again: what didn't load, read again. */
+async function tryAgain() {
+  if (retry.value) await retry.value();
 }
 watch(() => app.value?.id, load, { immediate: true });
 
@@ -88,6 +107,7 @@ const look = reactive({ color: "", density: "" });
 const savingLook = ref(false);
 watch(() => app.value?.id, () => Object.assign(look, { color: app.value?.themeOverride?.color || "", density: app.value?.themeOverride?.density || "" }), { immediate: true });
 async function saveLook() {
+  if (savingLook.value) return;
   savingLook.value = true;
   try {
     await appsApi.setAppTheme(app.value.slug, { color: look.color.trim() || undefined, density: look.density || undefined });
@@ -139,7 +159,7 @@ async function restore() {
     await load();
     emit("restored", result);
   } catch (error) {
-    problem.value = error?.message || "Restoring didn't work.";
+    failed(error, "Restoring didn't work. Try again.");
   } finally {
     restoring.value = false;
   }
@@ -156,7 +176,10 @@ async function restore() {
       <v-tab value="versions">Versions</v-tab>
       <v-tab value="activity">Activity</v-tab>
     </v-tabs>
-    <v-alert v-if="problem" type="error" variant="tonal" density="compact" class="ma-3">{{ problem }}</v-alert>
+    <v-alert v-if="problem" type="error" variant="tonal" density="compact" class="ma-3" data-testid="app-details-problem">
+      {{ problem }}
+      <template v-if="retry" #append><v-btn variant="text" size="small" @click="tryAgain">Try again</v-btn></template>
+    </v-alert>
     <v-alert v-if="hidden" type="warning" variant="tonal" density="compact" class="ma-3">
       {{ hidden }} part{{ hidden === 1 ? "" : "s" }} of this app {{ hidden === 1 ? "uses" : "use" }} a removed field and {{ hidden === 1 ? "is" : "are" }} hidden. Ask the Builder to tidy the app.
     </v-alert>
@@ -168,7 +191,7 @@ async function restore() {
           <span>{{ app.name }}</span>
           <v-btn v-if="loaded.canManage && app.kind !== 'view'" size="small" variant="text" data-testid="app-rename" @click="renaming = true">Rename</v-btn>
         </div>
-        <AppRenameDialog :app="renaming ? app : null" @close="renaming = false" @renamed="() => { renaming = false; emit('themed'); }" @failed="(message) => { renaming = false; emit('failed', message); }" />
+        <AppRenameDialog :app="renaming ? app : null" @close="renaming = false" @renamed="() => { renaming = false; emit('themed'); }" />
         <div class="text-on-surface-variant">Address</div>
         <div class="mb-3 app-details__address" data-testid="app-address">{{ paths.page(`/apps/${app.slug}`) }}</div>
         <div class="text-on-surface-variant">Live version</div>
@@ -210,7 +233,7 @@ async function restore() {
             <v-select v-model="look.density" :items="[{ value: '', title: 'The home’s spacing' }, { value: 'comfortable', title: 'Comfortable' }, { value: 'compact', title: 'Compact' }]" label="Spacing" variant="outlined" density="compact" hide-details :disabled="savingLook" />
           </div>
           <div class="d-flex justify-end mb-4">
-            <v-btn size="small" variant="flat" color="primary" :disabled="savingLook" @click="saveLook">{{ savingLook ? "Saving…" : "Save look" }}</v-btn>
+            <v-btn v-pending="savingLook" size="small" variant="flat" color="primary" @click="saveLook">Save look</v-btn>
           </div>
         </template>
         <template v-for="(part, at) in parts" :key="at">
@@ -255,11 +278,12 @@ async function restore() {
             <v-list-item v-for="[name, entry] in formulas" :key="name" :title="`${name}(${(entry.params || []).join(', ')})`" :subtitle="entry.formula" />
           </v-list>
         </div>
-        <AppLogic :slug="app.slug" @ask="(about) => emit('ask', about)" />
+        <AppLogic :slug="app.slug" @ask="(about) => emit('ask', about)" @failed="(message) => emit('failed', message)" />
       </template>
 
       <template v-else-if="tab === 'versions'">
-        <v-list density="compact" class="pa-0">
+        <v-skeleton-loader v-if="!versionsRead && !problem" type="list-item-two-line@3" />
+        <v-list v-else density="compact" class="pa-0">
           <v-list-item v-for="version in versions" :key="version.id" :title="version.draft ? 'Draft' : `Version ${version.number}${version.live ? ' · live' : ''}`" :subtitle="[version.summary, by(version), when(version.publishedAt || version.updatedAt)].filter(Boolean).join(' · ')">
             <template #append>
               <v-btn v-if="!version.draft && !version.live" size="small" variant="text" @click="confirm = version">Restore</v-btn>
@@ -285,7 +309,7 @@ async function restore() {
         <div class="mb-4">Restore version {{ confirm.number }}? It becomes a new live version; nothing is lost.</div>
         <div class="d-flex justify-end ga-2">
           <v-btn variant="text" @click="confirm = null">Cancel</v-btn>
-          <v-btn color="primary" variant="flat" :disabled="restoring" @click="restore">{{ restoring ? "Restoring…" : "Restore" }}</v-btn>
+          <v-btn v-pending="restoring" color="primary" variant="flat" @click="restore">Restore</v-btn>
         </div>
       </v-card>
     </v-dialog>

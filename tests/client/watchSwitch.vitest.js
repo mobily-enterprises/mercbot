@@ -15,17 +15,23 @@ vi.mock("vue", async (importOriginal) => {
 });
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => path }) }));
 const watch = (id, name, extra) => ({ id, name, on: "create", table: "Orders", condition: null, enabled: true, canResume: false, ...extra });
+// Watches a test adds to the bot's list, for as long as it runs.
+const added = vi.hoisted(() => ({ watches: [], setWatch: null }));
 const refusal = vi.hoisted(() => Object.assign(new Error("Only whoever set this watch up can resume it."), { status: 403 }));
 vi.mock("../../src/components/apps/appsApi.js", () => ({
   appsApi: {
     builder: async () => ({ builder: null, canManage: false }),
-    setWatch: async () => { throw refusal; },
+    setWatch: async (id, enabled) => {
+      if (added.setWatch) return added.setWatch(id, enabled);
+      throw refusal;
+    },
     removeWatch: async () => { throw refusal; },
     watches: async () => ({
       watches: [
         watch("1", "New orders", {}),
         watch("2", "Big orders", { enabled: false }),
-        watch("3", "Late orders", { enabled: false, canResume: true })
+        watch("3", "Late orders", { enabled: false, canResume: true }),
+        ...added.watches
       ]
     })
   }
@@ -39,6 +45,33 @@ describe("a bot's watches", () => {
     const html = await renderToString(app);
     const switches = [...html.matchAll(/<input[^>]*>/gu)].map(([input]) => `${/aria-label="([^"]*)"/u.exec(input)?.[1]}${/\sdisabled(?=[\s>=]|$)/u.test(input) ? ", held" : ""}`);
     expect(switches).toEqual(["Pause New orders", "Resume Big orders, held", "Resume Late orders"]);
+  });
+
+  it("says why Mercbot paused one by itself, under its name", async () => {
+    added.watches = [watch("4", "Old orders", { enabled: false, canResume: true, pauseReason: "bot_archived", pausedWhy: "Mercbot paused it: its bot was archived." })];
+    const app = createSSRApp({ render: () => h(MercbotAppsSection, { bot: { id: "7", name: "Chef" } }) });
+    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+    const html = await renderToString(app);
+    const why = [...html.matchAll(/data-watch="([^"]*)"[\s\S]*?(?=data-watch=|$)/gu)].map(([row, name]) => [name, /data-paused-why[^>]*>([^<]*)</u.exec(row)?.[1] ?? null]);
+    added.watches = [];
+    expect(why).toEqual([["New orders", null], ["Big orders", null], ["Late orders", null], ["Old orders", "Mercbot paused it: its bot was archived."]]);
+  });
+
+  it("no longer says why Mercbot paused one once it's switched, by its maker", async () => {
+    added.setWatch = async (id, enabled) => ({ id, enabled });
+    const app = createSSRApp({ render: () => h(MercbotAppsSection, { bot: { id: "7", name: "Chef" } }) });
+    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+    const old = watch("4", "Old orders", { enabled: false, canResume: true, pauseReason: "bot_archived", pausedWhy: "Mercbot paused it: its bot was archived." });
+    app.mixin({
+      async serverPrefetch() {
+        if (this.$.type !== MercbotAppsSection) return;
+        await this.$.setupState.toggle(old);
+        await this.$.setupState.toggle(old);
+      }
+    });
+    await renderToString(app);
+    added.setWatch = null;
+    expect([old.enabled, old.pausedWhy]).toEqual([false, null]);
   });
 
   it("passes a refused pause or remove on to the card, keeping the watch as it was", async () => {

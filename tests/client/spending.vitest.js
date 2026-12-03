@@ -28,7 +28,7 @@ describe("what a failed request says to the person", () => {
     expect(saidByServer(refused(400, "Name a month as YYYY-MM."), fallback)).toBe("Name a month as YYYY-MM.");
     expect(saidByServer(refused(403, "Only the home's owners and admins see its spending."), fallback)).toBe("Only the home's owners and admins see its spending.");
     expect(saidByServer(refused(429, "Too many requests. Try again in 12 seconds."), fallback)).toBe("Too many requests. Try again in 12 seconds.");
-    expect(saidByServer(refused(502, "The mail service didn't answer. Try again in a moment."), fallback)).toBe("The mail service didn't answer. Try again in a moment.");
+    expect(saidByServer(refused(502, "The mail service didn't answer. Try again in a moment.", { code: "mail_unavailable" }), fallback)).toBe("The mail service didn't answer. Try again in a moment.");
     // The transport's own wording, a hidden server failure and no request at all keep the fallback.
     expect(saidByServer(refused(0, "Failed to fetch"), fallback)).toBe(fallback);
     expect(saidByServer(refused(404, "Request failed with status 404."), fallback)).toBe(fallback);

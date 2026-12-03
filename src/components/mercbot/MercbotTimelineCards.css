@@ -225,6 +225,31 @@
   width: 100%;
 }
 
+/* A chart that couldn't load keeps a chart's shape (a 16:9 slide, as the office apps draw it). */
+.mb-chart__open--failed {
+  aspect-ratio: 16 / 9;
+  background: rgb(var(--v-theme-surface-container-high));
+}
+
+/* A picture a bot drew, a chart or an attached image that couldn't load: its tile says so, at its size, and opens
+   nothing. */
+.mb-picture-failed {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 12px;
+  color: rgb(var(--v-theme-on-surface-variant));
+  text-align: center;
+  cursor: default;
+}
+
+.mb-picture-failed__words {
+  font-size: 13px;
+  line-height: 18px;
+}
+
 .mb-drive-files {
   display: flex;
   flex-direction: column;
@@ -355,6 +380,24 @@
 
 .mb-shot img.mb-shot__img--loaded {
   opacity: 1;
+}
+
+/* A screenshot that couldn't load: its tile says so, in place of the picture, and opens nothing. */
+.mb-shot--failed {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 12px;
+  color: rgb(var(--v-theme-on-surface-variant));
+  text-align: center;
+  cursor: default;
+}
+
+.mb-shot__failed {
+  font-size: 13px;
+  line-height: 18px;
 }
 
 .mb-connect {

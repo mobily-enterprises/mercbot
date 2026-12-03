@@ -427,6 +427,28 @@ test("only the card's person can start its follow-up, from a connect card still 
   assert.equal(await followUp(), undefined, "no refused press keeps a follow-up");
 });
 
+// Two presses of one card at once (two tabs, or a double click reaching two servers): the card is claimed before its row
+// is kept, so the second waits for the first and is refused, never a server error on the card's one waiting row.
+test("a connect card pressed twice at once keeps one waiting row, and the second press is refused as the card already connecting", async (context) => {
+  const { knex, b, a, card, bot, as, followUp, cardStatus } = await setup(context);
+  // The card's row held until both presses have read the card and wait on the database, so they meet there.
+  const holding = await knex.transaction();
+  await holding("messages").where({ id: card.id }).forUpdate().first();
+  const pressing = Promise.allSettled([
+    a.turns.chat.connectFromCard(bot.chat_id, card.id, {}, as),
+    b.turns.chat.connectFromCard(bot.chat_id, card.id, {}, as)
+  ]);
+  const waiting = () => knex.raw("select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'");
+  for (let looks = 0; looks < 500 && (await waiting()).rows[0].n < 2; looks += 1) await new Promise(setImmediate);
+  await holding.commit();
+  const presses = await pressing;
+  const refused = presses.filter((press) => press.status === "rejected").map((press) => [press.reason.statusCode, press.reason.code, press.reason.message]);
+  assert.deepEqual(refused, [[409, "bots_connect_card_closed", "That card isn't waiting for its app any more."]]);
+  assert.equal(presses.filter((press) => press.status === "fulfilled").length, 1);
+  assert.equal(await cardStatus(), "connecting");
+  assert.ok(await followUp(), "one waiting row");
+});
+
 test("a sweep's statements and a sign-in's marking don't grow with the cards waiting, and read through their indexes", async (context) => {
   const { knex, a, userId, homeId } = await setup(context);
   // `count` more cards waiting for a sign-in, each another person's, in a chat of another home, which a sign-in in the

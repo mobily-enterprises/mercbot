@@ -53,17 +53,17 @@ export function templatePlaces(template) {
  * The page of a record: `template` with each place filled, the record's (by field id, as the gate reads it) and each
  * lines place's rows (`lines`, by the place's text, each `{ table, records }`), in a whole page unless it is one.
  */
-export function fillTemplate(template, table, record, lines = new Map()) {
+export function fillTemplate(template, table, record, lines = new Map(), { timeZone } = {}) {
   const body = String(template).replace(PLACE, (_match, inside) => {
     const trimmed = inside.trim();
     if (!trimmed.startsWith("lines:")) {
       const field = fieldOf(table, trimmed);
-      return escaped(showValue(field, record[field.id]));
+      return escaped(showValue(field, record[field.id], { timeZone }));
     }
     const { table: child, records } = lines.get(linesKey(trimmed));
     const fields = linesKey(trimmed).split(":")[3].split(",").map((key) => fieldOf(child, key));
     const head = fields.map((field) => `<th>${escaped(field.label)}</th>`).join("");
-    const rows = records.map((row) => `<tr>${fields.map((field) => `<td>${escaped(showValue(field, row[field.id]))}</td>`).join("")}</tr>`);
+    const rows = records.map((row) => `<tr>${fields.map((field) => `<td>${escaped(showValue(field, row[field.id], { timeZone }))}</td>`).join("")}</tr>`);
     return `<table><thead><tr>${head}</tr></thead><tbody>${rows.join("")}</tbody></table>`;
   });
   if (/^\s*<!doctype|^\s*<html/iu.test(body)) return body;
@@ -76,8 +76,10 @@ const fileName = (name) => `${String(name || "document").replace(/[^\p{L}\p{N} .
 /**
  * @param {object} dependencies
  * @param {import("./types.js").DataGate} dependencies.gate
+ * @param {{ zoneOf: (options: object) => Promise<string> }} dependencies.homeZone the home's time zone, which a document's
+ *   moments are printed in
  */
-export function createScriptDocs({ gate }) {
+export function createScriptDocs({ gate, homeZone }) {
   /**
    * The host's `docs` calls for one run: `pdf` and `text`, at most DOC_LIMITS.perRun of each.
    * @param {{ options: object, practice?: { simulated: object[] }, via: { script: string } }} ctx the run's gate ctx
@@ -107,7 +109,7 @@ export function createScriptDocs({ gate }) {
         }
         lines.set(key, { table: child, records });
       }
-      const html = fillTemplate(text, table, shown, lines);
+      const html = fillTemplate(text, table, shown, lines, { timeZone: await homeZone.zoneOf(ctx.options) });
       if (ctx.practice) {
         ctx.practice.simulated.push({ docs: { pdf: fileName(name) }, script: ctx.via.script });
         return { simulated: true };

@@ -84,7 +84,9 @@ export function fileKind(name) {
   return KINDS.find((kind) => kind.exts.includes(ext)) || { label: ext ? ext.toUpperCase() : "File", icon: "$draft" };
 }
 
+/** A size in bytes as people read it; "" for a size not known. */
 export function formatSize(bytes) {
+  if (bytes === null || bytes === undefined || bytes === "" || !Number.isFinite(Number(bytes))) return "";
   if (bytes < 1024) return `${bytes} B`;
   if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
   return bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`;

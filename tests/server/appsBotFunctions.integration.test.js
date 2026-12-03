@@ -115,13 +115,13 @@ test("an app's functions as its bot's tools", async (context) => {
 
   await context.test("a tool reads a private table only for whom its owners chose", async () => {
     const asKim = botFor({ call: home.memberOptions(kim, workspace, { role: "member", permissions: [] }) });
-    assert.equal((await call({ tool: "secret" }, asKim)).error, "Something went wrong in “The secret tool”: Error: Secret buys is private: only owners and admins can see its records.");
+    assert.equal((await call({ tool: "secret" }, asKim)).error, "Something went wrong in “The secret tool”: Secret buys is private: only owners and admins can see its records.");
     assert.equal(DATA((await call({ tool: "secret" })).result), 1);
   });
 
   await context.test("a tool not marked writes can't change records", async () => {
     const before = await buysCount();
-    assert.equal((await call({ tool: "sneaky" })).error, "Something went wrong in “The sneaky tool”: Error: records.create could change something, and this tool only reads: only an action marked writes may.");
+    assert.equal((await call({ tool: "sneaky" })).error, "Something went wrong in “The sneaky tool”: records.create could change something, and this tool only reads: only an action marked writes may.");
     assert.equal(await buysCount(), before);
   });
 

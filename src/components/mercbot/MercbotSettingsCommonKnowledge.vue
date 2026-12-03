@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted } from "vue";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
 import MercbotIconButton from "./MercbotIconButton.vue";
 import { entryLine, useCommonKnowledge } from "./useCommonKnowledge.js";
@@ -20,7 +21,9 @@ const removeOpen = computed({ get: () => Boolean(removing.value), set: (value) =
 <template>
   <section aria-label="Bots' common knowledge">
     <p class="mb-set-group">Every bot in this home reads it in every chat.</p>
-    <div v-if="!loaded && !loadFailed" class="mb-common__skeleton" aria-label="Loading common knowledge" />
+    <div v-if="!loaded && !loadFailed" class="mb-set-card mb-common__loading" aria-busy="true" aria-label="Loading common knowledge">
+      <v-skeleton-loader v-for="row in 2" :key="row" type="list-item-two-line" class="mb-set-row" />
+    </div>
     <p v-else-if="loadFailed" class="mb-common__note" role="alert">
       The home's common knowledge couldn't be loaded.
       <button type="button" class="mb-common__link" @click="load">Try again</button>
@@ -43,7 +46,7 @@ const removeOpen = computed({ get: () => Boolean(removing.value), set: (value) =
         </li>
       </ul>
       <p v-else class="mb-common__note">No common knowledge yet. Ask a bot to tell every bot something, such as a date or an allergy; it asks you first.</p>
-      <button v-if="next" type="button" class="mb-common__link" :disabled="loadingMore" @click="loadMore">Show older</button>
+      <button v-if="next" v-pending="loadingMore" type="button" class="mb-common__link" @click="loadMore">{{ loadingMore ? "Showing older…" : "Show older" }}</button>
     </template>
 
     <MercbotConfirmDialog
@@ -74,11 +77,8 @@ const removeOpen = computed({ get: () => Boolean(removing.value), set: (value) =
   color: rgb(var(--v-theme-on-surface-variant));
 }
 
-.mb-common__skeleton {
-  max-width: 636px;
-  height: 58px;
-  border-radius: 12px;
-  background: rgb(var(--v-theme-surface-container-high));
+.mb-common__loading :deep(.v-skeleton-loader) {
+  background: transparent;
 }
 
 .mb-common__link {
@@ -92,7 +92,7 @@ const removeOpen = computed({ get: () => Boolean(removing.value), set: (value) =
   cursor: pointer;
 }
 
-.mb-common__link:disabled {
+.mb-common__link[aria-disabled="true"] {
   color: rgb(var(--v-theme-on-surface-variant));
   cursor: default;
 }

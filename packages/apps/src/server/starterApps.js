@@ -57,7 +57,10 @@ export function createStarterApps({ appSettings, installTemplate, apps, ensureTa
     } catch (error) {
       console.warn(`Adding a home's starter apps failed; they're tried again at its next open: ${error?.message}`);
       const settings = await settingsOf(options);
-      if (settings) await appSettings.patch(settings.id, { starterAppsAt: null }, { ...options, returning: "none" }).catch(() => {});
+      if (settings) {
+        await appSettings.patch(settings.id, { starterAppsAt: null }, { ...options, returning: "none" }).catch((stuck) =>
+          console.warn("A home's starter apps couldn't be set to be tried again; they won't be added until it's cleared.", stuck));
+      }
     }
   }
 

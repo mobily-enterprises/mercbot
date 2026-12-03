@@ -68,7 +68,12 @@ export function startAppJobRunner({ jobs, systemContext, notices, run }) {
       // One stopped for its lease (RunTakenOver) is left to the server that carries it on.
       const work = Promise.resolve()
         .then(() => run(job, held.signal))
-        .then(() => "done", (error) => (error instanceof RunTakenOver ? null : "failed"))
+        .then(() => "done", (error) => {
+          if (error instanceof RunTakenOver) return null;
+          // Marked failed for its app; why goes to the log, where the server's people can see it.
+          console.error(`Apps task ${job.id} failed:`, error);
+          return "failed";
+        })
         .then((status) => status && jobs.finish(job, status, inHome(job)))
         .finally(() => {
           held.stop();

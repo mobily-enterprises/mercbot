@@ -28,3 +28,16 @@ describe("the help centre's search, when the pages can't be read", () => {
     page.unmount();
   });
 });
+
+describe("a help page whose text can't be read", () => {
+  it("says the page couldn't load, with Try again, rather than an empty page under its title", async () => {
+    vi.stubGlobal("window", { scrollTo: () => {}, location: { origin: "http://mercbot.test" } });
+    vi.stubGlobal("document", { title: "", getElementById: () => null });
+    route.params = { slug: "security" };
+    const page = bareMount(HelpCentre);
+    await vi.waitFor(() => expect(page.setup.pageFailed).toBe(true));
+    expect([page.setup.raw, typeof page.setup.readPage]).toEqual(["", "function"]);
+    page.unmount();
+    route.params = { slug: "files" };
+  });
+});

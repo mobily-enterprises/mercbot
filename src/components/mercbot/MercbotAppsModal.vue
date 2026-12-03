@@ -1,6 +1,7 @@
 <script setup>
 import { useDisplay } from "vuetify";
 import { computed, nextTick, ref, watch } from "vue";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { useRouter } from "vue-router";
 import MercbotAddAccount from "./MercbotAddAccount.vue";
 import MercbotAppPeople from "./MercbotAppPeople.vue";
@@ -8,6 +9,7 @@ import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotCredentialsForm from "./MercbotCredentialsForm.vue";
 import MercbotPluginLogo from "./MercbotPluginLogo.vue";
 import MercbotRequestPace from "./MercbotRequestPace.vue";
+import { saidByServer } from "./accountApi.js";
 import { openSignIn, pluginsApi } from "./pluginsApi.js";
 import { sleep } from "./chatsApi.js";
 import { useHomes } from "./homesApi.js";
@@ -17,6 +19,7 @@ import { useSignInWatch } from "./useSignInWatch.js";
 import { signInInThisTab } from "./signInReturn.js";
 import {
   BADGES,
+  BADGE_WORDS,
   MAIN_CATEGORIES,
   MORE_CATEGORIES,
   OVERVIEW_LIMIT,
@@ -35,6 +38,7 @@ import {
   worstState
 } from "./appsCatalogue.js";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
+import { useReturnFocus } from "./useReturnFocus.js";
 
 // Connect apps and skills: catalogue, app detail, Manage and private skill pages in one modal.
 // On a phone it fills the screen (D-36 UX bar).
@@ -52,11 +56,14 @@ const props = defineProps({
   startPage: { type: String, default: "" }
 });
 const open = defineModel({ type: Boolean, default: false });
+useReturnFocus(open);
 const emit = defineEmits(["failure"]);
 
 const plugins = ref([]);
 const skills = ref([]);
 const loaded = ref(false);
+// What the person reads when the list didn't load (the server's refusal, else Mercbot's words), or "".
+const loadProblem = ref("");
 const page = ref("catalogue");
 const category = ref("All");
 const query = ref("");
@@ -102,10 +109,17 @@ async function load() {
     if (skills.value === shown.skills) skills.value = result.skills;
     pasteSignIn.value = Boolean(result.pasteSignIn);
     managesHome.value = Boolean(result.managesHome);
+    loadProblem.value = "";
   } catch (error) {
-    emit("failure", error);
+    // Said in place, with Try again, rather than as a list with nothing in it.
+    loadProblem.value = saidByServer(error, "Your apps and skills didn't load.");
   }
   loaded.value = true;
+}
+
+function retryLoad() {
+  loaded.value = false;
+  load();
 }
 
 watch(open, async (value) => {
@@ -118,7 +132,7 @@ watch(open, async (value) => {
   const app = props.appId && plugins.value.find((plugin) => plugin.id === props.appId);
   if (app) openPlugin(app);
   else if (linked) openSkill(linked);
-  else if (props.skillId) showToast("That skill has been deleted.");
+  else if (props.skillId && !loadProblem.value) showToast("That skill has been deleted.");
   else if (page.value === "manage") {
     await nextTick();
     skillsHeading.value?.scrollIntoView({ block: "start" });
@@ -152,8 +166,9 @@ function openPlugin(plugin) {
 
 // Add to this home (D-110, D-111) adds the app, showing "adding", and never signs in: one people sign in to opens its page at the
 // Add account step, whose one button signs the new account in; one connected with the home's API credentials opens
-// their form.
+// their form. It is sent once: its button is pending (v-pending) while the app is added.
 async function install(plugin) {
+  if (busyId.value) return;
   // The home's API credentials (D-93) are its owners' and admins' to enter: the app's page says so.
   if (plugin.credentials?.home && !managesHome.value) {
     openPlugin(plugin);
@@ -232,6 +247,7 @@ const needsAccount = (plugin) => Boolean((plugin.oauth || plugin.mcp) && !plugin
 
 async function uninstall(plugin) {
   confirmingUninstall.value = false;
+  if (busyId.value) return;
   busyId.value = plugin.id;
   busyLabel.value = "Removing…";
   try {
@@ -253,6 +269,14 @@ async function copyShareLink(plugin) {
   }
 }
 
+// The dialog's name, as its page's heading says it: the catalogue, Your apps and skills, or the app or skill open.
+const dialogName = computed(() => ({
+  catalogue: "Connect apps",
+  manage: "Your apps and skills",
+  detail: current.value?.name,
+  skill: skill.value?.name
+})[page.value] || "Connect apps");
+
 function openTemplates() {
   window.open(paths.page("/", { surface: "templates" }), "_blank", "noopener");
 }
@@ -260,7 +284,7 @@ function openTemplates() {
 
 <template>
   <v-dialog v-model="open" width="800" scrollable :fullscreen="phone">
-    <div class="mb-apps-modal" :class="{ 'mb-apps-modal--phone': phone }">
+    <div class="mb-apps-modal" :class="{ 'mb-apps-modal--phone': phone }" role="dialog" :aria-label="dialogName">
       <button type="button" class="mb-apps-modal__close" aria-label="Close" @click="open = false">
         <v-icon icon="$close" size="18" />
       </button>
@@ -273,7 +297,7 @@ function openTemplates() {
             <span class="mb-apps-modal__cluster">
               <MercbotPluginLogo v-for="plugin in installed.slice(0, 3)" :key="plugin.id" :plugin="plugin" :size="20" />
             </span>
-            <span>{{ installed.length }} connected</span>
+            <span v-if="loaded && !loadProblem">{{ installed.length }} connected</span>
             <v-icon icon="$chevronRight" size="16" />
           </button>
         </div>
@@ -352,8 +376,12 @@ function openTemplates() {
 
         <div class="mb-apps-modal__scroll">
           <!-- Until the list answers, its loading state; an empty section says so only once the answer is in. -->
-          <div v-if="!loaded" class="mb-apps-modal__skeleton" aria-hidden="true" />
-          <section v-for="section in loaded ? sections : []" :key="section.title" class="mb-apps-modal__section">
+          <v-skeleton-loader v-if="!loaded" type="list-item-avatar-two-line@4" class="mb-apps-modal__skeleton" aria-hidden="true" />
+          <v-alert v-else-if="loadProblem" type="error" variant="tonal" density="compact" class="mb-apps-modal__problem">
+            {{ loadProblem }}
+            <template #append><v-btn variant="text" size="small" @click="retryLoad">Try again</v-btn></template>
+          </v-alert>
+          <section v-for="section in loaded && !loadProblem ? sections : []" :key="section.title" class="mb-apps-modal__section">
             <div class="mb-apps-modal__section-head">
               <h3>{{ section.title }}</h3>
               <button v-if="section.viewAll" type="button" class="mb-apps-modal__view-all" @click="category = section.title">View all</button>
@@ -364,14 +392,15 @@ function openTemplates() {
                 <button type="button" class="mb-app-row__main" @click="openPlugin(plugin)">
                   <MercbotPluginLogo :plugin="plugin" />
                   <span class="mb-app-row__text">
-                    <span class="mb-app-row__name">{{ plugin.name }} <span class="mb-badge" :title="BADGES[plugin.badge]">{{ plugin.badge }}</span></span>
+                    <span class="mb-app-row__name">{{ plugin.name }} <span class="mb-badge" role="img" :aria-label="BADGES[plugin.badge]" :title="BADGES[plugin.badge]">{{ BADGE_WORDS[plugin.badge] || plugin.badge }}</span></span>
                   </span>
                 </button>
                 <button
+                  v-pending="busyId === plugin.id"
                   type="button"
                   class="mb-app-row__action"
                   :class="{ 'mb-app-row__action--added': plugin.installed, 'mb-app-row__action--soon': plugin.soon }"
-                  :disabled="plugin.installed || plugin.wanted || busyId === plugin.id"
+                  :disabled="plugin.installed || plugin.wanted"
                   :title="plugin.soon ? 'Coming soon: Request tells us you want it' : ''"
                   @click="install(plugin)"
                 >
@@ -390,7 +419,7 @@ function openTemplates() {
         <div class="mb-detail__head">
           <MercbotPluginLogo :plugin="current" :size="56" />
           <div class="mb-detail__title">
-            <h2>{{ current.name }} <span class="mb-badge" :title="BADGES[current.badge]">{{ current.badge }}</span> <v-icon icon="$link" size="16" class="mb-detail__glyph" /></h2>
+            <h2>{{ current.name }} <span class="mb-badge" role="img" :aria-label="BADGES[current.badge]" :title="BADGES[current.badge]">{{ BADGE_WORDS[current.badge] || current.badge }}</span> <v-icon icon="$link" size="16" class="mb-detail__glyph" /></h2>
             <a class="mb-detail__source" :href="`/api/plugins/${current.id}/source`" target="_blank" rel="noopener">
               View source <v-icon icon="$openInNew" size="12" />
             </a>
@@ -400,10 +429,11 @@ function openTemplates() {
           </button>
           <button
             v-if="current.soon"
+            v-pending="busyId === current.id"
             type="button"
             class="mb-detail__pill"
             :class="{ 'mb-detail__pill--primary': !current.wanted, 'mb-detail__pill--soon': current.wanted }"
-            :disabled="current.wanted || busyId === current.id"
+            :disabled="current.wanted"
             @click="install(current)"
           >
             {{ current.wanted ? "Requested" : "Request" }}
@@ -412,8 +442,8 @@ function openTemplates() {
             v-else-if="current.installed ? current.canRemove : !(current.credentials?.home && !managesHome)"
             type="button"
             class="mb-detail__pill"
+            v-pending="busyId === current.id"
             :class="{ 'mb-detail__pill--primary': !current.installed, 'mb-detail__pill--busy': busyId === current.id }"
-            :disabled="busyId === current.id"
             @click="current.installed ? (confirmingUninstall = true) : install(current)"
           >
             {{ busyId === current.id ? busyLabel : current.installed ? "Remove from this home" : "Add to this home" }}
@@ -536,7 +566,7 @@ function openTemplates() {
             <label for="mb-paste-address">Signing in didn't come back here? Paste the whole address the sign-in tab ended on.</label>
             <div class="mb-detail__paste-row">
               <input id="mb-paste-address" v-model="pastedAddress" placeholder="http://…/api/connections/callback?…" autocomplete="off" spellcheck="false">
-              <button type="submit" class="mb-detail__small-pill" :disabled="finishing || !pastedAddress.trim()">{{ finishing ? "Finishing…" : "Finish" }}</button>
+              <button v-pending="finishing" type="submit" class="mb-detail__small-pill" :disabled="!pastedAddress.trim()">{{ finishing ? "Finishing…" : "Finish" }}</button>
             </div>
             <span v-if="pasteProblem" class="mb-detail__paste-problem" role="alert">{{ pasteProblem }}</span>
           </form>
@@ -608,8 +638,12 @@ function openTemplates() {
         <button type="button" class="mb-apps-modal__step" @click="page = 'catalogue'">Connect apps</button>
         <h2 class="mb-apps-modal__title mb-apps-modal__title--manage">Your apps and skills</h2>
         <!-- Until the list answers, its loading state, not the sentences of an empty list. -->
-        <div v-if="!loaded" class="mb-apps-modal__skeleton" aria-hidden="true" />
-        <section v-if="loaded" class="mb-detail__group">
+        <v-skeleton-loader v-if="!loaded" type="list-item-avatar-two-line@4" class="mb-apps-modal__skeleton" aria-hidden="true" />
+        <v-alert v-else-if="loadProblem" type="error" variant="tonal" density="compact" class="mb-apps-modal__problem">
+          {{ loadProblem }}
+          <template #append><v-btn variant="text" size="small" @click="retryLoad">Try again</v-btn></template>
+        </v-alert>
+        <section v-if="loaded && !loadProblem" class="mb-detail__group">
           <h3>Installed</h3>
           <p v-if="!installed.length" class="mb-apps-modal__empty">No apps added yet.</p>
           <div class="mb-apps-modal__grid">
@@ -630,7 +664,7 @@ function openTemplates() {
             Show all {{ installed.length }} plugins
           </button>
         </section>
-        <section v-if="loaded" class="mb-detail__group">
+        <section v-if="loaded && !loadProblem" class="mb-detail__group">
           <h3 ref="skillsHeading">Private skills</h3>
           <p v-if="!skills.length" class="mb-apps-modal__empty">Skills your bots learn will show up here.</p>
           <p v-else class="mb-apps-modal__hint">Open a skill to change its name, description or instructions.</p>

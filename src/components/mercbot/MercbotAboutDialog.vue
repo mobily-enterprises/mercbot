@@ -2,10 +2,12 @@
 import { computed, ref } from "vue";
 import iconUrl from "../../../favicon.svg";
 import { versionInfo } from "./accountApi.js";
+import { useReturnFocus } from "./useReturnFocus.js";
 
 // About Mercbot: our icon, name, version and build, and a button that copies the
 // version details, briefly saying so.
 const open = defineModel({ type: Boolean, default: false });
+useReturnFocus(open);
 const emit = defineEmits(["failure"]);
 const info = versionInfo();
 const copied = ref(false);

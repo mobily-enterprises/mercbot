@@ -121,8 +121,8 @@
             "supporting": "=every_words(row.every_months)",
             "groupBy": "=due_group(row.next_due)",
             "chip": {
-              "value": "=due_words(row.next_due)",
-              "tone": "=due_tone(row.next_due)"
+              "value": "=done_once(row.next_due, row.last_done, row.every_months) ? \"Done\" : due_words(row.next_due)",
+              "tone": "=done_once(row.next_due, row.last_done, row.every_months) ? \"success\" : due_tone(row.next_due)"
             },
             "tick": {
               "checked": "=row.last_done != \"\" && daysBetween(row.last_done, today()) == 0",
@@ -132,7 +132,7 @@
                     "record": "=row",
                     "set": {
                       "last_done": "=today()",
-                      "next_due": "=next_after(row.every_months, row.next_due)",
+                      "next_due": "=next_after(row.every_months)",
                       "done_before": "=row.last_done",
                       "due_before": "=row.next_due"
                     }
@@ -252,9 +252,9 @@
             "title": "=row.task",
             "subtitle": "=every_words(row.every_months)",
             "focus": {
-              "value": "=due_words(row.next_due)",
+              "value": "=done_once(row.next_due, row.last_done, row.every_months) ? \"Done\" : due_words(row.next_due)",
               "label": "Next due",
-              "tone": "=due_tone(row.next_due) == \"danger\" ? \"danger\" : \"primary\""
+              "tone": "=done_once(row.next_due, row.last_done, row.every_months) ? \"success\" : due_tone(row.next_due) == \"danger\" ? \"danger\" : \"primary\""
             },
             "chips": [
               {
@@ -293,20 +293,21 @@
               {
                 "label": "Done today",
                 "icon": "done",
+                "showIf": "=row.last_done == \"\" || daysBetween(row.last_done, today()) != 0",
                 "do": [
                   {
                     "update": {
                       "record": "=row",
                       "set": {
                         "last_done": "=today()",
-                        "next_due": "=next_after(row.every_months, row.next_due)",
+                        "next_due": "=next_after(row.every_months)",
                         "done_before": "=row.last_done",
                         "due_before": "=row.next_due"
                       }
                     }
                   },
                   {
-                    "notify": "Done: moved to its next date."
+                    "notify": "=row.every_months > 0.0 ? \"Done: moved to its next date.\" : \"Done.\""
                   }
                 ]
               }
@@ -337,7 +338,7 @@
         ]
       }
     },
-    "brief": "You help with Home maintenance. Answer what's due, what's overdue, who does each job and what it cost, from the app's own jobs (task, area, every_months, last_done, next_due, who_does_it, cost), never from memory. Ticking a job done moves it to its next date.",
+    "brief": "You help with Home maintenance. Answer what's due, what's overdue, who does each job and what it cost, from the app's own jobs (task, area, every_months, last_done, next_due, who_does_it, cost), never from memory. Ticking a job done moves it to its next date; a one-off job (every 0 months) has its date cleared and shows Done.",
     "suggestions": {
       "jobs": [
         "What's due this month?",
@@ -363,6 +364,14 @@
         ],
         "formula": "=d == \"\" ? \"neutral\" : daysBetween(d, today()) > 0 ? \"danger\" : daysBetween(today(), d) <= 1 ? \"warning\" : daysBetween(today(), d) <= 7 ? \"primary\" : \"neutral\""
       },
+      "done_once": {
+        "params": [
+          "d",
+          "done",
+          "months"
+        ],
+        "formula": "=months > 0.0 ? false : d == \"\" && done != \"\""
+      },
       "area_colour": {
         "params": [
           "area"
@@ -371,10 +380,9 @@
       },
       "next_after": {
         "params": [
-          "months",
-          "fallback"
+          "months"
         ],
-        "formula": "=months > 0.0 ? addMonths(today(), int(months)) : fallback"
+        "formula": "=months > 0.0 ? addMonths(today(), int(months)) : \"\""
       },
       "every_words": {
         "params": [
@@ -456,6 +464,96 @@
               ],
               "shows": [
                 "In 30 days"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Ticking a one-off job done clears its date, so it's never overdue",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "home_jobs",
+            "values": {
+              "task": "Fit the attic ladder",
+              "area": "Other",
+              "every_months": 0,
+              "next_due": "2026-06-01"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Overdue",
+                "Fit the attic ladder",
+                "7 days late",
+                "Once"
+              ]
+            }
+          },
+          {
+            "press": "content/1/leading/checkbox/do",
+            "row": {
+              "task": "Fit the attic ladder"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "home_jobs",
+                  "action": "update",
+                  "values": {
+                    "last_done": "2026-06-08",
+                    "next_due": null
+                  }
+                }
+              ],
+              "hides": [
+                "7 days late",
+                "Overdue"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A one-off job that's been done says Done, under No date",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "home_jobs",
+            "values": {
+              "task": "Fit the attic ladder",
+              "area": "Other",
+              "every_months": 0,
+              "last_done": "2026-06-01"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "No date",
+                "Fit the attic ladder",
+                "Done",
+                "Once"
+              ]
+            }
+          },
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "task": "Fit the attic ladder"
+            },
+            "expect": {
+              "shows": [
+                "Done"
+              ],
+              "hides": [
+                "No date"
               ]
             }
           }
@@ -575,6 +673,7 @@
       }
     ]
   },
+  "sampleDay": "2026-12-03",
   "sample": {
     "home_jobs": [
       {

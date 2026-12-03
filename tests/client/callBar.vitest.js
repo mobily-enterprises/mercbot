@@ -87,3 +87,58 @@ describe("the call bar", () => {
     call.unmount();
   });
 });
+
+// A reply that fails lands in the chat as an error line ("Couldn't get a reply.", or the server's refusal), and a message
+// that didn't send stays marked as failed: the call says the bot couldn't answer, and why, and listens again, never
+// "Chef is thinking" for ever.
+describe("the call bar when the bot's reply fails", () => {
+  async function thinking(messages = []) {
+    reset();
+    const props = reactive({ bot: BOT, messages });
+    const call = mountBar(props);
+    voice.checks[0].resolve();
+    await settle();
+    voice.sessions[0].onEnd("What's for dinner?");
+    expect(call.bar().statusText).toBe("Chef is thinking");
+    return { props, call };
+  }
+
+  it("says the server's reason and listens again when the reply comes back as an error line", async () => {
+    const { props, call } = await thinking();
+    props.messages = [...props.messages, { id: "error-1", kind: "error", role: "system", body: { text: "This home's plan has no hours left this month." } }];
+    await settle();
+    expect([call.bar().phase, call.bar().statusText, voice.sessions.length]).toEqual(["listening", "Chef couldn't answer: This home's plan has no hours left this month. Listening", 2]);
+    call.unmount();
+  });
+
+  it("says only that the bot couldn't answer when the error line has no reason of its own", async () => {
+    const { props, call } = await thinking();
+    props.messages = [...props.messages, { id: "error-1", kind: "error", role: "system", body: { text: "Couldn't get a reply." } }];
+    await settle();
+    expect([call.bar().phase, call.bar().statusText]).toEqual(["listening", "Chef couldn't answer. Listening"]);
+    call.unmount();
+  });
+
+  it("says what was said didn't send and listens again when the message failed", async () => {
+    const { props, call } = await thinking();
+    const pending = { id: "pending-1", kind: "text", role: "user", body: { text: "What's for dinner?" }, pending: true, failed: false };
+    props.messages = [pending];
+    await settle();
+    expect(call.bar().phase).toBe("thinking");
+    props.messages = [{ ...pending, pending: false, failed: true }];
+    await settle();
+    expect([call.bar().phase, call.bar().statusText]).toEqual(["listening", "What you said didn't send. Listening"]);
+    call.unmount();
+  });
+
+  it("leaves an error line that was there before it spoke alone, and says nothing more once the person speaks again", async () => {
+    const old = { id: "error-0", kind: "error", role: "system", body: { text: "Couldn't get a reply." } };
+    const { props, call } = await thinking([old]);
+    props.messages = [old, { id: "error-1", kind: "error", role: "system", body: { text: "Couldn't get a reply." } }];
+    await settle();
+    expect(call.bar().statusText).toBe("Chef couldn't answer. Listening");
+    voice.sessions[1].onEnd("And for lunch?");
+    expect(call.bar().statusText).toBe("Chef is thinking");
+    call.unmount();
+  });
+});

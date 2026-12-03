@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { __testables } from "../../packages/apps/src/server/templates.js";
 import { ownCopy } from "../../packages/apps/src/server/templateCopies.js";
-import { STEPS_MAX, UPGRADES_MAX, pendingUpgrades, stepWords, upgradesProblems } from "../../packages/apps/src/server/dataUpgrades.js";
+import { __testables, updateFromTemplate } from "../../packages/apps/src/server/templates.js";
+import { STEPS_MAX, UPGRADES_MAX, createDataUpgrades, pendingUpgrades, stepWords, upgradesProblems } from "../../packages/apps/src/server/dataUpgrades.js";
+import { GateError } from "../../packages/apps/src/server/validate.js";
 
 // A template's upgrades (D-169): a short list of fills and copies, checked before the server starts. Each problem is a
 // sentence naming the template, the upgrade and the step.
@@ -146,4 +147,45 @@ test("Journal and Workouts are each person's own, and their apps installed befor
     assert.equal(template.tables.find((entry) => entry.key === table).personal, true, `${key}: ${table} is personal`);
     assert.deepEqual(template.upgrades.map((upgrade) => upgrade.steps), [[{ own: { table } }]], `${key}: its upgrade`);
   }
+});
+
+// A step that fails for the server's own reason (the database went away) is no refusal of the person's: it stays the
+// server's error, never a 409 whose words are the database's, and a refusal stays one, naming the step.
+const LAB = [{ id: "t_lab", key: "lab", label: "Lab", obsolete: false, fields: [{ id: "f_whose", key: "whose", label: "Whose", type: "person", options: {}, obsolete: false }] }];
+const upgradesFailingWith = (error) => createDataUpgrades({
+  loadTables: async () => LAB,
+  guard: { tableAs: async () => { throw error; } },
+  apiFor: async () => null,
+  withTransaction: (_ctx, work) => work({}),
+  audited: async () => {},
+  followed: async () => {},
+  uniqueTakenIn: async () => [],
+  owning: { makeOwner: async () => {}, tablesChanged: async () => {}, makerOf: async () => ({}) }
+});
+
+test("an upgrade step that fails for the server's own reason stays the server's error, never a refusal in its words", async () => {
+  const lost = new Error("Connection terminated unexpectedly");
+  const outcome = await upgradesFailingWith(lost).run({ options: {} }, [{ own: { table: "lab" } }]).catch((thrown) => thrown);
+  assert.equal(outcome, lost);
+});
+
+test("an upgrade step refused for the person's reason is still refused, naming the step and why", async () => {
+  const refusal = new GateError(403, "Lab is private: only owners and admins can change its records.", { code: "apps_table_private" });
+  const outcome = await upgradesFailingWith(refusal).run({ options: {} }, [{ own: { table: "lab" } }]).catch((thrown) => thrown);
+  assert.deepEqual([outcome.statusCode, outcome.code, outcome.message], [403, "apps_upgrade_step_failed", "Step 1 (make Lab each person's own) failed: Lab is private: only owners and admins can change its records."]);
+});
+
+test("an app's update whose upgrade fails for the server's own reason stays the server's error, never a refusal in its words", async () => {
+  const lost = new Error("Connection terminated unexpectedly");
+  const app = { id: "a_1", slug: "journal", name: "Journal", templateKey: "journal", templateUpgrades: [], botId: null };
+  const parts = {
+    registry: { loadTables: async () => [], createTable: async () => {}, addField: async () => {}, changed: async () => {} },
+    apps: { get: async () => ({ app, definition: null }) },
+    catalog: { ensureTable: async () => {} },
+    scripts: null,
+    gate: { withTransaction: (_ctx, work) => work({}), upgrade: async () => { throw lost; } },
+    roleOf: async () => "owner"
+  };
+  const ctx = { options: {}, actor: { type: "person", id: "1", name: "Pat" }, person: "1" };
+  assert.equal(await updateFromTemplate(parts, ctx, "journal").catch((thrown) => thrown), lost);
 });

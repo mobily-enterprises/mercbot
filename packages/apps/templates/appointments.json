@@ -425,7 +425,7 @@
               },
               {
                 "label": "How long",
-                "value": "=string(int(row.minutes)) + \" minutes\""
+                "value": "=row.minutes > 0.0 ? string(int(row.minutes)) + \" minutes\" : \"\""
               },
               {
                 "label": "Price",
@@ -607,7 +607,7 @@
           "minutes",
           "price"
         ],
-        "formula": "=string(int(minutes)) + \" minutes\" + (price > 0 ? \" · \" + formatMoney(double(price)) : \" · free\")"
+        "formula": "=(minutes > 0.0 ? string(int(minutes)) + \" minutes · \" : \"\") + (price > 0 ? formatMoney(double(price)) : \"free\")"
       }
     },
     "tests": [
@@ -747,9 +747,49 @@
             }
           }
         ]
+      },
+      {
+        "name": "A service with no length says only its price",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "services",
+            "values": {
+              "name": "Consultation",
+              "price": 5000,
+              "bookable": true
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "services",
+            "expect": {
+              "shows": [
+                "Consultation",
+                "50.00"
+              ],
+              "hides": [
+                "0 minutes"
+              ]
+            }
+          },
+          {
+            "screen": "book",
+            "expect": {
+              "shows": [
+                "Consultation"
+              ],
+              "hides": [
+                "0 minutes"
+              ]
+            }
+          }
+        ]
       }
     ]
   },
+  "sampleDay": "2026-11-28",
   "sample": {
     "services": [
       {

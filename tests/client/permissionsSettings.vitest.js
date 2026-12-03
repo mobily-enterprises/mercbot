@@ -95,3 +95,14 @@ describe("Settings → Permissions", () => {
     page.unmount();
   });
 });
+
+describe("Settings → Permissions while its rules load", () => {
+  it("holds the shape of its cards, saying nothing yet", async () => {
+    const app = createSSRApp({ render: () => h(MercbotSettingsPermissions) });
+    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+    const html = await renderToString(app);
+    expect(html).toContain('aria-busy="true"');
+    expect(html).toContain("v-skeleton-loader");
+    expect(html.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim()).toBe("");
+  });
+});

@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import MercbotVncScreen from "./MercbotVncScreen.vue";
 import { enterLandscapeFullScreen, isPhone, leaveLandscapeFullScreen, pageMediaQuery } from "@/browser.js";
 import { refusedWork, saidByServer } from "./accountApi.js";
@@ -80,6 +81,7 @@ let startedAt = 0;
 let ticker = null;
 
 async function startRecording() {
+  if (teachState.value === "starting") return;
   teachState.value = "starting";
   try {
     await chatsApi.teachStart(props.chatId, props.bot.id);
@@ -205,7 +207,8 @@ onBeforeUnmount(() => {
         v-else
         type="button"
         class="mb-teach__record"
-        :disabled="!connected || teachState === 'starting'"
+        v-pending="teachState === 'starting'"
+        :disabled="!connected"
         @click="startRecording"
       >
         <v-icon icon="$radioOn" size="16" /> Start recording

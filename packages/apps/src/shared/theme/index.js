@@ -27,7 +27,9 @@ function contrast(a, b) {
 export const onColor = (hex) => (contrast(hex, "#FFFFFF") >= contrast(hex, "#000000") ? "#FFFFFF" : "#000000");
 
 /** Problems with a theme (or an app's partial override), as sentences; none means it's fine. */
-export function checkTheme(theme = {}, { partial = false } = {}) {
+export function checkTheme(given = {}, { partial = false } = {}) {
+  // Nothing sent (null) is checked as an empty theme: refused in words, never a server error.
+  const theme = given && typeof given === "object" ? given : {};
   const problems = [];
   for (const key of Object.keys(theme)) {
     if (!["color", "logo", ...Object.keys(THEME_CHOICES)].includes(key)) problems.push(`"${key}" isn't a theme setting.`);

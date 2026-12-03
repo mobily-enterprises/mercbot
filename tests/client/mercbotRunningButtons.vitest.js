@@ -1,0 +1,109 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
+import { bareMount } from "./bareMount.js";
+
+// A button whose request runs is pending while it runs (v-pending: aria-disabled, its clicks ignored), never `disabled`,
+// which drops the keyboard's focus to the page: so a person on the keyboard stays where they were, and it is still sent
+// once. Its other conditions (nothing to send yet) may still disable it. Read from each component's template; then the
+// handlers a form's Enter reaches without the button, which turn a second press away themselves.
+vi.mock("@jskit-ai/shell-web/client/directives/vPending", () => ({ vPending: {} }));
+const template = (file) => readFileSync(new URL(`../../src/components/mercbot/${file}`, import.meta.url), "utf8").split("<template>").slice(1).join("<template>");
+/** Every button's opening tag in `file` that contains `marker` (the tag may end inside it). */
+function tags(file, marker) {
+  const source = template(file);
+  const found = [];
+  for (let at = source.indexOf(marker); at !== -1; at = source.indexOf(marker, at + 1)) {
+    const start = Math.max(source.lastIndexOf("<button", at), source.lastIndexOf("<v-btn", at));
+    const end = /"\s*>|\n\s*>/u.exec(source.slice(start));
+    found.push(source.slice(start, start + end.index + end[0].length));
+  }
+  return found;
+}
+const attribute = (tag, name) => new RegExp(`\\s${name}="([^"]*)"`, "u").exec(tag)?.[1] ?? null;
+const mentions = (expression, flag) => expression !== null && new RegExp(`(^|[^\\w.])${flag.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}($|[^\\w])`, "u").test(expression);
+
+const RUNNING = [
+  ["MercbotAddAccount.vue", 'class="mb-add-account__pill mb-add-account__pill--primary"', "busy"],
+  ["MercbotAppPeople.vue", "@click=\"forget('me')\">That's not me", "busy"],
+  ["MercbotAppPeople.vue", 'type="submit" class="mb-people__pill"', "busy"],
+  ["MercbotAppPeople.vue", '@click="pick(user)"', "busy"],
+  ["MercbotAppPeople.vue", '@click="confirm(person)"', "busy"],
+  ["MercbotAppPeople.vue", '@click="forget(person.id)">Refuse', "busy"],
+  ["MercbotAppPeople.vue", '@click="forget(person.id)">Undo', "busy"],
+  ["MercbotDescribeBox.vue", 'class="mb-describe__go"', "busy"],
+  ["MercbotDiscussionCard.vue", "@click=\"press(", "busy"],
+  ["MercbotFileViewer.vue", '@click="edit"', "opening"],
+  ["MercbotGithubRepoPick.vue", '@click="look({ more: true })"', "loading"],
+  ["MercbotHomeName.vue", 'type="submit"', "saving"],
+  ["MercbotKnowledgeSection.vue", '@click="fileInput?.click()"', "adding"],
+  ["MercbotKnowledgeSection.vue", '@click="saveEditor"', "editor.saving"],
+  ["MercbotLiveView.vue", '@click="startRecording"', "teachState === 'starting'"],
+  ["MercbotNewChat.vue", 'type="submit"', "starting"],
+  ["MercbotPlanReview.vue", 'type="submit" class="mb-ctemp__button"', "asking"],
+  ["MercbotPlanReview.vue", '@click="add"', "busy"],
+  ["MercbotSettingsLink.vue", '@click="unlink"', "busy"],
+  ["MercbotSettingsLink.vue", '@click="link"', "busy"],
+  ["MercbotSettingsPermissions.vue", '@click="remove(rule)"', "saving"],
+  ["MercbotSettingsPermissions.vue", 'type="submit"', "saving"],
+  ["MercbotSettingsVault.vue", '@click="more"', "loadingMore"],
+  ["MercbotSettingsVault.vue", 'type="submit" class="mb-set-pill mb-set-pill--dark"', "saving"],
+  ["MercbotVaultImport.vue", '@click="run"', "busy"]
+];
+
+describe("a running button in Mercbot's own screens", () => {
+  for (const [file, marker, flag] of RUNNING) {
+    it(`is pending while it runs, never disabled for it: ${file} ${marker}`, () => {
+      const found = tags(file, marker);
+      expect(found.length).toBeGreaterThan(0);
+      for (const tag of found) {
+        expect([mentions(attribute(tag, "v-pending"), flag), mentions(attribute(tag, ":disabled"), flag)], tag).toEqual([true, false]);
+      }
+    });
+  }
+});
+
+const plugins = vi.hoisted(() => ({ calls: [], answer: () => new Promise(() => {}) }));
+vi.mock("../../src/components/mercbot/pluginsApi.js", () => ({
+  pluginsApi: new Proxy({}, { get: (_, name) => (...args) => { plugins.calls.push([name, ...args]); return plugins.answer(name); } })
+}));
+const discussions = vi.hoisted(() => ({ presses: [] }));
+vi.mock("../../src/components/mercbot/chatsApi.js", () => ({
+  chatsApi: { discussion: (...args) => new Promise((resolve) => discussions.presses.push({ args, resolve })) }
+}));
+const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+describe("a press while the same one runs", () => {
+  it("adds an account once, however often its form is sent while it's adding", async () => {
+    const { default: MercbotAddAccount } = await import("../../src/components/mercbot/MercbotAddAccount.vue");
+    const added = [];
+    const form = bareMount(MercbotAddAccount, { plugin: { id: "gmail", name: "Gmail", auth: "oauth" }, busy: true, onAdd: (entry) => added.push(entry) });
+    form.setup.submit();
+    expect(added).toEqual([]);
+    form.unmount();
+  });
+
+  it("searches an app's people once while a search runs", async () => {
+    const { default: MercbotAppPeople } = await import("../../src/components/mercbot/MercbotAppPeople.vue");
+    plugins.calls = [];
+    plugins.answer = (name) => (name === "appPerson" ? Promise.resolve({ via: "none" }) : new Promise(() => {}));
+    const people = bareMount(MercbotAppPeople, { plugin: { id: "p", name: "Teamwork" }, account: { id: "a1", label: "" }, managesHome: false });
+    await settled();
+    people.setup.words = "Ada";
+    people.setup.search();
+    people.setup.search();
+    people.setup.pick({ id: "u1" });
+    expect(plugins.calls.filter(([name]) => name !== "appPerson").map(([name]) => name)).toEqual(["appUsers"]);
+    people.unmount();
+  });
+
+  it("presses a discussion's card once while its press runs", async () => {
+    const { default: MercbotDiscussionCard } = await import("../../src/components/mercbot/MercbotDiscussionCard.vue");
+    discussions.presses = [];
+    const message = { id: "88", kind: "discussion", body: { question: "Tiles or wood?", status: "proposed", for: { id: "2", name: "Kim" }, bots: [], rounds: 2, round: 0, spentNano: 0, passed: [] } };
+    const shown = bareMount(MercbotDiscussionCard, { message, chat: { id: "40", madeBy: "2", bots: [] }, me: "2", manages: false });
+    shown.setup.press("start", { rounds: 2 });
+    shown.setup.press("cancel");
+    expect(discussions.presses.map((press) => press.args[2])).toEqual(["start"]);
+    shown.unmount();
+  });
+});

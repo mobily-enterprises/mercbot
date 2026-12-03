@@ -26,7 +26,8 @@ admins allowed it, and never in a public app.
 - `connected.actions()` and `connected.run(app, action, input, account?)` for `action` and `job` scripts
   (`hostFor`; never `source`, refused when saved, D-136 amended 2026-12-02), through the bots' `mercbot.app-connected` (apps' late requirement): as the member in the call, or for a
   job `app_scripts.runs_as_user_id` (set from the call's person when a job is saved or turned on, cleared by
-  `scripts.forgetPerson` when the bots see them leave); refused for a visitor, an app not allowed, a job with no person,
+  `scripts.forgetPerson` when the bots see them leave); refused for a visitor, an app not allowed (saying the home's
+  owners and admins allow it in the app's Logic tab), a job with no person,
   past 5 calls a run and an answer over 1 MB. A button (`"button"`) may change; everything else reads (`"read"`). A
   draft's preview pretends a change (`{ simulated: true }`, listed with its pretended effects).
 - A button's change the person's approval rules ask about is kept for them (`app_connected_confirms`) and the button's

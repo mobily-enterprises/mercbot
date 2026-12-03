@@ -186,7 +186,7 @@ function appLabel(app) {
           class="mb-switcher__item"
           :class="{ 'mb-switcher__item--on': !active }"
           :aria-current="!active ? 'page' : undefined"
-          aria-label="Chats"
+          :aria-label="otherNews ? 'Chats, new messages' : 'Chats'"
           data-testid="switcher-chats"
           :ref="keepButton('')"
           @click="emit('show', '')"

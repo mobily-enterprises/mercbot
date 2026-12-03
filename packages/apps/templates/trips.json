@@ -334,7 +334,7 @@
             "name": "plan item",
             "title": "=row.title",
             "overline": "=row.kind",
-            "supporting": "=formatDate(row.day, \"d MMM\") + (row.booking_ref != \"\" ? \" · \" + row.booking_ref : \"\")",
+            "supporting": "=row.day == \"\" ? row.booking_ref : formatDate(row.day, \"d MMM\") + (row.booking_ref != \"\" ? \" · \" + row.booking_ref : \"\")",
             "image": "=row.kind",
             "colour": "=kind_colour(row.kind)",
             "chip": {
@@ -620,9 +620,50 @@
             }
           }
         ]
+      },
+      {
+        "name": "A plan item with no day yet shows its booking reference alone",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "trips",
+            "values": {
+              "name": "Lisbon weekend",
+              "starts": "2026-06-18",
+              "ends": "2026-06-21"
+            }
+          },
+          {
+            "table": "trip_items",
+            "values": {
+              "trip": "Lisbon weekend",
+              "title": "Guesthouse",
+              "booking_ref": "K7Q2PX"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Lisbon weekend"
+            },
+            "expect": {
+              "screen": "trip",
+              "shows": [
+                "Guesthouse",
+                "K7Q2PX"
+              ],
+              "hides": [
+                "· K7Q2PX"
+              ]
+            }
+          }
+        ]
       }
     ]
   },
+  "sampleDay": "2026-11-28",
   "sample": {
     "trips": [
       {

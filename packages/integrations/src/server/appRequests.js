@@ -47,6 +47,18 @@ export function spacing(limits, pace) {
   return { burst, everyMs: Math.ceil((seconds * 1000) / (allowed * (1 - BURST_SHARE))) };
 }
 
+/**
+ * A wait as a person reads it: seconds below two minutes, whole minutes below two hours, then hours; each rounded up, so
+ * the wait said is never shorter than the one asked.
+ * @param {number} seconds
+ */
+function waitWords(seconds) {
+  const count = (amount, unit) => `${amount} ${unit}${amount === 1 ? "" : "s"}`;
+  if (seconds < 120) return count(seconds, "second");
+  if (seconds < 7200) return count(Math.ceil(seconds / 60), "minute");
+  return count(Math.ceil(seconds / 3600), "hour");
+}
+
 /** The app is busy for now: nothing was done, and the caller says when to try again. */
 export class AppBusyError extends ConnectionError {
   /**
@@ -54,7 +66,7 @@ export class AppBusyError extends ConnectionError {
    * @param {number} seconds
    */
   constructor(app, seconds) {
-    super(503, `${app} is busy: try again in ${seconds} s. Nothing was done.`, {
+    super(503, `${app} is busy: try again in ${waitWords(seconds)}. Nothing was done.`, {
       code: "integrations_app_busy",
       params: { app, seconds }
     });

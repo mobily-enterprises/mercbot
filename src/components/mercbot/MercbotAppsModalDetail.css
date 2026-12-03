@@ -189,6 +189,12 @@
   transform: translateX(14px);
 }
 
+/* Less motion asked for: the knob and the track change at once (docs/ui-style.md, section 8). */
+@media (prefers-reduced-motion: reduce) {
+  .mb-tools__switch,
+  .mb-tools__knob { transition: none; }
+}
+
 .mb-tools__switch:disabled {
   cursor: default;
   opacity: 0.6;
@@ -268,6 +274,11 @@
   color: rgb(var(--v-theme-error));
 }
 
+.mb-detail__bin:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
+}
+
 .mb-detail__confirm {
   display: flex;
   flex-wrap: wrap;
@@ -316,6 +327,11 @@
   font-size: 14px;
   color: inherit;
   outline: none;
+}
+
+.mb-detail__account-input:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 
 .mb-detail__needs-auth {
@@ -408,12 +424,14 @@
   color: rgb(var(--v-theme-on-surface-variant));
 }
 
+/* A long value (a website, a developer's name) wraps in its column, never pushing the dialog sideways. */
 .mb-detail__info {
   display: grid;
-  grid-template-columns: 140px 1fr;
+  grid-template-columns: 140px minmax(0, 1fr);
   gap: 12px;
   padding: 10px 14px;
   font-size: 13px;
+  overflow-wrap: anywhere;
 }
 
 .mb-detail__info > :first-child {
@@ -464,6 +482,12 @@
   border-color: rgb(var(--v-theme-outline));
 }
 
+.mb-field input:focus-visible,
+.mb-field textarea:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
+}
+
 .mb-skill-foot {
   display: flex;
   justify-content: flex-end;
@@ -485,8 +509,8 @@
   gap: 8px;
   width: 460px;
   max-width: calc(100% - 32px);
-  height: 32px;
-  padding: 0 6px 0 12px;
+  min-height: 32px;
+  padding: 5px 6px 5px 12px;
   border-radius: 16px;
   background: rgb(var(--v-theme-surface));
   box-shadow: var(--mb-shadow-popover);
@@ -498,11 +522,12 @@
   color: rgb(var(--v-theme-success));
 }
 
+/* A long confirmation (an account connected with a long address) wraps: the toast grows to hold it. */
 .mb-apps-toast__text {
   flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  line-height: 18px;
+  overflow-wrap: anywhere;
 }
 
 .mb-apps-toast__close {

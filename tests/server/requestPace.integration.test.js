@@ -118,11 +118,11 @@ test("a busy Sedna answers once: the read stops and says when to try again, and 
   const recent = await bot.sednaMessages.execute({ action: "recent", limit: 25 });
   context.diagnostic(`recent with Sedna busy: ${apiCalls(sedna)} API requests in all, ${sedna.state.refused} answered 429`);
   assert.equal(sedna.state.refused, 1, "Sedna said it was busy once, and was asked nothing more");
-  assert.match(String(recent.error), /^Sedna is busy: try again in \d+ s\. Nothing was done\./u, "the reply says so, with no messages silently left out");
+  assert.match(String(recent.error), /^Sedna is busy: try again in \d+ seconds\. Nothing was done\./u, "the reply says so, with no messages silently left out");
 
   const sent = apiCalls(sedna);
   const read = await bot.sednaMessages.execute({ action: "read", id: "1003" });
-  assert.match(String(read.error), /^Sedna is busy: try again in \d+ s\./u);
+  assert.match(String(read.error), /^Sedna is busy: try again in \d+ seconds\./u);
   assert.equal(apiCalls(sedna), sent, "while Sedna asked to wait, no request reached it");
   assert.equal(sedna.state.refused, 1);
 });

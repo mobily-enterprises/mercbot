@@ -1,8 +1,8 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import path from "node:path";
 import { CATALOG, catalogMatch, knownType } from "@local/apps/server/tableCatalog";
 import { BOT_PALETTE } from "./botPalette.js";
-import { TEAMS_FILE, TEMPLATES_DIR, templateFingerprint } from "./templateResults.js";
+import { TEAMS_FILE, TEMPLATES_DIR, parseJsonFile, templateFingerprint } from "./templateResults.js";
 import { TAG, TEMPLATE_LIMITS, setupSkillOf, templateProblems } from "../shared/templateBody.js";
 
 // Bot templates (D-43, D-98). Mercbot's library is curated: its templates are files in bot-templates/, one JSON file
@@ -183,7 +183,7 @@ export function templateFiles() {
 function load() {
   const files = templateFiles();
   const templates = files.map((file) => {
-    const written = JSON.parse(readFileSync(path.join(TEMPLATES_DIR, file), "utf8"));
+    const written = parseJsonFile(path.join(TEMPLATES_DIR, file));
     // Its fingerprint ties a check's result to the template as it was then (D-79).
     return checkTemplate({ ...written, creator: TEAM, fingerprint: templateFingerprint(written) }, file);
   });

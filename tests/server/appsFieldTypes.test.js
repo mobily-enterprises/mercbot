@@ -290,6 +290,22 @@ test("formulas see a person as their id and tags as a list; screens show names, 
   assert.equal(showValue(due, "2026-11-24T08:30:00.000Z"), "24 Nov 2026, 19:30", "in the reader's zone");
 });
 
+test("a number shows without the noise of its arithmetic, at most 10 significant digits after its whole part", () => {
+  const number = { key: "n", label: "N", type: "number", options: {} };
+  assert.equal(showValue(number, 0.1 + 0.2), "0.3", "0.30000000000000004 is 0.3");
+  assert.equal(showValue(number, 1.1 * 3), "3.3");
+  assert.equal(showValue(number, 2 / 3), "0.6666666667");
+  assert.equal(showValue(number, 1234.5), "1234.5", "a number as it was typed stays so");
+  assert.equal(showValue(number, 98765432109876), "98765432109876", "a whole number keeps every digit");
+  assert.equal(showValue(number, -0.1 - 0.2), "-0.3");
+});
+
+test("a moment shows in the time zone it is given, such as the home's in a document", () => {
+  const due = { key: "due", label: "Due", type: "datetime", options: {} };
+  assert.equal(showValue(due, "2026-12-03T22:30:00.000Z", { timeZone: "Australia/Sydney" }), "4 Dec 2026, 09:30");
+  assert.equal(showValue(due, "2026-12-03T22:30:00.000Z", { timeZone: "America/New_York" }), "3 Dec 2026, 17:30");
+});
+
 test("formulas see a file or picture by its name, and screens show its name", () => {
   const value = { path: "/files/db/tables/graphics/5/picture/poster.png", name: "poster.png", size: 9, type: "image/png" };
   for (const type of ["file", "image"]) {

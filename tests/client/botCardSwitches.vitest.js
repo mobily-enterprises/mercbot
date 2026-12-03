@@ -12,7 +12,7 @@ import { useNewBot } from "../../src/components/mercbot/useNewBot.js";
 // arrives only when the test lets it go.
 const calls = vi.hoisted(() => []);
 const answers = vi.hoisted(() => ({ byUrl: new Map() }));
-vi.mock("@jskit-ai/http-runtime/client", () => ({
+vi.mock("@jskit-ai/http-runtime/client", async (importOriginal) => ({ ...(await importOriginal()),
   isGenericHttpErrorMessage: (error) => /^Request failed with status \d+\.$/u.test(String(error?.message || "")),
   createHttpClient: () => ({
     async request(url, options = {}) {

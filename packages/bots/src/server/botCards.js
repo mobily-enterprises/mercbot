@@ -3,7 +3,7 @@ import { resolveActorId } from "@jskit-ai/kernel/server/actions/actionContributo
 import { ACTIONS, APPROVAL_OPTIONS, EMAIL_ADDRESS } from "./botActions.js";
 import { MAIL } from "./mailTools.js";
 import { saveLogin } from "./vaultLogins.js";
-import { ConnectedAppError, appBusy, connectedKey, sendOrSimulate } from "./connectedApps.js";
+import { ConnectedAppError, appBusy, connectedKey, personWords, sendOrSimulate } from "./connectedApps.js";
 import { sendSednaMessage } from "./sednaActions.js";
 import { SednaUncertainError } from "./sednaApi.js";
 import { BotsError } from "./botsError.js";
@@ -39,6 +39,49 @@ export function mayAnswerCard(card, chat, me) {
 
 /** A draft card answered already, or claimed by a press on another page or server. */
 const draftClosed = () => new BotsError(409, "That draft has already been dealt with.", { code: "bots_draft_closed" });
+
+/**
+ * A draft's Send that failed, in the words of the person who pressed it (personWords: never the bot's instructions), or
+ * the error itself when it isn't the app's refusal. One Sedna may have sent all the same says so and to check before
+ * trying again, with its own code, never that it wasn't sent.
+ */
+function sendFailed(error) {
+  if (!(error instanceof ConnectedAppError) && !appBusy(error)) return error;
+  const unsure = error instanceof SednaUncertainError;
+  const reason = personWords(error);
+  return new BotsError(502, unsure ? reason : `It wasn't sent: ${reason}`, {
+    code: unsure ? "bots_draft_send_unsure" : "bots_draft_send_failed",
+    params: { reason }
+  });
+}
+
+/** The computer's refusals of a fill (computerManager.js fillOnPage), whose words are for the person who filled it in. */
+const FILL_REFUSALS = new Set(["computer_page_off_site", "computer_page_moved_on"]);
+
+/**
+ * A secure form's fill that failed, for the person who filled it in: the computer's refusal as it said it, with what to
+ * do; anything else (Playwright's or the network's own words) goes to the log, and the person reads that it went wrong.
+ */
+function fillFailed(error) {
+  const refused = FILL_REFUSALS.has(error?.code);
+  if (!refused) console.error("Filling in a secure form failed:", error);
+  const message = refused
+    ? `It couldn't be filled in. ${error.message} Ask the bot to open its sign-in page again, then try again.`
+    : "It couldn't be filled in: something went wrong on the bot's computer. Try again, or ask the bot to open its sign-in page again.";
+  return new BotsError(409, message, { code: "bots_form_fill_failed", params: { reason: refused ? error.message : "" } });
+}
+
+/**
+ * Why an approved action didn't work, for the card's line: the bot reads it there and tells the person (its line shows
+ * only "That didn't work"). An app's or Mercbot's own refusal says it as it is; anything else is Mercbot's failure,
+ * logged here, and only said to be one.
+ */
+function whyItFailed(error) {
+  const status = Number(error?.statusCode ?? error?.status);
+  if (error instanceof ConnectedAppError || appBusy(error) || (status >= 400 && status < 500)) return `That didn't work: ${error.message}`;
+  console.error("An approved action failed:", error);
+  return "That didn't work: something went wrong on Mercbot's side, so nothing more was done. Say so plainly, and offer to try again.";
+}
 
 /**
  * A person's answers on the cards a bot posts in a chat (D-46, R4): a question or approval, a hand-over, a secure
@@ -205,9 +248,9 @@ export function createBotCards({
             body: { text: "Shared", name: path.split("/").pop(), detail: `${choice.body.for?.name || "The person"} agreed: ${choice.body.share.from} is now also at ${path}.` }
           }));
       } catch (error) {
-        // A person holding the chat's computer (D16) is named, so whoever said yes knows to wait for them.
-        const held = error?.code === "computer_person_in_control" ? { detail: error.message } : {};
-        outcome = { kind: "event", role: "system", body: { text: "That didn't work", ...held } };
+        // Why, for the bot to tell whoever said yes: a person holding the chat's computer (D16) is named, so they know to
+        // wait for them.
+        outcome = { kind: "event", role: "system", body: { text: "That didn't work", detail: whyItFailed(error) } };
       }
       // What the card itself shows once done (start_room's room, to open from it, D-122) goes on the card.
       const { result: _result, card: done = null, ...message } = outcome;
@@ -293,10 +336,7 @@ export function createBotCards({
         result = await computer.fill(String(seat.chat_id), { site: message.body.site, url: message.body.url, ...values });
       } catch (error) {
         await reopen();
-        throw new BotsError(409, `It couldn't be filled in: ${error.message}`, {
-          code: "bots_form_fill_failed",
-          params: { reason: error.message }
-        });
+        throw fillFailed(error);
       }
       if (!result.filled.length) {
         await reopen();
@@ -356,12 +396,14 @@ export function createBotCards({
       // Claimed first, so a second press (or another server) can't send it twice.
       if (!(await messages.claimBody(message.id, "pending", { ...body, status: "sending" }, options))) throw draftClosed();
       try {
-        const entry = await connectedKey(
-          { integrations, call: options },
-          Object.keys(MAIL),
-          "email",
-          message.body.from
-        );
+        // The mailbox it comes from, disconnected since the bot wrote it, is said by its address.
+        const entry = await connectedKey({ integrations, call: options }, Object.keys(MAIL), "email", message.body.from).catch((error) => {
+          if (!(error instanceof ConnectedAppError)) throw error;
+          throw new BotsError(409, `${message.body.from} isn't connected any more, so it wasn't sent. Connect it again in Connect apps, then press Send.`, {
+            code: "bots_draft_mailbox_gone",
+            params: { from: message.body.from }
+          });
+        });
         const cc = addresses(body.cc);
         await sendOrSimulate(
           { env },
@@ -374,13 +416,7 @@ export function createBotCards({
         );
       } catch (error) {
         await messages.setBody(message.id, { ...body, status: "pending" }, options);
-        if (error instanceof ConnectedAppError || appBusy(error)) {
-          throw new BotsError(502, `It wasn't sent: ${error.message}`, {
-            code: "bots_draft_send_failed",
-            params: { reason: error.message }
-          });
-        }
-        throw error;
+        throw sendFailed(error);
       }
       return done([await messages.setBody(message.id, { ...body, status: "sent", sentAt: new Date().toISOString() }, options)]);
     }
@@ -418,10 +454,7 @@ export function createBotCards({
     } catch (error) {
       const unsure = error instanceof SednaUncertainError;
       await messages.setBody(message.id, { ...body, status: "pending", ...(unsure ? { unsure: true } : {}) }, options);
-      if (error instanceof ConnectedAppError || appBusy(error)) {
-        throw new BotsError(502, `It wasn't sent: ${error.message}`, { code: "bots_draft_send_failed", params: { reason: error.message } });
-      }
-      throw error;
+      throw sendFailed(error);
     }
     const done = await messages.setBody(message.id, {
       ...body,

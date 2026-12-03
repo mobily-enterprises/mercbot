@@ -5,11 +5,12 @@ import AppSwipeRow from "./AppSwipeRow.vue";
 import AppDialog from "./AppDialog.vue";
 import AppEmpty from "./AppEmpty.vue";
 import AppField from "./AppField.vue";
+import AppPictureFailed from "./AppPictureFailed.vue";
 import { groupRows } from "./appLists.js";
 import MercbotConfirmDialog from "@/components/mercbot/MercbotConfirmDialog.vue";
 import MercbotTooltip from "@/components/mercbot/MercbotTooltip.vue";
 import { EVERY_GROUPS, isCalculated, progressPercent } from "@local/apps/shared";
-import { FIELD_REFERENCE, ICON_PATHS, dayText, groupLabel, isDay, listProblem, refersToRemovedField, showValue } from "./appRuntime.js";
+import { FIELD_REFERENCE, ICON_PATHS, dayText, emptyOf, groupLabel, isDay, listProblem, refersToRemovedField, showValue } from "./appRuntime.js";
 import { APP_FORM_KEY, APP_LAYER_KEY, APP_SCREEN_KEY, NO_APP_FORM } from "./screenKeys.js";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { fileUrl } from "@/components/mercbot/filesApi.js";
@@ -88,12 +89,15 @@ function shown(setting, scope = props.scope, record = null, table = null) {
   return isDay(result) ? dayText(result) : String(result);
 }
 
-// A plain reference to a picture field shows the picture, small, where the person can open the home's files.
+// A plain reference to a picture field shows the picture, small, where the person can open the home's files. One that
+// couldn't load (`pictureFailed`, by its file's path) shows AppPictureFailed in its box instead.
+const failedPictures = reactive(new Set());
+const pictureFailed = (path) => failedPictures.add(path);
 function pictureOf(setting, record, table) {
   const key = FIELD_REFERENCE.exec(String(setting || ""))?.[1];
   const field = key && record && table?.fields.find((entry) => entry.key === key);
   const picture = field?.type === "image" && runtime.showsPictures ? record[key] : null;
-  return picture?.path ? { src: fileUrl(null, picture.path, { download: false, chat: null }), name: picture.name } : null;
+  return picture?.path ? { src: fileUrl(null, picture.path, { download: false, chat: null }), name: picture.name, path: picture.path, failed: failedPictures.has(picture.path) } : null;
 }
 
 // `field` parts: "=data.<query>.<field>" reads the record directly.
@@ -176,11 +180,11 @@ const sentRow = (scope) => (!scope?.record ? null : scope.table === null ? scope
 const rowSent = (record) => sentRow(rowScope(record));
 const openRow = (record) => props.node.onRowClick && runtime.run(`${props.path}/onRowClick`, { row: rowSent(record) });
 
-// A table with no rows says so with an icon (D-167): why it can't show, else nothing matched, else its own `empty`.
+// A table with no rows says so with an icon (D-167): why it can't show, else nothing matched its own search or the
+// screen's search and filters (which it offers to clear), else its own `empty`.
 const emptyState = computed(() => {
-  if (listProblem(runtime.attention[queryName.value])) return listProblem(runtime.attention[queryName.value]);
-  if (list.value.search) return { icon: "$searchOff", text: "Nothing matches that search." };
-  return { icon: "$inbox", text: props.node.empty || "Nothing here yet." };
+  if (!listProblem(runtime.attention[queryName.value]) && list.value.search) return { icon: "$searchOff", text: "Nothing matches that search.", clear: "search" };
+  return emptyOf(runtime, queryName.value, props.node.empty);
 });
 
 // A list's headings (D-165): the rows under each value of its `groupBy`, shown by the field's type when it's one field.
@@ -230,7 +234,9 @@ function undoSwipe() {
 <template>
   <!-- display: contents — the wrapper only marks where the part sits, for Point and ask. -->
   <div v-if="visible" class="app-node" :class="classes" :data-app-path="path" :data-app-type="node.type" :data-app-label="String(value(node.label) ?? value(node.value) ?? '')">
-    <div v-if="node.type === 'row'" class="d-flex align-center flex-wrap ga-3">
+    <div v-if="node.type === 'row'" class="app-row d-flex align-center flex-wrap ga-3">
+      <!-- A toolbar: its fields keep a width they read at and the row wraps first (a search box takes its own line on a
+           phone), never a search squeezed to "Se…". -->
       <AppNode v-for="(child, index) in node.content" :key="index" :node="child" :path="`${path}/content/${index}`" :scope="scope" />
     </div>
 
@@ -340,10 +346,25 @@ function undoSwipe() {
             <tr v-if="group.heading !== null" class="app-list-heading">
               <th :colspan="columns.length + (rowButtons ? 1 : 0)" scope="colgroup" class="app-subheader">{{ group.heading }}</th>
             </tr>
-            <AppSwipeRow v-for="(record, rowIndex) in group.rows" :key="record.id ?? rowIndex" :swipes="Boolean(node.swipe)" :class="{ 'app-clickable': node.onRowClick }" @click="openRow(record)" @swipe="swipeRow(record)">
+            <!-- A row that opens its record takes focus, and Enter opens it, as a list's item does. -->
+            <AppSwipeRow
+              v-for="(record, rowIndex) in group.rows"
+              :key="record.id ?? rowIndex"
+              :swipes="Boolean(node.swipe)"
+              :class="{ 'app-clickable': node.onRowClick }"
+              :tabindex="node.onRowClick ? 0 : undefined"
+              @click="openRow(record)"
+              @keydown.enter.self="openRow(record)"
+              @swipe="swipeRow(record)"
+            >
               <td v-for="column in columns" :key="column.label">
+                <AppPictureFailed
+                  v-if="pictureOf(column.value, record, rowScope(record).table)?.failed"
+                  :name="pictureOf(column.value, record, rowScope(record).table).name"
+                  :size="40"
+                />
                 <v-img
-                  v-if="pictureOf(column.value, record, rowScope(record).table)"
+                  v-else-if="pictureOf(column.value, record, rowScope(record).table)"
                   :src="pictureOf(column.value, record, rowScope(record).table).src"
                   :alt="pictureOf(column.value, record, rowScope(record).table).name"
                   width="40"
@@ -351,6 +372,7 @@ function undoSwipe() {
                   cover
                   rounded="sm"
                   class="bg-surface-container-low"
+                  @error="pictureFailed(pictureOf(column.value, record, rowScope(record).table).path)"
                 />
                 <v-chip v-else-if="column.display === 'chip'" size="small" variant="tonal">{{ shown(column.value, rowScope(record), record, rowScope(record).table) }}</v-chip>
                 <template v-else>{{ shown(column.value, rowScope(record), record, rowScope(record).table) }}</template>
@@ -377,14 +399,17 @@ function undoSwipe() {
               </td>
             </AppSwipeRow>
           </template>
-          <tr v-if="!rows.length">
-            <!-- Its empty state (D-167): an icon and the table's own words. -->
-            <td :colspan="columns.length + 1" class="app-table-empty">
-              <AppEmpty :icon="emptyState.icon" :text="emptyState.text" />
-            </td>
-          </tr>
         </tbody>
       </v-table>
+      <!-- Its empty state (D-167): an icon and the table's own words, under the table in the width the person sees, never
+           in a cell as wide as its columns scroll. -->
+      <AppEmpty
+        v-if="!isLoading(queryName) && !rows.length"
+        :icon="emptyState.icon"
+        :text="emptyState.text"
+        :action="emptyState.clear === 'search' ? 'Clear search' : emptyState.clear ? 'Clear filters' : ''"
+        @act="emptyState.clear === 'search' ? runtime.browse(queryName, { search: '' }) : runtime.clearFilters(queryName)"
+      />
       <!-- How often answers its soonest groups only (D-164): past them, the list says so, never silently. -->
       <p v-if="list.capped" class="mb-text-12 text-on-surface-variant mt-2 mb-0">There are more. Only the {{ EVERY_GROUPS }} soonest are shown.</p>
       <div v-if="browsing && pages > 1" class="d-flex align-center justify-end ga-2 mt-2">
@@ -548,11 +573,21 @@ function undoSwipe() {
 .app-clickable {
   cursor: pointer;
 }
+.app-clickable:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: -2px;
+}
 .app-actions-column {
   width: 1%;
 }
-.app-table-empty {
-  height: auto;
+/* A toolbar row's fields: a search box takes at least 280px and a field 160px, growing into the line; past that the
+   row wraps, so on a phone the search has its own line. */
+.app-row > .app-node > .app-search-bar {
+  flex: 1 1 280px;
+}
+.app-row > .app-node > :is(.app-input, .app-quick-add) {
+  flex: 1 1 160px;
+  min-width: 160px;
 }
 .app-fab {
   position: fixed;

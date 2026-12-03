@@ -486,8 +486,19 @@ export function createBotRequests({
           { status: "failed" },
           options
         );
+      } else if (isOpen(request)) {
+        // The asking bot's own turn keeps failing while the request is open (the asked bot's question waits on it): the
+        // request stops as Couldn't finish, with no question left on its card, so it doesn't wait for ever and the two
+        // bots can be asked again. A Cancel that landed meanwhile stands.
+        await change(
+          request,
+          { status: "failed", question: null, attempts, lastError, nextStep: null, leaseUntil: null },
+          { status: "failed", question: null },
+          options,
+          { statuses: [...OPEN_REQUESTS] }
+        );
       } else {
-        // The asking bot's own turn keeps failing: the request keeps its outcome, and stops here.
+        // The asking bot's own turn keeps failing once the request has its outcome: it keeps it, and stops here.
         await change(request, { attempts, lastError, nextStep: null, leaseUntil: null }, null, options);
       }
     } finally {

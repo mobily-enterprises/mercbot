@@ -35,7 +35,9 @@ does, within limits per command, per bot and per home (D-47, D-112, D-126, D-127
 ## Public contract
 
 - **Toolbox:** `npm run tools:install` installs gVisor (`.tools/bin/runsc` with `gvisor-bin/`,
-  pinned and checked) and `scripts/build-toolbox.sh` builds `.tools/toolbox/rootfs`. That's Ubuntu
+  pinned and checked) and `scripts/build-toolbox.sh` builds `.tools/toolbox/rootfs`. Both say each long step on
+  standard error (a download, the packages, a wait for another install), and a download that doesn't match its pinned
+  SHA-256 sum is deleted, saying so and that running the script again downloads it again. That's Ubuntu
   24.04 plus the listed packages, obtained by the host's script into a private folder and installed
   offline inside gVisor, plus pinned PyPI wheels and Node.js (the LTS Mercbot runs on, with npm,
   from nodejs.org, pinned by sum, in `/usr/local`). A stamp (`etc/mercbot-toolbox`) skips rebuilding
@@ -196,7 +198,7 @@ does, within limits per command, per bot and per home (D-47, D-112, D-126, D-127
     mail ports too), at most ten and then a count: the run's output, and its whole output when kept, end with them,
     after a blank line (`withNotes`). `files.internet.today(options, homeId)` is the home's day for Settings →
     Spending (`GET /api/w/:home/files/internet`, everyone in the home: `MercbotInternetToday.vue` shows the day's use of
-    its most, and each command's and bot's own limits), and the hourly sweep removes days older than
+    its most, and each command's and bot's own limits, or "Today's internet use couldn't be read." with Try again), and the hourly sweep removes days older than
     two weeks (`internet.removeOld`).
   - **Limits:** each process gets `RLIMIT_AS` 2 GB, 128 processes, 1024 open files and 4 GB per
     file. A watchdog kills the sandbox above 3 GB in all. Output keeps the first and last 8 KB;
@@ -272,7 +274,9 @@ does, within limits per command, per bot and per home (D-47, D-112, D-126, D-127
   `run_command` also takes `github` (owner/name), except in work another bot asked for. `githubCommandKey`
   (`githubCommands.js`) finds the repository with the turn's person's own GitHub (`github.repository`), and checks
   that person let this bot use it (`records.githubRepos.allows`, always or for this seat's task). If they haven't,
-  nothing runs and a card goes under the reply (`purpose: "github-repo"`). If they have, the app makes a key for that
+  nothing runs and a card goes under the reply (`purpose: "github-repo"`). The person's GitHub not connected, or
+  needing signing in again, reaches the bot as the person's, telling it to ask them to connect or sign in again in
+  Connect apps. If they have, the app makes a key for that
   repository alone (`github.commandKey`). `shell.start({ secret })` runs the command in a fresh sandbox, never the
   computer's session, with `secret.env` (`githubEnv`: `GH_TOKEN`, `GH_PROMPT_DISABLED`, `GIT_TERMINAL_PROMPT=0`, git's
   credential helper for `https://github.com` through `GIT_CONFIG_COUNT`, and the bot's name as author and committer at

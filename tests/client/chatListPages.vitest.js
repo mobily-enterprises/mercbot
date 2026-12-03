@@ -9,7 +9,7 @@ import { setCurrentHome } from "../../src/components/mercbot/homeApi.js";
 // answers three pages and records each call; each page takes 10 ms on that clock.
 const calls = vi.hoisted(() => []);
 const clock = vi.hoisted(() => ({ now: 500 }));
-vi.mock("@jskit-ai/http-runtime/client", () => ({
+vi.mock("@jskit-ai/http-runtime/client", async (importOriginal) => ({ ...(await importOriginal()),
   createHttpClient: () => ({
     async request(url) {
       calls.push(url);

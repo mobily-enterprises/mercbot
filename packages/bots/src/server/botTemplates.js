@@ -42,6 +42,12 @@ export function createBotTemplates({ records, profiles, integrations, env, templ
   /** One of Mercbot's templates with its honest tested day, or null; a template a link opens is never tested. */
   const withTested = (template) => (template.linked ? template : { ...template, tested: tested.get(template.slug) ?? null });
   const noTemplate = () => new BotsError(404, "There's no bot template at that link.", { code: "bots_template_not_found" });
+  // A home template someone deleted meanwhile (or another home's), from Settings → Templates or a choice of template.
+  const noHomeTemplate = () => new BotsError(404, "There's no such template in this home: someone may have deleted it. Reload to see the home's templates.", {
+    code: "bots_template_not_found"
+  });
+  // One of Mercbot's that isn't offered for new bots (none of that name, or one another took over, D-212).
+  const notOffered = () => new BotsError(404, "That template isn't offered for new bots any more. Choose another.", { code: "bots_template_not_found" });
   const { bots, chats, messages } = records;
   const { personOf } = createCallerReaders();
 
@@ -221,12 +227,12 @@ export function createBotTemplates({ records, profiles, integrations, env, templ
     if (choice?.library !== undefined) {
       // Never one another took over (D-212): its bots keep working, but no bot is newly pointed at it.
       const template = forNewBots(choice.library);
-      if (!template) throw noTemplate();
+      if (!template) throw notOffered();
       return { library_template: template.slug, home_template_id: null };
     }
     if (choice?.home !== undefined) {
       const template = /^\d+$/u.test(String(choice.home)) ? await records.homeTemplates.find(String(choice.home), options) : null;
-      if (!template) throw noTemplate();
+      if (!template) throw noHomeTemplate();
       return { library_template: null, home_template_id: String(template.id) };
     }
     throw new BotsError(400, "Choose a template.", { code: "bots_template_missing_choice" });
@@ -357,7 +363,7 @@ export function createBotTemplates({ records, profiles, integrations, env, templ
   async function ownTemplate(templateId, options, { lock = false } = {}) {
     const read = lock ? records.homeTemplates.lock : records.homeTemplates.find;
     const template = isId(templateId) ? await read(String(templateId), options) : null;
-    if (!template) throw noTemplate();
+    if (!template) throw noHomeTemplate();
     return template;
   }
 

@@ -1,21 +1,21 @@
 import { botsApi } from "./botsApi.js";
 import { chatsApi } from "./chatsApi.js";
 import { shellPreferences } from "./shellPreferences.js";
+import { saidByServer } from "./accountApi.js";
 
 /**
  * The shell's commands, from the sidebar's menus and sections, a member's card and Chat details. Each one changes the server,
  * then the local state from its answer. `store` holds the chats (useChatMessages), `team` the home's members (useTeam);
  * `editingSectionId` is the section being renamed. `dropChat` takes a chat off the list (and opens another if it was
  * open), `open` holds the account menu's dialogs, `copy` copies text to the clipboard and `reportFailure` explains a
- * command that failed: the server's own words where it refused (who may, D-112). `homeName` names the home, for the
- * everyone chat's refusals. `homeSlug` names it for the sidebar's folded sections, saved per device and home; `more`
+ * command that failed: the server's own words where it refused (who may, D-112). `homeSlug` names it for the sidebar's folded sections, saved per device and home; `more`
  * holds each section's "N more" opened, for this visit. `archived` reads the person's archived chats as they're shown
  * (useArchivedChats).
  * @param {object} options
  * @param {import("vue").Ref<Array<import("../../types.js").ChatSection>>} options.sections The sidebar's sections.
  */
 export function useSidebarCommands({
-  sections, editingSectionId, store, team, dropChat, open, copy, reportFailure, homeName, homeSlug, more, archived
+  sections, editingSectionId, store, team, dropChat, open, copy, reportFailure, homeSlug, more, archived
 }) {
   /** A chat change the server answers with the chat: its new fields go into the list. */
   const updated = ({ chat }) => store.updateChat(chat);
@@ -37,16 +37,9 @@ export function useSidebarCommands({
     else dropChat(chatId);
   };
 
-  // The everyone chat has everyone in the home (O9): no one leaves it, or is taken out of it, but by leaving the home.
-  const EVERYONE_REFUSED = {
-    leaveChat: () => `Everyone in ${homeName()} is in this chat. You leave it only by leaving the home.`,
-    removePerson: () => `Everyone in ${homeName()} is in this chat, so no one can be taken out of it.`
-  };
-  // A refusal the server words (who may, a chat archived meanwhile, a direct chat taking no one else) is said as is.
-  const said = (name, error) => {
-    if (error?.code === "bots_chat_everyone") return (EVERYONE_REFUSED[name] || EVERYONE_REFUSED.removePerson)();
-    return [403, 404, 409].includes(error?.status) && error.message;
-  };
+  // A refusal the server words (who may, a chat archived meanwhile, a direct chat taking no one else, the everyone chat,
+  // which no one leaves, is taken out of, archives or deletes, O9; a bad name, a limit) is said as the server words it.
+  const said = (error) => (error?.status < 500 ? saidByServer(error, "") : "");
 
   const COMMANDS = {
     pin: ({ chatId }) => place(chatId, { pinned: true }),
@@ -148,7 +141,7 @@ export function useSidebarCommands({
     try {
       await COMMANDS[name](args);
     } catch (error) {
-      reportFailure(said(name, error) || "That didn't work. Try again.", error);
+      reportFailure(said(error) || "That didn't work. Try again.", error);
     }
   }
 

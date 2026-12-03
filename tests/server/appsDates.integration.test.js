@@ -132,3 +132,18 @@ test("a script's homeDay() is the day a date and time falls on in the home's tim
   const appId = (await apps.find("days", options)).id;
   assert.deepEqual(await scripts.runNamed("source", appId, "days", {}, { kind: "tool" }, null, options), ["2026-12-02", "2026-12-01", "", "", true]);
 });
+
+// The Activity tab's From and To are the home's days (D-140): a change made now is on today in the home's time zone,
+// which is another day than UTC's, whatever the server's clock is set to.
+test("the Activity tab's From and To pick changes by the day in the home's time zone", async (context) => {
+  const home = await appsHome(context, { slug: "apps-activity-day" });
+  const { options, userId } = home;
+  const { registry, gate, homeZone } = home.apps;
+  const person = { type: "person", id: userId, name: "Pat" };
+  const zone = todayIn("Pacific/Kiritimati") === todayIn("UTC") ? "Pacific/Pago_Pago" : "Pacific/Kiritimati";
+  await homeZone.chooseZone(person, zone, options);
+  await registry.createTable(person, { key: "notes", fields: [{ key: "title", type: "text", required: true }] }, options);
+  await gate.create(home.ctx(person), "notes", { title: "Today's" });
+  const created = async (day) => (await gate.activity(home.ctx(person), { from: day, to: day })).filter((entry) => entry.action === "create").length;
+  assert.deepEqual([await created(todayIn(zone)), await created(todayIn("UTC"))], [1, 0]);
+});

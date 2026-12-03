@@ -16,6 +16,7 @@ import MercbotSettingsGeneral from "./MercbotSettingsGeneral.vue";
 import MercbotSettingsUsage from "./MercbotSettingsUsage.vue";
 import MercbotSettingsVault from "./MercbotSettingsVault.vue";
 import { SETTINGS_SECTIONS, listedSections } from "./settingsSections.js";
+import { useReturnFocus } from "./useReturnFocus.js";
 
 // Settings: a window over the app with a section list on the left and the
 // chosen section's cards on the right. Every control applies at once; ×, Escape or a click
@@ -26,6 +27,7 @@ const display = useDisplay();
 const phone = computed(() => display.width.value < 600);
 const listing = ref(false);
 const open = defineModel({ type: Boolean, default: false });
+useReturnFocus(open);
 // The sections a copy built on Mercbot adds (extensions.js): each one not for everyone is asked whether the person sees
 // it once, the first time Settings opens; one whose answer failed is asked again the next time. One with the `value` of
 // a section of Mercbot's own shows its component in that section's place.

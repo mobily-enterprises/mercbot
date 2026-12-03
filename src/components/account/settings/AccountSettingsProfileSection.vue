@@ -10,6 +10,11 @@ const props = defineProps({
 
 const profile = props.runtime.profile;
 const busy = computed(() => profile.isSaving.value || profile.isDeletingAvatar.value || profile.isRefreshing.value);
+// The picture's words for a screen reader: no name sits beside it.
+const avatarWords = computed(() => {
+  const name = String(profile.form.displayName || "").trim();
+  return name ? `${name}'s avatar` : "Your avatar";
+});
 </script>
 
 <template>
@@ -22,7 +27,7 @@ const busy = computed(() => profile.isSaving.value || profile.isDeletingAvatar.v
         <v-row class="mb-2">
           <v-col cols="12" md="4" class="d-flex flex-column align-center justify-center">
             <v-avatar :size="profile.avatar.size" color="surface-variant" rounded="circle" class="mb-3">
-              <v-img v-if="profile.avatar.effectiveUrl" :src="profile.avatar.effectiveUrl" cover />
+              <v-img v-if="profile.avatar.effectiveUrl" :src="profile.avatar.effectiveUrl" :alt="avatarWords" cover />
               <span v-else>{{ profile.initials.value }}</span>
             </v-avatar>
             <div class="text-on-surface-variant">Preview size: {{ profile.avatar.size }} px</div>

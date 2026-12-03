@@ -5,7 +5,7 @@ import { bareMount } from "./bareMount.js";
 // Where an app's sign-in starts (/account/connect, D-31): when it can't start, the page says why, with Close, and
 // never stands blank. The plugin routes are stand-ins: the copy has Gmail only, or its list can't be read.
 const route = reactive({ query: {} });
-const server = vi.hoisted(() => ({ plugins: [], listFails: false, left: [], listed: 0 }));
+const server = vi.hoisted(() => ({ plugins: [], listFails: false, listError: null, left: [], listed: 0 }));
 vi.mock("vue-router", () => ({ useRoute: () => route, useRouter: () => ({ replace: () => {} }) }));
 vi.mock("@jskit-ai/shell-web/client/navigation/documentNavigation", () => ({ leaveApp: (url) => server.left.push(url) }));
 vi.mock("../../src/components/mercbot/MercbotPluginLogo.vue", () => ({ default: { render: () => null } }));
@@ -15,6 +15,7 @@ vi.mock("../../src/components/mercbot/pluginsApi.js", () => ({
   pluginsApi: {
     list: async () => {
       server.listed += 1;
+      if (server.listError) throw server.listError;
       if (server.listFails) throw new Error("");
       return { plugins: server.plugins };
     },
@@ -22,6 +23,8 @@ vi.mock("../../src/components/mercbot/pluginsApi.js", () => ({
   }
 }));
 const { default: ConnectPage } = await import("../../src/pages/account/connect.vue");
+const { createSSRApp, h } = await import("vue");
+const { renderToString } = await import("vue/server-renderer");
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -55,5 +58,30 @@ describe("the page an app's sign-in starts on", () => {
     expect(page.setup.problem).toBe("This sign-in link isn't complete. Close this and start again from Connect apps.");
     expect(server.listed).toBe(0);
     page.unmount();
+  });
+
+  it("says signing in didn't start in Mercbot's words when the connection dropped, and keeps a refusal's own", async () => {
+    server.plugins = [{ id: "gmail", name: "Gmail", accounts: [{ id: "8", status: "signed_out" }] }];
+    route.query = { plugin: "gmail", home: "you" };
+    const said = [];
+    for (const error of [
+      Object.assign(new Error("Network request failed."), { status: 0 }),
+      Object.assign(new Error("Only the home's owners and admins can connect apps."), { status: 403 })
+    ]) {
+      server.listError = error;
+      const page = bareMount(ConnectPage);
+      await settle();
+      said.push(page.setup.problem);
+      page.unmount();
+    }
+    server.listError = null;
+    expect(said).toEqual(["Signing in didn't start. Try again from Connect apps.", "Only the home's owners and admins can connect apps."]);
+  });
+
+  it("says it's getting the sign-in ready while it reads, rather than standing blank", async () => {
+    route.query = { plugin: "gmail", home: "you" };
+    const html = await renderToString(createSSRApp({ render: () => h(ConnectPage) }));
+    const words = html.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim();
+    expect([words, /role="status"/u.test(html)]).toEqual(["Signing in Getting the sign-in ready…", true]);
   });
 });

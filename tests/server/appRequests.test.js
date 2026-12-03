@@ -154,7 +154,7 @@ test("a short busy answer is waited out once, in turn; a second one, or a long o
   const twice = onClock(() => answers.shift()());
   await assert.rejects(twice.fetch("https://app.example/"), (error) => {
     assert.ok(error instanceof AppBusyError);
-    assert.deepEqual([error.code, error.statusCode, error.seconds, error.message], ["integrations_app_busy", 503, 8, "Acme is busy: try again in 8 s. Nothing was done."]);
+    assert.deepEqual([error.code, error.statusCode, error.seconds, error.message], ["integrations_app_busy", 503, 8, "Acme is busy: try again in 8 seconds. Nothing was done."]);
     return true;
   });
   assert.equal(twice.sent.length, 2, "never a loop");
@@ -168,6 +168,18 @@ test("a short busy answer is waited out once, in turn; a second one, or a long o
   long.clock.now += 120000;
   await assert.rejects(long.fetch("https://app.example/"), { code: "integrations_app_busy" });
   assert.equal(long.sent.length, 2, "once it's over, the next request goes");
+});
+
+test("a busy app's wait is said in seconds below two minutes, in whole minutes up to two hours, then in hours", () => {
+  const said = (seconds) => new AppBusyError("Acme", seconds).message;
+  assert.equal(said(1), "Acme is busy: try again in 1 second. Nothing was done.");
+  assert.equal(said(119), "Acme is busy: try again in 119 seconds. Nothing was done.");
+  assert.equal(said(120), "Acme is busy: try again in 2 minutes. Nothing was done.");
+  assert.equal(said(121), "Acme is busy: try again in 3 minutes. Nothing was done.", "minutes are rounded up, never sooner than asked");
+  assert.equal(said(3600), "Acme is busy: try again in 60 minutes. Nothing was done.");
+  assert.equal(said(7200), "Acme is busy: try again in 2 hours. Nothing was done.");
+  assert.equal(said(7201), "Acme is busy: try again in 3 hours. Nothing was done.");
+  assert.equal(new AppBusyError("Acme", 3600).seconds, 3600, "the seconds stay as asked for whoever counts them");
 });
 
 test("a 503 to a change is never sent again: the app may have made it", async () => {
@@ -199,6 +211,6 @@ test("a turn further off than a caller waits isn't taken: the app is busy for it
   // Gentle on 50 a minute: 2 at once, then a turn every 24 s, longer than a caller waits (20 s).
   await fetch("https://app.example/");
   await fetch("https://app.example/");
-  await assert.rejects(fetch("https://app.example/"), { code: "integrations_app_busy", seconds: 24, message: "Acme is busy: try again in 24 s. Nothing was done." });
+  await assert.rejects(fetch("https://app.example/"), { code: "integrations_app_busy", seconds: 24, message: "Acme is busy: try again in 24 seconds. Nothing was done." });
   assert.deepEqual([sent.length, clock.now], [2, 0]);
 });

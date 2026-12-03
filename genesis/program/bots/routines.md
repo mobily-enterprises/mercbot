@@ -45,7 +45,8 @@ Resume answers 409 `bots_routine_no_bot`, and the next bot that joins takes them
 **From chat** (`routineTools.js`): the bot creates and changes routines with `create_routine` and `update_routine`,
 for itself in this chat, each an approval action (reversible: it asks only when a rule says so), each carrying a short
 acknowledgement posted before its "Created routine", "Updated routine", "Started routine" or "Paused routine" line;
-the bot then confirms the schedule in plain words with the time zone and the next run as a clock time. Runs are at most
+the bot then confirms the schedule in plain words with the time zone and the next run as a clock time (a routine
+left paused has none: "none: it's paused"). Runs are at most
 every 10 minutes ("Routines can run at most every 10 minutes."). A routine's name is the bot's own in the chat, in any
 case: `create_routine` refuses a taken one before its card, and its run checks again with the bot's seat locked
 (`workRepository.js` `createRoutine`), so two yeses at once make one and the other says "There's already a routine
@@ -62,7 +63,8 @@ summary (D-57). It posts an ordinary message (marking the chat unread), nothing 
 short failure message. A claimed run holds its routine with a run id and a 90-second lease its server renews every 20
 seconds (`runLease.js`) and saves its steps; when nothing is due, the loop takes over a run whose lease lapsed under a
 new run id and carries it on from its saved steps, so the stopped server's result is never posted, and one tried three
-times is given up as failed. The lease is an AbortSignal handed to the agent loop, so two servers never work on one
+times is given up as failed. A run that fails outside its chat's turn is logged with the routine and why, and its
+lease runs out for another run to try it again. The lease is an AbortSignal handed to the agent loop, so two servers never work on one
 run at once. A server that stops hands its runs over at once (they stop at their next step and their lease ends) and
 publishes `routines`, on which every other server's loop claims them straight away. Where its runs read an app's events feed up to (`feeds`, D-94: Sedna's, by account) is written only when a
 run ends well. The fifth failed run in a row pauses the routine with a "Paused routine" line saying how to resume it;
@@ -94,9 +96,11 @@ watches they made are paused first with a "Paused: its maker left" line (`workPa
   `bots_routine_not_found`.
 
 **On the page** (`useBotRoutines.js`): Chat details → Routines lists the chat's routines, each with its name, schedule
-or "Paused" and its bot, a switch (anyone pauses; only its maker resumes), Edit and Delete ("It stops for good, in
+or "Paused" and its bot, a switch (anyone pauses; only its maker resumes; one press at a time, a second waiting for
+the answer), Edit and Delete ("It stops for good, in
 this chat and everywhere."); with none, "No routines run in this chat. Ask a bot here to do something on a
-schedule." A bot's card lists its routines, each naming its chat. Search finds, among the routines in the chats the person
+schedule." While they load the list shows placeholders in its shape, and a read that failed says so with Try again;
+only the chat opened last shows its answer. A bot's card lists its routines, each naming its chat. Search finds, among the routines in the chats the person
 can open, up to 20 whose name has the typed letters in order (`genesis/program/bots/chats.md`).
 
 **Recurring tasks** (D-132; `recurringTasks.js`, `GET …/recurring-tasks`): every routine and watch in the chats the
@@ -105,7 +109,9 @@ lastRunAt, state, why, madeByYou, cost, can }`: `where` is its chat (`chatId`, `
 `appName`); `schedule` is in words (a routine's own; "When Deals records are added" for a watch; "Every day at 02:00
 (Europe/Rome)" or "When Weigh-ins records change" for a job, named from its key, its summary as `detail`); `state` is
 `running`, `paused` or `failing` (a routine paused by 5 failed runs in a row, a watch by firing more than 30 times in an hour (D-134),
-a job whose last run failed), with `why` in words. `cost` is the last 30 days' `{ nano, runs }` from the account's task
+a job whose last run failed), with `why` in words: also a routine waiting in a chat with no bot ("Waiting for a bot to
+join <chat>: add one there and it takes this over"), and a watch Mercbot paused for a reason of its own (its table
+removed or made private, its bot or chat archived, its maker gone; `watches.js`, `genesis/program/apps/automation.md`). `cost` is the last 30 days' `{ nano, runs }` from the account's task
 totals (`meter.taskCosts`, below), `{ nano: 0, runs: 0 }` when nothing is counted and null when the person can't see it:
 owners and admins see every task's (`costScope: "home"`), a member only those that run as them (`"own"`). Apps' jobs
 run without AI. `can` says which of the existing routes the person may use: a routine's and a watch's switch (pause:
@@ -131,7 +137,7 @@ release; earlier runs show none.
 attention" and the last 30 days' cost the person sees), filter chips (All, Routines, Watches, App jobs, Paused, Needs
 attention; each shown when it has tasks), By bot or By cost, the tasks grouped under each bot's face (apps' jobs last),
 each row with its name, kind, where (a link that opens its chat or app), when, why, cost, a switch (disabled with a
-tooltip saying who may) and a menu (Open chat or Open app, Edit, Delete, confirmed); then the unseen and no-longer-listed
+tooltip saying who may; pending while its change goes, a second press sending nothing) and a menu (Open chat or Open app, Edit, Delete, confirmed); then the unseen and no-longer-listed
 lines and how costs are counted. Reads may overlap (the page opening, a change, the home's news): only the latest
 one's answer shows. With none: "No recurring tasks yet" and an example to ask for. A bot's card links to it
 under its routines, opening it at that bot ("Only Scout", closable); `?settings=recurring-tasks&bot=<id>` does the same.

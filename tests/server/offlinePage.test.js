@@ -6,7 +6,8 @@ import vm from "node:vm";
 // The offline page's script (src/public/offline.js, D-133), run as a browser runs it, around a stand-in of the page's
 // world whose clock the test moves: "Mercbot will reconnect by itself as soon as you're back online" holds even when the
 // first loads after the online event still can't reach Mercbot. It keeps trying, one loop at a time, waiting 1 s and
-// doubling to 30 s, until the page answers, then reloads; Try again tries at once in the same loop.
+// doubling to 30 s, until the page answers, then reloads; Try again tries at once in the same loop, says it's trying while
+// it tries, and says so when Mercbot still can't be reached.
 
 const source = await readFile(new URL("../../src/public/offline.js", import.meta.url), "utf8");
 
@@ -20,15 +21,24 @@ function openPage({ onLine = false, failures = 0 } = {}) {
   let inFlight = 0;
   let mostAtOnce = 0;
   let reloads = 0;
-  const button = { addEventListener: (type, listener) => listeners.set(`button:${type}`, listener) };
+  const attributes = new Map();
+  const button = {
+    textContent: "Try again",
+    addEventListener: (type, listener) => listeners.set(`button:${type}`, listener),
+    setAttribute: (name, value) => attributes.set(name, String(value)),
+    removeAttribute: (name) => attributes.delete(name)
+  };
+  const status = { textContent: "" };
+  /** What the page shows: Try again's words, whether it's marked unavailable, and the status line under it. */
+  const shown = () => ({ button: button.textContent, unavailable: attributes.get("aria-disabled") ?? null, status: status.textContent });
   const context = vm.createContext({
-    document: { getElementById: (id) => (id === "again" ? button : null) },
+    document: { getElementById: (id) => ({ again: button, status })[id] ?? null },
     window: { addEventListener: (type, listener) => listeners.set(`window:${type}`, listener) },
     navigator: { onLine },
     location: { href: "https://mercbot.example.test/w/home?chat=3", reload: () => { reloads += 1; } },
     fetch: async (url, options) => {
       // The page's options are of the page's own world: copied into this one, so they compare as plain objects.
-      tries.push({ at: now, url, options: { ...options } });
+      tries.push({ at: now, url, options: { ...options }, shown: shown() });
       inFlight += 1;
       mostAtOnce = Math.max(mostAtOnce, inFlight);
       await null;
@@ -50,6 +60,7 @@ function openPage({ onLine = false, failures = 0 } = {}) {
   };
   return {
     tries,
+    shown,
     get reloads() { return reloads; },
     get mostAtOnce() { return mostAtOnce; },
     get now() { return now; },
@@ -113,5 +124,16 @@ test("loaded while the browser says it's online, it tries after a moment; the wa
   const waits = page.tries.slice(1).map((one, index) => one.at - page.tries[index].at);
   assert.equal(page.tries[0].at, 1000);
   assert.deepEqual(waits, [1000, 2000, 4000, 8000, 16000, 30000, 30000, 30000, 30000]);
+  assert.equal(page.reloads, 1);
+});
+
+test("while it tries, Try again says Trying… and is marked unavailable; still unreachable, it's Try again and says so", async () => {
+  const page = openPage({ failures: 1 });
+  assert.deepEqual(page.shown(), { button: "Try again", unavailable: null, status: "" });
+  await page.tryAgain();
+  assert.deepEqual(page.tries[0].shown, { button: "Trying…", unavailable: "true", status: "" }, "as it tries");
+  assert.deepEqual(page.shown(), { button: "Try again", unavailable: null, status: "Mercbot still can't be reached. It keeps trying by itself." });
+  await page.wait(1000);
+  assert.deepEqual(page.tries[1].shown, { button: "Trying…", unavailable: "true", status: "Mercbot still can't be reached. It keeps trying by itself." }, "its own tries too");
   assert.equal(page.reloads, 1);
 });

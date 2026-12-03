@@ -104,6 +104,11 @@
   border-color: rgb(var(--v-theme-outline));
 }
 
+.mb-tdraft__input:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
+}
+
 .mb-tdraft__input[aria-invalid="true"] {
   border-color: rgb(var(--v-theme-error));
 }
@@ -126,7 +131,7 @@
   margin-top: 12px;
 }
 
-/* What changed in a long part, word by word. */
+/* What changed in a long part, word by word: added words underlined, removed ones struck through, each tinted too. */
 .mb-tdraft__diff {
   margin: 6px 0 0;
   padding: 8px 10px;
@@ -140,11 +145,12 @@
 
 .mb-tdraft__diff ins {
   background: rgba(var(--v-theme-success), 0.18);
-  text-decoration: none;
+  text-decoration: underline;
 }
 
 .mb-tdraft__diff del {
   background: rgba(var(--v-theme-error), 0.14);
+  text-decoration: line-through;
   color: rgb(var(--v-theme-on-surface-variant));
 }
 
@@ -208,12 +214,15 @@
   color: rgb(var(--v-theme-inverse-on-surface));
 }
 
-.mb-tdraft__button:disabled {
+.mb-tdraft__button:disabled,
+.mb-tdraft__button[aria-disabled="true"],
+.mb-tdraft__link[aria-disabled="true"] {
   cursor: default;
   opacity: 0.6;
 }
 
-.mb-tdraft__button--primary:disabled {
+.mb-tdraft__button--primary:disabled,
+.mb-tdraft__button--primary[aria-disabled="true"] {
   background: rgba(var(--v-theme-on-surface), 0.12);
   color: rgba(var(--v-theme-on-surface), 0.38);
   opacity: 1;

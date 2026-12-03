@@ -1,9 +1,10 @@
 <script setup>
-import { computed, inject } from "vue";
+import { computed, inject, reactive } from "vue";
 import { FIELD_REFERENCE, ICON_PATHS, dayText, isDay, showValue } from "./appRuntime.js";
 import { APP_SCREEN_KEY } from "./screenKeys.js";
 import { isFileField } from "@local/apps/shared";
 import { fileUrl } from "@/components/mercbot/filesApi.js";
+import AppPictureFailed from "./AppPictureFailed.vue";
 
 // A `field` part (D-35) as Material 3's value-first read view (D-170): the value as the line's headline (15px, as a
 // list item's title) and the field's label under it as its supporting text (12px, `on-surface-variant`), so a record's
@@ -54,9 +55,12 @@ const icon = computed(() => {
   return named || ICON_PATHS[TYPE_ICONS[field.value?.type]] || null;
 });
 const long = computed(() => field.value?.type === "longtext" && !empty.value);
+// A picture that couldn't load (`pictureFailed`, by its file's path) says so in its 160px box (AppPictureFailed).
+const failedPictures = reactive(new Set());
+const pictureFailed = (path) => failedPictures.add(path);
 const picture = computed(() => {
   const stored = field.value?.type === "image" && runtime.showsPictures ? source.value.record[field.value.key] : null;
-  return stored?.path ? { src: fileUrl(null, stored.path, { download: false, chat: null }), name: stored.name } : null;
+  return stored?.path ? { src: fileUrl(null, stored.path, { download: false, chat: null }), name: stored.name, path: stored.path, failed: failedPictures.has(stored.path) } : null;
 });
 </script>
 
@@ -67,7 +71,8 @@ const picture = computed(() => {
     <dl class="app-field">
       <dt class="app-field__label">{{ label }}</dt>
       <dd class="app-field__value" :class="{ 'app-field__value--empty': empty, 'app-field__value--long': long }">
-        <v-img v-if="picture && !empty" :src="picture.src" :alt="picture.name" width="160" height="160" cover rounded="lg" class="bg-surface-container-low" />
+        <AppPictureFailed v-if="picture?.failed && !empty" :name="picture.name" :size="160" rounded="lg" />
+        <v-img v-else-if="picture && !empty" :src="picture.src" :alt="picture.name" width="160" height="160" cover rounded="lg" class="bg-surface-container-low" @error="pictureFailed(picture.path)" />
         <template v-else>{{ value }}</template>
       </dd>
     </dl>
@@ -75,7 +80,8 @@ const picture = computed(() => {
   <dl v-else class="app-field">
     <dt class="app-field__label">{{ label }}</dt>
     <dd class="app-field__value" :class="{ 'app-field__value--empty': empty, 'app-field__value--long': long }">
-      <v-img v-if="picture && !empty" :src="picture.src" :alt="picture.name" width="160" height="160" cover rounded="lg" class="bg-surface-container-low" />
+      <AppPictureFailed v-if="picture?.failed && !empty" :name="picture.name" :size="160" rounded="lg" />
+      <v-img v-else-if="picture && !empty" :src="picture.src" :alt="picture.name" width="160" height="160" cover rounded="lg" class="bg-surface-container-low" @error="pictureFailed(picture.path)" />
       <template v-else>{{ value }}</template>
     </dd>
   </dl>

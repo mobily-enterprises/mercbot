@@ -1,3 +1,4 @@
+import { personName } from "@local/homes/server/personName";
 import { createAppAiWork } from "./appAiWork.js";
 import { describeActivity, writeSkillFromDemo } from "./botWriting.js";
 import { createBackgroundWork } from "./backgroundWork.js";
@@ -184,7 +185,7 @@ export function createBotsService({
 
   // All of it or none, so a failure leaves it to the next change, with its line.
   async function pauseWhatTheyMade(userId, homeId, home) {
-    const name = (await profiles.findById(userId, home))?.displayName || "Someone";
+    const name = personName(await profiles.findById(userId, home)) || "Someone";
     await records.chats.withTransaction(home, async (txOptions) => {
       await turns.pauseMadeBy({ userId, homeId }, {
         text: "Paused: its maker left",

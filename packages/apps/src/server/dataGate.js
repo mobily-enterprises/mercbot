@@ -155,7 +155,7 @@ export function createDataGate({
   const { auditEvents } = resources;
   const { membersByName, checkPeople, checkUnique, uniqueTakenIn, labelPeople } = createRecordChecks({ people, homeOf });
   const guard = createTableGuard({ tableFor, roleOf: people.roleOf, loadTables: (options) => registry.loadTables(options) });
-  const { newestAudits, activity, actors } = createAuditReads({ auditEvents, repository, masked: guard.maskActivity });
+  const { newestAudits, activity, actors } = createAuditReads({ auditEvents, repository, masked: guard.maskActivity, people, registry });
   const files = createRecordFiles({ impl: recordFiles, homeOf, tableFor, tableAs: guard.tableAs, get, update });
   const relatedRecords = createRelatedRecords({ tableAs: guard.tableAs, canRead: guard.canRead, read });
 

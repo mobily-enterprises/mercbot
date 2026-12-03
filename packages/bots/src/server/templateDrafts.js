@@ -283,7 +283,13 @@ export function createTemplateDrafts({ records, meter, summaryOf, write }) {
       throw new BotsError(400, `A suggestion has at most ${PLAN_LIMITS.bots} bots.`, { code: "bots_template_draft_team" });
     }
     const taken = await takenTags(records.homeTemplates, options);
-    if (taken.has(bot.tag)) throw new BotsError(400, "Another template already has that tag.", { code: "bots_template_draft_tag_taken" });
+    // The suggestion gave it a free tag: one taken since is said so, with what the person can do on its card.
+    if (taken.has(bot.tag)) {
+      throw new BotsError(400, `Another template has the tag ${bot.tag} now. Remove this bot, or ask for the suggestions again.`, {
+        code: "bots_template_draft_tag_taken",
+        params: { tag: bot.tag }
+      });
+    }
     const others = team
       .map((other) => ({ name: oneLine(other?.name, PLAN_LIMITS.name), description: oneLine(other?.description, PLAN_LIMITS.description) }))
       .filter((other) => other.name);

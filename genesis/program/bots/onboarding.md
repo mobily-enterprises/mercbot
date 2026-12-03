@@ -67,7 +67,10 @@ main bot as one message, "Your home's new bots are here: <names>. Start a chat w
 
 **On the page** (`src/pages/w/[workspaceSlug]/index.vue`, `MercbotIntro.vue`, `useOnboarding.js`): a person's first
 visit to a home with no chats yet makes their welcome chat, shows the intro slides, then opens the shell on it; opening
-a chat at a step advances it after the step's delay, and an archived chat's steps wait until it's back in use.
+a chat at a step advances it after the step's delay, and an archived chat's steps wait until it's back in use. While
+the person's chats are read the page shows the shell's own loading look ("Loading your chats…"), and a read that failed
+says "Mercbot couldn't load your chats." there with Try again. The intro's slides are each said to a screen reader as
+they come, and Previous back to the first slide gives its focus to Next (`genesis/program/application/home.md`).
 
 ## Proved by
 

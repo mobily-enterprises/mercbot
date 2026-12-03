@@ -8,7 +8,7 @@ import { KNOWLEDGE_FOLDER, knowledgeSummary, pieceLine, pieceProgress, useBotKno
 // added to each message, as the server answered them, and a file added to it, which is kept in the bot's own folder
 // whichever chat is open (D-112 R6). The routes are a stand-in that records each call.
 const calls = vi.hoisted(() => []);
-vi.mock("@jskit-ai/http-runtime/client", () => ({
+vi.mock("@jskit-ai/http-runtime/client", async (importOriginal) => ({ ...(await importOriginal()),
   createHttpClient: () => ({
     async request(url, options = {}) {
       calls.push([options.method || "GET", url, options.body ?? null]);

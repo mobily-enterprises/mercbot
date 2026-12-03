@@ -48,7 +48,8 @@ allow only a couple of actions a minute; choose Normal for them if bots use them
 
 ## When an app is busy
 
-A bot, or a card, says **"*App* is busy: try again in *N* s. Nothing was done."** when:
+A bot, or a card, says **"*App* is busy: try again in *N* seconds. Nothing was done."** (in minutes from two minutes,
+in hours from two hours) when:
 
 - the app asked Mercbot to wait (it answered "too many requests"), for longer than a few seconds: Mercbot sends that
   account nothing more until the wait is over, from any bot or server; or

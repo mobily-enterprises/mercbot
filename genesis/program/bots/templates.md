@@ -128,7 +128,9 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
   a template's page and the preview show `TemplateTested.vue`: "Tested <date>" or "Not tested yet". A gallery row's
   link to the template and its Add link sit side by side, never one inside the other (`TemplateBrowser.vue`). A
   template's page or share page that couldn't load says so with Try again; one that isn't there says so instead ("There's
-  no bot template here.", "There's no bot at this link. It may have been removed.").
+  no bot template here.", "There's no bot at this link. It may have been removed."), with a link to the gallery. While
+  they load they show their shape (the head and contents, the share card), and a gallery search that finds nothing says
+  so ("No bot, tag or creator has "…".") with Clear search.
   `tests/server/templateChecks.test.js` checks every file statically (schema, skills and tools,
   no personal details, asks before sending, Getting started first with no interview, a greeting that asks nothing and
   gives an example, one question at a time, the routine offered once after a first good result, the notes document
@@ -174,14 +176,16 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
   template's fingerprint, so neither resets Tested.
 - **Change template:** `PUT …/bots/:botId/template {library: slug} | {home: id}` points a bot at
   another template (`changeTemplate`): the bot's maker and the home's owners and admins only (403),
-  a library slug or one of the home's templates (404 otherwise, a choice is required: 400), the same template changes nothing; it keeps its additions, posts an event "Now a
+  a library slug or one of the home's templates (404 `bots_template_not_found` otherwise, saying which: "That template
+  isn't offered for new bots any more. Choose another." or "There's no such template in this home: someone may have
+  deleted it. Reload to see the home's templates."; a choice is required: 400), the same template changes nothing; it keeps its additions, posts an event "Now a
   <tag> bot" and the template's greeting under the bot's own name, which says who it is and gives examples, asking nothing (D-203).
   `GET …/home-templates` lists the home's templates with how many bots use each (one aggregate read)
   and `canManage`, and `GET …/home-templates/:id` gives one in full with its `updatedAt`, for everyone
   in the home. `{ draft, foldAdditions }` keeps a draft as a new home template and points the bot at
   it in one transaction, emptying its additions only when `foldAdditions` is true. Change template's picker says when
-  the home's templates couldn't load, with Try again, above the library it still shows
-  (`MercbotChangeTemplateDialog.vue`).
+  the home's templates couldn't load, with Try again, above the library it still shows, and a chosen template shows its
+  shape while it loads (`MercbotChangeTemplateDialog.vue`); a save or change the server refused shows its words.
 - **Drafted templates (D-98, amended 20 November):** `POST …/bots/templates/draft` with
   `{ purpose: "new" | "from-bot" | "change", botId?, describe?, draft?, request?, foldAdditions?, templateId? }`
   answers `{ draft, problems }` and keeps nothing (`createTemplateDrafts`, `templateDrafts.js`): one
@@ -199,16 +203,20 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
   `home_template_changes` line naming the parts changed and who changed them; `DELETE
   …/home-templates/:id` removes one no bot uses (409 `bots_template_in_use`). The draft screen
   (`MercbotTemplateDraft.vue`, `templateDraft.js`) serves a suggested new bot's Edit in Add bots (D-109), Change
-  template (Make a new template, Start from this bot) and Settings → Templates (`MercbotSettingsTemplates.vue`); the
+  template (Make a new template, Start from this bot) and Settings → Templates (`MercbotSettingsTemplates.vue`, whose
+  list shows its shape while it loads and a failed read in place with Try again); a draft being written shows the
+  template's shape, and one that couldn't be is said in place with Try again, in the server's words when it refused; the
   stand-in model answers drafting calls with fixed drafts for the browser suite. Purpose `plan-bot` writes a suggested
   bot's template on the name, tag and job the plan gave it, told the others' jobs (at most 7; 400
-  `bots_template_draft_bot`, `_team`, `_tag_taken`): the draft keeps that tag and must say "Ask before anything leaves
+  `bots_template_draft_bot`, `_team`, `_tag_taken`, which names the tag and says to remove that bot or ask for the
+  suggestions again): the draft keeps that tag and must say "Ask before anything leaves
   this chat." or "Nothing leaves this chat without the person's yes" (`ASKS_FIRST`), else it is asked once more. Every
   draft's system prompt lists how Mercbot's own templates are written.
 - **A ready-made app's bot (D-144):** `botTeams.js` `appBot(slug)` answers the home's bot on that library template, a
   working one first (`newBotRepository.js` `onTemplate`, one read), or makes one through `make` as Add bots does (a
   race that made it first is used); apps reach it on `mercbot.app-connected`. `bot-templates/learner.json` is Study's,
-  and `bot-templates/coach.json` is Learn to program's (D-146).
+  and `bot-templates/coach.json` is Learn to program's (D-146). A template's instructions send people only to places Mercbot
+  has: Connect apps for an account, BotApp Center's Get BotApps for a ready-made app.
 - **A template another took over (D-212):** `"replacedBy": "<slug>"` (Kitbag's names Planner) leaves it out of the
   gallery (`GALLERY`) and so of teams (`checkTeams` reads the gallery), the catalogue and the planning call, but not of
   `LIBRARY`, so bots made on it keep working; no new bot is made or pointed at it (`forNewBots`: Add bots, New bot,
@@ -217,7 +225,8 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
   message_bot (`plannerTemplate.test.js`).
 - **Teams (D-105):** `bot-templates/teams.json` (not a template: `templateFiles()` leaves it out) lists twelve teams,
   each `{ id, for, name, description, templates }`, checked at start (`teams.js` `checkTeams`: `for` home or work
-  (D-109), every slug a library template, once per team; ids and names distinct). `GET /api/templates` lists them as `teams`. `GET
+  (D-109), every slug a library template, once per team; ids and names distinct; a template, teams or results file that
+  isn't well-formed JSON stops startup naming the file and what's wrong, `templateResults.js` `parseJsonFile`). `GET /api/templates` lists them as `teams`. `GET
   /api/w/:workspaceSlug/teams/:teamId` (`botTeams.js` `teamFor`) answers the team and each bot's slug, name, look, tag,
   line, `appTemplate` and `inHome`: whether a bot of the home follows that template (one read, `followedOf`). `POST
   …/teams/:teamId {templates}` (`addTeam`, through `make`, which `addBots` shares) makes the chosen bots in the
@@ -227,12 +236,14 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
   greets with its template's greeting when someone first opens a chat with it. The main bot introduces them in the
   person's welcome chat with a Message for each (`genesis/program/bots/onboarding.md`). Templates already followed
   are `skipped` (an archived bot on one says so, `archivedInHome`); only those is 409
-  `bots_team_all_in_home`; an unknown team, an empty choice or another team's template is 400; anyone in the home may
+  `bots_team_all_in_home`; an unknown team is 404 `bots_team_unknown` ("There's no ready-made set by that name."), an
+empty choice or another team's template 400; anyone in the home may
   (JSKIT refuses outsiders: 403 at this pin, 404 from workspaces-core 0.2.58). It answers the home's bot list, with
   `added` (in the team's order), `skipped` and the welcome chat that introduces them (`chatId`). The page shows teams with one component, `MercbotTeamScreen.vue`:
   the cards under For home and life and For work (`teamChoice.js` `teamGroups`: name, line, faces, how many bots),
-  with "Want one made to fit?" to Describe, then a team's bots, all ticked, each with its paired app's box for
-  someone who may set it up, and an action that counts the ticks ("All sets" back to the list). Add bots' A ready-made set and the welcome
+  with "Want one made to fit?" to Describe (while they load, rows in their shape), then a team's bots, all ticked, each with its paired app's box for
+  someone who may set it up, and an action that counts the ticks ("All sets" back to the list), pending while it adds
+them and taking no second press. Add bots' A ready-made set and the welcome
   chat's card (**Show me ready-made teams**, `addBots: "teams"`) open it (`useNewBot.js` `openTeams`,
   `addTeam`), which sets up a ticked bot's paired app afterwards as One bot does, each app once. New home asks only
   the name (D-109).
@@ -251,7 +262,11 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
   400 `bots_add_*`) makes them through `make` as a team's are, each draft checked whole (422).
   The page: `MercbotDescribeBox.vue` on Add bots' start, `useBotPlan.js` (the plan, each new bot's `plan-bot` draft
   written at once, ticks, a change keeping drafts, the batch) and `MercbotPlanReview.vue` (the groups, View, which a Hide while it loads keeps hidden, Learns as it works: the Getting started skill's first
-  three facts, each up to its first colon or full stop, Read it all, Edit on the draft screen, Try again and Remove, Not quite right?, Add N bots). The stand-in
+  three facts, each up to its first colon or full stop, Read it all, Edit on the draft screen, Try again and Remove, Not quite right?, Add N bots); a
+  plan or draft the server refused says its words, any other failure Mercbot's ("Mercbot couldn't suggest bots just
+  now. Try again."), and Describe's and Add's buttons stay pending while they run. Add bots shows a chosen template's
+  shape while it loads and a failed load in place (Try again, but for a link whose bot is gone), and the home's own
+  templates' failure on One bot. The stand-in
   model plans library bots named by tag or name and one new bot for a request's last word, and a question for under
   three words.
 - **The upgrade (D-98)** ran once: it pointed an unchanged gallery bot at its library template, a bot with no

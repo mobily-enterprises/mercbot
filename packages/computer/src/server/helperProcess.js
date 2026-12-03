@@ -8,24 +8,32 @@ import { REFUSED } from "./openApps.js";
 /** Waits `ms` milliseconds. */
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Start a helper program; reject with its own words if it exits before `ready()` is true. */
+/**
+ * Start a helper program. If it fails before `ready()` is true, what it said goes to the log, where its words about the
+ * server's own folders belong, and the error, which the computer's screen shows its people, says only that the desktop
+ * didn't start.
+ */
 export function startProcess(name, command, args, { env, ready, timeoutMs = 8000 }) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { env, stdio: ["ignore", "ignore", "pipe"] });
     let output = "";
     let settled = false;
+    const failed = (why) => {
+      console.warn(why);
+      reject(new Error("The computer's desktop didn't start."));
+    };
     child.stderr.on("data", (chunk) => {
       output = (output + chunk).slice(-2000);
     });
     child.once("error", (error) => {
       if (settled) return;
       settled = true;
-      reject(new Error(`${name} couldn't start: ${error.message}`));
+      failed(`${name} couldn't start: ${error.message}`);
     });
     child.once("exit", (code) => {
       if (settled) return;
       settled = true;
-      reject(new Error(`${name} exited with code ${code}: ${output.trim().slice(-500)}`));
+      failed(`${name} exited with code ${code}: ${output.trim().slice(-500)}`);
     });
     (async () => {
       const deadline = Date.now() + timeoutMs;
@@ -40,7 +48,7 @@ export function startProcess(name, command, args, { env, ready, timeoutMs = 8000
       if (!settled) {
         settled = true;
         child.kill();
-        reject(new Error(`${name} didn't get ready within ${timeoutMs / 1000}s: ${output.trim().slice(-500)}`));
+        failed(`${name} didn't get ready within ${timeoutMs / 1000}s: ${output.trim().slice(-500)}`);
       }
     })();
   });

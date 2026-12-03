@@ -168,8 +168,8 @@
             "from": "orders",
             "sort": "-ordered_on",
             "name": "order",
-            "title": "=row.customer",
-            "overline": "=\"Order \" + row.number",
+            "title": "=row.number",
+            "overline": "=row.customer",
             "supporting": "=money(row.total) + \" · \" + formatDate(row.ordered_on, \"d MMM\")",
             "image": "=row.customer",
             "colour": "=status_colour(order_status(row.status))",
@@ -196,7 +196,7 @@
               "notes"
             ],
             "search": "Find an order",
-            "empty": "No orders yet."
+            "empty": "No orders yet: add each customer's order with the button."
           },
           {
             "type": "supporting",
@@ -563,9 +563,23 @@
             }
           }
         ]
+      },
+      {
+        "name": "With no orders yet, the list says how to add one",
+        "today": "2026-06-08",
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "No orders yet: add each customer's order with the button."
+              ]
+            }
+          }
+        ]
       }
     ]
   },
+  "sampleDay": "2026-11-26",
   "sample": {
     "contacts": [
       {

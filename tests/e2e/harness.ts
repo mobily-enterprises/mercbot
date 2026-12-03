@@ -485,7 +485,9 @@ export const shell = {
   /** A pinned app's row in the sidebar's Apps section (D-151), or an app's whose bot the person talks to (D-147). */
   appRow: (page: Page, name: string) => shell.section(page, "Apps").getByRole("button", { name, exact: true }),
   /** A chat's row or pinned chip in the sidebar, by the name it shows ("<title>, private" for a private chat). */
-  chatRow: (page: Page, name: string) => shell.sidebar(page).getByRole("button", { name, exact: true }),
+  // A row is named by its chat and then its marks (", unread", ", mentioned you", ", draft"), so the name starts it.
+  chatRow: (page: Page, name: string) =>
+    shell.sidebar(page).getByRole("button", { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}(, |$)`, "u") }),
   /** The chat panel: the open chat, or where to start. */
   chat: (page: Page) => page.locator("main.mb-chat"),
   /** The open chat's composer. */

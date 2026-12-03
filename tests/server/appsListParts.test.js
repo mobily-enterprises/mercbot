@@ -224,3 +224,28 @@ test("a checkbox is unticked by its undo, else by setting back the field its tic
     { checked: "=row.left > 0.0", do: [{ update: { record: "=row", set: { left: 1.0 } } }] }
   ]) assert.equal(checkboxUndo(checkbox), null, JSON.stringify(checkbox));
 });
+
+// A totals query's rows are its groups (D-198), worked out from records: the server refuses a step that would change one
+// (runtime.js apps_script_row_step), so the save check refuses it first, in the Builder's words.
+test("a step that would change a totals query's row is refused at saving, saying to hand its key to a script", () => {
+  const grouped = (part) => {
+    const definition = app();
+    definition.screens.list.content = [part];
+    definition.screens.list.state = { aisle: { type: "string", default: "" } };
+    return definition;
+  };
+  const refusal = (kind) => `a totals query's row is a group worked out from its records, not a record this screen can change with "${kind}": hand its key to a script instead, as { "runScript": { "script": "<action>", "input": { "key": "=row.key" } } }.`;
+  const chips = { type: "chips", rows: "=data.byAisle", label: "=row.key", selected: "=row.key == state.aisle" };
+  assert.deepEqual(messages(grouped({ ...chips, do: [{ set: { state: "aisle", value: "=row.key" } }] }), { scripts }), [], "a chip that sets the screen's state is fine");
+  assert.deepEqual(messages(grouped({ ...chips, do: [{ update: { record: "=row", set: { done: true } } }] }), { scripts }), [
+    `screens.list.content[0].do: ${refusal("update")}`
+  ]);
+  const list = { type: "list", rows: "=data.byAisle", title: "=row.key", empty: "Nothing yet." };
+  assert.deepEqual(messages(grouped({ ...list, onOpen: [{ markObsolete: { record: "=row" } }] }), { scripts }), [
+    `screens.list.content[0].onOpen: ${refusal("markObsolete")}`
+  ]);
+  // A table of a totals query's groups is refused for its columns too (a table compares figures); its tap so.
+  const table = { type: "table", rows: "=data.byAisle", columns: [{ label: "Aisle", value: "=row.key" }], empty: "Nothing yet." };
+  const tapped = messages(grouped({ ...table, onRowClick: [{ markObsolete: { record: "=row" } }] }), { scripts }).filter((line) => line.includes("onRowClick:"));
+  assert.deepEqual(tapped, [`screens.list.content[0].onRowClick: ${refusal("markObsolete")}`]);
+});

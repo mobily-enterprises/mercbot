@@ -1,10 +1,11 @@
 import { computed, ref, watch } from "vue";
-import { accountApi } from "./accountApi.js";
+import { accountApi, saidByServer } from "./accountApi.js";
 
 // Settings → Vault's list (D-17): a page of the home's Vault at a time, newest first, of the tab chosen and matching what
 // the person searched for, with each tab's count; the server pages, searches and counts (accountService.js vault), so a
 // home with thousands of items reads 50 at a time. A search is sent once the person's typing pauses; Show more reads the
-// next page.
+// next page. A read of the first page that fails is said in place (`problem`, the server's words when it refused), with
+// Try again (`load`); a Show more that fails is told to the page (`onFailure`), the items read so far staying.
 
 /** How long typing pauses before the Vault is searched. */
 export const SEARCH_PAUSE = 300;
@@ -12,7 +13,7 @@ export const SEARCH_PAUSE = 300;
 const NO_COUNTS = Object.freeze({ all: 0, login: 0, card: 0, contact: 0 });
 
 /**
- * @param {{ onFailure: (error: unknown) => void }} options what a failed read tells the page
+ * @param {{ onFailure: (error: unknown) => void }} options what a failed Show more tells the page
  */
 export function useVaultList({ onFailure }) {
   const items = ref([]);
@@ -22,6 +23,9 @@ export function useVaultList({ onFailure }) {
   const next = ref(null);
   const loaded = ref(false);
   const loadingMore = ref(false);
+  const problem = ref("");
+  // The words the list shown was searched for ("" for the whole tab), so an empty list says which it is.
+  const searched = ref("");
   const hasMore = computed(() => Boolean(next.value));
   // The read asked last: an answer to an earlier one (a tab or search the person has moved on from) is left unread.
   let asked = 0;
@@ -36,15 +40,18 @@ export function useVaultList({ onFailure }) {
   async function load() {
     clearTimeout(pause);
     const ask = ++asked;
+    problem.value = "";
+    const asking = params();
     try {
-      const answer = await accountApi.vault(params());
+      const answer = await accountApi.vault(asking);
       if (ask !== asked) return;
+      searched.value = asking.q || "";
       items.value = answer.items;
       next.value = answer.next ?? null;
       counts.value = { ...NO_COUNTS, ...answer.counts };
       loaded.value = true;
     } catch (error) {
-      if (ask === asked) onFailure(error);
+      if (ask === asked) problem.value = saidByServer(error, "The vault didn't load.");
     }
   }
 
@@ -87,5 +94,5 @@ export function useVaultList({ onFailure }) {
     counted(item.kind, -1);
   }
 
-  return { items, counts, tab, query, loaded, loadingMore, hasMore, load, more, added, removed };
+  return { items, counts, tab, query, loaded, loadingMore, problem, searched, hasMore, load, more, added, removed };
 }

@@ -40,6 +40,12 @@ const madeOf = (saved) => (saved.action === "update"
   ? Object.fromEntries(Object.entries(saved.changed ?? {}).map(([key, change]) => [key, Array.isArray(change) ? change[1] : change]))
   : saved.values ?? {});
 
+/** Whether an error is a refusal (a 4xx, with words for the person), rather than the server's own failure. */
+const refused = (error) => Number.isInteger(error?.statusCode) && error.statusCode < 500;
+
+/** A test's starting records that can't be made as it says: the test fails, in these words. */
+class SeedFailed extends Error {}
+
 const valuesWords = (values) => Object.entries(values || {}).sort(([a], [b]) => a.localeCompare(b)).map(([key, value]) => `${key} ${value === null ? "empty" : typeof value === "string" ? value : JSON.stringify(value)}`).join(" and ");
 
 /**
@@ -108,7 +114,7 @@ export function createAppTests({ apps, trial, gate, practices, now = () => perfo
     for (const [index, entry] of given.entries()) {
       const table = tables.find((candidate) => !candidate.obsolete && candidate.key === entry.table);
       const at = `starting record ${index + 1} (${entry.table})`;
-      if (!table) throw new Error(`${at}: there is no table "${entry.table}".`);
+      if (!table) throw new SeedFailed(`${at}: there is no table "${entry.table}".`);
       const values = { ...entry.values };
       for (const [key, value] of Object.entries(values)) {
         const field = table.fields.find((candidate) => candidate.key === key);
@@ -116,14 +122,15 @@ export function createAppTests({ apps, trial, gate, practices, now = () => perfo
         const target = tables.find((candidate) => candidate.id === field.options?.target);
         const title = target?.fields.find((candidate) => candidate.id === target.titleFieldId)?.key;
         const earlier = (made.get(target?.key) ?? []).find((row) => sameValue(row.values[title], value));
-        if (!earlier) throw new Error(`${at}: no earlier starting record of ${target?.key ?? "the linked table"} is called "${value}" for ${key} to link to.`);
+        if (!earlier) throw new SeedFailed(`${at}: no earlier starting record of ${target?.key ?? "the linked table"} is called "${value}" for ${key} to link to.`);
         values[key] = earlier.id;
       }
       try {
         const record = await gate.create(pctx, table.key, values);
         made.set(table.key, [...(made.get(table.key) ?? []), { values, id: String(record.id) }]);
       } catch (error) {
-        throw new Error(`${at} couldn't be added: ${error.message}`);
+        if (!refused(error)) throw error; // the server's own failure stays itself
+        throw new SeedFailed(`${at} couldn't be added: ${error.message}`);
       }
     }
     pctx.practice.changes.length = 0;
@@ -148,6 +155,7 @@ export function createAppTests({ apps, trial, gate, practices, now = () => perfo
     try {
       await seed(pctx, tables, test.given ?? []);
     } catch (error) {
+      if (!(error instanceof SeedFailed)) throw error;
       return failed(null, error.message);
     }
     for (const [index, step] of test.steps.entries()) {
@@ -170,7 +178,9 @@ export function createAppTests({ apps, trial, gate, practices, now = () => perfo
           typed: step.typed
         });
       } catch (error) {
-        return failed(place, error?.message || String(error));
+        // A refusal fails the test in its words; the server's own failure (the database gone) is no failing test.
+        if (!refused(error)) throw error;
+        return failed(place, error.message);
       }
       const { pressed, shown } = result;
       for (const sent of pressed?.wouldSend ?? []) wouldHave.push(`asked ${sent.bot}: ${sent.task}`);

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createSSRApp, h } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { createMemoryHistory, createRouter } from "vue-router";
@@ -23,7 +24,7 @@ const GALLERY = {
 const { default: TemplateBrowser } = await import("../../src/components/templates/TemplateBrowser.vue");
 const { default: TemplateGallery } = await import("../../src/components/templates/TemplateGallery.vue");
 
-async function galleryPage(page = TemplateBrowser) {
+async function galleryPage(page = TemplateBrowser, { query = "" } = {}) {
   const app = createSSRApp({ render: () => h(page) });
   app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/:any(.*)*", component: { render: () => null } }] });
@@ -31,7 +32,9 @@ async function galleryPage(page = TemplateBrowser) {
   await router.push("/templates");
   app.mixin({
     serverPrefetch() {
-      if (this.$.type === TemplateBrowser) this.$.setupState.gallery = GALLERY;
+      if (this.$.type !== TemplateBrowser) return;
+      this.$.setupState.gallery = GALLERY;
+      this.$.setupState.query = query;
     }
   });
   return (await renderToString(app)).replace(/ data-v-[0-9a-f]+|<!--[[\]]*-->/gu, "");
@@ -55,5 +58,32 @@ describe("the public gallery's lead", () => {
     const html = await galleryPage(TemplateGallery);
     expect(html.match(/<p class="mb-gallery__lead">([^<]*)<\/p>/u)[1])
       .toBe("Ready-made bots for one job each. Each one says what it does, starts on what you ask, and asks before it sends anything.");
+  });
+});
+
+describe("a search that finds nothing", () => {
+  it("says so and offers clearing the search, which brings every template back", async () => {
+    const html = await galleryPage(TemplateBrowser, { query: "submarine" });
+    const found = html.slice(html.indexOf(">", html.indexOf('class="mb-tbrowse__list"')) + 1);
+    const words = found.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim();
+    expect(words).toBe("Nothing found No bot, tag or creator has &quot;submarine&quot;. Clear search");
+  });
+});
+
+describe("a row's Add and a section's View all", () => {
+  // Read from the component's own styles: the client tests draw none.
+  const css = readFileSync(new URL("../../src/components/templates/TemplateBrowser.vue", import.meta.url), "utf8").split("<style scoped>")[1].replace(/\/\*[\s\S]*?\*\//gu, "");
+  const rule = (selector) => {
+    const found = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].find(([, selectors]) => selectors.split(",").map((part) => part.trim()).includes(selector));
+    return Object.fromEntries((found?.[2] || "").split(";").map((line) => line.split(":").map((part) => part.trim())).filter(([name]) => name));
+  };
+
+  it("each take a touch 48px high and at least 48px wide, centred on them, while they look as small as before", () => {
+    const hitArea = { content: '""', position: "absolute", top: "50%", left: "50%", width: "max(100%, 48px)", height: "48px", transform: "translate(-50%, -50%)" };
+    expect([rule(".mb-tbrowse__add::before"), rule(".mb-tbrowse__view-all::before")]).toEqual([hitArea, hitArea]);
+    expect([rule(".mb-tbrowse__add"), rule(".mb-tbrowse__view-all")].map(({ position, padding, "font-size": size }) => ({ position, padding, size }))).toEqual([
+      { position: "relative", padding: "5px 14px", size: "13px" },
+      { position: "relative", padding: undefined, size: "13px" }
+    ]);
   });
 });

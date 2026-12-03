@@ -64,6 +64,18 @@ onMounted(async () => {
 });
 watch([filterTable, filterApp, filterActor, filterFrom, filterTo], () => load());
 
+// With a filter of the person's own on, nothing found is nothing matching it, which offers to clear the filters; the
+// filters an app's or a table's own trail comes with aren't the person's.
+const filtered = computed(() => Boolean((filterTable.value && filterTable.value !== (props.table || null)) || (filterApp.value && filterApp.value !== (props.app || null)) || filterActor.value || filterFrom.value || filterTo.value));
+const emptyText = computed(() => (filtered.value ? "No changes match these filters." : "No changes yet."));
+function clearFilters() {
+  filterTable.value = props.table || null;
+  filterApp.value = props.app || null;
+  filterActor.value = null;
+  filterFrom.value = "";
+  filterTo.value = "";
+}
+
 const who = (event) => actorName(event.actor);
 
 function where(event) {
@@ -152,7 +164,10 @@ const showChanges = (event) => ["create", "update"].includes(event.action);
     <template v-if="loading && !events.length">
       <v-skeleton-loader v-for="index in 4" :key="index" type="list-item-two-line" />
     </template>
-    <div v-else-if="!events.length && !problem" class="text-on-surface-variant">No changes yet.</div>
+    <div v-else-if="!events.length && !problem" class="d-flex align-center flex-wrap ga-2 text-on-surface-variant" role="status">
+      {{ emptyText }}
+      <v-btn v-if="filtered" variant="text" size="small" @click="clearFilters">Clear filters</v-btn>
+    </div>
     <v-card v-for="event in events" :key="event.id" flat class="pa-3">
       <div>
         <strong>{{ who(event) }}</strong> {{ summary(event) }}

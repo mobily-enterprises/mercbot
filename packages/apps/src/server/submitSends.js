@@ -29,8 +29,15 @@ export async function sendOnSubmit({ sending }, actx, loaded, formNode, made, { 
         await sending.notify(actx, loaded.app, { to, text: evaluate(send.notify.text) });
       }
     } catch (error) {
-      if (!actx.visitor) effects.push({ notify: `Saved, but not sent: ${error.message}` });
-      else console.warn(`A public form's send was refused or failed; the record was saved: ${error.message}`);
+      // A refusal is said in its words (a limit, a switch that's off); the server's own failure, without its cause, which
+      // is logged.
+      const refused = error?.statusCode >= 400 && error?.statusCode < 500;
+      if (!refused) console.warn("A form's send failed; the record was saved.", error);
+      if (actx.visitor) {
+        if (refused) console.warn(`A public form's send was refused; the record was saved: ${error.message}`);
+      } else {
+        effects.push({ notify: refused ? `Saved, but not sent: ${error.message}` : `Saved, but the ${send.email ? "email" : "notice"} wasn't sent: it couldn't go out just now.` });
+      }
     }
   }
   return effects;

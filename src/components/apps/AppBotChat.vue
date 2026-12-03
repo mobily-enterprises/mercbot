@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import MercbotAvatar from "@/components/mercbot/MercbotAvatar.vue";
 import MercbotChatPanel from "@/components/mercbot/MercbotChatPanel.vue";
 import { chatsApi, sleep } from "@/components/mercbot/chatsApi.js";
@@ -28,6 +29,9 @@ const draft = ref("");
 const status = ref("");
 const problem = ref("");
 const hasOlder = ref(false);
+// Older messages that didn't load: said at the chat's top, where they go, with Retry; what's shown stays.
+const olderProblem = ref("");
+const readingOlder = ref(false);
 let cursor = null;
 let stopNews = null;
 // Replies come after the newest message the page has (chatsApi.reply), polled while the bot is still writing.
@@ -113,8 +117,20 @@ onBeforeUnmount(() => {
 
 async function loadOlder() {
   const oldest = messages.value.find(numeric);
-  if (!chat.value || !oldest) return;
-  const page = await chatsApi.messages(chat.value.id, { before: oldest.id });
+  const asked = chat.value;
+  if (!asked || !oldest || readingOlder.value) return;
+  olderProblem.value = "";
+  readingOlder.value = true;
+  let page;
+  try {
+    page = await chatsApi.messages(asked.id, { before: oldest.id });
+  } catch (error) {
+    if (chat.value === asked) olderProblem.value = errorText(error, "Older messages didn't load.");
+    return;
+  } finally {
+    readingOlder.value = false;
+  }
+  if (chat.value !== asked) return;
   hasOlder.value = Boolean(page.more);
   merge(page.messages);
 }
@@ -163,6 +179,10 @@ async function send(payload, retryOf = null) {
 }
 
 function retry(message) {
+  if (message.kind === "error" && message.answer) {
+    drop(message.id);
+    return answer(message.answer);
+  }
   if (message.kind === "error") {
     drop(message.id);
     reply(latestId(), { afterCard: Boolean(message.afterCard) });
@@ -171,9 +191,29 @@ function retry(message) {
   }
 }
 
-/** A question card answered, then the bot carries on. */
-async function answer({ message, selected, repository = null }) {
-  const result = await chatsApi.answer(chat.value.id, message.id, selected, repository);
+/**
+ * A question card answered, then the bot carries on. A card is answered once: pressed again before the server has the
+ * first answer, nothing more is sent. An answer that didn't go through says so in a line under the card, in the server's
+ * words, with Retry, which sends the same answer; the card stays open with what was picked.
+ */
+const answering = new Set();
+async function answer(given) {
+  const { message, selected, repository = null } = given;
+  const asked = chat.value;
+  if (!asked || answering.has(message.id)) return;
+  answering.add(message.id);
+  let result;
+  try {
+    result = await chatsApi.answer(asked.id, message.id, selected, repository);
+  } catch (error) {
+    if (chat.value === asked && !closed) {
+      merge([{ id: `error-${Date.now()}`, kind: "error", role: "system", body: { text: errorText(error, "That answer didn't go through.") }, answer: given }]);
+    }
+    return;
+  } finally {
+    answering.delete(message.id);
+  }
+  if (chat.value !== asked) return;
   merge(result.messages);
   await reply(latestId(), { afterCard: true });
 }
@@ -189,6 +229,7 @@ watch(() => props.slug, () => {
   stopNews = null;
   chat.value = null;
   messages.value = [];
+  olderProblem.value = "";
   cursor = null;
   start();
 });
@@ -204,6 +245,11 @@ watch(() => props.slug, () => {
       </div>
       <v-btn icon="$close" variant="text" size="small" :aria-label="`Close the chat with ${bot.name}`" @click="emit('close')" />
     </header>
+    <!-- Older messages that didn't load: at the chat's top, where they'd have gone, over what's shown. -->
+    <v-alert v-if="olderProblem && chat" type="error" variant="tonal" density="compact" class="ma-3 app-bot-chat__older" data-testid="app-bot-chat-older-problem">
+      {{ olderProblem }}
+      <template #append><v-btn v-pending="readingOlder" variant="text" size="small" @click="loadOlder">Retry</v-btn></template>
+    </v-alert>
     <v-alert v-if="problem" type="error" variant="tonal" density="compact" class="ma-3">
       {{ problem }}
       <template #append><v-btn variant="text" size="small" @click="start">Try again</v-btn></template>
@@ -285,6 +331,9 @@ watch(() => props.slug, () => {
   display: flex;
   justify-content: center;
   padding: 48px 0;
+}
+.app-bot-chat__older {
+  flex: 0 0 auto;
 }
 .app-bot-chat__body {
   position: relative;

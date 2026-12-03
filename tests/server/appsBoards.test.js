@@ -91,3 +91,22 @@ test("a board whose column field was removed refuses a move with words, even to 
   assert.throws(() => movedValues(parts.board, table, record, ""), /no longer has the field its columns are of/u);
   assert.throws(() => movedValues(parts.board, table, record, "Done"), /no longer has the field its columns are of/u);
 });
+
+test("a removed column field's refusal names the table as people see it, and says who can fix the board", () => {
+  const table = { ...tables[0], fields: tables[0].fields.map((entry) => (entry.key === parts.board.groupBy ? { ...entry, obsolete: true } : entry)) };
+  assert.throws(() => movedValues(parts.board, table, { id: "1", f_stage: "Open" }, "Done"), {
+    message: "Jobs no longer has the field its columns are of, so its cards can't move: ask the Builder to give this board another."
+  });
+});
+
+test("a calendar or timeline whose date field was removed refuses a move with words, rather than moving nothing", () => {
+  const table = { ...tables[0], fields: tables[0].fields.map((entry) => (entry.key === "starts" ? { ...entry, obsolete: true } : entry)) };
+  const record = { id: "1", f_starts: "2026-02-27", f_ends: "2026-03-02" };
+  const words = "Jobs no longer has the date field its cards are placed by, so they can't move: ask the Builder to give this part another.";
+  assert.throws(() => movedValues(parts.calendar, table, record, 1), { message: words });
+  assert.throws(() => movedValues(parts.timeline, table, record, 1), { message: words });
+});
+
+test("a move of more days than a card can go says how far it can", () => {
+  assert.throws(() => movedValues(parts.calendar, tables[0], { id: "1", f_starts: "2026-02-27" }, 4000), { message: "A card moves by a whole number of days, at most 3660 at a time." });
+});

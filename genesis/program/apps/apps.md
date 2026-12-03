@@ -64,12 +64,15 @@ publishes and can restore, and fields removed from every app in one save (D-35).
   examples, and Talk to <Builder> opens the person's direct chat with the Builder (an owner or admin picks one when
   the home has none). Once the dialog is read on the device (`shellPreferences.appsIntroSeen`) the tile goes, unless
   the home has no apps, where it is the way in. When the apps or the tables can't be read, App Center says so ("The
-  apps couldn't load.", "The tables couldn't load.") with Try again, never an empty home.
+  apps couldn't load.", "The tables couldn't load.") with Try again, never an empty home; an action there that fails
+  reads the server's refusal or App Center's own sentence (`errorText`, screens.md).
 - One Builder bot per home (`app_settings.builder_bot_id`), else its main bot, the home's first (`apps.builder`, D-122); each
   person pins up to 8 apps. A home nobody has opened has no main bot until its Builder is first read (D-169), which
   makes it: the Team list reads the Builder before the bots, so a home's first Team list has it, as the Builder.
-  The home's owners and admins choose it in Settings → Main bot and Builder (`MercbotSettingsMainBot.vue`, D-119);
-  a bot's card shows a Builder chip, and its Apps section lists only its watches.
+  The home's owners and admins choose it in Settings → Main bot and Builder (`MercbotSettingsMainBot.vue`, D-119),
+  which loads in its shape and says a failed read of the home's bots with Try again, never "None";
+  a bot's card shows a Builder chip, and its Apps section lists only its watches, one Mercbot paused saying why under
+  its name until it's resumed (automation.md).
 - Every bot knows what apps and their tables are and that only the Builder makes them (D-122): its instructions say,
   after its template and additions, that a request for a database, a table, an app or a tracker that should stay up to
   date goes to the Builder and is never made a spreadsheet or document instead, unless the person directly asks for
@@ -89,11 +92,14 @@ publishes and can restore, and fields removed from every app in one save (D-35).
 - Routes under `/api/w/:workspaceSlug/apps` (list with pins and Builder, `pins`, `builder`,
   `:slug`, `:slug/publish`, `:slug/versions`, `:slug/restore`, `:slug/name`) and
   `app-data/fields/:id/impact|remove`. Versions come 50 at a time, newest first, without their
-  definitions: `{ versions, more }`, and `before=<version id>` asks for the next page ("Older versions").
+  definitions: `{ versions, more }`, and `before=<version id>` asks for the next page ("Older versions"). The details
+  panel shows the versions' shape until the first page is in, and says a read that failed (details, older versions) in
+  the server's words or its own, with Try again.
 - Renaming (D-180, `appIcon.js` `rename`, with the tile's picture and colour): owners and admins (403 `apps_rename_forbidden` first) give an app a name, trimmed,
   1 to 80 characters (400 `apps_app_name_missing`, `apps_app_name_long`; a view is refused, 409), from its tile's menu
   or its details (`AppRenameDialog.vue`); its slug, the address its details show, stays; each rename is in the activity
-  trail (`renamedApp`).
+  trail (`renamedApp`). A name the server refuses keeps the dialog open with the name as typed and the reason under the
+  field until the name changes.
 - Publishing and taking a template's update run the app's saved tests first, up to a minute of the server's work
   (D-175), so one client does each at most 10 times a minute (`rateLimit`; the next is JSKIT's 429
   `kernel.http.rateLimited`, `tests/server/appsPublishLimits.integration.test.js`).

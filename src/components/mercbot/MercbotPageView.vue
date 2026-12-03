@@ -48,13 +48,13 @@ async function openApp(door) {
       getApp: (slug) => appsApi.get(slug),
       appAddress: (slug) => `/apps/${slug}`
     });
-    if (answer.problem) emit("toast", answer.problem);
+    if (answer.problem) emit("toast", answer.problem, "error");
     else {
       const query = new URLSearchParams(answer.location.query).toString();
       showApp({ slug: door.app }, query ? `${answer.location.path}?${query}` : answer.location.path);
     }
   } catch (error) {
-    emit("toast", errorText(error, "That app couldn't open."));
+    emit("toast", errorText(error, "That app couldn't open."), "error");
   }
 }
 
@@ -92,7 +92,7 @@ function restored() {
       </div>
     </div>
     <template v-if="html">
-      <MercbotPageShare v-model="shareOpen" :bot-id="botId" :chat-id="chatId" :path="path" :title="title" :home-name="homeName" @copied="emit('toast', $event)" />
+      <MercbotPageShare v-model="shareOpen" :bot-id="botId" :chat-id="chatId" :path="path" :title="title" :home-name="homeName" @copied="emit('toast', $event)" @failure="emit('failure', $event)" />
       <MercbotPageVersions v-model="versionsOpen" :bot-id="botId" :chat-id="chatId" :path="path" :title="title" :bot-name="botName" :me="me" @restored="restored" />
     </template>
   </section>

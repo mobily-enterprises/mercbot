@@ -149,7 +149,9 @@
 
 .mb-more:focus-visible,
 .mb-foot:focus-visible,
-.mb-section__title:focus-visible {
+.mb-section__title:focus-visible,
+.mb-header--toggle:focus-visible,
+.mb-inline-name:focus-visible {
   outline: 2px solid rgb(var(--v-theme-secondary));
   outline-offset: -2px;
 }
@@ -177,7 +179,6 @@
   color: rgb(var(--v-theme-on-surface));
   font: inherit;
   font-size: 14px;
-  outline: none;
 }
 
 .mb-inline-name--header {
@@ -201,4 +202,41 @@
 
 .mb-reorder-move {
   transition: transform 0.4s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mb-reorder-move {
+    transition: none;
+  }
+}
+
+/* A row on its way (the home's bots as the shell opens): a sidebar row's shape, 32px with a 24px face, so the rows that
+   arrive take its place without moving the list. */
+.mb-row-skeleton {
+  background: transparent;
+}
+
+.mb-row-skeleton :deep(.v-skeleton-loader__list-item-avatar) {
+  height: 32px;
+  min-height: 32px;
+  margin: 0;
+  padding: 0 8px;
+}
+
+.mb-row-skeleton :deep(.v-skeleton-loader__avatar) {
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  max-height: 24px;
+  margin: 0 8px 0 0;
+}
+
+.mb-row-skeleton :deep(.v-skeleton-loader__text) {
+  height: 10px;
+  margin: 0;
+}
+
+.mb-members-failed {
+  margin-top: 4px;
+  font-size: 12px;
 }

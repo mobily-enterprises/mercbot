@@ -14,6 +14,7 @@
 <script setup>
 import { onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import MercbotShellLoading from "@/components/mercbot/MercbotShellLoading.vue";
 import { useHomes } from "@/components/mercbot/homesApi.js";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 
@@ -51,10 +52,12 @@ onMounted(open);
 </script>
 
 <template>
-  <main v-if="state !== 'loading'" class="mb-landing">
+  <MercbotShellLoading v-if="state === 'loading'" label="Loading your homes…" />
+  <main v-else class="mb-landing">
     <section class="mb-landing__card">
       <template v-if="state === 'none'">
         <p class="mb-landing__title">You're not in any home yet</p>
+        <p class="mb-landing__text">Ask someone in a home to invite you: their invitation brings you into it.</p>
       </template>
       <template v-else>
         <p class="mb-landing__title">Mercbot couldn't load your homes</p>
@@ -90,5 +93,12 @@ onMounted(open);
   margin: 0;
   font-size: 17px;
   font-weight: 600;
+}
+
+.mb-landing__text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: rgb(var(--v-theme-on-surface-variant));
 }
 </style>

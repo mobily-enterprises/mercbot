@@ -82,7 +82,8 @@ can and says in one line that it can set it up in the person's own chat with it,
 **Who can open a chat** is decided in one place, the row policies (`records/rowPolicies.js`): everyone in the home
 opens a Public chat, now and later; a Private chat is opened only by its people. Everything keyed to a chat (its
 messages, members, routines, requests, follow-ups, and the computers, files, commands, watches and app jobs of its bots)
-is reached only where the chat is. A chat a person can't open answers 404 everywhere, as one that isn't there. Bots
+is reached only where the chat is. A chat a person can't open answers 404 everywhere, as one that isn't there (`bots_chat_not_found`, "That chat isn't
+there, or it's private.", never saying which). Bots
 are the home's: everyone in it reads every bot. An anonymous caller reads no chat. The model's reader, which every
 bot turn reads through, is described in `genesis/program/bots/turns.md`: from any other chat it never reaches a
 direct chat (`readable_from`, `migrations/20261123120000_rooms_people_bots.cjs`), so no other person, no bot elsewhere
@@ -122,7 +123,8 @@ without a reload):
   `{ id, name, position, collapsed }`.
 - `GET …/chats/public` (`?after=` the page before's `next`): `{ chats, next }`, a page of the home's Public rooms the
   person isn't in (no direct chat, none archived), 100 at a time, newest made first, an order no room moves in while
-  the pages are read: the rooms the sidebar lists faded. The same reads for every page.
+  the pages are read, each page going on from the last room it read, so a room deleted meanwhile neither repeats rooms
+  nor stops the paging: the rooms the sidebar lists faded. The same reads for every page.
 - `GET …/chats/shared?withBot=<botId>` or `?withPerson=<userId>` (exactly one, else 400 `bots_shared_needs_one`;
   `&after=` the page before's `next`): `{ chats, next }`, a page of the person's own hidden or archived chats (their
   place `hidden`, or the chat archived) that bot (a seat of it) or person (a place of theirs) is in too, 20 at a time,
@@ -142,7 +144,7 @@ without a reload):
   own transaction (`records.chats.joinByWriting`), and everyone in it hears: writing is how a person joins a room. A
   Private chat they aren't in is a 404.
 - `GET`, `PATCH {title?, botsJoinIn?}` and `DELETE …/chats/:chatId` (`botsJoinIn`, a boolean, by whoever may rename
-  it, never in a direct chat: D-115, `bots_join_in_invalid` for another value; with neither field it renames); `POST …/archive` and `…/unarchive`, `…/join` (a Public room
+  it, never in a direct chat: D-115, `bots_join_in_invalid` for another value; with neither field nothing changes); `POST …/archive` and `…/unarchive`, `…/join` (a Public room
   only; a Private one is 404, an archived one 409 `bots_chat_archived`; the page calls it when the person opens a faded
   Public room that isn't the everyone chat or archived, `useRoomJoin.js`, following the chat shown, so a room just
   left stays left while it's open; a chat's news, `messages` and `working`, goes only to its people, so a faded room
@@ -166,10 +168,12 @@ without a reload):
   once (`genesis/program/bots/knowledge.md`, D-113); leaving or archiving a chat keeps what they remember.
 - Archiving (plan 5.1): a Private room answers 409 `bots_chat_private_archive` ("A Private room isn't archived: hide
   it from your sidebar instead."), a chat with a person or a bot the same code ("A chat with a person or a bot isn't
-  archived: it stays in your sidebar."), the everyone chat 409 `bots_chat_everyone`, and a chat already as asked is
+  archived: it stays in your sidebar."), the everyone chat 409 `bots_chat_everyone` ("The home's everyone chat isn't
+  archived: everyone in the home is in it."), and a chat already as asked is
   answered unchanged. In one transaction, its bots' routines and watches there are paused, with a "Paused while
   archived" line naming them ("This chat was archived, so its … paused. They stay paused when it's unarchived: resume
-  them here.", `workPause.js` through the turns' `pauseWork`), and then it is archived. Unarchiving leaves them paused.
+  them here.", `workPause.js` through the turns' `pauseWork`; each watch keeps that its chat was archived as why it's
+  paused, `genesis/program/apps/automation.md`), and then it is archived. Unarchiving leaves them paused.
   A chat archived before this rule, Private or not, can still be unarchived.
 - A Private chat whose last person goes is deleted with everything in it (nobody could open it any more); a Public
   room with nobody left stays, listed faded for everyone, and its maker can still rename, archive and delete it. Deleting a
@@ -230,9 +234,11 @@ without a reload):
 **The everyone chat** (O9). When a home's owner or admin answers the welcome chat's "Will anyone else use this home?"
 with "Me and other people", the home gets one Public chat with every active member in it and the main bot, titled with
 the home's name. It is the first row of everyone's Rooms, in no section, with a pin mark (D-135), and counts as pinned
-for each of them, with no position; `pinned` doesn't move it, and it is never among a person's pinned chats. Nobody leaves it or is taken out of it, and it isn't archived (409 `bots_chat_everyone`), but by leaving the
-home; its bots can be taken out. The page offers no Leave, Unpin, Archive, Unarchive or Delete for it (`chatMenus.js`
-`chatRights`); the server refuses taking a person out and archiving, but not deleting it.
+for each of them, with no position; `pinned` doesn't move it, and it is never among a person's pinned chats. Nobody leaves it or is taken out of it, and it isn't archived or deleted, but by leaving the home; its bots can be
+taken out. The page offers no Leave, Unpin, Archive, Unarchive or Delete for it (`chatMenus.js` `chatRights`); the
+server refuses each with 409 `bots_chat_everyone` saying what was refused and why ("Everyone in the home is in this
+chat: you leave it only by leaving the home.", "…so no one is taken out of it but by leaving the home.", "The home's
+everyone chat isn't archived…", "The home's everyone chat can't be deleted…").
 
 **The home's people changing** (R2). JSKIT tells the bots when a home's members change (`BotsFeature`,
 `homeChanged`): whoever joined is seated in the everyone chat; whoever left first has the routines and watches they
@@ -256,7 +262,8 @@ palette). Title "New room". Two choices, Public chosen by default: "Public", "Ev
 bots remember what's said here in their other chats.", and "Private", "Only its members can open it, and nothing in it
 reaches other chats.", with "You can't change this once the room has started." under them (`chatView.js`
 `KIND_MEANS`); then a required "Name" (up to 80 characters, "For example, Kitchen renovation"), with the server's 400
-shown under it, keeping what was typed meanwhile, and Cancel and Create ("Creating…"). Create makes the room with only its maker in it and opens it; a
+shown under it, keeping what was typed meanwhile, and Cancel and Create ("Creating…"). Create makes the room with only its maker in it and opens it (a refusal shows the server's words, any other failure
+"The room didn't start. Try again."); a
 Private room then opens Invite. On a phone it fills the screen.
 
 **Invite** (`MercbotInviteDialog.vue`, `chatMenus.js` `inviteChoices`; the room's header, and right after a Private room

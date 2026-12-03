@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref } from "vue";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 
 // Add bots' "Describe what you need" (D-109): a sentence or two, and Suggest bots asks Mercbot for a plan, which the
 // review shows before anything is added. A home with bots besides its main one is asked what's missing. A question
@@ -16,7 +17,9 @@ const emit = defineEmits(["suggest"]);
 const box = ref(null);
 
 const placeholder = computed(() => (props.more ? "What's missing? For example, help with payroll" : "For example, I run a dog-grooming salon with two staff"));
-const canSuggest = computed(() => Boolean(words.value.trim()) && words.value.length <= 600 && !props.busy);
+// Words to suggest from; while Mercbot suggests, the button is pending (it keeps the keyboard's place), not disabled.
+const worded = computed(() => Boolean(words.value.trim()) && words.value.length <= 600);
+const canSuggest = computed(() => worded.value && !props.busy);
 
 function suggest() {
   if (canSuggest.value) emit("suggest", words.value.trim());
@@ -42,7 +45,7 @@ defineExpose({ focus: () => box.value?.focus() });
     />
     <div class="mb-describe__foot">
       <span class="mb-describe__hint">Mercbot picks bots from its library and writes new ones where nothing fits. You check them before any is added.</span>
-      <button type="submit" class="mb-describe__go" :disabled="!canSuggest">{{ busy ? "Suggesting…" : "Suggest bots" }}</button>
+      <button v-pending="busy" type="submit" class="mb-describe__go" :disabled="!worded">{{ busy ? "Suggesting…" : "Suggest bots" }}</button>
     </div>
     <p v-if="failure" class="mb-describe__failure" role="alert">{{ failure }}</p>
   </form>
@@ -84,7 +87,8 @@ defineExpose({ focus: () => box.value?.focus() });
 
 .mb-describe__box:focus-visible {
   border-color: rgb(var(--v-theme-primary));
-  outline: none;
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 
 .mb-describe__foot {

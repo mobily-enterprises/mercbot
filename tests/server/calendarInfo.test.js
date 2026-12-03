@@ -103,6 +103,34 @@ test("availability and search over a calendar read incomplete say so", async (co
   assert.match(listed.howToAnswer, /the list ends early/u);
 });
 
+// A calendar that can't be read is never left out quietly: the read says which, and that it's incomplete, so the bot
+// never calls a time free because of a calendar it couldn't see.
+test("a calendar that can't be read is named, and the read says it's incomplete, in Google and in Outlook", async (context) => {
+  fakeApi(context, {
+    "/calendarList": [200, { items: [{ id: "primary", summary: "Pat", primary: true, timeZone: "Australia/Perth" }, { id: "fam", summary: "Family" }] }],
+    "/calendars/primary/events": [200, { items: [{ id: "a", summary: "Standup", start: { dateTime: "2026-11-04T09:00:00+08:00" }, end: { dateTime: "2026-11-04T09:15:00+08:00" } }] }],
+    "/calendars/fam/events": [500, { error: { message: "Backend Error" } }],
+    "/calendars?": [200, { value: [{ id: "c1", name: "Calendar" }, { id: "c2", name: "Team" }] }],
+    "/calendars/c1/calendarView": [200, { value: [] }],
+    "/calendars/c2/calendarView": [403, { error: { message: "Access is denied." } }]
+  });
+  const fromGoogle = await google.calendarEvents(KEY, { from: "2026-11-04T00:00", to: "2026-11-05T00:00", timeZone: "Australia/Perth" });
+  assert.deepEqual([fromGoogle.events.map((event) => event.title), fromGoogle.incomplete, fromGoogle.unreadCalendars], [["Standup"], true, ["Family"]]);
+  const fromOutlook = await microsoft.calendarEvents(KEY, { from: "2026-11-04T00:00", to: "2026-11-05T00:00", timeZone: "Australia/Perth" });
+  assert.deepEqual([fromOutlook.events, fromOutlook.incomplete, fromOutlook.unreadCalendars], [[], true, ["Team"]]);
+});
+
+// Outlook gives an all-day event as midnight to midnight, which is no moment in any zone: it's its dates, as Google's
+// is, never moved by the person's time zone into another day.
+test("an Outlook all-day event is its dates, whatever the person's time zone", async (context) => {
+  const holiday = { id: "h", subject: "Holiday", isAllDay: true, start: { dateTime: "2026-12-03T00:00:00.0000000", timeZone: "UTC" }, end: { dateTime: "2026-12-04T00:00:00.0000000", timeZone: "UTC" } };
+  fakeApi(context, { "/calendars?": [200, { value: [{ id: "c1", name: "Calendar" }] }], "/calendars/c1/calendarView": [200, { value: [holiday] }] });
+  for (const timeZone of ["Australia/Sydney", "America/Los_Angeles"]) {
+    const { events } = await microsoft.calendarEvents(KEY, { from: "2026-12-01T00:00", to: "2026-12-08T00:00", timeZone });
+    assert.deepEqual([events[0].start, events[0].end, events[0].allDay], ["2026-12-03", "2026-12-04", true], timeZone);
+  }
+});
+
 test("a busy calendar is the tool's answer: when to try again, and not to keep trying (D-96)", async (context) => {
   // Google answers 429 with no wait named: Mercbot waits 5 s once, in turn, then the tool says so, from the first read
   // (the calendars' own zone), without reading the events too.
@@ -116,7 +144,7 @@ test("a busy calendar is the tool's answer: when to try again, and not to keep t
   const result = await tools.calendarInfo.execute({ action: "availability", from: "2026-11-04T08:00", to: "2026-11-04T14:00", timezone: "Australia/Perth" });
   assert.equal(
     result.error,
-    "Google Calendar is busy: try again in 5 s. Nothing was done. Say so plainly; don't try again before then, and don't keep retrying."
+    "Google Calendar is busy: try again in 5 seconds. Nothing was done. Say so plainly; don't try again before then, and don't keep retrying."
   );
   assert.equal(calls.length, 2, "waited out once, then reported: never a loop");
 });

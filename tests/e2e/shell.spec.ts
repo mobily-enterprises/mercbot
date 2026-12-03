@@ -80,7 +80,8 @@ test("a message is sent and answered; a reply that can't be had offers Try again
   await composer(page).press("Enter");
   await expect(composer(page)).toHaveValue("");
   await expect(shell.chat(page).getByText(text)).toBeVisible();
-  const failure = shell.chat(page).getByRole("alert").filter({ hasText: "Couldn't get a reply." });
+  // A refused reply says the server's own words (D-220), here the stand-in's.
+  const failure = shell.chat(page).getByRole("alert").filter({ hasText: "Pinned failure" });
   await expect(failure).toBeVisible();
   expect(sent(calls)).toEqual(["POST /chats/:id/messages", "POST /chats/:id/messages/:id/activity", "POST /chats/:id/reply"]);
   calls.length = 0;
@@ -118,7 +119,8 @@ test("a message sent while its chat is loading stays, and so does Try again when
   const text = `Pinned while loading ${Date.now()}`;
   await composer(page).fill(text);
   await composer(page).press("Enter");
-  const failure = shell.chat(page).getByRole("alert").filter({ hasText: "Couldn't get a reply." });
+  // A refused reply says the server's own words (D-220), here the stand-in's.
+  const failure = shell.chat(page).getByRole("alert").filter({ hasText: "Pinned failure" });
   await expect(failure).toBeVisible();
   await expect(shell.chat(page).getByText(before), "the chat's read hasn't arrived").toHaveCount(0);
   arrive();

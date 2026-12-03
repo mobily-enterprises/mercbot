@@ -176,8 +176,10 @@ function entryMenu(event, entry) {
   if (entry.chat) chatMenu(event, entry.chat, "direct");
 }
 
-// People shows while the home has someone else, or while a copy's + lets the person invite someone.
-const peopleShown = computed(() => props.model.people.count > 0 || props.peopleActions.length > 0);
+// People shows while the home has someone else, or while a copy's + lets the person invite someone: once the home's
+// people and bots have answered (model.members), since until then a home with one person can't be told from one with more.
+const membersReady = computed(() => props.model.members !== "loading" && props.model.members !== "failed");
+const peopleShown = computed(() => membersReady.value && (props.model.people.count > 0 || props.peopleActions.length > 0));
 const SECTIONS = computed(() => [
   { key: "people", title: "People", section: props.model.people, shown: peopleShown.value },
   { key: "bots", title: "Bots", section: props.model.bots, shown: true }
@@ -451,7 +453,18 @@ const SECTIONS = computed(() => [
           </template>
           <v-btn v-else icon="$add" variant="text" size="small" density="comfortable" aria-label="Add bots" @click="emit('add-bots')" />
         </div>
-        <ul class="mb-rows">
+        <!-- Until the home's people and bots answer, Bots holds rows in their shape; a read that failed says so here,
+             with Try again, rather than looking like a home with no bots. -->
+        <ul v-if="part.key === 'bots' && model.members === 'loading'" class="mb-rows" aria-busy="true" aria-label="Loading bots">
+          <li v-for="index in 2" :key="index"><v-skeleton-loader type="list-item-avatar" class="mb-row-skeleton" /></li>
+        </ul>
+        <v-alert v-else-if="part.key === 'bots' && model.members === 'failed'" type="error" variant="tonal" density="compact" class="mb-members-failed">
+          Your home's people and bots didn't load.
+          <template #append>
+            <v-btn variant="text" size="small" @click="command('loadTeam')">Try again</v-btn>
+          </template>
+        </v-alert>
+        <ul v-else class="mb-rows">
           <li v-for="entry in [...part.section.shown, ...(part.section.moreOpen ? part.section.more : [])]" :key="entry.id">
             <MercbotSidebarRow
               :label="entryName(entry)"
@@ -481,7 +494,7 @@ const SECTIONS = computed(() => [
             </button>
           </li>
         </ul>
-        <button v-if="part.key === 'bots' && !part.section.count" type="button" class="mb-foot" @click="emit('add-bots')">+ Add bots</button>
+        <button v-if="part.key === 'bots' && membersReady && !part.section.count" type="button" class="mb-foot" @click="emit('add-bots')">+ Add bots</button>
 
         <!-- Bots that have left: each opens its card, where whoever may resumes it. -->
         <template v-if="part.key === 'bots' && part.section.archived.length && !folded.bots">

@@ -18,7 +18,7 @@ const { runtime, queryName, rows, loading, list, hasMore, said, pictureOf, pictu
     <div v-if="loading" class="app-cards__grid" aria-busy="true">
       <v-skeleton-loader v-for="index in 3" :key="index" type="image, article" />
     </div>
-    <AppEmpty v-else-if="!rows.length" :icon="empty.icon" :text="empty.text" />
+    <AppEmpty v-else-if="!rows.length" :icon="empty.icon" :text="empty.text" :action="empty.clear ? 'Clear filters' : ''" @act="runtime.clearFilters(queryName)" />
     <template v-else>
       <section v-for="group in groups" :key="group.heading ?? 'all'" class="app-cards__group">
         <h3 v-if="group.heading !== null" class="app-cards__heading">{{ group.heading }}</h3>

@@ -71,3 +71,26 @@ test("every template keeps what it learns in a notes document of its own in the 
     names.set(written, file);
   }
 });
+
+// Where a person installs a ready-made app, as they read it (D-202's BotApps): BotApp Center's Get BotApps tab. Apps has
+// no Templates tab (Settings → Templates is the home's bot templates), so a bot that says "Apps, then Templates" sends
+// them to the wrong place.
+test("no template sends a person to install an app from a Templates tab under Apps", () => {
+  for (const { file, template } of templates) {
+    assert.doesNotMatch(wordsOf(template), /\bApps,? then Templates\b|\bApps → Templates\b|(?<!Bot)App Center\b/u, `${file}: an app is installed from BotApp Center, under Get BotApps`);
+  }
+  for (const slug of ["coach", "learner"]) {
+    const { template } = templates.find(({ file }) => file === `${slug}.json`);
+    assert.match(setupSkillOf(template).instructions, /\bsay an owner or admin can install it from BotApp Center, under Get BotApps\./u, `${slug}: says where`);
+  }
+});
+
+// Apps are connected in Connect apps, for the whole home (help/computer-and-apps.md): "the bot's apps" is no screen, and
+// "Apps" is BotApp Center's built apps, so a bot that sends a person there leaves them looking for it.
+test("every template that says a person can connect an app names Connect apps, never the bot's apps", () => {
+  for (const { file, template } of templates) {
+    const words = wordsOf(template);
+    assert.doesNotMatch(words, /\bthe bot's apps\b|\bunder Apps\b/u, `${file}: an app is connected in Connect apps`);
+    for (const [said] of words.matchAll(/\bcan connect\b[^.\n]*/gu)) assert.match(said, /\bin Connect apps\b/u, `${file}: "${said}"`);
+  }
+});

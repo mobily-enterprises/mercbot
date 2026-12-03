@@ -11,10 +11,14 @@ const used = computed(() => (today.value ? today.value.received + today.value.se
 const share = computed(() => (today.value ? Math.min(100, Math.round((used.value / today.value.homeDay) * 100)) : 0));
 const spent = computed(() => Boolean(today.value) && used.value >= today.value.homeDay);
 
+// The read failed: said in place, with Try again.
+const failed = ref(false);
 async function load() {
+  failed.value = false;
   try {
     today.value = await internetApi.today();
   } catch (error) {
+    failed.value = !today.value;
     emit("failure", error);
   }
 }
@@ -26,7 +30,11 @@ watch(homeChanges, load);
 <template>
   <section>
     <p class="mb-set-group">Internet today</p>
-    <div v-if="!today" class="mb-internet__loading" aria-hidden="true" />
+    <v-alert v-if="!today && failed" type="error" variant="tonal" density="compact">
+      Today's internet use couldn't be read.
+      <template #append><v-btn variant="text" size="small" @click="load">Try again</v-btn></template>
+    </v-alert>
+    <div v-else-if="!today" class="mb-internet__loading" aria-hidden="true" />
     <div v-else class="mb-set-card mb-internet">
       <div class="mb-internet__body">
         <p class="mb-internet__label">This home's commands</p>

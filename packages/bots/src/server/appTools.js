@@ -175,6 +175,12 @@ export function buildAppTools({
         ? calculatedOrder(sortField, celSchema(table), calculatedFormulas(table), keyToId)
         : null;
       if (calculatedNamed(table, [sortKey]) && !sortExpr) return { error: `"${sortKey}" is calculated, so records can't be sorted by it.` };
+      // A sort by a field the table hasn't is refused naming the ones it may sort by, never quietly left unsorted.
+      if (sortKey && !sortExpr && !keyToId.has(sortKey)) {
+        const sortable = [...keyToId.keys()];
+        const listed = sortable.length > 1 ? `${sortable.slice(0, -1).join(", ")} or ${sortable.at(-1)}` : sortable[0] || "none";
+        return { error: `${table.key} has no field "${sortKey}" to sort by. Sort by one of ${listed}, with - in front for descending.` };
+      }
       const compiled = where ? wherePlan(table, where) : { plan: null };
       if (compiled.error) return { error: compiled.error };
       const plan = compiled.plan;

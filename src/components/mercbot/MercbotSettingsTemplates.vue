@@ -1,10 +1,11 @@
 <script setup>
-import { computed, onMounted, ref, shallowRef } from "vue";
+import { computed, onMounted, ref, shallowRef, watch } from "vue";
 import { useDisplay } from "vuetify";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
 import MercbotTemplateDraft from "./MercbotTemplateDraft.vue";
 import { saidByServer } from "./accountApi.js";
 import { botsApi } from "./botsApi.js";
+import { useReturnFocus } from "./useReturnFocus.js";
 
 // Settings → Templates (D-98, amended 20 November): the home's own templates, each with its tag, its line and how many
 // bots use it, for everyone in the home. Its owners and admins Edit one on the draft screen, where Save warns that the
@@ -15,9 +16,12 @@ const display = useDisplay();
 const phone = computed(() => display.width.value < 600);
 
 const list = ref(null);
+// Why the home's templates didn't load (the server's refusal, else Mercbot's words), said in place with Try again.
+const loadProblem = ref("");
 const canManage = ref(false);
 // The template being edited, as it was opened (its updatedAt goes with Save).
 const editing = ref(null);
+useReturnFocus(() => Boolean(editing.value));
 const draftScreen = ref(null);
 const saving = ref(false);
 const saveError = ref("");
@@ -28,13 +32,13 @@ const removing = shallowRef(null);
 const leaving = ref(false);
 
 async function load() {
+  loadProblem.value = "";
   try {
     const read = await botsApi.homeTemplates();
     list.value = read.templates;
     canManage.value = Boolean(read.canManage);
   } catch (error) {
-    list.value = [];
-    emit("failure", error);
+    loadProblem.value = saidByServer(error, "Your home's templates didn't load.");
   }
 }
 onMounted(load);
@@ -44,6 +48,14 @@ const reach = (count) => (count === 1 ? "Changes reach 1 bot from its next reply
 const otherTags = computed(() => (list.value || []).filter((entry) => entry.id !== editing.value?.id).map((entry) => entry.tag));
 const warning = computed({ get: () => Boolean(pending.value), set: (value) => { if (!value) pending.value = null; } });
 const deleting = computed({ get: () => Boolean(removing.value), set: (value) => { if (!value) removing.value = null; } });
+// What each question names, kept while it closes: the template being deleted, and the one being saved with its reach.
+const asked = ref({ removing: "", saving: "", usedBy: 0 });
+watch(removing, (entry) => {
+  if (entry) asked.value = { ...asked.value, removing: entry.tag };
+}, { flush: "sync" });
+watch(pending, (draft) => {
+  if (draft && editing.value) asked.value = { ...asked.value, saving: editing.value.tag, usedBy: editing.value.usedBy || 0 };
+}, { flush: "sync" });
 
 async function edit(entry) {
   try {
@@ -96,7 +108,18 @@ async function remove() {
 </script>
 
 <template>
-  <section v-if="list">
+  <section v-if="loadProblem && !list">
+    <p class="mb-set-group">Your home's templates</p>
+    <v-alert type="error" variant="tonal" density="compact">
+      {{ loadProblem }}
+      <template #append><v-btn variant="text" size="small" @click="load">Try again</v-btn></template>
+    </v-alert>
+  </section>
+  <section v-else-if="!list" aria-busy="true">
+    <p class="mb-set-group">Your home's templates</p>
+    <v-skeleton-loader type="list-item-two-line@2" aria-hidden="true" />
+  </section>
+  <section v-else>
     <p class="mb-set-group">Your home's templates</p>
     <ul v-if="list.length" class="mb-set-card mb-stemp__list">
       <li v-for="entry in list" :key="entry.id" class="mb-set-row mb-stemp__row">
@@ -150,15 +173,15 @@ async function remove() {
     </v-dialog>
     <MercbotConfirmDialog
       v-model="warning"
-      :title="`Save ${editing?.tag}?`"
-      :text="reach(editing?.usedBy || 0)"
+      :title="`Save ${asked.saving}?`"
+      :text="reach(asked.usedBy)"
       confirm-label="Save"
       :danger="false"
       @confirm="save"
     />
     <MercbotConfirmDialog
       v-model="deleting"
-      :title="`Delete ${removing?.tag}?`"
+      :title="`Delete ${asked.removing}?`"
       text="It goes from your home's templates for good. No bot uses it."
       @confirm="remove"
     />

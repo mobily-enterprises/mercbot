@@ -164,6 +164,14 @@
   transform: translateX(32px);
 }
 
+/* Less motion, when the person asks for it (docs/ui-style.md, section 8): the steps fade, never slide. */
+@media (prefers-reduced-motion: reduce) {
+  .mb-ctemp-step-enter-from,
+  .mb-ctemp-step-leave-to {
+    transform: none;
+  }
+}
+
 .mb-ctemp__scroll {
   flex: 1;
   min-height: 0;
@@ -193,6 +201,11 @@
   gap: 12px;
   padding: 48px 0;
   color: rgb(var(--v-theme-on-surface-variant));
+}
+
+/* A template on its way: the shape of what comes, on the dialog's own surface. */
+.mb-ctemp__loading :deep(.v-skeleton-loader) {
+  background: transparent;
 }
 
 .mb-ctemp__who {

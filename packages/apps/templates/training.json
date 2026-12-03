@@ -120,8 +120,8 @@
             "where": "=true",
             "sort": "who",
             "name": "training record",
-            "title": "=row.course",
-            "overline": "=\"\"",
+            "title": "=row.who",
+            "overline": "=row.course",
             "supporting": "=formatDate(row.completed_on, \"d MMM yyyy\")",
             "chip": {
               "value": "=expiry_words(row.expires_on)",
@@ -146,9 +146,8 @@
               "certificate",
               "notes"
             ],
-            "search": "Find a course",
-            "empty": "No training recorded yet.",
-            "groupBy": "=row.who"
+            "search": "Find someone",
+            "empty": "No training recorded yet."
           },
           {
             "type": "supporting",
@@ -442,6 +441,7 @@
       }
     ]
   },
+  "sampleDay": "2026-11-28",
   "sample": {
     "courses": [
       {

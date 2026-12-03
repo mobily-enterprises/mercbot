@@ -157,13 +157,23 @@ export function plainText(text, mentions, mentionedPeople) {
     .trim();
 }
 
+/** The most a person's message holds, in characters; a longer text goes in as an attached file. */
+const MESSAGE_LIMIT = 8000;
+
 /** Sending stores the user's message straight away; the reply is a separate step. */
 export function messageBody(input) {
   const trimmed = String(input.text || "").trim();
   const quotes = (Array.isArray(input.quotes) ? input.quotes : []).map((quote) => String(quote).slice(0, 4000)).slice(0, 5);
   const attachments = cleanAttachments(input.attachments);
   if (!trimmed && !quotes.length && !attachments.length) throw new BotsError(400, "Write a message first.", { code: "bots_message_empty" });
-  if (trimmed.length > 8000) throw new BotsError(400, "That message is too long.", { code: "bots_message_too_long" });
+  if (trimmed.length > MESSAGE_LIMIT) {
+    const length = trimmed.length.toLocaleString("en");
+    throw new BotsError(
+      400,
+      `That message is ${length} characters long, and a message holds up to ${MESSAGE_LIMIT.toLocaleString("en")}. Shorten it, or attach the text as a file.`,
+      { code: "bots_message_too_long", params: { limit: MESSAGE_LIMIT, length: trimmed.length } }
+    );
+  }
   const body = { text: trimmed };
   // What was on the person's screen in an app as they wrote to its bot (D-147), cleaned and cut to its limits.
   const snapshot = cleanSnapshot(input.snapshot);

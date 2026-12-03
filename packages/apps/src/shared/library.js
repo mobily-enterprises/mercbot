@@ -35,6 +35,8 @@ export const PIECE_ROW_FORMULAS = ["title", "supporting", "overline", "image", "
 const LAID_OUT = new Set(["board", "calendar", "timeline"]);
 const DATED = new Set(["date", "datetime"]);
 const ROW_FIELD = /^=row\.([A-Za-z_]\w*)$/u;
+// The stored fields of words a piece's search box looks in, as its title.
+const SEARCHED_TITLES = new Set(["text", "longtext", "email", "phone", "url", "choice"]);
 
 /** The parts a records piece of those kinds stands for (the save check's catalog): cards, picture tiles and a feed. */
 export const SHOWN_PARTS = Object.freeze({
@@ -62,7 +64,11 @@ export function checkLookPart(path, node, report) {
 export const PIECE_ORIGINS = new WeakMap();
 const RENAMED = { subtitle: "supporting", groupBy: "column", onClick: "open", onRowClick: "open", onOpen: "open", rows: "from", "leading.checkbox": "tick", life: "life", "trailing.chip": "chip" };
 
-const article = (name) => (/^[aeiou]/iu.test(name) ? "an" : "a");
+// "a" or "an" as a name sounds: a vowel that sounds "you" or "w" takes "a" (a unit, a user, a euro, a one-off), and an h
+// that isn't said takes "an" (an hour, an honest).
+const YOU_OR_W = /^(?:uni|use|usu|uti|ute|ura|ure|uri|uro|uku|eu|ewe|one\b|one-|once)/iu;
+const SILENT_H = /^(?:hour|honest|honou?r|heir)/iu;
+const article = (name) => ((/^[aeiou]/iu.test(name) && !YOU_OR_W.test(name)) || SILENT_H.test(name) ? "an" : "a");
 const fieldsOf = (table) => (table?.fields || []).filter((field) => !field.obsolete);
 const typed = (table, name) => fieldsOf(table).find((field) => field.key === name) || null;
 const firstText = (table) => fieldsOf(table).find((field) => ["text", "longtext"].includes(field.type) && !field.options?.formula)?.key || null;
@@ -175,6 +181,14 @@ function checkPiece(at, node, { screen, screens, tableNamed, refuse }) {
     refuse(`${at}.search`, LAID_OUT.has(node.kind) ? `a ${node.kind} shows every record: leave search out.` : 'is the search box\'s label, such as "Find a plant": it finds records by their title.');
   } else if (node.search !== undefined && !ROW_FIELD.test(String(node.title ?? `=row.${firstText(table)}`))) {
     refuse(`${at}.search`, 'a search finds records by their title: its title is "=row.<a text field>".');
+  } else if (node.search !== undefined && table) {
+    // The box looks in the title's stored words (pieceParts' where): a link's title is its record's id there, and a
+    // calculated field isn't stored, so a search over either would never find anything.
+    const name = ROW_FIELD.exec(String(node.title ?? `=row.${firstText(table)}`))[1];
+    const titled = typed(table, name);
+    if (titled && (!SEARCHED_TITLES.has(titled.type) || titled.options?.formula || isRollup(titled))) {
+      refuse(`${at}.search`, `a search looks in the words of each record's title, so its title is "=row.<a text field>": "${name}" isn't one, so the box would never find anything. Title the records by a text field, or leave search out.`);
+    }
   }
   const filtered = node.filter === undefined ? null : typed(table, node.filter);
   if (node.filter !== undefined && (node.rows !== undefined || !FILTERABLE.has(filtered?.type) || filtered?.options?.formula)) {

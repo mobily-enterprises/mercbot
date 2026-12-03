@@ -457,6 +457,7 @@
       }
     ]
   },
+  "sampleDay": "2026-11-25",
   "sample": {
     "habits": [
       {
@@ -638,7 +639,7 @@
           "update"
         ]
       },
-      "code": "// A habit is ticked at most once a day: a second tick of the same habit on the same day is refused, however it's made\n// (Done today, a form, the Data tab, a bot), in one read. A habit is its person's own, and so are its ticks. The tick keeps\n// its habit and day as one value (Habit and day), which no two of the person's ticks share: two ticks made at the same\n// moment both pass the read, and the second is refused as it's saved.\nasync function main(input) {\n  const record = input.record || {};\n  const habit = String(record.habit || \"\");\n  const day = String(record.day || \"\");\n  if (!habit || !day) return {};\n  const set = { habit_day: habit + \":\" + day };\n  const previous = input.previous;\n  if (previous && String(previous.habit || \"\") === habit && String(previous.day || \"\") === day) return { set };\n  const ticks = await records.list(\"habit_checks\", { where: \"=habit == params.habit && day == params.day\", params: { habit, day }, limit: 2 });\n  if (ticks.some((tick) => String(tick.id) !== String(record.id || \"\"))) {\n    return { refuse: \"This habit is already ticked for \" + day + \": each habit is ticked once a day.\" };\n  }\n  return { set };\n}\n",
+      "code": "// A habit is ticked at most once a day: a second tick of the same habit on the same day is refused, however it's made\n// (Done today, a form, the Data tab, a bot), in one read. A habit is its person's own, and so are its ticks. The tick keeps\n// its habit and day as one value (Habit and day), which no two of the person's ticks share: two ticks made at the same\n// moment both pass the read, and the second is refused as it's saved.\nasync function main(input) {\n  const record = input.record || {};\n  const habit = String(record.habit || \"\");\n  const day = String(record.day || \"\");\n  if (!habit || !day) return {};\n  const set = { habit_day: habit + \":\" + day };\n  const previous = input.previous;\n  if (previous && String(previous.habit || \"\") === habit && String(previous.day || \"\") === day) return { set };\n  const ticks = await records.list(\"habit_checks\", { where: \"=habit == params.habit && day == params.day\", params: { habit, day }, limit: 2 });\n  if (ticks.some((tick) => String(tick.id) !== String(record.id || \"\"))) {\n    return { refuse: \"This habit is already ticked for that day: each habit is ticked once a day.\" };\n  }\n  return { set };\n}\n",
       "tests": [
         {
           "name": "a second tick of a habit on a day it's ticked is refused",
@@ -677,7 +678,7 @@
             ]
           },
           "expect": {
-            "refuse": "This habit is already ticked for 2026-06-08: each habit is ticked once a day."
+            "refuse": "This habit is already ticked for that day: each habit is ticked once a day."
           }
         },
         {
@@ -723,7 +724,7 @@
             ]
           },
           "expect": {
-            "refuse": "This habit is already ticked for 2026-06-08: each habit is ticked once a day."
+            "refuse": "This habit is already ticked for that day: each habit is ticked once a day."
           }
         },
         {

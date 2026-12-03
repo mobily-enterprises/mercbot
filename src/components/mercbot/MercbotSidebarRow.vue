@@ -1,13 +1,16 @@
 <script setup>
 // One single-line row of the sidebar (plan 4.1, dense): a 24px face (the slot), the name, and small marks at the end:
 // dots while someone else types there (`typing`, its line), a draft's pencil, then the position hint while Ctrl+Alt is
-// held, else waiting for the person, "@" or the unread dot. Its accessible name is `label`; its full name and latest
+// held, else waiting for the person, "@" or the unread dot. Its accessible name is `label` and then those marks (a
+// button's name hides what's inside it), as the compact rail's faces say ", unread"; its full name and latest
 // message are its description (`tip`), shown on hover. A bot's row shows its template's name (`detail`) after its own,
 // muted and smaller, and cut short first when there's no room. The home's everyone chat, pinned for everyone, has a pin
 // mark after its name (`pinned`, D-135).
 import MercbotTypingDots from "./MercbotTypingDots.vue";
 
-defineProps({
+import { computed } from "vue";
+
+const props = defineProps({
   label: { type: String, required: true },
   name: { type: String, required: true },
   detail: { type: String, default: "" },
@@ -29,6 +32,12 @@ defineProps({
   unread: { type: Boolean, default: false }
 });
 defineOptions({ inheritAttrs: false });
+
+// Waiting for the person, else mentioned, else unread: the one mark the row shows (the hint only covers it while held).
+const named = computed(() => {
+  const news = props.waiting ? `waiting for you: ${props.waiting}` : props.mentioned ? "mentioned you" : props.unread ? "unread" : "";
+  return [props.label, props.draft && "draft", news].filter(Boolean).join(", ");
+});
 </script>
 
 <template>
@@ -38,7 +47,7 @@ defineOptions({ inheritAttrs: false });
     class="mb-row"
     :class="{ 'mb-row--selected': selected, 'mb-switching': switching, 'mb-dragging': dragging, 'mb-row--faded': faded }"
     :aria-current="selected ? 'page' : undefined"
-    :aria-label="label"
+    :aria-label="named"
     :title="tip || undefined"
   >
     <span class="mb-row__avatar"><slot /></span>

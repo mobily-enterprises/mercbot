@@ -1,6 +1,7 @@
 import { computed, getCurrentScope, onScopeDispose, ref, shallowRef, watch } from "vue";
 import { isRoom } from "../mercbot/chatDirectory.js";
 import { filesApi } from "../mercbot/filesApi.js";
+import { saidByServer } from "../mercbot/accountApi.js";
 
 // The places a person's files are in (D-47, D-112 R6): the home's folder, each bot's own and each chat's, as the file
 // browser's places column and the place picker list them. Each place, as the server lists it (`…/files/places`),
@@ -159,7 +160,7 @@ export function useFilePlaces({ chat, chatBotId }) {
       found.value = null;
       searching.value = "";
     } catch (error) {
-      problem.value = error?.message || "The places couldn't load.";
+      problem.value = saidByServer(error, "The places couldn't load.");
     }
   }
   async function search(text) {

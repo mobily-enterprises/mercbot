@@ -488,7 +488,8 @@ export function buildFileTools({
    * to… and Move to… make, as them (botActions.js transfer_file), so it reaches only places they can open.
    */
   async function transferFile({ mode, from, to }) {
-    const source = { path: String(from?.path || "").trim(), room: String(from?.room || "").trim() || null };
+    // A folder named with a slash after it is that folder: its name on the card, never "".
+    const source = { path: String(from?.path || "").trim().replace(/(?<=.)\/+$/u, ""), room: String(from?.room || "").trim() || null };
     const target = { folder: String(to?.folder || "").trim().replace(/(?<=.)\/+$/u, ""), room: String(to?.room || "").trim() || null };
     const named = [[source.path, source.room], [target.folder, target.room]];
     if (named.some(([given, room]) => !folderOf(given) || (room && folderOf(given) !== "chat"))) {

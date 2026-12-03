@@ -279,6 +279,13 @@
   transition: background 0.15s;
 }
 
+/* The switch's hit area is 48px square, centred on it, as a finger needs (ui-style: 48px targets); it looks the same. */
+:where(.mb-switch)::before {
+  content: "";
+  position: absolute;
+  inset: -15px -9px;
+}
+
 :where(.mb-switch)::after {
   content: "";
   position: absolute;
@@ -372,5 +379,13 @@
 @media (max-width: 600px) {
   :where(body) {
     padding: 20px 16px 32px;
+  }
+}
+
+/* A person who asks for reduced motion sees a switch change at once (ui-style §8). */
+@media (prefers-reduced-motion: reduce) {
+  :where(.mb-switch),
+  :where(.mb-switch)::after {
+    transition: none;
   }
 }

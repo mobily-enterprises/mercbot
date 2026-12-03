@@ -6361,6 +6361,7 @@
       }
     ]
   },
+  "sampleDay": "2026-12-02",
   "sample": {
     "publishing_brands": [
       {
@@ -6928,7 +6929,7 @@
           "sample": "publishing_channels",
           "name": "Lantern on Facebook"
         },
-        "status": "Queued",
+        "status": "Draft",
         "text": "The December mug is back on the shelf: speckled glaze, holds a proper amount of coffee.",
         "ideal_at": "2026-12-01T12:00:00.000Z"
       },
@@ -6938,7 +6939,7 @@
           "sample": "publishing_channels",
           "name": "Fieldnotes on LinkedIn"
         },
-        "status": "Typed in",
+        "status": "Draft",
         "text": "A logo isn't a brand. A brand is what people say about you when you're not in the room.",
         "ideal_at": "2026-12-02T16:00:00.000Z"
       },
@@ -6948,7 +6949,7 @@
           "sample": "publishing_channels",
           "name": "Lantern on X"
         },
-        "status": "Queued",
+        "status": "Draft",
         "text": "It's officially hot chocolate weather. Ours comes with real cocoa and a very serious amount of cream ☕",
         "ideal_at": "2026-12-03T08:30:00.000Z",
         "hashtags": [
@@ -6974,7 +6975,7 @@
           "sample": "publishing_channels",
           "name": "Lantern blog"
         },
-        "status": "Queued",
+        "status": "Draft",
         "text": "Coarse grind, water just off the boil, four minutes, then a slow press. Here's the whole method.",
         "ideal_at": "2026-12-03T10:00:00.000Z",
         "subtitle": "The method we teach every new barista, for your kitchen."
@@ -6985,7 +6986,7 @@
           "sample": "publishing_channels",
           "name": "Lantern on X"
         },
-        "status": "Queued",
+        "status": "Draft",
         "text": "Sunday slow pour: one cup, made properly, by the window. We'll save you a seat.",
         "ideal_at": "2026-12-06T09:00:00.000Z"
       },
@@ -6995,7 +6996,7 @@
           "sample": "publishing_channels",
           "name": "Lantern on X"
         },
-        "status": "Queued",
+        "status": "Draft",
         "text": "This weekend's roast: Huila, darker than usual. Tasting notes: dark chocolate, plum.",
         "ideal_at": "2026-12-04T08:30:00.000Z"
       },
@@ -7019,7 +7020,7 @@
           "sample": "publishing_channels",
           "name": "Lantern on X"
         },
-        "status": "Queued",
+        "status": "Draft",
         "text": "It's back. Our winter blend: darker, with cherry and cocoa. In the café and online from today ☕",
         "ideal_at": "2026-12-10T08:30:00.000Z",
         "hashtags": [
@@ -7065,7 +7066,7 @@
           "sample": "publishing_channels",
           "name": "Lantern newsletter"
         },
-        "status": "Queued",
+        "status": "Draft",
         "text": "Hello!\n\nThe winter blend is back from 10 December…",
         "ideal_at": "2026-12-03T07:00:00.000Z",
         "subtitle": "The winter blend is back, and so are mince pies.",
@@ -7094,7 +7095,7 @@
           "sample": "publishing_channels",
           "name": "Lantern on X"
         },
-        "status": "Queued",
+        "status": "Draft",
         "text": "Our Christmas hours: open till 2pm on Christmas Eve, closed 25 and 26 December, back on the 27th.",
         "ideal_at": "2026-12-18T08:30:00.000Z",
         "story": {

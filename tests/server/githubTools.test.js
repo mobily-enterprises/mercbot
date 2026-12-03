@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { z } from "zod";
+import { ConnectedAppError } from "../../packages/bots/src/server/connectedApps.js";
 import { activity, githubText } from "../../packages/bots/src/server/githubApps.js";
 import { GITHUB_ACTIONS, buildGithubTools } from "../../packages/bots/src/server/githubTools.js";
 import { accessOf, appKey } from "../support/appKey.mjs";
@@ -277,6 +278,12 @@ test("activity: past GitHub's 300 events it stops and says the week was cut shor
   assert.equal(week.incomplete, "GitHub keeps only a person's latest 300 events, and all of them are in this week: earlier activity in it isn't counted.");
 });
 
+test("activity: a since that isn't a date is refused saying how to give one, before GitHub is asked", async (context) => {
+  const asked = githubEvents(context, []);
+  await assert.rejects(activity(appKey("gh"), { since: "last monday!" }), (error) => error instanceof ConnectedAppError && error.message === "Give since as a date, e.g. 2026-10-20.");
+  assert.deepEqual(asked, []);
+});
+
 test("each GitHub action is its own switch", () => {
   const tools = buildGithubTools({ ...shared, attempt: async () => ({}), attempted: [], removed: ["github_change.pr_merge", "github_find.code", "github_find.repos", "github_find.commits", "github_find.users", "github_find.orgs"] });
   assert.equal(tools.githubFind, undefined, "every search action off: no search tool");
@@ -304,7 +311,7 @@ test("GitHub's requests go through the account's own paced fetch; out of request
   const before = calls.length;
   const busy = await tools.githubPulls.execute({ action: "diff", repo: "pat/app", number: 12 });
   assert.equal(busy.code, "integrations_app_busy");
-  assert.equal(busy.error, "GitHub is busy: try again in 600 s. Nothing was done.", "until GitHub's window starts again");
+  assert.equal(busy.error, "GitHub is busy: try again in 10 minutes. Nothing was done.", "until GitHub's window starts again");
   assert.equal(calls.length - before, 1, "reported at once, not tried again");
 });
 

@@ -88,6 +88,7 @@ test("archiving pauses its work in every chat it's in, private ones too, once, a
 
   await kit.archive.archiveBot(chef, as("anna"));
   assert.deepEqual(kit.calls.paused, [{ seats, text: "Paused while archived" }], "every chat with it, Ben's private one too");
+  assert.deepEqual(kit.calls.pauseReasons, ["bot_archived"], "its watches say they paused because their bot was archived");
   assert.deepEqual(kit.calls.sleeps, [], "a chat's computer is the chat's: nothing puts it to sleep");
 
   // It stays a member of each chat, shown as archived: it has left, and never speaks there (R3).

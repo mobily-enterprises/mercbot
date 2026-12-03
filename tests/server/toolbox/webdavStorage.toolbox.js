@@ -100,7 +100,7 @@ test("with WebDAV storage off, a home already on WebDAV keeps its files there an
 test("the app's configuration turning WebDAV storage off reaches the files' storage settings", async (context) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-webdav-off-"));
   const config = { webdavStorage: { enabled: false } };
-  const files = createFilesRuntime({ resources: {}, systemContext: () => ({}), env: { ...ENV, MERCBOT_DATA_DIR: dir }, integrations: {}, mediaCheck: null, config });
+  const files = createFilesRuntime({ resources: {}, systemContext: () => ({}), env: { ...ENV, MERCBOT_DATA_DIR: dir }, integrations: {}, mediaCheck: null, records: null, notices: null, config });
   context.after(async () => {
     await files.mounts.closeAll();
     await fs.rm(dir, { recursive: true, force: true });

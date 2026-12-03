@@ -3,11 +3,11 @@ import { computed } from "vue";
 import MercbotChatDetails from "./MercbotChatDetails.vue";
 import MercbotIconButton from "./MercbotIconButton.vue";
 import MercbotMemberCard from "./MercbotMemberCard.vue";
-import { emitResizeDrag } from "./pointerDrag.js";
+import { emitResizeDrag, emitResizeKey } from "./pointerDrag.js";
 
 // The details beside what's shown (D-112, plan 4.2, 4.4): a member's card (one opened beside the chat, a direct chat's
 // bot with this chat's computer, or the other person of a chat between two), or Chat details for a room. It carries the
-// panel's frame: its width, Close and resizing.
+// panel's frame: its width, Close and resizing, by dragging its left edge or, focused, with the left and right arrows.
 const props = defineProps({
   width: { type: Number, required: true },
   // { kind: "bot", bot } or { kind: "person", person } for a member's card; null for Chat details.
@@ -93,7 +93,10 @@ const botCommand = (name, args = {}) => emit("command", { name, args: { botId: S
       role="separator"
       aria-orientation="vertical"
       aria-label="Resize details"
+      tabindex="0"
+      :aria-valuenow="width"
       @pointerdown.prevent="emitResizeDrag($event, emit)"
+      @keydown="emitResizeKey($event, emit)"
     />
   </aside>
 </template>
@@ -137,5 +140,10 @@ const botCommand = (name, args = {}) => emit("command", { name, args: { botId: S
   width: 7px;
   cursor: col-resize;
   touch-action: none;
+}
+
+.mb-details__resize:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 </style>

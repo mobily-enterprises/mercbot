@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref } from "vue";
 import { vaultName } from "./accountApi.js";
+import { useReturnFocus } from "./useReturnFocus.js";
 
 // The secure form: what the person types here goes straight into the bot's page on
 // that site, and optionally into their vault; the bot never sees it. Closing it means no.
@@ -12,6 +13,7 @@ const props = defineProps({
 });
 const emit = defineEmits(["submit", "close"]);
 const open = defineModel({ type: Boolean, default: false });
+useReturnFocus(open);
 
 const username = ref("");
 const password = ref("");

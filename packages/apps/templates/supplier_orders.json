@@ -131,8 +131,8 @@
             "from": "supplier_orders",
             "sort": "-ordered_on",
             "name": "order",
-            "title": "=row.supplier",
-            "overline": "=row.number",
+            "title": "=row.number",
+            "overline": "=row.supplier",
             "supporting": "=money(row.total)",
             "image": "=row.supplier",
             "colour": "=status_colour(po_status(row.status))",
@@ -638,6 +638,7 @@
       }
     ]
   },
+  "sampleDay": "2026-11-28",
   "sample": {
     "organisations": [
       {

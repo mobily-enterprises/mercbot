@@ -94,7 +94,10 @@ export function createRecurringTasks({ records, routines, apps, meter, systemCon
           nextRunAt: routine.enabled ? routine.nextRunAt : null,
           lastRunAt: routine.lastRunAt,
           state: routine.enabled ? "running" : failing ? "failing" : "paused",
-          why: failing ? `Paused after ${routine.failures} failed runs in a row` : null,
+          // One waiting in a chat with no bot (D-197) can't be resumed until a bot joins: the list says so.
+          why: failing
+            ? `Paused after ${routine.failures} failed runs in a row`
+            : routine.waitingForBot ? `Waiting for a bot to join ${routine.chatTitle || "its chat"}: add one there and it takes this over` : null,
           madeByYou: routine.madeBy === person,
           cost: costOf(costs, "routine", routine.id, reader.manages || routine.madeBy === person),
           // Edit and resume are its maker's, neither its chat nor its bot archived (canResume), as in its chat's details.
@@ -111,7 +114,9 @@ export function createRecurringTasks({ records, routines, apps, meter, systemCon
         nextRunAt: null,
         lastRunAt: watch.lastRunAt,
         state: watch.enabled ? "running" : watch.pausedByLimit ? "failing" : "paused",
-        why: watch.pausedByLimit ? "Paused after firing more than 30 times in an hour" : null,
+        // Paused by its limit, or by Mercbot for a reason of its own (watches.js pausedWhy): a table removed, its bot
+        // or chat archived, its maker gone.
+        why: watch.pausedByLimit ? "Paused after firing more than 30 times in an hour" : (watch.pausedWhy ?? null),
         madeByYou: watch.canResume,
         cost: costOf(costs, "watch", watch.id, reader.manages || watch.canResume),
         can: { pause: watch.enabled, resume: !watch.enabled && watch.canResume, edit: false, delete: true }

@@ -19,6 +19,9 @@
   }
   Object.defineProperty(window, "mercbot", { value: Object.freeze({ openApp }), enumerable: false });
 
+  // Tabs as a keyboard reaches them: Tab lands on the tab shown (the others are out of the Tab order), Left and Right
+  // move to the tab before or after it, round the ends, and Home and End to the first and last; each tab names the
+  // panel it shows.
   function tabs() {
     for (const [group, holder] of [...document.querySelectorAll("section.tabs")].entries()) {
       const panels = [...holder.children].filter((child) => child.tagName === "SECTION");
@@ -32,6 +35,8 @@
         button.setAttribute("role", "tab");
         button.id = `mb-tab-${group}-${index}`;
         button.textContent = panel.getAttribute("title") || `Tab ${index + 1}`;
+        panel.id ||= `mb-tabpanel-${group}-${index}`;
+        button.setAttribute("aria-controls", panel.id);
         panel.setAttribute("role", "tabpanel");
         panel.setAttribute("aria-labelledby", button.id);
         button.addEventListener("click", () => show(index));
@@ -40,8 +45,20 @@
       });
       const show = (shown) => {
         panels.forEach((panel, index) => panel.classList.toggle("mb-active", index === shown));
-        buttons.forEach((button, index) => button.setAttribute("aria-selected", String(index === shown)));
+        buttons.forEach((button, index) => {
+          button.setAttribute("aria-selected", String(index === shown));
+          button.tabIndex = index === shown ? 0 : -1;
+        });
       };
+      bar.addEventListener("keydown", (event) => {
+        const at = buttons.indexOf(event.target);
+        const last = buttons.length - 1;
+        const to = { ArrowLeft: at === 0 ? last : at - 1, ArrowRight: at === last ? 0 : at + 1, Home: 0, End: last }[event.key];
+        if (at < 0 || to === undefined || event.altKey || event.ctrlKey || event.metaKey) return;
+        event.preventDefault();
+        show(to);
+        buttons[to].focus();
+      });
       holder.prepend(bar);
       show(0);
     }

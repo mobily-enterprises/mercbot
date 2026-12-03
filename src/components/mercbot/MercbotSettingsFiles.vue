@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { saidByServer } from "./accountApi.js";
 import { storageApi } from "./filesApi.js";
 import { useHomes } from "./homesApi.js";
 import MercbotSettingsSelect from "./MercbotSettingsSelect.vue";
@@ -15,6 +16,7 @@ import { driveNotices, keptIn, moveGoing, moveProgress, spaceLine } from "./stor
 // Mercbot's folder put in the bin or deleted, with Choose again (a new folder in the same Drive).
 // A copy built on Mercbot can turn WebDAV storage off (D-208; the route answers `webdav: false`): the home's own storage
 // isn't offered then, and a home already on it sees it as where its files are, no longer offered, with nothing to change.
+// While it's read, the choices' shape shows; a read that failed says so in place, with Try again.
 const emit = defineEmits(["failure", "notify", "connect"]);
 const current = ref(null);
 const kind = ref("mercbot");
@@ -25,6 +27,8 @@ const vendor = ref("other");
 const driveAccount = ref("");
 const saving = ref(false);
 const problem = ref("");
+// Why where the files are kept couldn't be read (the server's refusal, else Mercbot's words), said with Try again.
+const loadProblem = ref("");
 // The choice whose files can't be read where they are now, offered to save without them.
 const withoutFiles = ref(null);
 const { manages: manager, load } = useHomes();
@@ -92,24 +96,28 @@ function choice() {
   return { kind: "webdav", url: url.value, user: user.value, password: password.value, vendor: vendor.value };
 }
 
-onMounted(async () => {
+async function read() {
+  loadProblem.value = "";
   try {
     const [storage] = await Promise.all([storageApi.get({ fresh: true }), load()]);
     show(storage);
   } catch (error) {
-    emit("failure", error);
+    loadProblem.value = saidByServer(error, "Where this home keeps its files didn't load.");
   }
-});
+}
+onMounted(read);
 
 // The same Google Drive again: Mercbot makes a new folder there, as the one it had is in the bin (the files move to
 // the new folder) or deleted (nothing to move).
 function chooseAgain() {
+  if (saving.value) return undefined;
   kind.value = "drive";
   driveAccount.value = savedDrive.value.accountId;
   return save(savedDrive.value.folderState === "missing" ? { ...choice(), withoutFiles: true } : choice());
 }
 
 async function save(chosen = choice()) {
+  if (saving.value) return;
   saving.value = true;
   problem.value = "";
   withoutFiles.value = null;
@@ -117,7 +125,7 @@ async function save(chosen = choice()) {
     show(await storageApi.choose(chosen));
     emit("notify", moving.value ? `Moving this home's files to ${move.value.to.label}` : CHOSEN[chosen.kind]);
   } catch (error) {
-    problem.value = error?.message || "That didn't work. Try again.";
+    problem.value = saidByServer(error, "That didn't work. Try again.");
     if (error?.code === "files_storage_source_unreadable") withoutFiles.value = { ...chosen, withoutFiles: true };
   } finally {
     saving.value = false;
@@ -134,7 +142,20 @@ async function cancelMove() {
 </script>
 
 <template>
-  <section v-if="current">
+  <section v-if="!current && loadProblem">
+    <p class="mb-set-group">Where this home keeps its files</p>
+    <v-alert type="error" variant="tonal" density="compact">
+      {{ loadProblem }}
+      <template #append><v-btn variant="text" size="small" @click="read">Try again</v-btn></template>
+    </v-alert>
+  </section>
+  <section v-else-if="!current" aria-busy="true">
+    <p class="mb-set-group">Where this home keeps its files</p>
+    <div class="mb-set-card">
+      <v-skeleton-loader type="list-item-two-line@3" aria-hidden="true" />
+    </div>
+  </section>
+  <section v-else>
     <p class="mb-set-group">Where this home keeps its files</p>
     <div v-if="moving" class="mb-files-set__move" role="status">
       <span class="mb-set-row__text">
@@ -215,16 +236,22 @@ async function cancelMove() {
     </div>
     <div v-for="notice in notices" :key="notice.key" class="mb-files-set__drive-notice" role="alert">
       <span>{{ notice.text }}</span>
-      <button v-if="manager && notice.key !== 'space'" type="button" class="mb-set-pill mb-set-pill--dark" :disabled="saving" @click="chooseAgain">Choose again</button>
+      <button v-if="manager && notice.key !== 'space'" type="button" class="mb-set-pill mb-set-pill--dark" :aria-disabled="saving ? 'true' : undefined" @click="chooseAgain">Choose again</button>
     </div>
     <div v-if="problem" class="mb-files-set__problem" role="alert">
       <span>{{ problem }}</span>
-      <button v-if="withoutFiles" type="button" class="mb-set-pill" :disabled="saving" @click="save(withoutFiles)">Switch without the files</button>
+      <button v-if="withoutFiles" type="button" class="mb-set-pill" :aria-disabled="saving ? 'true' : undefined" @click="save(withoutFiles)">Switch without the files</button>
     </div>
     <p v-if="!manager" class="mb-files-set__note mb-files-set__note--alone">The home's owners and admins choose this.</p>
     <div v-else class="mb-files-set__actions">
       <span class="mb-files-set__note">Saving another place moves all this home's files there, replacing what's in it.</span>
-      <button type="button" class="mb-set-pill mb-set-pill--dark" :disabled="saving || moving || (kind === 'drive' && !driveAccount) || (kind === 'webdav' && !webdavOffered)" @click="save()">
+      <button
+        type="button"
+        class="mb-set-pill mb-set-pill--dark"
+        :disabled="moving || (kind === 'drive' && !driveAccount) || (kind === 'webdav' && !webdavOffered)"
+        :aria-disabled="saving ? 'true' : undefined"
+        @click="save()"
+      >
         {{ saving ? "Checking…" : "Save" }}
       </button>
     </div>

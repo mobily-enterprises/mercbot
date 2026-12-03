@@ -10,7 +10,12 @@ import { theme } from "../../src/theme/index.js";
 // reads it, and waits for a press: One more round (unless it was wrapping up), Wrap up or Stop for its person, Stop for
 // the chat's managers. The page counts what the server said was left of the lease on its own clock, so a browser clock
 // ahead of the server's never makes a running round look interrupted. No press is made here.
-vi.mock("../../src/components/mercbot/chatsApi.js", () => ({ chatsApi: { discussion: async () => ({}) } }));
+// `refusal`, when set, is what a press throws, as the HTTP client gives it.
+const pressing = vi.hoisted(() => ({ refusal: null }));
+vi.mock("../../src/components/mercbot/chatsApi.js", () => ({ chatsApi: { discussion: async () => {
+  if (pressing.refusal) throw pressing.refusal;
+  return {};
+} } }));
 const { default: MercbotDiscussionCard } = await import("../../src/components/mercbot/MercbotDiscussionCard.vue");
 const { nanoMoney } = await import("../../src/components/mercbot/accountApi.js");
 const { discussionState } = await import("../../src/components/mercbot/chatView.js");
@@ -97,5 +102,32 @@ describe("Discussion card", () => {
     expect(discussionState(running, arrived, arrived + 59999)).toBe("running");
     expect(discussionState(running, arrived, arrived + 60000)).toBe("interrupted");
     expect(discussionState({ ...running, status: "waiting" }, arrived, arrived + 600000)).toBe("waiting");
+  });
+});
+
+// A press refused or failed on the way: a refusal says the server's own sentence on the card; a failure on the way says
+// it didn't go through, never the browser's words.
+describe("a press on the Discussion card that doesn't go through", () => {
+  async function pressed(refusal) {
+    pressing.refusal = refusal;
+    const app = createSSRApp({ render: () => h(MercbotDiscussionCard, { message: card({ status: "waiting" }), chat, me: "2" }) });
+    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+    app.mixin({
+      async serverPrefetch() {
+        if (this.$.type === MercbotDiscussionCard) await this.$.setupState.press("stop");
+      }
+    });
+    const html = (await renderToString(app)).replaceAll("&#39;", "'");
+    pressing.refusal = null;
+    return /<p class="mb-discussion__failure"[^>]*>([^<]*)<\/p>/u.exec(html)?.[1] ?? null;
+  }
+
+  it("says the server's refusal", async () => {
+    expect(await pressed(Object.assign(new Error("A bot is still answering. Wait for its turn to end."), { status: 409, code: "bots_discussion_busy" })))
+      .toBe("A bot is still answering. Wait for its turn to end.");
+  });
+
+  it("says it didn't go through when the request failed on the way", async () => {
+    expect(await pressed(Object.assign(new Error("Failed to fetch"), { status: 0 }))).toBe("That didn't go through. Try again.");
   });
 });

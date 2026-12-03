@@ -20,15 +20,18 @@ const bots = ref(null);
 const builder = ref(null);
 const canBuild = ref(false);
 const saving = ref(false);
+// The home's bots couldn't be read: said in place, with Try again, never as "None".
+const loadFailed = ref(false);
 
 async function load() {
+  loadFailed.value = false;
   try {
     const [listed, built] = await Promise.all([botsApi.list(), appsApi.builder()]);
     bots.value = listed.bots.filter((bot) => !bot.archivedAt);
     builder.value = built.builder;
     canBuild.value = Boolean(built.canManage);
   } catch (error) {
-    bots.value = [];
+    loadFailed.value = true;
     emit("failure", error);
   }
 }
@@ -104,9 +107,20 @@ async function chooseBuilder(botId) {
     </div>
     <p v-if="!manages" class="mb-set-caption">Only the home's owners and admins can change these.</p>
   </section>
+  <v-alert v-else-if="loadFailed" type="error" variant="tonal" density="compact">
+    The home's bots couldn't be read.
+    <template #append><v-btn variant="text" size="small" @click="load">Try again</v-btn></template>
+  </v-alert>
+  <div v-else class="mb-set-card" aria-busy="true" aria-label="Loading the main bot and Builder">
+    <v-skeleton-loader type="list-item-two-line@2" class="mb-main-set__loading" />
+  </div>
 </template>
 
 <style scoped>
+.mb-main-set__loading {
+  background: transparent;
+}
+
 .mb-main-set__value {
   flex: none;
   font-size: 13px;

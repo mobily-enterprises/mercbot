@@ -536,3 +536,12 @@ test("Study's Plan again can be pressed while the course is writing, and not whi
   assert.deepEqual(["Planning", "Writing", "Problem", "Ready"].map(off), [true, false, false, false]);
   assert.equal(evaluateFormula({ form: "map", data: "map" }, button.disabled, { form: { valid: false }, data: { course: { status: "Writing" } } }, functions), true);
 });
+
+// due_now hands a publishing bot every approved post (Queued or Typed in) due today or before; a sample's post is
+// someone else's words, so the sample's unposted posts wait as Drafts for the person's tick and never come due.
+test("Content calendar's sample has no approved post, so due_now never hands a publishing bot a sample", () => {
+  const calendar = TEMPLATES.find((template) => template.key === "content_calendar");
+  const counts = {};
+  for (const post of calendar.sample.publishing_posts) counts[post.status] = (counts[post.status] || 0) + 1;
+  assert.deepEqual(counts, { Posted: 25, Failed: 1, Draft: 13 });
+});

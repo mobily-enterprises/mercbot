@@ -8,6 +8,8 @@ import { websitesApi } from "./websitesApi.js";
 // Unpublish. What goes there is the page on its own, without its scripts. The first publish to a new website
 // is confirmed first, as it puts the page on the internet; then Mercbot reads the page back at its address and says
 // plainly when it doesn't answer there. Owners and admins publish; anyone in the home unpublishes (the server decides).
+// While it's read, its row's shape shows; a read that failed says so in place, with Try again. While Publish or
+// Unpublish runs, its buttons say they're unavailable but keep the keyboard's focus, and nothing is sent twice.
 const props = defineProps({
   botId: { type: String, required: true },
   path: { type: String, required: true }
@@ -18,21 +20,26 @@ const busy = ref(false);
 const problem = ref("");
 const warning = ref("");
 const confirming = ref(false);
+// Why where this page is published couldn't be read, said with Try again.
+const loadProblem = ref("");
 
 const website = computed(() => state.value?.website || null);
 const publication = computed(() => state.value?.publication || null);
 const canPublish = computed(() => state.value?.canPublish === true);
 const when = computed(() => (publication.value ? new Date(publication.value.publishedAt).toLocaleString() : ""));
 
-onMounted(async () => {
+async function read() {
+  loadProblem.value = "";
   try {
     state.value = await websitesApi.page(props.botId, props.path);
   } catch (error) {
-    problem.value = errorText(error, "Where this page is published couldn't be read.");
+    loadProblem.value = errorText(error, "Where this page is published couldn't be read.");
   }
-});
+}
+onMounted(read);
 
 async function publish(confirmed = false) {
+  if (busy.value) return;
   if (state.value?.confirmFirst && !confirmed) {
     confirming.value = true;
     return;
@@ -53,6 +60,7 @@ async function publish(confirmed = false) {
 }
 
 async function unpublish() {
+  if (busy.value) return;
   busy.value = true;
   problem.value = "";
   warning.value = "";
@@ -76,7 +84,16 @@ async function copyAddress() {
 </script>
 
 <template>
-  <div v-if="state || problem" class="mb-page-site">
+  <div v-if="!state && loadProblem" class="mb-page-site">
+    <v-alert type="error" variant="tonal" density="compact">
+      {{ loadProblem }}
+      <template #append><v-btn variant="text" size="small" @click="read">Try again</v-btn></template>
+    </v-alert>
+  </div>
+  <div v-else-if="!state" class="mb-page-site" aria-busy="true">
+    <v-skeleton-loader type="list-item-avatar-two-line" aria-hidden="true" />
+  </div>
+  <div v-else class="mb-page-site">
     <div class="mb-page-site__row">
       <span class="mb-page-site__glyph"><v-icon icon="$language" size="18" /></span>
       <span class="mb-page-site__text">
@@ -85,7 +102,13 @@ async function copyAddress() {
           {{ !website ? "Not set up" : publication ? `Published ${when}, without its scripts` : "Not published" }}
         </span>
       </span>
-      <button v-if="website && !publication && canPublish" type="button" class="mb-page-site__button" :disabled="busy" @click="publish()">
+      <button
+        v-if="website && !publication && canPublish"
+        type="button"
+        class="mb-page-site__button"
+        :aria-disabled="busy ? 'true' : undefined"
+        @click="publish()"
+      >
         {{ busy ? "Publishing…" : "Publish" }}
       </button>
     </div>
@@ -96,8 +119,8 @@ async function copyAddress() {
       <div class="mb-page-site__actions">
         <button type="button" class="mb-page-site__button" @click="copyAddress"><v-icon icon="$contentCopy" size="16" /> Copy</button>
         <a class="mb-page-site__button" :href="publication.url" target="_blank" rel="noopener noreferrer"><v-icon icon="$openInNew" size="16" /> Open</a>
-        <button v-if="canPublish" type="button" class="mb-page-site__button" :disabled="busy" @click="publish()">Publish again</button>
-        <button type="button" class="mb-page-site__button" :disabled="busy" @click="unpublish">Unpublish</button>
+        <button v-if="canPublish" type="button" class="mb-page-site__button" :aria-disabled="busy ? 'true' : undefined" @click="publish()">Publish again</button>
+        <button type="button" class="mb-page-site__button" :aria-disabled="busy ? 'true' : undefined" @click="unpublish">Unpublish</button>
       </div>
     </div>
     <p v-if="warning" class="mb-page-site__problem" role="alert">{{ warning }}</p>
@@ -198,6 +221,11 @@ async function copyAddress() {
   font-size: 13px;
   text-decoration: none;
   cursor: pointer;
+}
+
+.mb-page-site__button[aria-disabled="true"] {
+  color: rgba(var(--v-theme-on-surface), 0.38);
+  cursor: default;
 }
 
 .mb-page-site__problem {

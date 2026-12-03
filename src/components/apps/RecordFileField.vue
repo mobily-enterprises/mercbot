@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import { pageMatchesMedia } from "@/browser.js";
 import { fileUrl, formatSize } from "@/components/mercbot/filesApi.js";
 import UploadCard from "./UploadCard.vue";
+import AppPictureFailed from "./AppPictureFailed.vue";
 
 // A record's file or picture field in a form (D-130): what it holds now (a picture as a thumbnail, a file as a link with
 // its name and size), taken away with Remove, and a new one to choose. A chosen file shows as a card (UploadCard.vue)
@@ -28,6 +29,10 @@ const props = defineProps({
 const emit = defineEmits(["update:current", "update:chosen", "cancel", "retry"]);
 const picture = computed(() => props.field.type === "image");
 const href = computed(() => (props.current?.path ? fileUrl(null, props.current.path, { download: !picture.value, chat: null }) : ""));
+// The stored picture that couldn't load (`pictureFailed`, by its path) says so in its 72px box (AppPictureFailed).
+const failedPath = ref("");
+const pictureFailed = () => (failedPath.value = props.current?.path || "");
+const pictureGone = computed(() => Boolean(props.current?.path) && failedPath.value === props.current.path);
 const label = computed(() => props.field.label + (props.field.options?.required ? " *" : ""));
 const chooser = ref(null);
 // A picture field on a phone or tablet also takes a photo with the camera (D-140).
@@ -56,7 +61,8 @@ const picked = (event) => {
       @remove="emit('update:chosen', null)"
     />
     <div v-else-if="current" class="d-flex align-center ga-3">
-      <v-img v-if="picture" :src="href" :alt="current.name" width="72" height="72" cover rounded="lg" class="flex-grow-0 bg-surface-container-low" />
+      <AppPictureFailed v-if="picture && pictureGone" :name="current.name" :size="72" rounded="lg" />
+      <v-img v-else-if="picture" :src="href" :alt="current.name" width="72" height="72" cover rounded="lg" class="flex-grow-0 bg-surface-container-low" @error="pictureFailed" />
       <v-icon v-else icon="$attachFile" color="on-surface-variant" />
       <div class="flex-grow-1 mb-text-13 text-truncate">
         <a :href="href" target="_blank" rel="noopener">{{ current.name }}</a>

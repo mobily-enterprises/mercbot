@@ -231,3 +231,23 @@ describe("the list as a read answered it (D-15)", () => {
     }
   });
 });
+
+// Two changes to one chat in quick succession (renamed, then renamed again) are each read; an older read that answers
+// after the newer one is dropped, so the row keeps the newer answer. The archived chats are still read again for an
+// archive the older read was for.
+describe("news of one chat read twice, answered out of order", () => {
+  it("keeps the newer answer", async () => {
+    const answers = [];
+    chatsApi.get.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    const { store, events, rooms, archived } = listening(["4"]);
+    events.send("chat", { chatId: "4", change: "archived" });
+    events.send("chat", { chatId: "4", change: "renamed" });
+    answers[1]({ chat: { id: "4", title: "Pantry", place: {}, archivedAt: "2026-12-01T10:00:00Z" } });
+    await settled();
+    answers[0]({ chat: { id: "4", title: "Kitchen", place: {}, archivedAt: null } });
+    await settled();
+    expect(store.updateChat.mock.calls).toEqual([[{ id: "4", title: "Pantry", place: {}, archivedAt: "2026-12-01T10:00:00Z" }]]);
+    expect(rooms).toEqual([["4", { id: "4", title: "Pantry", place: {}, archivedAt: "2026-12-01T10:00:00Z" }]]);
+    expect(archived.changed).toHaveBeenCalledTimes(1);
+  });
+});

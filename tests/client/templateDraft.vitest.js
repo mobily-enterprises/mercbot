@@ -101,7 +101,7 @@ describe("the draft screen", () => {
   });
 
   it("shows each problem at its part and keeps Save off while there are any", async () => {
-    const { state } = screen([draftOf(), new Error("Couldn't write a template from that. Try different words.")]);
+    const { state } = screen([draftOf(), Object.assign(new Error("Couldn't write a template from that. Try different words."), { status: 422 })]);
     expect(state.canSave.value).toBe(false);
     await state.draftNew("keep our garden watered");
     expect(state.canSave.value).toBe(true);
@@ -130,5 +130,11 @@ describe("the draft screen", () => {
     const before = JSON.stringify(state.draft.value);
     expect(await state.askForChanges("Anything.")).toBe(false);
     expect([state.failure.value, JSON.stringify(state.draft.value)]).toEqual(["Couldn't write a template from that. Try different words.", before]);
+  });
+
+  it("says the draft couldn't be written, in Mercbot's words, when the call failed on the way", async () => {
+    const { state } = screen([Object.assign(new Error("Failed to fetch"), { status: 0 })]);
+    expect(await state.draftNew("Keeps the garden watered.")).toBe(false);
+    expect(state.failure.value).toBe("The draft couldn't be written. Try again.");
   });
 });

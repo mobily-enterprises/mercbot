@@ -89,6 +89,12 @@ export async function makePicture(env, prompt, sources = []) {
     );
   }
   if (made.refused === "busy") throw new PictureError("The picture service is at its limit right now; try again later.");
-  if (made.refused === "blocked") throw new PictureError(`The picture couldn't be made (${made.detail}). Try describing it differently.`);
-  throw new PictureError(made.detail || "The picture service refused.");
+  // The person reading an app's picture job sees what happened in their words, never the service's own code or message.
+  if (made.refused === "blocked") {
+    throw new PictureError(
+      `The picture couldn't be made (${made.detail}). Try describing it differently.`,
+      "The picture service wouldn't draw that description, so none was made. Change what the app asks it to draw."
+    );
+  }
+  throw new PictureError(made.detail || "The picture service refused.", "The picture service failed just now, so none was made. Try again in a few minutes.");
 }

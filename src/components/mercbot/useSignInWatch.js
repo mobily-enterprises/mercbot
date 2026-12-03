@@ -1,4 +1,5 @@
 import { onBeforeUnmount, ref } from "vue";
+import { saidByServer } from "./accountApi.js";
 import { pluginsApi } from "./pluginsApi.js";
 import { listenForSignIns } from "./signInReturn.js";
 
@@ -56,7 +57,9 @@ export function useSignInWatch({ open, plugins, showToast, reload }) {
     stopListening = () => {};
   }
 
+  /** The pasted address sent once, however often Finish is pressed while it's on its way. */
   async function finishSignIn() {
+    if (finishing.value) return;
     finishing.value = true;
     pasteProblem.value = "";
     try {
@@ -66,7 +69,7 @@ export function useSignInWatch({ open, plugins, showToast, reload }) {
       pastedAddress.value = "";
       showToast(`${result.provider} is connected${result.label ? ` as ${result.label}` : ""}.`);
     } catch (error) {
-      pasteProblem.value = error?.message || "That didn't work. Start again with Sign in.";
+      pasteProblem.value = saidByServer(error, "That didn't work. Start again with Sign in.");
     } finally {
       finishing.value = false;
     }

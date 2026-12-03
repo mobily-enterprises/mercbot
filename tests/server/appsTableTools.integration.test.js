@@ -80,10 +80,10 @@ test("fields and one-to-one extensions wait for the person's yes, then are made 
   const [{ actionId, input }] = tess.asked;
   assert.equal(actionId, "table_extend");
   assert.deepEqual(input.as, { type: "bot", id: "1", name: "Tess" });
-  assert.match(TABLE_ACTIONS.table_extend.question(input), /^Shall I add a "VIP details" table that holds more about each record of contacts, with tier\?$/u);
+  assert.equal(TABLE_ACTIONS.table_extend.question(input), "Shall I add a \"VIP details\" table that holds more about each record of Contacts, with tier?");
   assert.equal(TABLE_ACTIONS.table_extend.alwaysAsks, true);
   const made = await TABLE_ACTIONS.table_extend.run({ apps, call }, input);
-  assert.equal(made.result.table, "vip_details");
+  assert.deepEqual([made.result.table, made.body.detail], ["vip_details", "Added the table \"VIP details\", one row per record of Contacts."]);
   const ann = await apps.gate.create({ options: call, actor: input.as, via: { kind: "chat" } }, "contacts", { name: "Ann" });
   await apps.gate.create({ options: call, actor: input.as, via: { kind: "chat" } }, "vip_details", { contact: ann.id, tier: "Gold" });
   await assert.rejects(apps.gate.create({ options: call, actor: input.as, via: { kind: "chat" } }, "vip_details", { contact: ann.id }), { code: "apps_link_unique_taken" });
@@ -94,8 +94,9 @@ test("fields and one-to-one extensions wait for the person's yes, then are made 
   await run(tess.tools.tableFieldAdd, { table: "contacts", field: { key: "shoe_size", type: "number" } });
   const fieldInput = tess.asked[1].input;
   assert.equal(tess.asked[1].actionId, "table_field_add");
-  assert.match(TABLE_ACTIONS.table_field_add.question(fieldInput), /^Shall I add a "shoe_size" field \(number\) to contacts\?$/u);
-  assert.equal((await TABLE_ACTIONS.table_field_add.run({ apps, call }, fieldInput)).result.field, "shoe_size");
+  assert.equal(TABLE_ACTIONS.table_field_add.question(fieldInput), "Shall I add a \"shoe_size\" field (number) to Contacts?");
+  const added = await TABLE_ACTIONS.table_field_add.run({ apps, call }, fieldInput);
+  assert.deepEqual([added.result.field, added.body.detail], ["shoe_size", "Added the field \"Shoe size\" to Contacts."]);
   assert.match((await run(tess.tools.tableFieldAdd, { table: "contacts", field: { key: "email", type: "email" } })).error, /already has a field "email"/u);
   const history = await apps.gate.tableFor("contacts", call);
   assert.ok(history.table.fields.some((field) => field.key === "shoe_size"));

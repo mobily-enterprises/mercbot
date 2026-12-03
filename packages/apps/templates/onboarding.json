@@ -135,7 +135,7 @@
             "name": "starter",
             "title": "=row.name",
             "overline": "=row.department",
-            "supporting": "=row.role + \" · starts \" + formatDate(row.start_date, \"d MMM\")",
+            "supporting": "=row.role != \"\" ? row.role + \" · starts \" + formatDate(row.start_date, \"d MMM\") : \"Starts \" + formatDate(row.start_date, \"d MMM\")",
             "image": "=row.name",
             "chip": {
               "value": "=row.status == \"\" ? \"Preparing\" : row.status",
@@ -159,7 +159,7 @@
               "notes"
             ],
             "search": "Find a starter",
-            "empty": "No new starters yet."
+            "empty": "No new starters yet: add each one with the button before their first day."
           }
         ]
       },
@@ -215,7 +215,7 @@
                 "label": "Who does it"
               }
             ],
-            "empty": "Nothing left to do: every step is done."
+            "empty": "Nothing left to do: the steps you add on a starter's page show here until they're done."
           }
         ]
       },
@@ -525,9 +525,57 @@
             }
           }
         ]
+      },
+      {
+        "name": "With no starters yet, each list says what goes there",
+        "today": "2026-06-08",
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "No new starters yet: add each one with the button before their first day."
+              ]
+            }
+          },
+          {
+            "screen": "steps",
+            "expect": {
+              "shows": [
+                "Nothing left to do: the steps you add on a starter's page show here until they're done."
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A starter with no role yet still says when they start",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "starters",
+            "values": {
+              "name": "Sam",
+              "start_date": "2026-06-15"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Sam",
+                "Starts 15 Jun"
+              ],
+              "hides": [
+                "· starts"
+              ]
+            }
+          }
+        ]
       }
     ]
   },
+  "sampleDay": "2026-11-28",
   "sample": {
     "starters": [
       {

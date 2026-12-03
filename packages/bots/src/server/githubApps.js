@@ -126,8 +126,10 @@ const EVENT_PAGES = 3;
  * releases, new repositories and pull requests, from their own activity feed.
  */
 export async function activity(key, { since }) {
-  const me = await call(key, "/user");
   const from = new Date(since);
+  // A since that isn't a date ("last monday") is said back to the bot, never a bare "Invalid time value".
+  if (Number.isNaN(from.getTime())) throw new ConnectedAppError("Give since as a date, e.g. 2026-10-20.");
+  const me = await call(key, "/user");
   const day = from.toISOString().slice(0, 10);
   const searches = [
     `is:open review-requested:${me.login}`,

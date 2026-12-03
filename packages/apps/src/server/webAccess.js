@@ -45,9 +45,23 @@ export function createWebAccess({ resources, env, insecure = false }) {
   /** The home's addresses with their sealed headers, in origin order. */
   const rowsOf = (options) => appWebAccess.queryAll({ sort: ["origin"], fields: ["origin", "headers"] }, passedOn(options));
 
+  /**
+   * The home's addresses as the Scripts tab lists them, each with its secret headers' names. Without the vault key (or
+   * with another one than they were sealed with) the names can't be read: the address is still listed, its headers
+   * marked `secretHeadersUnavailable`, so the tab still shows what it can.
+   */
   async function list(options) {
     const rows = await rowsOf(options);
-    return rows.map((row) => ({ origin: row.origin, secretHeaders: row.headers ? Object.keys(unseal(row.headers, key())) : [] }));
+    const found = vaultKey(env);
+    return rows.map((row) => {
+      if (!row.headers) return { origin: row.origin, secretHeaders: [] };
+      try {
+        if (!found) throw new Error("no vault key");
+        return { origin: row.origin, secretHeaders: Object.keys(unseal(row.headers, found)) };
+      } catch {
+        return { origin: row.origin, secretHeaders: [], secretHeadersUnavailable: true };
+      }
+    });
   }
 
   /**

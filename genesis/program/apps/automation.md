@@ -12,6 +12,7 @@ become queued tasks that exactly one server runs, in the right chat (D-35, D-15)
 - `src/components/apps/MercbotAppsSection.vue`
 - `migrations/20261113120000_baseline.cjs`
 - `migrations/20261122120000_chats_core.cjs`
+- `migrations/20261223120000_app_watches_pause_reason.cjs`
 - `packages/bots/src/server/backgroundRuns.js`
 - `packages/apps/src/server/registerRoutes.js`
 - `packages/apps/src/server/appJobs.js`
@@ -40,17 +41,23 @@ become queued tasks that exactly one server runs, in the right chat (D-35, D-15)
   ago) and is kept as its `last_run_at`; a task that only said its home is paused is neither. The list shows a watch
   paused by its limit (`pausedByLimit`), for the home's recurring tasks (D-132, `genesis/program/bots/routines.md`),
   which also lists every app's job.
+- A watch Mercbot pauses by itself keeps why (`pause_reason`, D-220): its table was removed, someone in its chat may not
+  read its table, its maker left the home, or its bot or chat was archived. Lists show it as `pausedWhy`, in a
+  sentence starting "Mercbot paused it:", under the watch's name in a bot's Details and in recurring tasks, until a
+  person pauses or resumes it, which clears it. A limit's or a person's pause has no reason of its own.
+- The loop's parts (claiming watches, the scripts' due jobs, the hourly prune) each log their own failure and the
+  others still run; the next tick tries again. A task that fails is marked failed and its cause logged.
 - A button's `askBot` step queues a task for that bot after all its other steps succeed; a draft
   preview only reports it (`wouldSend`).
 - Tasks (`app_jobs`) are claimed with SKIP LOCKED and run once: a watch's in its seat, as the watch's maker, a
   hand-off in the presser's direct chat with the bot (made on first use), as the presser (`backgroundRuns.js`
   `taskSeat`); an archived bot takes none, and the button that asked says so (D-108). A watch's task that finds its
   watch paused since it was queued, by its limit or a person, or removed, runs nothing (D-134): `watches.whyNotRun`
-  gives the one line saying why, which the chat gets as a paused home's (botReplies' `respond` with `stopped`, posted
+  gives the one line saying why (Mercbot's own reason when it paused it), which the chat gets as a paused home's (botReplies' `respond` with `stopped`, posted
   once until someone writes), without the task's own line, and it's no run (D-132).
   `watches.pauseIn` pauses running watches and answers each `{ chatBotId, name }`: a bot's in the chats given
-  (`chatBotIds`: the bot archived, D-108, or a Public chat archived, through the bots' `pauseWork`) or a person's in a home they left (`createdBy`, `homeId`), each chat saying
-  so (`genesis/program/bots/routines.md`).
+  (`chatBotIds`: the bot archived, D-108, or a Public chat archived, through the bots' `pauseWork`, which gives the
+  reason) or a person's in a home they left (`createdBy`, `homeId`), each chat saying so (`genesis/program/bots/routines.md`).
   A claimed task gets a run id and a 90-second lease its runner renews (D-59); a task whose server
   stopped (lease lapsed) is taken over by one server with a new run id and carried on from its
   saved `steps`, and only the run holding it writes its result and its end, in one transaction.

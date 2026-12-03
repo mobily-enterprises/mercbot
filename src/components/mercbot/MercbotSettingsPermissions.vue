@@ -1,5 +1,6 @@
 <script setup>
 import { nextTick, onMounted, ref } from "vue";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import MercbotSwitch from "./MercbotSwitch.vue";
 import { botsApi } from "./botsApi.js";
 
@@ -21,6 +22,7 @@ const inputs = ref({});
 
 /** Saves a change, showing the rules the server answers; answers whether it saved (a refusal is told as a failure). */
 async function run(work) {
+  if (saving.value) return false;
   saving.value = true;
   try {
     policy.value = await work();
@@ -89,7 +91,7 @@ function remove(rule) {
       <div v-if="adding === list.behaviour || policy.rules.some((rule) => rule.behaviour === list.behaviour)" class="mb-set-card">
         <div v-for="rule in policy.rules.filter((entry) => entry.behaviour === list.behaviour)" :key="rule.id" class="mb-set-row">
           <span class="mb-set-row__text"><span class="mb-set-row__label mb-perm__rule">{{ rule.action }}</span></span>
-          <button type="button" class="mb-perm__remove" :aria-label="`Delete rule: ${rule.action}`" :disabled="saving" @click="remove(rule)">
+          <button type="button" class="mb-perm__remove" :aria-label="`Delete rule: ${rule.action}`" v-pending="saving" @click="remove(rule)">
             <v-icon icon="$close" size="16" />
           </button>
         </div>
@@ -103,13 +105,16 @@ function remove(rule) {
             maxlength="200"
           >
           <button type="button" class="mb-set-pill" @click="adding = ''">Cancel</button>
-          <button type="submit" class="mb-set-pill mb-set-pill--dark" :disabled="!draft.trim() || saving">Add</button>
+          <button v-pending="saving" type="submit" class="mb-set-pill mb-set-pill--dark" :disabled="!draft.trim()">Add</button>
         </form>
       </div>
       <p v-else class="mb-perm__empty">No rules yet.</p>
     </template>
   </section>
-  <div v-else-if="loadFailed" class="mb-set-card">
+  <div v-else-if="!loadFailed" class="mb-set-card" aria-busy="true" aria-label="Loading your permission rules">
+    <v-skeleton-loader type="list-item-two-line" class="mb-perm__loading" />
+  </div>
+  <div v-else class="mb-set-card">
     <div class="mb-set-row" role="alert">
       <span class="mb-set-row__text"><span class="mb-set-row__description">Your permission rules didn't load.</span></span>
       <button type="button" class="mb-set-pill" @click="load">Try again</button>
@@ -170,6 +175,10 @@ function remove(rule) {
   gap: 8px;
 }
 
+.mb-perm__loading {
+  background: transparent;
+}
+
 .mb-perm__input {
   flex: 1;
   min-width: 0;
@@ -186,6 +195,11 @@ function remove(rule) {
 
 .mb-perm__input:focus {
   border-color: rgb(var(--v-theme-on-surface));
+}
+
+.mb-perm__input:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 
 .mb-perm__empty {

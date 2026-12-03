@@ -89,8 +89,8 @@ const BOTS = [{ id: "7", name: "Chef", color: "#E65100", shape: "cloud", isMain:
 const PULSE = { id: "9", name: "Pulse", color: "#1E86FC", shape: "cloud", isMain: false, archivedAt: "2026-11-20T10:00:00.000Z" };
 
 /** The list, as the sidebar shows it for `chats` in a home of Anna (looking) and Ben, with Chef. */
-function list(chats, { sections = [], hiddenExpanded = false, archivedExpanded = false, people = PEOPLE, bots = BOTS, publicRooms = [], folded = {}, more = {}, ...props } = {}) {
-  const model = buildSidebarModel({ chats, sections, publicRooms, people, bots, me: "1", folded, more, hiddenExpanded, archivedExpanded });
+function list(chats, { sections = [], hiddenExpanded = false, archivedExpanded = false, people = PEOPLE, bots = BOTS, membersFailed = false, publicRooms = [], folded = {}, more = {}, ...props } = {}) {
+  const model = buildSidebarModel({ chats, sections, publicRooms, people, bots, membersFailed, me: "1", folded, more, hiddenExpanded, archivedExpanded });
   return rendered(MercbotChatList, { model, sections, me: "1", hiddenExpanded, archivedExpanded, folded, homeName: "Rossi family", ...props });
 }
 
@@ -157,6 +157,18 @@ describe("the chat list", () => {
     ]);
   });
 
+  // ui-style.md section 10: every control the keyboard reaches shows the 2px secondary ring; section 8: rows that slide
+  // when they reorder stay still when reduced motion is asked for.
+  it("rings a section heading and the rename box when the keyboard is on them, and slides no rows with reduced motion", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const source = await readFile(new URL("../../src/components/mercbot/MercbotChatList.css", import.meta.url), "utf8");
+    const ring = /([^{}]+)\{\s*outline: 2px solid rgb\(var\(--v-theme-secondary\)\);\s*outline-offset: -2px;\s*\}/gu;
+    const ringed = [...source.matchAll(ring)].flatMap(([, selectors]) => selectors.split(",").map((selector) => selector.trim()));
+    expect(ringed).toEqual(expect.arrayContaining([".mb-header--toggle:focus-visible", ".mb-inline-name:focus-visible"]));
+    expect(/\.mb-inline-name \{[^}]*outline: none/u.test(source)).toBe(false);
+    expect(source).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.mb-reorder-move \{\s*transition: none;\s*\}\s*\}/u);
+  });
+
   it("styles the template name muted and smaller, shrinking long before the bot's name", async () => {
     const { readFile } = await import("node:fs/promises");
     const source = await readFile(new URL("../../src/components/mercbot/MercbotSidebarRow.vue", import.meta.url), "utf8");
@@ -175,6 +187,26 @@ describe("the chat list", () => {
     const withInvite = await list([KITCHEN], { peopleActions: [invite] });
     expect(pluses(withInvite)).toEqual(["New room", "Invite people", "Add bots"]);
     expect(withInvite).toContain("data-home=\"Rossi family\"");
+  });
+
+  // As the shell opens, the home's people and bots are still on their way (useTeam): Bots holds rows in their shape, never
+  // its empty "+ Add bots", and People waits for them, since a home with one person has none.
+  it("holds Bots' rows in their shape while the home's people and bots load, with no + Add bots and no People yet", async () => {
+    const loading = await list([KITCHEN], { people: null, bots: null });
+    expect(outline(loading)).toEqual(["section Rooms", "row Kitchen reno", "section Bots"]);
+    expect(loading.match(/class="v-skeleton-loader[^"]*mb-row-skeleton/gu)).toHaveLength(2);
+    expect(loading).toMatch(/<ul class="mb-rows" aria-busy="true" aria-label="Loading bots">/u);
+  });
+
+  // A read that failed before they answered is not a home without bots: Bots says so in place, with Try again, which asks
+  // the shell to read them again (the command loadTeam), and People and + Add bots wait for the answer.
+  it("says in Bots that the home's people and bots didn't load, with Try again, instead of the empty + Add bots", async () => {
+    const failed = await list([KITCHEN], { people: [], bots: null, membersFailed: true });
+    expect(outline(failed)).toEqual(["section Rooms", "row Kitchen reno", "section Bots"]);
+    expect(text(failed)).toContain("Your home's people and bots didn't load. Try again");
+    expect(failed).toMatch(/class="v-alert[^"]*v-alert--density-compact[^"]*v-alert--variant-tonal/u);
+    expect(buttons(failed).filter((entry) => entry.text === "Try again")).toHaveLength(1);
+    expect(failed).not.toContain("mb-row-skeleton");
   });
 
   it("has no People when the person is the home's only one, unless a copy's + lets them invite someone", async () => {
@@ -198,7 +230,7 @@ describe("the chat list", () => {
   it("folds a section by its title, keeping what needs the person and counting the rest", async () => {
     const news = listed("10", "News", { place: { unread: true } });
     const html = await list([GARDEN, QUOTES, news], { folded: { rooms: true, bots: true } });
-    expect(outline(html)).toEqual(["section Rooms", "row News", "section People", "row Ben Rossi", "section Bots"]);
+    expect(outline(html)).toEqual(["section Rooms", "row News, unread", "section People", "row Ben Rossi", "section Bots"]);
     const titles = buttons(html).filter((entry) => entry.classes.includes("mb-section__title"));
     expect(titles.map((entry) => [entry.text, /aria-expanded="([^"]*)"/u.exec(entry.attributes)?.[1]])).toEqual([
       ["Rooms 2", "false"], ["People", "true"], ["Bots 1", "false"]
@@ -278,10 +310,43 @@ describe("the Apps section's app chats", () => {
   it("shows an app's chat news on its row as the unread dot alone, never the bot's last words", async () => {
     const learn = { id: "a_learn", name: "Learn to program", slug: "learn-to-program", icon: "school", color: "#335599", picture: null, selected: false, chatId: "9", unread: true, mentioned: true, detail: "Lesson 4 is ready", opensChat: true };
     const html = await list([KITCHEN], { apps: [learn] });
-    const row = buttons(html).find((entry) => entry.label === "Learn to program");
+    const row = buttons(html).find((entry) => entry.label === "Learn to program, unread");
     expect(row.inside).toContain("Learn to program");
     expect(row.inside).not.toContain("Lesson 4 is ready");
     expect(row.inside).not.toContain("Mentioned you");
     expect(row.inside).toContain('aria-label="Unread"');
+  });
+});
+
+// A row's name is what a screen reader says for the whole button, which hides the marks inside it: so the name says
+// them, as the compact rail's faces do (", unread").
+describe("a sidebar row's name", () => {
+  const nameOf = async (props) => {
+    const { default: MercbotSidebarRow } = await import("../../src/components/mercbot/MercbotSidebarRow.vue");
+    return buttons(await rendered(MercbotSidebarRow, { label: "Kitchen reno", name: "Kitchen reno", ...props }))[0].label;
+  };
+
+  it("is its label alone when it has no marks", async () => {
+    expect(await nameOf({})).toBe("Kitchen reno");
+  });
+
+  it("says it's unread", async () => {
+    expect(await nameOf({ unread: true })).toBe("Kitchen reno, unread");
+  });
+
+  it("says the person was mentioned there, in place of unread", async () => {
+    expect(await nameOf({ unread: true, mentioned: true })).toBe("Kitchen reno, mentioned you");
+  });
+
+  it("says what waits for the person there, in place of mentioned and unread", async () => {
+    expect(await nameOf({ unread: true, mentioned: true, waiting: "Approve the order" })).toBe("Kitchen reno, waiting for you: Approve the order");
+  });
+
+  it("says it has a draft", async () => {
+    expect(await nameOf({ draft: true, unread: true })).toBe("Kitchen reno, draft, unread");
+  });
+
+  it("keeps saying its marks while the position hints show in their place", async () => {
+    expect(await nameOf({ unread: true, hint: 3 })).toBe("Kitchen reno, unread");
   });
 });

@@ -1,13 +1,14 @@
 <script setup>
 import { nextTick, onBeforeUnmount, ref } from "vue";
-import { accountApi, refusedWork } from "./accountApi.js";
+import { accountApi, refusedWork, saidByServer } from "./accountApi.js";
 import { photoFrom, photoFromFile } from "./vaultPhoto.js";
 
 // Scan with camera and Upload a photo, on the Vault's contact form: the images AI reads the
 // contact details in a photo of a business card, a letter or another document (packages/account
 // vaultPhoto.js), and they fill the form for the person to check before saving. The camera is on
 // only while its view shows, and Mercbot keeps the photo nowhere. Cards are never read from a photo:
-// their numbers never go to an AI.
+// their numbers never go to an AI. One photo is read at a time: while it's read, Scan with camera and Upload a photo say
+// they're unavailable but keep the keyboard's focus.
 const emit = defineEmits(["read"]);
 
 const camera = ref(false);
@@ -25,6 +26,7 @@ function stopCamera() {
 onBeforeUnmount(stopCamera);
 
 async function startCamera() {
+  if (reading.value) return;
   error.value = "";
   if (!navigator.mediaDevices?.getUserMedia) {
     error.value = "This browser can't use a camera here. Upload a photo instead.";
@@ -57,7 +59,7 @@ async function read(photo) {
     emit("read", fields);
   } catch (failure) {
     refusedWork(failure);
-    error.value = failure?.message || "That photo couldn't be read. Type the details in instead.";
+    error.value = saidByServer(failure, "That photo couldn't be read. Type the details in instead.");
   } finally {
     reading.value = false;
   }
@@ -70,15 +72,26 @@ async function takePhoto() {
     return;
   }
   error.value = "";
-  const photo = await photoFrom(frame, frame.videoWidth, frame.videoHeight);
+  let photo;
+  try {
+    photo = await photoFrom(frame, frame.videoWidth, frame.videoHeight);
+  } catch {
+    error.value = "That photo couldn't be taken. Try again, or upload a photo instead.";
+    stopCamera();
+    return;
+  }
   stopCamera();
   await read(photo);
+}
+
+function pick() {
+  if (!reading.value) picker.value.click();
 }
 
 async function chooseFile(event) {
   const [file] = event.target.files || [];
   event.target.value = "";
-  if (!file) return;
+  if (!file || reading.value) return;
   error.value = "";
   let photo;
   try {
@@ -101,8 +114,10 @@ async function chooseFile(event) {
       </div>
     </div>
     <div v-else class="mb-photo__pair">
-      <button type="button" class="mb-set-pill" :disabled="reading" @click="startCamera"><v-icon icon="$photoCameraFilled" size="14" /> Scan with camera</button>
-      <button type="button" class="mb-set-pill" :disabled="reading" @click="picker.click()"><v-icon icon="$image" size="14" /> Upload a photo</button>
+      <button type="button" class="mb-set-pill" :aria-disabled="reading ? 'true' : undefined" @click="startCamera">
+        <v-icon icon="$photoCameraFilled" size="14" /> Scan with camera
+      </button>
+      <button type="button" class="mb-set-pill" :aria-disabled="reading ? 'true' : undefined" @click="pick"><v-icon icon="$image" size="14" /> Upload a photo</button>
       <input ref="picker" type="file" accept="image/*" class="mb-photo__picker" aria-label="Photo to read" @change="chooseFile">
     </div>
     <p v-if="reading" class="mb-photo__note" role="status">Reading the photo…</p>

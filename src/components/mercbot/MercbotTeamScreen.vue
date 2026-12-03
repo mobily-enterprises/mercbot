@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref, watch } from "vue";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { templatesApi } from "../templates/templatesApi.js";
 import { appsApi } from "../apps/appsApi.js";
 import MercbotAvatar from "./MercbotAvatar.vue";
@@ -12,7 +13,8 @@ import { TEAM_INTRO, addLabel, appOf, appsFor, botsToAdd, teamGroups } from "./t
 // goes to Describe what you need; then the team chosen, its bots each
 // with its name, look, tag and line, all ticked. A bot the home already has on the same template says "Already in this
 // home" and isn't added. Someone who may set up apps also gets the app a bot works with, as One bot offers it. Add N
-// bots asks the dialog to add the ones ticked to the team (useNewBot.js addTeam).
+// bots asks the dialog to add the ones ticked to the team (useNewBot.js addTeam); while it runs it is pending (v-pending),
+// keeping the keyboard's place, and takes no second press.
 const props = defineProps({
   busy: { type: Boolean, default: false },
   error: { type: String, default: "" }
@@ -117,7 +119,9 @@ defineExpose({ back, add });
         <p>The sets couldn't be loaded.</p>
         <button type="button" class="mb-set-pill" @click="loadTeams">Try again</button>
       </div>
-      <div v-else-if="!gallery" class="mb-ctemp__state" role="status" aria-label="Loading the sets" />
+      <div v-else-if="!gallery" class="mb-ctemp__loading" aria-busy="true" aria-label="Loading the sets">
+        <v-skeleton-loader v-for="row in 3" :key="row" type="list-item-avatar-two-line" />
+      </div>
       <template v-else>
         <section v-for="group in groups" :key="group.for" class="mb-team__group" :aria-label="group.name">
           <h3 class="mb-team__group-name">{{ group.name }}</h3>
@@ -143,7 +147,9 @@ defineExpose({ back, add });
         <p>That set couldn't be loaded.</p>
         <button type="button" class="mb-set-pill" @click="loadTeam(teamId)">Try again</button>
       </div>
-      <div v-else-if="!team" class="mb-ctemp__state" role="status" aria-label="Loading the set" />
+      <div v-else-if="!team" class="mb-ctemp__loading" aria-busy="true" aria-label="Loading the set">
+        <v-skeleton-loader v-for="row in 3" :key="row" type="list-item-avatar-two-line" />
+      </div>
       <template v-else>
         <h3 class="mb-team__name">{{ team.name }}</h3>
         <p class="mb-team__intro">{{ team.description }}</p>
@@ -183,7 +189,7 @@ defineExpose({ back, add });
   <p v-if="error" class="mb-ctemp__error" role="alert">{{ error }}</p>
   <div class="mb-ctemp__foot">
     <button type="button" class="mb-ctemp__button" :disabled="busy" @click="back">Back</button>
-    <button v-if="teamId" type="button" class="mb-ctemp__button mb-ctemp__button--primary" :disabled="!adding.length || busy" @click="add">
+    <button v-if="teamId" v-pending="busy" type="button" class="mb-ctemp__button mb-ctemp__button--primary" :disabled="!adding.length" @click="add">
       {{ addLabel(adding.length, busy) }}
     </button>
   </div>
@@ -263,7 +269,11 @@ defineExpose({ back, add });
 .mb-team__choice:hover,
 .mb-team__choice:focus-visible {
   background: rgb(var(--v-theme-surface-container-low));
-  outline: none;
+}
+
+.mb-team__choice:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 
 .mb-team__pick {

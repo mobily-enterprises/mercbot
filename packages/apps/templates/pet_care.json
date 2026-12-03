@@ -678,7 +678,7 @@
           "breed",
           "birthday"
         ],
-        "formula": "=species + (breed == \"\" ? \"\" : \" · \" + breed) + (birthday == \"\" ? \"\" : \" · \" + age_words(birthday))"
+        "formula": "=[species, breed, birthday == \"\" ? \"\" : age_words(birthday)].filter(s, s != \"\").join(\" · \")"
       },
       "due_group": {
         "params": [
@@ -879,6 +879,7 @@
       }
     ]
   },
+  "sampleDay": "2026-11-28",
   "sample": {
     "pets": [
       {

@@ -52,3 +52,17 @@ describe("news of many bots at once", () => {
     expect(await readsFor(8)).toEqual({ reads: 2, names: ["Mercbot", "Chef"] });
   });
 });
+
+// Opening offline fails both reads at once: the person is told once, not once a list.
+describe("the team's reads failing", () => {
+  it("says once that the home's people and bots didn't load when both reads fail, with the failure as its cause", async () => {
+    const reportFailure = vi.fn();
+    const team = useTeam({ homeSlug: () => "casa", reportFailure });
+    const offline = Object.assign(new TypeError("Failed to fetch"), { status: 0 });
+    botsApi.list.mockReset().mockRejectedValueOnce(offline);
+    peopleApi.members.mockReset().mockRejectedValueOnce(offline);
+    await team.load();
+    expect(reportFailure.mock.calls).toEqual([["Your home's people and bots didn't load. Try again in a moment.", offline]]);
+    expect(team.failed.value).toBe(true);
+  });
+});

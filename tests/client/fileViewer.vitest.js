@@ -8,9 +8,11 @@ import { theme } from "../../src/theme/index.js";
 // A file shown large, with Edit on computer, which opens it on its chat's computer (D-197): when the computer can't open
 // it, the file stays shown and the computer's answer is said beside the button. Opening it on the computer is a
 // stand-in that refuses.
+// `refusal` is what opening it throws: by default the computer's refusal, as the HTTP client gives it.
+const opening = vi.hoisted(() => ({ refusal: null }));
 vi.mock("../../src/components/mercbot/filesApi.js", async (importOriginal) => ({
   ...(await importOriginal()),
-  openOnComputer: async () => { throw new Error("The computer is asleep."); }
+  openOnComputer: async () => { throw opening.refusal || Object.assign(new Error("The computer is asleep."), { status: 409 }); }
 }));
 const { default: MercbotFileViewer } = await import("../../src/components/mercbot/MercbotFileViewer.vue");
 
@@ -35,6 +37,24 @@ describe("Edit on computer in the file viewer", () => {
     expect(html).not.toContain("mb-viewer__problem");
     const bar = html.slice(html.indexOf("mb-viewer__bar"), html.indexOf("mb-viewer__body"));
     expect(bar).toContain("The computer is asleep.");
+  });
+
+  it("says the computer couldn't open it, in Mercbot's words, when the request failed on the way", async () => {
+    opening.refusal = Object.assign(new Error("Failed to fetch"), { status: 0 });
+    const app = createSSRApp({ render: () => h(MercbotFileViewer, { botId: "7", chatId: "5", file: { path: "/files/chat/report.pdf", name: "report.pdf" } }) });
+    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+    app.mixin({
+      async serverPrefetch() {
+        if (this.$.type !== MercbotFileViewer) return;
+        Object.assign(this.$.setupState, { preview: { kind: "pages", pages: ["/p1.png"], more: false }, loading: false });
+        await this.$.setupState.edit();
+      }
+    });
+    const html = (await renderToString(app)).replaceAll("&#39;", "'");
+    opening.refusal = null;
+    const bar = html.slice(html.indexOf("mb-viewer__bar"), html.indexOf("mb-viewer__body"));
+    expect(bar).toContain("The computer couldn't open it.");
+    expect(bar).not.toContain("Failed to fetch");
   });
 
   const offered = async (props) => {

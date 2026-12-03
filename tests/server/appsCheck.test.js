@@ -555,3 +555,15 @@ test("an app's brief is a few plain sentences, and its suggestions at most 4 sho
     { path: "suggestions", message: "is { \"<screen>\": [\"A question people may ask there\"] }." }
   ]);
 });
+
+test("a go step that isn't { screen } says what it takes, never a screen called undefined", () => {
+  const goes = (step) => {
+    const broken = app();
+    broken.screens.list.content[1].onRowClick = [step];
+    return checkApp(broken, tables).filter((error) => error.path.startsWith("screens.list.content[1].onRowClick"));
+  };
+  const takes = 'is { "screen": "<key>" }, the screen it opens by its key (this app\'s: list, edit, sales), with params when that screen needs them.';
+  assert.deepEqual(goes({ go: "edit" }), [{ path: "screens.list.content[1].onRowClick[0].go", message: takes }]);
+  assert.deepEqual(goes({ go: { page: "edit" } }), [{ path: "screens.list.content[1].onRowClick[0].go", message: takes }]);
+  assert.deepEqual(goes({ go: { screen: "nowhere" } }), [{ path: "screens.list.content[1].onRowClick[0].go.screen", message: 'screen "nowhere" doesn\'t exist.' }]);
+});

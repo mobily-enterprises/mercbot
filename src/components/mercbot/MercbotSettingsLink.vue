@@ -1,12 +1,16 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from "vue";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { bridgeApi } from "./pluginsApi.js";
+import { saidByServer } from "./accountApi.js";
 
 // Settings → Mercbot account (D-31): link this copy to an account on another Mercbot that connects accounts for it (the
 // hub, MERCBOT_HUB_URL), so it can connect Google, Microsoft and GitHub through the hub's apps. The person who linked
 // this copy unlinks it, and so can the owners and admins of a home they're in.
 const emit = defineEmits(["failure", "notify"]);
 const status = ref(null);
+// The link couldn't be read: the section says so in its place, with Try again.
+const loadFailed = ref(false);
 const name = ref("My Mercbot");
 const code = ref("");
 const busy = ref(false);
@@ -18,9 +22,11 @@ let poll = null;
 const hubName = () => String(status.value?.hubUrl || "").replace(/^https?:\/\//u, "");
 
 async function load() {
+  loadFailed.value = false;
   try {
     status.value = await bridgeApi.status();
   } catch (error) {
+    loadFailed.value = true;
     emit("failure", error);
   }
 }
@@ -50,7 +56,7 @@ function waitForApproval() {
       }
     } catch (error) {
       clearInterval(poll);
-      problem.value = error?.message || "The link didn't go through. Try again.";
+      problem.value = saidByServer(error, "The link didn't go through. Try again.");
     } finally {
       checking = false;
     }
@@ -71,6 +77,7 @@ function webPage(address) {
 }
 
 async function link() {
+  if (busy.value) return;
   busy.value = true;
   problem.value = "";
   // Opened before the request, while the click still counts, so no popup blocker stops it.
@@ -78,7 +85,11 @@ async function link() {
   try {
     const request = await bridgeApi.link(name.value);
     const approveUrl = webPage(request.approveUrl);
-    if (!approveUrl) throw new Error("The Mercbot to link to sent an address that isn't a web page, so it wasn't opened.");
+    if (!approveUrl) {
+      tab?.close();
+      problem.value = "The Mercbot to link to sent an address that isn't a web page, so it wasn't opened.";
+      return;
+    }
     code.value = request.code;
     // The hub's page is another Mercbot's, run by someone else: it gets no hold on this tab.
     if (tab) {
@@ -89,13 +100,14 @@ async function link() {
     waitForApproval();
   } catch (error) {
     tab?.close();
-    problem.value = error?.message || "The link didn't start. Try again.";
+    problem.value = saidByServer(error, "The link didn't start. Try again.");
   } finally {
     busy.value = false;
   }
 }
 
 async function unlink() {
+  if (busy.value) return;
   busy.value = true;
   problem.value = "";
   try {
@@ -103,7 +115,7 @@ async function unlink() {
     confirming.value = false;
     emit("notify", "This copy is no longer linked");
   } catch (error) {
-    problem.value = error?.message || "That didn't work. Try again.";
+    problem.value = saidByServer(error, "That didn't work. Try again.");
   } finally {
     busy.value = false;
   }
@@ -117,7 +129,15 @@ onBeforeUnmount(() => clearInterval(poll));
 </script>
 
 <template>
-  <section v-if="status">
+  <section v-if="!status">
+    <p class="mb-set-group">This copy of Mercbot</p>
+    <v-alert v-if="loadFailed" type="error" variant="tonal" density="compact">
+      This copy's link couldn't be read.
+      <template #append><v-btn variant="text" size="small" @click="load">Try again</v-btn></template>
+    </v-alert>
+    <div v-else class="mb-set-card" aria-busy="true" aria-label="Loading this copy's link"><v-skeleton-loader type="list-item-two-line" class="mb-link-set__loading" /></div>
+  </section>
+  <section v-else>
     <p class="mb-set-group">This copy of Mercbot</p>
     <div class="mb-set-card">
       <div v-if="status.linked" class="mb-set-row" :class="{ 'mb-link-set__confirming': confirming }">
@@ -130,7 +150,7 @@ onBeforeUnmount(() => clearInterval(poll));
           <template v-if="confirming">
             <span class="mb-link-set__confirm">Sign out every account connected through {{ hubName() }}?</span>
             <button type="button" class="mb-set-pill" :disabled="busy" @click="confirming = false">Keep</button>
-            <button type="button" class="mb-set-pill mb-set-pill--dark" :disabled="busy" @click="unlink">Unlink</button>
+            <button type="button" class="mb-set-pill mb-set-pill--dark" v-pending="busy" @click="unlink">Unlink</button>
           </template>
           <button v-else type="button" class="mb-set-pill" :disabled="busy" @click="confirming = true">Unlink</button>
         </template>
@@ -156,7 +176,7 @@ onBeforeUnmount(() => clearInterval(poll));
             <span>Name for this copy</span>
             <input v-model="name" maxlength="80" placeholder="My Mercbot">
           </label>
-          <button type="button" class="mb-set-pill mb-set-pill--dark" :disabled="busy" @click="link">
+          <button type="button" class="mb-set-pill mb-set-pill--dark" v-pending="busy" @click="link">
             {{ status.pending ? "Start again" : "Link" }}
           </button>
         </div>
@@ -171,6 +191,10 @@ onBeforeUnmount(() => clearInterval(poll));
 </template>
 
 <style scoped>
+.mb-link-set__loading {
+  background: transparent;
+}
+
 .mb-link-set__form {
   align-items: flex-end;
   gap: 10px;

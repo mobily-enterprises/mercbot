@@ -39,6 +39,12 @@ describe("the bar of open apps", () => {
     expect(name).toBe("App switcher");
   });
 
+  it("names the chats' button as having news when another chat has some, not by its dot alone", async () => {
+    const label = (html) => html.match(/<button[^>]*aria-label="([^"]*)"[^>]*data-testid="switcher-chats"/u)?.[1];
+    expect(label(await bar({ active: "", otherNews: true }))).toBe("Chats, new messages");
+    expect(label(await bar({ active: "" }))).toBe("Chats");
+  });
+
   it("shows the app on show on its own screen above it, whose own close comes back to the chats", async () => {
     const html = await bar({ active: "pets" });
     expect(frames(html)).toEqual([{ slug: "pets", src: "/w/home/apps/pets/visits?day=2&in=panel&on=layer", hidden: false }]);

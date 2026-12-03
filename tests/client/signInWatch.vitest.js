@@ -22,6 +22,10 @@ vi.mock("../../src/components/mercbot/pluginsApi.js", () => ({
     account: async (accountId) => {
       server.calls.push(`account ${accountId}`);
       return { account: { ...server.account } };
+    },
+    finishSignIn: async () => {
+      server.calls.push("finish");
+      throw server.finishRefusal;
     }
   }
 }));
@@ -134,5 +138,36 @@ describe("waiting for a sign-in (D-31)", () => {
     open.value = false;
     await vi.advanceTimersByTimeAsync(30000);
     expect(server.calls).toEqual(["account 4"]);
+  });
+});
+
+// The pasted address (D-31) that didn't finish the sign-in: the server's sentence when it gave one, else Mercbot's own
+// words, never the transport's ("Request failed with status 400.").
+describe("finishing a sign-in with a pasted address", () => {
+  async function refusedWith(error) {
+    const { watch } = connectApps();
+    server.finishRefusal = error;
+    watch.pastedAddress.value = "http://localhost/api/connections/callback?code=1";
+    await watch.finishSignIn();
+    return watch.pasteProblem.value;
+  }
+
+  it("says the server's sentence when it refused with one", async () => {
+    expect(await refusedWith(Object.assign(new Error("That sign-in has expired. Start again with Sign in."), { status: 400 })))
+      .toBe("That sign-in has expired. Start again with Sign in.");
+  });
+
+  it("is sent once while it's on its way, however often Finish is pressed", async () => {
+    const { watch } = connectApps();
+    server.calls = [];
+    server.finishRefusal = Object.assign(new Error("That sign-in has expired. Start again with Sign in."), { status: 400 });
+    watch.pastedAddress.value = "http://localhost/api/connections/callback?code=1";
+    await Promise.all([watch.finishSignIn(), watch.finishSignIn()]);
+    expect(server.calls).toEqual(["finish"]);
+  });
+
+  it("says Mercbot's own words when the server said nothing a person can read", async () => {
+    expect(await refusedWith(Object.assign(new Error("Request failed with status 400."), { status: 400 }))).toBe("That didn't work. Start again with Sign in.");
+    expect(await refusedWith(new TypeError("Failed to fetch"))).toBe("That didn't work. Start again with Sign in.");
   });
 });

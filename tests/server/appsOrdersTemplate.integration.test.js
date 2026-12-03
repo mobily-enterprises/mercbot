@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { appsHome } from "../support/appsHome.mjs";
 import { oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
 
 // Customer orders, remade on the ready-made pieces: an app made from the old template takes the new version with Has
@@ -26,4 +27,24 @@ test("an app on the old Customer orders takes the new template and keeps every r
   assert.deepEqual(await shown("orders", "orders_shown", "number"), ["1002", "1001"]);
   assert.deepEqual(await shown("orders", "orders_shown_2", "number"), ["1001"]);
   assert.deepEqual(await shown("products", "products_shown", "name"), ["Tea"]);
+});
+
+// Its orders' search box finds what its label says (quality pass, 3 Dec 2026): a search looks in the list's title, so
+// the title is the order's number (a text field), never the customer, a link, whose search compared the link's id and
+// found nothing.
+test("Customer orders' search box finds an order by its number", async (context) => {
+  const { apps: home, ctx: ctxOf, knex, userId, workspaceId, options } = await appsHome(context, { slug: "orders-search" });
+  await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
+  const ctx = ctxOf({ type: "person", id: String(userId), name: "Pat" });
+  const { app, errors } = await home.installTemplate(ctx, "orders");
+  assert.deepEqual(errors, []);
+  await home.apps.publish(ctx.actor, app.slug, { canManage: true }, options);
+  const kim = await home.gate.create(ctx, "contacts", { name: "Kim Lee" });
+  await home.gate.create(ctx, "orders", { number: "1041", customer: kim.id, ordered_on: "2026-11-01" });
+  await home.gate.create(ctx, "orders", { number: "1042", customer: kim.id, ordered_on: "2026-11-02" });
+  const label = (await home.apps.get(app.slug, {}, options)).definition.screens.orders.content.find((part) => part.search)?.search;
+  assert.equal(label, "Find an order");
+  const searched = async (text) => (await home.runtime.query(ctx, { slug: app.slug, screen: "orders", query: "orders_shown", state: { orders_search: text } })).records.map((row) => row.number);
+  assert.deepEqual(await searched("1042"), ["1042"]);
+  assert.deepEqual(await searched("104"), ["1042", "1041"]);
 });

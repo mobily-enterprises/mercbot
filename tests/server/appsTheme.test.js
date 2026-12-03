@@ -19,6 +19,13 @@ test("a theme is fixed choices and a colour, in light, dark or each person's own
   assert.deepEqual(checkTheme({ density: "compact" }, { partial: true }), [], "an app's override is partial");
 });
 
+test("a theme sent as nothing (null) is refused in words, as an empty one is, never a server error", () => {
+  const empty = checkTheme({});
+  assert.ok(empty.length > 0);
+  assert.deepEqual(checkTheme(null), empty);
+  assert.deepEqual(checkTheme(null, { partial: true }), []);
+});
+
 test("text on a colour is white on a dark one and black on a pale one, by contrast", () => {
   assert.equal(onColor("#1C1C1C"), "#FFFFFF");
   assert.equal(onColor("#FFEE58"), "#000000");

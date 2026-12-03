@@ -161,6 +161,44 @@ test("the asked bot puts a question back, the asking bot answers, and the work g
   assert.equal(await lastText(f, f.bots.Asker), "All done.");
 });
 
+// The asked bot's question waits on the asking bot's turn: a turn that keeps failing ends the request as Couldn't finish,
+// with no question left on its card, so the card doesn't wait for ever and the two bots can be asked again.
+test("a question back whose asking bot's turn fails three times stops the request as failed, and the bots can be asked again", async (context) => {
+  context.mock.method(console, "warn", () => {});
+  let failing = true;
+  const f = await setup(context, ["Asker", "Builder"], {
+    reply: async (current, _history, tools, _state, prompt) => {
+      if (String(current.id) === String(f.bots.Asker.id)) {
+        if (prompt.includes("asks about what you asked")) {
+          if (failing) throw new Error("The model is down.");
+          await tools.answerBot.execute({ answer: "Green, please." });
+          return { text: "Answered.", transcript: [] };
+        }
+        if (prompt) return { text: "Noted.", transcript: [] };
+        const asked = await tools.askBot.execute({ bot: f.name("Builder"), brief: "Make a plant app in my favourite colour." });
+        return { text: `Asked: ${asked.status || asked.error}`, transcript: [] };
+      }
+      if (prompt.includes("answered your last question")) {
+        await tools.answerRequest.execute({ answer: "A green plant app." });
+        return { text: "Finished.", transcript: [] };
+      }
+      await tools.askBack.execute({ question: "Which colour should it be?" });
+      return { text: "I asked which colour.", transcript: [] };
+    }
+  });
+  await f.ask("Have the Builder make a plant app");
+  await settle(f);
+  const request = await requestOf(f);
+  assert.deepEqual([request.status, request.question, request.attempts, request.next_step], ["failed", null, 3, null]);
+  const shown = await card(f);
+  assert.deepEqual([shown.status, shown.question ?? null], ["failed", null], "its card says it couldn't finish, with no question waiting");
+  failing = false;
+  await f.ask("Ask the Builder again");
+  await settle(f);
+  const again = await f.knex("bot_requests").where({ conversation_id: f.chat }).orderBy("id").select("status", "answer");
+  assert.deepEqual(again, [{ status: "failed", answer: null }, { status: "done", answer: "A green plant app." }], "asked again, the Builder finished");
+});
+
 test("an approval asked during a request waits for the person, then the work carries on", async (context) => {
   let builderTurns = 0;
   const f = await setup(context, ["Asker", "Builder"], {

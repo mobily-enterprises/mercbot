@@ -178,6 +178,12 @@
   border-color: rgb(var(--v-theme-outline));
 }
 
+/* Reached by keyboard: the shared focus ring (docs/ui-style.md, section 10). */
+.mb-instructions__box:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
+}
+
 .mb-instructions__problem {
   margin: 6px 4px 0;
   font-size: 12px;

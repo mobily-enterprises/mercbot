@@ -8,7 +8,7 @@ import { setCurrentHome } from "../../src/components/mercbot/homeApi.js";
 // server would.
 const calls = vi.hoisted(() => []);
 const answers = vi.hoisted(() => ({ fail: false }));
-vi.mock("@jskit-ai/http-runtime/client", () => ({
+vi.mock("@jskit-ai/http-runtime/client", async (importOriginal) => ({ ...(await importOriginal()),
   createHttpClient: () => ({
     async request(url, options = {}) {
       calls.push([options.method || "GET", url, options.body ?? null]);

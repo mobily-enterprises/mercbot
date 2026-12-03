@@ -89,7 +89,7 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
     beforeSaveEach: (...args) => scripts.beforeSaveEach(...args),
     people,
     recordFiles: () => recordFiles
-  }), ["read", "get", "getMany", "create", "update", "markObsolete", "restore", "totals", "grandTotal", "count", "importRecords", "changeRecords", "attachFile", "makeDocument", "related"]);
+  }), ["read", "get", "getMany", "create", "update", "markObsolete", "restore", "totals", "grandTotal", "count", "importRecords", "changeRecords", "attachFile", "makeDocument", "related", "activity"]);
   const apps = createApps({ resources, records, registry, anyapi, practices, notices, homes });
   const icons = createAppIcon({ resources, apps, files: () => recordFiles });
   // Every app's bot to talk to (D-147): who it is, each person's chat with it, and what its turn is told of the app.
@@ -127,9 +127,15 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
   const appRemoval = createAppRemoval({ resources, systemContext, records, apps });
   const watches = createWatches({ resources, repository, systemContext, registry, gate, apps, records });
   const catalog = createTableCatalog({ registry, gate });
-  // Someone's role, as an install that makes the home's shared records each person's own is an owner's or admin's (D-169).
+  // Someone's role, as an install that makes the home's shared records each person's own is an owner's or admin's (D-169),
+  // and the home's today, which a sample's dates move on to from the day it was written for.
   const installTemplateFor = (ctx, key, options) =>
-    installTemplate({ registry, apps, gate, catalog, scripts, connected, connectedAccess, roleOf: people.roleOf }, ctx, key, options);
+    installTemplate(
+      { registry, apps, gate, catalog, scripts, connected, connectedAccess, roleOf: people.roleOf, today: homeZone.today },
+      ctx,
+      key,
+      options
+    );
   // The home's apps made from templates and whether each is up to date; one brought up to date as a draft (D-130).
   const templateStatusFor = (options) => templateStatus({ apps }, options);
   // Someone's role, as an update with upgrades to run is an owner's or admin's (D-169).

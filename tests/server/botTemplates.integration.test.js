@@ -189,6 +189,10 @@ test("Change template refuses another member, another home's template or bot, a 
   await assert.rejects(kit.templates.changeTemplate(guarded, { library: "no-such-template" }, "Anna", as("anna")), { statusCode: 404, code: "bots_template_not_found" });
   // Nor one another took over (D-212): no bot is newly made on it.
   await assert.rejects(kit.templates.changeTemplate(guarded, { library: "kids-activities-planner" }, "Anna", as("anna")), { statusCode: 404, code: "bots_template_not_found" });
+  // Each says what isn't there in the words of where the person is, never "at that link".
+  await assert.rejects(kit.templates.homeTemplate(theirsId, as("anna")), { message: "There's no such template in this home: someone may have deleted it. Reload to see the home's templates." });
+  await assert.rejects(kit.templates.changeTemplate(guarded, { home: theirsId }, "Anna", as("anna")), { message: "There's no such template in this home: someone may have deleted it. Reload to see the home's templates." });
+  await assert.rejects(kit.templates.changeTemplate(guarded, { library: "kids-activities-planner" }, "Anna", as("anna")), { message: "That template isn't offered for new bots any more. Choose another." });
   await assert.rejects(kit.templates.changeTemplate(guarded, {}, "Anna", as("anna")), { statusCode: 400, code: "bots_template_missing_choice" });
   // A body a client wrote is never a template: only a choice of one.
   await assert.rejects(kit.templates.changeTemplate(guarded, { instructions: "Mine." }, "Anna", as("anna")), { statusCode: 400, code: "bots_template_missing_choice" });

@@ -166,7 +166,7 @@
             "open": "title",
             "add": false,
             "search": "Find a title",
-            "empty": "Nothing here yet."
+            "empty": "Nothing on the list yet: add films and shows under To watch."
           }
         ]
       },
@@ -410,6 +410,20 @@
                     "status": "Watched"
                   }
                 }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "All with nothing on the list says where to add",
+        "today": "2026-06-08",
+        "steps": [
+          {
+            "screen": "titles",
+            "expect": {
+              "shows": [
+                "Nothing on the list yet: add films and shows under To watch."
               ]
             }
           }

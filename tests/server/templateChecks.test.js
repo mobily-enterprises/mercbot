@@ -256,6 +256,14 @@ test("Chorus offers once, in a yes/no card, to set up an empty Publishing desk, 
   assert.deepEqual(sentencesOf(wordsOf(template)).filter((sentence) => /\bask\b[^.]*\bwhere they publish\b/iu.test(sentence)), []);
 });
 
+// Satchel's round-up is a to-do list by deadline: its job and its round-up skill both put the soonest deadline first.
+test("Satchel's round-up puts the soonest deadline first, in its job as in its round-up skill", () => {
+  const { template } = written.find(({ file }) => file === "school-admin-helper.json");
+  assert.match(template.instructions, /\bA good round-up: everything due in the next two weeks, soonest deadline first\b/u);
+  assert.match(template.skills.find((skill) => skill.name === "School round-up").instructions, /\bsoonest deadline first\b/u);
+  assert.doesNotMatch(wordsOf(template), /\bnewest deadlines? first\b/iu);
+});
+
 // All 50 library templates were rewritten to introduce themselves, each with a changes line saying so (D-203).
 test("every template has a changes line from its rewrite to introduce itself (D-203)", () => {
   for (const { file, template } of written) {
@@ -367,6 +375,20 @@ test("the results file is well formed and names only Mercbot's templates", () =>
   const results = readResults();
   const slugs = new Set(written.map(({ template }) => template.slug));
   for (const slug of Object.keys(results)) assert.ok(slugs.has(slug), `${slug} is a template`);
+});
+
+// A results, template or teams file that isn't JSON stops startup naming the file, not with JSON's bare "Unexpected token".
+test("a results file that isn't JSON stops startup naming the file", () => {
+  const folder = mkdtempSync(path.join(os.tmpdir(), "mercbot-results-"));
+  try {
+    const file = path.join(folder, "results.json");
+    writeFileSync(file, "{ \"results\": { ");
+    assert.throws(() => readResults(file), {
+      message: `${file} isn't well-formed JSON (Expected property name or '}' in JSON at position 15 (line 1 column 16)): put it right, then start Mercbot again.`
+    });
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });
 
 test("every file the behaviour fingerprint names is there, the chat kind's providers too", () => {
@@ -485,6 +507,21 @@ test("the real check refuses without the AI keys, and writes nothing", () => {
   assert.match(ran.stderr, /needs the real AI, and AI_PREMIUM_PROVIDER and AI_PREMIUM_API_KEY and AI_ECONOMY_PROVIDER and AI_ECONOMY_API_KEY aren't set/u);
   assert.match(ran.stderr, /Nothing was checked and no result was written/u);
   assert.equal(readFileSync(RESULTS_FILE, "utf8"), before);
+});
+
+// A bot that can't go on without an app names the place the person finds it by its name on screen: apps are connected
+// in Connect apps, for the whole home (help/computer-and-apps.md), never "the bot's apps", which no screen shows, nor
+// "Apps", BotApp Center's built apps; a ready-made app is installed by the home's owners and admins from BotApp Center's
+// Get BotApps (help/apps-templates.md).
+test("a template sends the person to Connect apps to connect an app, and to BotApp Center for a ready-made one", () => {
+  const placing = ["customer-follow-up", "money-check-in", "planner", "review-replies", "sales-call-prep", "social-post-calendar"];
+  for (const { file, template } of written.filter(({ template }) => placing.includes(template.slug))) {
+    for (const sentence of sentencesOf(wordsOf(template))) {
+      assert.doesNotMatch(sentence, /\bthe bot's apps\b|\bunder Apps\b|(?<!Bot)App Center\b/u, `${file}: "${sentence}"`);
+      if (/\bcan connect\b/u.test(sentence)) assert.match(sentence, /\bin Connect apps\b/u, `${file}: "${sentence}"`);
+      if (/\bPublishing desk's tables are missing\b|\bif they're missing\b/u.test(sentence)) assert.match(sentence, /\bsay an owner or admin can install the Publishing desk from BotApp Center, under Get BotApps\b/u, `${file}: "${sentence}"`);
+    }
+  }
 });
 
 test("the real check refuses staging and production before it asks the AI anything, and writes nothing", () => {

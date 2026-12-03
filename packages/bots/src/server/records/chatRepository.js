@@ -29,7 +29,9 @@ export const ADD_LIMIT = 200;
 // A page of a person's chat list (their places, at most the resource's page limit): the page reads on while `next`.
 const LIST_PAGE = 100;
 
-const notFound = () => new BotsError(404, "Chat not found.", { code: "bots_chat_not_found" });
+/** A chat the caller can't open, as for one nobody made (404): which of the two it is stays unsaid. */
+export const chatNotFound = () => new BotsError(404, "That chat isn't there, or it's private.", { code: "bots_chat_not_found" });
+const notFound = chatNotFound;
 export const archivedRefusal = () =>
   new BotsError(409, "This chat is archived. Unarchive it to continue.", { code: "bots_chat_archived" });
 const personNotFound = () => new BotsError(404, "Person not found.", { code: "bots_person_not_found" });

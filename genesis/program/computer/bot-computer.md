@@ -80,13 +80,16 @@ for anyone who can open the chat; a chat they can't open is 404 `computer_not_fo
 `…/hand-back` and `…/reset`, and `GET …/stream`. A computer's files are its chat's and the home's (`/files/chat`,
 `/files/shared`, `files.store.placeFor` with no bot), and `POST …/computer/open` opens a file from there. `POST
 …/computer/reset` starts the chat's computer afresh, its saved browser and sign-ins gone, by the person who started the
-chat or the home's owners and admins. `POST /api/w/:workspaceSlug/computers/reset` (Settings → Computer → Reset) resets
+chat or the home's owners and admins. A ticket for a computer that's asleep is 409 `computer_asleep` ("The computer is
+asleep. Wake it to see its screen."), a file no app on the computer opens is 415 `computer_open_unsupported`, an open
+the computer refuses keeps its own status and code, and a screenshot that's gone is 404 `computer_screenshot_not_found`
+("That screenshot isn't there any more."). `POST /api/w/:workspaceSlug/computers/reset` (Settings → Computer → Reset) resets
 the computers there are (one that has run or has a saved browser, `computers.existing`) of the chats whose only person
 is the caller; a chat with other people keeps its computer, which is theirs too, and an archived chat's is read-only
 (D-101). The chats the caller is alone in are one query however many chats they have (`chats.aloneIn`), then one
 read of which have a computer; those start fresh three at a time (`RESETS_AT_ONCE`), the next three once those are
 done, so a person alone in dozens of chats never starts dozens of computers' work at once. A computer that fails
-doesn't stop the rest: the answer is `{ reset }` (how many), or 502 "<n> of <m> computers couldn't be reset. Try again." A paused home's wake
+doesn't stop the rest: the answer is `{ reset }` (how many), or 502 `computer_reset_failed` "<n> of <m> computers couldn't be reset. Try again." A paused home's wake
 answers 402.
 
 **Taking over and handing back** (D16, `computerControl.js`): anyone who can open the chat takes its computer over,
@@ -95,7 +98,10 @@ from its leader or from another person, and anyone who can open it hands it back
 back.", its `computer: { chatId, control }`) and answers `{ messages, control }`; the chat's people hear a `messages`
 and a `computer` event (`{ chatId, control }`) on bot events, on any server. While a person has control the leader's
 computer actions are refused (409 `computer_person_in_control` "<Name> has control of this chat's computer. Wait until
-they hand it back."); a computer that goes to sleep is its leader's again. Each sign-in the bot makes there (a website's, a coding tool's, Sedna's) is noted in its sign-ins list, and the
+they hand it back."); a computer that goes to sleep is its leader's again. A take-over whose wake fails (its browser
+or desktop didn't start) is 409 `computer_not_started` ("This chat's computer couldn't start. Try again in a minute."),
+as one that lost its computer meanwhile is; a refusal the wake made itself (every computer busy, a server stopping) keeps
+its own words and code. Each sign-in the bot makes there (a website's, a coding tool's, Sedna's) is noted in its sign-ins list, and the
 chat gets D14's line, "Everyone who can open this chat can use this sign-in."
 
 **In the chat's details** (`MercbotChatComputers.vue`, `MercbotChatComputer.vue`): its Computer tab has one entry,
@@ -105,7 +111,9 @@ chat's members can watch it and use what's signed in on it."), its state ("Aslee
 have control" or " · <Name> has control"), "Signed in on it" (each sign-in, coding ones as "<label> (coding)", or
 "Nothing yet."), Watch and Take over, Hand back while anyone has control, and Reset for whoever may reset it (asking
 first, "Reset this chat's computer?"); while someone else has it, "<Name> has control of this chat's computer. You can
-still take it over, or hand it back to <Leader>." Its status not loaded says "Its status didn't load." with Try again. Only the newest status read shows, and Reset's
+still take it over, or hand it back to <Leader>." While its status loads it shows a line in its shape (read as
+"Loading…"); not loaded, it says "Its status didn't load." with Try again, told once however often news arrives while it
+still fails. Hand back and Reset are each sent once however often they're pressed. Only the newest status read shows, and Reset's
 answer wins over a read asked before it.
 In an archived chat (read-only, D-101) it says "This chat is archived, so its computer can only be watched." and offers
 Watch, and Hand back while someone has it, never Take over or Reset, which the server refuses. A chat with no bots says
@@ -122,7 +130,11 @@ card at the chat's top right, below its header and left of the app beside the ch
 phone): the screen scaled down, "This chat's computer", "Watching" or "You have control", Restore and Close. The screen
 takes no keys or clicks there (control waits), a click on it restores, and the shell's keys and Escape are the chats'
 again. Opened on another chat, the screen starts asleep until that computer's stream says otherwise, never as the last
-chat's computer was.
+chat's computer was. A stream the browser gives up on (an answer that isn't a stream, such as a proxy's 502 while a
+server starts) is opened again after 5 seconds (`STREAM_RETRY_MS`) while the screen is shown, so it never keeps its last
+state for good. A hand-over card's Skip and I'm done are pending ("Skipping…", "Handing back…") until the answer and
+ready again if it didn't go through; a card is settled once, in its own chat (another chat's computer left open stays
+open), and a demonstration stopped twice is saved once.
 
 On a phone (D-201: a touch screen whose shorter side is under 600 px, `src/browser.js` `isPhone`) the live view fills
 the display with no title, Minimise and Close on a small surface at the top and the control pill at the foot; where
@@ -219,7 +231,9 @@ leads); `sleepHome(home)` puts every computer of the home to sleep when a move o
 
 **Coding tools (`codingRuns.js`, `codingSandbox.js`, D-77).** Claude Code and
 Codex CLI, pinned in `scripts/coding-tools` (npm lock with integrity) and installed by
-`scripts/install-tools.sh` into `.tools/coding`. Each is signed in by the person with their own
+`scripts/install-tools.sh` into `.tools/coding`; it says each long step on standard error (waiting for another
+install, each download, each install), and a download that doesn't match its pinned SHA-256 sum is deleted, saying to
+run it again and that, if it still doesn't match, the address isn't the pinned file. Each is signed in by the person with their own
 account, never a shared one (Mercbot resells no credits), through the `code` operation
 (`{action: "status"|"signIn"|"start"|"stop"}`, forwarded to the computer's server like the others,
 waking it).
@@ -272,7 +286,8 @@ waking it).
 Downloads land in the chat's files (`HOME` is `/files/chat`, the apps' own settings in `/files/chat/.apps`); Mercbot's
 folders are not visible.
 `scripts/measure-browser-speed.mjs` times the gVisor browser on a development machine, on a display
-started with the computers' own Xvfb arguments (`xvfbArgs`). Up to `MERCBOT_MAX_COMPUTERS` (default 3) are awake at once;
+started with the computers' own Xvfb arguments (`xvfbArgs`); if Chrome doesn't connect within 60 s it says so and
+what to check, and exits 1. Up to `MERCBOT_MAX_COMPUTERS` (default 3) are awake at once;
 idle ones sleep after 5 minutes unless someone is watching or a hand-over is
 pending.
 
@@ -430,7 +445,9 @@ reads state from the database, and passes wake, browse, act, fill, screenshot, h
 sleep and a sign-in's start, page check and end (`startSignIn`, `signInPage`,
 `endSignIn`; the last two run only where the computer is awake already, and never
 wake or claim one) to the owner through `POST /api/internal/computer`, signed with a secret
-kept in `mercbot_settings`. A computer wakes again on its last server while that
+kept in `mercbot_settings`; a refusal made there comes back with its status, code and params, so the server that asked
+refuses the same way. When Xvfb or x11vnc fails before it is ready, what it said is logged,
+and the computer's screen says only "The computer's desktop didn't start." A computer wakes again on its last server while that
 server is alive; otherwise the server that needs it claims it in one statement
 and restores its saved browser. Tickets live in
 `chat_computer_tickets`; a server given another server's ticket relays the WebSocket
@@ -462,8 +479,7 @@ signs the servers' calls to each other; `PLACE_HERE`'s is null, for the one in
 When computers run out of room (D-88): a wake that finds every place on its
 server taken puts the least recently used computer that isn't busy to sleep
 (`made_room`), or after 90 seconds of every one staying busy is refused
-("All N computers are in use right now. Try again in a moment.",
-`computer_all_busy`); a computer no server can take is refused with
+(503 `computer_all_busy`, "All N computers are in use right now. Try again in a moment."); a computer no server can take is refused with
 `computer_none_free`. Each goes to `mercbot.computer-events` (`ComputerEvents`,
 `types.js`) when a feature provides it, with the server it happened on, and
 otherwise to the server log (`LOG_COMPUTER_EVENTS`); nothing waits for it.
@@ -527,10 +543,11 @@ without reloading, and null when the browser doesn't say. The stand-in computers
 login or code only while the page in front is on its site (`isOnSite`): the same host, the same host and port for a
 site named with its port (a router's "192.168.1.1:8080", as the vault keeps it), or a host registered as the
 same domain by the Public Suffix List through `tldts` with private suffixes, never a page under a bare suffix, another
-owner's private suffix or with no host (about:blank); otherwise it says the page isn't on the site. `fill` with
+owner's private suffix or with no host (about:blank); otherwise it is refused, typing nothing, with 409
+`computer_page_off_site` ("The page open on the computer isn't on <site>."). `fill` with
 `inChain` types a code only while that holds, checked just before typing (otherwise
 `{outsideChain: true}` and nothing typed), and with `onlyAt` only while the page in front is still
-at that address. The manager's `startBrowser`, `libraries` and `clock` let
+at that address (otherwise 409 `computer_page_moved_on`, "The page has moved on since, so nothing was typed."). The manager's `startBrowser`, `libraries` and `clock` let
 `tests/e2e/sign-in-chain.spec.ts` and `tests/e2e/page-status.spec.ts` run it on a plain Chromium with a stand-in
 for Stagehand's AI.
 

@@ -1,11 +1,13 @@
 <script setup>
 import { computed, ref } from "vue";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import MercbotAvatar from "./MercbotAvatar.vue";
 import { renderRichText } from "./richText.js";
 
 // A request between bots (D-46, O22), in the chat that asked: who was asked and how it stands, with the answer once
 // it's back. The bot asked works on the brief alone, and its questions and cards come here; the person whose message
-// asked it may cancel while it's open.
+// asked it may cancel while it's open. Cancel asks once: pending (v-pending, focus kept) and saying so until the request's news closes
+// the card, or until the cancel failed and may be pressed again.
 const props = defineProps({
   message: { type: Object, required: true },
   // Whom its OK is waiting for, when it isn't the person looking.
@@ -37,6 +39,13 @@ const hint = computed(() => {
 const expanded = ref(false);
 const answerOpen = ref(false);
 const answer = computed(() => (body.value.answer ? renderRichText(body.value.answer) : ""));
+const cancelling = ref(false);
+const cancelLabel = computed(() => (cancelling.value ? "Cancelling…" : "Cancel"));
+function cancel() {
+  if (cancelling.value) return;
+  cancelling.value = true;
+  emit("cancel", body.value.requestId, () => { cancelling.value = false; });
+}
 </script>
 
 <template>
@@ -56,7 +65,7 @@ const answer = computed(() => (body.value.answer ? renderRichText(body.value.ans
       {{ answerOpen ? "Show less" : "Show the whole answer" }}
     </button>
     <div v-if="open && !waitingFor" class="mb-request__actions">
-      <button type="button" class="mb-request__button" @click="emit('cancel', body.requestId)">Cancel</button>
+      <button v-pending="cancelling" type="button" class="mb-request__button" @click="cancel">{{ cancelLabel }}</button>
     </div>
   </section>
 </template>

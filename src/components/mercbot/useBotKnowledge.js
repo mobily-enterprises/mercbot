@@ -1,5 +1,5 @@
 import { computed, onBeforeUnmount, ref, watch } from "vue";
-import { nanoMoney } from "./accountApi.js";
+import { nanoMoney, saidByServer } from "./accountApi.js";
 import { botsApi } from "./botsApi.js";
 import { uploadFile } from "./filesApi.js";
 
@@ -73,7 +73,8 @@ export function knowledgeSummary(known) {
  * A bot card's Knowledge (D-107): what the bot knows, in every chat it's in. Read on the Details tab, and again every POLL_MS while a piece is being read
  * or got ready, so its progress shows; its maker and the home's owners and admins add pasted text in the editor, add
  * a file (uploaded to KNOWLEDGE_FOLDER first), open a piece to read or change it, remove one, or try a failed one
- * again. A refusal shows in the server's words: the editor's under its box, the rest through onFailure.
+ * again. A refusal shows in the server's words, a failure on the way in Mercbot's: the editor's under its box, the rest
+ * through onFailure. Once its card has gone, a read still on its way polls no more.
  * @param {{
  *   bot: () => import("../../types.js").Bot,
  *   tab: import("vue").ComputedRef<string>,
@@ -92,13 +93,14 @@ export function useBotKnowledge({ bot, tab, onFailure }) {
   const busy = computed(() => pieces.value.some((piece) => piece.state === "reading" || (piece.state === "indexing" && piece.mode !== "mind")));
 
   let timer = null;
+  let gone = false;
   const stopPolling = () => {
     clearTimeout(timer);
     timer = null;
   };
   function pollWhileBusy() {
     stopPolling();
-    if (busy.value && tab.value === "details") timer = setTimeout(load, POLL_MS);
+    if (busy.value && tab.value === "details" && !gone) timer = setTimeout(load, POLL_MS);
   }
 
   /** The list as the server answers it, for this bot only. */
@@ -130,7 +132,7 @@ export function useBotKnowledge({ bot, tab, onFailure }) {
       const read = await botsApi.knowledgePiece(botId, piece.id);
       if (editor.value?.id === piece.id) Object.assign(editor.value, { text: read.text, original: read.text, loading: false });
     } catch (error) {
-      if (editor.value?.id === piece.id) Object.assign(editor.value, { loading: false, problem: error?.message || "That couldn't be opened. Try again." });
+      if (editor.value?.id === piece.id) Object.assign(editor.value, { loading: false, problem: saidByServer(error, "That couldn't be opened. Try again.") });
     }
   }
 
@@ -145,7 +147,7 @@ export function useBotKnowledge({ bot, tab, onFailure }) {
       show(botId, open.id ? await botsApi.changeKnowledge(botId, open.id, changes) : await botsApi.addKnowledge(botId, { title: open.title, text: open.text }));
       editor.value = null;
     } catch (error) {
-      open.problem = error?.message || "That didn't save. Try again.";
+      open.problem = saidByServer(error, "That didn't save. Try again.");
       open.saving = false;
     }
   }
@@ -198,7 +200,10 @@ export function useBotKnowledge({ bot, tab, onFailure }) {
     if (tab.value === "details") load();
     else stopPolling();
   }, { immediate: true });
-  onBeforeUnmount(stopPolling);
+  onBeforeUnmount(() => {
+    gone = true;
+    stopPolling();
+  });
 
   return { known, loadFailed, pieces, summary, adding, editor, removing, load, openNew, openPiece, saveEditor, addFiles, confirmRemove, retry };
 }

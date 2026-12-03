@@ -16,7 +16,8 @@ const ABOUT_THE_BACKUP = "Mercbot's backup of its database can't be read whole, 
 /** Runs one of scripts/mercbot's functions as `mercbot` runs it, on this file's own test database. */
 function mercbotFunction(name, ...args) {
   assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "the file's own test database");
-  const database = Object.fromEntries(Object.entries(process.env).filter(([setting]) => setting.startsWith("DB_")));
+  // Only the test database's own connection: the script reads nothing else of this process's settings.
+  const database = Object.fromEntries(["DB_CLIENT", "DB_HOST", "DB_PORT", "DB_USER", "DB_PASSWORD", "DB_NAME"].map((setting) => [setting, process.env[setting] ?? ""]));
   const home = mkdtempSync(path.join(os.tmpdir(), "mercbot-restore-"));
   try {
     // Sourced, scripts/mercbot only defines its functions; mercbot_main sets these options before it calls one.

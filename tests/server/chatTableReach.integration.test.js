@@ -99,6 +99,11 @@ test("a watch on a private table whose chat gains someone who may not read it st
   while (await home.apps.watches.evaluateOnce());
   assert.deepEqual(await knex("app_jobs").where({ watch_id: made.watch.id }).pluck("prompt"), [], "no task carries the record");
   assert.equal((await knex("app_watches").where({ id: made.watch.id }).first("enabled")).enabled, false, "the watch is paused");
+  const [listed] = await home.apps.watches.list({ chatBotId: seat.chatBotId }, home.options);
+  assert.deepEqual([listed.pauseReason, listed.pausedWhy], [
+    "table_private",
+    "Mercbot paused it: someone in this chat may not see Salaries, so its records can't be shown here."
+  ], "where watches are listed, it says why");
 });
 
 const DATA = (value) => JSON.parse(value.split("\n")[1]);
@@ -166,7 +171,7 @@ test("in a public room where a member may not read a private table, a bot's link
   assert.deepEqual(await whatPennyGets(tools, listSlug), {
     rollup: [[null, null]],
     label: [null],
-    called: `Something went wrong in “The pay tool”: Error: ${NOT_HERE}`,
+    called: `Something went wrong in “The pay tool”: ${NOT_HERE}`,
     tried: [{ query: "salaries_shown", error: NOT_HERE }],
     viewed: [`Query pay: ${NOT_HERE}`]
   });

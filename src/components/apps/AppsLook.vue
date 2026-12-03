@@ -4,6 +4,7 @@ import { DEFAULT_THEME, THEME_CHOICES, checkTheme } from "@local/apps/shared";
 import { APP_SWATCHES } from "@/theme/palettes.js";
 import { appsApi, errorText } from "./appsApi.js";
 import AppTheme from "./AppTheme.vue";
+import AppPictureFailed from "./AppPictureFailed.vue";
 
 // How the home's apps look (D-35, stage 3): colour, light or dark, font, corners, density and a
 // logo. Owners and admins change it; everyone sees it. Each app can change its colour and density
@@ -20,6 +21,8 @@ const draft = reactive({ ...DEFAULT_THEME });
 const saved = ref("");
 const canManage = ref(false);
 const loading = ref(true);
+// The look couldn't be read: said in the tab, with Try again, rather than the default look shown as the home's.
+const loadProblem = ref("");
 const saving = ref(false);
 const problems = computed(() => checkTheme({ ...draft }));
 const changed = computed(() => JSON.stringify(draft) !== saved.value);
@@ -36,7 +39,9 @@ async function chooseZone(zone) {
   }
 }
 
-onMounted(async () => {
+async function load() {
+  loading.value = true;
+  loadProblem.value = "";
   try {
     const { theme, timeZone: zone, canManage: manages } = await appsApi.theme();
     Object.assign(draft, DEFAULT_THEME, theme || {});
@@ -44,11 +49,17 @@ onMounted(async () => {
     canManage.value = manages;
     saved.value = JSON.stringify(draft);
   } catch (error) {
-    emit("notify", errorText(error, "The look couldn't load."), "error");
+    loadProblem.value = errorText(error, "The look couldn't load.");
   } finally {
     loading.value = false;
   }
-});
+}
+onMounted(load);
+
+// A logo that couldn't load (a file that isn't the picture it says it is) shows the picture icon in its box in the
+// preview, named "Logo that couldn't load", until another is chosen (`failedLogo` is the one that didn't).
+const failedLogo = ref("");
+const logoFailed = () => (failedLogo.value = draft.logo || "");
 
 function pickLogo(files) {
   const file = [].concat(files || [])[0];
@@ -74,6 +85,10 @@ async function save() {
 
 <template>
   <v-skeleton-loader v-if="loading" type="article, actions" />
+  <v-alert v-else-if="loadProblem" type="error" variant="tonal" density="compact" data-testid="look-problem">
+    {{ loadProblem }}
+    <template #append><v-btn variant="text" size="small" @click="load">Try again</v-btn></template>
+  </v-alert>
   <div v-else class="apps-look">
     <div class="apps-look__form">
       <div class="text-on-surface-variant mb-3">How this home's apps look, inside Mercbot and on public pages. {{ canManage ? "" : "Only the home's owners and admins can change it." }}</div>
@@ -118,7 +133,8 @@ async function save() {
       <AppTheme :theme="{ ...draft }">
         <v-sheet color="surface-container-low" rounded="lg" class="pa-4">
           <div class="d-flex align-center ga-3 mb-4">
-            <v-img v-if="draft.logo" :src="draft.logo" alt="" width="32" height="32" max-width="32" contain />
+            <AppPictureFailed v-if="draft.logo && draft.logo === failedLogo" kind="Logo" :size="32" />
+            <v-img v-else-if="draft.logo" :src="draft.logo" alt="" width="32" height="32" max-width="32" contain @error="logoFailed" />
             <span>Your app</span>
           </div>
           <v-text-field label="Name" variant="outlined" class="mb-2" />

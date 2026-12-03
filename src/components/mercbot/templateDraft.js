@@ -1,4 +1,5 @@
 import { computed, ref } from "vue";
+import { saidByServer } from "./accountApi.js";
 import { setupSkillOf, templateBody, templateProblems } from "@local/bots/shared/templateBody";
 
 // The draft screen's state (D-98, amended 20 November): Make a new template, Start from this bot, Settings →
@@ -143,7 +144,7 @@ export function useTemplateDraft({ ask, taken, start = null, templateId = null }
       refused.value = [];
       return true;
     } catch (error) {
-      failure.value = error?.message || "The draft couldn't be written. Try again.";
+      failure.value = saidByServer(error, "The draft couldn't be written. Try again.");
       return false;
     } finally {
       asking.value = false;

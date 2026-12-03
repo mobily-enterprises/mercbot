@@ -193,12 +193,12 @@ test("a busy Sedna is waited out once when it asks briefly, then reported; a ref
   });
   const { sednaLists } = tools();
   // The tool hands the busy app to `failed`, which gives the bot its answer (calendarInfo.test.js checks the real one).
-  assert.equal((await sednaLists.execute({ action: "tags" })).error, "Sedna is busy: try again in 1 s. Nothing was done.");
+  assert.equal((await sednaLists.execute({ action: "tags" })).error, "Sedna is busy: try again in 1 second. Nothing was done.");
   assert.equal(calls.filter((call) => call.url.pathname.endsWith("/category-tag")).length, 2, "one wait and one more try, no loop");
   assert.deepEqual((await sednaLists.execute({ action: "tags" })).result, [], "the next call goes through");
-  assert.equal((await sednaLists.execute({ action: "jobs" })).error, "Sedna is busy: try again in 120 s. Nothing was done.");
+  assert.equal((await sednaLists.execute({ action: "jobs" })).error, "Sedna is busy: try again in 2 minutes. Nothing was done.");
   assert.equal(calls.filter((call) => call.url.pathname.endsWith("/job-reference")).length, 1, "a long wait is reported at once");
-  assert.equal((await sednaLists.execute({ action: "tags" })).error, "Sedna is busy: try again in 120 s. Nothing was done.", "every read waits out what Sedna asked");
+  assert.equal((await sednaLists.execute({ action: "tags" })).error, "Sedna is busy: try again in 2 minutes. Nothing was done.", "every read waits out what Sedna asked");
   assert.equal(calls.filter((call) => call.url.pathname.endsWith("/category-tag")).length, 3, "and nothing is sent meanwhile");
 
   const renewed = [];
@@ -223,4 +223,14 @@ test("the tenant is one DNS label, and the host is always <tenant>.sednanetwork.
   }
   assert.equal(createSednaCredentials().api({ tenant: "acme" }), API);
   assert.equal(createSednaCredentials({ standIn: "http://127.0.0.1:9/" }).api({ tenant: "acme" }), "http://127.0.0.1:9/acme/platform/2019-01-01");
+});
+
+test("Sedna failing a read in Connect apps says what it answered and to try again in a few minutes", async () => {
+  const sedna = createSednaCredentials();
+  const access = { token: "key", fetch: async () => new Response("down", { status: 500 }) };
+  await assert.rejects(sedna.users({ values: { tenant: "acme" }, access, words: "Pat" }), {
+    statusCode: 502,
+    code: "integrations_sedna_failed",
+    message: "Sedna answered 500 to /user. Try again in a few minutes."
+  });
 });

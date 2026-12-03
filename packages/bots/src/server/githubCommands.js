@@ -70,6 +70,20 @@ export function githubCard(botName, repository) {
 }
 
 /**
+ * GitHub's refusals of the person's own GitHub are written to the person ("Your own GitHub isn't connected"), for Connect
+ * apps and the card; a bot would read them as its own. It's told whose GitHub it is and what the person does instead.
+ */
+const FOR_THE_BOT = Object.freeze({
+  integrations_github_not_connected:
+    "The person's own GitHub isn't connected in this home, so your command can't sign in to GitHub. Tell them to connect " +
+    "GitHub in Connect apps, then ask again.",
+  integrations_github_sign_in_again:
+    "The person's GitHub needs signing in again before your commands can use it. Tell them to sign in to GitHub again in " +
+    "Connect apps, then ask again."
+});
+const forTheBot = (error) => ({ error: FOR_THE_BOT[error?.code] || error.message });
+
+/**
  * The key for a command on `repository`, for the person whose turn it is: `{ secret }` to run with, `{ card }` to post
  * when they haven't let this bot use it yet (nothing is made), or `{ error }` for the bot. Only the turn's person's own
  * GitHub and their own yeses count (`call`): never another person's in the home or the room.
@@ -86,7 +100,7 @@ export async function githubCommandKey({ integrations, githubRepos, bot, call },
   try {
     reached = await github.repository(call, String(repository).trim());
   } catch (error) {
-    return { error: error.message };
+    return forTheBot(error);
   }
   if (!reached) {
     const install = github.installUrl();
@@ -107,6 +121,6 @@ export async function githubCommandKey({ integrations, githubRepos, bot, call },
       secret: { env: githubEnv(key.token, { name: bot.botName, login: github.botLogin() }), hide: [key.token], ended: key.revoke }
     };
   } catch (error) {
-    return { error: error.message };
+    return forTheBot(error);
   }
 }

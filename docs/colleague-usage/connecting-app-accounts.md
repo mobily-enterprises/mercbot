@@ -119,9 +119,9 @@ Mercbot's GitHub App and lets bots push.
 - **"Mercbot's GitHub App doesn't reach *owner/name* with your GitHub."** Chosen on a GitHub card: it isn't one of their
   repositories, or the App isn't installed on it. Choose its repositories on GitHub (the account's **Choose
   repositories**), then choose again.
-- **What a bot says when its command can't use GitHub:** "They haven't connected their own GitHub in this home." (connect
-  GitHub in Connect apps), "Their GitHub was connected before bots could push: they sign in to GitHub again in Connect
-  apps first.", or "*owner/name* isn't a repository Mercbot's GitHub App reaches with their GitHub…", with where to choose its
+- **What a bot says when its command can't use GitHub:** "Your own GitHub isn't connected in this home: connect it in
+  Connect apps, then try again.", "Your GitHub was connected before bots could push to it: sign in to GitHub again in
+  Connect apps, then try again.", or "*owner/name* isn't a repository Mercbot's GitHub App reaches with their GitHub…", with where to choose its
   repositories. "Commands can't sign in to GitHub here." means the copy has no GitHub app, or the work was asked for by
   another bot.
 

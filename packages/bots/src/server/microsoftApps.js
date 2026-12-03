@@ -1,4 +1,5 @@
 import { ConnectedAppError, cappedBody, localTime, unlessBusy, zoned } from "./connectedApps.js";
+import { calendarIncomplete } from "./googleApps.js";
 
 // Bots using the person's connected Microsoft account (D-31): Outlook mail, calendar and contacts,
 // and OneDrive, through Microsoft Graph. The same calls as googleApps.js, so tools treat both alike. Every request goes
@@ -28,7 +29,11 @@ async function call(key, url, options = {}) {
   if (response.status === 401) throw new ConnectedAppError("Microsoft refused: the connection may need signing in again in Connect apps.");
   if (response.status === 403) {
     throw new ConnectedAppError(
-      "This Microsoft account didn't allow this access when it was signed in, or its organisation blocks it. Ask the person to sign it in again in Connect apps and allow everything."
+      "This Microsoft account didn't allow this access when it was signed in, or its organisation blocks it. Ask the person to sign it in again in Connect apps and allow everything.",
+      {
+        person: "Microsoft refused: this account didn't allow it when it was signed in, or its organisation blocks it. Sign it in " +
+          "again in Connect apps and allow everything it asks, then try again."
+      }
     );
   }
   if (!response.ok) throw new ConnectedAppError(body.error?.message || `Microsoft answered ${response.status}.`);
@@ -43,8 +48,9 @@ const toEvent = (calendar, event, timeZone) => ({
   id: event.id,
   calendar: calendar?.name,
   title: event.subject || "(no title)",
-  start: localTime(`${event.start?.dateTime?.slice(0, 19)}Z`, timeZone),
-  end: localTime(`${event.end?.dateTime?.slice(0, 19)}Z`, timeZone),
+  // An all-day event is its dates (midnight to midnight, no moment in any zone), as Google's is: never moved a day.
+  start: event.isAllDay ? event.start?.dateTime?.slice(0, 10) : localTime(`${event.start?.dateTime?.slice(0, 19)}Z`, timeZone),
+  end: event.isAllDay ? event.end?.dateTime?.slice(0, 10) : localTime(`${event.end?.dateTime?.slice(0, 19)}Z`, timeZone),
   location: event.location?.displayName || undefined,
   attendees: event.attendees?.map((person) => person.emailAddress?.address),
   organiser: event.isOrganizer ? "the person" : event.organizer?.emailAddress?.address,
@@ -88,15 +94,18 @@ export async function calendarEvents(key, { from, to, timeZone }) {
   const lists = await Promise.all(calendars.map(async (calendar) => {
     const events = [];
     let next = `/calendars/${encodeURIComponent(calendar.id)}/calendarView?${query}`;
+    let unread = false;
     for (let page = 0; next && page < EVENT_PAGES; page += 1) {
-      const answer = await call(key, next, { headers: IN_UTC }).catch(unlessBusy({}));
+      // A calendar that can't be read is named, never left out quietly (calendarIncomplete).
+      const answer = await call(key, next, { headers: IN_UTC }).catch(unlessBusy({ unread: true }));
+      unread ||= Boolean(answer.unread);
       events.push(...(answer.value || []).map((event) => toEvent(calendar, event, timeZone)));
       next = answer["@odata.nextLink"] || "";
     }
-    return { events, more: Boolean(next) };
+    return { events, more: Boolean(next), unread: unread ? calendar.name || calendar.id : null };
   }));
   const events = lists.flatMap((list) => list.events).sort((a, b) => a.start.localeCompare(b.start));
-  return { timeZone, events, ...(lists.some((list) => list.more) ? { incomplete: true } : {}) };
+  return { timeZone, events, ...calendarIncomplete(lists) };
 }
 
 /** The calendars the person has, with whose they are and whether they may change them (D-42). */

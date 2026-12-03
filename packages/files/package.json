@@ -42,6 +42,7 @@
         "mercbot.bots.records",
         "mercbot.meter",
         "mercbot.integrations",
+        "mercbot.notices",
         "mercbot.apps",
         "mercbot.account.sweeps"
       ]

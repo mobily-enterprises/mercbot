@@ -1,15 +1,19 @@
 <script setup>
 import { computed } from "vue";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { archivedBotLine } from "./archiveBot.js";
+import { resumingBots } from "./botsApi.js";
 
 // In place of the composer in a direct chat with a bot that has left the home (D-108, plan 5.1): it no longer answers.
-// That it has left, who archived it and when, and Resume for whoever may (its maker and the home's owners and admins).
+// That it has left, who archived it and when, and Resume for whoever may (its maker and the home's owners and admins),
+// pending while the bot is being resumed (botsApi.js resumingBots).
 const props = defineProps({
   bot: { type: Object, required: true },
   homeName: { type: String, default: "" }
 });
 const emit = defineEmits(["unarchive"]);
 
+const resuming = computed(() => resumingBots.has(String(props.bot.id)));
 const title = computed(() => `${props.bot.name} has left ${props.homeName || "this home"}`);
 const hint = computed(() => (props.bot.canArchive
   ? `${archivedBotLine(props.bot)}. Resume it to talk again.`
@@ -23,8 +27,8 @@ const hint = computed(() => (props.bot.canArchive
       <span class="mb-archived-bot__title">{{ title }}</span>
       <span class="mb-archived-bot__hint">{{ hint }}</span>
     </span>
-    <button v-if="bot.canArchive" type="button" class="mb-set-pill mb-archived-bot__unarchive" :aria-label="`Resume ${bot.name}`" @click="emit('unarchive')">
-      <v-icon icon="$unarchive" size="16" /> Resume
+    <button v-if="bot.canArchive" v-pending="resuming" type="button" class="mb-set-pill mb-archived-bot__unarchive" :aria-label="`Resume ${bot.name}`" @click="emit('unarchive')">
+      <v-icon icon="$unarchive" size="16" /> {{ resuming ? "Resuming… " : "Resume " }}
     </button>
   </div>
 </template>

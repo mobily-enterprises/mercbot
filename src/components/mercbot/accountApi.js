@@ -26,13 +26,17 @@ export function refusedWork(error) {
 /**
  * What a failed request tells the person: the server's own words when it refused with some (a limit, a missing
  * permission, an outside service that didn't answer), else `fallback`. The transport's wording ("Failed to fetch",
- * "Request failed with status 404.") and a hidden server failure keep the fallback.
+ * "Request failed with status 404."), a hidden server failure and a 5xx without Mercbot's own code keep the fallback.
  * @param {unknown} error
  * @param {string} fallback
  */
 export function saidByServer(error, fallback) {
   const message = String(error?.message || "").trim();
-  const answered = Number(error?.status) >= 400 && !isGenericHttpErrorMessage(error) && message !== "Internal server error.";
+  const status = Number(error?.status);
+  // A failure on the server's side (5xx) is a refusal the person can act on only when Mercbot named it with a code of
+  // its own ("No computer can start right now. Try again in a minute."); a proxy's or a crashed service's words aren't.
+  const named = status < 500 || Boolean(error?.code);
+  const answered = status >= 400 && named && !isGenericHttpErrorMessage(error) && message !== "Internal server error.";
   return answered && message ? message : fallback;
 }
 

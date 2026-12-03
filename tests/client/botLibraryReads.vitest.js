@@ -70,3 +70,41 @@ describe("a bot card's Library beside its chat", () => {
     expect(botsApi.library.mock.calls.length, "its pictures, page and view").toBe(6);
   });
 });
+
+// A read that fails: the first says so in place (libraryProblem, the server's words else "<bot>'s library didn't load."),
+// never an empty Library, and nothing for the shell; a later one, with the rows already shown, keeps them and is told to
+// the shell. loadLibrary reads it again (the card's Try again).
+describe("a bot's Library whose read fails", () => {
+  function opened() {
+    const failures = [];
+    const library = useBotLibrary({ bot: () => ({ id: "7", name: "Chef" }), tab: ref("library"), activity: () => null, onFailure: (error) => failures.push(error), onMessages: () => {} });
+    return { library, failures };
+  }
+  const ROW = { kind: "file", name: "menu.pdf", path: "/files/bot/menu.pdf", size: 2048, createdAt: "2026-12-01T10:00:00.000Z", pinned: false };
+
+  it("says so in place on its first read, and Try again reads it again", async () => {
+    botsApi.library.mockRejectedValueOnce(Object.assign(new TypeError("Failed to fetch"), { status: 0 }));
+    const { library, failures } = opened();
+    await vi.waitFor(() => expect(library.libraryProblem.value).toBe("Chef's library didn't load."));
+    expect([library.libraryItems.value, failures]).toEqual([[], []]);
+    botsApi.library.mockResolvedValueOnce({ items: [ROW] });
+    await library.loadLibrary();
+    expect([library.libraryProblem.value, library.libraryItems.value.map((item) => item.name), library.libraryLoaded.value]).toEqual(["", ["menu.pdf"], true]);
+  });
+
+  it("says the server's own words when it refused it", async () => {
+    botsApi.library.mockRejectedValueOnce(Object.assign(new Error("Only people in this home see its bots' library."), { status: 403, code: "bots_not_in_home" }));
+    const { library } = opened();
+    await vi.waitFor(() => expect(library.libraryProblem.value).toBe("Only people in this home see its bots' library."));
+  });
+
+  it("keeps the rows it showed when a later read fails, and tells the shell", async () => {
+    botsApi.library.mockResolvedValueOnce({ items: [ROW] });
+    const { library, failures } = opened();
+    await vi.waitFor(() => expect(library.libraryLoaded.value).toBe(true));
+    const down = Object.assign(new Error("Internal server error."), { status: 500 });
+    botsApi.library.mockRejectedValueOnce(down);
+    await library.loadLibrary();
+    expect([library.libraryItems.value.map((item) => item.name), library.libraryProblem.value, failures]).toEqual([["menu.pdf"], "", [down]]);
+  });
+});

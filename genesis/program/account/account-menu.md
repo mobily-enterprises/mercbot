@@ -289,7 +289,8 @@ Tab would start over from there (`tests/client/mercbotSwitch.vitest.js`, `instal
 Settings → Main bot and Builder (`MercbotSettingsMainBot.vue`, D-119) shows the home's main bot and its Builder, each a
 picker from the home's active bots for those who may (the main bot: the home's owners and admins, `PATCH …/bots/:id
 { main: true }`; the Builder: whoever `GET …/builder` says `canManage`, `PUT …/builder`), else each name with "Only the
-home's owners and admins can change these." Settings → Bots' common knowledge (`MercbotSettingsCommonKnowledge.vue`,
+home's owners and admins can change these."; the home's bots that couldn't be read say so with Try again, never
+"None". Settings → Bots' common knowledge (`MercbotSettingsCommonKnowledge.vue`,
 D-113, D-119) lists the home's common knowledge (`genesis/program/bots/knowledge.md`). A bot's card links to both
 (`open-settings` with `main-bot` or `common-knowledge`, through the details panel's `openSettings` command and its
 `section`).
@@ -305,17 +306,23 @@ the shell's `notify` and `failure`, and holding the shell's shortcuts while its 
 (`help/extensions.json`, which `helpGroups.js` adds to Mercbot's group of the same name or as a group after
 Mercbot's, refusing a page listed twice) and what About says about updates (`aboutUpdates`, null for `updatesLine`).
 The Help centre's search reads the pages the first time something is typed, one read at a time; pages that couldn't
-load say so ("The help pages couldn't load. Type again to try again."). It works by keyboard as a combobox: Down and
+load say so ("The help pages couldn't load. Type again to try again."), and "Searching…" shows while they're read.
+A help page whose text can't be read says "This help page couldn't load. Check the connection and try again." with
+Try again. It works by keyboard as a combobox: Down and
 Up choose a result, Enter opens it, Escape clears the search. Copy for AI says "Couldn't copy" when the browser
 refuses.
-About shows the version and build date from the build (a reproducible build's from `SOURCE_DATE_EPOCH`, so the same sources build the same files), and copies version, build time, channel and system.
+About shows the version and build date from the build (a reproducible build's from `SOURCE_DATE_EPOCH`, so the same sources build the same files), and copies version, build time, channel and system,
+saying so, or in place when the browser won't copy.
 
 Settings is a 900×655 window over the app, with a section
 list on the left (General, Computer, Permissions, Files, Website where a copy has it, Templates, Vault, Spending,
 Mercbot account, About; `settingsSections.js`, with a copy's own sections in their place) and grouped
 cards on the right. Every control applies at once. Its dropdowns (`MercbotSettingsSelect.vue`) work by keyboard as a
 listbox: the arrows, Home and End move, Enter and Space choose, Escape closes without choosing, and focus goes back to
-the button. Ctrl+, and the menu's Settings
+the button; a search in one that matches nothing says "Nothing matches “<typed>”.". A refusal in any section reads in
+the server's words, else the section's own sentence (`accountApi.js` `saidByServer`, D-220), and a button that starts
+work (a copy's General action, Home name's Save, a Permissions rule's Add or delete, Reset, a Vault save) is pending
+while it runs, keeping its focus, and sends once. Ctrl+, and the menu's Settings
 open General; the palette's section commands and See spending open their section.
 ×, Escape or a click outside closes it. The sections:
 - **General:** the account (name, email with copy, Account details to the JSKIT
@@ -337,7 +344,9 @@ open General; the palette's section commands and See spending open their section
   It answers `{reset}`, or 502 naming how many couldn't be reset.
 - **Templates (D-98):** the home's own templates with their tag, description and "Used by N bots", for everyone;
   owners and admins Edit (the draft screen, Save after "Changes reach N bots from their next reply") and Delete one no
-  bot uses; a save refused says why in the server's words, else "The template didn't save. Try again.". Its rules and
+  bot uses; a save refused says why in the server's words, else "The template didn't save. Try again."; while they
+load, rows in their shape, and a failed read says "Your home's templates didn't load." (or the server's refusal) with
+Try again. Its rules and
   routes are in the bot templates module (`genesis/program/bots/templates.md`).
 - **Vault (D-17, D8):** the home's, used by its bots in any chat of it. Tabs with counts, search, New item (login,
   card, contact info, Import from a CSV file), and dialogs that save only when valid. `GET/POST
@@ -345,7 +354,9 @@ open General; the palette's section commands and See spending open their section
   goes). `GET` answers one page of 50, newest first (`?kind=` a tab, `?q=` words in an item's label or plain fields, never
   its sealed secret, `?after=` the page before's `next`), with each tab's count on the first page (one read grouped by
   kind); the page (`src/components/mercbot/vaultList.js`) sends the tab at once and the search once typing pauses, and
-  Show more reads the next page. Anyone in the home adds, and an item is deleted by whoever added it or the home's owners and admins (403
+  Show more reads the next page. The first page loads as rows' shapes, a failed read says so in place with Try
+  again, and an empty tab ("No <kind> saved yet. Use New item to add one.") differs from a search that found nothing,
+  which offers Clear search. Anyone in the home adds, and an item is deleted by whoever added it or the home's owners and admins (403
   `account_vault_delete_forbidden` "Only the person who added this, or the home's owners and admins, can delete
   it."). What makes an item complete is one set of
   rules, `packages/account/src/shared/vault.js` (`vaultProblem`), which the forms, the
@@ -354,7 +365,7 @@ open General; the palette's section commands and See spending open their section
   AES-256-GCM under `MERCBOT_VAULT_KEY` (32 bytes, base64); only the website and
   username, or the card's brand, last four digits and expiry, stay plain. Card
   numbers must pass the Luhn check and expiry is MM/YY. Without the key, logins and
-  cards are refused with 503. Secrets are never sent back.
+  cards are refused with 503 ("… Contact info can still be saved; whoever runs this copy sets MERCBOT_VAULT_KEY."). Secrets are never sent back.
   - **Import from a CSV file** (`MercbotVaultImport.vue`, `vaultImport.js`): the file
     (at most 10 MB and 5,000 rows) is parsed in the browser with csv-parse; its column names
     are matched to the chosen kind's fields by the names password managers, browsers
@@ -364,7 +375,8 @@ open General; the palette's section commands and See spending open their section
     `{ kind, items: [{ row, data }] }`, 1 to 100 items (`VAULT_IMPORT_LIMIT`), runs
     each through `vaultEntry` and saves them in one `createMany`, all or none; a
     refusal names the file's row (`Row 3: …`, `params.row`). The client sends 100 at a
-    time and stops at a refused batch, reporting how many were added; Import again sends
+    time and stops at a refused batch, reporting how many were added and the server's words (else "The import didn't
+    work. Try again."); Import again sends
     only the rows not added yet.
   - **Contact info from a photo** (`MercbotVaultPhoto.vue`, `vaultPhoto.js` on both
     sides; its note says "The pictures AI reads it; Mercbot doesn't keep the photo.", never a provider by name): Scan with camera (getUserMedia, on only while its view shows, which it does
@@ -379,7 +391,9 @@ open General; the palette's section commands and See spending open their section
     `recordError` and the read is recorded for that home with what it cost, like any AI call, D-73; work a
     copy's recorder refuses (402) sends nothing and the person is told why)
     with a JSON schema of the contact fields but the label,
-    keeps nothing, and answers `{ fields }` to fill the form, which says to check them.
+    keeps nothing, and answers `{ fields }` to fill the form, which says to check them. One photo is read at a time
+    (both buttons pending meanwhile); a refusal reads in the server's words, else "That photo couldn't be read. Type
+    the details in instead.".
     No key, or a key whose project has no billing (Gemini's 429 with `limit: 0`), is 503
     `account_vault_photo_unavailable`; Gemini's other 429s are 503
     `account_vault_photo_busy`, its other failures 502 `account_vault_photo_failed`
@@ -393,7 +407,9 @@ open General; the palette's section commands and See spending open their section
   owners and admins, person, with Download CSV (`MercbotSpendingReport.vue`, `MercbotSpendingChart.vue`,
   `spendingView.js`), and How spending is counted: the AI providers' cost of the copy's own keys' work, as each reports
   it or at its list prices, with a chat's computer's time awake and commands counted as use with no cost (D-206). When this month's
-  spending can't be read it says "Your spending couldn't be loaded." with Try again.
+  spending can't be read it says "Your spending couldn't be loaded." with Try again; Settings' own summary says "This
+  month's use couldn't be read." with Try again, and a report that fails says "The spending report didn't load." (or
+  the server's refusal) with Try again, showing no other period's figures under its name.
 - **About:** the version, which updates itself.
 - Sections a copy built on Mercbot adds (`extensions.js` `settingsSections`, each `{ value, title, icon, component,
   after, visible }`): one whose `value` is one of Mercbot's own sections takes that section's place (Mercbot's own

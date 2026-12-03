@@ -61,7 +61,7 @@ export function createApprovals({ policies, match }) {
 
   async function updateRule(ruleId, input, options) {
     if (!(await policies.updateRule(ruleId, cleanRule(input), options))) {
-      throw new BotsError(404, "Rule not found.", { code: "bots_rule_not_found" });
+      throw new BotsError(404, "That rule isn't there any more: it may have been deleted in another tab.", { code: "bots_rule_not_found" });
     }
     return policy(options);
   }

@@ -60,7 +60,7 @@ describe("a refusal of the chat's computer", () => {
     const live = liveSaying(said);
     const { takeOver, handBack } = api;
     api.takeOver = async () => { throw archived(); };
-    api.handBack = async () => { throw Object.assign(new Error("This chat's computer is busy with another hand-back. Try again in a moment."), { status: 503 }); };
+    api.handBack = async () => { throw Object.assign(new Error("This chat's computer is busy with another hand-back. Try again in a moment."), { status: 503, code: "computer_hand_back_busy" }); };
     try {
       await live.takeOver({ chatId: "9" });
       await live.handBack({ chatId: "9" });
@@ -165,5 +165,70 @@ describe("the bot a live view speaks of", () => {
     const view = live();
     view.teach({ botId: "8", chatId: "9" });
     expect(view.liveBot.value).toEqual({ id: "8", name: "Shopper" });
+  });
+});
+
+// A hand-over card is settled in its own chat (D-14), whatever computer is open: a card in chat 10 settled while chat
+// 9's computer is open (minimised, say) goes to chat 10 and leaves chat 9's view as it is; "I'm done" on the live view
+// itself settles its own chat's card and closes it.
+describe("settling a hand-over card", () => {
+  async function settling() {
+    const { chatsApi } = await import("../../src/components/mercbot/chatsApi.js");
+    const settled = [];
+    chatsApi.settleHandover = async (chatId, messageId, outcome) => {
+      settled.push([chatId, messageId, outcome]);
+      return { messages: [] };
+    };
+    const handedBack = [];
+    const handBack = api.handBack;
+    api.handBack = async (chatId) => { handedBack.push(chatId); return { messages: [] }; };
+    const live = useLiveView({
+      store: { appendMessages: () => {}, updateChat: () => {} },
+      work: { setWork: () => {}, requestReply: async () => {} },
+      chatBotFace: () => ({ name: "Chef" }),
+      chatLeader: () => ({ id: "7", name: "Chef" }),
+      reportFailure: (text, error) => { throw error || new Error(text); }
+    });
+    return { live, settled, handedBack, restore: () => { api.handBack = handBack; } };
+  }
+
+  it("settles a card in its own chat while another chat's computer is open, which stays open", async () => {
+    const { live, settled, handedBack, restore } = await settling();
+    try {
+      live.openComputer({ chatId: "9" });
+      await live.settleHandover({ message: { id: "m5" }, outcome: "cant", chatId: "10" });
+      expect([settled, handedBack, live.liveView.value?.chatId]).toEqual([[["10", "m5", "cant"]], ["10"], "9"]);
+    } finally {
+      restore();
+    }
+  });
+
+  it("settles the live view's own card from its I'm done, and closes it", async () => {
+    const { live, settled, restore } = await settling();
+    try {
+      live.openComputer({ chatId: "9" });
+      await live.settleHandover({ message: { id: "m6" }, outcome: "cant" });
+      expect([settled, live.liveView.value]).toEqual([[["9", "m6", "cant"]], null]);
+    } finally {
+      restore();
+    }
+  });
+});
+
+describe("stopping a lesson", () => {
+  it("saves the recording once when Stop is pressed twice, the second press after the view closed", async () => {
+    const { chatsApi } = await import("../../src/components/mercbot/chatsApi.js");
+    const stops = [];
+    chatsApi.teachStop = async (chatId, botId) => { stops.push([chatId, botId]); return { messages: [] }; };
+    const live = useLiveView({
+      store: { appendMessages: () => {} },
+      work: { setWork: () => {} },
+      chatBotFace: () => ({ name: "Chef" }),
+      chatLeader: () => null,
+      reportFailure: (text, error) => { throw error || new Error(text); }
+    });
+    live.teach({ botId: "8", chatId: "9" });
+    await Promise.all([live.finishTeaching(), live.finishTeaching()]);
+    expect(stops).toEqual([["9", "8"]]);
   });
 });

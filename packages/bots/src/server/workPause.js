@@ -34,7 +34,9 @@ export function createWorkPause({ records, apps, seats }) {
 
   /**
    * @param {Array<{ id: string, chatId: string }>} chatBots the seats (chat_bots ids) whose work pauses, and their chats
-   * @param {{ text: string, detail: (paused: string) => string }} line the line's title, and its words given what paused
+   * @param {{ text: string, detail: (paused: string) => string, reason?: "bot_archived" | "chat_archived" }} line the
+   *   line's title, and its words given what paused; `reason`, why the watches paused, which they keep and say where
+   *   they're listed
    * @param {import("./types.js").CallOptions} txOptions a context that may write in each of those chats
    */
   async function pauseWork(chatBots, line, txOptions) {
@@ -42,7 +44,7 @@ export function createWorkPause({ records, apps, seats }) {
     const chatOf = new Map(chatBots.map((seat) => [String(seat.id), String(seat.chatId)]));
     const chatBotIds = [...chatOf.keys()];
     const routines = await records.work.pauseRoutinesIn(chatBotIds, txOptions);
-    const watches = await apps.watches.pauseIn({ chatBotIds }, txOptions);
+    const watches = await apps.watches.pauseIn({ chatBotIds }, txOptions, { reason: line.reason ?? null });
     await sayPaused(named(routines, watches), chatOf, line, txOptions);
   }
 

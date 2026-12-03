@@ -362,7 +362,7 @@
           "renews",
           "plan"
         ],
-        "formula": "=plan == \"Monthly\" ? addMonths(renews, 1) : plan == \"Life\" ? renews : addMonths(renews, 12)"
+        "formula": "=plan == \"Monthly\" ? addMonths(renews == \"\" ? today() : renews, 1) : plan == \"Life\" ? renews : addMonths(renews == \"\" ? today() : renews, 12)"
       }
     },
     "tests": [
@@ -439,9 +439,52 @@
             }
           }
         ]
+      },
+      {
+        "name": "Renewing a member with no renewal date renews from today",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "members",
+            "values": {
+              "name": "Kim Park",
+              "plan": "Yearly",
+              "status": "Active"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Kim Park"
+            },
+            "expect": {
+              "screen": "member",
+              "shows": [
+                "No date"
+              ]
+            }
+          },
+          {
+            "press": "Renewed",
+            "expect": {
+              "saved": [
+                {
+                  "table": "members",
+                  "action": "update",
+                  "values": {
+                    "renews": "2027-06-08"
+                  }
+                }
+              ]
+            }
+          }
+        ]
       }
     ]
   },
+  "sampleDay": "2026-11-28",
   "sample": {
     "members": [
       {

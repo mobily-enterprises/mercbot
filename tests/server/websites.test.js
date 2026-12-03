@@ -113,6 +113,33 @@ test("a folder website puts exactly the page's files at its own folder, replaces
   assert.deepEqual([missing?.statusCode, missing?.code], [409, "websites_folder_missing"]);
 });
 
+test("a folder website's write that fails for another reason says what failed and what to check next", async (context) => {
+  const site = await folder(context, "mb-site-failed-");
+  // A page whose file is also a folder: writing it fails with EISDIR, neither a missing folder nor a refused one.
+  const failed = await createFolderSite(site).put("party", [
+    { path: "x/index.html", type: "text/html", content: Buffer.from("a") },
+    { path: "x", type: "text/html", content: Buffer.from("b") }
+  ]).then(() => null, (error) => error);
+  assert.deepEqual([failed?.statusCode, failed?.code, failed?.message], [
+    409, "websites_folder_failed",
+    `Writing in ${site} failed (EISDIR). Check the website's folder in Settings → Website and that its disk has room, then try again.`
+  ]);
+  assert.deepEqual(await readdir(site), [], "nothing half-written is left");
+});
+
+test("an S3 store's refusal of another kind says what it refused and what to do next", async (context) => {
+  const s3 = await startS3Bucket(context, { bucket: "pages", region: "us-east-1" });
+  const site = createS3Site({ endpoint: s3.endpoint, region: "us-east-1", bucket: "pages", prefix: "site", accessKeyId: "GKtest", secretAccessKey: "test-secret" });
+  // A store under load answers 503 SlowDown to every try.
+  s3.failNext(10);
+  const failed = await site.read("party").then(() => null, (error) => error);
+  const service = new URL(s3.endpoint).host;
+  assert.deepEqual([failed?.statusCode, failed?.code, failed?.message], [
+    502, "websites_storage_failed",
+    `${service} refused (SlowDown). Try again in a few minutes; if it still refuses, check the website's storage in Settings → Website.`
+  ]);
+});
+
 test("an S3 website's leftover files go in as many delete requests for 3 as for 900, one per 1,000 keys, and the marker last", async (context) => {
   const s3 = await startS3Bucket(context, { bucket: "pages", region: "us-east-1" });
   const site = createS3Site({ endpoint: s3.endpoint, region: "us-east-1", bucket: "pages", prefix: "site", accessKeyId: "GKtest", secretAccessKey: "test-secret" });

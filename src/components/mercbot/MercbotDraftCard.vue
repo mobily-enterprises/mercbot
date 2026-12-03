@@ -41,6 +41,13 @@ function send() {
     ...(body.subject !== undefined ? { subject: subject.value } : {})
   }, () => { sending.value = false; });
 }
+
+// Discard, sent once until its answer comes; if it doesn't go through, the card is ready to try again.
+function discard() {
+  if (sending.value) return;
+  sending.value = true;
+  emit("settle", { action: "discard" }, () => { sending.value = false; });
+}
 </script>
 
 <template>
@@ -79,9 +86,9 @@ function send() {
           </v-list>
         </v-menu>
         <span class="mb-draft__spacer" />
-        <button type="button" class="mb-draft__discard" :disabled="sending" @click="emit('settle', { action: 'discard' })">Discard</button>
-        <button type="button" class="mb-set-pill mb-set-pill--dark" :disabled="!text.trim() || sending" @click="send">
-          <v-progress-circular v-if="sending" indeterminate size="14" width="2" />
+        <button type="button" class="mb-draft__discard" :aria-disabled="sending" @click="discard">Discard</button>
+        <button type="button" class="mb-set-pill mb-set-pill--dark" :disabled="!text.trim()" :aria-disabled="sending" :aria-label="sending ? 'Sending' : undefined" @click="send">
+          <v-progress-circular v-if="sending" indeterminate size="14" width="2" aria-hidden="true" />
           <template v-else>Send</template>
         </button>
       </div>
@@ -242,6 +249,12 @@ function send() {
   font-size: 12px;
   color: rgb(var(--v-theme-on-surface-variant));
   cursor: pointer;
+}
+
+/* While Send or Discard is on its way: both stay in reach of the keyboard, and look held. */
+.mb-draft__discard[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.38;
 }
 
 .mb-draft__note {

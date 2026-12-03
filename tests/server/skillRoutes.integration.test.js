@@ -55,3 +55,22 @@ test("a private skill is saved and deleted through its home's routes, and anothe
   assert.deepEqual(await call(DELETE, here.id), { status: 200, body: { deleted: String(here.id) } });
   assert.equal(await knex("user_skills").where({ id: here.id }).first(), undefined);
 });
+
+test("a skill deleted meanwhile, saved or deleted again from a page still showing it, says it's gone", async (context) => {
+  const knex = await connectTestDatabase();
+  const pat = String((await knex("users").first()).id);
+  const homeId = await separateHome(knex, pat);
+  context.after(async () => {
+    await knex("workspaces").where({ id: homeId }).del();
+    await knex.destroy();
+  });
+  const [gone] = await knex("user_skills")
+    .insert({ workspace_id: homeId, user_id: pat, name: "Old skill", description: "", instructions: "Steps." })
+    .returning("id");
+  await knex("user_skills").where({ id: gone.id }).del();
+  const { integrations } = await startIntegrations(knex, context, { catalogue: [] });
+  const as = requestContextOptions({ user: { id: pat }, workspace: { id: homeId } });
+  const said = "That skill isn't there any more: it was deleted, perhaps in another tab.";
+  await assert.rejects(integrations.updateSkill(gone.id, { name: "Renamed" }, as), { statusCode: 404, code: "integrations_skill_not_found", message: said });
+  await assert.rejects(integrations.deleteSkill(gone.id, as), { statusCode: 404, code: "integrations_skill_not_found", message: said });
+});

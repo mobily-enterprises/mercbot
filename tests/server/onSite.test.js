@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createComputerManager } from "../../packages/computer/src/server/computerManager.js";
 import { isOnSite, siteName } from "../../packages/computer/src/server/webPage.js";
 
 // A login or a code is typed only into a page on the site it's for (computerManager.js fillOnPage): the same site as
@@ -49,4 +50,88 @@ test("a page at the address and port a site names is on it, as the vault finds t
   assert.equal(onSite("http://192.168.1.1:8080/login", "http://192.168.1.1:8080"), true);
   assert.equal(onSite("http://nas:5000/", "nas:5000"), true);
   assert.equal(onSite("http://192.168.1.1:9090/login", "192.168.1.1:8080"), false, "another port of the address is another site");
+});
+
+/** A tab as Puppeteer gives it, at `url`, in front: enough for a wake and a fill to read where it is. */
+function standInTab(url) {
+  const target = { opener: () => null };
+  return {
+    url: () => url,
+    target: () => target,
+    on: () => {},
+    once: () => {},
+    mainFrame: () => null,
+    isClosed: () => false,
+    evaluateOnNewDocument: async () => {},
+    evaluate: async (script) => (typeof script === "function" ? 2 : undefined),
+    createCDPSession: async () => ({
+      on: () => {},
+      send: async (method) => {
+        if (method === "Page.getFrameTree") return { frameTree: { frame: { id: url, url } } };
+        if (method === "Page.getNavigationHistory") return { currentIndex: 0, entries: [{ url }] };
+        return {};
+      },
+      detach: async () => {}
+    }),
+    bringToFront: async () => {},
+    close: async () => {},
+    goto: async () => {},
+    reload: async () => {}
+  };
+}
+
+/** A computer manager whose Chrome, once awake, has one tab open at `url` (a stand-in Chrome, as Stagehand needs AI). */
+function computerAt(url) {
+  const tab = standInTab(url);
+  const pptr = {
+    pages: async () => [tab],
+    newPage: async () => standInTab("about:blank"),
+    on: () => {},
+    target: () => ({ createCDPSession: async () => ({ send: async () => ({ cookies: [] }) }) }),
+    close: async () => {},
+    disconnect: () => {}
+  };
+  return createComputerManager({
+    env: {},
+    changed: () => {},
+    store: async () => "",
+    state: { save: async () => {} },
+    apps: { launchers: async () => [], closed: async () => {}, command: async () => [], openNow: async () => [], openAgain: () => null },
+    browser: async () => null,
+    cdp: { route: () => ({ browserUrl: async () => "", close: () => {} }) },
+    coding: { stop: async () => {}, running: () => false },
+    withTime: (_computerId, start) => start(),
+    noted: () => {},
+    startBrowser: async (computer) => {
+      computer.profile = `/data/computers/bot-${computer.computerId}`;
+      return { cdpUrl: "ws://browser", extensionCdpUrl: "ws://inside", saved: { cookies: [], url } };
+    },
+    libraries: async () => ({
+      localBrowser: { connect: async () => ({ close: async () => {} }) },
+      Stagehand: { create: async () => ({ close: async () => {} }) },
+      puppeteer: { connect: async () => pptr }
+    })
+  });
+}
+
+// The two reasons a fill types nothing are refusals with their own code (409), in words a person can read on the form
+// they filled in (botCards.js shows only these); anything else that goes wrong is the computer's own failure.
+test("a fill on a page that isn't on the site types nothing, and is refused as a 409 that names the site", async (context) => {
+  const manager = computerAt("https://shop.example/orders");
+  context.after(() => manager.shutdown());
+  await assert.rejects(manager.fill("5", { site: "bank.example", username: "pat", password: "s3cret!" }), {
+    statusCode: 409,
+    code: "computer_page_off_site",
+    message: "The page open on the computer isn't on bank.example."
+  });
+});
+
+test("a code for a page that has moved on since types nothing, and is refused as a 409 that says so", async (context) => {
+  const manager = computerAt("https://bank.example/home");
+  context.after(() => manager.shutdown());
+  await assert.rejects(manager.fill("5", { site: "bank.example", code: "123456", onlyAt: "https://bank.example/verify" }), {
+    statusCode: 409,
+    code: "computer_page_moved_on",
+    message: "The page has moved on since, so nothing was typed."
+  });
 });

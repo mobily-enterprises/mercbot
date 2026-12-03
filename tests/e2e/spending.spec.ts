@@ -86,7 +86,7 @@ const openHome = (page: Page, home: string) => openShell(page, "", home);
 async function openSpending(page: Page) {
   await page.keyboard.press("Control+k");
   // Into the palette's own box: a page just loaded can hand the keys back to the message box.
-  const search = page.getByRole("dialog", { name: "Search" }).getByRole("textbox", { name: "Search" });
+  const search = page.getByRole("dialog", { name: "Search" }).getByRole("combobox", { name: "Search" });
   await search.fill("Settings: Spending");
   await search.press("Enter");
   const settings = page.getByRole("dialog", { name: "Settings" });
@@ -133,7 +133,7 @@ test("the person sees what the home's work cost by kind, bot and person, and no 
     await expect(details).not.toContainText(MONEY);
     await page.keyboard.press("Control+k");
     const palette = page.getByRole("dialog", { name: "Search" });
-    await palette.getByRole("textbox", { name: "Search" }).fill("Otto");
+    await palette.getByRole("combobox", { name: "Search" }).fill("Otto");
     await expect(palette.getByRole("option").filter({ hasText: "Otto" }).first()).toBeVisible();
     await expect(palette).not.toContainText(MONEY);
     await page.keyboard.press("Escape");

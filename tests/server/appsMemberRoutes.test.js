@@ -222,3 +222,25 @@ test("whoever runs the copy reads the apps catalogue and refreshes it", async ()
   assert.deepEqual(await call(CATALOGUE_ROUTES[1], "1"), { status: 200, body: { state: "bundled" } });
   assert.deepEqual([asked, checked], [["status", "refresh"], ["1", "1"]]);
 });
+
+test("a webhook call that fails for the server's own reason is logged with its cause, and a refusal isn't", async () => {
+  const handlers = new Map();
+  let outcome = null;
+  const webhooks = { receive: async () => outcome() };
+  registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { appsRuntime: { webhooks }, notices: {}, streams: new Set() });
+  const logged = [];
+  const log = { error: (...args) => logged.push(args) };
+  const reply = { code() { return reply; }, send() { return reply; } };
+  const call = () => handlers.get("POST /api/hooks/:token")({ params: { token: "4.seal" }, headers: {}, body: {}, log }, reply);
+  outcome = () => {
+    throw new WebhookError(429, "This webhook has taken as many calls as it can for now.", "apps_webhook_busy");
+  };
+  await call();
+  assert.deepEqual(logged, [], "a refusal is the caller's, not the server's");
+  const lost = new Error("connection to the database lost at 10.0.0.4");
+  outcome = () => {
+    throw lost;
+  };
+  await call();
+  assert.deepEqual(logged, [[{ err: lost }, "An app's webhook call failed"]]);
+});

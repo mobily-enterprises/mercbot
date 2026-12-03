@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, ref } from "vue";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import MercbotSettingsSelect from "./MercbotSettingsSelect.vue";
 import MercbotSwitch from "./MercbotSwitch.vue";
 import { accountApi, saidByServer } from "./accountApi.js";
@@ -9,7 +10,8 @@ import { notificationsChanged, notifyNudge, setNoReminders } from "./notifyNudge
 
 // Settings → General → Notifications (D-133): this device allowed or not, which news notifies the person (a routine's
 // or watch's result, a bot waiting for them, messages and mentions), whether the message's text shows, quiet hours,
-// the devices that receive them, and a test notification. Muted chats never notify. Each change saves at once.
+// the devices that receive them, and a test notification. Muted chats never notify. Each change saves at once. A test
+// notification and a device's Remove are sent once: the button is pending (v-pending) and says so until the answer.
 const emit = defineEmits(["notify"]);
 const app = useAppInstall();
 
@@ -87,17 +89,26 @@ async function stop() {
   }
 }
 
+const testing = ref(false);
 async function test() {
+  if (testing.value) return;
+  testing.value = true;
   problem.value = "";
   try {
     if (await app.testNotification()) emit("notify", "Test notification sent");
     else problem.value = "Turn notifications on for this device first.";
   } catch {
     problem.value = "The test notification didn't show. Try again.";
+  } finally {
+    testing.value = false;
   }
 }
 
+// The device being removed, by id, or "".
+const forgetting = ref("");
 async function forget(device) {
+  if (forgetting.value) return;
+  forgetting.value = device.id;
   problem.value = "";
   try {
     if (device.id === thisDevice.value?.id) await app.stopNotifications(device.id);
@@ -105,6 +116,8 @@ async function forget(device) {
     await load();
   } catch (error) {
     problem.value = saidByServer(error, "That device couldn't be removed. Try again.");
+  } finally {
+    forgetting.value = "";
   }
 }
 
@@ -181,7 +194,7 @@ const added = (device) => new Date(device.createdAt).toLocaleDateString(undefine
           <span class="mb-set-row__label">Test</span>
           <span class="mb-set-row__description">Shows a notification here now.</span>
         </span>
-        <button type="button" class="mb-set-pill" @click="test">Send a test notification</button>
+        <button v-pending="testing" type="button" class="mb-set-pill" @click="test">{{ testing ? "Sending…" : "Send a test notification" }}</button>
       </div>
       <template v-if="push.enabled">
         <div class="mb-set-row">
@@ -229,7 +242,9 @@ const added = (device) => new Date(device.createdAt).toLocaleDateString(undefine
             <span class="mb-set-row__label">{{ device.label }}<span v-if="device.id === thisDevice?.id" class="mb-notify__this"> · This device</span></span>
             <span class="mb-set-row__description">Added {{ added(device) }}</span>
           </span>
-          <button type="button" class="mb-set-pill" :aria-label="`Remove ${device.label}`" @click="forget(device)">Remove</button>
+          <button v-pending="forgetting === device.id" type="button" class="mb-set-pill" :aria-label="`Remove ${device.label}`" @click="forget(device)">
+            {{ forgetting === device.id ? "Removing…" : "Remove" }}
+          </button>
         </div>
       </template>
     </template>

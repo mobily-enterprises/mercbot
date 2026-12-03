@@ -46,7 +46,13 @@ browser has no Sign out, Add another account or Settings → Home; a copy built 
 mode-600 archive), `restore` (with the backup's release when it's still kept, keeping this computer's database
 settings and what was there beside; the database is dropped and restored in one transaction, so a backup that can't be read whole leaves it as it was) and `upgrade` (a release archive prepared beside the running one, a backup, the
 migration, the switch; a failed migration puts the database back and the release before runs on). Its settings are
-`NAME=value` lines that are read, never run.
+`NAME=value` lines that are read, never run. `mercbot --help` says what each command does; an unknown command is named
+and the usage follows (exit 2); `restore` and `upgrade` name a file that isn't there. Each long step (waiting for the
+server to answer, a backup, preparing a release, stopping, bringing the database up to date) is said as it starts on
+standard error, which every refusal goes to too (exit 1), so standard output keeps each command's answer (`backup`'s
+archive). A backup that fails during an upgrade stops it before anything changed, the release before running on; a
+restore whose database can't be brought up to date leaves Mercbot stopped, saying to run the same `mercbot restore`
+once the reason is fixed and where what was there before is kept.
 
 Vibe64's Preview opens the copy the same way (`tools/preview-identity`, the Stack's Preview identity): signing in as
 `you@mercbot.localhost` opens `/open` with the key from the copy's data folder (the one the command is given, the

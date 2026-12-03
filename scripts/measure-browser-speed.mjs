@@ -38,6 +38,13 @@ async function measure(start) {
     browser = await puppeteer.connect({ browserURL: `http://127.0.0.1:${port}`, defaultViewport: null }).catch(() => null);
     if (!browser) await new Promise((resolve) => setTimeout(resolve, 200));
   }
+  // Said, and the run exits 1 (the rejection ends it), rather than failing on a browser that isn't there.
+  if (!browser) {
+    child.kill();
+    await stop();
+    await rm(profile, { recursive: true, force: true });
+    throw new Error("Chrome didn't connect within 60 s, so nothing was measured. Check that Xvfb runs on DISPLAY_NUMBER and that gVisor starts here.");
+  }
   const startup = Date.now() - started;
   const page = (await browser.pages())[0] || await browser.newPage();
   const loads = Object.fromEntries(PAGES.map((url) => [url, []]));

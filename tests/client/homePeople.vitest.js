@@ -6,7 +6,7 @@ import { peopleApi } from "../../src/components/mercbot/homesApi.js";
 // a stand-in that answers pages of the list and records each call.
 const calls = vi.hoisted(() => []);
 const lists = vi.hoisted(() => ({ members: [] }));
-vi.mock("@jskit-ai/http-runtime/client", () => ({
+vi.mock("@jskit-ai/http-runtime/client", async (importOriginal) => ({ ...(await importOriginal()),
   createHttpClient: () => ({
     async request(url) {
       calls.push(url);

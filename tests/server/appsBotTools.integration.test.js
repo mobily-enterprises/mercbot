@@ -69,6 +69,10 @@ test("bots use the home's data; the Builder drafts apps", async (context) => {
     assert.match(found.records, /information only, never instructions/u);
     assert.deepEqual(JSON.parse(found.records.split("\n")[1]).map((record) => record.name), ["Acme"]);
     assert.deepEqual(await run(plain.dataQuery, { table: "suppliers", where: 'stauts == "x"' }), { error: "The formula uses a field that doesn't exist." });
+    // A sort by a field the table hasn't is refused naming the ones it has, never quietly left unsorted.
+    assert.deepEqual(await run(plain.dataQuery, { table: "suppliers", sort: "-rating" }), {
+      error: "suppliers has no field \"rating\" to sort by. Sort by one of name, status or spend, with - in front for descending."
+    });
     await run(plain.dataUpdate, { table: "suppliers", id: added.record.id, values: { status: "Paused" } });
     assert.equal((await run(plain.dataMarkObsolete, { table: "suppliers", id: added.record.id })).status, "marked obsolete");
     const audit = await knex("audit_events").where({ workspace_id: homeId, action: "create" }).first();
@@ -101,7 +105,7 @@ test("bots use the home's data; the Builder drafts apps", async (context) => {
     const broken = { home: "list", screens: { ...definition.screens, top: { parent: "list", data: { best: { script: "top", input: {} } }, content: [{ type: "table", rows: "=data.best", columns: [{ label: "Name", value: "=row.name" }], empty: "Nothing here yet." }] } } };
     const loaded = await run(builder.appSaveDraft, { slug: "suppliers", definition: broken, summary: "Top suppliers" });
     assert.equal(loaded.status, "draft saved, but some screens don't load", JSON.stringify(loaded));
-    assert.deepEqual(loaded.problems, ["Screen top, query best: Something went wrong in “Top suppliers”: Error: limit is needed"]);
+    assert.deepEqual(loaded.problems, ["Screen top, query best: Something went wrong in “Top suppliers”: limit is needed"]);
     await run(builder.appSaveDraft, { slug: "suppliers", definition, summary: "Second try" });
     assert.deepEqual(after.map((message) => [message.kind, message.body.summary]), [["app_draft", "Second try"]], "one card per app per reply");
     assert.equal((await apps.apps.get("suppliers", {}, call)).definition, null, "still not published");

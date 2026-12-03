@@ -47,8 +47,57 @@ test("a script's run is all or nothing, on its own writes, within its kind's bud
       await records.create("notes", { text: "two" });
       throw new Error("the third step failed");
     }`, "action", {}, { expectError: "the third step failed" });
-    await assert.rejects(press("half_done"), { message: "Something went wrong in “half done”: Error: the third step failed" });
+    await assert.rejects(press("half_done"), { message: "Something went wrong in “half done”: the third step failed" });
     assert.equal(await notes(), 0, "neither note stays");
+  });
+
+  await context.test("a button whose script has a fault says it stopped, changed nothing and who can switch it off; its run keeps the fault", async () => {
+    await saved("faulty", `async function main() {
+      await records.create("notes", { text: "one" });
+      return null.text;
+    }`, "action", {}, { expectError: "TypeError" });
+    await assert.rejects(press("faulty"), {
+      statusCode: 422,
+      code: "apps_script_failed",
+      message: "“faulty” has a fault and stopped; nothing changed. An owner or admin can switch it off in the Logic tab."
+    });
+    assert.equal(await notes(), 0, "its note went with it");
+    const [run] = await knex("app_script_runs").join("app_scripts", "app_scripts.id", "app_script_runs.script_id")
+      .where({ "app_scripts.key": "faulty", "app_scripts.app_id": appId, "app_scripts.draft": false }).select("app_script_runs.error");
+    assert.equal(run.error, "TypeError: cannot read property 'text' of null", "the Logic tab shows the Builder the fault");
+  });
+
+  await context.test("a rule that refuses with true names itself in the refusal", async () => {
+    await saved("quiet_refusal", "async function main() { return { refuse: true }; }", "rule", { table: "notes", on: ["create"] }, {
+      input: { action: "create", record: { text: "x" } }, expect: { refuse: true }
+    });
+    await assert.rejects(gate.create(ctx, "notes", { text: "x" }), {
+      statusCode: 400,
+      code: "apps_rule_refused",
+      message: "“quiet refusal” refused this save."
+    });
+    await knex("app_scripts").where({ app_id: appId, key: "quiet_refusal" }).delete();
+  });
+
+  await context.test("a rule that fails in its own words says them, and one with a fault says it stopped", async () => {
+    await saved("says_why", "async function main() { throw new Error(\"the price list is missing\"); }", "rule", { table: "notes", on: ["create"] }, {
+      input: { action: "create", record: { text: "x" } }, expectError: "the price list is missing"
+    });
+    await assert.rejects(gate.create(ctx, "notes", { text: "x" }), {
+      statusCode: 400,
+      code: "apps_rule_failed",
+      message: "A rule (says why) failed: the price list is missing"
+    });
+    await knex("app_scripts").where({ app_id: appId, key: "says_why" }).delete();
+    await saved("rule_fault", "async function main(input) { return input.nothing.here; }", "rule", { table: "notes", on: ["create"] }, {
+      input: { action: "create", record: { text: "x" } }, expectError: "TypeError"
+    });
+    await assert.rejects(gate.create(ctx, "notes", { text: "x" }), {
+      statusCode: 400,
+      code: "apps_rule_failed",
+      message: "“rule fault” has a fault and stopped; nothing changed. An owner or admin can switch it off in the Logic tab."
+    });
+    await knex("app_scripts").where({ app_id: appId, key: "rule_fault" }).delete();
   });
 
   await context.test("a run reads what it wrote before it commits", async () => {
@@ -69,7 +118,7 @@ test("a script's run is all or nothing, on its own writes, within its kind's bud
       await ai.picture({ prompt: "a cat", into: { table: "notes", id: made.id, field: "picture" } });
       throw new Error("changed my mind");
     }`, "action", {}, { expectError: "changed my mind" });
-    await assert.rejects(press("picture_then_fail"), { message: "Something went wrong in “picture then fail”: Error: changed my mind" });
+    await assert.rejects(press("picture_then_fail"), { message: "Something went wrong in “picture then fail”: changed my mind" });
     assert.equal(Number((await knex("app_jobs").where({ app_id: appId }).count({ n: "*" }))[0].n), 0, "the picture it queued went with it");
     assert.equal(await notes(), 1);
   });
@@ -77,7 +126,7 @@ test("a script's run is all or nothing, on its own writes, within its kind's bud
   await context.test("a button's run makes at most 50 record calls, and a job's more", async () => {
     const many = (count) => `async function main() { for (let n = 0; n < ${count}; n += 1) await records.create("notes", { text: "n" + n }); return {}; }`;
     await saved("sixty", many(60));
-    await assert.rejects(press("sixty"), { message: "Something went wrong in “sixty”: Error: at most 50 record calls per run" }, "a button keeps its 50");
+    await assert.rejects(press("sixty"), { message: "Something went wrong in “sixty”: at most 50 record calls per run" }, "a button keeps its 50");
     assert.equal(await notes(), 1, "and leaves nothing of them");
     await saved("nightly", many(120), "job", { every: "day", at: "02:00" });
     await knex("app_scripts").where({ app_id: appId, key: "nightly" }).update({ next_run_at: new Date(Date.now() - 1000) });

@@ -299,6 +299,8 @@ const names = inHome
   ? readdirSync(CASES).filter((entry) => entry.endsWith(".mjs") && entry !== "helpers.mjs").map((entry) => entry.slice(0, -4)).filter((entry) => !only.length || only.includes(entry))
   : readdirSync(CASES).filter((entry) => !only.length || only.includes(entry));
 const results = [];
+// An error outside a case (the summary's write, say) stops the run: it is said, and the run exits 1.
+let exitCode = 0;
 try {
   for (const name of names) {
     for (let attempt = 1; attempt <= runs; attempt += 1) {
@@ -316,6 +318,9 @@ try {
   }
   writeFileSync(path.join(OUT, "summary.md"), `${lines.join("\n")}\n`);
   console.log(lines.join("\n"));
+} catch (error) {
+  console.error(`The evals stopped: ${error?.stack || error}`);
+  exitCode = 1;
 } finally {
   await service.drain(10000);
   await shell.drain?.(10000);
@@ -323,5 +328,5 @@ try {
   await knex.destroy();
   await fs.rm(root, { recursive: true, force: true });
   // Timers in the services would keep the process alive.
-  process.exit(0);
+  process.exit(exitCode);
 }

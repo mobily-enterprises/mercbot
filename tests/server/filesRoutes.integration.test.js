@@ -182,3 +182,31 @@ test("an archived chat's files can still be read and downloaded, and nothing is 
   assert.deepEqual(await fs.readdir(path.dirname(kept)), ["plan.md"]);
   assert.deepEqual(moved, []);
 });
+
+test("ticking a checklist item that has changed since the page was read is refused, saying to reload the page", async (context) => {
+  const knex = await connectTestDatabase();
+  const { anna, home, bot, made } = await homes(knex);
+  context.after(async () => {
+    await knex("workspaces").whereIn("id", made).del();
+    await knex.destroy();
+  });
+  const { records } = await startChatRecords(knex, context);
+  const volume = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-files-checklist-"));
+  context.after(() => fs.rm(volume, { recursive: true, force: true }));
+  const store = createFileStore({ root: "", fallback: volume, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  const { call } = filesRoutes({ store, records });
+
+  const homeId = await home("Verdi", [anna]);
+  const tripbot = await bot(homeId, "Tripbot");
+  const trips = await seedChat(knex, { homeId, kind: "public", title: "Trips", people: [anna], bots: [tripbot] });
+  const kept = await store.resolve(store.placeFor({ homeId, chatId: trips.id, chatKind: "public" }), "/files/chat/plan.md");
+  await fs.mkdir(path.dirname(kept), { recursive: true });
+  // The page was read with a checklist item on its second line; the bot has since made that line a heading.
+  await fs.writeFile(kept, "- [ ] Rome in May\n## Later");
+
+  const ticked = await call("POST", "/check", { homeId, userId: anna, query: { chat: trips.id }, body: { path: "/files/chat/plan.md", line: 1, checked: true } });
+  assert.deepEqual([ticked.status, ticked.body.error, ticked.body.code], [
+    409, "That checklist item has changed. Reload the page to see it as it is now.", "files_checklist_item_changed"
+  ]);
+  assert.equal(await fs.readFile(kept, "utf8"), "- [ ] Rome in May\n## Later", "the page is as it was");
+});

@@ -98,8 +98,13 @@ test("a bot's tool asks only for the connected accounts of its own apps", async 
 
   // Switched off for Gmail, its account is still told apart from an app that isn't connected.
   read.length = 0;
-  await assert.rejects(connectedKeys({ integrations, skip: ["gmail"], call: as }, ["gmail"], "mail"), /switched this action off for Gmail/u);
-  await assert.rejects(connectedKeys({ integrations, skip: ["gmail"], call: as }, ["gmail", "outlook"], "mail", "lee@example.com"), /switched this action off for Gmail/u);
+  const switchedOff = {
+    message: "This action is switched off for Gmail in this home's Connect apps, so it wasn't run; don't do it there, nor on its " +
+      "website. Say so plainly in one line, and that an owner or admin of the home can switch it on in Connect apps (the app's " +
+      "Tools). Don't blame the account and don't ask which account."
+  };
+  await assert.rejects(connectedKeys({ integrations, skip: ["gmail"], call: as }, ["gmail"], "mail"), switchedOff);
+  await assert.rejects(connectedKeys({ integrations, skip: ["gmail"], call: as }, ["gmail", "outlook"], "mail", "lee@example.com"), switchedOff);
   assert.deepEqual([...new Set(read)], [ids[0], ids[3]]);
 });
 

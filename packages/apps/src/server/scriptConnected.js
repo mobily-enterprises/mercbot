@@ -75,7 +75,7 @@ export function createScriptConnected({ resources, systemContext, connected }) {
       if (name === "actions") return connected().actions(call, apps);
       const [app, action, input = {}, account = ""] = args;
       if (!apps.includes(String(app))) {
-        throw refused(`this app may not use ${app}: the home's owners and admins allow connected apps in the app's Scripts tab`);
+        throw refused(`this app may not use ${app}: the home's owners and admins allow connected apps in the app's Logic tab`);
       }
       const request = { app: String(app), action: String(action), input: input || {}, account: String(account || "") };
       const outcome = { made: [], waiting: [] };

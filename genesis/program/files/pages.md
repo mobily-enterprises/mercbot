@@ -59,14 +59,19 @@ and the files routes call it.
   `'self'` files and inline styles and scripts, `connect-src`, `form-action`, frames, workers, objects
   and `base-uri` all `'none'`, `frame-ancestors 'self'`, `sandbox allow-scripts`, no referrer, devices off
   and no caching.
-- **The helper** makes tabs switch and gives checklists switches, a counter and Reset, and sends the
+- **The helper** makes tabs switch and gives checklists switches, a counter and Reset. Tab reaches the tab shown
+  (the others are out of the Tab order), Left and Right move to the one before or after, round the ends, Home and End
+  to the first and last, and each tab names the panel it shows. A checklist switch takes a 48 px touch and, under
+  reduced motion, changes at once. It sends the
   page around it `{mercbotPage: 1, kind}` messages: `height`, `ticks` (`[{tick, done}]`), `link` (a
   clicked web link) and `open-app` (`<a class="app" data-app data-screen data-…>` or
   `mercbot.openApp`).
 - **Ticks** (`tick`) are saved into the file as the item's `data-done`, written only while the file is as
   the tick read it: a save landing meanwhile gets the tick, and a page deleted meanwhile stays deleted. A tick refused
   on an older Markdown page (`MercbotMarkdownPage.vue`) unticks and says so in the server's words, else "That tick
-  didn't save. Try again.".
+  didn't save. Try again."; its items are named by their plain words ("Done: Buy milk"), and lines in a document's
+  shape show until its text comes, a page that can't be shown saying why in the server's words, else "This page can't
+  be shown right now. Try again in a moment.".
 - **Opened on its own** (`serveOnItsOwn`, `keyOf`), for a feature that opens a page outside its viewer by
   an address it made itself: the page and the files of its folder (`partOf`, no `.js`) without any script
   (`withoutScripts`, and a policy of `script-src 'none'`, `sandbox`, `frame-ancestors 'none'`), only while
@@ -98,7 +103,9 @@ page-only address carries no session.
   card, a reply's inline link to the page's path (`richText.js`, `data-page`), the Library and search
   open it.
 - `MercbotPageView.vue` replaces the chat (the chat stays where it was, hidden, under it; the composer
-  stays): Close, the title, Share and a ⋯ menu with Versions and Download a copy. A new card of the same
+  stays): Close, the title, Share and a ⋯ menu with Versions and Download a copy. A Restore in Versions is sent
+  once, saying Restoring… while the others wait; a doorway's app that can't open, or Share's refused read (in the
+  server's words), is said as an error. A new card of the same
   page reloads it. On a phone the shell's chats menu button gives way to its Close (`MercbotShell.vue`).
 - `MercbotPageFrame.vue` frames the page with `sandbox="allow-scripts"`, `credentialless`, no referrer and
   no devices, and takes a message only from its own frame, from origin `"null"`, of a shape

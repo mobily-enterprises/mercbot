@@ -126,6 +126,36 @@ test("the app job runner finishes a task that ended, and leaves one stopped for 
   assert.deepEqual(finished.sort(), [[1, "done"], [2, "failed"]]);
 });
 
+// A task that failed is marked failed for its app, and its error goes to the log: the server's people can see why.
+test("the app job runner logs a task that failed, with its error", async (context) => {
+  quiet(context);
+  clockOf(context);
+  const logged = context.mock.method(console, "error", () => {});
+  const failure = new Error("The model is down.");
+  const queued = [{ id: 2, workspaceId: 7 }];
+  const finished = [];
+  const jobs = {
+    withTransaction: (options, work) => work(options),
+    claimNext: async () => queued.shift() || null,
+    claimStalled: async () => null,
+    renew: async () => true,
+    release: async () => true,
+    finish: async (job, status) => finished.push([job.id, status])
+  };
+  const runner = startAppJobRunner({
+    jobs,
+    systemContext: () => ({ forWorkspace: () => ({}) }),
+    notices: { subscribe: () => () => {} },
+    run: async () => {
+      throw failure;
+    }
+  });
+  await settled(() => finished.length === 1);
+  await runner.drain();
+  assert.deepEqual(finished, [[2, "failed"]]);
+  assert.deepEqual(logged.mock.calls.map((call) => call.arguments), [["Apps task 2 failed:", failure]]);
+});
+
 test("draining the routine runner hands over a run still going: it stops, and its lease ends at once", async (context) => {
   quiet(context);
   clockOf(context);

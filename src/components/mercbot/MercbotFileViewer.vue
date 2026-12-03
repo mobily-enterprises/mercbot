@@ -1,10 +1,12 @@
 <script setup>
 import { computed, onMounted, ref, watch } from "vue";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { PAPER } from "@/theme/palettes.js";
 import { EDITABLE, fileKind, fileUrl, openOnComputer, previewUrl } from "./filesApi.js";
 import { useEscapeToClose } from "./useEscapeToClose.js";
 import { useViewerFocus } from "./useViewerFocus.js";
 import { renderRichText } from "./richText.js";
+import { saidByServer } from "./accountApi.js";
 
 // A file the bot saved, shown large (D-20): an .xlsx or .csv as a table per sheet, with its sheets as tabs; Markdown
 // formatted, tables included, with Source to read it as written; documents, other spreadsheets, slides and PDFs as
@@ -33,13 +35,14 @@ const editProblem = ref("");
 
 // Edit it in its app on the chat's computer; the live view takes over from here.
 async function edit() {
+  if (opening.value) return;
   opening.value = true;
   editProblem.value = "";
   try {
     await openOnComputer(props.chatId, props.file.path);
     emit("opened", { chatId: props.chatId });
   } catch (error) {
-    editProblem.value = error?.message || "The computer couldn't open it.";
+    editProblem.value = saidByServer(error, "The computer couldn't open it.");
   } finally {
     opening.value = false;
   }
@@ -102,7 +105,7 @@ watch(() => [props.botId, props.chatId, props.file.path], load);
         <button type="button" :aria-pressed="source" @click="source = true">Source</button>
       </div>
       <span v-if="editProblem" class="mb-viewer__edit-problem" role="alert">{{ editProblem }}</span>
-      <button v-if="editable" type="button" class="mb-viewer__edit" :disabled="opening" @click="edit">
+      <button v-if="editable" type="button" class="mb-viewer__edit" v-pending="opening" @click="edit">
         <v-icon icon="$screenshotMonitor" size="16" />{{ opening ? "Opening…" : "Edit on computer" }}
       </button>
       <a class="mb-viewer__button" :href="fileUrl(botId, file.path, { chat: chatId })" :download="file.name" aria-label="Download"><v-icon icon="$download" size="18" /></a>

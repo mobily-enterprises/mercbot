@@ -8961,6 +8961,12 @@
             "title": "=row.item",
             "supporting": "=[row.amount == null ? \"\" : how_many(row.amount, row.unit), row.note, row.area].filter(s, s != \"\").join(\" · \")",
             "empty": "Nothing on the list to get there."
+          },
+          {
+            "type": "text",
+            "value": "No shops yet: add the shops you go to in Settings, under Shops.",
+            "size": "body",
+            "showIf": "=size(data.shops) == 0"
           }
         ]
       },
@@ -10141,6 +10147,7 @@
       ]
     }
   ],
+  "sampleDay": "2026-11-28",
   "sample": {
     "shopping_units": [
       {

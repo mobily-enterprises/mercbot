@@ -55,15 +55,22 @@ onMounted(load);
         {{ failed }}
         <template #append><v-btn variant="text" size="small" @click="load">Try again</v-btn></template>
       </v-alert>
-      <p v-else-if="failed" class="mb-tpage__note">{{ failed }}</p>
-      <p v-else-if="!template" class="mb-tpage__note">Loading…</p>
+      <p v-else-if="failed" class="mb-tpage__note">
+        {{ failed }}
+        <router-link :to="paths.page('/', { surface: 'templates' })">See every bot template</router-link>
+      </p>
+      <!-- While it's read: the head's shape (picture, name, byline, Add) and the contents' menu and panel, so nothing jumps. -->
+      <div v-else-if="!template" class="mb-tpage__loading">
+        <v-skeleton-loader class="mb-tpage__head mb-tpage__skeleton" type="avatar, heading, text, button" loading-text="Loading the template" />
+        <v-skeleton-loader type="paragraph, paragraph" loading-text="" aria-hidden="true" />
+      </div>
       <template v-else>
         <section class="mb-tpage__head">
           <TemplateAvatar :template="template" :size="96" />
           <h1 class="mb-tpage__name">{{ template.name }}</h1>
           <p class="mb-tpage__by">
             by {{ template.creator }}
-            <v-icon v-if="template.team" icon="$verified" size="16" class="mb-tpage__verified" aria-label="Made by Mercbot" />
+            <v-icon v-if="template.team" icon="$verified" size="16" class="mb-tpage__verified" role="img" aria-hidden="false" aria-label="Made by Mercbot" />
           </p>
           <p class="mb-tpage__description">{{ template.description }}</p>
           <router-link class="mb-tpage__add" :to="paths.page(`/${encodeURIComponent(template.slug)}`, { surface: 'share' })">Add to Mercbot</router-link>
@@ -162,6 +169,10 @@ onMounted(load);
 
 .mb-tpage__problem {
   margin-top: 12px;
+}
+
+.mb-tpage__skeleton {
+  background: transparent;
 }
 
 .mb-tpage__note {

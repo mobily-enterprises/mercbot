@@ -67,6 +67,23 @@ const screenTables = (tables) =>
     }));
 
 /**
+ * A call to an app's webhook (D-213), answered with its status, a refusal with its words, and the server's own failure
+ * without its cause, which is logged.
+ * @param {{ receive: (call: object) => Promise<{ statusCode: number, answer: object }> }} webhooks appWebhooks.js
+ */
+const answerWebhook = (webhooks) => async (request, reply) => {
+  try {
+    const call = { token: request.params.token, headers: request.headers, body: request.body };
+    const { statusCode, answer } = await webhooks.receive(call);
+    reply.code(statusCode).send(answer);
+  } catch (error) {
+    const statusCode = error.statusCode >= 400 && error.statusCode < 500 ? error.statusCode : 500;
+    if (statusCode === 500) request.log?.error({ err: error }, "An app's webhook call failed");
+    reply.code(statusCode).send({ error: statusCode === 500 ? "That webhook call didn't go through. Try again." : error.message, code: error.code || "apps_webhook_failed" });
+  }
+};
+
+/**
  * The apps' routes (D-35, D-36). Every route is under the home's address; JSKIT checks membership,
  * and every app, table and record is looked up inside that home only.
  * @param {import("@jskit-ai/kernel/server/types").RuntimeHttp} http
@@ -90,16 +107,7 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
   // A call to an app's webhook (D-213, appWebhooks.js): no session, its address is its key; a record in the app's
   // table at once, or 404, 413, 415 (refuseBodyType), 429 or a repeat's 200, never a bot or the AI.
   const hook = Object.freeze({ auth: "public", csrfProtection: false, bodyLimit: WEBHOOK_BODY_LIMIT + 1024 });
-  router.register("POST", WEBHOOK_PATH, hook, async (request, reply) => {
-    try {
-      const call = { token: request.params.token, headers: request.headers, body: request.body };
-      const { statusCode, answer } = await webhooks.receive(call);
-      reply.code(statusCode).send(answer);
-    } catch (error) {
-      const statusCode = error.statusCode >= 400 && error.statusCode < 500 ? error.statusCode : 500;
-      reply.code(statusCode).send({ error: statusCode === 500 ? "That webhook call didn't go through. Try again." : error.message, code: error.code || "apps_webhook_failed" });
-    }
-  });
+  router.register("POST", WEBHOOK_PATH, hook, answerWebhook(webhooks));
   /** Routes for one app answer "not found" when the home has no such app. */
   const appRoute = (work) => handle(async (request, ctx) => {
     await apps.find(request.params.slug, ctx.options);

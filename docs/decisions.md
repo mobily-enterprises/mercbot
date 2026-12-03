@@ -362,6 +362,8 @@ a broken connection reported honestly) and **★** (a week of normal use without
 is promoted only after that test. Descriptions are Mercbot's own; names and logos are each
 company's, used under its brand rules.
 
+*Amended by D-220 (2026-12-03): the badge says its word (Beta, Tested, Works well), not a glyph only, so a touch screen and a screen reader read it too.*
+
 ## D-34 — How every app gets connected, Drive access, logos (2026-10-27)
 
 Decided after researching how each app on the list connects:
@@ -423,6 +425,8 @@ instructions, never dropped from a long chat: it decides by itself when a script
 Mercbot is free software, so **no domain is built in**: one public address setting
 (`APP_PUBLIC_URL`, replacing `MERCBOT_PUBLIC_URL`) and no default hub. Vite's dependency
 pre-bundling must never reload a page mid-session.
+
+*Amended by D-220 (2026-12-03): a template's sample names the day it was written for (`sampleDay`), and installing moves its dates to the home's today.*
 
 ## D-36 — Homes (2026-10-27)
 
@@ -2153,7 +2157,11 @@ pictures it draws.
   seconds after it's queued. A blocked file is removed (a removed screenshot answers as missing); one that can't be checked
   now waits a minute, then twice as long each time, up to half an hour; a file gone by then just leaves the queue.
   A file bigger than 100 MB can't be read whole to check, so it's removed. Files stay where they are meanwhile.
-  Without a checker nothing is queued and no sweep runs. *Since 2026-11-19 only the screenshots a reply shows are
+  Without a checker nothing is queued and no sweep runs. *Since 2026-12-03 a file a bot saved that a sweep removes
+  leaves one of Mercbot's lines in its chat saying which and why ("Removed beach.png, which a bot saved here. This
+  file can't be used.", the check's own notice in place of the last sentence when it gives one, or its size when it's
+  too big to check), and the chat's open pages hear of it: before, it was only logged, and the chat's people looked
+  for a file that was gone.* *Since 2026-11-19 only the screenshots a reply shows are
   queued, by that reply, where every screenshot a bot's computer took was queued before it was written: a copy that
   checks pictures wants the ones people see, not every frame its bots look at. The others are kept unqueued and
   unchecked, as without a checker. A shown screenshot is now queued after it's written, so it's on the volume
@@ -4795,6 +4803,8 @@ note to the owners about a new order all go out with nobody pressing a button.
 
 Proved by `tests/server/appsSending.integration.test.js`, `appsSending.test.js` and `appMessages.test.js`.
 
+*Amended by D-220 (2026-12-03): the daily send limits count the home's day in its time zone, and a send past one answers 429.*
+
 ## D-138 — Owners and admins can make a table private (2026-11-27)
 
 *Amends D-66: a table can be kept to some people. Apps, views, connections and the vault stay the whole home's, and
@@ -4884,6 +4894,8 @@ Proved by the tests of each: `appsScriptValues`, `appsLinkChoices`, `appsLists`,
 that looks ahead or behind is refused ("a pattern can't look ahead or behind."). Browsers keep their own RegExp for the
 as-you-type warning, which only the person typing waits on; the server decides what is saved. Proved by
 `tests/server/appsForms.test.js` and `tests/server/appsWhere.test.js`.*
+
+*Amended by D-220 (2026-12-03): hourly jobs run at their minutes on the local clock, so a zone a half or three-quarter hour off UTC runs its :00 job at its own :00.*
 
 ## D-141 — A big template catalogue, pictures that fit, and one shared list table (2026-11-28)
 
@@ -8035,6 +8047,8 @@ calendars, an all-day event, a calendar since unlinked, a refused channel asked 
   (`appsCatalogue.integration.test.js`). The apps in `packages/apps/templates/` stay the fallback; a change to an app
   is made in the repository, and copied back here now and then.
 
+*Amended by D-220 (2026-12-03): a calendar keeps its sync's problem and its live-change channel's problem in separate fields, so one's success never clears the other, each shown on the Calendars list and the calendar's page with what to do.*
+
 ## D-218 — What the Data pass settled about the home's data (2026-12-02)
 
 The person chose the recommended answer for each (standing rule, 2026-12-02); each rule has the test that trips it.
@@ -8081,3 +8095,40 @@ The person chose the recommended answer for each (standing rule, 2026-12-02); ea
 - Proved by `appsCalendarSync.integration.test.js`: the notice job and the 15-minute sync of one calendar taken at the
   same moment by two runners, a stand-in Google answering only once the second run waits on the calendar's row, make
   each event and link once; with the row's write taken out, the same test makes them twice.
+
+## D-220 — What the Quality pass settled about what people see (2026-12-03)
+
+The person chose the recommended answer for each (standing rule, 2026-12-02); each rule has the test that trips it.
+
+- **A refusal reads in the server's own words; a failure in Mercbot's.** Wherever a request fails, the person reads the
+  server's sentence when it refused (a 4xx with a message), and the screen's own sentence otherwise: never the
+  transport's ("Failed to fetch", "Request failed with status 502."), never a 5xx's text unless the server gave it
+  its own code ("No computer can start right now…"), never "Internal server error." (`saidByServer` in `accountApi.js`, `errorText` in `appsApi.js`). A server failure never becomes a refusal's
+  text either: an upgrade, an app test or a form's send that fails for the server's own reason stays a server error,
+  logged, and the person reads a plain sentence.
+- **A load that fails never reads as empty.** A list, panel or section whose read failed says so in place with Try
+  again; an empty-state sentence is only for a read that found nothing. While it loads it shows placeholders in the
+  shape of what comes, and the home shows neither "No chats yet" nor an empty sidebar before its chats and bots arrive.
+  First use and "nothing matches" differ: a search or filter that finds nothing offers clearing it.
+- **An action is sent once and keeps its focus.** A button or card answer that starts work is pending (its words
+  stable, `aria-disabled`) while it runs, never `disabled`, and a second press sends nothing.
+- **The shell says when it's offline**, in a status line that covers nothing, and goes when the connection is back.
+- **Every control can be found and named.** Every button and field draws the focus ring of the UI style (§10) on
+  keyboard focus; dialogs are named by their titles; a badge or mark says its meaning in words (D-33's badges read
+  Beta, Tested, Works well); movement stops under reduced motion.
+- **What Mercbot stops by itself says why.** A watch Mercbot pauses keeps its reason (`pause_reason`: its table was
+  removed or made private, its maker left, its bot or chat was archived), shown wherever watches are listed and in the
+  line its paused task leaves in the chat, until a person resumes it. A file a later check removes (D-90) is named in
+  its chat with why.
+- **Days are the home's.** An app's daily send limits count the home's day and answer 429 past one (D-137); hourly
+  jobs keep their minutes on the local clock (D-140); the Activity tab's From and To are the home's days.
+- **A template's sample is never stale.** It names the day it was written for (`sampleDay`), installing moves its
+  dates by the days from then to the home's today (D-35), the catalogue's checks refuse a dated sample without one,
+  and a sample never comes due at install (Content calendar's samples are Drafts).
+- **A calendar's problems are kept apart** (D-217) and each is shown with what to do.
+- **The `mercbot` command explains itself**: `--help`, an unknown command named, a missing file named, each long step
+  said on standard error, and a start, restore or upgrade that fails says what to do next.
+- Proved by the tests the Quality pass added (`.git/genesis/passes/quality-pass` ledgers name each), among them
+  `tests/client/shellStates.vitest.js`, `serverWords.vitest.js`, `failedLoads.vitest.js`, `appsErrorText.vitest.js`,
+  `appEmptyFiltered.vitest.js`, `focusRing.vitest.js`, `dialogNames.vitest.js`, `tests/server/appsSampleDays.test.js`,
+  `appsWatches.integration.test.js`, `appsSending.integration.test.js` and `mercbotCommand.test.js`.

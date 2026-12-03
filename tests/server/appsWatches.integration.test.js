@@ -449,9 +449,60 @@ test("a person leaving a home pauses only the watches they made there", async (c
 
   assert.deepEqual(await h.watches.pauseIn({ createdBy: h.userId, homeId: h.workspaceId }, system), [{ chatBotId: h.chatBotId, name: "Pat's" }]);
   assert.deepEqual(await states(), [["Pat's", false], ["Robin's", true], ["Pat's there", true]]);
+  const listed = (await h.watches.list({ chatBotId: h.chatBotId }, h.options)).map((watch) => [watch.name, watch.pauseReason, watch.pausedWhy]);
+  assert.deepEqual(listed, [
+    ["Pat's", "maker_left", "Mercbot paused it: the person who made it left the home, and it runs as them."],
+    ["Robin's", null, null]
+  ], "where watches are listed, it says why");
   assert.deepEqual(await h.watches.pauseIn({ createdBy: h.userId, homeId: h.workspaceId }, system), [], "a paused watch isn't paused again");
   await assert.rejects(h.watches.pauseIn({ createdBy: h.userId }, system), TypeError);
   assert.deepEqual(await states(), [["Pat's", false], ["Robin's", true], ["Pat's there", true]]);
+});
+
+test("a watch Mercbot paused because its table was removed says why where watches are listed, until it's resumed", async (context) => {
+  const h = await watchedHome(context, "apps-watch-table-gone");
+  await earlierTransactionsEnded(h.knex);
+  await h.watches.create({ chatBotId: h.chatBotId, createdBy: h.userId }, { name: "New deals", ...NEW_DEALS }, h.options);
+  await h.watches.create({ chatBotId: h.chatBotId, createdBy: h.userId }, { name: "Paused by Pat", ...NEW_DEALS }, h.options);
+  await h.watches.setEnabled({ chatBotId: h.chatBotId, name: "Paused by Pat" }, false, h.options);
+  await h.apps.gate.create(h.ctx(h.person), "deals", { title: "A big one" });
+  // The deals table is removed: Mercbot pauses the watch at its next look.
+  await h.knex("app_tables").where({ workspace_id: h.workspaceId, key: "deals" }).update({ obsolete_at: new Date() });
+  await h.apps.registry.changed(h.options);
+  await earlierTransactionsEnded(h.knex);
+  while (await h.watches.evaluateOnce());
+  const listed = async () => (await h.watches.list({ chatBotId: h.chatBotId }, h.options))
+    .map((watch) => [watch.name, watch.enabled, watch.pauseReason, watch.pausedWhy]);
+  assert.deepEqual(await listed(), [
+    ["New deals", false, "table_removed", "Mercbot paused it: its table was removed."],
+    ["Paused by Pat", false, null, null]
+  ]);
+  await h.watches.setEnabled({ chatBotId: h.chatBotId, name: "New deals" }, true, h.options);
+  assert.deepEqual((await listed())[0], ["New deals", true, null, null], "resumed, it no longer says why it was paused");
+});
+
+test("a watch paused because its bot or its chat was archived says why where watches are listed", async (context) => {
+  const h = await watchedHome(context, "apps-watch-archived");
+  await h.watches.create({ chatBotId: h.chatBotId, createdBy: h.userId }, { name: "New deals", ...NEW_DEALS }, h.options);
+  const system = { context: h.systemContext };
+  const listed = async () => (await h.watches.list({ chatBotId: h.chatBotId }, h.options)).map((watch) => [watch.pauseReason, watch.pausedWhy]);
+
+  assert.deepEqual(await h.watches.pauseIn({ chatBotIds: [h.chatBotId] }, system, { reason: "bot_archived" }), [{ chatBotId: h.chatBotId, name: "New deals" }]);
+  assert.deepEqual(await listed(), [["bot_archived", "Mercbot paused it: its bot was archived."]]);
+  await h.watches.setEnabled({ chatBotId: h.chatBotId, name: "New deals" }, true, h.options);
+  await h.watches.pauseIn({ chatBotIds: [h.chatBotId] }, system, { reason: "chat_archived" });
+  assert.deepEqual(await listed(), [["chat_archived", "Mercbot paused it: its chat was archived."]]);
+});
+
+test("the line a paused watch's task leaves in its chat says why Mercbot paused it", async (context) => {
+  const h = await watchedHome(context, "apps-watch-task-why");
+  await h.watches.create({ chatBotId: h.chatBotId, createdBy: h.userId }, { name: "New deals", ...NEW_DEALS }, h.options);
+  const [{ id }] = await h.watches.list({ chatBotId: h.chatBotId }, h.options);
+  await h.watches.pauseIn({ chatBotIds: [h.chatBotId] }, { context: h.systemContext }, { reason: "bot_archived" });
+  assert.equal(
+    await h.watches.whyNotRun({ watchId: id, title: "Watch: New deals" }, h.job),
+    "The watch \"New deals\" didn't run. Mercbot paused it: its bot was archived. Changes made while it's paused aren't handled, even once it's resumed."
+  );
 });
 
 test("a watch's run is its bot's in its chat, as the person who made it", async (context) => {

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { APICallError } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { createAppAiWork } from "../../packages/bots/src/server/appAiWork.js";
 import { RunTakenOver } from "../../packages/bots/src/server/runLease.js";
@@ -31,9 +32,10 @@ function scripted(answers) {
 }
 
 /** The runner's parts, with what each was asked. */
-function parts({ answers = [], bot = { id: "5", name: "Otto", additions: "Be brief." }, refuse = null, checks = {}, env = {} } = {}) {
+function parts({ answers = [], bot = { id: "5", name: "Otto", additions: "Be brief." }, refuse = null, checks = {}, env = {}, model: given = null, update = null } = {}) {
   const seen = { updates: [], saved: [], failed: [], tracked: [], attached: [], checked: [] };
-  const { model, calls } = scripted(answers);
+  const { model: own, calls } = scripted(answers);
+  const model = given ?? own;
   const work = createAppAiWork({
     model,
     meter: {
@@ -46,7 +48,10 @@ function parts({ answers = [], bot = { id: "5", name: "Otto", additions: "Be bri
     records: { bots: { get: async () => bot } },
     apps: {
       gate: {
-        update: async (ctx, table, id, values) => seen.updates.push({ person: ctx.options.context.onBehalfOf?.id, table, id, values }),
+        update: async (ctx, table, id, values) => {
+          if (update) await update();
+          seen.updates.push({ person: ctx.options.context.onBehalfOf?.id, table, id, values });
+        },
         attachFile: async (ctx, table, id, field, upload) => seen.attached.push({ table, id, field, name: upload.name, bytes: await readFile(upload.source) })
       },
       jobs: {
@@ -127,6 +132,53 @@ test("a batch whose lease was lost stops at once, leaving the job to the server 
   const signal = AbortSignal.abort();
   await assert.rejects(stopped.work.run(batch([item("1", "a")]), signal), RunTakenOver);
   assert.deepEqual([stopped.calls.length, stopped.seen.failed], [0, []], "left to the server that took it over");
+});
+
+// A batch that stops on a failure tells the person reading the Logic tab what happened in their words: a refusal of the
+// data gate in its own, the AI provider's failure and anything else on Mercbot's side in plain ones, kept in the log.
+test("a batch the AI provider fails tells the person so, never the provider's own message, and logs it", async (context) => {
+  const warned = context.mock.method(console, "warn", () => {});
+  const model = new MockLanguageModelV4({
+    doGenerate: async () => {
+      throw new APICallError({ message: "Incorrect API key provided: sk-abc", url: "https://api.example/v1", requestBodyValues: {}, statusCode: 401, isRetryable: false });
+    }
+  });
+  const failing = parts({ model });
+  await failing.work.run(batch([item("1", "a")]));
+  assert.deepEqual(failing.seen.failed, ["It stopped at an item: the AI provider couldn't answer just now. Try again in a moment."]);
+  assert.match(String(warned.mock.calls[0]?.arguments[0]), /^Task 70's AI batch stopped: its model call failed \(status 401\)/u);
+});
+
+test("a batch that fails on Mercbot's side says so plainly, and a refusal of the data gate keeps its own words", async (context) => {
+  const warned = context.mock.method(console, "warn", () => {});
+  const broken = parts({ answers: ["x"], update: async () => { throw new Error('insert into "app_rows" violates check constraint'); } });
+  await broken.work.run(batch([item("1", "a")]));
+  assert.deepEqual(broken.seen.failed, ["It stopped at an item: something went wrong on Mercbot's side. Try again in a moment."]);
+  assert.match(String(warned.mock.calls[0]?.arguments[0]), /^Task 70's AI batch stopped: insert into "app_rows" violates check constraint$/u);
+  const refused = parts({ answers: ["x"], update: async () => { throw Object.assign(new Error("Verdict takes at most 20 characters."), { statusCode: 422 }); } });
+  await refused.work.run(batch([item("1", "a")]));
+  assert.deepEqual(refused.seen.failed, ["It stopped at an item: Verdict takes at most 20 characters."]);
+});
+
+test("a picture the service wouldn't draw, or that failed, says so to the person without the service's own words", async (context) => {
+  const original = globalThis.fetch;
+  let answer = null;
+  globalThis.fetch = async () => answer();
+  context.after(() => {
+    globalThis.fetch = original;
+  });
+  const job = { id: "73", kind: "ai_picture", workspaceId: "11", userId: "12", botId: "5", appId: "a1", prompt: "A red kite", steps: [{ table: "emails", id: "1", into: "drawing", done: false }] };
+  const failed = async () => {
+    const made = parts({ env: IMAGES });
+    await made.work.run(job);
+    return made.seen.failed;
+  };
+  answer = () => new Response(JSON.stringify({ promptFeedback: { blockReason: "IMAGE_SAFETY" } }), { status: 200 });
+  assert.deepEqual(await failed(), [
+    "Otto couldn't make the picture: The picture service wouldn't draw that description, so none was made. Change what the app asks it to draw."
+  ]);
+  answer = () => new Response(JSON.stringify({ error: { message: "API key not valid. Please pass a valid API key." } }), { status: 400 });
+  assert.deepEqual(await failed(), ["Otto couldn't make the picture: The picture service failed just now, so none was made. Try again in a few minutes."]);
 });
 
 test("a batch whose bot was archived fails, saying so", async () => {

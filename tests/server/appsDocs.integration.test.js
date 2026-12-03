@@ -111,7 +111,7 @@ test("a PDF of a record with 201 lines is refused, naming them, and one with 200
   assert.equal(pages.at(-1).match(/<tr><td>/gu).length, 200, "all 200 lines are on it");
   assert.deepEqual(await gate.importRecords(ctx, "invoice_lines", lines(199, 200)), { imported: 1, errors: [] });
   await assert.rejects(press({ id: other.id, number: "INV-2" }), {
-    message: "Something went wrong in “Makes the invoice's PDF”: Error: This invoices record has 201 invoice_lines, and a PDF lists at most 200 of them: give the PDF fewer lines (split the record), or write their totals in the template instead of each line."
+    message: "Something went wrong in “Makes the invoice's PDF”: This invoices record has 201 invoice_lines, and a PDF lists at most 200 of them: give the PDF fewer lines (split the record), or write their totals in the template instead of each line."
   });
   assert.equal(pages.length, 1, "no PDF is made with some of the lines");
 });

@@ -34,6 +34,13 @@ export function buildDraftTools({ turns, call, conversationId, viaBot, routineRu
         const original = await MAIL[entry.pluginId].readEmail(entry.key, replyTo.emailId);
         const senderAddress = (original.from.match(EMAIL_ADDRESS) || [""])[0];
         const replyAddress = (String(original.replyTo || "").match(EMAIL_ADDRESS) || [senderAddress])[0];
+        // An email with no address to answer (a sender shown as a name alone) makes no draft that goes to no one.
+        if (!to && !replyAddress) {
+          return {
+            error: `That email has no address to reply to: it came from ${JSON.stringify(original.from)} with no email address. ` +
+              "Tell the person so, and ask who to send it to if they still want to answer it."
+          };
+        }
         Object.assign(body, {
           from: entry.address,
           to: (to || replyAddress).trim(),

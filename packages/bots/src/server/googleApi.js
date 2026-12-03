@@ -25,7 +25,11 @@ export async function call(key, url, options = {}) {
   const body = await response.json().catch(() => ({}));
   if (response.status === 403 && /insufficient/iu.test(body.error?.message || "")) {
     throw new ConnectedAppError(
-      "This account didn't allow this access when it was signed in (a box on Google's screen was left unticked). Ask the person to sign it in again in Connect apps and allow everything, or use another connected account."
+      "This account didn't allow this access when it was signed in (a box on Google's screen was left unticked). Ask the person to sign it in again in Connect apps and allow everything, or use another connected account.",
+      {
+        person: "Google refused: this account didn't allow it when it was signed in (a box on Google's screen was left unticked). " +
+          "Sign it in again in Connect apps and allow everything it asks, then try again."
+      }
     );
   }
   if (response.status === 401) throw new ConnectedAppError("Google refused: the connection may need signing in again in Connect apps.");

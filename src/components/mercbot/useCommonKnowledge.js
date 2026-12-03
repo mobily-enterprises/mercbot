@@ -23,7 +23,9 @@ export function useCommonKnowledge({ onFailure }) {
   const removing = ref(null);
   const loadingMore = ref(false);
 
+  /** The list's first page; Try again after it failed shows it loading again meanwhile. */
   async function load() {
+    loadFailed.value = false;
     try {
       const listed = await botsApi.commonKnowledge();
       entries.value = listed.entries;

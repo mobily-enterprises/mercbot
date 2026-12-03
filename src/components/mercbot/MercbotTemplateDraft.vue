@@ -10,6 +10,8 @@ import { diffExcerpt, partOf, useTemplateDraft, wordDiff } from "./templateDraft
 // whole template, every part editable by hand and checked as the server checks it, problems at their parts; Ask for
 // changes, one call each with the whole draft, what changed highlighted and Undo back through the drafts before, on
 // this page only. Save is the dialog's to name ("Save and use", "Save", "Use this"), and stays off while there are problems.
+// While a draft is written from a bot, the template's shape shows; one that couldn't be is said in place with Try again.
+// While a call runs, its button says it's unavailable and the fields are read-only, all keeping the keyboard's focus.
 const props = defineProps({
   purpose: { type: String, required: true, validator: (value) => ["new", "from-bot", "edit"].includes(value) },
   // From a bot: the bot ({ id, name }) and its additions, which the tick box folds in.
@@ -71,13 +73,13 @@ const idOf = (path) => `mb-tdraft-${path.replaceAll(".", "-")}`;
 const diffOf = (path) => diffExcerpt(wordDiff(partOf(earlier.value.at(-1), path), partOf(draft.value, path)));
 
 async function draftIt() {
-  if (!describe.value.trim()) return;
+  if (!describe.value.trim() || asking.value) return;
   await state.draftNew(describe.value.trim());
   if (top.value) top.value.scrollTop = 0;
 }
 
 async function askForChanges() {
-  if (!request.value.trim()) return;
+  if (!request.value.trim() || asking.value) return;
   if (await state.askForChanges(request.value.trim())) request.value = "";
 }
 
@@ -105,23 +107,36 @@ defineExpose({ dirty: state.dirty });
           rows="3"
           maxlength="600"
           placeholder="For example: plan our week's dinners around what's in season, and keep the shopping list"
-          :disabled="asking"
+          :readonly="asking"
           @keydown.enter.exact.prevent="draftIt"
         />
         <p class="mb-tdraft__hint">One sentence is enough. Mercbot writes the whole template, and you can change any of it before you save.</p>
-        <button type="submit" class="mb-tdraft__button mb-tdraft__button--primary" :disabled="!describe.trim() || asking">{{ asking ? "Drafting…" : "Draft it" }}</button>
+        <button
+          type="submit"
+          class="mb-tdraft__button mb-tdraft__button--primary"
+          :disabled="!describe.trim()"
+          :aria-disabled="asking ? 'true' : undefined"
+        >
+          {{ asking ? "Drafting…" : "Draft it" }}
+        </button>
       </form>
 
-      <p v-else-if="!draft && asking" class="mb-tdraft__state" role="status">Drafting a template from {{ bot?.name }}…</p>
-      <button v-else-if="!draft" type="button" class="mb-tdraft__button" @click="foldChanged">Try again</button>
+      <div v-else-if="!draft && asking" aria-busy="true">
+        <p class="mb-tdraft__state" role="status">Drafting a template from {{ bot?.name }}…</p>
+        <v-skeleton-loader type="heading, text, paragraph, paragraph" aria-hidden="true" />
+      </div>
+      <v-alert v-else-if="!draft" type="error" variant="tonal" density="compact">
+        {{ failure || "The draft couldn't be written. Try again." }}
+        <template #append><v-btn variant="text" size="small" @click="foldChanged">Try again</v-btn></template>
+      </v-alert>
 
       <template v-else-if="draft">
         <div class="mb-tdraft__bar">
           <span class="mb-tdraft__count" role="status">{{ earlier.length ? changeCount : "" }}</span>
-          <button v-if="earlier.length" type="button" class="mb-tdraft__button" :disabled="asking" @click="state.undo()">Undo</button>
+          <button v-if="earlier.length" type="button" class="mb-tdraft__button" :aria-disabled="asking ? 'true' : undefined" @click="state.undo()">Undo</button>
         </div>
         <div v-if="purpose === 'from-bot' && additions" class="mb-tdraft__fold">
-          <label><input v-model="fold" type="checkbox" :disabled="asking" @change="foldChanged"> Fold in {{ bot.name }}'s additions</label>
+          <label><input v-model="fold" type="checkbox" :aria-disabled="asking ? 'true' : undefined" @click="asking && $event.preventDefault()" @change="foldChanged"> Fold in {{ bot.name }}'s additions</label>
           <p class="mb-tdraft__hint">
             {{ fold ? `They're written into the template, and ${bot.name}'s own additions are emptied when you save.` : `They stay ${bot.name}'s own, on top of the new template.` }}
           </p>
@@ -137,7 +152,7 @@ defineExpose({ dirty: state.dirty });
             :value="partOf(draft, part.path)"
             :aria-invalid="problemsAt.has(part.path)"
             :aria-describedby="`${idOf(part.path)}-hint`"
-            :disabled="asking"
+            :readonly="asking"
             @input="state.edit(part.path, $event.target.value)"
           />
           <p :id="`${idOf(part.path)}-hint`" class="mb-tdraft__hint">
@@ -170,7 +185,7 @@ defineExpose({ dirty: state.dirty });
                 :rows="part.rows"
                 :value="partOf(draft, part.path)"
                 :aria-invalid="problemsAt.has(part.path)"
-                :disabled="asking"
+                :readonly="asking"
                 @input="state.edit(part.path, $event.target.value)"
               />
               <p v-if="problemsAt.get(part.path)" class="mb-tdraft__hint"><span class="mb-tdraft__problem">{{ problemsAt.get(part.path) }}</span></p>
@@ -181,7 +196,9 @@ defineExpose({ dirty: state.dirty });
               </p>
             </div>
           </template>
-          <button v-else type="button" class="mb-tdraft__button" :disabled="asking" @click="state.addSkill({ setup: true })">Add Getting started</button>
+          <button v-else type="button" class="mb-tdraft__button" :aria-disabled="asking ? 'true' : undefined" @click="asking || state.addSkill({ setup: true })">
+            Add Getting started
+          </button>
         </section>
 
         <section class="mb-tdraft__section" aria-labelledby="mb-tdraft-skills">
@@ -202,14 +219,22 @@ defineExpose({ dirty: state.dirty });
                 :rows="part.rows"
                 :value="partOf(draft, part.path)"
                 :aria-invalid="problemsAt.has(part.path)"
-                :disabled="asking"
+                :readonly="asking"
                 @input="state.edit(part.path, $event.target.value)"
               />
               <p v-if="problemsAt.get(part.path)" class="mb-tdraft__hint"><span class="mb-tdraft__problem">{{ problemsAt.get(part.path) }}</span></p>
             </div>
-            <button type="button" class="mb-tdraft__link" :disabled="asking" @click="state.removeSkill(index)">Remove this skill</button>
+            <button type="button" class="mb-tdraft__link" :aria-disabled="asking ? 'true' : undefined" @click="asking || state.removeSkill(index)">Remove this skill</button>
           </div>
-          <button v-if="draft.skills.length < TEMPLATE_LIMITS.skills" type="button" class="mb-tdraft__button" :disabled="asking" @click="state.addSkill()">Add a skill</button>
+          <button
+            v-if="draft.skills.length < TEMPLATE_LIMITS.skills"
+            type="button"
+            class="mb-tdraft__button"
+            :aria-disabled="asking ? 'true' : undefined"
+            @click="asking || state.addSkill()"
+          >
+            Add a skill
+          </button>
         </section>
 
         <form class="mb-tdraft__ask" @submit.prevent="askForChanges">
@@ -220,18 +245,27 @@ defineExpose({ dirty: state.dirty });
             class="mb-tdraft__input"
             rows="2"
             maxlength="2000"
-            aria-label="What should change?"
             placeholder="For example: also plan lunches, and keep the shopping list by aisle"
-            :disabled="asking"
+            :readonly="asking"
           />
-          <button type="submit" class="mb-tdraft__button" :disabled="!request.trim() || asking">{{ asking ? "Changing…" : "Ask for changes" }}</button>
+          <button type="submit" class="mb-tdraft__button" :disabled="!request.trim()" :aria-disabled="asking ? 'true' : undefined">
+            {{ asking ? "Changing…" : "Ask for changes" }}
+          </button>
         </form>
       </template>
-      <p v-if="failure" class="mb-tdraft__problem mb-tdraft__failure" role="alert">{{ failure }}</p>
+      <p v-if="failure && (draft || purpose === 'new')" class="mb-tdraft__problem mb-tdraft__failure" role="alert">{{ failure }}</p>
     </div>
     <div v-if="draft" class="mb-tdraft__foot">
       <p v-if="saveError" class="mb-tdraft__problem" role="alert">{{ saveError }}</p>
-      <button type="button" class="mb-tdraft__button mb-tdraft__button--primary" :disabled="!canSave || saving" @click="save">{{ saving ? "Saving…" : saveLabel }}</button>
+      <button
+        type="button"
+        class="mb-tdraft__button mb-tdraft__button--primary"
+        :disabled="!canSave && !saving"
+        :aria-disabled="saving ? 'true' : undefined"
+        @click="save"
+      >
+        {{ saving ? "Saving…" : saveLabel }}
+      </button>
     </div>
   </div>
 </template>

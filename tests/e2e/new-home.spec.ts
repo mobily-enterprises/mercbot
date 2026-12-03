@@ -68,7 +68,7 @@ test("New home asks only the name, and the home starts with just Mercbot and the
   try {
     const dialog = await openNewHome(page);
     await expect(dialog.getByText("Your home starts with Mercbot, which helps you add the bots you need.")).toBeVisible();
-    const name = dialog.getByRole("textbox", { name: "Name of the new home" });
+    const name = dialog.getByRole("textbox", { name: "Name your home" });
     await expect(name, "the name has the keyboard").toBeFocused();
     // Nothing but the name: no choice of who it's for or how bots are shared, no teams, no cards, no Something else.
     await expect(dialog.getByRole("radio")).toHaveCount(0);

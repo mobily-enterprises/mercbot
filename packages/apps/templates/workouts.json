@@ -270,7 +270,7 @@
             ],
             "fields": [
               {
-                "field": "pace",
+                "value": "=row.pace > 0.0 ? string(double(int(row.pace * 10.0 + 0.5)) / 10.0) : \"\"",
                 "label": "Minutes a km",
                 "icon": "clock"
               },
@@ -393,6 +393,7 @@
       }
     ]
   },
+  "sampleDay": "2026-11-26",
   "sample": {
     "workouts": [
       {

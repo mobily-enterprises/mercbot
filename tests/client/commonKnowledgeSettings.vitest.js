@@ -46,7 +46,7 @@ describe("Settings' Bots' common knowledge", () => {
   it("lists every entry as the server listed it, with who asked and when, and a bin only where the person may remove it", async () => {
     listed.value = { entries: [entry("3", true), entry("2", false)], next: "2" };
     const html = await rendered(MercbotSettingsCommonKnowledge);
-    expect(rows(html)).toEqual([["Entry 3", "Ben, via Chef · 22 Nov, 10:00"], ["Entry 2", "Ben, via Chef · 22 Nov, 10:00"]]);
+    expect(rows(html)).toEqual([["Entry 3", "Ben, via Chef · Nov 22, 10:00 AM"], ["Entry 2", "Ben, via Chef · Nov 22, 10:00 AM"]]);
     expect(bins(html), "someone else's entry has no bin for a member").toEqual(["Entry 3"]);
     expect(html).toContain("Show older");
   });

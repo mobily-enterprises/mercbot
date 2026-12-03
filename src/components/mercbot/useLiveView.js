@@ -103,6 +103,8 @@ export function useLiveView({ store, work, chatBotFace, chatLeader, reportFailur
   }
 
   async function finishTeaching() {
+    // Stopped twice (a second press while the first closes the view): the recording is saved once.
+    if (!liveView.value) return;
     const { botId, chatId } = liveView.value;
     liveView.value = null;
     work.setWork(chatId, "Putting it together");
@@ -115,10 +117,21 @@ export function useLiveView({ store, work, chatBotFace, chatLeader, reportFailur
     }
   }
 
-  /** A hand-over card settled ("I'm done" or "Can't do it"): the computer is handed back and the bot carries on. */
-  async function settleHandover({ message, outcome, chatId }) {
-    const where = liveView.value || { chatId };
-    liveView.value = null;
+  // The hand-over cards being settled, by message id: a card asked again meanwhile (a second press, or the live view's
+  // I'm done as well as the card's) is settled once.
+  const settling = new Set();
+
+  /**
+   * A hand-over card settled ("I'm done" or "Can't do it"): the computer is handed back and the bot carries on.
+   * `onFail` hears that it didn't go through, so the card can be pressed again.
+   */
+  async function settleHandover({ message, outcome, chatId, onFail = () => {} }) {
+    const key = String(message.id);
+    if (settling.has(key)) return;
+    settling.add(key);
+    // The card's own chat (the live view's when its I'm done settles it): another chat's computer left open stays open.
+    const where = { chatId: String(chatId ?? liveView.value?.chatId) };
+    if (isOpen(where.chatId)) liveView.value = null;
     try {
       const result = await chatsApi.settleHandover(where.chatId, message.id, outcome);
       store.appendMessages(where.chatId, result.messages);
@@ -126,7 +139,10 @@ export function useLiveView({ store, work, chatBotFace, chatLeader, reportFailur
       await handBack({ chatId: where.chatId });
     } catch (error) {
       reportFailure("That didn't go through. Try again.", error);
+      onFail();
       return;
+    } finally {
+      settling.delete(key);
     }
     if (outcome === "done") await work.requestReply(where.chatId, { afterCard: true });
   }

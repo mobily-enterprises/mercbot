@@ -306,6 +306,30 @@ a:where(:not([class^="v-"]):not([class*=" v-"])) {
   font-weight: 400;
 }
 
+/* The focus ring (docs/ui-style.md, section 10) on every Vuetify button: Vuetify's stylesheet takes a button's outline
+   away (`outline: none`, in its layer, which this unlayered rule outweighs), leaving keyboard focus a faint 10% tint on
+   a message's React, Reply and More, a sidebar section's + and every other text or icon v-btn. Inside a list's row,
+   whose overflow would clip a ring outside the button, it is drawn just inside it. A component that draws its own
+   ring on a v-btn (MercbotIconButton, an app's AppTheme) draws this same one. */
+.v-btn:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
+}
+
+.v-list-item .v-btn:focus-visible {
+  outline-offset: -2px;
+}
+
+/* The shell's action feedback is JSKIT's snackbar (ShellErrorHost), which Vuetify lays out at the window's foot, above
+   only the room Vuetify's layout takes (`--v-layout-bottom`): Mercbot's shell takes none, so it covered an open chat's
+   composer, at the bottom of a phone and at the start of a wide window. While a composer shows, the chat panel
+   publishes how far its top edge is from the window's foot (`--mb-composer-clearance`, composerClearance.js), and the
+   snackbar keeps that room under it as well, with its own 8px margin as the gap. One at the top (over a dialog or a side
+   drawer) is JSKIT's to place. */
+.shell-error-host__snackbar.v-snackbar--bottom {
+  padding-bottom: calc(var(--v-layout-bottom) + var(--mb-composer-clearance, 0px));
+}
+
 .mb-set-caption {
   max-width: 636px;
   margin: -18px 0 26px;
@@ -316,7 +340,8 @@ a:where(:not([class^="v-"]):not([class*=" v-"])) {
 /* Mercbot as an installed app (D-133). It draws under a phone's notch and home bar (viewport-fit=cover): the shell
    keeps clear of them, and the insets are 0 everywhere else. Installed, the page doesn't bounce or pull to refresh
    like a web page, and a double tap doesn't zoom. On an iPhone or iPad a field under 16px makes Safari zoom in as it
-   takes focus, so fields there are at least 16px. */
+   takes focus, so fields there are at least 16px: `!important`, as components size their own fields with class rules
+   (the help centre's search at 14px, the place picker's at 13px) that a bare `input` rule loses to. */
 .mb-shell {
   box-sizing: border-box;
   padding: env(safe-area-inset-top, 0) env(safe-area-inset-right, 0) env(safe-area-inset-bottom, 0) env(safe-area-inset-left, 0);
@@ -338,7 +363,7 @@ body {
     input,
     textarea,
     select {
-      font-size: max(16px, 1em);
+      font-size: max(16px, 1em) !important;
     }
   }
 }

@@ -1,6 +1,10 @@
 <script setup>
-// A centred confirmation for something that can't be undone, or (danger false) a change to agree to first.
+import { useReturnFocus } from "./useReturnFocus.js";
+
+// A centred confirmation for something that can't be undone, or (danger false) a change to agree to first. Its question
+// names the dialog for a screen reader.
 const open = defineModel({ type: Boolean, default: false });
+useReturnFocus(open);
 defineProps({
   title: { type: String, required: true },
   text: { type: String, default: "" },
@@ -18,7 +22,7 @@ function confirm() {
 </script>
 
 <template>
-  <v-dialog v-model="open" width="320" scrim="scrim" :opacity="dim ? 0.5 : 0.06">
+  <v-dialog v-model="open" width="320" scrim="scrim" :opacity="dim ? 0.5 : 0.06" :aria-label="title">
     <div class="mb-confirm">
       <p class="mb-confirm__title" :class="{ 'mb-confirm__title--alone': !text }">{{ title }}</p>
       <p v-if="text" class="mb-confirm__text">{{ text }}</p>

@@ -86,13 +86,18 @@ export function movedValues(node, table, record, to) {
   const id = (key) => table.fields.find((field) => !field.obsolete && field.key === node[key])?.id;
   if (node.type === "board") {
     const field = table.fields.find((entry) => entry.id === id("groupBy"));
-    if (!field) throw new Error(`${table.key} no longer has the field its columns are of ("${node.groupBy}"), so its cards can't move.`);
+    if (!field) throw new Error(`${table.label} no longer has the field its columns are of, so its cards can't move: ask the Builder to give this board another.`);
     const choice = String(to ?? "");
     if (choice && !field?.options?.choices?.includes(choice)) throw new Error(`"${choice}" isn't one of this board's columns.`);
     return { [field.id]: choice || null };
   }
   const days = Number(to);
-  if (!Number.isInteger(days) || Math.abs(days) > 3660) throw new Error("A card moves by a whole number of days.");
+  if (!Number.isInteger(days) || Math.abs(days) > 3660) throw new Error("A card moves by a whole number of days, at most 3660 at a time.");
+  // The field a card is placed by (a calendar's date, a timeline's start) gone: nothing would move, and the card would
+  // only spring back, so the move is refused in words.
+  if (!id(MOVED_FIELDS[node.type][0])) {
+    throw new Error(`${table.label} no longer has the date field its cards are placed by, so they can't move: ask the Builder to give this part another.`);
+  }
   const moved = MOVED_FIELDS[node.type].map(id).filter((fieldId) => fieldId && record[fieldId]);
   return Object.fromEntries(moved.map((fieldId) => [fieldId, shiftDays(record[fieldId], days)]));
 }

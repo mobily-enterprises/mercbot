@@ -53,6 +53,11 @@ setup and deployment).
   partitions of the same tables, failing every day after a snapshot was built. The partitioned table's definition and
   rows hold every partition's (`tests/server/migrationHistoryPartitions.integration.test.js`).
 
+- `@jskit-ai+auth-web+0.2.78.patch`, `@jskit-ai+users-web+0.2.108.patch` and `@jskit-ai+workspaces-web+0.2.108.patch`:
+  the avatar picture in the shell's account button, Settings' account line and the homes list had no `alt`, so a
+  screen reader read an unnamed image beside a name it already read. Each is decorative there and now has `alt=""`
+  (`tests/client/jskitAvatarAlts.vitest.js`, which reads the installed components).
+
 `patch-package` builds new patches with git, which this workspace's managed git
 doesn't allow, so write the diff by hand against the published package
 (`npm pack <pkg>@<version>`), then check it with `npx patch-package --reverse`

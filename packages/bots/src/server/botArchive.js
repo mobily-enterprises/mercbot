@@ -67,6 +67,7 @@ export function createBotArchive({ records, apps, notices, pauseWork, tellHome, 
       const passed = await leadershipPasses(records, seats, archives.forEveryone(txOptions));
       await pauseWork(seats, {
         text: "Paused while archived",
+        reason: "bot_archived",
         detail: (paused) => `${found.name} was archived, so its ${paused} paused. They stay paused when it's resumed: resume them here.`
       }, archives.forEveryone(txOptions));
       return { bot: found, passed };

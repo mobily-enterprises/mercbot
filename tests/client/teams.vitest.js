@@ -10,7 +10,7 @@ import { useNewBot } from "../../src/components/mercbot/useNewBot.js";
 // stand-in that records each call and answers what the server would.
 const calls = vi.hoisted(() => []);
 const answers = vi.hoisted(() => ({ byUrl: new Map(), fail: null }));
-vi.mock("@jskit-ai/http-runtime/client", () => ({
+vi.mock("@jskit-ai/http-runtime/client", async (importOriginal) => ({ ...(await importOriginal()),
   createHttpClient: () => ({
     async request(url, options = {}) {
       calls.push([options.method || "GET", url, options.body ?? null]);

@@ -4,6 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 import { leaveApp } from "@jskit-ai/shell-web/client/navigation/documentNavigation";
 import MercbotPluginLogo from "@/components/mercbot/MercbotPluginLogo.vue";
 import { pluginsApi } from "@/components/mercbot/pluginsApi.js";
+import { saidByServer } from "@/components/mercbot/accountApi.js";
 import { setCurrentHome } from "@/components/mercbot/homeApi.js";
 import { rememberSignInStart, signInInThisTab, takeWayBack } from "@/components/mercbot/signInReturn.js";
 
@@ -41,7 +42,7 @@ async function beginLent() {
     lentApp.value = app || "";
     leaveApp(url, { replace: true });
   } catch (error) {
-    problem.value = error?.message || "Signing in didn't start. Close this tab and start again from your copy of Mercbot.";
+    problem.value = saidByServer(error, "Signing in didn't start. Close this tab and start again from your copy of Mercbot.");
   }
 }
 
@@ -76,7 +77,7 @@ onMounted(async () => {
     // A hand-off page: the provider takes its place, so Back from there doesn't start the sign-in again.
     leaveApp(url, { replace: true });
   } catch (error) {
-    problem.value = error?.message || "Signing in didn't start. Try again from Connect apps.";
+    problem.value = saidByServer(error, "Signing in didn't start. Try again from Connect apps.");
     wayBack.value = takeWayBack() || "/";
   }
 });
@@ -103,6 +104,11 @@ onMounted(async () => {
       <p class="mb-connect-page__text">{{ problem }}</p>
       <p v-if="closeRefused" class="mb-connect-page__text">You can close this tab now.</p>
       <button v-else type="button" class="mb-connect-page__close" @click="close">Close</button>
+    </div>
+    <!-- While the apps are read: the page says what it's doing, never stands blank. -->
+    <div v-else class="mb-connect-page__card">
+      <h1 class="mb-connect-page__title">Signing in</h1>
+      <p class="mb-connect-page__text" role="status">Getting the sign-in ready…</p>
     </div>
   </div>
 </template>

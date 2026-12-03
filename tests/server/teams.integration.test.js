@@ -81,11 +81,11 @@ test("if any write fails, none of the team's bots or its introduction is made", 
   assert.deepEqual((await knex("messages").where({ conversation_id: welcome.id })).map((row) => row.kind), ["timestamp"]);
 });
 
-test("an unknown team, an empty choice and a template the team hasn't got are refused 400, and nothing is made", async (context) => {
+test("an unknown team is refused 404, an empty choice and a template the team hasn't got 400, and nothing is made", async (context) => {
   const kit = await startSurfaces(knex, context);
   const { homeId, as } = await seedHome(knex, context);
-  await assert.rejects(kit.teams.teamFor("pirates", as("anna")), { statusCode: 400, code: "bots_team_unknown" });
-  await assert.rejects(kit.teams.addTeam("pirates", ["habit-tracker"], as("anna")), { statusCode: 400, code: "bots_team_unknown" });
+  await assert.rejects(kit.teams.teamFor("pirates", as("anna")), { statusCode: 404, code: "bots_team_unknown" });
+  await assert.rejects(kit.teams.addTeam("pirates", ["habit-tracker"], as("anna")), { statusCode: 404, code: "bots_team_unknown" });
   for (const chosen of [[], undefined, "habit-tracker"]) {
     await assert.rejects(kit.teams.addTeam("just-me", chosen, as("anna")), { statusCode: 400, code: "bots_team_empty" });
   }

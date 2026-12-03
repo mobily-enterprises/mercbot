@@ -28,7 +28,9 @@ export function createFolderSite(folder) {
         code: "websites_folder_not_writable", params: { folder }
       });
     }
-    return new WebsiteError(409, `Writing in ${folder} failed (${code || "an unknown error"}).`, { code: "websites_folder_failed", params: { folder } });
+    return new WebsiteError(409, `Writing in ${folder} failed (${code || "an unknown error"}). Check the website's folder in Settings → Website and that its disk has room, then try again.`, {
+      code: "websites_folder_failed", params: { folder }
+    });
   }
 
   const guarded = (work) => async (...args) => {

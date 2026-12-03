@@ -30,8 +30,11 @@ import { createStorageSettings } from "./storageSettings.js";
  * @param {import("@local/integrations/server/types").Integrations} dependencies.integrations a Google Drive's account (D-80)
  * @param {{ webdavStorage?: { enabled?: boolean, privateAddresses?: boolean } }} [dependencies.config] the app's configuration: whether this copy
  *   offers WebDAV storage (D-208)
+ * @param {object} dependencies.records mercbot.bots.records: the line a later check's removal of a bot's saved file
+ *   leaves in its chat (D-90)
+ * @param {import("@local/notices/server/types").Notices} dependencies.notices that chat's open pages hear of the line
  */
-export function createFilesRuntime({ resources, systemContext, env, meter, integrations, mediaCheck, config = {} }) {
+export function createFilesRuntime({ resources, systemContext, env, meter, integrations, mediaCheck, records, notices, config = {} }) {
   const drive = createDriveStorage({ integrations, systemContext, env });
   // A Google Drive mount's keys come through the home's storage choice, so a mount the home left gets none.
   const webdavPrivate = config.webdavStorage?.privateAddresses !== false;
@@ -56,7 +59,9 @@ export function createFilesRuntime({ resources, systemContext, env, meter, integ
   const storage = createStorageSettings({
     fileStorage: resources.fileStorage, systemContext, env, mounts, drive, moves, webdav, webdavPrivate
   });
-  const media = createMediaChecks({ guard: createMediaGuard(mediaCheck), mediaChecks: resources.mediaChecks, systemContext, store });
+  const media = createMediaChecks({
+    guard: createMediaGuard(mediaCheck), mediaChecks: resources.mediaChecks, systemContext, store, records, notices
+  });
   const apps = createOfficeApps({ store, env });
   // With a separate sandbox user (D-49) this server writes group-writable files too, so the
   // sandbox can change what it made and the other way round.

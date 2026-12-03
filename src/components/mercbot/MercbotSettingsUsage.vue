@@ -12,10 +12,14 @@ import MercbotSpendingReport from "./MercbotSpendingReport.vue";
 const emit = defineEmits(["failure", "notify"]);
 const summary = ref(null);
 
+// The read failed: said in place, with Try again.
+const failed = ref(false);
 async function load() {
+  failed.value = false;
   try {
     summary.value = await accountApi.usage();
   } catch (error) {
+    failed.value = !summary.value;
     emit("failure", error);
   }
 }
@@ -28,6 +32,10 @@ watch(homeChanges, load);
   <section>
     <p class="mb-set-group">This month</p>
     <AccountSettingsUsageSection v-if="summary" :summary="summary" class="mb-usage-block" />
+    <v-alert v-else-if="failed" type="error" variant="tonal" density="compact" class="mb-usage-block">
+      This month's use couldn't be read.
+      <template #append><v-btn variant="text" size="small" @click="load">Try again</v-btn></template>
+    </v-alert>
     <div v-else class="mb-spend__loading mb-usage-block" aria-hidden="true" />
 
     <MercbotSpendingReport class="mb-usage-block" @failure="emit('failure', $event)" />

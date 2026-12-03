@@ -17,10 +17,11 @@ import { useShellNavigation, useShellNavigationRuntime } from "@jskit-ai/shell-w
 import { isUpKey } from "@/components/mercbot/shortcuts.js";
 import { setCurrentHome } from "@/components/mercbot/homeApi.js";
 import { useHomes } from "@/components/mercbot/homesApi.js";
+import MercbotShellLoading from "@/components/mercbot/MercbotShellLoading.vue";
 
 // A home (D-36): everything inside talks to this home's API. Changing home remounts the whole
 // chat, so every screen reloads with the new home's bots and nothing from the old one lingers.
-// A home the person isn't in shows a short card instead of a broken chat.
+// A home the person isn't in shows a short card instead of a broken chat; while the homes load, the shell's loading look.
 // Its pages draw their own top bars, with the shell's Up arrow on inner pages (Apps, an app, a table, Files), so the
 // home enters JSKIT's navigation trail here, once. Ctrl+[ does what that arrow does (D-64), and on a page that makes
 // it its close, as an app does (D-106), what the close does.
@@ -70,7 +71,8 @@ const others = computed(() => homes.value || []);
 
 <template>
   <RouterView v-if="state === 'ready'" :key="slug" />
-  <main v-else-if="state !== 'loading'" class="mb-home-missing">
+  <MercbotShellLoading v-else-if="state === 'loading'" label="Loading your home…" />
+  <main v-else class="mb-home-missing">
     <section class="mb-home-missing__card">
       <template v-if="state === 'missing'">
         <p class="mb-home-missing__title">This home isn't one of yours</p>

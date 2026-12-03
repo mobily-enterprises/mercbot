@@ -59,7 +59,9 @@ export function createS3Site({ endpoint, region, bucket, prefix, accessKeyId, se
     if (name === "AccessDenied" || status === 403) {
       return new WebsiteError(502, `These keys may not change the bucket ${bucket}. Let them list, read, write and delete in it.`, { code: "websites_storage_access_denied", params: { bucket } });
     }
-    return new WebsiteError(502, `${service} refused (${name || `HTTP ${status}`}).`, { code: "websites_storage_failed", params: { service } });
+    return new WebsiteError(502, `${service} refused (${name || `HTTP ${status}`}). Try again in a few minutes; if it still refuses, check the website's storage in Settings → Website.`, {
+      code: "websites_storage_failed", params: { service }
+    });
   }
 
   /** Runs `work` with a client of its own, closed afterwards. */

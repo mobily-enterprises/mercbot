@@ -9,7 +9,7 @@ import AppEmpty from "./AppEmpty.vue";
 import MercbotTooltip from "@/components/mercbot/MercbotTooltip.vue";
 import { groupRows } from "./appLists.js";
 import { bleedsToKeyline, initialOf, itemTap, keepsLeadingSlot, lineCount, listEntries, opensScreen, rowMoves, tickPlace, tickSnackbar, undoWords } from "./appListItems.js";
-import { FIELD_REFERENCE, ICON_PATHS, dayText, isDay, listProblem, showValue } from "./appRuntime.js";
+import { FIELD_REFERENCE, ICON_PATHS, dayText, emptyOf, isDay, showValue } from "./appRuntime.js";
 import { APP_SCREEN_KEY } from "./screenKeys.js";
 import { APP_PANE_KEY, NO_APP_PANE } from "./appPanes.js";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
@@ -98,13 +98,17 @@ const keepsSlot = computed(() => keepsLeadingSlot(props.node, props.path, runtim
 const avatarStyle = (record) => (props.node.colour === undefined ? undefined : namedColourStyle(shown(props.node.colour, record), theme.current.value.dark));
 
 // A leading picture: a plain reference to a picture field shows it, and the title's first letter while it has none;
-// anything else, its own first letter.
+// anything else, its own first letter. A picture that couldn't load (`pictureFailed`, by its file's path) shows the
+// letter too, as the gallery's tile does, named for a screen reader as the picture it stands for (`failed`).
+const failedPictures = reactive(new Set());
+const pictureFailed = (path) => failedPictures.add(path);
 function avatarOf(record) {
   const key = FIELD_REFERENCE.exec(String(props.node.leading?.avatar ?? ""))?.[1];
   const field = key && rowScope(record).table?.fields.find((entry) => entry.key === key);
   const picture = field?.type === "image" && runtime.showsPictures ? record[key] : null;
-  if (picture?.path) return { src: fileUrl(null, picture.path, { download: false, chat: null }), name: picture.name };
-  return { letter: initialOf(shown(field?.type === "image" ? props.node.title : props.node.leading.avatar, record)) };
+  if (picture?.path && !failedPictures.has(picture.path)) return { src: fileUrl(null, picture.path, { download: false, chat: null }), name: picture.name, path: picture.path };
+  const letter = initialOf(shown(field?.type === "image" ? props.node.title : props.node.leading.avatar, record));
+  return { letter, failed: picture?.path ? `Picture that couldn't load: ${picture.name || shown(props.node.title, record)}` : null };
 }
 
 // A compact window (Material 3's, under 600px) has no pointer to hover a tooltip: a row's trailing button says its name.
@@ -198,10 +202,7 @@ function undoLast() {
   undo.open = false;
   runtime.run(`${props.path}/${undo.place}`, { row: undo.row });
 }
-const empty = computed(() => {
-  if (listProblem(runtime.attention[queryName.value])) return listProblem(runtime.attention[queryName.value]);
-  return { icon: "$inbox", text: props.node.empty || "Nothing here yet." };
-});
+const empty = computed(() => emptyOf(runtime, queryName.value, props.node.empty));
 </script>
 
 <template>
@@ -209,7 +210,7 @@ const empty = computed(() => {
     <div v-if="loading" aria-busy="true">
       <v-skeleton-loader v-for="index in 3" :key="index" :type="lines === 'one' ? 'list-item' : 'list-item-two-line'" />
     </div>
-    <AppEmpty v-else-if="!rows.length" :icon="empty.icon" :text="empty.text" />
+    <AppEmpty v-else-if="!rows.length" :icon="empty.icon" :text="empty.text" :action="empty.clear ? 'Clear filters' : ''" @act="runtime.clearFilters(queryName)" />
     <v-list v-else ref="items" :lines="lines" bg-color="transparent" class="app-list__items py-0" :class="{ 'app-list--bleed': bleeds }">
       <!-- One keyed run of headings and rows: a row that changes group moves there, one that leaves fades as the rest
            close up (FLIP, transform and opacity only), and with reduced motion each jumps. -->
@@ -251,8 +252,8 @@ const empty = computed(() => {
                 </span>
                 <v-icon v-else-if="node.leading.icon" :icon="ICON_PATHS[node.leading.icon]" color="on-surface-variant" />
                 <v-avatar v-else :color="avatarStyle(entry.record) ? undefined : 'secondary-container'" :style="avatarStyle(entry.record)" size="40">
-                  <v-img v-if="avatarOf(entry.record).src" :src="avatarOf(entry.record).src" :alt="avatarOf(entry.record).name" cover />
-                  <span v-else class="mb-text-15">{{ avatarOf(entry.record).letter }}</span>
+                  <v-img v-if="avatarOf(entry.record).src" :src="avatarOf(entry.record).src" :alt="avatarOf(entry.record).name" cover @error="pictureFailed(avatarOf(entry.record).path)" />
+                  <span v-else class="mb-text-15" :role="avatarOf(entry.record).failed ? 'img' : undefined" :aria-label="avatarOf(entry.record).failed || undefined">{{ avatarOf(entry.record).letter }}</span>
                 </v-avatar>
               </template>
               <div v-if="node.overline !== undefined && shown(node.overline, entry.record)" class="app-list__overline mb-text-12 text-on-surface-variant">{{ shown(node.overline, entry.record) }}</div>

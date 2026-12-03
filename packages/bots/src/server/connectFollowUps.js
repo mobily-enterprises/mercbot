@@ -86,11 +86,11 @@ export function createConnectFollowUps({
     const page = { timeZone: String(input.timeZone || "").slice(0, 64), language: String(input.language || "").slice(0, 35) };
     const body = { ...card.body, status: "connecting", connectingAt: new Date().toISOString(), page };
     const id = await records.chats.withTransaction(options, async (txOptions) => {
-      const fields = { messageId: card.id, chatBotId: seat.chat_bot_id, userId: me, pluginId };
-      const waiting = await followUps.wait(fields, txOptions);
-      // Only while the card still waits: one a follow-up claimed meanwhile is connected, and keeps its row.
+      // Only while the card still waits: one a follow-up claimed meanwhile is connected, and keeps its row. Claimed
+      // first, so a second press at the same moment (another tab or server) waits on the card's row and is refused,
+      // rather than both keeping its one waiting row.
       if (!(await records.messages.claimBody(card.id, card.body.status, body, txOptions))) throw closedCard();
-      return waiting;
+      return followUps.wait({ messageId: card.id, chatBotId: seat.chat_bot_id, userId: me, pluginId }, txOptions);
     });
     // Read once the row is saved: a sign-in that commits after this read marks the row itself.
     if ((await turns.hasConnected(seat, pluginId, options)) && (await followUps.markOneReady(id, START_GRACE_SECONDS, system()))) {

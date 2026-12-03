@@ -1,4 +1,5 @@
 import { computed, ref, watch } from "vue";
+import { saidByServer } from "./accountApi.js";
 import { botsApi } from "./botsApi.js";
 import { fileKind, formatSize } from "./filesApi.js";
 
@@ -82,7 +83,9 @@ export function itemMeta(item) {
 /**
  * A bot card's Library: what the bot made in the chats the person can open (R11), pinned first, then by day with five
  * per day until "Show more". Each row opens its viewer; "…" pins or unpins it, and for a page opens, shares or deletes
- * it. It's read while the tab is open, and again as the open chat's activity changes.
+ * it. It's read while the tab is open, and again as the open chat's activity changes. A first read that fails is said in
+ * place (`libraryProblem`, with the card's Try again: `loadLibrary`), never as an empty Library; a later one keeps the
+ * rows shown and is told to `onFailure`.
  * @param {{
  *   bot: () => import("../../types.js").Bot,
  *   tab: import("vue").ComputedRef<string>,
@@ -95,6 +98,7 @@ export function itemMeta(item) {
 export function useBotLibrary({ bot, tab, activity, onFailure, onMessages }) {
   const libraryItems = ref([]);
   const libraryLoaded = ref(false);
+  const libraryProblem = ref("");
   const expandedDays = ref(new Set());
   const openItem = ref(null);
   // The page whose Share dialog is open, and the one waiting for its delete to be confirmed.
@@ -104,12 +108,18 @@ export function useBotLibrary({ bot, tab, activity, onFailure, onMessages }) {
 
   async function loadLibrary() {
     const botId = bot().id;
+    // Try again after a failed read: its rows' shape while it's read again.
+    if (libraryProblem.value) {
+      libraryProblem.value = "";
+      libraryLoaded.value = false;
+    }
     try {
       const { items } = await botsApi.library(botId);
       if (bot().id === botId) libraryItems.value = items;
     } catch (error) {
-      if (bot().id === botId) libraryItems.value = [];
-      onFailure(error);
+      if (bot().id !== botId) return;
+      if (libraryItems.value.length) onFailure(error);
+      else libraryProblem.value = saidByServer(error, `${bot().name || "This bot"}'s library didn't load.`);
     }
     if (bot().id === botId) libraryLoaded.value = true;
   }
@@ -173,6 +183,7 @@ export function useBotLibrary({ bot, tab, activity, onFailure, onMessages }) {
 
   watch(() => bot().id, () => {
     libraryLoaded.value = false;
+    libraryProblem.value = "";
     libraryItems.value = [];
     expandedDays.value = new Set();
     sharingItem.value = null;
@@ -182,5 +193,5 @@ export function useBotLibrary({ bot, tab, activity, onFailure, onMessages }) {
     if (tab.value === "library") loadLibrary();
   }, { immediate: true });
 
-  return { libraryItems, libraryLoaded, expandedDays, openItem, libraryGroups, sharingItem, pendingDelete, itemMenu, openItemMenu, deletePage };
+  return { libraryItems, libraryLoaded, libraryProblem, loadLibrary, expandedDays, openItem, libraryGroups, sharingItem, pendingDelete, itemMenu, openItemMenu, deletePage };
 }

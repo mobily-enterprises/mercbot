@@ -23,7 +23,19 @@ describe("an old Markdown page's text", () => {
   it("shows markup in it as text, its checklist item as a box", async () => {
     expect(await shown('<img src=x onerror="alert(1)">\n- [x] Milk')).toBe(
       "<p>&lt;img src=x onerror=&quot;alert(1)&quot;&gt;</p>\n<ul>\n" +
-        '<li><input type="checkbox" class="mb-md-page__box" data-line="1" checked aria-label="Done"> Milk</li>\n</ul>\n'
+        '<li><input type="checkbox" class="mb-md-page__box" data-line="1" checked aria-label="Done: Milk"> Milk</li>\n</ul>\n'
     );
+  });
+
+  // Each box is named by its item, so a screen reader moving through the list hears which one it's on, never "Done"
+  // over and over; the name is the item's plain words, and markup in them stays text. An item with no words is "Done".
+  it("names each checklist box by its item's words", async () => {
+    const html = await shown('- [ ] Buy **fresh** milk\n- [x] Call [the plumber](https://example.com)\n- [ ] Fix "the" <b>door</b> & hinge\n- [ ] ');
+    expect([...html.matchAll(/aria-label="([^"]*)"/gu)].map(([, name]) => name)).toEqual([
+      "Done: Buy fresh milk",
+      "Done: Call the plumber",
+      "Done: Fix &quot;the&quot; &lt;b&gt;door&lt;/b&gt; &amp; hinge",
+      "Done"
+    ]);
   });
 });

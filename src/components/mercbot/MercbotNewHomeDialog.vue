@@ -3,12 +3,16 @@ import { computed, ref, watch } from "vue";
 import { useDisplay } from "vuetify";
 import { useRouter } from "vue-router";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
+import { saidByServer } from "./accountApi.js";
 import { HOME_NAME_MAX, useHomes } from "./homesApi.js";
+import { useReturnFocus } from "./useReturnFocus.js";
 
 // New home (D-36), from the home switcher: only the home's name (D-109). Create home makes the home and goes there,
 // where it starts with just Mercbot, whose welcome chat offers bots to start with, and Add bots adds more whenever the
-// person likes. Nothing about its bots is set here. On a phone it fills the screen.
+// person likes. Nothing about its bots is set here. On a phone it fills the screen. While the home is made, Create home
+// says it's unavailable but keeps the keyboard's focus.
 const open = defineModel("open", { type: Boolean, default: false });
+useReturnFocus(open);
 
 const paths = usePaths();
 const router = useRouter();
@@ -42,13 +46,12 @@ async function createHome() {
     open.value = false;
     await router.push(paths.page("/", { params: { workspaceSlug: home.slug } }));
   } catch (error) {
-    problem.value = error?.message || "That home couldn't be made. Try again.";
+    problem.value = saidByServer(error, "That home couldn't be made. Try again.");
   } finally {
     busy.value = false;
   }
 }
 
-const ready = computed(() => Boolean(name.value.trim()) && !busy.value);
 </script>
 
 <template>
@@ -73,14 +76,18 @@ const ready = computed(() => Boolean(name.value.trim()) && !busy.value);
               class="mb-newhome__input"
               :maxlength="HOME_NAME_MAX"
               placeholder="For example, The Smiths"
-              aria-label="Name of the new home"
             >
           </div>
         </div>
         <p v-if="problem" class="mb-ctemp__error" role="alert">{{ problem }}</p>
         <div class="mb-ctemp__foot">
           <button type="button" class="mb-ctemp__button" :disabled="busy" @click="close">Cancel</button>
-          <button type="submit" class="mb-ctemp__button mb-ctemp__button--primary" :disabled="!ready">
+          <button
+            type="submit"
+            class="mb-ctemp__button mb-ctemp__button--primary"
+            :disabled="!name.trim()"
+            :aria-disabled="busy ? 'true' : undefined"
+          >
             {{ busy ? "Creating…" : "Create home" }}
           </button>
         </div>
@@ -133,9 +140,14 @@ const ready = computed(() => Boolean(name.value.trim()) && !busy.value);
   font-size: 15px;
 }
 
-.mb-newhome__input:focus {
+.mb-newhome__input:focus-visible {
   outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: 0;
+  outline-offset: 2px;
 }
 
+.mb-ctemp__button--primary[aria-disabled="true"] {
+  background: rgba(var(--v-theme-on-surface), 0.12);
+  color: rgba(var(--v-theme-on-surface), 0.38);
+  cursor: default;
+}
 </style>

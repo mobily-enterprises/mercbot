@@ -61,7 +61,9 @@ copy and `files.pages.follow` for its moves.
   with a warning in the server's log).
 - **Errors** from the folder (`websites_folder_missing`, `_not_writable`, `_failed`) or the storage
   (`websites_storage_unreachable`, `_keys_rejected`, `_bucket_missing`, `_region_wrong`, `_access_denied`, `_failed`)
-  name the folder, bucket or service and never the keys.
+  name the folder, bucket or service and never the keys, and say what to do: a folder write that failed to check the
+  folder in Settings → Website and that its disk has room, a storage that refused to try again in a few minutes, then
+  check the storage there.
 - **Anyone else's website is on the internet:** the sealed settings keep `setUpByRunner`, whether the person who last
   saved it runs the copy (missing counts as no). For a website nobody who runs the copy set up, `createS3Site({ guarded })`
   refuses an endpoint written as a private address before connecting and connects only through agents whose lookup is
@@ -88,7 +90,10 @@ publish to a folder someone who runs the copy chose.
 `?settings=website`, offering a folder only with `canUseFolder`) and the "Your website" row in a page's Share
 (`MercbotPageWebsite.vue`): Not set up, Not published with Publish (the first one confirmed in "Publish to your
 website?"), or Published with its address, Copy, Open, Publish again and Unpublish, and the answer check's warning
-when the page doesn't answer at its address. A composition
+when the page doesn't answer at its address. Both show their shape while they're read, and a read that failed says
+so in place ("The website's settings didn't load.", "Where this page is published couldn't be read.", or the
+server's refusal) with Try again; Publish, Publish again and Unpublish are pending while they run, keeping their
+focus, and send once. A composition
 that leaves websites out replaces this file with no section and no row and drops `@local/websites` from its packages.
 
 ## Owned data

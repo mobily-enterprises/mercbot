@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref, watch } from "vue";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { HOME_NAME_MAX, homeNameProblem, useHomes } from "./homesApi.js";
 
 // Settings → General's Home name (D-103): the home's owners and admins rename it here, on JSKIT's own route for a
@@ -60,7 +61,7 @@ function putBack(event) {
         aria-label="Home name"
         autocomplete="off"
       >
-      <button v-if="changed" type="submit" class="mb-set-pill mb-set-pill--dark" :disabled="Boolean(problem) || saving">
+      <button v-if="changed" v-pending="saving" type="submit" class="mb-set-pill mb-set-pill--dark" :disabled="Boolean(problem)">
         {{ saving ? "Saving…" : "Save" }}
       </button>
     </form>

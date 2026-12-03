@@ -108,7 +108,7 @@
               "note"
             ],
             "search": "Find a person",
-            "empty": "Nobody's booked any leave."
+            "empty": "No leave coming up: add a request with the button."
           },
           {
             "type": "supporting",
@@ -376,9 +376,34 @@
             }
           }
         ]
+      },
+      {
+        "name": "With only past leave, Requests says none is coming up",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "leave_requests",
+            "values": {
+              "person": "Ana",
+              "from": "2026-05-04",
+              "to": "2026-05-06",
+              "status": "Approved"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "No leave coming up: add a request with the button."
+              ]
+            }
+          }
+        ]
       }
     ]
   },
+  "sampleDay": "2026-11-28",
   "sample": {
     "leave_requests": [
       {

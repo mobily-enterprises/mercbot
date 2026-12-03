@@ -62,7 +62,7 @@ test("bots and pictures for apps' scripts", async (context) => {
   let batch = null;
   await context.test("a script's ai is refused until the app's owners and admins allow bots and pictures", async () => {
     await save("judge", "action", work(one));
-    await assert.rejects(press("judge", { id: mail.id }), { message: "Something went wrong in “judge”: Error: this app may not use bots and pictures: the home's owners and admins allow them in the app's Logic tab", code: "apps_script_failed" });
+    await assert.rejects(press("judge", { id: mail.id }), { message: "Something went wrong in “judge”: this app may not use bots and pictures: the home's owners and admins allow them in the app's Logic tab", code: "apps_script_failed" });
     await knex("apps").where({ id: appId }).update({ connected_access: JSON.stringify(["ai"]) });
   });
 
@@ -96,7 +96,7 @@ test("bots and pictures for apps' scripts", async (context) => {
     };
     for (const [key, [code, refusal]] of Object.entries(refusals)) {
       await save(key.toLowerCase(), "action", code);
-      await assert.rejects(press(key.toLowerCase(), { id: mail.id }), { message: `Something went wrong in “${key.toLowerCase()}”: Error: ${refusal}`, code: "apps_script_failed" }, key);
+      await assert.rejects(press(key.toLowerCase(), { id: mail.id }), { message: `Something went wrong in “${key.toLowerCase()}”: ${refusal}`, code: "apps_script_failed" }, key);
     }
   });
 
@@ -105,7 +105,7 @@ test("bots and pictures for apps' scripts", async (context) => {
     // fails leaves nothing it queued (D-140). A third button makes three.
     assert.equal((await jobs()).filter((job) => job.kind === "ai_batch").length, 2);
     await press("judge", { id: mail.id });
-    await assert.rejects(press("judge", { id: mail.id }), { message: "Something went wrong in “judge”: Error: this app already has 3 batches for a bot waiting or running: try again once one is done", code: "apps_script_failed" });
+    await assert.rejects(press("judge", { id: mail.id }), { message: "Something went wrong in “judge”: this app already has 3 batches for a bot waiting or running: try again once one is done", code: "apps_script_failed" });
     await knex("app_jobs").where({ app_id: appId }).update({ status: "done" });
     await press("judge", { id: mail.id });
   });
@@ -127,7 +127,7 @@ test("bots and pictures for apps' scripts", async (context) => {
 
   await context.test("a public app's visitor can't use bots and pictures", async () => {
     const queued = (await jobs()).length;
-    await assert.rejects(press("judge", { id: mail.id }, { visitor: { signedIn: false, email: "" }, access: {} }), { message: "Something went wrong in “judge”: Error: bots and pictures are for the home's people: a public app's visitors can't use them", code: "apps_script_failed" });
+    await assert.rejects(press("judge", { id: mail.id }, { visitor: { signedIn: false, email: "" }, access: {} }), { message: "Something went wrong in “judge”: bots and pictures are for the home's people: a public app's visitors can't use them", code: "apps_script_failed" });
     assert.equal((await jobs()).length, queued);
   });
 

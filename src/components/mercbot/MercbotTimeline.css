@@ -324,6 +324,14 @@
   border-radius: 10px;
 }
 
+/* An attached image that couldn't load: a tile the frame's width, which says so (.mb-picture-failed). */
+.mb-bubble__picture--failed {
+  width: 240px;
+  aspect-ratio: 4 / 3;
+  border: 1px solid rgb(var(--v-theme-outline-variant));
+  background: rgb(var(--v-theme-surface-container-high));
+}
+
 /* A long name wraps inside the bubble, which a phone narrows to leave the message's actions room beside it. */
 .mb-bubble__file-name {
   min-width: 0;

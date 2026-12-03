@@ -1,6 +1,7 @@
 <script setup>
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { useEscapeToClose } from "@/components/mercbot/useEscapeToClose.js";
+import { useViewerFocus } from "@/components/mercbot/useViewerFocus.js";
 import ViewActions from "./ViewActions.vue";
 import ViewSurface from "./ViewSurface.vue";
 
@@ -15,10 +16,14 @@ const loaded = ref(null);
 const missing = ref(false);
 const reloads = ref(0);
 useEscapeToClose(() => emit("close"));
+// It keeps the keyboard while open, as the other full-screen viewers do: focus moves in, Tab goes round inside, and focus
+// goes back to what opened it as it closes.
+const root = ref(null);
+useViewerFocus(computed(() => ({ $el: root.value })));
 </script>
 
 <template>
-  <div class="mb-view-viewer" role="dialog" :aria-label="loaded?.app.name || props.title" @click.self="emit('close')">
+  <div ref="root" class="mb-view-viewer" role="dialog" aria-modal="true" :aria-label="loaded?.app.name || props.title" @click.self="emit('close')">
     <v-theme-provider theme="dark" with-background class="mb-view-viewer__bar">
       <v-icon icon="$dashboard" size="20" />
       <span class="mb-view-viewer__name">{{ loaded?.app.name || title }}</span>
@@ -65,7 +70,9 @@ useEscapeToClose(() => emit("close"));
   white-space: nowrap;
 }
 
+/* A 32px circle with a 48px target around it. */
 .mb-view-viewer__close {
+  position: relative;
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -77,6 +84,12 @@ useEscapeToClose(() => emit("close"));
   background: rgba(var(--v-theme-on-surface), 0.16);
   color: rgb(var(--v-theme-on-surface));
   cursor: pointer;
+}
+
+.mb-view-viewer__close::before {
+  content: "";
+  position: absolute;
+  inset: -8px;
 }
 
 .mb-view-viewer__body {

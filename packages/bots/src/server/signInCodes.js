@@ -129,17 +129,33 @@ async function codeIn(entry, since, matches) {
   return null;
 }
 
-/** The newest code in any of the mailboxes from the last `wait.minutes`, trying `wait.tries` times. */
+/**
+ * The newest code in any of the mailboxes from the last `wait.minutes`, trying `wait.tries` times (`found`, or null),
+ * and the mailboxes the last look couldn't read, each with why (`unread`): a mailbox whose sign-in expired is never
+ * taken for one with no code. Once none can be read, it stops looking.
+ * @returns {Promise<{ found: object | null, unread: Array<{ account: string, why: string }> }>}
+ */
 async function newestCode(mailboxes, matches, wait) {
   const since = new Date(Date.now() - wait.minutes * 60 * 1000);
+  let unread = [];
   for (let attempt = 0; attempt < wait.tries; attempt += 1) {
     if (attempt) await pause(wait.everyMs);
-    const codes = await Promise.all(mailboxes.map((entry) => codeIn(entry, since, matches).catch(() => null)));
+    unread = [];
+    const looked = (entry) => codeIn(entry, since, matches).catch((error) => {
+      unread.push({ account: entry.account, why: error instanceof ConnectedAppError ? error.message : "it didn't answer just now." });
+      return null;
+    });
+    const codes = await Promise.all(mailboxes.map(looked));
     const found = codes.filter(Boolean).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0];
-    if (found) return found;
+    if (found) return { found, unread: [] };
+    if (unread.length === mailboxes.length) break;
   }
-  return null;
+  return { found: null, unread };
 }
+
+/** The mailboxes a look couldn't read, each with why, in one line. */
+const unreadLine = (unread) =>
+  `Couldn't read ${unread.map(({ account, why }) => `${account} (${why})`).join("; ")}, so the code wasn't looked for there.`;
 
 /** The chat's line for a code typed in: where it came from and where it went, never the code. */
 const typedIn = (detail) => eventMessage("Typed in the sign-in code from your email", detail);
@@ -256,7 +272,13 @@ export function buildSignInCodeTools({
         note: "None of the person's own mailboxes can be read. Use ask_for_login with kind code, so they type it into the secure form."
       };
     }
-    const found = await newestCode(mailboxes, (email) => fromSite(email, pageSite), CODE_MAIL);
+    const { found, unread } = await newestCode(mailboxes, (email) => fromSite(email, pageSite), CODE_MAIL);
+    if (!found && unread.length) {
+      return {
+        status: "inbox not read",
+        note: `${unreadLine(unread)} Tell the person in a line; if they'd rather not sign it in again, use ask_for_login with kind code.`
+      };
+    }
     if (!found) {
       return {
         status: "no code found",
@@ -359,16 +381,22 @@ export const SIGN_IN_CODE_ACTIONS = {
     async run({ integrations, call, computer, computerId }, { url, site, from }) {
       const { skip = {} } = await integrations.toolSwitches(call);
       const mailboxes = await ownMailboxes({ integrations, call, skip: skip.read_email || [] });
-      const found = mailboxes.length ? await newestCode(mailboxes, (email) => senderOf(email) === from, { ...CODE_MAIL, tries: 1 }) : null;
+      const looked = mailboxes.length ? await newestCode(mailboxes, (email) => senderOf(email) === from, { ...CODE_MAIL, tries: 1 }) : null;
+      const found = looked?.found ?? null;
       const couldnt = (why) => eventMessage("Couldn't type in the sign-in code", why);
-      if (!found) return couldnt(`No email with a code from ${from} came to their own inboxes in the last ${CODE_MAIL.minutes} minutes.`);
+      if (!found && looked?.unread.length) return couldnt(`${unreadLine(looked.unread)} Once it can be read, ask again.`);
+      if (!found) {
+        return couldnt(
+          `No email with a code from ${from} came to their own inboxes in the last ${CODE_MAIL.minutes} minutes. Ask the site to send a new code, then ask again.`
+        );
+      }
       let result;
       try {
         result = await computer.fill(String(computerId), { site, code: found.code, onlyAt: url });
       } catch (error) {
         return couldnt(`${error.message} It was for ${url}.`);
       }
-      if (!result.filled.includes("code")) return couldnt(`The page ${url} has no field for a code right now.`);
+      if (!result.filled.includes("code")) return couldnt(`The page ${url} has no field for a code right now. Open the page that asks for the code, then ask again.`);
       return typedIn(
         `Typed in the sign-in code ${from} emailed to ${found.account}, without showing it, into ${url}, as they said yes, on ` +
           `this chat's computer. ${SIGN_IN_LINE}`

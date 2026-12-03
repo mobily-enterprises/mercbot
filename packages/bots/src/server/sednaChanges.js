@@ -39,13 +39,21 @@ export function ownTeam(person, wanted = "", suggested = []) {
   const text = String(wanted ?? "").trim().toLowerCase();
   if (text) {
     const team = person.teams.find((entry) => entry.id === text || entry.name.toLowerCase() === text);
-    if (!team) throw new ConnectedAppError(`${wanted} isn't one of the person's Sedna teams (${teamNames(person)}). Ask which with ask_with_options.`);
+    if (!team) {
+      throw new ConnectedAppError(`${wanted} isn't one of the person's Sedna teams (${teamNames(person)}). Ask which with ask_with_options.`, {
+        person: `the team it comes from isn't one of your Sedna teams any more (${teamNames(person)}). Ask the bot to write it again from one of them.`
+      });
+    }
     return team;
   }
   const preferred = person.teams.filter((team) => suggested.includes(team.id));
   const choices = preferred.length ? preferred : person.teams;
   if (choices.length === 1) return choices[0];
-  if (!choices.length) throw new ConnectedAppError("The person's Sedna user is in no team, so nothing can be sent from Sedna for them. Say so plainly.");
+  if (!choices.length) {
+    throw new ConnectedAppError("The person's Sedna user is in no team, so nothing can be sent from Sedna for them. Say so plainly.", {
+      person: "your Sedna user is in no team, so nothing can be sent from Sedna for you. An admin of your Sedna organisation adds you to one."
+    });
+  }
   throw new ConnectedAppError(`Which of the person's Sedna teams should it come from: ${choices.map((team) => team.name).join(", ")}? Ask with ask_with_options, then give team.`);
 }
 
@@ -178,12 +186,16 @@ export async function sendMessage(access, person, team, message, files = [], com
     }
     const id = await saveDraft(access, person, team, message);
     if (!id) {
-      throw new SednaUncertainError("Sedna saved a draft but didn't say its id, so the attachments weren't added and it wasn't sent. It's in the person's Sedna Drafts: they finish it there.");
+      throw new SednaUncertainError(
+        "Sedna saved a draft but didn't say its id, so the attachments weren't added and it wasn't sent. It's in the person's Sedna Drafts: they finish it there.",
+        { person: "Sedna saved it as a draft without its attachments. Finish it in your Sedna Drafts." }
+      );
     }
     try {
       for (const file of files) await upload(access, id, file);
       await sednaCall(access, "POST", `/message/${id}/send`, { params });
     } catch (error) {
+      error.person = `${error.person || error.message} What was made so far is in your Sedna Drafts: finish or delete it there.`;
       error.message = `${error.message} What was made so far is a draft in the person's Sedna Drafts (Sedna id ${id}): they finish or delete it there.`;
       throw error;
     }

@@ -34,8 +34,12 @@ onMounted(load);
       {{ failed }}
       <template #append><v-btn variant="text" size="small" @click="load">Try again</v-btn></template>
     </v-alert>
-    <p v-else-if="failed" class="mb-share__note">{{ failed }}</p>
-    <p v-else-if="!template" class="mb-share__note">Loading…</p>
+    <p v-else-if="failed" class="mb-share__note">
+      {{ failed }}
+      <router-link :to="paths.page('/', { surface: 'templates' })">Browse bot templates</router-link>
+    </p>
+    <!-- While it's read: the card's shape (its cover, name, words and Add), so nothing jumps when it comes. -->
+    <v-skeleton-loader v-else-if="!template" class="mb-share__card" type="image, heading, paragraph, button" loading-text="Loading the bot" />
     <section v-else class="mb-share__card">
       <div class="mb-share__cover" :style="{ background: `linear-gradient(160deg, ${template.color}33, ${template.color}0d)` }">
         <MercbotAvatar :bot="{ id: `template-${template.slug}`, name: template.name, color: template.color, shape: template.shape }" :size="96" still />
@@ -51,7 +55,7 @@ onMounted(load);
         <router-link class="mb-share__add" :to="{ path: paths.page('/', { surface: 'start' }), query: { template: template.slug } }">Add to Mercbot</router-link>
       </div>
     </section>
-    <p class="mb-share__new">New to Mercbot? <router-link :to="paths.page('/login', { surface: 'auth' })">Create an account</router-link>, then come back to this link.</p>
+    <p v-if="!failed || retryable" class="mb-share__new">New to Mercbot? <router-link :to="paths.page('/login', { surface: 'auth' })">Create an account</router-link>, then come back to this link.</p>
   </div>
 </template>
 

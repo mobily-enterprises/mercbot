@@ -61,7 +61,7 @@ test("Add bots: Describe the bot you need, then Edit its template: Ask for chang
     expect(first.skills[0].name).toBe("Getting started");
 
     // One call with the whole draft and the request; what changed is highlighted, word by word in the instructions.
-    await dialog.getByRole("textbox", { name: "What should change?" }).fill("Feed the fish on Fridays too.");
+    await dialog.getByRole("textbox", { name: "Ask for changes" }).fill("Feed the fish on Fridays too.");
     const changed = drafted(page);
     await dialog.getByRole("button", { name: "Ask for changes" }).click();
     expect((await changed).request().postDataJSON()).toEqual({ purpose: "change", draft: first, request: "Feed the fish on Fridays too." });

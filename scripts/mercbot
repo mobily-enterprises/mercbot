@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # mercbot: a person's own copy of Mercbot on their computer (D-81; docs/standalone-plan.md, change 7).
 #
-#   mercbot start | stop | status | open | new-key | backup [FILE] | restore FILE | upgrade RELEASE.tar.gz
+#   mercbot start | stop | status | open | new-key | backup [FILE] | restore FILE | upgrade RELEASE.tar.gz | --help
+#
+# Each long step says so as it starts, on standard error; standard output keeps what each command answers, and every
+# refusal goes to standard error, with exit 1 (2 for a command it doesn't have).
 #
 # Everything lives in MERCBOT_HOME (~/.local/share/mercbot), outside every release:
 #   releases/<version>/  the releases; `current` links the one that runs, and the one before is kept
@@ -20,6 +23,11 @@ MERCBOT_LOGS="See why with: journalctl --user -u $MERCBOT_SERVICE -n 50"
 mercbot_fail() {
   printf '%s\n' "$1" >&2
   exit 1
+}
+
+# A long step's start, said on standard error, so standard output keeps the result (`mercbot backup`'s archive).
+mercbot_step() {
+  printf '%s\n' "$1" >&2
 }
 
 # The settings, exported as the service gets them (systemd's EnvironmentFile): NAME=value lines and # comments, a
@@ -92,12 +100,14 @@ UNIT
   systemctl --user daemon-reload
 }
 
-# Waits up to three minutes for Mercbot to answer, and says where it is.
+# Waits up to three minutes for Mercbot to answer, saying once that it waits, and says where it is.
 mercbot_wait() {
-  local until=$((SECONDS + 180))
+  local until=$((SECONDS + 180)) said=
   while ! mercbot_healthy; do
     mercbot_running || mercbot_fail "Mercbot stopped while starting. $MERCBOT_LOGS"
     [ "$SECONDS" -lt "$until" ] || mercbot_fail "Mercbot hasn't answered at $(mercbot_address) in three minutes. $MERCBOT_LOGS"
+    [ -n "$said" ] || mercbot_step "Waiting for Mercbot to answer at $(mercbot_address). It can take a minute."
+    said=1
     sleep 1
   done
   echo "Mercbot is running at $(mercbot_address). Open it with: mercbot open"
@@ -177,6 +187,7 @@ mercbot_backup() {
     mkdir -p -m 700 "$MERCBOT_HOME/backups"
     archive="$MERCBOT_HOME/backups/mercbot-$(mercbot_version)-$(date -u +%Y%m%d-%H%M%S).tar.gz"
   fi
+  mercbot_step "Backing up Mercbot's database, data and settings."
   work="$(mktemp -d "$MERCBOT_HOME/backup.XXXXXX")"
   mercbot_pg pg_dump --format=custom --no-owner --file="$work/database.dump" ||
     { rm -rf "$work"; mercbot_fail "Mercbot couldn't save its database, so there's no backup."; }
@@ -213,7 +224,8 @@ mercbot_restore_database() { # dump
 }
 
 # The database migrated by a release's own migrations.
-mercbot_migrate() { # release
+mercbot_migrate() { # release version
+  mercbot_step "Bringing the database up to date for Mercbot $2."
   (cd "$1" && npm run --silent db:migrate)
 }
 
@@ -234,7 +246,8 @@ mercbot_switch() { # version
 # release before), else with this one, which brings the database up to date. What was there is kept beside.
 mercbot_restore() { # archive
   local archive="${1:-}" work version stamp settings was_running=
-  [ -f "$archive" ] || mercbot_fail "Name the backup to bring back: mercbot restore FILE"
+  [ -n "$archive" ] || mercbot_fail "Name the backup to bring back: mercbot restore FILE"
+  [ -f "$archive" ] || mercbot_fail "There's no backup at $archive."
   work="$(mktemp -d "$MERCBOT_HOME/restore.XXXXXX")"
   tar -xzf "$archive" -C "$work" || { rm -rf "$work"; mercbot_fail "$archive can't be read as a backup."; }
   for part in version mercbot.env database.dump data; do
@@ -247,6 +260,7 @@ mercbot_restore() { # archive
     rm -rf "$work"
     mercbot_fail "$archive comes from Mercbot $version, newer than this copy's $(mercbot_version). Upgrade first with: mercbot upgrade"
   fi
+  mercbot_step "Stopping Mercbot to bring back $archive."
   mercbot_running && was_running=1
   systemctl --user stop "$MERCBOT_SERVICE" 2>/dev/null || true
   if ! mercbot_restore_database "$work/database.dump"; then
@@ -264,7 +278,11 @@ mercbot_restore() { # archive
   rm -rf "$work"
   mercbot_settings
   [ ! -d "$MERCBOT_HOME/releases/$version" ] || mercbot_switch "$version"
-  mercbot_migrate "$MERCBOT_HOME/current" || mercbot_fail "Mercbot $(mercbot_version) couldn't bring the restored database up to date."
+  # Mercbot isn't started on a database its release can't use. Restoring again replaces that database whole.
+  mercbot_migrate "$MERCBOT_HOME/current" "$(mercbot_version)" || mercbot_fail "\
+Mercbot $(mercbot_version) couldn't bring the restored database up to date, so Mercbot wasn't started.
+Once the reason above is fixed, bring the backup back again with: mercbot restore $archive
+What was there before is kept as $MERCBOT_DATA_DIR.before-restore-$stamp and $MERCBOT_HOME/mercbot.env.before-restore-$stamp."
   echo "Brought back $archive, with Mercbot $(mercbot_version). What was there before is kept as" \
     "$MERCBOT_DATA_DIR.before-restore-$stamp and $MERCBOT_HOME/mercbot.env.before-restore-$stamp."
   [ -z "$was_running" ] || mercbot_start
@@ -276,7 +294,8 @@ mercbot_restore() { # archive
 # A migration that fails puts the database back from the backup, and the release before starts again.
 mercbot_upgrade() { # release archive
   local archive="${1:-}" work version previous release backup was_running= kept dump
-  [ -f "$archive" ] || mercbot_fail "Name the new release's archive: mercbot upgrade mercbot-<version>.tar.gz"
+  [ -n "$archive" ] || mercbot_fail "Name the new release's archive: mercbot upgrade mercbot-<version>.tar.gz"
+  [ -f "$archive" ] || mercbot_fail "There's no release archive at $archive."
   previous="$(mercbot_version)" || mercbot_fail "Mercbot isn't installed in $MERCBOT_HOME. Run Mercbot's installer."
   mkdir -p "$MERCBOT_HOME/releases"
   work="$(mktemp -d "$MERCBOT_HOME/releases/.new.XXXXXX")"
@@ -296,12 +315,17 @@ mercbot_upgrade() { # release archive
   release="$MERCBOT_HOME/releases/$version"
   rm -rf "$release"
   mv "$work" "$release"
+  mercbot_step "Preparing Mercbot $version beside $previous, which runs on meanwhile. This takes a few minutes."
   (cd "$release" && MERCBOT_TOOLS_STORE="${MERCBOT_TOOLS_STORE:-$HOME/.cache/mercbot-tools}" npm run --silent deploy:prepare &&
     npm run --silent build) || mercbot_fail "Mercbot $version couldn't be prepared; this copy still runs $previous."
+  mercbot_step "Stopping Mercbot $previous to back it up and move it to $version."
   mercbot_running && was_running=1
   systemctl --user stop "$MERCBOT_SERVICE" 2>/dev/null || true
-  backup="$(mercbot_backup)" || { [ -z "$was_running" ] || mercbot_start; exit 1; }
-  if ! mercbot_migrate "$release"; then
+  if ! backup="$(mercbot_backup)"; then
+    [ -z "$was_running" ] || mercbot_start >/dev/null
+    mercbot_fail "The upgrade to Mercbot $version stopped there, before changing anything: Mercbot $previous runs on."
+  fi
+  if ! mercbot_migrate "$release" "$version"; then
     dump="$(mktemp "$MERCBOT_HOME/restore.XXXXXX")"
     tar -xzf "$backup" -O database.dump >"$dump" && mercbot_restore_database "$dump" ||
       mercbot_fail "Mercbot $version couldn't migrate the database, nor put it back. Bring it back with: mercbot restore $backup"
@@ -319,12 +343,34 @@ mercbot_upgrade() { # release archive
   [ -z "$was_running" ] || mercbot_start
 }
 
+MERCBOT_USAGE="Usage: mercbot start | stop | status | open | new-key | backup [FILE] | restore FILE | upgrade RELEASE.tar.gz"
+
+mercbot_help() {
+  cat <<HELP
+$MERCBOT_USAGE
+
+  start            Start Mercbot, and keep it running after this computer restarts
+  stop             Stop Mercbot until the next mercbot start
+  status           Say whether Mercbot is running and where: exit 0 running, 1 not answering, 3 stopped
+  open             Open Mercbot in your browser with its key
+  new-key          Give Mercbot a new key, which signs every browser out
+  backup [FILE]    Save the database, the data and the settings in one archive, for you alone
+  restore FILE     Bring a backup back, keeping what was there beside it
+  upgrade ARCHIVE  Move to a new release of Mercbot, backing up first
+
+Mercbot lives in $MERCBOT_HOME.
+HELP
+}
+
 mercbot_main() {
   set -euo pipefail
   umask 077
   local command="${1:-}" archive
   shift || true
   case "$command" in
+  --help | -h | help)
+    mercbot_help
+    ;;
   start | stop | status | open | new-key | restore | upgrade)
     mercbot_settings
     "mercbot_${command//-/_}" "$@"
@@ -335,7 +381,8 @@ mercbot_main() {
     echo "Mercbot's backup is $archive. It holds the vault key and Mercbot's key: keep it where only you can read it."
     ;;
   *)
-    echo "Usage: mercbot start | stop | status | open | new-key | backup [FILE] | restore FILE | upgrade RELEASE.tar.gz" >&2
+    [ -z "$command" ] || printf 'mercbot has no command called "%s".\n' "$command" >&2
+    printf '%s\nSee what each one does with: mercbot --help\n' "$MERCBOT_USAGE" >&2
     exit 2
     ;;
   esac

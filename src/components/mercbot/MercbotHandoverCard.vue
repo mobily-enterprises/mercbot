@@ -1,10 +1,12 @@
 <script setup>
 import { computed, ref } from "vue";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import MercbotVncScreen from "./MercbotVncScreen.vue";
 import { screenshotUrl, useComputerStream } from "./computerApi.js";
 
 // "Your turn" card when a bot needs the person on the chat's computer (D14, D16, D-197). Only the person it asked
-// settles it (D-46); anyone who can open the chat may take the computer over.
+// settles it (D-46); anyone who can open the chat may take the computer over. Skip or I'm done is asked once: both are
+// pending (v-pending) until the answer, and ready again if it didn't go through (the `settle` event's second argument).
 const props = defineProps({
   chatId: { type: String, required: true },
   message: { type: Object, required: true },
@@ -21,9 +23,20 @@ const shownLive = computed(() => pending.value && props.live);
 const { state } = useComputerStream(computed(() => props.chatId), shownLive);
 const expanded = ref(false);
 const image = computed(() => (props.message.body.screenshot ? screenshotUrl(props.chatId, props.message.body.screenshot) : ""));
+// The screenshot whose picture didn't load (the computer's files cleared): the screen says so in its place.
+const failedScreen = ref("");
+const screenFailed = (src) => { failedScreen.value = src; };
 const turn = computed(() => (mine.value ? "Your turn" : `${props.message.body.for.name}'s turn`));
 const outcome = computed(() => ({ pending: turn.value, skipped: "Skipped", replaced: "Replaced" })[props.message.body.status] || "Done");
 const summary = computed(() => `${outcome.value} · ${props.message.body.task}`);
+
+// The outcome being asked ("skipped" or "done"), or "" while neither is.
+const settling = ref("");
+function settle(outcome) {
+  if (settling.value) return;
+  settling.value = outcome;
+  emit("settle", outcome, () => { settling.value = ""; });
+}
 </script>
 
 <template>
@@ -35,13 +48,14 @@ const summary = computed(() => `${outcome.value} · ${props.message.body.task}`)
     </div>
     <div class="mb-handover__screen">
       <MercbotVncScreen v-if="shownLive && state === 'awake'" :chat-id="chatId" awake />
-      <img v-else-if="image" :src="image" alt="">
+      <p v-else-if="image && failedScreen === image" class="mb-handover__failed mb-picture-failed"><v-icon icon="$image" size="24" aria-hidden="true" /><span class="mb-picture-failed__words">This screenshot couldn't load.</span></p>
+      <img v-else-if="image" :src="image" alt="" @error="screenFailed(image)">
     </div>
     <div v-if="pending" class="mb-handover__actions">
       <p v-if="!mine" class="mb-handover__waiting">Waiting for {{ message.body.for.name }}</p>
       <template v-else>
-        <button type="button" class="mb-handover__button" @click="emit('settle', 'skipped')">Skip</button>
-        <button type="button" class="mb-handover__button" @click="emit('settle', 'done')">I'm done</button>
+        <button v-pending="Boolean(settling)" type="button" class="mb-handover__button" @click="settle('skipped')">{{ settling === "skipped" ? "Skipping…" : "Skip" }}</button>
+        <button v-pending="Boolean(settling)" type="button" class="mb-handover__button" @click="settle('done')">{{ settling === "done" ? "Handing back…" : "I'm done" }}</button>
       </template>
       <button type="button" class="mb-handover__button mb-handover__button--dark" @click="emit('take-over')">Take over</button>
     </div>
@@ -96,6 +110,25 @@ const summary = computed(() => `${outcome.value} · ${props.message.body.task}`)
 .mb-handover__screen {
   height: 300px;
   background: rgb(var(--v-theme-surface-container-high));
+}
+
+/* A screenshot that couldn't load says so, filling the screen's place. */
+.mb-handover__failed {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 100%;
+  margin: 0;
+  padding: 12px;
+  color: rgb(var(--v-theme-on-surface-variant));
+  text-align: center;
+}
+
+.mb-handover__failed .mb-picture-failed__words {
+  font-size: 13px;
+  line-height: 18px;
 }
 
 .mb-handover__screen img {

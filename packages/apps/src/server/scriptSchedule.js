@@ -13,13 +13,6 @@ export function nextSlot({ every, at = "00:00", day = 1, days = null, dayOfMonth
     next.setUTCMinutes(Math.floor(next.getUTCMinutes() / 15) * 15 + 15);
     return next;
   }
-  if (every === "hour") {
-    const next = new Date(from);
-    next.setUTCSeconds(0, 0);
-    next.setUTCMinutes(minute);
-    if (next <= from) next.setUTCHours(next.getUTCHours() + 1);
-    return next;
-  }
   const parts = (date) =>
     Object.fromEntries(
       new Intl.DateTimeFormat("en-US", {
@@ -35,6 +28,18 @@ export function nextSlot({ every, at = "00:00", day = 1, days = null, dayOfMonth
         .formatToParts(date)
         .map((part) => [part.type, part.value])
     );
+  // Every hour at `at`'s minutes on the local clock: a zone half or three quarters of an hour off UTC (Kolkata,
+  // Kathmandu) runs its :00 job at its own :00, as the person reads it.
+  if (every === "hour") {
+    const local = parts(from);
+    const offset = (Date.UTC(Number(local.year), Number(local.month) - 1, Number(local.day), Number(local.hour), Number(local.minute)) -
+      Math.floor(from.getTime() / 60000) * 60000) / 60000;
+    const next = new Date(from);
+    next.setUTCSeconds(0, 0);
+    next.setUTCMinutes((((minute - offset) % 60) + 60) % 60);
+    while (next <= from) next.setUTCHours(next.getUTCHours() + 1);
+    return next;
+  }
   /** Whether a local day (its parts) is one the job runs on. */
   const runsOn = (local) => {
     const weekday = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(local.weekday);

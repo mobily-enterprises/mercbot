@@ -29,10 +29,15 @@ for one person with no chat, and the runner that does the AI work scripts queue.
   the job's person as it comes, its steps saved, so a server that takes it over goes on from the first unanswered item;
   the items' texts are dropped once done. An `ai_picture` is checked (prompt, then picture), made with the home's picture
   model and attached to the record's field. Both run inside the meter as the person; what can't go on fails the job with
-  why (`apps.jobs.fail`), in words for the person who reads it in the Logic tab: a picture's every refusal is "<Bot>
+  why (`apps.jobs.fail`), in words for the person who reads it in the Logic tab: a batch stopped by a refusal (the
+  meter's, D-73, or the data gate's) says it in its own words, and one stopped by the AI provider or anything else on
+  Mercbot's side says "It stopped at an item: the AI provider couldn't answer just now." or "…something went wrong on
+  Mercbot's side." with "Try again in a moment.", its cause logged (`stoppedBy`); a picture's every refusal is "<Bot>
   couldn't make the picture: <why>", the why the checker's own sentence when it gives one (D-90), else Mercbot's ("That
-  picture can't be made from this description, so none was made.", "Pictures aren't set up on this copy of Mercbot.";
-  `pictureMaker.js` `pictureRefused`, `PictureError.forPerson`), never the instructions a bot is given.
+  picture can't be made from this description, so none was made.", "Pictures aren't set up on this copy of Mercbot.",
+  and for the picture service's own refusal or failure "The picture service wouldn't draw that description…" or "The
+  picture service failed just now, so none was made. Try again in a few minutes."; `pictureMaker.js` `pictureRefused`,
+  `PictureError.forPerson`), never the instructions a bot is given nor the service's own code or message.
 - The Builder's script guide names the `connected` and `ai` calls, and each prompt says which connected apps the app may
   use (with each action's inputs) and whether it may use bots and pictures.
 

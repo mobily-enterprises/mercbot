@@ -120,7 +120,7 @@
             "sort": "-received",
             "name": "feedback",
             "title": "=row.comments",
-            "overline": "=row.about + (row.name != \"\" ? \" · \" + row.name : \"\")",
+            "overline": "=[row.about, row.name].filter(s, s != \"\").join(\" · \")",
             "image": "=string(int(row.rating))",
             "colour": "=rating_colour(row.rating)",
             "chip": {
@@ -131,7 +131,7 @@
             "add": false,
             "supporting": "=row.wants_reply ? \"Wants a reply\" : \"\"",
             "search": "Find feedback",
-            "empty": "No feedback yet: share the public page."
+            "empty": "Nothing new to read: share the public page, and what customers send shows here."
           },
           {
             "type": "supporting",
@@ -146,7 +146,7 @@
                 "sort": "-received",
                 "name": "feedback",
                 "title": "=row.comments",
-                "overline": "=row.about + (row.name != \"\" ? \" · \" + row.name : \"\")",
+                "overline": "=[row.about, row.name].filter(s, s != \"\").join(\" · \")",
                 "image": "=string(int(row.rating))",
                 "colour": "=rating_colour(row.rating)",
                 "chip": {
@@ -426,6 +426,7 @@
       }
     ]
   },
+  "sampleDay": "2026-11-27",
   "sample": {
     "feedback": [
       {

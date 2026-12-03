@@ -129,6 +129,11 @@ function realIn(dirs, virtualPath, { reading }) {
 }
 
 const outside = () => new FilesError(400, "That's not one of the bot's files.", { code: "files_path_outside" });
+/** The refusal for a name already taken where something would go (`target`, its real path), naming it. */
+const nameTaken = (target) => new FilesError(409, `There's already a file or folder called ${path.basename(target)} there. Choose another name.`, {
+  code: "files_destination_taken",
+  params: { name: path.basename(target) }
+});
 const fileGone = () => new FilesError(404, "That file isn't there any more.", { code: "files_file_gone" });
 
 /** The place's folders by their link-free real paths, as [name, real folder, prefix], to tell where a link leads. */
@@ -683,9 +688,7 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
         code: "files_file_destination_invalid"
       });
     }
-    if (await fs.lstat(target).then(() => true, () => false)) {
-      throw new FilesError(409, "There's already a file there.", { code: "files_destination_taken" });
-    }
+    if (await fs.lstat(target).then(() => true, () => false)) throw nameTaken(target);
     if (source.stat.isDirectory() && (target + path.sep).startsWith(source.real + path.sep)) {
       throw new FilesError(400, "A folder can't go inside itself.", { code: "files_folder_into_itself" });
     }
@@ -697,7 +700,9 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
   async function remove(place, virtualPath) {
     const entry = await existingEntry(place, virtualPath, { folder: true });
     if (!entry.stat.isDirectory()) return fs.unlink(entry.real);
-    if ((await fs.readdir(entry.real)).length) throw new FilesError(409, "That folder isn't empty.", { code: "files_folder_not_empty" });
+    if ((await fs.readdir(entry.real)).length) {
+      throw new FilesError(409, "That folder isn't empty. Move or delete what's in it first.", { code: "files_folder_not_empty" });
+    }
     await fs.rmdir(entry.real);
   }
 
@@ -710,7 +715,7 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
       });
     }
     const stat = await fs.lstat(target).catch(() => null);
-    if (stat && !stat.isDirectory()) throw new FilesError(409, "There's already a file there.", { code: "files_destination_taken" });
+    if (stat && !stat.isDirectory()) throw nameTaken(target);
     await fs.mkdir(target, { recursive: true });
   }
 

@@ -13,7 +13,7 @@ import * as sedna from "./sednaChanges.js";
 // workflows, so a test copy connected to a real Sedna logs it instead (sendOrSimulate, D-69), after every check a live
 // copy makes.
 
-/** Why the person can't use Sedna, and what they do about it. */
+/** Why the person can't use Sedna, and what they do about it, as the bot is told it. */
 export function nobodyInSedna(who) {
   const fix = "Say so plainly in a line; don't use Sedna another way.";
   if (who.asked) {
@@ -24,6 +24,17 @@ export function nobodyInSedna(who) {
   return "The person isn't matched to a Sedna user: no Sedna user has their email address. They pick themselves in Connect apps (Sedna, " +
     `Who you are in Sedna), and an owner or admin confirms it; until then their bot uses nothing in Sedna. ${fix}`;
 }
+
+/** The same, in the person's own words, for a card they pressed (a Sedna draft's Send). */
+function nobodyInSednaForPerson(who) {
+  if (who.asked) return `you picked ${who.asked.name} as yourself in Sedna, and an owner or admin of the home still has to confirm it in Connect apps (Sedna, People).`;
+  if (who.taken) return `Sedna's user with your email address, ${who.taken}, is confirmed for someone else in this home. An owner or admin sorts it out in Connect apps (Sedna, People).`;
+  if (who.gone) return `the Sedna user confirmed for you, ${who.gone}, is archived or gone in Sedna. Pick yourself again in Connect apps (Sedna).`;
+  return "you aren't matched to a Sedna user, as no Sedna user has your email address. Pick yourself in Connect apps (Sedna, Who you are in Sedna), and an owner or admin confirms it.";
+}
+
+/** The refusal for a person who is no one in Sedna (`who`, integrations' appPerson): the bot's words and theirs. */
+export const nobodyInSednaError = (who) => new ConnectedAppError(nobodyInSedna(who), { person: nobodyInSednaForPerson(who) });
 
 /** The key and address of a connected Sedna, with a refused key made again once (sednaApi.js). */
 export const sednaAccess = ({ integrations, call }, entry) => ({
@@ -39,7 +50,7 @@ export const sednaAccess = ({ integrations, call }, entry) => ({
 async function sednaFor(context) {
   const entry = await connectedKey(context, "sedna", "Sedna");
   const who = await context.integrations.connections.appPerson(entry.id, context.call);
-  if (!who.person) throw new ConnectedAppError(nobodyInSedna(who));
+  if (!who.person) throw nobodyInSednaError(who);
   return { entry, person: who.person, access: sednaAccess(context, entry) };
 }
 

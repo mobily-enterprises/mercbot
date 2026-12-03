@@ -40,7 +40,7 @@ export function createAppPeople({ accounts, links, kindOf, keyFor, homePeople, e
     const account = await accounts.reachableAccount(accountId, options, params);
     if (!accounts.managesHome(options)) {
       throw new ConnectionError(403, "Only the home's owners and admins can say who its people are at this app.", {
-        code: "integrations_account_manage_forbidden"
+        code: "integrations_app_people_forbidden"
       });
     }
     return account;
@@ -154,7 +154,7 @@ export function createAppPeople({ accounts, links, kindOf, keyFor, homePeople, e
     const app = await managed(accountId, options);
     const person = String(userId ?? "");
     const [link] = /^\d+$/u.test(person) ? await linksOf(app, options, { userId: person, status: "asked" }) : [];
-    if (!link) throw new ConnectionError(404, "Nobody waits for that to be confirmed.", { code: "integrations_app_person_not_asked" });
+    if (!link) throw new ConnectionError(404, "There's nothing to confirm for that person any more: their pick was already confirmed or withdrawn.", { code: "integrations_app_person_not_asked" });
     const chosen = await app.kind.personById({ values: app.values, access: app.access, id: link.appUserId });
     if (!chosen) throw new ConnectionError(404, `${app.kind.name} no longer has that user.`, { code: "integrations_app_user_unknown", params: { app: app.kind.name } });
     await retryLostInsertRace(options, () => links.withTransaction(passedOn(options), async (txOptions) => {

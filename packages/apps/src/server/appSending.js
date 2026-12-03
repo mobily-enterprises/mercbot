@@ -2,11 +2,13 @@ import { retryLostInsertRace } from "@jskit-ai/database-runtime/shared";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { GateError } from "./validate.js";
 import { appBotOf } from "./appBots.js";
+import { createHomeZone } from "./homeZone.js";
 
 // Sending without a button press (D-137): an app's jobs and public forms may notify the home's members (a message from
 // the home's main bot in each one's chat with it) and send email from one of the home's connected mailboxes, each only
 // when the app's owners and admins switched it on (`apps.sending`), within a daily limit for the app (`daily`, 50 unless
-// they choose 1 to 500) counted in the database, so every server counts the same (`app_send_counts`); a public form's
+// they choose 1 to 500) counted in the database by the home's day (its time zone, D-140), so every server counts the
+// same (`app_send_counts`) and the day ends at the home's midnight; past a limit, a send is refused 429; a public form's
 // emails reach one address at most VISITOR_DAILY times a day, so a visitor can't use it to mail someone over and over.
 // Each send is in the app's activity. The bots make them (mercbot.app-connected: appMessages.js).
 const SEND_DAILY = Object.freeze({ standard: 50, max: 500 });
@@ -23,6 +25,8 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 
 /** A refusal of a send, in words for the app's people. */
 const refused = (message, code) => new GateError(409, message, { code });
+/** A send past one of its daily limits: a limit, 429, until the home's next day. */
+const limited = (message) => new GateError(429, message, { code: "apps_send_limit" });
 
 /** An app's sending settings, as stored or none: { notify, email, account, daily }. */
 export const sendingOf = (app) => ({
@@ -40,8 +44,9 @@ export const sendingOf = (app) => ({
  *   members, managers, notifyMembers, sendEmail, tellPerson)
  * @param {(options: object) => Promise<Array<{ id: string, name: string, main: boolean, archived: boolean }>>}
  *   dependencies.homeBots the home's bots, whose the app's is
+ * @param {{ today: (options: object) => Promise<string> }} [dependencies.homeZone] the home's day, which sends are counted by
  */
-export function createAppSending({ resources, connected, homeBots }) {
+export function createAppSending({ resources, connected, homeBots, homeZone = createHomeZone({ resources }) }) {
   const { apps: appRows, appSendCounts, auditEvents } = resources;
 
   /**
@@ -66,20 +71,21 @@ export function createAppSending({ resources, connected, homeBots }) {
     return sending;
   }
 
-  /** Today's counts of an app's sends (UTC day): { notices, emails }. */
+  /** Today's counts of an app's sends (the home's day): { notices, emails }. */
   async function today(app, options) {
-    const rows = await appSendCounts.queryAll({ filters: { appId: app.id, day: dayNow() } }, passedOn(options));
+    const rows = await appSendCounts.queryAll({ filters: { appId: app.id, day: await homeZone.today(options) } }, passedOn(options));
     const counts = Object.fromEntries(rows.map((row) => [row.what, row.count]));
     return { notices: counts.notice ?? 0, emails: counts.email ?? 0 };
   }
 
   /** One more of `what` today for the app, `by` at a time, when it stays within `cap`; else false. Counted under its row's lock. */
-  function counted(appId, what, cap, by, options) {
+  async function counted(appId, what, cap, by, options) {
+    const day = await homeZone.today(options);
     return retryLostInsertRace(options, () => appSendCounts.withTransaction(passedOn(options), async (txOptions) => {
-      const [row] = await appSendCounts.lockWhere({ appId, day: dayNow(), what }, txOptions);
+      const [row] = await appSendCounts.lockWhere({ appId, day, what }, txOptions);
       if ((row?.count ?? 0) + by > cap) return false;
       if (row) await appSendCounts.patch(row.id, { count: row.count + by }, { ...txOptions, returning: "none" });
-      else await appSendCounts.create({ appId, day: dayNow(), what, count: by }, { ...txOptions, returning: "none" });
+      else await appSendCounts.create({ appId, day, what, count: by }, { ...txOptions, returning: "none" });
       return true;
     }));
   }
@@ -120,7 +126,7 @@ export function createAppSending({ resources, connected, homeBots }) {
       throw refused("A notice goes to someone in the home (by id), up to 20 of them, or to \"owners\".", "apps_notify_invalid");
     }
     if (!(await counted(app.id, "notice", settings.daily, userIds.length, call))) {
-      throw refused(`This app has sent its ${settings.daily} notices for today.`, "apps_send_limit");
+      throw limited(`This app has sent its ${settings.daily} notices for today.`);
     }
     await connected().notifyMembers(call, { userIds, text: `From ${app.name}: ${words}` });
     await recorded(ctx, app, { kind: "notice", to: userIds.length });
@@ -150,11 +156,11 @@ export function createAppSending({ resources, connected, homeBots }) {
     if (visitor) {
       for (const address of addresses) {
         if (!(await counted(app.id, `to:${address}`, VISITOR_DAILY, 1, call))) {
-          throw refused(`This form has emailed ${address} ${VISITOR_DAILY} times today.`, "apps_send_limit");
+          throw limited(`This form has emailed ${address} ${VISITOR_DAILY} times today.`);
         }
       }
     }
-    if (!(await counted(app.id, "email", settings.daily, 1, call))) throw refused(`This app has sent its ${settings.daily} emails for today.`, "apps_send_limit");
+    if (!(await counted(app.id, "email", settings.daily, 1, call))) throw limited(`This app has sent its ${settings.daily} emails for today.`);
     const sent = await connected().sendEmail(call, { account: settings.account, to: addresses, subject: title, text: body });
     await recorded(ctx, app, { kind: "email", to: addresses.length, subject: title.slice(0, 120), ...(sent?.simulated ? { logged: true } : {}) });
     return { sent: addresses.length, ...(sent?.simulated ? { logged: true } : {}) };
@@ -193,7 +199,7 @@ export function createAppSending({ resources, connected, homeBots }) {
     const bot = appBotOf(app, await homeBots(call));
     if (!bot) throw refused("This home has no bot to say it: an owner or admin chooses a main bot in Settings.", "apps_bot_missing");
     if (!(await counted(app.id, `tell:${person}`, TELL.daily, 1, call))) {
-      throw refused(`This app has told this person ${TELL.daily} things today.`, "apps_send_limit");
+      throw limited(`This app has told this person ${TELL.daily} things today.`);
     }
     await connected().tellPerson(call, { appId: app.id, title: app.name, botId: bot.id, userId: person, text: words });
     await recorded(ctx, app, { kind: "message", to: 1 });
@@ -211,5 +217,3 @@ export function createAppSending({ resources, connected, homeBots }) {
   });
 }
 
-/** Today, as a send is counted: the UTC day. */
-const dayNow = () => new Date().toISOString().slice(0, 10);

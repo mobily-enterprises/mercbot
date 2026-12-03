@@ -2,6 +2,7 @@ import { computed, nextTick } from "vue";
 import { describe, expect, it, vi } from "vitest";
 import { KIND_MEANS, publicNotice, readersLine, remembersLine } from "../../src/components/mercbot/chatView.js";
 import { setCurrentHome } from "../../src/components/mercbot/homeApi.js";
+import { shellPreferences } from "../../src/components/mercbot/shellPreferences.js";
 import { entryLine, useCommonKnowledge } from "../../src/components/mercbot/useCommonKnowledge.js";
 import { madeLine, useRoomsMemory } from "../../src/components/mercbot/useRoomsMemory.js";
 
@@ -11,7 +12,7 @@ import { madeLine, useRoomsMemory } from "../../src/components/mercbot/useRoomsM
 // removes one. The routes are a stand-in that records each call.
 const calls = vi.hoisted(() => []);
 const answers = vi.hoisted(() => new Map());
-vi.mock("@jskit-ai/http-runtime/client", () => ({
+vi.mock("@jskit-ai/http-runtime/client", async (importOriginal) => ({ ...(await importOriginal()),
   createHttpClient: () => ({
     async request(url, options = {}) {
       calls.push([options.method || "GET", url]);
@@ -51,11 +52,24 @@ describe("who reads a chat, and which bots remember it", () => {
 });
 
 describe("a bot's Rooms memory on its card, and the home's common knowledge in Settings", () => {
+  // Dates in the person's language (Settings → Language, else the browser's), as the rest of the app writes them; here
+  // the viewer's en-US (tests/client/viewerDefaults.js), named, since the host's browser language isn't the test's.
   it("says when a memory was made and who asked for an entry", () => {
-    expect(madeLine("2026-11-22T14:05:00.000Z")).toBe("22 Nov, 14:05");
+    shellPreferences.language = "en-US";
+    expect(madeLine("2026-11-22T14:05:00.000Z")).toBe("Nov 22, 02:05 PM");
     expect(madeLine("not a time")).toBe("");
     expect(entryLine({ by: { id: "2", name: "Ben" }, viaBot: { id: "7", name: "Chef" } })).toBe("Ben, via Chef");
     expect(entryLine({ by: null, viaBot: null })).toBe("Someone");
+    shellPreferences.language = "system";
+  });
+
+  it("says when a memory was made in the language the person chose", () => {
+    shellPreferences.language = "it";
+    try {
+      expect(madeLine("2026-11-22T14:05:00.000Z")).toBe("22 nov, 14:05");
+    } finally {
+      shellPreferences.language = "system";
+    }
   });
 
   const entry = (id) => ({ id, text: `Entry ${id}`, by: { id: "2", name: "Ben" }, viaBot: null, createdAt: "2026-11-22T10:00:00.000Z", canRemove: true });

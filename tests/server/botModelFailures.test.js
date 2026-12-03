@@ -32,7 +32,7 @@ const unavailable = () => failure(503, "Service Unavailable", true);
 
 // The bots routes with a Stop teaching (a bot in a chat, on the chat's computer: D14) that throws `thrown`, called as the
 // page calls them.
-function stopThrowing(thrown) {
+function stopThrowing(thrown, { chatThere = true } = {}) {
   const routes = new Map();
   const http = { router: { register: (method, path, _options, handler) => routes.set(`${method} ${path}`, handler) } };
   registerRoutes(http, {
@@ -40,7 +40,7 @@ function stopThrowing(thrown) {
     approvals: {},
     notices: {},
     meter: { track: (_meta, work) => work(), pausedMessage: async () => null },
-    records: { chats: { find: async (chatId) => ({ id: chatId }) }, directory: { findBot: async (botId) => ({ id: botId }) } },
+    records: { chats: { find: async (chatId) => (chatThere ? { id: chatId } : null) }, directory: { findBot: async (botId) => ({ id: botId }) } },
     streams: new Set()
   });
   return async () => {
@@ -100,6 +100,12 @@ test("a bot route's own refusals keep their status, and anything else goes to JS
   assert.equal(closed.body.code, "bots_draft_closed");
   await assert.rejects(stopThrowing(new TypeError("broken"))(), { name: "TypeError", message: "broken" });
   assert.equal(warn.mock.callCount(), 0);
+});
+
+// A chat the person can't open answers as one that isn't there (404), saying both, never which.
+test("a route's chat the person can't open is a 404 that says it isn't there, or it's private", async () => {
+  const answer = await stopThrowing(new TypeError("never reached"), { chatThere: false })();
+  assert.deepEqual([answer.status, answer.body], [404, { error: "That chat isn't there, or it's private.", code: "bots_chat_not_found", params: {} }]);
 });
 
 // A model whose every call fails with `error`, as the AI SDK passes it on.

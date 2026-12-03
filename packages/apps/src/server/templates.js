@@ -6,6 +6,7 @@ import { CATALOG } from "./tableCatalog.js";
 import { OWNER_KEY, isPersonal } from "../shared/tableAccess.js";
 import { homeShapes, pendingUpgrades, stepWords, upgradeIds, upgradesProblems } from "./dataUpgrades.js";
 import { actingPerson } from "./tableGuard.js";
+import { daysBetween, movedSample } from "./sampleDays.js";
 
 // The ready-made apps (D-35, stage 3), kept as JSON next to the package: tables and fields, the app
 // (by names, as the Builder writes it) and optional sample records. Read once; they're data.
@@ -123,7 +124,7 @@ async function prepareTables({ registry, catalog }, ctx, template) {
  * `ctx` is a gate ctx: `{ options, actor, via }`.
  */
 export async function installTemplate(parts, ctx, key, { sample = false, again = false, fresh = false, allowAi = false } = {}) {
-  const { registry, apps, gate, catalog, scripts, connected, connectedAccess, roleOf } = parts;
+  const { registry, apps, gate, catalog, scripts, connected, connectedAccess, roleOf, today } = parts;
   const named = templateNamed(key);
   if (!named) throw new AppError(404, `There's no template "${key}".`, { code: "apps_template_missing", params: { key } });
   let template = named;
@@ -189,7 +190,10 @@ export async function installTemplate(parts, ctx, key, { sample = false, again =
     const sampleCtx = { ...ctx, via: { kind: "template", template: template.key } };
     // The sample's records as they're made, by table: { row, id }, for the sample's own links.
     const made = new Map();
-    for (const [tableKey, rows] of Object.entries(template.sample || {})) {
+    // Written for its sampleDay, the sample's dates move on to the home's today, by as many whole days, before its links.
+    const days = template.sampleDay ? daysBetween(template.sampleDay, await today(options)) : 0;
+    const sampleRows = movedSample(template.sample || {}, days ? await registry.loadTables(options) : [], days);
+    for (const [tableKey, rows] of Object.entries(sampleRows)) {
       made.set(tableKey, []);
       // Row by row through the gate, so each sample row gets every record's checks and a refused one is skipped, with
       // the rows that link to it.
@@ -323,6 +327,8 @@ export async function updateFromTemplate(parts, ctx, slugOrId, { strict = false,
         const { steps } = await gate.upgrade({ ...inside, via: { ...inside.via, upgrade: upgrade.id } }, upgrade.steps);
         upgrades.push({ id: upgrade.id, note: upgrade.note, steps });
       } catch (error) {
+        // A refusal is the update's to explain; the server's own failure stays itself, never a 409 in its words.
+        if (!(Number.isInteger(error?.statusCode) && error.statusCode < 500)) throw error;
         throw upgradeFailed(before.app, upgrade, error, upgrades);
       }
     }

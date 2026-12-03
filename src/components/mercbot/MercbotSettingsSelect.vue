@@ -3,7 +3,7 @@ import { computed, nextTick, ref, useId, watch } from "vue";
 
 // A settings dropdown: an outlined pill showing the value, opening a list with a tick
 // on the current one. Searchable lists (language, timezone) get a field on top. Options are
-// { value, label, hint }; the hint shows grey on the right.
+// { value, label, hint }; the hint shows grey on the right. A search that matches nothing says so, with what was typed.
 // By keyboard, as a listbox: the arrows (and Home and End, outside a search field) move through the options, Enter
 // (and Space, outside a search field) chooses, Escape closes without choosing, and focus goes back to the button.
 const props = defineProps({
@@ -28,6 +28,8 @@ const shown = computed(() => {
   if (!text) return props.options;
   return props.options.filter((option) => `${option.label} ${option.hint || ""} ${option.value}`.toLowerCase().includes(text));
 });
+// What a search that matches nothing says, or "".
+const noMatch = computed(() => (shown.value.length ? "" : `Nothing matches “${query.value.trim()}”.`));
 const optionId = (index) => `${listId}-${index}`;
 const activeId = computed(() => (shown.value[active.value] ? optionId(active.value) : undefined));
 
@@ -139,6 +141,7 @@ function onKeydown(event) {
           <span v-if="option.hint" class="mb-select__hint">{{ option.hint }}</span>
         </li>
       </ul>
+      <p v-if="noMatch" class="mb-select__none" role="status">{{ noMatch }}</p>
     </div>
   </v-menu>
 </template>
@@ -185,6 +188,13 @@ function onKeydown(event) {
   padding: 0 10px;
   border-bottom: 1px solid rgb(var(--v-theme-outline-variant));
   color: rgb(var(--v-theme-on-surface-variant));
+}
+
+/* The field draws no ring of its own, so its row takes the focus ring, inside the menu, whose edges would clip one set
+   off (docs/ui-style.md, section 10). */
+.mb-select__search:focus-within {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: -2px;
 }
 
 .mb-select__search input {
@@ -243,6 +253,15 @@ function onKeydown(event) {
 
 .mb-select__tick {
   flex: none;
+}
+
+/* A search that matches nothing: one line under the empty list. */
+.mb-select__none {
+  margin: 0;
+  padding: 4px 16px 12px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  color: rgb(var(--v-theme-on-surface-variant));
 }
 
 .mb-select__label {

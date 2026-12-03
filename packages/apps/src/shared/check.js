@@ -478,8 +478,12 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
       const [kind] = kinds;
       const value = step[kind];
       if (kind === "go") {
-        const target = screens[value?.screen];
-        if (!target) return report(`${at}.go.screen`, `screen "${value?.screen}" doesn't exist.`);
+        // Not { screen }: what it takes, with the screens it may name, never a screen called "undefined".
+        if (!value || typeof value !== "object" || typeof value.screen !== "string") {
+          return report(`${at}.go`, `is { "screen": "<key>" }, the screen it opens by its key (this app's: ${Object.keys(screens).join(", ")}), with params when that screen needs them.`);
+        }
+        const target = Object.hasOwn(screens, value.screen) ? screens[value.screen] : null;
+        if (!target) return report(`${at}.go.screen`, `screen "${value.screen}" doesn't exist.`);
         if (target.copiedFrom) return report(`${at}.go.screen`, "a copy of a view shows inside a screen, not on its own.");
         for (const [name, setting] of Object.entries(value.params || {})) {
           if (!target.params?.[name]) report(`${at}.go.params.${name}`, `screen "${value.screen}" has no parameter "${name}".`);
@@ -632,9 +636,11 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
     if (node.type === "button") checkSteps(`${path}.do`, node.do, variables);
     if (node.type === "table") {
       const table = records(node.rows, "list", `${path}.rows`);
-      const fromScript = Boolean(screenData[DATA_REFERENCE.exec(String(node.rows || ""))?.[1]]?.script);
-      // A script's rows take a tap, row buttons and a swipe that hand the row's fields to a script (D-166).
-      if (fromScript) checkScriptRowSteps(path, node, report);
+      const rowsQuery = screenData[DATA_REFERENCE.exec(String(node.rows || ""))?.[1]];
+      const fromScript = Boolean(rowsQuery?.script);
+      // A script's rows, and a totals query's groups, take a tap, row buttons and a swipe that hand the row's fields to a
+      // script (D-166), as the server runs them.
+      if (fromScript || rowsQuery?.groupBy) checkScriptRowSteps(path, node, report, { grouped: Boolean(rowsQuery?.groupBy) });
       const rowVariables = table ? { ...variables, row: celSchema(table) } : fromScript ? { ...variables, row: "map" } : variables;
       if (table) rowTables.set(rowVariables.row, table);
       if (node.columns !== undefined && !Array.isArray(node.columns)) report(`${path}.columns`, "must be a list of columns.");

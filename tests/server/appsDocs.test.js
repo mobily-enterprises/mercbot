@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fillTemplate, templatePlaces } from "../../packages/apps/src/server/scriptDocs.js";
+import { createScriptDocs, fillTemplate, templatePlaces } from "../../packages/apps/src/server/scriptDocs.js";
 
 // A record's document (D-140): a template's places, filled from the record as screens show its values, escaped, with
 // its line items as a table, in a whole page.
@@ -32,4 +32,20 @@ test("filled from the record as screens show it, escaped, with its lines as a ta
   assert.match(page, /<th>Item<\/th><th>Price<\/th><\/tr><\/thead><tbody><tr><td>Desk<\/td><td>1,200.00<\/td><\/tr><tr><td>Lamp<\/td><td>50.50<\/td><\/tr>/u);
   assert.throws(() => fillTemplate("{{nope}}", invoices, record), /invoices has no field "nope" \(its fields: number, total, due, client\)/u);
   assert.equal(fillTemplate("<html><body>{{number}}</body></html>", invoices, record), "<html><body>INV-7</body></html>", "a whole page stays as it is");
+});
+
+test("a document prints a moment in the home's time zone, whatever the server's", async () => {
+  const events = { id: "t_ev", key: "events", label: "Events", fields: [field("f_name", "name", "text"), field("f_at", "starts", "datetime"), field("f_doc", "doc", "file")] };
+  let printed = null;
+  const gate = {
+    tableFor: async () => ({ table: events }),
+    get: async () => ({ id: "1", f_name: "Launch", f_at: "2026-12-03T22:30:00.000Z" }),
+    makeDocument: async (_ctx, _table, _id, _field, html) => {
+      printed = html;
+      return { f_doc: { name: "launch.pdf", size: 9 } };
+    }
+  };
+  const docs = createScriptDocs({ gate, homeZone: { zoneOf: async () => "Australia/Sydney" } }).forRun({ options: {}, via: { script: "print" } });
+  assert.deepEqual(await docs("pdf", [{ template: "<p>{{name}} starts {{starts}}</p>", record: { table: "events", id: "1" }, into: "doc", name: "launch" }]), { file: { name: "launch.pdf", size: 9 } });
+  assert.match(printed, /<p>Launch starts 4 Dec 2026, 09:30<\/p>/u, "22:30 UTC is 09:30 the next day in Sydney");
 });

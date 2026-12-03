@@ -281,7 +281,7 @@ export function registerRoutes(http, { files, records, uploads }) {
     const lines = (await fs.promises.readFile(file.real, "utf8")).split("\n");
     const index = Number(request.body?.line);
     const match = /^(\s*[-*] )\[( |x|X)\]/u.exec(lines[index] ?? "");
-    if (!match) throw new FilesError(409, "That checklist item has changed.", { code: "files_checklist_item_changed" });
+    if (!match) throw new FilesError(409, "That checklist item has changed. Reload the page to see it as it is now.", { code: "files_checklist_item_changed" });
     lines[index] = `${match[1]}[${request.body?.checked ? "x" : " "}]${lines[index].slice(match[0].length)}`;
     await fs.promises.writeFile(file.real, lines.join("\n"));
     await store.settle(place.homeId);

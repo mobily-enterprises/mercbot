@@ -436,7 +436,7 @@
               "notes"
             ],
             "search": "Find a subscription",
-            "empty": "No subscriptions yet: add each one with the button."
+            "empty": "No subscriptions running: add each one with the button."
           },
           {
             "type": "supporting",
@@ -906,6 +906,7 @@
       }
     ]
   },
+  "sampleDay": "2026-11-28",
   "sample": {
     "subscriptions": [
       {

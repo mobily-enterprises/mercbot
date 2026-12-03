@@ -12,10 +12,13 @@ const SEARCH_PAUSE_MS = 300;
  * items, and `loading[fieldId]` is true while that field's page is being read. Each picker reads a
  * page of its target table, all of them at once, and searches the server as the person types (the
  * records route's `search`) once typing pauses, so any record can be picked, however many the table holds. The record a field links to now is always offered, under the label its read gave it.
+ * A page that couldn't be read says so under its field (`problem(fieldId)`) until a later one answers.
  */
 export function useLinkPickers() {
   const choices = reactive({});
   const loading = reactive({});
+  const failed = reactive({});
+  const problem = (fieldId) => (failed[fieldId] ? "The records to pick from couldn't load. Type to search again." : "");
   const targets = new Map();
   const asked = {};
   const timers = {};
@@ -39,6 +42,7 @@ export function useLinkPickers() {
     targets.clear();
     for (const key of Object.keys(choices)) delete choices[key];
     for (const key of Object.keys(loading)) delete loading[key];
+    for (const key of Object.keys(failed)) delete failed[key];
     const links = fields
       .filter((field) => field.type === "link")
       .map((field) => [field, tables.find((table) => table.id === field.options?.target)])
@@ -51,6 +55,7 @@ export function useLinkPickers() {
       const items = await page(field.id, "").catch(() => null);
       if (run !== opened) return;
       loading[field.id] = false;
+      failed[field.id] = !items;
       if (items) choices[field.id] = withKept(items, now);
     }));
   }
@@ -72,6 +77,7 @@ export function useLinkPickers() {
         const items = await page(fieldId, wanted).catch(() => null);
         if (run === opened && sequence === asked[fieldId]) {
           loading[fieldId] = false;
+          failed[fieldId] = !items;
           if (items) choices[fieldId] = withKept(items, kept);
         }
         resolve();
@@ -79,5 +85,5 @@ export function useLinkPickers() {
     });
   }
 
-  return { choices, loading, open, search };
+  return { choices, loading, problem, open, search };
 }

@@ -73,5 +73,5 @@ test("an app on the old habits fills each tick's habit and day, leaving it empty
   assert.deepEqual(await days(ctx), { [twice[0].id]: null, [twice[1].id]: null, [yesterday.id]: `${walk.id}:${day(-1)}` });
   assert.deepEqual(await days(kim), { [kims.id]: `${reading.id}:${day(0)}` });
   // From now on a habit is ticked once a day, with the Habit tracker's words.
-  await assert.rejects(gate.create(ctx, "habit_checks", { habit: walk.id, day: day(-1) }), { code: "apps_rule_refused", message: `This habit is already ticked for ${day(-1)}: each habit is ticked once a day.` });
+  await assert.rejects(gate.create(ctx, "habit_checks", { habit: walk.id, day: day(-1) }), { code: "apps_rule_refused", message: "This habit is already ticked for that day: each habit is ticked once a day." });
 });

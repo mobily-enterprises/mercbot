@@ -1,0 +1,279 @@
+import { computed } from "vue";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { bareMount } from "./bareMount.js";
+import { PLACE_ALERT, buttonNamed, elements, keepsFocus, rendered } from "./ssrRendered.js";
+
+// Settings' Vault, Files, Website and Templates, a page's place on the home's website, and New home, while they're read
+// and when they couldn't be: their shape while they load, a failed read said in place with Try again (never a blank, nor
+// an empty list's words), an empty tab told apart from a search that found nothing, a question that keeps its name while
+// it closes, a failure that's caught and said, controls that keep their focus while they run, and fields named by the
+// words beside them. Each request is a stand-in (`api`); parts with screens of their own render nothing, its questions
+// what they'd ask, and dialogs in place, as they do once open in a browser.
+const api = vi.hoisted(() => ({}));
+const never = vi.hoisted(() => () => new Promise(() => {}));
+const routes = vi.hoisted(() => new Proxy({}, { get: (_target, name) => (...args) => (api[name] || never)(...args) }));
+vi.mock("../../src/components/mercbot/accountApi.js", async (original) => ({ ...(await original()), accountApi: routes }));
+vi.mock("../../src/components/mercbot/filesApi.js", async (original) => ({ ...(await original()), storageApi: routes }));
+vi.mock("../../src/components/mercbot/websitesApi.js", () => ({ websitesApi: routes }));
+vi.mock("../../src/components/mercbot/botsApi.js", () => ({ botsApi: routes }));
+vi.mock("../../src/components/mercbot/vaultPhoto.js", () => ({ photoFrom: (...args) => api.photoFrom(...args), photoFromFile: (...args) => api.photoFromFile(...args) }));
+vi.mock("../../src/components/mercbot/homesApi.js", async (original) => ({
+  ...(await original()),
+  useHomes: () => ({ create: (...args) => api.createHome(...args), manages: computed(() => true), load: async () => [] })
+}));
+vi.mock("vuetify", async (original) => ({ ...(await original()), useDisplay: () => ({ width: { value: 1280 } }) }));
+vi.mock("vue-router", () => ({ useRouter: () => ({ push: async () => {} }) }));
+vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => path }) }));
+vi.mock("vuetify/components/VDialog", async () => {
+  const { defineComponent, h } = await import("vue");
+  return { VDialog: defineComponent({ name: "VDialog", setup: (_props, { slots }) => () => h("div", { class: "v-dialog" }, slots.default?.()) }) };
+});
+const none = vi.hoisted(() => ({ default: { render: () => null } }));
+vi.mock("../../src/components/mercbot/MercbotVaultImport.vue", () => none);
+vi.mock("../../src/components/mercbot/MercbotSettingsSelect.vue", () => none);
+vi.mock("../../src/components/mercbot/MercbotTemplateDraft.vue", () => none);
+vi.mock("../../src/components/mercbot/MercbotConfirmDialog.vue", async () => {
+  const { defineComponent, h } = await import("vue");
+  return {
+    default: defineComponent({
+      props: { modelValue: Boolean, title: { type: String, default: "" } },
+      setup: (props) => () => h("div", { "data-question": props.title, "data-open": String(props.modelValue) })
+    })
+  };
+});
+
+const { default: MercbotSettingsVault } = await import("../../src/components/mercbot/MercbotSettingsVault.vue");
+const { default: MercbotVaultPhoto } = await import("../../src/components/mercbot/MercbotVaultPhoto.vue");
+const { default: MercbotSettingsFiles } = await import("../../src/components/mercbot/MercbotSettingsFiles.vue");
+const { default: MercbotSettingsWebsite } = await import("../../src/components/mercbot/MercbotSettingsWebsite.vue");
+const { default: MercbotPageWebsite } = await import("../../src/components/mercbot/MercbotPageWebsite.vue");
+const { default: MercbotSettingsTemplates } = await import("../../src/components/mercbot/MercbotSettingsTemplates.vue");
+const { default: MercbotNewHomeDialog } = await import("../../src/components/mercbot/MercbotNewHomeDialog.vue");
+
+const OFFLINE = Object.assign(new TypeError("Failed to fetch"), { status: 0 });
+const refused = (message) => Object.assign(new Error(message), { status: 403 });
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+const PAGE = { botId: "7", path: "/files/bot/Pages/plan.html" };
+
+/** A place rendered after `drive`, with the failures it handed the shell. */
+async function place(component, props = {}, drive = () => {}) {
+  const failures = [];
+  const shown = await rendered(component, { onFailure: (error) => failures.push(error), ...props }, drive);
+  return { ...shown, failures };
+}
+
+/** What a place shows once its first read (`start`) has failed with `error`. */
+async function failed(component, call, error, props = {}, start = "load") {
+  api[call] = async () => { throw error; };
+  return place(component, props, (setup) => setup[start]());
+}
+
+beforeEach(() => {
+  for (const name of Object.keys(api)) delete api[name];
+});
+
+describe("Settings → Vault", () => {
+  const VAULT = { items: [{ id: "1", kind: "login", label: "example.com", madeBy: "2", data: { username: "ada" } }], next: null, counts: { all: 2, login: 2, card: 0, contact: 0 } };
+
+  it("shows its rows' shape while it's read, and no empty words", async () => {
+    const { html, text } = await place(MercbotSettingsVault, { me: "2" }, (setup) => { setup.load(); });
+    expect(html.split("v-skeleton-loader__list-item-two-line").length - 1).toBe(3);
+    expect(text).not.toContain("Nothing saved yet");
+  });
+
+  it("says it didn't load in place, with Try again, and nothing for the shell to say", async () => {
+    const { html, text, failures } = await failed(MercbotSettingsVault, "vault", OFFLINE);
+    expect(html).toMatch(PLACE_ALERT);
+    expect(text).toContain("The vault didn't load. Try again");
+    expect([text.includes("Nothing saved yet"), failures]).toEqual([false, []]);
+  });
+
+  it("says the server's own words when it refused the vault", async () => {
+    const { text } = await failed(MercbotSettingsVault, "vault", refused("Only people in this home see its vault."));
+    expect(text).toContain("Only people in this home see its vault. Try again");
+  });
+
+  it("lists the items once Try again reads them", async () => {
+    api.vault = async () => { throw OFFLINE; };
+    const { html, text } = await place(MercbotSettingsVault, { me: "2" }, async (setup) => {
+      await setup.load();
+      api.vault = async () => VAULT;
+      await setup.load();
+    });
+    expect([PLACE_ALERT.test(html), text.includes("example.com")]).toEqual([false, true]);
+  });
+
+  it("says an empty tab holds none of its kind yet, and how to add one, not that nothing matches", async () => {
+    api.vault = async (params = {}) => (params.kind === "card" ? { items: [], next: null, counts: VAULT.counts } : VAULT);
+    const { text } = await place(MercbotSettingsVault, { me: "2" }, async (setup) => {
+      setup.tab = "card";
+      await setup.load();
+    });
+    expect(text).toContain("No cards saved yet. Use New item to add one.");
+    expect(text).not.toContain("Nothing matches");
+  });
+
+  it("says a search found nothing, with Clear search", async () => {
+    api.vault = async (params = {}) => (params.q ? { items: [], next: null, counts: VAULT.counts } : VAULT);
+    const { text } = await place(MercbotSettingsVault, { me: "2" }, async (setup) => {
+      setup.query = "bank";
+      await setup.load();
+    });
+    expect(text).toContain("Nothing matches “bank”. Clear search");
+  });
+
+  it("shows the whole tab again on Clear search", async () => {
+    api.vault = async () => VAULT;
+    const vault = bareMount(MercbotSettingsVault, { me: "2" });
+    vault.setup.query = "bank";
+    vault.setup.clearSearch();
+    expect(vault.setup.query).toBe("");
+    vault.unmount();
+  });
+
+  it("keeps the item's name in Delete's question while it closes", async () => {
+    api.vault = async () => VAULT;
+    const { html } = await place(MercbotSettingsVault, { me: "2" }, async (setup) => {
+      await setup.load();
+      setup.pendingDelete = VAULT.items[0];
+      setup.pendingDelete = null;
+    });
+    expect(html).toContain("data-question=\"Delete example.com?\" data-open=\"false\"");
+  });
+});
+
+describe("the Vault's contact photo", () => {
+  it("says a camera frame that couldn't be made into a photo, instead of failing unseen", async () => {
+    api.photoFrom = async () => { throw new Error("The photo couldn't be made."); };
+    const reads = [];
+    api.readVaultPhoto = async (photo) => { reads.push(photo); return { fields: {} }; };
+    const photo = bareMount(MercbotVaultPhoto);
+    photo.setup.camera = true;
+    photo.setup.video = { videoWidth: 640, videoHeight: 480 };
+    await expect(photo.setup.takePhoto()).resolves.toBeUndefined();
+    expect([photo.setup.error, reads, photo.setup.camera]).toEqual(["That photo couldn't be taken. Try again, or upload a photo instead.", [], false]);
+    photo.unmount();
+  });
+
+  it("keeps Scan with camera and Upload a photo focusable, marked unavailable, while a photo is read", async () => {
+    const { html } = await place(MercbotVaultPhoto, {}, (setup) => { setup.reading = true; });
+    expect([keepsFocus(buttonNamed(html, "Scan with camera")), keepsFocus(buttonNamed(html, "Upload a photo"))]).toEqual([["enabled", "true"], ["enabled", "true"]]);
+  });
+
+  it("reads one photo at a time", async () => {
+    let reads = 0;
+    api.readVaultPhoto = () => { reads += 1; return new Promise(() => {}); };
+    api.photoFromFile = async () => new Blob(["photo"]);
+    const photo = bareMount(MercbotVaultPhoto);
+    photo.setup.chooseFile({ target: { files: [new Blob(["a"])], value: "a.jpg" } });
+    await settle();
+    photo.setup.chooseFile({ target: { files: [new Blob(["b"])], value: "b.jpg" } });
+    await settle();
+    photo.setup.startCamera();
+    expect([reads, photo.setup.camera]).toEqual([1, false]);
+    photo.unmount();
+  });
+});
+
+describe("Settings → Files", () => {
+  it("shows its choices' shape while it's read", async () => {
+    const { html } = await place(MercbotSettingsFiles, {}, (setup) => { setup.read(); });
+    expect(html).toContain("v-skeleton-loader");
+  });
+
+  it("says it didn't load in place, with Try again, and nothing for the shell to say", async () => {
+    const { html, text, failures } = await failed(MercbotSettingsFiles, "get", OFFLINE, {}, "read");
+    expect(html).toMatch(PLACE_ALERT);
+    expect([text, failures]).toEqual([expect.stringContaining("Where this home keeps its files didn't load. Try again"), []]);
+  });
+
+  it("shows the choices once Try again reads them", async () => {
+    api.get = async () => { throw OFFLINE; };
+    const { text } = await place(MercbotSettingsFiles, {}, async (setup) => {
+      await setup.read();
+      api.get = async () => ({ kind: "mercbot", driveAccounts: [], webdav: true });
+      await setup.read();
+    });
+    expect([text.includes("On Mercbot"), text.includes("didn't load")]).toEqual([true, false]);
+  });
+});
+
+describe("Settings → Website", () => {
+  it("shows its form's shape while it's read", async () => {
+    const { html } = await place(MercbotSettingsWebsite, {}, (setup) => { setup.read(); });
+    expect(html).toContain("v-skeleton-loader");
+  });
+
+  it("says it didn't load in place, with Try again, and nothing for the shell to say", async () => {
+    const { html, text, failures } = await failed(MercbotSettingsWebsite, "get", OFFLINE, {}, "read");
+    expect(html).toMatch(PLACE_ALERT);
+    expect([text, failures]).toEqual([expect.stringContaining("The website's settings didn't load. Try again"), []]);
+  });
+
+  it("keeps Save focusable, marked unavailable, while Mercbot checks the place", async () => {
+    api.get = async () => ({ website: null, canManage: true, canUseFolder: false });
+    const { html } = await place(MercbotSettingsWebsite, {}, async (setup) => {
+      await setup.read();
+      setup.save();
+    });
+    expect(keepsFocus(buttonNamed(html, "Checking…"))).toEqual(["enabled", "true"]);
+  });
+});
+
+describe("a page's place on the home's website", () => {
+  it("shows its row's shape while it's read", async () => {
+    const { html } = await place(MercbotPageWebsite, PAGE, (setup) => { setup.read(); });
+    expect(html).toContain("v-skeleton-loader");
+  });
+
+  it("says it couldn't be read in place, with Try again, never that the website isn't set up", async () => {
+    const { html, text } = await failed(MercbotPageWebsite, "page", OFFLINE, PAGE, "read");
+    expect(html).toMatch(PLACE_ALERT);
+    expect(text).toContain("Where this page is published couldn't be read. Try again");
+    expect(text).not.toContain("Not set up");
+  });
+
+  it("keeps Publish focusable, marked unavailable, while it publishes, and publishes once", async () => {
+    api.page = async () => ({ website: { baseUrl: "https://example.com/pages/" }, publication: null, canPublish: true });
+    let publishes = 0;
+    api.publish = () => { publishes += 1; return new Promise(() => {}); };
+    const { html } = await place(MercbotPageWebsite, PAGE, async (setup) => {
+      await setup.read();
+      setup.publish();
+      setup.publish();
+    });
+    expect(keepsFocus(buttonNamed(html, "Publishing…"))).toEqual(["enabled", "true"]);
+    expect(publishes).toBe(1);
+  });
+});
+
+describe("Settings → Templates", () => {
+  it("keeps the template's tag in Delete's question while it closes", async () => {
+    const dinners = { id: "4", tag: "dinners", description: "Plans dinners.", usedBy: 0 };
+    api.homeTemplates = async () => ({ templates: [dinners], canManage: true });
+    const { html } = await place(MercbotSettingsTemplates, {}, async (setup) => {
+      await setup.load();
+      setup.removing = dinners;
+      setup.removing = null;
+    });
+    expect(html).toContain("data-question=\"Delete dinners?\" data-open=\"false\"");
+  });
+});
+
+describe("New home", () => {
+  it("names its field by the words above it", async () => {
+    const { html } = await place(MercbotNewHomeDialog, { open: true });
+    const [field] = elements(html, /id="mb-newhome-name"/u);
+    expect(field["aria-label"]).toBe(undefined);
+    expect(html).toMatch(/<label class="mb-newhome__label" for="mb-newhome-name">Name your home<\/label>/u);
+  });
+
+  it("keeps Create home focusable, marked unavailable, while the home is made", async () => {
+    api.createHome = never;
+    const { html } = await place(MercbotNewHomeDialog, { open: true }, (setup) => {
+      setup.name = "The Smiths";
+      setup.createHome();
+    });
+    expect(keepsFocus(buttonNamed(html, "Creating…"))).toEqual(["enabled", "true"]);
+  });
+});

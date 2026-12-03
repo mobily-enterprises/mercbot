@@ -1,7 +1,7 @@
 import { createTool } from "@jskit-ai/agent/server";
 import { z } from "zod";
 import { ConnectedAppError, connectedKey } from "./connectedApps.js";
-import { nobodyInSedna, sednaAccess } from "./sednaActions.js";
+import { nobodyInSednaError, sednaAccess } from "./sednaActions.js";
 import {
   DOWNLOAD_MAX_BYTES,
   FEED_MESSAGES,
@@ -141,7 +141,7 @@ export function buildSednaTools({
       found = null;
       throw error;
     });
-    if (!who.person) throw new ConnectedAppError(nobodyInSedna(who));
+    if (!who.person) throw nobodyInSednaError(who);
     return { entry, person: who.person };
   }
 

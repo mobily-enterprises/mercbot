@@ -130,7 +130,7 @@ test("connected apps for apps' scripts", async (context) => {
     assert.deepEqual([String(kept.user_id), kept.plugin_id, kept.action_id, kept.script_key, kept.used_at], [userId, "gmail", "mail_drafts.send", "send_draft", null]);
     const changesSoFar = async () => Number((await knex("audit_events").where({ workspace_id: workspaceId, action: "connected" }).count("* as n").first()).n);
     const before = await changesSoFar();
-    await assert.rejects(press("send_draft", { id: "d1" }), { message: "Something went wrong in “Sends the draft”: Error: this change needs its person to confirm it, which only a button on a screen can ask", code: "apps_script_failed" }, "a run that can't ask doesn't keep it");
+    await assert.rejects(press("send_draft", { id: "d1" }), { message: "Something went wrong in “Sends the draft”: this change needs its person to confirm it, which only a button on a screen can ask", code: "apps_script_failed" }, "a run that can't ask doesn't keep it");
     const someoneElse = home.memberOptions("999999", workspace);
     await assert.rejects(scripts.confirmConnected(appId, out.confirms[0].id, someoneElse), { code: "apps_connected_confirm_gone" }, "theirs alone");
     const confirmed = await owner("POST", `/api/w/${workspace.slug}/apps/canary/connected-confirm/${out.confirms[0].id}`);
@@ -180,8 +180,8 @@ test("connected apps for apps' scripts", async (context) => {
       const answers = { "sedna.sedna_messages.recent": [], actions: [] };
       assert.deepEqual((await save({ key, code, kind: "action", summary: key, tests: [{ name: "runs", input: {}, connected: answers, expect: key === "chatty" ? 1 : [] }] })).errors, [], key);
     }
-    await assert.rejects(press("sedna_read"), { message: "Something went wrong in “sedna_read”: Error: this app may not use sedna: the home's owners and admins allow connected apps in the app's Scripts tab", code: "apps_script_failed" });
-    await assert.rejects(press("chatty"), { message: "Something went wrong in “chatty”: Error: at most 5 connected-app calls per run", code: "apps_script_failed" });
+    await assert.rejects(press("sedna_read"), { message: "Something went wrong in “sedna_read”: this app may not use sedna: the home's owners and admins allow connected apps in the app's Logic tab", code: "apps_script_failed" });
+    await assert.rejects(press("chatty"), { message: "Something went wrong in “chatty”: at most 5 connected-app calls per run", code: "apps_script_failed" });
   });
 
   await context.test("rules on saving and formula functions have no connected apps", async () => {
@@ -200,7 +200,7 @@ test("connected apps for apps' scripts", async (context) => {
   });
 
   await context.test("a public app's visitors never reach connected apps, and an app that uses them is never public", async () => {
-    await assert.rejects(press("draft_reply", {}, { visitor: { signedIn: false, email: "" }, access: {} }), { message: "Something went wrong in “Drafts a reply in Gmail”: Error: connected apps are for the home's people: a public app's visitors can't use them", code: "apps_script_failed" });
+    await assert.rejects(press("draft_reply", {}, { visitor: { signedIn: false, email: "" }, access: {} }), { message: "Something went wrong in “Drafts a reply in Gmail”: connected apps are for the home's people: a public app's visitors can't use them", code: "apps_script_failed" });
     await assert.rejects(apps.setPublic(actor, "canary", true, options), { code: "apps_connected_public" });
     await assert.rejects(
       knex("apps").where({ id: appId }).update({ public_at: new Date() }),

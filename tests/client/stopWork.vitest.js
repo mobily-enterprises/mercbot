@@ -121,7 +121,7 @@ describe("pressing Stop", () => {
 
   it("says why the server refused it", async () => {
     const { made, said } = actions();
-    api.stopWork.mockRejectedValueOnce(Object.assign(new Error("Only the person a bot is working for can stop it."), { code: "bots_stop_not_yours" }));
+    api.stopWork.mockRejectedValueOnce(Object.assign(new Error("Only the person a bot is working for can stop it."), { status: 403, code: "bots_stop_not_yours" }));
     await made.stopWork("9");
     expect(said).toEqual({ notices: [], failures: ["Only the person a bot is working for can stop it."] });
   });

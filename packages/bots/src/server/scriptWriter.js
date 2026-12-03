@@ -3,8 +3,8 @@ import { LOOP_OUTPUT_TOKENS, REASONING, generateOnce } from "@jskit-ai/agent/ser
 // The Builder's small coding loop (D-35, owner 2026-10-29: "happy for us to write a small agent
 // loop"). Given a job in words, it asks the model for a script and its tests, runs the tests in the
 // Apps sandbox, feeds the failures back, and stops when they pass (the script is saved) or after
-// five rounds or 90 seconds (nothing is saved; the last failures come back). Each round is kept for
-// the app's Logic tab. Model calls are metered like any other.
+// five rounds or 90 seconds, or at once when the model call itself fails (nothing is saved; the last
+// failures come back). Each round is kept for the app's Logic tab. Model calls are metered like any other.
 const ROUNDS = 5;
 const TOTAL_MS = 90000;
 
@@ -222,9 +222,17 @@ export async function writeScript({
     try {
       draft = await model(prompt);
     } catch (error) {
-      failures = [{ error: `the model's answer wasn't usable JSON: ${error.message}` }];
+      // An answer that isn't JSON is the model's to fix, so the next round tries again; a call that failed is said as
+      // such, not as bad JSON, and ends the loop: the next round's call would fail the same way.
+      const unusable = error instanceof SyntaxError;
+      failures = [{
+        error: unusable
+          ? `the model's answer wasn't usable JSON: ${error.message}`
+          : `the model couldn't answer: ${error.message} Stopped after this round, as another would fail the same way: try script_write again later.`
+      }];
       await scripts.recordRound(appRow.id, key, round, { passed: 0, failed: 1, failures }, call);
-      continue;
+      if (unusable) continue;
+      break;
     }
     last = { summary: draft?.summary, code: draft?.code, tests: draft?.tests };
     const input = {

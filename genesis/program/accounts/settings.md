@@ -18,7 +18,9 @@ personal preferences.
 
 A Bots section holds the Auto-review switch and the person's
 plain-language rules (Action / Behaviour, with inline edit and delete), the same
-ones as in Settings → Permissions; settings that couldn't load say so, with Try again. What belongs to the home rather than the person, such as its main bot and Builder
+ones as in Settings → Permissions; settings that couldn't load say so, with Try again. A change that didn't save
+says the server's words when it refused, else "That didn't save. Try again."; one pressed again while another saves
+sends nothing more, and the switch, disabled while it saves, keeps the keyboard's focus. What belongs to the home rather than the person, such as its main bot and Builder
 and the bots' common knowledge, is in the shell's Settings dialog (`genesis/program/application/shell-navigation.md`,
 D-119), not here.
 
@@ -33,7 +35,7 @@ window shows the list beside the open section, or beside the first section on
 the list's own page.
 
 Signed-in people can view and update their display name, avatar, locale and
-format preferences. Avatars are kept with Mercbot's own files (the files bucket, D-91), where every server finds
+format preferences; the avatar reads "<name>'s avatar" (or "Your avatar") to a screen reader. Avatars are kept with Mercbot's own files (the files bucket, D-91), where every server finds
 them (`files/files.md`, D-19). Mercbot sends no notification emails, so there are no
 notification choices. The account email is visible but
 cannot be edited as profile data. Loading preserves the settings layout,

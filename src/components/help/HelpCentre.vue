@@ -46,9 +46,22 @@ const outline = computed(() => [...raw.value.matchAll(/^(##|###) (.+)$/gmu)].map
 // The tab's title goes back to what it was when leaving the help centre without a reload.
 const titleBefore = document.title;
 onBeforeUnmount(() => { document.title = titleBefore; });
-watch(slug, async (opened) => {
+// A page's text that can't be read (the connection dropped, a new release replaced the files) says so, with Try again.
+const pageFailed = ref(false);
+async function readPage() {
+  const opened = slug.value;
   plain.value = false;
-  const text = page.value ? await source(page.value.slug)() : "";
+  pageFailed.value = false;
+  let text = "";
+  try {
+    text = page.value ? await source(page.value.slug)() : "";
+  } catch {
+    if (opened === slug.value) {
+      raw.value = "";
+      pageFailed.value = true;
+    }
+    return;
+  }
   // A page left before its text came is no longer shown: the one opened since has its own.
   if (opened !== slug.value) return;
   raw.value = text;
@@ -56,7 +69,8 @@ watch(slug, async (opened) => {
   await nextTick();
   if (route.hash) document.getElementById(route.hash.slice(1))?.scrollIntoView();
   else window.scrollTo(0, 0);
-}, { immediate: true });
+}
+watch(slug, readPage, { immediate: true });
 
 // Links between help pages stay in the help centre without reloading.
 function follow(event) {
@@ -169,7 +183,8 @@ const resultId = (entry) => `mb-help-result-${entry.slug}`;
             <strong>{{ entry.title }}</strong>
             <span>{{ entry.snippet }}</span>
           </li>
-          <li v-if="everything && !results.length" class="mb-help__no-results">Nothing found</li>
+          <li v-if="!everything && !searchFailed" class="mb-help__no-results" role="status">Searching…</li>
+          <li v-else-if="everything && !results.length" class="mb-help__no-results">Nothing found</li>
           <li v-else-if="searchFailed" class="mb-help__no-results" role="alert">The help pages couldn't load. Type again to try again.</li>
         </ul>
       </div>
@@ -199,7 +214,11 @@ const resultId = (entry) => `mb-help-result-${entry.slug}`;
             <button type="button" class="mb-help__tool" :aria-pressed="plain" @click="plain = !plain"><v-icon icon="$article" size="14" /> {{ plain ? "Formatted" : "Plain text" }}</button>
             <component :is="tool.component" v-for="(tool, at) in extensions.helpPageTools" :key="at" :page="page" />
           </div>
-          <pre v-if="plain" class="mb-help__plain">{{ raw }}</pre>
+          <v-alert v-if="pageFailed" type="error" variant="tonal" density="compact">
+            This help page couldn't load. Check the connection and try again.
+            <template #append><v-btn variant="text" size="small" @click="readPage">Try again</v-btn></template>
+          </v-alert>
+          <pre v-else-if="plain" class="mb-help__plain">{{ raw }}</pre>
           <!-- eslint-disable-next-line vue/no-v-html -- the help centre's own Markdown, rendered without HTML -->
           <article v-else class="mb-help__article" @click="follow" v-html="html" />
         </template>
@@ -218,6 +237,12 @@ const resultId = (entry) => `mb-help-result-${entry.slug}`;
   min-height: 100vh;
   background: rgb(var(--v-theme-background));
   color: rgb(var(--v-theme-on-surface));
+}
+
+/* The focus ring (docs/ui-style.md, section 10) on every link and button, the page's own Markdown links too. */
+.mb-help :deep(:is(a, button):focus-visible) {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 
 .mb-help__bar {
@@ -264,6 +289,12 @@ const resultId = (entry) => `mb-help-result-${entry.slug}`;
   border: 1px solid rgb(var(--v-theme-outline-variant));
   border-radius: 19px;
   color: rgb(var(--v-theme-on-surface-variant));
+}
+
+/* The field draws no ring of its own, so its box takes the focus ring (docs/ui-style.md, section 10). */
+.mb-help__search-box:focus-within {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 
 .mb-help__search-box input {

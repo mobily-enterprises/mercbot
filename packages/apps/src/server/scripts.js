@@ -65,6 +65,27 @@ async function pruneRounds(repository, appScriptRounds, options) {
 // The kinds of script whose run changes records all or nothing, in one transaction (D-140): rules only read.
 const WHOLE_RUNS = new Set(["action", "job", "source"]);
 
+// JavaScript's own faults: a script that stops on one has a mistake in it, for its Builder to fix (the run's error, in
+// the Logic tab), rather than words a person can act on.
+const FAULT = /^(?:TypeError|ReferenceError|SyntaxError|RangeError|InternalError|EvalError|URIError|AggregateError):/u;
+
+/**
+ * What a person reads of a script's failure (`error`, its run's): a fault says the script stopped and who can switch it
+ * off; anything else is the script's own words, or the platform's ("at most 50 record calls per run"), without the
+ * "Error: " a thrown Error carries, after `lead`.
+ * @param {string} summary the script's
+ * @param {string} error
+ * @param {string} lead
+ */
+function failureSentence(summary, error, lead) {
+  const text = String(error ?? "");
+  if (FAULT.test(text)) return `“${summary}” has a fault and stopped; nothing changed. An owner or admin can switch it off in the Logic tab.`;
+  return `${lead}${text.replace(/^Error: /u, "")}`;
+}
+
+/** A rule's refusal: its own words, or, refusing with none (`refuse: true`), its summary's. */
+const refusalWords = (row, refuse) => (typeof refuse === "string" ? refuse : `“${row.summary}” refused this save.`).slice(0, 500);
+
 /**
  * A button's, a job's or a screen's data script's run in one transaction (D-140), which its reads see and its queued AI
  * work joins (ctx.txOptions): a run that fails leaves none of its record changes (web calls and connected apps' changes
@@ -207,9 +228,9 @@ export function createScripts({
   const connectedApps = createScriptConnected({ resources, systemContext, connected });
   const { whoActed, personOfRun } = createScriptPeople({ roleOf });
   const aiWork = createScriptAi({ resources, systemContext, registry, homeBots });
-  const documents = createScriptDocs({ gate });
+  const documents = createScriptDocs({ gate, homeZone });
   const programs = createScriptComputer({ resources, gate, homeBots, computer });
-  const sending = createAppSending({ resources, connected, homeBots });
+  const sending = createAppSending({ resources, connected, homeBots, homeZone });
   // The person a job saved or switched on runs as for connected apps (D-136): the call's, never anything sent.
   const personOf = (options) => resolveAuditActorId(options?.context) ?? null;
   let quickjs = null;
@@ -580,7 +601,7 @@ export function createScripts({
     }
     const outcome = await execute(row, input, via, reach, null, options, out);
     if (!outcome.ok) {
-      throw new GateError(422, `Something went wrong in “${row.summary}”: ${outcome.error}`, {
+      throw new GateError(422, failureSentence(row.summary, outcome.error, `Something went wrong in “${row.summary}”: `), {
         code: "apps_script_failed",
         params: { script: row.summary, reason: outcome.error }
       });
@@ -635,13 +656,13 @@ export function createScripts({
         ctx.txOptions ?? ctx.options
       );
       if (!outcome.ok) {
-        throw new GateError(400, `A rule (${row.summary}) failed: ${outcome.error}`, {
+        throw new GateError(400, failureSentence(row.summary, outcome.error, `A rule (${row.summary}) failed: `), {
           code: "apps_rule_failed",
           params: { rule: row.summary, reason: outcome.error }
         });
       }
       const result = outcome.value || {};
-      if (result.refuse) throw new GateError(400, String(result.refuse).slice(0, 500), { code: "apps_rule_refused" });
+      if (result.refuse) throw new GateError(400, refusalWords(row, result.refuse), { code: "apps_rule_refused" });
       if (result.set && typeof result.set === "object") next = { ...next, ...clean(table, result.set) };
     }
     return next;

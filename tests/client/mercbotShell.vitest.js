@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { ref } from "vue";
+import { describe, expect, it, vi } from "vitest";
+import { bareMount } from "./bareMount.js";
+import { useShellKeys } from "../../src/components/mercbot/useShellKeys.js";
 import { computeShellGeometry } from "../../src/components/mercbot/shellGeometry.js";
 import { resolveAccent } from "../../src/components/mercbot/accent.js";
 import { BOT_COLOURS } from "../../src/theme/palettes.js";
@@ -120,7 +123,7 @@ describe("accent", () => {
 });
 
 describe("shortcuts (D-2)", () => {
-  const key = (code, modifiers = {}) => ({ code, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...modifiers });
+  const key = (code, modifiers = {}) => ({ code, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, getModifierState: () => false, ...modifiers });
 
   it("maps spec keys and our replacements", () => {
     expect(matchShortcut(key("KeyK", { ctrlKey: true }))).toEqual({ action: "search" });
@@ -161,3 +164,59 @@ describe("the account button's picture", () => {
     expect(uploadedPicture(null)).toBe("");
   });
 });
+
+// AltGr, which some keyboards need for braces, brackets, @ and letters like ń, reaches the page as Ctrl+Alt on Windows: a key
+// typed with it is the person's character, never a shortcut, and shows no chat numbers.
+describe("keys typed with AltGr", () => {
+  const altGr = (code) => ({ code, key: "x", ctrlKey: true, altKey: true, shiftKey: false, metaKey: false, getModifierState: (name) => name === "AltGraph" });
+
+  it("match no shortcut", () => {
+    expect(["Digit7", "Digit8", "KeyN", "KeyB", "KeyW"].map((code) => matchShortcut(altGr(code)))).toEqual([null, null, null, null, null]);
+    expect(matchShortcut({ ...altGr("KeyN"), getModifierState: () => false })).toEqual({ action: "newBot" });
+  });
+
+  it("show no chat numbers and open no chat", () => {
+    const { keys, held, selected, unmount } = shellKeys();
+    keys.keydown({ ...altGr("Digit2"), preventDefault() {} });
+    expect([held(), selected]).toEqual([false, []]);
+    unmount();
+  });
+});
+
+// Escape in the message box leaves the box (useComposerKeys blurs it); the same press doesn't also close the details
+// docked beside the chat, which a second Escape does.
+describe("Escape in the message box", () => {
+  it("leaves the details open, and a second Escape outside the box closes them", () => {
+    const { keys, closed, unmount } = shellKeys();
+    const box = { tagName: "TEXTAREA" };
+    keys.keydown({ key: "Escape", code: "Escape", target: box, getModifierState: () => false, preventDefault() {} });
+    expect(closed).toEqual([]);
+    keys.keydown({ key: "Escape", code: "Escape", target: { tagName: "BODY" }, getModifierState: () => false, preventDefault() {} });
+    expect(closed).toEqual(["details"]);
+    unmount();
+  });
+});
+
+/** The shell's keys mounted on a page whose message box has just lost focus (document.activeElement is the body). */
+function shellKeys() {
+  const keys = {};
+  vi.stubGlobal("window", { addEventListener: (name, listener) => { keys[name] = listener; }, removeEventListener() {} });
+  vi.stubGlobal("document", { activeElement: { tagName: "BODY" }, querySelector: () => null });
+  const selected = [];
+  const closed = [];
+  let state = null;
+  const mounted = bareMount({
+    setup() {
+      state = useShellKeys({
+        actions: {}, visualOrder: ref(["1", "2"]), currentChatId: () => "1", selectChat: (id) => selected.push(id),
+        selectIndex: (index) => selected.push(index), paletteOpen: ref(false), overlayOpen: () => false,
+        detailsDismissable: () => true, closeDetails: () => closed.push("details"), releaseDictation: () => {}
+      });
+      return () => null;
+    }
+  });
+  return {
+    keys, selected, closed, held: () => state.positionHints.value,
+    unmount: () => { mounted.unmount(); vi.unstubAllGlobals(); }
+  };
+}

@@ -9,6 +9,8 @@ import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
 import MercbotTemplateDraft from "./MercbotTemplateDraft.vue";
 import MercbotTemplateTag from "./MercbotTemplateTag.vue";
 import { botsApi } from "./botsApi.js";
+import { saidByServer } from "./accountApi.js";
+import { useReturnFocus } from "./useReturnFocus.js";
 
 // Change template (D-98): the picker (the home's own templates first, then Mercbot's library, as New bot shows them),
 // then a confirm showing the chosen template's instructions and skills in full and the bot's additions, which it keeps
@@ -23,6 +25,7 @@ const props = defineProps({
   additions: { type: String, default: "" }
 });
 const open = defineModel({ type: Boolean, default: false });
+useReturnFocus(open);
 const emit = defineEmits(["changed"]);
 
 const display = useDisplay();
@@ -126,7 +129,7 @@ async function saveDraft({ draft, foldAdditions }) {
     open.value = false;
   } catch (error) {
     saveProblems.value = error?.params?.problems || [];
-    problem.value = saveProblems.value.length ? "Put the template's problems right, then save it again." : error?.message || "That didn't work. Try again.";
+    problem.value = saveProblems.value.length ? "Put the template's problems right, then save it again." : saidByServer(error, "That didn't work. Try again.");
   }
   busy.value = false;
 }
@@ -140,7 +143,7 @@ async function change() {
     emit("changed", bot);
     open.value = false;
   } catch (error) {
-    problem.value = error?.message || "That didn't work. Try again.";
+    problem.value = saidByServer(error, "That didn't work. Try again.");
   }
   busy.value = false;
 }
@@ -231,7 +234,9 @@ function onKeydown(event) {
                 <p>That template couldn't be loaded.</p>
                 <button type="button" class="mb-set-pill" @click="pick(chosen)">Try again</button>
               </div>
-              <div v-else-if="!detail" class="mb-ctemp__state" role="status" aria-label="Loading the template" />
+              <div v-else-if="!detail" class="mb-ctemp__loading" aria-busy="true" aria-label="Loading the template">
+                <v-skeleton-loader type="list-item-avatar-two-line, paragraph" />
+              </div>
               <template v-else>
                 <div class="mb-ctemp__who">
                   <TemplateAvatar v-if="library" :template="detail" :size="56" />

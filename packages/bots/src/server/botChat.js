@@ -79,7 +79,7 @@ export function createBotChat({ records, model, integrations, goals, replies, se
     const chat = await records.chats.get(String(chatId), options);
     const text = typeof q === "string" ? q : "";
     if (!isMessageId(before)) throw new BotsError(400, "That place in the chat isn't valid.", { code: "bots_before_invalid" });
-    if (text.length > FIND_LIMIT) throw new BotsError(400, "That's too long to find.", { code: "bots_find_too_long" });
+    if (text.length > FIND_LIMIT) throw new BotsError(400, `That's too long to find: find up to ${FIND_LIMIT} characters at a time.`, { code: "bots_find_too_long", params: { limit: FIND_LIMIT } });
     if (!text) return { count: 0, newest: null, oldest: null };
     return history.findBefore(chat.id, text, before, options);
   }

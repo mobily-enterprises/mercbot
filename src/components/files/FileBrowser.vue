@@ -8,10 +8,12 @@ import MercbotAvatar from "@/components/mercbot/MercbotAvatar.vue";
 import MercbotConfirmDialog from "@/components/mercbot/MercbotConfirmDialog.vue";
 import MercbotFileViewer from "@/components/mercbot/MercbotFileViewer.vue";
 import { fileKind, fileUrl, filesApi, formatSize, sendToFolder, storageApi } from "@/components/mercbot/filesApi.js";
+import { saidByServer } from "@/components/mercbot/accountApi.js";
 import UploadCard from "@/components/apps/UploadCard.vue";
 import MercbotPlacePicker from "./MercbotPlacePicker.vue";
 import { ARCHIVED_NOTE, LOCKED_NOTE, dropLabel, dropMode, nameOf, onMac, parentOf, pickerLabel, startKey, useFilePlaces, useFolderListing, usePlaceSearch } from "./filePlaces.js";
 import { useFileTransfer } from "./useFileTransfer.js";
+import { useReturnFocus } from "../mercbot/useReturnFocus.js";
 
 // The one file browser (D-47, D-112 R6): on the left every place the person can open (the chat it was opened from,
 // Home files, each bot's files, the rooms and chats), on the right one folder of the place chosen, with open,
@@ -27,8 +29,9 @@ const props = defineProps({
 });
 
 const errorRuntime = useShellWebErrorRuntime();
+// A refusal in the server's own words; a dropped connection or a failure the server keeps to itself in the fallback's.
 const report = (error, fallback) => {
-  errorRuntime.report({ source: "mercbot.files", message: error?.message || fallback, cause: error, intent: "action-feedback", severity: "error" });
+  errorRuntime.report({ source: "mercbot.files", message: saidByServer(error, fallback), cause: error, intent: "action-feedback", severity: "error" });
 };
 const { places, more: morePlaces, searching, problem: placesProblem, load: loadPlaces, search: searchPlaces } = useFilePlaces({
   chat: () => props.chat,
@@ -99,9 +102,13 @@ const viewing = ref(null);
 const deleting = ref(null);
 const deleteOpen = ref(false);
 const dialog = reactive({ open: false, mode: "", entry: null, name: "", error: "" });
+useReturnFocus(() => dialog.open);
 const picker = reactive({ open: false, mode: "copy", from: null, path: "" });
 const uploadInput = ref(null);
 const entries = computed(() => current.value?.entries || []);
+const failureText = computed(() => saidByServer(failure.value, "The files couldn't load."));
+// Whether new files can go in the place open: never Database files (D-130) or an archived chat.
+const takesFiles = computed(() => Boolean(place.value) && !place.value.locked && !place.value.archived);
 const when = (iso) => {
   const date = new Date(iso);
   return date.toDateString() === new Date().toDateString()
@@ -178,6 +185,8 @@ function startDialog(mode, entry = null) {
   Object.assign(dialog, { open: true, mode, entry, error: "", name: entry ? nameOf(entry.path) : "" });
 }
 async function saveDialog() {
+  // Enter again while it's being made or renamed sends nothing more.
+  if (busy.value) return;
   const name = dialog.name.trim();
   if (!name || name.includes("/")) {
     dialog.error = "Give it a name without slashes.";
@@ -267,7 +276,7 @@ function endDrag() {
       <v-icon icon="$error" size="16" /> {{ placesProblem }}
       <v-btn size="small" variant="text" @click="openStart">Try again</v-btn>
     </p>
-    <div v-else-if="!places" class="mb-files__skeleton" aria-hidden="true" />
+    <v-skeleton-loader v-else-if="!places" type="list-item@3" class="mb-files__skeleton" />
     <template v-else>
       <v-text-field
         v-if="narrow && searchable"
@@ -354,18 +363,24 @@ function endDrag() {
         <p v-if="place.archived" class="mb-files__empty">{{ ARCHIVED_NOTE }}</p>
         <p v-if="place.locked" class="mb-files__empty" data-testid="files-locked-note">{{ LOCKED_NOTE }}</p>
         <p v-if="failure" class="mb-files__problem" role="alert">
-          {{ failure.message || "The files couldn't load." }}
+          {{ failureText }}
           <router-link v-if="signIn === 'can'" :to="signInLink" class="mb-files__sign-in">Sign in again</router-link>
           <template v-else-if="signIn === 'ask'">Ask whoever connected it to sign in again in Connect apps.</template>
           <v-btn v-else size="small" variant="text" @click="reload">Try again</v-btn>
         </p>
-        <div v-else-if="!current" class="mb-files__skeleton" aria-hidden="true" />
-        <p v-else-if="!entries.length" class="mb-files__empty">{{ at.folder === place.root ? "Nothing here yet." : "This folder is empty." }}</p>
+        <v-skeleton-loader v-else-if="!current" type="list-item@3" class="mb-files__skeleton" />
+        <p v-else-if="!entries.length" class="mb-files__empty">
+          {{ at.folder === place.root ? "Nothing here yet." : "This folder is empty." }}
+          <template v-if="takesFiles">
+            {{ at.folder === place.root ? "Upload files or make a folder to keep them here." : "Upload files to keep them here." }}
+            <v-btn size="small" variant="text" prepend-icon="$uploadArrow" @click="uploadInput.click()">Upload files</v-btn>
+          </template>
+        </p>
         <ul v-else class="mb-files__list">
           <li v-for="entry in entries" :key="entry.path" class="mb-files__row" :draggable="!narrow" @dragstart="startDrag($event, entry)" @dragend="endDrag">
             <button type="button" class="mb-files__open" @click="open(entry)">
               <v-icon :icon="entry.folder ? '$folder' : fileKind(entry.path).icon" size="18" class="mb-files__icon" />
-              <span class="mb-files__name">{{ nameOf(entry.path) }}</span>
+              <span class="mb-files__name" :title="nameOf(entry.path)">{{ nameOf(entry.path) }}</span>
               <span v-if="!entry.folder" class="mb-files__meta">{{ formatSize(entry.size) }} · {{ when(entry.modified) }}</span>
             </button>
             <v-menu content-class="mb-popover" location="bottom end">

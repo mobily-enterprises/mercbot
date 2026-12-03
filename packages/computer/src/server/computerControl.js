@@ -15,6 +15,9 @@ const SIGN_IN_KINDS = new Set(["site", "coding", "sedna"]);
 /** What a computer the caller can't reach answers: the same 404 whether it's missing or in a chat they can't open. */
 const computerNotFound = () => new AppError(404, "That computer isn't here.", { code: "computer_not_found" });
 
+/** What taking over a computer that didn't start answers. */
+const notStarted = () => new AppError(409, "This chat's computer couldn't start. Try again in a minute.", { code: "computer_not_started" });
+
 /** The person a call is for: the signed-in user, or the person work is done for. */
 function personOf(options) {
   const person = resolveAuditActorId(options?.context);
@@ -78,9 +81,13 @@ export function createComputerControl({ records, directory, chats, messages, not
     const userId = personOf(options);
     const current = await records.control(found.computerId);
     if (current?.userId === userId) return { messages: [], control: await named(current, options) };
-    await wake(found.computerId);
+    // A wake that failed (its browser or desktop didn't start) is this refusal too, its reason on the computer's own
+    // screen; one the wake refused itself (every computer busy, a server stopping) keeps its own words and code.
+    await wake(found.computerId).catch((error) => {
+      throw error instanceof AppError ? error : notStarted();
+    });
     const changed = await records.giveControl(found.computerId, userId);
-    if (!changed) throw new AppError(409, `This chat's computer couldn't start. Try again in a minute.`, { code: "computer_not_started" });
+    if (!changed) throw notStarted();
     const names = await chats.names([userId, changed.before?.userId].filter(Boolean), options);
     const control = { ...changed.control, name: names.get(userId) || "Someone" };
     const from = changed.before && changed.before.userId !== userId ? ` from ${names.get(changed.before.userId) || "someone"}` : "";

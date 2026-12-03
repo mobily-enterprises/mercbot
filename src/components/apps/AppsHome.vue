@@ -11,7 +11,7 @@ import AppsActivity from "./AppsActivity.vue";
 import AppsLook from "./AppsLook.vue";
 import AppsScripts from "./AppsScripts.vue";
 import AppsTemplates from "./AppsTemplates.vue";
-import { appsApi } from "./appsApi.js";
+import { appsApi, errorText } from "./appsApi.js";
 import { APP_EXAMPLES, showsCreateTile } from "./appsIntro.js";
 import { broughtBackText, canBringBack, removedTiles, removeQuestion } from "./appRemoval.js";
 import AppTile from "./AppTile.vue";
@@ -20,6 +20,7 @@ import { APP_COLOURS } from "@/theme/palettes.js";
 import { useAppExit } from "./useAppExit.js";
 import { opensInPlace, useOpenApp } from "./useOpenApps.js";
 import { useSnackbar } from "./useSnackbar.js";
+import { useReturnFocus } from "../mercbot/useReturnFocus.js";
 
 // The Apps area of a home (D-35): its apps, its tables and everything that changed. Owners and admins remove an app
 // from its tile's menu, after a confirmation (D-149); the Removed chip lists removed apps and retired views (D-62), each
@@ -61,6 +62,7 @@ const tiles = computed(() => state.apps.filter((app) => showing.value === "all" 
 const builderName = computed(() => state.builder?.name || "Mercbot");
 const createTile = computed(() => showsCreateTile({ seen: shellPreferences.appsIntroSeen, apps: state.apps.length, showing: showing.value }));
 const explaining = ref(false);
+useReturnFocus(explaining);
 // Reading the explanation, whichever way it's closed, is what puts the tile away.
 watch(explaining, (open) => {
   if (!open) shellPreferences.appsIntroSeen = true;
@@ -117,7 +119,7 @@ async function bringBack(tile) {
     if (state.retired.length === 1) showing.value = "all";
     await load();
   } catch (error) {
-    notify(error?.message || "It couldn't be brought back.", "error");
+    notify(errorText(error, "It couldn't be brought back."), "error");
   }
 }
 onMounted(load);
@@ -139,7 +141,7 @@ async function removeApp() {
     window.dispatchEvent(new CustomEvent("mercbot:apps-changed"));
     await load();
   } catch (error) {
-    notify(error?.message || "It couldn't be removed.", "error");
+    notify(errorText(error, "It couldn't be removed."), "error");
   }
 }
 
@@ -171,7 +173,7 @@ async function saveIcon(look) {
     window.dispatchEvent(new CustomEvent("mercbot:apps-changed"));
     await load();
   } catch (error) {
-    notify(error?.message || "The picture couldn't be saved.", "error");
+    notify(errorText(error, "The picture couldn't be saved."), "error");
   } finally {
     savingIcon.value = false;
   }
@@ -183,7 +185,7 @@ async function togglePin(app) {
     state.pins = (await appsApi.setPins(next)).pins;
     window.dispatchEvent(new CustomEvent("mercbot:apps-changed"));
   } catch (error) {
-    notify(error?.message || "Pinning didn't work.", "error");
+    notify(errorText(error, "Pinning didn't work."), "error");
   }
 }
 
@@ -196,7 +198,7 @@ async function newApp() {
     if (!state.builder) state.builder = (await appsApi.builder()).builder;
     openBuilder();
   } catch (error) {
-    notify(error?.message || "The Builder's chat couldn't open.", "error");
+    notify(errorText(error, "The Builder's chat couldn't open."), "error");
   }
 }
 </script>
@@ -243,7 +245,7 @@ async function newApp() {
           </v-card>
         </div>
         <div v-else-if="!state.loading && !state.problem" class="apps-home__grid">
-          <v-card v-if="createTile" flat class="pa-4 apps-home__tile apps-home__create" role="button" data-testid="create-app" @click="explaining = true">
+          <v-card v-if="createTile" flat class="pa-4 apps-home__tile apps-home__create" role="button" tabindex="0" data-testid="create-app" @click="explaining = true" @keydown.enter.self.prevent="explaining = true" @keydown.space.self.prevent="explaining = true">
             <span class="apps-home__plus"><v-icon icon="$add" size="28" /></span>
             <div class="font-weight-medium mt-3">Create an app</div>
             <div class="mb-text-13 text-on-surface-variant mt-1">Describe it to {{ builderName }} and it builds it for you</div>
@@ -310,7 +312,8 @@ async function newApp() {
             </tbody>
             <tbody v-else>
               <tr v-for="table in liveTables" :key="table.id" class="apps-home__row" @click="router.push(paths.page(`/apps/data/${table.key}`))">
-                <td class="font-weight-medium">{{ table.label }}</td>
+                <!-- The table's name is its link, so the keyboard reaches each table; the row's click is the pointer's. -->
+                <td class="font-weight-medium"><router-link :to="paths.page(`/apps/data/${table.key}`)" class="apps-home__table-link" @click.stop>{{ table.label }}</router-link></td>
                 <td>{{ table.count ?? "—" }}</td>
                 <td>{{ table.fields.filter((field) => !field.obsolete).length }}</td>
                 <td>{{ table.usedBy.map((app) => app.name).join(", ") || "—" }}</td>
@@ -348,7 +351,7 @@ async function newApp() {
       </v-card>
     </v-dialog>
 
-    <AppRenameDialog :app="renaming" @close="renaming = null" @renamed="renamed" @failed="(message) => { renaming = null; notify(message, 'error'); }" />
+    <AppRenameDialog :app="renaming" @close="renaming = null" @renamed="renamed" />
 
     <AppIconPicker
       :open="Boolean(picking)"
@@ -403,6 +406,23 @@ async function newApp() {
 }
 .apps-home__create {
   cursor: pointer;
+}
+.apps-home__create:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
+}
+/* A table's name reads as the row's title, never a browser-blue link; underlined on hover and focus. */
+.apps-home__table-link {
+  color: rgb(var(--v-theme-on-surface));
+  text-decoration: none;
+}
+.apps-home__table-link:hover,
+.apps-home__table-link:focus-visible {
+  text-decoration: underline;
+}
+.apps-home__table-link:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 .apps-home__plus {
   display: inline-flex;

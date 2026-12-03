@@ -339,8 +339,8 @@ test("the Habit tracker's rule reads once per tick, for a habit ticked on 3 days
   const small = await run("habits", "one_tick_a_day", { input: again, records: ticked(3) });
   const big = await run("habits", "one_tick_a_day", { input: again, records: ticked(300) });
   assert.deepEqual([small.value, big.value], [
-    { refuse: "This habit is already ticked for 2026-11-29: each habit is ticked once a day." },
-    { refuse: "This habit is already ticked for 2026-11-29: each habit is ticked once a day." }
+    { refuse: "This habit is already ticked for that day: each habit is ticked once a day." },
+    { refuse: "This habit is already ticked for that day: each habit is ticked once a day." }
   ]);
   assert.deepEqual([small.reads, big.reads, big.writes.length], [1, 1, 0]);
 });

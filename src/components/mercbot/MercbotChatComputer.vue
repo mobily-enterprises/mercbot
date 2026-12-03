@@ -55,7 +55,10 @@ const signInName = (signIn) => (signIn.kind === "coding" ? `${signIn.label} (cod
       <p class="mb-chat-computer__line">{{ computerLine(chat, homeName) }}</p>
       <p v-if="archived" class="mb-chat-computer__line">This chat is archived, so its computer can only be watched.</p>
       <p v-if="failed" class="mb-chat-computer__state">Its status didn't load.</p>
-      <p v-else-if="!status" class="mb-chat-computer__state">Loading…</p>
+      <div v-else-if="!status" class="mb-chat-computer__loading" aria-busy="true">
+        <span class="mb-chat-computer__hidden">Loading…</span>
+        <v-skeleton-loader type="text" width="140" aria-hidden="true" />
+      </div>
       <p v-else class="mb-chat-computer__state">
         {{ stateLine }}<template v-if="control"> · {{ controlLine(control, me) }}</template>
       </p>
@@ -149,6 +152,24 @@ const signInName = (signIn) => (signIn.kind === "coding" ? `${signIn.label} (cod
   font-size: 12px;
   line-height: 17px;
   color: rgb(var(--v-theme-on-surface-variant));
+}
+
+/* Its status on its way: a line in its shape, read as "Loading…". */
+.mb-chat-computer__loading :deep(.v-skeleton-loader) {
+  background: transparent;
+}
+
+.mb-chat-computer__loading :deep(.v-skeleton-loader__text) {
+  margin: 4px 0;
+}
+
+.mb-chat-computer__hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .mb-chat-computer__label {

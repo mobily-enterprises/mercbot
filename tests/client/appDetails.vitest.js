@@ -7,14 +7,14 @@ import { theme } from "../../src/theme/index.js";
 
 // Behind an app (Details): its versions come a page at a time, with Older versions. A page that didn't load says so
 // above the tabs, and a later page that does load takes that alert away. The apps routes are stand-ins.
-const api = vi.hoisted(() => ({ older: [] }));
+const api = vi.hoisted(() => ({ older: [], first: [] }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => path }) }));
 vi.mock("../../src/components/apps/AppLogic.vue", () => ({ default: { name: "AppLogic", render: () => null } }));
 vi.mock("../../src/components/apps/AppsActivity.vue", () => ({ default: { name: "AppsActivity", render: () => null } }));
 vi.mock("../../src/components/apps/appsApi.js", () => ({
   errorText: (error, fallback) => error?.message || fallback,
   appsApi: {
-    versions: async (_slug, after) => (after ? api.older.shift()() : { versions: [{ id: "3", number: 3 }], more: true }),
+    versions: async (_slug, after) => (after ? api.older.shift()() : (api.first.shift() || (async () => ({ versions: [{ id: "3", number: 3 }], more: true })))()),
     tables: async () => ({ tables: [] })
   }
 }));
@@ -65,3 +65,51 @@ describe("an app's look", () => {
     expect(member).toContain("An owner or admin of the home can change its look.");
   });
 });
+
+describe("an app's details that couldn't load", () => {
+  it("says so with Try again, which reads them again", async () => {
+    api.first = [async () => { throw Object.assign(new Error("Request failed with status 502."), { status: 502 }); }];
+    const app = createSSRApp({ render: () => h(AppDetailsPanel, { loaded, home: "casa" }) });
+    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+    const seen = [];
+    app.mixin({
+      async serverPrefetch() {
+        if (this.$.type !== AppDetailsPanel) return;
+        const setup = this.$.setupState;
+        await vi.waitFor(() => expect(setup.problem).not.toBe(""));
+        seen.push([setup.problem, Boolean(setup.retry)]);
+        await setup.tryAgain();
+        seen.push([setup.problem, setup.versions.map((version) => version.id)]);
+      }
+    });
+    await renderToString(app);
+    expect(seen).toEqual([["Request failed with status 502.", true], ["", ["3"]]]);
+  });
+
+  it("shows Try again beside what didn't load", async () => {
+    api.first = [async () => { throw Object.assign(new Error("Details couldn't load."), { status: 502 }); }];
+    const app = createSSRApp({ render: () => h(AppDetailsPanel, { loaded, home: "casa" }) });
+    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+    app.mixin({
+      async serverPrefetch() {
+        if (this.$.type === AppDetailsPanel) await vi.waitFor(() => expect(this.$.setupState.problem).not.toBe(""));
+      }
+    });
+    const html = await renderToString(app);
+    expect(html).toMatch(/data-testid="app-details-problem"[\s\S]*Details couldn&#39;t load\.[\s\S]*Try again/u);
+  });
+
+  it("shows its versions' shape while they load, never an empty tab", async () => {
+    api.first = [() => new Promise(() => {})];
+    const app = createSSRApp({ render: () => h(AppDetailsPanel, { loaded, home: "casa" }) });
+    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+    app.mixin({
+      serverPrefetch() {
+        if (this.$.type === AppDetailsPanel) this.$.setupState.tab = "versions";
+      }
+    });
+    const html = await renderToString(app);
+    expect(html).toContain("v-skeleton-loader");
+  });
+});
+

@@ -66,10 +66,14 @@
   color: rgb(var(--v-theme-on-surface-variant));
 }
 
-.mb-newbot__way:hover,
+.mb-newbot__way:hover {
+  background: rgb(var(--v-theme-surface-container-low));
+}
+
 .mb-newbot__way:focus-visible {
   background: rgb(var(--v-theme-surface-container-low));
-  outline: none;
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 
 .mb-newbot__way-faces {
@@ -96,10 +100,14 @@
   cursor: pointer;
 }
 
-.mb-newbot__lead:hover,
+.mb-newbot__lead:hover {
+  background: rgb(var(--v-theme-surface-container-low));
+}
+
 .mb-newbot__lead:focus-visible {
   background: rgb(var(--v-theme-surface-container-low));
-  outline: none;
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 
 .mb-newbot__lead-text {
@@ -167,6 +175,11 @@
   border-color: rgb(var(--v-theme-outline));
 }
 
+.mb-newbot__name:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
+}
+
 .mb-newbot__name::placeholder {
   color: rgb(var(--v-theme-on-surface-variant));
 }
@@ -231,4 +244,30 @@
   border: 0;
   border-radius: 50%;
   cursor: pointer;
+}
+
+/* What didn't load, said in place: the home's templates above One bot's list, a template chosen in its preview. */
+.mb-newbot__home-problem {
+  flex: none;
+  margin: 0 var(--mb-tbrowse-gutter) 12px;
+}
+
+.mb-newbot__load-problem,
+.mb-newbot__loading {
+  margin-top: 12px;
+}
+
+/* A button whose action runs keeps its focus, looking as it does when it can't be pressed. */
+.mb-ctemp__button--primary[aria-disabled="true"] {
+  background: rgba(var(--v-theme-on-surface), 0.12);
+  color: rgba(var(--v-theme-on-surface), 0.38);
+  cursor: default;
+}
+
+/* Steps change in place, without sliding, for a person who asks for less motion. */
+@media (prefers-reduced-motion: reduce) {
+  .mb-ctemp-step-enter-from,
+  .mb-ctemp-step-leave-to {
+    transform: none;
+  }
 }

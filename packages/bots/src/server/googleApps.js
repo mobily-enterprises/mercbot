@@ -88,12 +88,28 @@ export async function calendarEvents(key, { from, to, timeZone, q = "" }) {
   });
   const lists = await Promise.all(calendars.filter((calendar) => calendar.selected !== false).map(async (calendar) => {
     const url = `${CALENDAR}/calendars/${encodeURIComponent(calendar.id)}/events?${query}`;
-    const { items, more } = await allPages((page) => call(key, page), url).catch(unlessBusy({ items: [], more: false }));
-    return { events: items.map((event) => toEvent(calendar, event)), more };
+    // A calendar that can't be read is named, never left out quietly (calendarIncomplete).
+    const unreadable = { items: [], more: false, unread: true };
+    const { items, more, unread } = await allPages((page) => call(key, page), url).catch(unlessBusy(unreadable));
+    const name = calendar.summaryOverride || calendar.summary || calendar.id;
+    return { events: items.map((event) => toEvent(calendar, event)), more, unread: unread ? name : null };
   }));
   const events = lists.flatMap((list) => list.events).sort((a, b) => String(a.start).localeCompare(String(b.start)));
-  return { timeZone: zone, events, ...(q ? { searched: true } : {}), ...(lists.some((list) => list.more) ? { incomplete: true } : {}) };
+  return { timeZone: zone, events, ...(q ? { searched: true } : {}), ...calendarIncomplete(lists) };
 }
+
+/**
+ * What a read of several calendars adds when it isn't whole: `incomplete` when one had more than a read takes or
+ * couldn't be read, and the ones that couldn't (`unreadCalendars`), so nobody calls a time free for a calendar unseen.
+ * @param {Array<{ more: boolean, unread: string | null }>} lists
+ */
+export const calendarIncomplete = (lists) => {
+  const unreadCalendars = lists.map((list) => list.unread).filter(Boolean);
+  return {
+    ...(lists.some((list) => list.more) || unreadCalendars.length ? { incomplete: true } : {}),
+    ...(unreadCalendars.length ? { unreadCalendars } : {})
+  };
+};
 
 const eventUrl = (calendarId, eventId) =>
   `${CALENDAR}/calendars/${encodeURIComponent(calendarId || "primary")}/events/${encodeURIComponent(eventId)}`;
@@ -200,7 +216,8 @@ export async function searchEmail(key, query) {
       from: header(message, "From"),
       subject: header(message, "Subject"),
       date: header(message, "Date"),
-      snippet: message.snippet,
+      // Gmail leaves it out for an email with no text: empty, never "undefined" in what the bot reads.
+      snippet: message.snippet || "",
       unread: message.labelIds?.includes("UNREAD")
     };
   }));
@@ -365,7 +382,7 @@ export async function listDrafts(key) {
   const { drafts = [] } = await call(key, `${GMAIL}/drafts?maxResults=20`);
   return Promise.all(drafts.map(async ({ id }) => {
     const draft = await call(key, `${GMAIL}/drafts/${id}?format=metadata`);
-    return { id, to: header(draft.message, "To"), subject: header(draft.message, "Subject"), snippet: draft.message?.snippet };
+    return { id, to: header(draft.message, "To"), subject: header(draft.message, "Subject"), snippet: draft.message?.snippet || "" };
   }));
 }
 

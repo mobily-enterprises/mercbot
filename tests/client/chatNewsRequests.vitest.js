@@ -14,7 +14,7 @@ import { useArchivedChats } from "../../src/components/mercbot/useArchivedChats.
 // each request; the page wires the faded rooms as the shell does (MercbotShell.vue).
 
 const world = vi.hoisted(() => ({ requests: [], chats: new Map(), mine: [], faded: [] }));
-vi.mock("@jskit-ai/http-runtime/client", () => ({
+vi.mock("@jskit-ai/http-runtime/client", async (importOriginal) => ({ ...(await importOriginal()),
   createHttpClient: () => ({
     async request(url, { method = "GET" } = {}) {
       world.requests.push(`${method} ${url}`);

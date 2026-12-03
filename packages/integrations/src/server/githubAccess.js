@@ -43,11 +43,11 @@ export function createGithubAccess({ accounts, connections, app, sealed, opened 
     }
     if (through.length) return null;
     if (before) {
-      return new GithubAppError(409, "Their GitHub was connected before bots could push: they sign in to GitHub again in Connect apps first.", {
+      return new GithubAppError(409, "Your GitHub was connected before bots could push to it: sign in to GitHub again in Connect apps, then try again.", {
         code: "integrations_github_sign_in_again"
       });
     }
-    return new GithubAppError(409, "They haven't connected their own GitHub in this home.", { code: "integrations_github_not_connected" });
+    return new GithubAppError(409, "Your own GitHub isn't connected in this home: connect it in Connect apps, then try again.", { code: "integrations_github_not_connected" });
   }
 
   const keyOf = async (account, options) => {

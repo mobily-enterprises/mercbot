@@ -1,6 +1,8 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { pluginsApi } from "./pluginsApi.js";
+import { saidByServer } from "./accountApi.js";
 
 // The repository a bot's GitHub card asks to use (D-128), inside its question card: the one the bot proposed, or
 // another of the person's own that Mercbot's GitHub App reaches, found by its name on the server a page at a time. Only the
@@ -27,6 +29,8 @@ let timer = null;
 
 /** A page of their repositories whose name holds the words; `more` goes on from the last page. */
 async function look({ more = false } = {}) {
+  // More while a page is on its way asks nothing more (a new search starts over, the older answer dropped).
+  if (more && loading.value) return;
   const ask = ++asked;
   loading.value = true;
   problem.value = "";
@@ -37,7 +41,7 @@ async function look({ more = false } = {}) {
     next.value = page.next;
     installUrl.value = page.installUrl || "";
   } catch (error) {
-    if (ask === asked) problem.value = error?.message || "Your repositories couldn't be loaded. Try again.";
+    if (ask === asked) problem.value = saidByServer(error, "Your repositories couldn't be loaded. Try again.");
   } finally {
     if (ask === asked) loading.value = false;
   }
@@ -91,11 +95,12 @@ const access = (repository) => `${repository.private ? "Private" : "Public"} · 
         </ul>
         <p v-else-if="loading" class="mb-github-pick__note">Looking…</p>
         <p v-else-if="!problem && !next" class="mb-github-pick__note">
-          None of yours matches.
+          <template v-if="words.trim()">None of yours matches “{{ words.trim() }}”.</template>
+          <template v-else>Mercbot's GitHub App reaches none of your repositories yet.</template>
           <a v-if="installUrl" :href="installUrl" target="_blank" rel="noopener">Choose the repositories Mercbot's GitHub App reaches, on GitHub</a>
         </p>
         <div class="mb-github-pick__actions">
-          <button v-if="next" type="button" class="mb-github-pick__link" :disabled="loading" @click="look({ more: true })">More</button>
+          <button v-if="next" type="button" class="mb-github-pick__link" v-pending="loading" @click="look({ more: true })">More</button>
           <button type="button" class="mb-github-pick__link" @click="searching = false">Keep {{ shown.fullName }}</button>
         </div>
       </div>

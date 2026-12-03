@@ -8,10 +8,25 @@ import { theme } from "../../src/theme/index.js";
 // An app's chat (D-147, D-204): a card answered there gets the bot's reply to the card, as the shell's chats ask for it,
 // and the suggested questions go once the person has written, so they never sit over the conversation. The chats' API
 // and the chat view are stand-ins; the chat's own answer is called as the card's answer calls it.
-const calls = vi.hoisted(() => ({ replies: [], failing: 0 }));
+const calls = vi.hoisted(() => ({ replies: [], failing: 0, answers: [], answerFails: 0, olderFails: 0 }));
 vi.mock("@/components/mercbot/chatsApi.js", () => ({
   chatsApi: {
-    answer: async (chatId, messageId, selected) => ({ messages: [{ id: String(messageId), kind: "choice", role: "bot", body: { chosen: selected } }] }),
+    answer: async (chatId, messageId, selected) => {
+      calls.answers.push([chatId, messageId, selected]);
+      if (calls.answerFails > 0) {
+        calls.answerFails -= 1;
+        throw Object.assign(new Error("This question was already answered."), { status: 409 });
+      }
+      return { messages: [{ id: String(messageId), kind: "choice", role: "bot", body: { chosen: selected } }] };
+    },
+    // The page before message 630: message 629, and none before it; offline once when `olderFails` says so.
+    messages: async (chatId, { before } = {}) => {
+      if (calls.olderFails > 0) {
+        calls.olderFails -= 1;
+        throw new TypeError("Failed to fetch");
+      }
+      return { messages: before ? [{ id: "629", kind: "text", role: "bot", body: { text: "Morning." } }] : [], more: false };
+    },
     reply: async (chatId, afterMessageId, options) => {
       calls.replies.push([chatId, afterMessageId, options]);
       if (calls.failing > 0) {
@@ -79,5 +94,51 @@ describe("an app's chat", () => {
       seen.push(chat.chips);
     });
     expect(seen).toEqual([["What goes out today?"], []]);
+  });
+});
+
+// A card answered, or the older messages read, that doesn't go through says so where it happened, with Retry, and keeps
+// what was there: the card stays open with what was picked, and the messages already shown stay.
+describe("an app's chat when a request fails", () => {
+  it("says a card's answer didn't go through, in the server's words, with Retry that sends the same answer", async () => {
+    calls.replies = [];
+    calls.answers = [];
+    calls.answerFails = 1;
+    let after = null;
+    await inChat(async (chat) => {
+      const card = { id: "632", kind: "choice", role: "bot", body: { question: "Which brands?" } };
+      chat.messages = [card];
+      await chat.answer({ message: card, selected: ["Just World of Dark Comedy"] });
+      const failed = chat.messages.find((message) => message.kind === "error");
+      after = { card: chat.messages[0].body, line: failed?.body.text, replies: calls.replies.length };
+      await chat.retry(failed);
+      after.retried = chat.messages.map((message) => message.kind);
+    });
+    expect(after).toEqual({ card: { question: "Which brands?" }, line: "This question was already answered.", replies: 0, retried: ["choice"] });
+    expect(calls.answers).toEqual([["36", "632", ["Just World of Dark Comedy"]], ["36", "632", ["Just World of Dark Comedy"]]]);
+    expect(calls.replies).toEqual([["36", "632", { afterCard: true }]]);
+  });
+
+  it("sends a card's answer once while it's on its way, however often it's pressed", async () => {
+    calls.answers = [];
+    await inChat(async (chat) => {
+      const card = { id: "632", kind: "choice", role: "bot", body: { question: "Which brands?" } };
+      chat.messages = [card];
+      await Promise.all([chat.answer({ message: card, selected: ["A"] }), chat.answer({ message: card, selected: ["A"] })]);
+    });
+    expect(calls.answers).toEqual([["36", "632", ["A"]]]);
+  });
+
+  it("says older messages didn't load, keeping those shown, and reads them on Retry", async () => {
+    calls.olderFails = 1;
+    const seen = [];
+    await inChat(async (chat) => {
+      chat.messages = [{ id: "630", kind: "text", role: "bot", body: { text: "Hello." } }];
+      await chat.loadOlder();
+      seen.push([chat.olderProblem, chat.messages.map((message) => message.id)]);
+      await chat.loadOlder();
+      seen.push([chat.olderProblem, chat.messages.map((message) => message.id)]);
+    });
+    expect(seen).toEqual([["Older messages didn't load.", ["630"]], ["", ["629", "630"]]]);
   });
 });

@@ -179,7 +179,7 @@ watch(memberKey, () => {
 });
 
 // Its Library (R11): what it made in the chats the person can open; a page opens in place of the chat (D-74).
-const { libraryItems, libraryLoaded, expandedDays, openItem, libraryGroups, sharingItem, pendingDelete, itemMenu, openItemMenu, deletePage } =
+const { libraryItems, libraryLoaded, libraryProblem, loadLibrary, expandedDays, openItem, libraryGroups, sharingItem, pendingDelete, itemMenu, openItemMenu, deletePage } =
   useBotLibrary({
     bot: shown,
     tab,
@@ -187,6 +187,9 @@ const { libraryItems, libraryLoaded, expandedDays, openItem, libraryGroups, shar
     onFailure: (error) => emit("failure", error),
     onMessages: (changed) => emit("messages", changed)
   });
+// A picture whose thumbnail didn't load shows a picture's icon in its square, never a blank one. Keyed by its path.
+const failedThumbs = ref({});
+const thumbFailed = (path) => { failedThumbs.value = { ...failedThumbs.value, [path]: true }; };
 const madeAt = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
 // The chat a Library entry was made in: as it names it, else the person's row of it, else the open chat.
 const itemChatId = (item) => {
@@ -216,6 +219,14 @@ const { routines, routinesLoaded, toggleRoutine, highlightedRoutineId, routineMe
     onEdit: (routine) => emit("edit-routine", routine),
     onFailure: (error) => emit("failure", error)
   });
+// Each Delete question keeps the name it asks about while it closes, never "Delete undefined?".
+const asking = ref({ routine: "", page: "" });
+watch(pendingRoutineDelete, (routine) => {
+  if (routine) asking.value = { ...asking.value, routine: routine.name };
+}, { flush: "sync" });
+watch(pendingDelete, (item) => {
+  if (item) asking.value = { ...asking.value, page: item.name };
+}, { flush: "sync" });
 const routineLine = (routine) => {
   const when = routine.enabled ? routine.schedule : "Paused";
   return props.chat || !routine.chatTitle ? when : `${when} · ${routine.chatTitle}`;
@@ -224,7 +235,7 @@ const routineLine = (routine) => {
 // Its Instructions (D-98): the template it points at, read-only, and its own additions, which its maker and the home's
 // owners and admins edit here; they also change its template.
 const {
-  instructions, loadInstructions, editingAdditions, additionsDraft, savingAdditions, additionsProblem, additionsBox, additionsChanged,
+  instructions, instructionsProblem, loadInstructions, editingAdditions, additionsDraft, savingAdditions, additionsProblem, additionsBox, additionsChanged,
   editAdditions, cancelAdditions, saveAdditions
 } = useBotInstructions({
   bot: shown,
@@ -358,81 +369,96 @@ async function openInstructions() {
 
       <div class="mb-card__content" role="tabpanel">
         <template v-if="tab === 'details'">
-          <!-- Its Instructions (D-98): one sentence, its template read-only, its own additions. First, as what it is. -->
+          <!-- Its Instructions (D-98): one sentence, its template read-only, its own additions. First, as what it is. Their
+               shape while they're read; a read that failed said in place, with Try again. -->
           <section
-            v-if="instructions"
             ref="instructionsSection"
             class="mb-instructions-section"
             tabindex="-1"
             aria-labelledby="mb-instructions-title"
+            :aria-busy="instructions || instructionsProblem ? undefined : 'true'"
           >
             <p id="mb-instructions-title" class="mb-card__section mb-instructions__label">Instructions</p>
-            <p v-if="template" class="mb-instructions__sentence">
-              This bot is {{ article }} <MercbotTemplateTag :bot="{ ...bot, hasAdditions: false }" :tooltip="false" /> bot{{
-                instructions.additions ? ", plus its own additions." : ", with nothing added yet." }}
-            </p>
-            <p v-else class="mb-instructions__sentence">This bot has no template yet.</p>
-
-            <div v-if="template" class="mb-instructions__template">
-              <div class="mb-instructions__box-head">
-                <span class="mb-instructions__box-title">Template <span class="mb-instructions__tag">{{ template.tag }}</span></span>
-                <v-icon icon="$lock" size="14" class="mb-instructions__lock" aria-label="Read-only: the bot never changes it" />
-              </div>
-              <p class="mb-instructions__source">
-                <v-icon v-if="template.source === 'library'" icon="$cloud" size="12" class="mb-instructions__cloud" />
-                <v-icon v-else icon="$home" size="13" />
-                {{ templateSource }}
+            <v-alert v-if="!instructions && instructionsProblem" type="error" variant="tonal" density="compact" class="mb-instructions__failed">
+              {{ instructionsProblem }}
+              <template #append><v-btn variant="text" size="small" @click="loadInstructions">Try again</v-btn></template>
+            </v-alert>
+            <v-skeleton-loader v-else-if="!instructions" type="sentences, paragraph" class="mb-instructions__loading" aria-hidden="true" />
+            <template v-else>
+              <p v-if="template" class="mb-instructions__sentence">
+                This bot is {{ article }} <MercbotTemplateTag :bot="{ ...bot, hasAdditions: false }" :tooltip="false" /> bot{{
+                  instructions.additions ? ", plus its own additions." : ", with nothing added yet." }}
               </p>
-              <p v-if="changedLine" class="mb-instructions__changed">{{ changedLine }}</p>
-              <p class="mb-instructions__text" :class="{ 'mb-instructions__text--clamped': longTemplate && !allShown }">{{ template.instructions }}</p>
-              <button v-if="longTemplate" type="button" class="mb-instructions__more" @click="allShown = !allShown">
-                {{ allShown ? "Show less" : "Show all" }}
+              <p v-else class="mb-instructions__sentence">This bot has no template yet.</p>
+
+              <div v-if="template" class="mb-instructions__template">
+                <div class="mb-instructions__box-head">
+                  <span class="mb-instructions__box-title">Template <span class="mb-instructions__tag">{{ template.tag }}</span></span>
+                  <v-icon icon="$lock" size="14" class="mb-instructions__lock" />
+                  <span class="d-sr-only">Read-only: the bot never changes it</span>
+                </div>
+                <p class="mb-instructions__source">
+                  <v-icon v-if="template.source === 'library'" icon="$cloud" size="12" class="mb-instructions__cloud" />
+                  <v-icon v-else icon="$home" size="13" />
+                  {{ templateSource }}
+                </p>
+                <p v-if="changedLine" class="mb-instructions__changed">{{ changedLine }}</p>
+                <p class="mb-instructions__text" :class="{ 'mb-instructions__text--clamped': longTemplate && !allShown }">{{ template.instructions }}</p>
+                <button v-if="longTemplate" type="button" class="mb-instructions__more" @click="allShown = !allShown">
+                  {{ allShown ? "Show less" : "Show all" }}
+                </button>
+                <p v-if="template.skills.length" class="mb-instructions__skills">
+                  Skills: {{ template.skills.map((skill) => skill.name).join(", ") }}
+                </p>
+                <div v-if="instructions.canChange" class="mb-instructions__actions">
+                  <button type="button" class="mb-set-pill" @click="changeOpen = true">
+                    <v-icon icon="$swapHoriz" size="16" /> Change template
+                  </button>
+                </div>
+              </div>
+              <div v-else-if="instructions.canChange" class="mb-instructions__actions mb-instructions__actions--start">
+                <button type="button" class="mb-set-pill" @click="changeOpen = true">Choose a template</button>
+              </div>
+
+              <p class="mb-instructions__box-label">Template Additions · only this bot</p>
+              <div v-if="editingAdditions" class="mb-instructions">
+                <textarea
+                  ref="additionsBox"
+                  v-model="additionsDraft"
+                  class="mb-instructions__box"
+                  aria-label="Additions"
+                  rows="8"
+                  :placeholder="additionsHint"
+                  :readonly="savingAdditions"
+                  @keydown.esc.stop.prevent="cancelAdditions"
+                />
+                <p v-if="additionsProblem" class="mb-instructions__problem" role="alert">{{ additionsProblem }}</p>
+                <div class="mb-instructions__actions">
+                  <button type="button" class="mb-set-pill" :disabled="savingAdditions" @click="cancelAdditions">Cancel</button>
+                  <button
+                    type="button"
+                    class="mb-set-pill mb-set-pill--dark"
+                    :disabled="!additionsChanged && !savingAdditions"
+                    :aria-disabled="savingAdditions ? 'true' : undefined"
+                    @click="saveAdditions"
+                  >
+                    {{ savingAdditions ? "Saving…" : "Save" }}
+                  </button>
+                </div>
+              </div>
+              <button
+                v-else
+                type="button"
+                class="mb-card__box mb-instructions__shown"
+                :aria-label="instructions.canChange ? 'Edit additions' : 'Additions'"
+                :disabled="!instructions.canChange"
+                @click="editAdditions"
+              >
+                <span v-if="instructions.additions" class="mb-instructions__text mb-instructions__text--clamped">{{ instructions.additions }}</span>
+                <span v-else class="mb-card__description">Nothing added. Tweaks here apply only to this bot.</span>
               </button>
-              <p v-if="template.skills.length" class="mb-instructions__skills">
-                Skills: {{ template.skills.map((skill) => skill.name).join(", ") }}
-              </p>
-              <div v-if="instructions.canChange" class="mb-instructions__actions">
-                <button type="button" class="mb-set-pill" @click="changeOpen = true">
-                  <v-icon icon="$swapHoriz" size="16" /> Change template
-                </button>
-              </div>
-            </div>
-            <div v-else-if="instructions.canChange" class="mb-instructions__actions mb-instructions__actions--start">
-              <button type="button" class="mb-set-pill" @click="changeOpen = true">Choose a template</button>
-            </div>
-
-            <p class="mb-instructions__box-label">Template Additions · only this bot</p>
-            <div v-if="editingAdditions" class="mb-instructions">
-              <textarea
-                ref="additionsBox"
-                v-model="additionsDraft"
-                class="mb-instructions__box"
-                aria-label="Additions"
-                rows="8"
-                :placeholder="additionsHint"
-                :disabled="savingAdditions"
-                @keydown.esc.stop.prevent="cancelAdditions"
-              />
-              <p v-if="additionsProblem" class="mb-instructions__problem" role="alert">{{ additionsProblem }}</p>
-              <div class="mb-instructions__actions">
-                <button type="button" class="mb-set-pill" :disabled="savingAdditions" @click="cancelAdditions">Cancel</button>
-                <button type="button" class="mb-set-pill mb-set-pill--dark" :disabled="savingAdditions || !additionsChanged" @click="saveAdditions">
-                  {{ savingAdditions ? "Saving…" : "Save" }}
-                </button>
-              </div>
-            </div>
-            <button
-              v-else
-              type="button"
-              class="mb-card__box mb-instructions__shown"
-              :aria-label="instructions.canChange ? 'Edit additions' : 'Additions'"
-              :disabled="!instructions.canChange"
-              @click="editAdditions"
-            >
-              <span v-if="instructions.additions" class="mb-instructions__text mb-instructions__text--clamped">{{ instructions.additions }}</span>
-              <span v-else class="mb-card__description">Nothing added. Tweaks here apply only to this bot.</span>
-            </button>
-            <p v-if="additionsNote && !editingAdditions" class="mb-card__note">{{ additionsNote }}</p>
+              <p v-if="additionsNote && !editingAdditions" class="mb-card__note">{{ additionsNote }}</p>
+            </template>
           </section>
           <MercbotChangeTemplateDialog
             v-model="changeOpen"
@@ -484,7 +510,7 @@ async function openInstructions() {
             <MercbotContextMenu v-model="routineMenu.open" :target="routineMenu.target" :items="routineMenu.items" />
             <MercbotConfirmDialog
               :model-value="Boolean(pendingRoutineDelete)"
-              :title="`Delete ${pendingRoutineDelete?.name}?`"
+              :title="`Delete ${asking.routine}?`"
               text="Deleting it stops all future runs. This can't be undone."
               @update:model-value="pendingRoutineDelete = null"
               @confirm="deleteRoutine"
@@ -517,10 +543,11 @@ async function openInstructions() {
                   <div v-bind="cardProps" class="mb-library__row" @contextmenu.prevent="openItemMenu($event, item)">
                     <button type="button" class="mb-library__open" :aria-label="`Open ${item.name}`" @click="openItem = item">
                       <img
-                        v-if="item.kind === 'picture'"
+                        v-if="item.kind === 'picture' && !failedThumbs[item.path]"
                         class="mb-library__icon mb-library__thumb"
                         :src="fileUrl(String(bot.id), item.path, { download: false, chat: itemChatId(item) })"
                         alt=""
+                        @error="thumbFailed(item.path)"
                       >
                       <span v-else class="mb-library__icon"><v-icon :icon="itemIcon(item)" size="18" /></span>
                       <span class="mb-library__text">
@@ -551,7 +578,13 @@ async function openInstructions() {
               <button v-if="group.more" type="button" class="mb-library__show-more" @click="expandedDays = new Set([...expandedDays, group.label])">Show more</button>
             </section>
           </div>
-          <div v-else-if="!libraryLoaded" class="mb-card__skeleton" aria-hidden="true" />
+          <v-alert v-else-if="libraryProblem" type="error" variant="tonal" density="compact">
+            {{ libraryProblem }}
+            <template #append><v-btn variant="text" size="small" @click="loadLibrary">Try again</v-btn></template>
+          </v-alert>
+          <div v-else-if="!libraryLoaded" aria-busy="true">
+            <v-skeleton-loader type="list-item-avatar-two-line@3" aria-hidden="true" />
+          </div>
           <p v-else class="mb-card__empty">
             Anything {{ bot.name }} makes in the chats you can open, like pages, files and apps, will be kept here.
           </p>
@@ -569,7 +602,7 @@ async function openInstructions() {
           />
           <MercbotConfirmDialog
             :model-value="Boolean(pendingDelete)"
-            :title="`Delete “${pendingDelete?.name ?? ''}”?`"
+            :title="`Delete “${asking.page}”?`"
             text="The page is deleted for good, with its ticks. Its cards in the chat stay, marked deleted. This can't be undone."
             @update:model-value="pendingDelete = null"
             @confirm="deletePage"

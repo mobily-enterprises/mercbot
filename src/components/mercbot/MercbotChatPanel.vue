@@ -20,6 +20,7 @@ import { useFileTransfer } from "../files/useFileTransfer.js";
 import { useChatScroll } from "./useChatScroll.js";
 import { useComposerKeys } from "./useComposerKeys.js";
 import { useComposerLines } from "./useComposerLines.js";
+import { useComposerClearance } from "./composerClearance.js";
 import { useSelectionPill } from "./useSelectionPill.js";
 import { shellPreferences } from "./shellPreferences.js";
 import MercbotIconButton from "./MercbotIconButton.vue";
@@ -67,7 +68,11 @@ const props = defineProps({
   findOlder: { type: Function, required: true },
   loadThrough: { type: Function, required: true },
   // A page open in place of the chat (D-74): { botId, chatId, path, title, stamp, botName }, or null.
-  page: { type: Object, default: null }
+  page: { type: Object, default: null },
+  // With no chat open: whether the shell is still reading the home's chats and members (it holds the chat's shape
+  // meanwhile, never saying there are none), and whether the person has chats, none of them open.
+  loading: { type: Boolean, default: false },
+  hasChats: { type: Boolean, default: false }
 });
 const emit = defineEmits([
   "open-details", "close-find", "voice-ended", "send", "choose", "connect",
@@ -128,11 +133,14 @@ function confirmLeave() {
 // A direct chat with a bot goes on with others in a new room instead (D-114), its person's alone.
 const canContinue = computed(() => Boolean(props.chat) && isDirect(props.chat) && !blocked.value);
 
-// A short confirmation pill at the bottom right of the chat panel.
+// A short pill at the bottom right of the chat panel: a step done ("done", with a tick), or something that didn't work
+// ("error", with the error mark, read out at once).
 const toast = ref("");
+const toastTone = ref("done");
 let toastTimer = null;
-function showToast(text) {
+function showToast(text, tone = "done") {
   toast.value = text;
+  toastTone.value = tone === "error" ? "error" : "done";
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { toast.value = ""; }, 4000);
 }
@@ -145,6 +153,10 @@ const composerRow = ref(null);
 const fileInput = ref(null);
 const findInput = ref(null);
 const composerFocused = ref(false);
+// The shell's snackbar sits above the composer, not over it (composerClearance.js).
+const composerBox = ref(null);
+const panelBox = ref(null);
+useComposerClearance(composerBox, panelBox);
 
 // The draft belongs to the shell so each chat keeps its own unsent text.
 const draft = computed({
@@ -266,9 +278,13 @@ function focusComposer() {
 
 // Add from files: the place picker over every place the person can open (read as it opens), copying what's chosen into
 // this chat and attaching it.
-const { question: widerQuestion, asking: widerAsking, confirm: confirmWider, transfer } = useFileTransfer({ report: (error) => emit("failure", error) });
+const { question: widerQuestion, asking: widerAsking, confirm: confirmWider, transfer } = useFileTransfer({ report: (error, words) => emit("failure", error, words) });
 const { places: filePlaces, more: morePlaces, searching: searchingPlaces, problem: placesProblem, load: loadPlaces, search: searchPlaces } = useFilePlaces({ chat: () => props.chat, chatBotId: () => null });
 const addingFromFiles = ref(false);
+// The places are read again each time the picker opens: until that read comes, the picker shows its loading state,
+// never the places of the last time.
+const readingPlaces = ref(false);
+const pickerPlaces = computed(() => (readingPlaces.value ? null : filePlaces.value));
 const { addFiles, addFileList, addCopies, remove: removeFile, stopAll: stopUploads } = useComposerFiles({
   attachments,
   chat: () => props.chat,
@@ -282,12 +298,13 @@ async function addShared({ text = "", files = [] }) {
   await addFileList(files);
 }
 async function startAddFromFiles() {
-  filePlaces.value = null;
+  readingPlaces.value = true;
   addingFromFiles.value = true;
   await loadPlaces();
+  readingPlaces.value = false;
   if (!placesProblem.value) return;
   addingFromFiles.value = false;
-  emit("failure", new Error(placesProblem.value));
+  emit("failure", new Error(placesProblem.value), placesProblem.value);
 }
 const addPicked = ({ files }) => addCopies(files, (filePlaces.value || []).find((item) => item.group === "here"));
 
@@ -329,11 +346,11 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
 </script>
 
 <template>
-  <main class="mb-chat" :aria-label="chat ? title : 'Chat'">
+  <main ref="panelBox" class="mb-chat" :aria-label="chat ? title : 'Chat'">
     <!-- A phone's chat header (plan 4.6): the drawer, the chat's name and who's in it, and its details. -->
     <header v-if="phone && chat && !page" class="mb-chat__phone-head">
       <span class="mb-chat__menu">
-        <MercbotIconButton icon="$menu" label="Your chats" tone="surface" @click="emit('menu')" />
+        <MercbotIconButton icon="$menu" :label="otherNews ? 'Your chats, new messages' : 'Your chats'" tone="surface" @click="emit('menu')" />
         <span v-if="otherNews" class="mb-chat__menu-dot" aria-hidden="true" />
       </span>
       <button type="button" class="mb-chat__phone-title" :aria-label="`${title} details`" @click="emit('open-details')">
@@ -348,10 +365,25 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
       </button>
     </header>
 
-    <!-- With no chat open: where to start (D4). -->
-    <div v-if="!chat" class="mb-chat__start" :style="columnStyle">
-      <h2 class="mb-chat__start-title">No chats yet</h2>
-      <p class="mb-chat__start-text">Start a room in {{ homeName }}, or open a person or a bot in the sidebar to talk with them.</p>
+    <!-- The chats and members still on their way: the chat's shape, its header, a few messages and the composer. -->
+    <div v-if="!chat && loading" class="mb-chat__loading" aria-busy="true" aria-label="Loading your chats">
+      <div class="mb-chat__loading-column" :style="columnStyle">
+        <v-skeleton-loader type="chip" class="mb-chat__loading-head" />
+        <v-skeleton-loader v-for="index in 3" :key="index" type="list-item-avatar-two-line" class="mb-chat__loading-message" />
+      </div>
+      <div class="mb-chat__loading-composer" :style="columnStyle" />
+    </div>
+
+    <!-- With no chat open: where to start (D4); with chats, none of them open, opening one. -->
+    <div v-else-if="!chat" class="mb-chat__start" :style="columnStyle">
+      <template v-if="hasChats">
+        <h2 class="mb-chat__start-title">No chat open</h2>
+        <p class="mb-chat__start-text">Open a chat in the sidebar, start a room in {{ homeName }}, or open a person or a bot to talk with them.</p>
+      </template>
+      <template v-else>
+        <h2 class="mb-chat__start-title">No chats yet</h2>
+        <p class="mb-chat__start-text">Start a room in {{ homeName }}, or open a person or a bot in the sidebar to talk with them.</p>
+      </template>
       <div class="mb-chat__start-actions">
         <v-btn color="primary" variant="flat" prepend-icon="$chat" @click="emit('new-chat')">New room</v-btn>
         <v-btn variant="text" prepend-icon="$smartToy" @click="emit('new-bot')">Add bots</v-btn>
@@ -384,7 +416,7 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
           @answer="emit('answer', $event)"
           @focus-composer="focusComposer"
           @open-skill="emit('open-skill', $event)"
-          @cancel-request="emit('cancel-request', $event)"
+          @cancel-request="(requestId, onFail) => emit('cancel-request', requestId, onFail)"
           @stop-work="emit('stop-work')"
           @take-over="emit('take-over', $event)"
           @use-computer="emit('use-computer', $event)"
@@ -504,8 +536,8 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
     </div>
 
     <Transition name="mb-toast">
-      <div v-if="toast" class="mb-toast" role="status">
-        <v-icon icon="$checkCircleFilled" size="16" class="mb-toast__icon" />
+      <div v-if="toast" class="mb-toast" :class="{ 'mb-toast--error': toastTone === 'error' }" :role="toastTone === 'error' ? 'alert' : 'status'">
+        <v-icon :icon="toastTone === 'error' ? '$errorFilled' : '$checkCircleFilled'" size="16" class="mb-toast__icon" />
         <span class="mb-toast__text">{{ toast }}</span>
         <button type="button" class="mb-toast__close" aria-label="Dismiss" @click="toast = ''">
           <v-icon icon="$close" size="14" />
@@ -563,7 +595,7 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
         :home-name="homeName"
         @unarchive="emit('unarchive-bot', archivedBot.id)"
       />
-      <div v-else-if="writing" class="mb-composer" :class="{ 'mb-composer--focused': composerFocused, 'mb-composer--stacked': stacked }">
+      <div v-else-if="writing" ref="composerBox" class="mb-composer" :class="{ 'mb-composer--focused': composerFocused, 'mb-composer--stacked': stacked }">
         <div v-if="replyTarget" class="mb-composer__reply">
           <span class="mb-composer__reply-text">{{ replyTarget.text }}</span>
           <button type="button" class="mb-composer__remove" aria-label="Stop replying" @click="replyTarget = null">
@@ -642,7 +674,7 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
             </v-list>
           </v-menu>
           <input ref="fileInput" type="file" multiple hidden @change="addFiles">
-          <MercbotPlacePicker v-model="addingFromFiles" mode="add" :places="filePlaces" :more="morePlaces || Boolean(searchingPlaces)" :exclude="`chat:${chat.id}`" @choose="addPicked" @search="searchPlaces" />
+          <MercbotPlacePicker v-model="addingFromFiles" mode="add" :places="pickerPlaces" :more="morePlaces || Boolean(searchingPlaces)" :exclude="`chat:${chat.id}`" @choose="addPicked" @search="searchPlaces" />
           <MercbotConfirmDialog
             v-model="widerAsking"
             title="Let more people see it?"

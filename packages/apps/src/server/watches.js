@@ -20,6 +20,16 @@ const WATCH_FIELDS = [
   "id", "workspaceId", "chatBotId", "createdBy", "name", "tableId", "on", "condition", "instructions", "enabled", "cursor",
   "runsHourStart", "runsInHour"
 ];
+// Why Mercbot paused a watch by itself (app_watches.pause_reason), as where watches are listed says it (`pausedWhy`).
+const PAUSED_BECAUSE = Object.freeze({
+  table_removed: () => "Mercbot paused it: its table was removed.",
+  table_private: (table) => `Mercbot paused it: someone in this chat may not see ${table}, so its records can't be shown here.`,
+  maker_left: () => "Mercbot paused it: the person who made it left the home, and it runs as them.",
+  bot_archived: () => "Mercbot paused it: its bot was archived.",
+  chat_archived: () => "Mercbot paused it: its chat was archived."
+});
+// The reasons a caller of pauseIn gives for pausing the watches of bots in chats.
+const SEAT_PAUSES = new Set(["bot_archived", "chat_archived"]);
 
 /**
  * Bots' watches on a home's tables.
@@ -96,6 +106,9 @@ export function createWatches({ resources, repository, systemContext, registry, 
   // Paused by Mercbot for firing more than PER_HOUR times in an hour (D-134), rather than by a person.
   const pausedByLimit = (row) => !row.enabled && Number(row.runsInHour) > PER_HOUR;
 
+  // Why Mercbot paused it by itself, while it's paused: its reason (PAUSED_BECAUSE's key) and the words for it.
+  const pauseReasonOf = (row) => (!row.enabled && Object.hasOwn(PAUSED_BECAUSE, String(row.pauseReason ?? "")) ? row.pauseReason : null);
+
   const show = (table, row) => ({
     id: String(row.id),
     name: row.name,
@@ -105,7 +118,9 @@ export function createWatches({ resources, repository, systemContext, registry, 
     instructions: row.instructions,
     enabled: row.enabled,
     lastRunAt: row.lastRunAt ?? null,
-    pausedByLimit: pausedByLimit(row)
+    pausedByLimit: pausedByLimit(row),
+    pauseReason: pauseReasonOf(row),
+    pausedWhy: pauseReasonOf(row) ? PAUSED_BECAUSE[row.pauseReason](table.label) : null
   });
 
   /**
@@ -241,18 +256,23 @@ export function createWatches({ resources, repository, systemContext, registry, 
     // Resuming starts from now, at the snapshot horizon: changes made while it was paused don't fire it.
     await appWatches.withTransaction(options, async (txOptions) => {
       const resumed = enabled ? { cursor: await appWatches.changeHorizon(txOptions), runsInHour: 0 } : {};
-      await appWatches.patch(row.id, { enabled, ...resumed }, { ...txOptions, returning: "none" });
+      // A person's pause or resume: no longer Mercbot's, so no reason of its own.
+      await appWatches.patch(row.id, { enabled, pauseReason: null, ...resumed }, { ...txOptions, returning: "none" });
     });
     return { id: String(row.id), name: row.name, enabled };
   }
 
   /**
    * Pauses running watches and answers them `{ chatBotId, name }`: those of the bots in chats given (`chatBotIds`: a
-   * bot archived, D-108), or those a person made in a home they left (`createdBy` and `homeId`: a watch runs as its
-   * maker, R2, R4). Resuming one is setEnabled's.
+   * bot archived, D-108, or a chat), or those a person made in a home they left (`createdBy` and `homeId`: a watch runs
+   * as its maker, R2, R4). Resuming one is setEnabled's. Each keeps why Mercbot paused it, as where watches are listed
+   * says (`pausedWhy`): "maker_left" for a maker who left, and for bots in chats the `reason` given ("bot_archived" or
+   * "chat_archived"), or none.
    * @param {{ chatBotIds: string[] } | { createdBy: string, homeId: string }} where
+   * @param {object} options
+   * @param {{ reason?: "bot_archived" | "chat_archived" | null }} [why]
    */
-  async function pauseIn(where, options) {
+  async function pauseIn(where, options, { reason = null } = {}) {
     let filters;
     if (Array.isArray(where?.chatBotIds)) {
       if (!where.chatBotIds.length) return [];
@@ -262,7 +282,11 @@ export function createWatches({ resources, repository, systemContext, registry, 
     } else {
       throw new TypeError("Pausing watches needs chatBotIds, or createdBy with homeId.");
     }
-    const paused = await appWatches.patchWhere({ ...filters, enabled: true }, { enabled: false }, { ...passedOn(options), returning: "records" });
+    if (reason !== null && (filters.createdBy || !SEAT_PAUSES.has(reason))) {
+      throw new TypeError(`A watch isn't paused for "${reason}": only a bot's or a chat's archiving gives a reason.`);
+    }
+    const pauseReason = filters.createdBy ? "maker_left" : reason;
+    const paused = await appWatches.patchWhere({ ...filters, enabled: true }, { enabled: false, pauseReason }, { ...passedOn(options), returning: "records" });
     return paused.map((row) => ({ chatBotId: String(row.chatBotId), name: row.name }));
   }
 
@@ -369,14 +393,14 @@ export function createWatches({ resources, repository, systemContext, registry, 
       const tables = await registry.loadTables(home);
       const table = tables.find((entry) => entry.id === watch.tableId);
       if (!table || table.obsolete) {
-        await appWatches.patch(watch.id, { ...advance, enabled: false }, { ...home, returning: "none" });
+        await appWatches.patch(watch.id, { ...advance, enabled: false, pauseReason: "table_removed" }, { ...home, returning: "none" });
         return true;
       }
       // Its run is its bot's in its chat, as the person who made it (R4), and writes there for everyone who can open it:
       // a private table one of them may not read (someone joined since) pauses it before any record is read (D-112).
       const [seat] = await records.directory.seats([String(watch.chatBotId)], home);
       if (!(await chatMayRead(seat?.chatId, table, home))) {
-        await appWatches.patch(watch.id, { ...advance, enabled: false }, { ...home, returning: "none" });
+        await appWatches.patch(watch.id, { ...advance, enabled: false, pauseReason: "table_private" }, { ...home, returning: "none" });
         return true;
       }
       // A bot's own run of this watch never sets it off again.
@@ -444,8 +468,14 @@ export function createWatches({ resources, repository, systemContext, registry, 
       : await appWatches.query({ filters: { id: String(watchId) }, page: { size: 1 } }, passedOn(options));
     if (!row) return `The watch "${String(title).replace(/^Watch: /u, "")}" was removed, so it didn't run.`;
     if (row.enabled) return null;
+    const unhandled = "Changes made while it's paused aren't handled, even once it's resumed.";
+    const reason = pauseReasonOf(row);
+    if (reason) {
+      const table = reason === "table_private" ? (await registry.loadTables(options)).find((entry) => entry.id === row.tableId) : null;
+      return `The watch "${row.name}" didn't run. ${PAUSED_BECAUSE[reason](table?.label ?? "its table")} ${unhandled}`;
+    }
     const why = pausedByLimit(row) ? `fired more than ${PER_HOUR} times in an hour, so Mercbot paused it` : "is paused";
-    return `The watch "${row.name}" ${why}. Changes made while it's paused aren't handled, even once it's resumed.`;
+    return `The watch "${row.name}" ${why}. ${unhandled}`;
   }
 
   /**
@@ -478,18 +508,25 @@ export function createWatches({ resources, repository, systemContext, registry, 
     let stopped = false;
     let running = null;
     let lastPrune = 0;
+    // Each part's failure (the database unreachable, a broken claim) is said in the server's log, and the next tick tries
+    // again; it never keeps the other parts from running.
+    const part = async (what, work) => {
+      try {
+        await work();
+      } catch (error) {
+        console.warn(`The apps' background loop couldn't ${what}; it tries again on its next turn.`, error);
+      }
+    };
     const tick = async () => {
       if (running || stopped) return;
       running = (async () => {
-        try {
+        await part("claim watches", async () => {
           for (let claims = 0; !stopped && claims < 50 && (await evaluateOnce()); claims += 1);
-          if (!stopped) await also();
-          if (Date.now() - lastPrune > 3600000) {
-            lastPrune = Date.now();
-            await prune();
-          }
-        } catch {
-          // The database is unreachable; the next tick tries again.
+        });
+        if (!stopped) await part("run the scripts' due jobs", also);
+        if (Date.now() - lastPrune > 3600000) {
+          lastPrune = Date.now();
+          await part("clear what has run out", prune);
         }
       })().finally(() => {
         running = null;

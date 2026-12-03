@@ -92,3 +92,29 @@ describe("the viewers", () => {
     expect(used.map((root) => "value" in root)).toEqual([true, true]);
   });
 });
+
+// A view opened large (MercbotViewViewer) is a viewer too: it keeps the keyboard with it, and its close is a 48px target
+// while it looks the 32px circle it is.
+describe("a view opened large", () => {
+  it("keeps the keyboard with it, on its own element", async () => {
+    vi.doMock("../../src/components/apps/ViewSurface.vue", () => ({ default: { render: () => null } }));
+    vi.doMock("../../src/components/apps/ViewActions.vue", () => ({ default: { render: () => null } }));
+    const { default: MercbotViewViewer } = await import("../../src/components/apps/MercbotViewViewer.vue");
+    used.length = 0;
+    bareMount(MercbotViewViewer, { slug: "weekly", title: "Weekly" }).unmount();
+    expect(used.map((root) => "value" in root)).toEqual([true]);
+  });
+
+  it("has a close that takes a touch 48px across, centred on its 32px circle", async () => {
+    const { parse } = await import("@vue/compiler-sfc");
+    const { readFileSync } = await import("node:fs");
+    const source = readFileSync(new URL("../../src/components/apps/MercbotViewViewer.vue", import.meta.url), "utf8");
+    const css = parse(source).descriptor.styles.map((style) => style.content).join("\n");
+    const rule = (selector) => {
+      const body = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].find(([, selectors]) => selectors.replace(/\/\*[\s\S]*?\*\//gu, "").trim() === selector)?.[2] ?? "";
+      return Object.fromEntries(body.split(";").map((line) => line.split(":").map((part) => part.trim())).filter(([name, value]) => name && value));
+    };
+    expect(rule(".mb-view-viewer__close")).toMatchObject({ position: "relative", width: "32px", height: "32px" });
+    expect(rule(".mb-view-viewer__close::before")).toEqual({ content: '""', position: "absolute", inset: "-8px" });
+  });
+});

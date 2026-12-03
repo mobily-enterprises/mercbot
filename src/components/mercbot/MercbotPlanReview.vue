@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, ref } from "vue";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import TemplateContents from "../templates/TemplateContents.vue";
 import { templatesApi } from "../templates/templatesApi.js";
 import { appsApi } from "../apps/appsApi.js";
@@ -148,7 +149,9 @@ function add() {
                   {{ viewing[bot.key] ? "Hide" : "View" }}
                 </button>
                 <p v-if="viewing[bot.key] === 'failed'" class="mb-ctemp__note">It couldn't be loaded.</p>
-                <div v-else-if="viewing[bot.key] === 'loading'" class="mb-ctemp__state" role="status" :aria-label="`Loading ${bot.name}`" />
+                <div v-else-if="viewing[bot.key] === 'loading'" class="mb-ctemp__loading" aria-busy="true" :aria-label="`Loading ${bot.name}`">
+                  <v-skeleton-loader type="paragraph" />
+                </div>
                 <TemplateContents v-else-if="viewing[bot.key]" :template="viewing[bot.key]" all />
                 <label v-if="appOf(apps, bot) && ticked(bot)" class="mb-plan__app">
                   <input type="checkbox" :checked="!withoutApp.has(bot.key)" :disabled="busy" @change="tickApp(bot.key)">
@@ -205,14 +208,14 @@ function add() {
       <form class="mb-plan__change" @submit.prevent="change">
         <label for="mb-plan-change">Not quite right?</label>
         <input id="mb-plan-change" v-model="changeWords" maxlength="600" placeholder="Tell Mercbot what to change…" :disabled="asking || busy">
-        <button type="submit" class="mb-ctemp__button" :disabled="!changeWords.trim() || asking || busy">{{ asking ? "Changing…" : "Change" }}</button>
+        <button v-pending="asking" type="submit" class="mb-ctemp__button" :disabled="!changeWords.trim() || busy">{{ asking ? "Changing…" : "Change" }}</button>
       </form>
     </div>
     <p v-if="error || failure" class="mb-ctemp__error" role="alert">{{ error || failure }}</p>
     <div class="mb-ctemp__foot">
       <span v-if="waiting" class="mb-ctemp__hint">Waiting for the new templates…</span>
       <button type="button" class="mb-ctemp__button" :disabled="busy" @click="emit('back')">Back</button>
-      <button type="button" class="mb-ctemp__button mb-ctemp__button--primary" :disabled="!ready || busy || asking" @click="add">
+      <button v-pending="busy" type="button" class="mb-ctemp__button mb-ctemp__button--primary" :disabled="!ready || asking" @click="add">
         {{ addLabel(adding.length, busy) }}
       </button>
     </div>

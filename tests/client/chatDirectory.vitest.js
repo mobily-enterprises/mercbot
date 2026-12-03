@@ -303,3 +303,25 @@ describe("a person's chats with apps' bots", () => {
     expect([ids(model.appChats), ids(model.archived)]).toEqual([["2"], ["3"]]);
   });
 });
+
+// The home's people and bots are read as the shell opens (useTeam): until both answer, People and Bots can't be told
+// from a home with none, so the sidebar shows them loading; a read that failed before they answered says so instead.
+describe("the home's people and bots as the shell opens", () => {
+  const base = { chats: [chat("1")], sections: [], publicRooms: [] };
+  it("are loading until both lists have answered, then ready", () => {
+    expect(buildSidebarModel({ ...base, people: null, bots: null }).members).toBe("loading");
+    expect(buildSidebarModel({ ...base, people: [], bots: null }).members).toBe("loading");
+    expect(buildSidebarModel({ ...base, people: null, bots: [] }).members).toBe("loading");
+    expect(buildSidebarModel({ ...base, people: [], bots: [] }).members).toBe("ready");
+  });
+
+  it("have failed when a read failed before both answered, and stay ready when a later read fails", () => {
+    expect(buildSidebarModel({ ...base, people: [], bots: null, membersFailed: true }).members).toBe("failed");
+    expect(buildSidebarModel({ ...base, people: [], bots: [], membersFailed: true }).members).toBe("ready");
+  });
+
+  it("list the rooms the person is in while they load", () => {
+    const model = buildSidebarModel({ ...base, people: null, bots: null });
+    expect([model.groups.flatMap((group) => ids(group.chats)), model.bots.count, model.people.count, model.visualOrder]).toEqual([["1"], 0, 0, ["1"]]);
+  });
+});

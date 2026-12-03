@@ -187,3 +187,19 @@ describe("a file chosen for a new record", () => {
     expect(made).toBe("9");
   });
 });
+
+// A screen reader says which dialog opened: the record dialog is named by its title.
+describe("the record dialog's name", () => {
+  /** The words of the element the dialog's aria-labelledby names, or null when it names none. */
+  function nameOf(html) {
+    const id = /<div class="v-dialog"[^>]*\saria-labelledby="([^"]+)"/u.exec(html)?.[1];
+    if (!id) return null;
+    return new RegExp(`<(\\w+)[^>]*\\sid="${id}"[^>]*>([^<]*)</\\1>`, "u").exec(html)?.[2]?.trim() ?? null;
+  }
+
+  it("is its title, New in the table for a new record and Edit the table for one that's there", async () => {
+    const adding = await rendered({});
+    const editing = await rendered({ record: { id: "5", f1: "Ann" } }, settle);
+    expect([nameOf(adding.html), nameOf(editing.html)]).toEqual(["New in Contacts", "Edit Contacts"]);
+  });
+});

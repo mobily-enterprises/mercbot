@@ -239,6 +239,13 @@ test("the chat routes' service: anyone in a chat adds, its maker and the home's 
   await assert.rejects(chats.removePerson(kitchen.id, ben, asCarla), { statusCode: 403 });
   assert.equal((await chats.rename(kitchen.id, "Kitchen reno", asAnna)).chat.title, "Kitchen reno");
   assert.equal((await chats.rename(kitchen.id, "Kitchen 2", asBen)).chat.title, "Kitchen 2");
+  // A change that names no title (PATCH with an empty body) renames nothing: the chat keeps its name.
+  assert.equal((await chats.change(kitchen.id, {}, asAnna)).chat.title, "Kitchen 2");
+  assert.equal((await knex("conversations").where({ id: kitchen.id }).first()).title, "Kitchen 2");
+  // A chat named by something that isn't an id is a chat that isn't there, said as every other is.
+  await assert.rejects(chats.rename("kitchen", "Mine", asAnna), {
+    statusCode: 404, code: "bots_chat_not_found", message: "That chat isn't there, or it's private."
+  });
   assert.deepEqual((await chats.removePerson(kitchen.id, carla, asAnna)).chat.people.map((person) => person.userId).sort((a, b) => a - b), both);
   assert.deepEqual(heard.at(-2), { keys: [carla], type: "chat", chatId: kitchen.id, change: "members" }, "who was taken out hears too");
   // Archived (a Public chat, by an owner), its bots' work there pauses, once, and it takes no members; unarchived, its
@@ -258,6 +265,10 @@ test("the chat routes' service: anyone in a chat adds, its maker and the home's 
   const { chat: secret } = await chats.create({ kind: "private", title: "Surprise", people: [anna], bots: [chef] }, asBen);
   await assert.rejects(chats.get(secret.id, asCarla), { statusCode: 404 });
   await assert.rejects(chats.join(secret.id, asCarla), { statusCode: 404 });
+  // Someone in it can't join it either: a private chat isn't one to join, said as a chat that isn't there is.
+  await assert.rejects(chats.join(secret.id, asAnna), {
+    statusCode: 404, code: "bots_chat_not_found", message: "That chat isn't there, or it's private."
+  });
   // A Private chat isn't archived for everyone, even by an owner: each of its people hides it for themselves (plan 5.1).
   // Deleted, its people hear and its computers and files go; leaving the last person deletes a private chat the same way.
   const secretSeat = secret.bots[0].chatBotId;
@@ -349,6 +360,9 @@ test("a change of the home's people: who joins is in the everyone chat, pinned f
   assert.equal((await chats.changePlace(family.id, { pinned: true }, asAnna)).chat.place.pinPosition, null);
   await assert.rejects(chats.leave(family.id, asBen), { statusCode: 409, code: "bots_chat_everyone" });
   await assert.rejects(chats.removePerson(family.id, ben, asAnna), { statusCode: 409, code: "bots_chat_everyone" });
+  // Each refusal says what can't be done there and why, in the person's words.
+  await assert.rejects(chats.leave(family.id, asBen), { message: "Everyone in the home is in this chat: you leave it only by leaving the home." });
+  await assert.rejects(chats.removePerson(family.id, ben, asAnna), { message: "Everyone in the home is in this chat, so no one is taken out of it but by leaving the home." });
 
   // Ben is removed from the home: out of every chat; his own private chat goes, with its computers and files.
   const { chat: bensOwn } = await chats.create({ kind: "private", title: "Ben's", bots: [chef] }, asBen);
@@ -417,6 +431,27 @@ test("leaving the home pauses the routines and watches the person made there, wi
     icon: "routine",
     detail: 'Ben left the home, so the routine "Ben\'s routine", watch "Prices" they made paused.'
   }]);
+});
+
+test("someone with no display name who leaves the home is named in the paused line by their email's first part", async (context) => {
+  const parts = await startChatRecords(knex, context);
+  const { records, systemContext } = parts;
+  const { homeId, anna, ben, chef } = await home(knex, context);
+  const asAnna = memberOptions({ userId: anna, homeId, role: "owner", permissions: ["workspace.settings.update"] });
+  const family = await records.chats.makeEveryoneChat({ title: "Rossi", bots: [chef] }, asAnna);
+  const seat = await records.chats.chatBotOf(chef, family.id, asAnna);
+  await knex("bot_routines").insert({ workspace_id: homeId, chat_bot_id: seat.id, made_by: ben, name: "Tidy", schedule: "every day", instructions: "x", enabled: true });
+  const bots = startBotsService(context, {
+    records,
+    systemContext,
+    profiles: { findById: async (userId) => (String(userId) === ben ? { displayName: "", email: "ben.rossi@example.com" } : null) },
+    apps: { watches: { pauseIn: async () => [] }, scripts: { forgetPerson: async () => {} } }
+  });
+
+  await knex("workspace_memberships").where({ workspace_id: homeId, user_id: ben }).del();
+  await bots.homeChanged(homeId);
+  const [line] = (await knex("messages").where({ conversation_id: family.id, kind: "event" })).map((row) => row.body);
+  assert.equal(line.detail, "ben.rossi left the home, so the routine \"Tidy\" they made paused.");
 });
 
 test("the chat list is read a page at a time in its queries: every chat once, each page read alike", async (context) => {

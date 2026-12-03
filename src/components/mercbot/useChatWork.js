@@ -1,5 +1,6 @@
 import { ref } from "vue";
 import { chatsApi, sleep } from "./chatsApi.js";
+import { saidByServer } from "./accountApi.js";
 
 const REPLY_GIVE_UP_MS = 20 * 60 * 1000;
 
@@ -142,13 +143,15 @@ export function useChatWork({ store }) {
       store.appendMessages(chatId, result.messages);
       if (result.chat) store.updateChat(result.chat);
       playMood(chatId, [["happy", 5000], ["settled", 3000]]);
-    } catch {
+    } catch (error) {
       clearTimeout(thinking);
       if (starts.get(chatId) === start) starts.delete(chatId);
       setWork(chatId, "");
       playMood(chatId, [["idle", Infinity]]);
-      // A failed reply to a card's answer remembers it, so its Retry asks for the reply to the card again (D-204).
-      store.appendMessages(chatId, [{ id: `error-${Date.now()}`, kind: "error", role: "system", body: { text: "Couldn't get a reply." }, ...(afterCard ? { afterCard } : {}) }]);
+      // A failed reply to a card's answer remembers it, so its Retry asks for the reply to the card again (D-204). A reply
+      // the server refused says why (a limit reached, a bot archived).
+      const text = saidByServer(error, "Couldn't get a reply.");
+      store.appendMessages(chatId, [{ id: `error-${Date.now()}`, kind: "error", role: "system", body: { text }, ...(afterCard ? { afterCard } : {}) }]);
     }
   }
 

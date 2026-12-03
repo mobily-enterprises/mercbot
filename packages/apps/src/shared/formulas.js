@@ -296,10 +296,6 @@ export function formulaValue(field, value) {
 }
 
 /**
- * How a plain field value is shown, by type: screens show it so, and so does a Builder trying a
- * draft (trial.js).
- */
-/**
  * A progress bar's value out of its most (D-143), as a whole percentage from 0 to 100: 0 for nothing to count, a most
  * of 0 included, as screens and app_try show it. `most` is 100 unless given.
  */
@@ -309,7 +305,24 @@ export function progressPercent(done, most = 100) {
   return top > 0 && Number.isFinite(value) ? Math.min(100, Math.max(0, Math.round((value / top) * 100))) : 0;
 }
 
-export function showValue(field, value) {
+/**
+ * A number as shown: a whole one as it is, any other at most 10 significant digits (and its whole part), so arithmetic's
+ * noise (0.1 + 0.2 = 0.30000000000000004) never shows.
+ */
+const shownNumber = (value) => {
+  const number = Number(value);
+  if (!Number.isFinite(number) || Number.isInteger(number)) return String(value);
+  return String(Math.abs(number) >= 1e10 ? Math.round(number) : Number(number.toPrecision(10)));
+};
+
+/**
+ * How a plain field value is shown, by type: screens show it so, and so does a Builder trying a draft (trial.js). A
+ * moment is in `timeZone` when given (a record's document, in the home's), else in the reader's own (a server's own).
+ * @param {object} field
+ * @param {unknown} value
+ * @param {{ timeZone?: string }} [shown]
+ */
+export function showValue(field, value, { timeZone } = {}) {
   if (value === null || value === undefined || value === "") return "—";
   if (!field) return String(value);
   if (field.type === "person") {
@@ -318,10 +331,9 @@ export function showValue(field, value) {
   }
   if (field.type === "tags") return Array.isArray(value) && value.length ? value.join(", ") : "—";
   if (isFileField(field)) return value?.name ?? "—";
-  // A moment, in the reader's own time zone (a server shows its own).
   if (field.type === "datetime") {
     const moment = new Date(value);
-    return Number.isNaN(moment.getTime()) ? String(value) : moment.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+    return Number.isNaN(moment.getTime()) ? String(value) : moment.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", ...(timeZone ? { timeZone } : {}) });
   }
   if (field.type === "link") {
     if (typeof value !== "object") return `#${value}`; // history and audit keep the linked record's id
@@ -332,6 +344,7 @@ export function showValue(field, value) {
   if (field.type === "money") return formatMoney(value);
   if (field.type === "date") return formatDate(value, "d MMM yyyy");
   if (field.type === "yesno") return value ? "Yes" : "No";
+  if (field.type === "number" && typeof value === "number") return shownNumber(value);
   return String(value);
 }
 

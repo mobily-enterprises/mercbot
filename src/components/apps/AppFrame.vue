@@ -1,5 +1,6 @@
 <script setup>
 import { computed, getCurrentScope, nextTick, onBeforeUnmount, provide, ref, shallowRef, watch } from "vue";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from "vue-router";
 import { useShellNavigation, useShellNavigationRuntime } from "@jskit-ai/shell-web/client/navigation/useShellNavigation";
 import { useDisplay } from "vuetify";
@@ -16,7 +17,7 @@ import { screenSnapshot } from "@/components/apps/appSnapshot.js";
 import { followChatNews, offersChat } from "@/components/apps/appBotChat.js";
 import MercbotConfirmDialog from "@/components/mercbot/MercbotConfirmDialog.vue";
 import { appsApi, errorText } from "@/components/apps/appsApi.js";
-import { createScreenRuntime, previewNotice, screenLocation as addressOf, screenParams, shownField } from "@/components/apps/appRuntime.js";
+import { createScreenRuntime, previewNotice, recordTrouble as troubleOf, screenLocation as addressOf, screenParams, shownField } from "@/components/apps/appRuntime.js";
 import { expandApp, expandLines, suggestionsFor, useTimeZoneSource, withNamedFormulas } from "@local/apps/shared";
 import { browserFunctions } from "@/components/apps/scriptFunctions.js";
 import { askBuilder as openBuilderChat } from "@/components/apps/askInChat.js";
@@ -73,6 +74,8 @@ const version = computed(() => (route.query.version === "draft" ? "draft" : "liv
 const loaded = shallowRef(null);
 const functions = shallowRef(null);
 const problem = ref("");
+// The app's read failed for a reason another try may mend (not a 404, nor an app with nothing published): Try again.
+const retryable = ref(false);
 const runtime = shallowRef(null);
 // The params of the screen on show.
 const shownParams = ref({});
@@ -237,6 +240,7 @@ let appReads = 0;
 async function loadApp() {
   const turn = ++appReads;
   problem.value = "";
+  retryable.value = false;
   loaded.value = null;
   try {
     const next = await appsApi.get(slug.value, version.value);
@@ -255,8 +259,13 @@ async function loadApp() {
     }
   } catch (error) {
     if (turn !== appReads) return;
-    // An address that answers 404 may have been an app or a view; it says neither as a guess.
-    problem.value = error?.status === 404 ? "There's no app or view at this address in this home. An app may have been removed, or a view retired." : "This couldn't load. Try again.";
+    // An address that answers 404 may have been an app or a view; it says neither as a guess. Any other refusal says the
+    // server's own words, and a failure that may pass offers Try again.
+    if (error?.status === 404) problem.value = "There's no app or view at this address in this home. An app may have been removed, or a view retired.";
+    else {
+      problem.value = errorText(error, "This app couldn't load.");
+      retryable.value = true;
+    }
   }
 }
 
@@ -413,6 +422,13 @@ const screenTitle = computed(() => {
   if (own !== null && own !== undefined && String(own).trim()) return String(own);
   return (definition.value?.navigation?.items || []).find((item) => item.screen === shownKey.value)?.label || `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 });
+// A record the screen shows that couldn't be read: said over its parts, which would show "Not set", with Try again when
+// its read failed, which reads it again (pending until it answers).
+const recordTrouble = computed(() => (runtime.value ? troubleOf(runtime.value.screen, runtime.value.attention) : []));
+const retryingRecords = computed(() => recordTrouble.value.some((trouble) => trouble.retry.some((name) => runtime.value?.loading.has(name))));
+function retryRecords(names) {
+  for (const name of names) runtime.value?.load(name);
+}
 // A FAB (D-167) floats clear of the phone's bottom bar and of the open chat, and the screen's end scrolls clear of it.
 const barTitle = computed(() => (below.value && (runtime.value || settingsShown.value) && !problem.value ? screenTitle.value : ""));
 // Material 3's canonical layouts (D-170): a detail beside its list and a screen's supporting content beside it on an
@@ -535,7 +551,7 @@ async function publish() {
             <AppMoreMenu v-else-if="smAndDown" :groups="platformMenu" />
             <template v-if="!smAndDown">
               <v-btn prepend-icon="$smartToy" variant="text" @click="askBuilder()">Ask Builder</v-btn>
-              <v-btn icon="$adsClick" :variant="pointing ? 'tonal' : 'text'" :color="pointing ? 'primary' : undefined" aria-label="Point and ask" @click="point()" />
+              <v-btn icon="$adsClick" :variant="pointing ? 'tonal' : 'text'" :color="pointing ? 'primary' : undefined" aria-label="Point and ask" :aria-pressed="pointing" @click="point()" />
               <v-btn icon="$info" variant="text" aria-label="App details" @click="details = !details" />
             </template>
           </template>
@@ -559,8 +575,8 @@ async function publish() {
                 <div v-if="loaded.version.summary" class="text-on-surface-variant">Draft: {{ loaded.version.summary }}</div>
               </div>
               <v-spacer />
-              <v-btn variant="text" size="small" :disabled="resetting || publishing" @click="resetPractice">{{ resetting ? "Resetting…" : "Reset" }}</v-btn>
-              <v-btn color="primary" variant="flat" size="small" :disabled="publishing || resetting" @click="publish">{{ publishing ? "Publishing…" : "Publish" }}</v-btn>
+              <v-btn v-pending="resetting" variant="text" size="small" :disabled="publishing" @click="resetPractice">Reset</v-btn>
+              <v-btn v-pending="publishing" color="primary" variant="flat" size="small" :disabled="resetting" @click="publish">Publish</v-btn>
             </div>
           </v-alert>
 
@@ -592,6 +608,7 @@ async function publish() {
                   <div class="text-on-surface-variant mt-2">Its draft is ready: open it to try it, then publish it from there.</div>
                   <v-btn color="primary" variant="flat" class="mt-4" :to="{ path: route.path, query: { version: 'draft' } }" replace>Open the draft</v-btn>
                 </template>
+                <div v-if="retryable"><v-btn variant="text" class="mt-2 ml-n4" data-testid="app-frame-retry" @click="reopenApp">Try again</v-btn></div>
               </v-card>
               <AppSettingsPage v-else-if="settingsShown" :items="navigation.settings" :location-of="screenLocation" />
               <div v-else-if="!loaded || (screen && !runtime)" class="d-flex flex-column ga-4">
@@ -600,6 +617,10 @@ async function publish() {
               </div>
               <v-card v-else-if="!screen" flat class="pa-6">That screen doesn't exist in this app.</v-card>
               <div v-else :key="runs" class="app-frame__parts d-flex flex-column ga-4" :class="{ 'app-frame__parts--reading': reading }">
+                <v-alert v-for="trouble in recordTrouble" :key="trouble.text" type="error" variant="tonal" density="compact" data-testid="app-record-trouble">
+                  {{ trouble.text }}
+                  <template v-if="trouble.retry.length" #append><v-btn v-pending="retryingRecords" variant="text" size="small" @click="retryRecords(trouble.retry)">Try again</v-btn></template>
+                </v-alert>
                 <AppNode v-for="part in shownParts.main" :key="part.path" :node="part.node" :path="part.path" />
                 <!-- The supporting pane's content (D-170) under the screen's, where the window has no room beside it and the pane says it goes below. -->
                 <div v-if="supporting.length && !supportingBeside" class="app-frame__parts d-flex flex-column ga-4" :data-app-path="shownParts.supporting.path" data-app-type="supporting" data-testid="app-supporting">

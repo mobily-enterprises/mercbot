@@ -19,7 +19,7 @@ test("Connect apps offers Calendly, Notion and Todoist to connect, in beta, no l
     await modal.getByRole("listbox").getByRole("button", { name: app, exact: true }).click();
     const head = modal.locator(".mb-detail__head");
     await expect(head.getByRole("heading", { level: 2 })).toContainText(app);
-    await expect(head.locator(".mb-badge")).toHaveText("b");
+    await expect(head.locator(".mb-badge")).toHaveText("Beta");
     await expect(head.getByRole("button", { name: "Add to this home", exact: true })).toBeVisible();
     await expect(modal.locator(".mb-detail__soon")).toHaveCount(0);
     await expect(modal.locator(".mb-detail__info").filter({ hasText: "Availability" })).toContainText("Not added yet");

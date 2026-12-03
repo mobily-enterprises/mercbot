@@ -12,7 +12,7 @@ import { shellPreferences } from "../../src/components/mercbot/shellPreferences.
 // archived; and Invite's picks sent in one request. The routes are a stand-in paging the archived chats 100 at a time,
 // as the server does, that records each request.
 const world = vi.hoisted(() => ({ requests: [], archived: [], bodies: [] }));
-vi.mock("@jskit-ai/http-runtime/client", () => ({
+vi.mock("@jskit-ai/http-runtime/client", async (importOriginal) => ({ ...(await importOriginal()),
   createHttpClient: () => ({
     async request(url, { method = "GET", body } = {}) {
       world.requests.push(`${method} ${url}`);

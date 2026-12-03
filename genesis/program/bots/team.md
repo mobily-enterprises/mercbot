@@ -68,9 +68,11 @@ home's owners and admins (403 `bots_archive_forbidden`, decided before anything 
 Settings first.") and the Builder (409 `bots_archive_builder` "… Make another bot the Builder in Settings first.")
 aren't archived.
 Archiving pauses its routines and watches in every chat it's in, the Private ones the person can't open too, with a
-"Paused while archived" line there (where it led a chat, the next bot leads first, taking its routines there, D-197); archiving one already archived changes nothing.
+"Paused while archived" line there, each watch keeping that its bot was archived as why it's paused (where it led a chat, the next bot leads first, taking its routines there, D-197); archiving one already archived changes nothing.
 An archived bot never speaks, takes no requests, isn't added to chats and isn't offered in pickers; its direct chat
-shows "<Bot> has left <home>" with who archived it and Resume for whoever may (`MercbotArchivedBotBanner.vue`).
+shows "<Bot> has left <home>" with who archived it and Resume for whoever may (`MercbotArchivedBotBanner.vue`). Resume,
+there or on its card, is sent once however often either is pressed, both reading "Resuming…" until the answer
+(`botsApi.js` `resumingBots`).
 Unarchiving brings it back in every chat it was in, as it was; its paused routines and watches wait for someone to
 resume them. Each answers the bot as the home lists it; everyone in the home hears it.
 
@@ -112,11 +114,13 @@ person let it use in its commands when there are some, each "Always" or "For one
 button that asks first ("Remove <owner/name>?", "<Bot> will ask you again before its commands use it.",
 `MercbotGithubReposSection.vue`, D-128, `genesis/program/bots/bot-tools.md`), Watches when it has some,
 Routines when it has some, each naming its chat, a "Main bot" or "Builder" chip with a link to Settings for the home's
-owners and admins, `MercbotBotMain.vue`, D-119, and Archive, `MercbotBotArchive.vue`), each terse: an empty one is
+owners and admins, `MercbotBotMain.vue`, D-119, and Archive, `MercbotBotArchive.vue`; Instructions show their shape
+while they're read and a failed read in place with Try again), each terse: an empty one is
 one short line or not shown, "Files" ("This chat" when opened from a chat and "<Bot>'s files", then "Home files →" to
 the Files page; Move to… still offers Home files, D-119), "Library" (Pinned, then each day, each
 item with Pin, and Open, Share… and Delete for a page; empty: "Anything <Bot> makes in the chats you can open, like
-pages, files and apps, will be kept here.") and "Computer" (in the person's direct chat with the bot, "<Bot> leads this chat
+pages, files and apps, will be kept here."; a first read that failed says so in place with Try again, never as an
+empty Library, and a later one keeps the rows shown) and "Computer" (in the person's direct chat with the bot, "<Bot> leads this chat
 and uses its computer." over that chat's computer; opened beside another chat, "Each chat has one computer, which the bot
 that leads it uses. Open one from that chat's details." with the chats the person shares with it, each it leads marked
 " · <Bot> leads it", D-197). Archive says in one line what it does ("Removes

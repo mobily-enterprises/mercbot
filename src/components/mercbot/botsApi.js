@@ -1,3 +1,4 @@
+import { reactive } from "vue";
 import { createHttpClient } from "@jskit-ai/http-runtime/client";
 import { AUTH_PATHS } from "@jskit-ai/auth-core/shared/authPaths";
 import { homeRoutes } from "./homeApi.js";
@@ -9,6 +10,23 @@ const client = createHttpClient({ credentials: "include", csrf: { sessionPath: A
 
 // Every bots route belongs to the current home (D-36).
 const { request, post, patch, remove } = homeRoutes(client);
+
+// The bots being resumed (D-108), by id: Resume is asked from a direct chat's banner and from the bot's card, and a bot
+// is resumed once however often either is pressed meanwhile; both show it pending while its id is here.
+// readable-check: allow module-state - shared resource: the banner and the card on one page show the one request
+export const resumingBots = reactive(new Set());
+const resumes = new Map();
+function resume(botId) {
+  const id = String(botId);
+  if (!resumes.has(id)) {
+    resumingBots.add(id);
+    resumes.set(id, post(`/bots/${botId}/unarchive`).finally(() => {
+      resumes.delete(id);
+      resumingBots.delete(id);
+    }));
+  }
+  return resumes.get(id);
+}
 
 export const botsApi = {
   // The home's bots as Bots lists them ({ bots }), archived ones too (D-108).
@@ -42,7 +60,7 @@ export const botsApi = {
   cancelRequest: (requestId) => post(`/bot-requests/${requestId}/cancel`),
   // A whole bot archived and unarchived for everyone in the home (D-108): each answers { bot } as listed.
   archiveBot: (botId) => post(`/bots/${botId}/archive`),
-  unarchiveBot: (botId) => post(`/bots/${botId}/unarchive`),
+  unarchiveBot: resume,
   // A bot's template and additions (D-98): its additions change with update(botId, { additions }), its template with
   // changeTemplate(botId, { library: slug }, { home: id } or { draft, foldAdditions }).
   instructions: (botId) => request(`/bots/${botId}/instructions`),

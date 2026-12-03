@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, ref, watch } from "vue";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { appsApi } from "../apps/appsApi.js";
 import { nanoMoney, saidByServer } from "./accountApi.js";
 import { botsApi } from "./botsApi.js";
@@ -12,7 +13,8 @@ import { FILTERS, KIND_LABELS, costWords, groupsOf, kept, summaryParts, whenWord
 // Settings → Recurring tasks (D-132): every routine and watch in the chats the person can open and every app's job,
 // grouped by bot, each with where it runs, when in words, its last and next run, its state and what it cost in the last
 // 30 days. Its switch pauses or resumes it and its menu opens its chat or app, edits a routine through its chat and
-// deletes, each by its own kind's rules (`can`). A bot's card opens it filtered to that bot (`bot`).
+// deletes, each by its own kind's rules (`can`). A bot's card opens it filtered to that bot (`bot`). A task's change is
+// sent once: its switch is pending (v-pending) until the answer, and a second press meanwhile does nothing.
 const props = defineProps({
   bot: { type: String, default: "" }
 });
@@ -88,6 +90,7 @@ function whenLine(task) {
 
 async function act(task, work, done) {
   const key = keyOf(task);
+  if (busy.value.has(key)) return;
   busy.value = new Set([...busy.value, key]);
   try {
     await work();
@@ -228,8 +231,9 @@ function menuOf(task) {
                 <template #activator="{ props: tipProps }">
                   <span v-bind="tipProps">
                     <v-switch
+                      v-pending="busy.has(keyOf(task))"
                       :model-value="task.state === 'running'"
-                      :disabled="!switchable(task) || busy.has(keyOf(task))"
+                      :disabled="!switchable(task)"
                       color="primary"
                       density="compact"
                       hide-details

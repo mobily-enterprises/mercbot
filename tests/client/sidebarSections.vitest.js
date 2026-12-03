@@ -7,7 +7,7 @@ import { setCurrentHome } from "../../src/components/mercbot/homeApi.js";
 // has (hidden ones, those past its first page) stay. The route is a stand-in that records each call, answers as the
 // test says (`answer`) and refuses when the test says.
 const route = vi.hoisted(() => ({ calls: [], refuse: null, answer: null }));
-vi.mock("@jskit-ai/http-runtime/client", () => ({
+vi.mock("@jskit-ai/http-runtime/client", async (importOriginal) => ({ ...(await importOriginal()),
   createHttpClient: () => ({
     async request(url, options = {}) {
       route.calls.push({ url, method: options.method || "GET", body: options.body });

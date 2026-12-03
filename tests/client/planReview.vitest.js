@@ -38,3 +38,23 @@ describe("a library bot's View", () => {
     expect(shown).toBeUndefined();
   });
 });
+
+// A library bot's View on its way: the template's place holds the shape of its words, never a blank.
+describe("a library bot's View, loading", () => {
+  it("holds the template's shape with a skeleton while it loads", async () => {
+    const planner = useBotPlan({ api: { suggestBots: async () => ({ plan: { bots: [CHEF], covered: [] } }), draftTemplate: async () => ({}) } });
+    await planner.suggest("meals for the week");
+    const app = createSSRApp({ render: () => h(MercbotPlanReview, { planner }) });
+    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+    app.mixin({
+      serverPrefetch() {
+        if (this.$.type === MercbotPlanReview) this.$.setupState.view(CHEF);
+      }
+    });
+    const html = await renderToString(app);
+    const loading = /<div class="mb-ctemp__loading"[^>]*>[\s\S]*?<\/div>/u.exec(html)?.[0] ?? "";
+    expect(loading).toContain('aria-busy="true"');
+    expect(loading).toContain('aria-label="Loading Chef"');
+    expect(loading).toContain("v-skeleton-loader");
+  });
+});

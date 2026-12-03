@@ -330,7 +330,7 @@
             "open": "invoice",
             "add": false,
             "search": "Find an invoice",
-            "empty": "No invoices yet."
+            "empty": "No invoices yet: add one on Invoices."
           }
         ]
       },
@@ -1036,9 +1036,24 @@
             }
           }
         ]
+      },
+      {
+        "name": "With no invoices yet, All says where to add one",
+        "today": "2026-06-08",
+        "steps": [
+          {
+            "screen": "all",
+            "expect": {
+              "shows": [
+                "No invoices yet: add one on Invoices."
+              ]
+            }
+          }
+        ]
       }
     ]
   },
+  "sampleDay": "2026-12-03",
   "sample": {
     "organisations": [
       {

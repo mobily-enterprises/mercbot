@@ -7,6 +7,7 @@ import { appsApi, errorText } from "./appsApi.js";
 import AppTile from "./AppTile.vue";
 import { TEMPLATE_AUDIENCES, matchesTemplate } from "./templateFilter.js";
 import { useOpenApp } from "./useOpenApps.js";
+import { useReturnFocus } from "../mercbot/useReturnFocus.js";
 
 // Ready-made apps (D-35, stage 3). Installing one adds its tables (reusing any this home already
 // has) and saves the app as a draft to preview and publish, like any change. Owners and admins
@@ -21,6 +22,8 @@ const templates = ref([]);
 const sharedTables = ref([]);
 const canManage = ref(false);
 const loading = ref(true);
+// The templates couldn't be read: said in the tab, with Try again, never "No templates match".
+const problem = ref("");
 const installing = ref("");
 
 // The kind of use and the words looked for are in the address, so coming back to the tab keeps them.
@@ -47,21 +50,25 @@ function clearFilters() {
   router.replace({ query: { ...route.query, audience: undefined, q: undefined } });
 }
 
-onMounted(async () => {
+async function load() {
+  loading.value = true;
+  problem.value = "";
   try {
     ({ templates: templates.value, sharedTables: sharedTables.value = [], canManage: canManage.value } = await appsApi.templates());
   } catch (error) {
-    emit("notify", errorText(error, "The templates couldn't load."), "error");
+    problem.value = errorText(error, "The templates couldn't load.");
   } finally {
     loading.value = false;
   }
-});
+}
+onMounted(load);
 
 // Another copy of a template the home has already: the person chooses, once, whether it shares the first one's things
 // or starts fresh with its own.
 const copying = ref(null);
 const fresh = ref(false);
 const copyOpen = computed({ get: () => Boolean(copying.value), set: (open) => { if (!open) copying.value = null; } });
+useReturnFocus(copyOpen);
 // Its own things in words: "books", "invoices and invoice lines", "books, book parts, courses and more".
 const things = computed(() => {
   const words = copying.value?.things || [];
@@ -102,6 +109,10 @@ async function install(template, sample, copy = {}) {
   <div v-if="loading" class="apps-templates">
     <v-skeleton-loader v-for="index in 6" :key="index" type="card" height="180" />
   </div>
+  <v-alert v-else-if="problem" type="error" variant="tonal" density="compact" data-testid="templates-problem">
+    {{ problem }}
+    <template #append><v-btn variant="text" size="small" @click="load">Try again</v-btn></template>
+  </v-alert>
   <div v-else>
     <div class="text-on-surface-variant mb-4">
       {{ canManage ? "Each installs as a draft: its tables are added (or reused if this home has them already), and you preview it before publishing." : "Ask the Builder to install one; the home's owners and admins can install them here." }}

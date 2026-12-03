@@ -215,7 +215,7 @@ test("an app's scripts", async (context) => {
     // A script past its call budget fails in place, with a friendly message.
     const budget = { ...bonus, key: "greedy", code: "async function main() { for (let i = 0; i < 60; i += 1) await records.list('deals'); return {} }", tests: [{ name: "runs", input: {}, records: {}, expect: {} }] };
     assert.deepEqual((await save(budget)).errors, []);
-    await assert.rejects(scripts.runNamed("action", (await apps.find("sales", options)).id, "greedy", {}, { kind: "button" }, null, options), /Something went wrong in “Marks a deal won and logs a note”: Error: at most 50 record calls per run/u);
+    await assert.rejects(scripts.runNamed("action", (await apps.find("sales", options)).id, "greedy", {}, { kind: "button" }, null, options), /Something went wrong in “Marks a deal won and logs a note”: at most 50 record calls per run/u);
   });
   await context.test("a sort given as a list of its one field sorts as its text does", async () => {
     // A sort given as a list of its one field (as a table's sort reads) sorts as its text does, never failing the run.
@@ -274,7 +274,10 @@ test("an app's scripts", async (context) => {
   await context.test("a broken rule refuses saves rather than letting data past it", async () => {
     // A broken rule refuses saves rather than letting data past it.
     await knex("app_scripts").where({ workspace_id: workspaceId, key: "deal_rules" }).update({ code: "function main() { return null.x }" });
-    await assert.rejects(gate.create(ctx, "deals", { title: "Initech" }), /A rule \(Big deals.*\) failed/u);
+    await assert.rejects(gate.create(ctx, "deals", { title: "Initech" }), {
+      code: "apps_rule_failed",
+      message: "“Big deals need a title of 3+ letters; every deal gets a reference” has a fault and stopped; nothing changed. An owner or admin can switch it off in the Logic tab."
+    });
   });
   await context.test("an owner switching a rule off lets saves through again", async () => {
     // An owner switches it off: saves go through again; a switched-off button script says so.

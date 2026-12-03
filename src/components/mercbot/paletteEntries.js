@@ -105,12 +105,18 @@ function snippet(text, needle) {
   return { title: at > 24 ? `…${plain.slice(at - 18)}` : plain };
 }
 
+// Midnight of a date's day, where the person is.
+const dayOf = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+
+// Minutes and hours within a day; past that, days by the calendar, so "yesterday" is the day before today.
 function ago(iso) {
-  const minutes = Math.round((Date.now() - new Date(iso)) / 60000);
+  const now = new Date();
+  const sent = new Date(iso);
+  const minutes = Math.round((now - sent) / 60000);
   if (minutes < 1) return "just now";
   if (minutes < 60) return `${minutes} min ago`;
   if (minutes < 1440) return `${Math.round(minutes / 60)} h ago`;
-  const days = Math.round(minutes / 1440);
+  const days = Math.max(1, Math.round((dayOf(now) - dayOf(sent)) / 86400000));
   return days === 1 ? "yesterday" : `${days} days ago`;
 }
 

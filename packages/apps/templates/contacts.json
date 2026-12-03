@@ -297,7 +297,7 @@
             "label": "To-dos about them",
             "icon": "check",
             "title": "=row.title",
-            "supporting": "=row.due != \"\" ? row.status + \" · due \" + formatDate(row.due, \"d MMM yyyy\") : row.status",
+            "supporting": "=(row.status == \"\" ? \"To do\" : row.status) + (row.due != \"\" ? \" · due \" + formatDate(row.due, \"d MMM yyyy\") : \"\")",
             "tick": {
               "checked": "=row.status == \"Done\"",
               "do": [
@@ -851,10 +851,46 @@
             }
           }
         ]
+      },
+      {
+        "name": "A to-do about a person with no status yet reads To do",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "contacts",
+            "values": {
+              "name": "Ana Ruiz"
+            }
+          },
+          {
+            "table": "todos",
+            "values": {
+              "title": "Send the quote",
+              "contact": "Ana Ruiz",
+              "due": "2026-06-10T09:00:00.000Z"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/2/onOpen",
+            "row": {
+              "name": "Ana Ruiz"
+            },
+            "expect": {
+              "screen": "person",
+              "shows": [
+                "Send the quote",
+                "To do · due 10 Jun 2026"
+              ]
+            }
+          }
+        ]
       }
     ]
   },
   "upgrades": [],
+  "sampleDay": "2026-11-28",
   "sample": {
     "organisations": [
       {

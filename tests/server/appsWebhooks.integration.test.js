@@ -159,7 +159,7 @@ test("a wrong, renewed or closed address, another copy's seal, a table without a
   await assert.rejects(call(tokenOf(renewed), { text: "x".repeat(300 * 1024) }), refused(413, "This call is too large for a webhook.", "apps_webhook_too_large"));
   assert.equal(await press("close"), true);
   await assert.rejects(call(tokenOf(renewed)), NOT_FOUND, "closed");
-  await assert.rejects(press("open", { table: "notes" }), { message: 'Something went wrong in “The open button”: Error: Notes needs a "body" field (long text) for a webhook\'s calls' });
+  await assert.rejects(press("open", { table: "notes" }), { message: 'Something went wrong in “The open button”: Notes needs a "body" field (long text) for a webhook\'s calls' });
   assert.equal((await pushes()).length, 1);
   assert.equal((await calls()).length, 1);
 });
@@ -188,8 +188,8 @@ test("an address opens only on a table anyone may add to: never a private one or
   await registry.createTable(owner, { key: "secrets", fields: [{ key: "body", type: "longtext" }] }, options);
   await registry.chooseAccess(owner, "secrets", { read: "everyone", change: "managers" }, options);
   await registry.createTable(owner, { key: "mine", personal: true, fields: [{ key: "body", type: "longtext" }] }, options);
-  await assert.rejects(press("open", { table: "secrets" }), { message: "Something went wrong in “The open button”: Error: Secrets is private: a webhook's calls come from no one in the home, so only a table everyone may change takes them" });
-  await assert.rejects(press("open", { table: "mine" }), { message: "Something went wrong in “The open button”: Error: Mine is each person's own: a webhook's calls come from no one in the home, so only a table everyone may change takes them" });
+  await assert.rejects(press("open", { table: "secrets" }), { message: "Something went wrong in “The open button”: Secrets is private: a webhook's calls come from no one in the home, so only a table everyone may change takes them" });
+  await assert.rejects(press("open", { table: "mine" }), { message: "Something went wrong in “The open button”: Mine is each person's own: a webhook's calls come from no one in the home, so only a table everyone may change takes them" });
 });
 
 test("a draft's preview never opens an address: webhooks are the live app's", async (context) => {
@@ -197,7 +197,7 @@ test("a draft's preview never opens an address: webhooks are the live app's", as
   const practice = { changes: [], simulated: [] };
   await assert.rejects(
     scripts.runNamed("action", appId, "open", {}, { kind: "button" }, { practice }, options),
-    { message: "Something went wrong in “The open button”: Error: webhooks open only in the live app, never on practice data" }
+    { message: "Something went wrong in “The open button”: webhooks open only in the live app, never on practice data" }
   );
   assert.deepEqual(await knex("app_webhooks").select("id"), []);
 });

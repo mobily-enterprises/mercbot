@@ -119,8 +119,9 @@ const entryOf = (kind, member, chat) => ({
  *   chats: Array<import("../../types.js").Chat>,
  *   sections: Array<import("../../types.js").ChatSection>,
  *   publicRooms?: Array<import("../../types.js").Chat>,
- *   people?: Array<{ id: string, name: string }>,
- *   bots?: Array<{ id: string, name: string, isMain?: boolean, createdAt?: string, archivedAt?: string | null }>,
+ *   people?: Array<{ id: string, name: string }> | null,
+ *   bots?: Array<{ id: string, name: string, isMain?: boolean, createdAt?: string, archivedAt?: string | null }> | null,
+ *   membersFailed?: boolean,
  *   me?: string,
  *   openId?: string,
  *   folded?: { rooms?: boolean, people?: boolean, bots?: boolean },
@@ -133,12 +134,17 @@ const entryOf = (kind, member, chat) => ({
  * }} options `publicRooms` the public rooms the person isn't in (chatsApi.publicRooms); `openId` the chat shown;
  *   `folded` each section folded (per device and home); `more` each "N more" opened (for the visit); `archivedCount`
  *   how many archived chats the person has, read a page at a time when shown (useArchivedChats), `archivedMore` whether
- *   a page of them is still unread
+ *   a page of them is still unread; `people` and `bots` null until the home's lists answer (useTeam), and
+ *   `membersFailed` whether a read of them failed: `members` says "loading" until both answer, "failed" when a read
+ *   failed before they did, else "ready", so People and Bots are never shown empty for a home that has them
  */
 export function buildSidebarModel({
-  chats: listed, sections, publicRooms, people, bots, me = "", openId = "", folded = {}, more = {},
-  hiddenExpanded = false, archivedExpanded = false, archivedCount = null, archivedMore = false, now = Date.now()
+  chats: listed, sections, publicRooms, people: peopleRead, bots: botsRead, membersFailed = false, me = "", openId = "",
+  folded = {}, more = {}, hiddenExpanded = false, archivedExpanded = false, archivedCount = null, archivedMore = false, now = Date.now()
 }) {
+  const members = peopleRead && botsRead ? "ready" : membersFailed ? "failed" : "loading";
+  const people = peopleRead || [];
+  const bots = botsRead || [];
   const all = listed.filter((chat) => !chat.visiting);
   const live = all.filter((chat) => !chat.archivedAt);
   const pins = live.filter((chat) => chat.pinned && !chat.hidden && !chat.everyone).sort((a, b) => a.pinPosition - b.pinPosition);
@@ -191,6 +197,7 @@ export function buildSidebarModel({
   const archived = all.filter((chat) => chat.archivedAt && (isRoom(chat) || chat.botAppId))
     .sort((a, b) => b.archivedAt.localeCompare(a.archivedAt) || Number(b.id) - Number(a.id));
   const model = {
+    members,
     pins,
     tiles,
     groups,

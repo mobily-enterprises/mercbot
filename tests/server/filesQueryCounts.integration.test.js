@@ -153,7 +153,7 @@ test("a media sweep takes a batch: its statements are the same with 3 rows due a
   await fs.writeFile(await store.resolve(place, "/files/chat/cat.png"), PICTURE);
   let verdict = "allow";
   const copy = { check: async () => ({ verdict }), checkText: async () => ({ verdict: "allow" }) };
-  const checks = createMediaChecks({ guard: createMediaGuard(copy), mediaChecks: files.mediaChecks, systemContext, store });
+  const checks = createMediaChecks({ guard: createMediaGuard(copy), mediaChecks: files.mediaChecks, systemContext, store, records: null, notices: null });
   const due = async (count) => {
     await knex("media_checks").where({ workspace_id: homeId }).del();
     await knex.batchInsert("media_checks", Array.from({ length: count }, () => ({
@@ -344,7 +344,7 @@ test("the files a command saved are queued for a copy's check reading where the 
   const place = store.placeFor({ homeId, chatId: chat.id, chatKind: "public", botId: bot });
   await store.prepare(place);
   const copy = { check: async () => ({ verdict: "allow" }), checkText: async () => ({ verdict: "allow" }) };
-  const checks = createMediaChecks({ guard: createMediaGuard(copy), mediaChecks: files.mediaChecks, systemContext, store });
+  const checks = createMediaChecks({ guard: createMediaGuard(copy), mediaChecks: files.mediaChecks, systemContext, store, records: null, notices: null });
   /** `count` saved files, every other one a picture; and one path that's gone. */
   const saved = async (count, from) => {
     const paths = [];

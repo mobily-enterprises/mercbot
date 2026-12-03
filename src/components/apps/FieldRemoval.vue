@@ -1,5 +1,6 @@
 <script setup>
 import { onMounted, ref } from "vue";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { appsApi, errorText } from "./appsApi.js";
 
 // Removing a field (D-35): shows exactly what will change, warns when a list will show more, and
@@ -28,6 +29,7 @@ const describe = (use) => {
 };
 
 async function remove() {
+  if (removing.value) return;
   removing.value = true;
   try {
     result.value = await appsApi.removeField(props.fieldId);
@@ -67,7 +69,7 @@ async function remove() {
         <div class="text-on-surface-variant mb-3">The data is kept, and every changed app gets a new version you can restore.</div>
         <div class="d-flex justify-end ga-2">
           <v-btn variant="text" @click="emit('cancel')">Keep it</v-btn>
-          <v-btn color="error" variant="flat" :disabled="removing" @click="remove">{{ removing ? "Removing…" : "Remove everywhere" }}</v-btn>
+          <v-btn v-pending="removing" color="error" variant="flat" @click="remove">Remove everywhere</v-btn>
         </div>
       </template>
     </template>

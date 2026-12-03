@@ -14,17 +14,24 @@ vi.mock("vue", async (importOriginal) => {
   return { ...vue, onMounted };
 });
 const canBuild = vi.hoisted(() => ({ value: true }));
+// `fails`: reading the home's bots fails; `waits`: it never answers.
+const listing = vi.hoisted(() => ({ fails: false, waits: false }));
 vi.mock("../../src/components/mercbot/botsApi.js", () => ({
   botsApi: {
-    list: async () => ({
+    list: async () => {
+      if (listing.waits) return new Promise(() => {});
+      if (listing.fails) throw Object.assign(new Error("Request failed with status 503."), { status: 503 });
+      return listing.answer;
+    }
+  }
+}));
+listing.answer = ({
       bots: [
         { id: "1", name: "Otto", isMain: true, archivedAt: null },
         { id: "2", name: "Chef", isMain: false, archivedAt: null },
         { id: "3", name: "Gone", isMain: false, archivedAt: "2026-11-20T10:00:00.000Z" }
       ]
-    })
-  }
-}));
+    });
 vi.mock("../../src/components/apps/appsApi.js", () => ({
   appsApi: { builder: async () => ({ builder: { id: "2", name: "Chef" }, canManage: canBuild.value }) }
 }));
@@ -53,5 +60,15 @@ describe("Settings' main bot and Builder", () => {
     expect(html).toMatch(/data-main-bot[^>]*>Otto</u);
     expect(html).toMatch(/data-builder[^>]*>Chef</u);
     expect(html).toContain("Only the home's owners and admins can change these.");
+  });
+});
+
+describe("Settings' main bot and Builder, loading and failing", () => {
+  it("says the home's bots couldn't be read, with Try again, never that there's no main bot", async () => {
+    listing.fails = true;
+    const html = await rendered({ manages: true, onFailure: () => {} });
+    listing.fails = false;
+    expect(html).toMatch(/<div class="v-alert[^"]*v-alert--density-compact[^"]*v-alert--variant-tonal[^"]*"[^>]*role="alert"/u);
+    expect(html.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim()).toBe("The home's bots couldn't be read. Try again");
   });
 });

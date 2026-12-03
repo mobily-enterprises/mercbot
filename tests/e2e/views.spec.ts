@@ -95,7 +95,7 @@ test("the Library keeps the view and search finds it", async ({ page }) => {
 
   await page.getByRole("button", { name: "Search", exact: true }).click();
   const palette = page.getByRole("dialog", { name: "Search" });
-  await palette.getByRole("textbox").fill(own.mine.title);
+  await palette.getByRole("combobox", { name: "Search" }).fill(own.mine.title);
   await palette.getByRole("option").filter({ hasText: own.mine.title }).click();
   await expect(page.getByRole("dialog", { name: own.mine.title }).getByText("Total").first()).toBeVisible();
 });

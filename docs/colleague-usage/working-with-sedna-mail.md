@@ -104,7 +104,7 @@ every check a live copy makes, then records what it would have done. Its cards f
   whether the last try went: check Sent in Sedna before you press Send again." Look in Sedna first.
 - **"Sedna refused it (…): … Nothing was changed."** Sedna turned the change down and said why, for example a
   credential without MESSAGE_WRITE: an owner or admin gives the credential the permission in Sedna.
-- **"Sedna is busy: try again in N s. Nothing was done."** Sedna asked Mercbot to wait, or the account's Request pace
+- **"Sedna is busy: try again in 30 seconds. Nothing was done."** Sedna asked Mercbot to wait, or the account's Request pace
   has no turn free just now: try after the wait it names. A list or a routine's run stops there rather than leave
   messages out, and the routine reads the same new mail on its next run. See
   [Choose how fast Mercbot uses an app](request-pace.md).

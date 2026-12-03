@@ -59,12 +59,13 @@ everything they read or write goes through the data gate, audited as the script.
   tables, `[{ label, value }]` for totals and charts, one object for single values; allowed on
   public screens, where it runs with the visitor's access and reaches only what the app lists,
   D-66), `rule` (settings `{ table, on }`; runs inside the data gate before every
-  create and update by anyone; `{ refuse }` stops the save with that message, `{ set }` fills
-  fields; a failing rule stops the save; rules only read; a save in a transaction runs its rules in it, seeing what
+  create and update by anyone; `{ refuse }` stops the save with that message (`refuse: true`, with no words, says
+  "“<summary>” refused this save."), `{ set }` fills fields; a failing rule stops the save; rules only read; a save in a transaction runs its rules in it, seeing what
   the transaction wrote, D-200), `function` (settings `{ params }`; pure
   and synchronous; formulas call it by key on the server and in the browser, never in filters),
   `job` (settings `{ every, at, day, days, dayOfMonth, timeZone }`, `every` 15min, hour, day, week or month
-  (`scriptSchedule.js`, described in words by `shared/schedules.js` `jobSchedule`), or `{ watch: { table, on, condition } }`,
+  (`scriptSchedule.js`, described in words by `shared/schedules.js` `jobSchedule`; an hourly job runs at `at`'s
+  minutes on the local clock, so a zone half an hour off UTC runs its :00 job at its own :00), or `{ watch: { table, on, condition } }`,
   given up to 100 changes a run with how many more; claimed
   once across servers by the watches loop; a job's own writes don't set it off again; the changed records are read as
   the job's person, D-138, so it sees a private table's changes only when they may read it). A removed app's jobs and rules
@@ -76,6 +77,10 @@ everything they read or write goes through the data gate, audited as the script.
   script's own running time, 32 MB, 256 KB stack, worker heap 64 MB, wall watchdog 30 s (rules
   10 s) that replaces the worker; 50 record calls and 5 web calls per run; JSON only in and out;
   `console.log` kept with the run. Formula functions run in the main thread (100 ms, 8 MB).
+- A run that fails is refused in a person's words (422 `apps_script_failed`, a rule's 400 `apps_rule_failed`, the
+  run's own error kept in `params.reason` and the run): a JavaScript fault (a TypeError and the like) says
+  "“<summary>” has a fault and stopped; nothing changed. An owner or admin can switch it off in the Logic tab.";
+  anything else gives the script's or the platform's words without "Error: ".
 - Record functions: `records.list/get/totals/create/update/markObsolete`, by field name (links as
   ids, money in cents); `where` is a formula over the table with `params` (texts, numbers, yes/nos, or a list of at most
   100 texts). A where may match the records' own ids with `==`, `!=` or `in` (D-166: `"=id in params.ids"`, at most 100
@@ -87,7 +92,9 @@ everything they read or write goes through the data gate, audited as the script.
   owners and admins: `GET /api/w/:slug/apps-scripts`, `PUT /api/w/:slug/apps-web-access`, else 403
   `apps_web_access_manage_forbidden`), never
   private addresses (checked on the connected address), no redirects, 10 s and 1 MB per call;
-  secret headers are sealed with `MERCBOT_VAULT_KEY`, added by the server and never shown again.
+  secret headers are sealed with `MERCBOT_VAULT_KEY`, added by the server and never shown again. A server without
+  that key, or with another, still lists the address, its headers marked `secretHeadersUnavailable`, and the Scripts
+  tab says they can't be read on this server and that whoever runs the copy sets `MERCBOT_VAULT_KEY`.
   In a test copy (`APP_ENV` development, test or staging, D-69, D-87) any method but GET is logged,
   not sent, and answers status 200 with no body; a copy without `APP_ENV` is refused.
 - App Center's Scripts tab (`AppsScripts.vue`, `scriptsList.js`, D-202): every published script of the home from
@@ -99,7 +106,8 @@ everything they read or write goes through the data gate, audited as the script.
   title; then the web addresses above. A list that doesn't load says why in the tab, with Try again.
 - Owners and admins switch a script off and on (`PUT /api/w/:slug/apps/:app/scripts/:key/enabled`, else 403
   `apps_script_switch_forbidden`,
-  the Logic tab's Turn off): a switched-off rule stops checking saves, a switched-off button or
+  the Logic tab's Turn off, whose refusal the app's snackbar says in its words while the scripts stay on show; scripts
+  that couldn't load say so in the tab with Try again): a switched-off rule stops checking saves, a switched-off button or
   data script says so in place, and a job stops running. The Builder removes one with
   `script_remove` when the person agrees.
 - Runs are kept (`app_script_runs`, last 200 per script) with time, calls, error and log, a row
@@ -125,7 +133,8 @@ everything they read or write goes through the data gate, audited as the script.
   (`apps.bot_id`, a template's, D-144) while it's in the home, else the home's main bot; a bot named is that bot.
 - **Documents (D-140, `scriptDocs.js`):** `docs.pdf({ template, record, into, name })` for buttons and jobs, 3 a run:
   the template's `{{field}}` and `{{lines:table:link:fields}}` filled and escaped, made a PDF through the gate
-  (`gate.makeDocument`, the files feature's `pdf` plug-in, 503 `apps_documents_unavailable` without the office apps).
+  (`gate.makeDocument`, the files feature's `pdf` plug-in, 503 `apps_documents_unavailable` without the office apps),
+  its dates and times printed in the home's time zone.
   `docs.text({ record, field })` (D-143), 3 a run: the record's file read as the run (`gate.recordFileText`), text,
   Markdown and CSV as they are, documents, spreadsheets, presentations and PDFs by the files feature's `text` plug-in;
   `{ name, text, more }`, at most 1,000,000 characters; another kind is 415 `apps_file_not_text`.
@@ -194,7 +203,7 @@ everything they read or write goes through the data gate, audited as the script.
   but cookies, authorizations and tokens, when the table has it; `received`, when it has it) in one transaction, through
   the data gate as `{ type: "system", name: "Webhook <name>" }` via `{ kind: "webhook", appId, webhook }`, so the
   table's rules run, and a call they refuse (its 4xx and words) is kept nowhere and its retry is taken. A failure is
-  500 without its cause. Nothing starts a bot or the AI: the app's watching job (D-131) takes the records. Calls are
+  500 without its cause, which the server logs. Nothing starts a bot or the AI: the app's watching job (D-131) takes the records. Calls are
   kept 30 days (`prune`, with old runs). A person's own copy answers only its own computer (D-81), so a service elsewhere
   reaches its webhooks only on a copy that serves many people.
 

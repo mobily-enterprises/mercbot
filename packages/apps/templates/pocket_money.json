@@ -220,7 +220,7 @@
           },
           {
             "type": "progress",
-            "label": "=\"Towards \" + data.item.saving_for",
+            "label": "=data.item.saving_for != \"\" ? \"Towards \" + data.item.saving_for : \"Towards their goal\"",
             "value": "=size(data.balance) > 0 ? data.balance[0].total : 0",
             "max": "=data.item.goal",
             "showIf": "=data.item.goal > 0"
@@ -399,6 +399,7 @@
       }
     ]
   },
+  "sampleDay": "2026-11-25",
   "sample": {
     "kids": [
       {

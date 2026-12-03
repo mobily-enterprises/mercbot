@@ -9,7 +9,7 @@ import { setCurrentHome } from "../../src/components/mercbot/homeApi.js";
 // fresh copy and the stream and screen started over). A chat has one computer (D-197), named by the chat's id, and
 // every request about it goes to that chat's computer. The routes are a stand-in that records each call.
 const calls = vi.hoisted(() => []);
-vi.mock("@jskit-ai/http-runtime/client", () => ({
+vi.mock("@jskit-ai/http-runtime/client", async (importOriginal) => ({ ...(await importOriginal()),
   createHttpClient: () => ({
     async request(url, options = {}) {
       calls.push([options.method || "GET", url, options.body]);

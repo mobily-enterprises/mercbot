@@ -9,6 +9,7 @@ to account controls.
 - `src/pages/w/[workspaceSlug].vue`
 - `src/pages/w/[workspaceSlug]/index.vue`
 - `src/components/mercbot/MercbotHomeSwitcher.vue`
+- `src/components/mercbot/MercbotShellLoading.vue`
 - Main: `src/components/mercbot/MercbotShell.vue`
 - `src/components/mercbot/useChatMessages.js`
 - `src/components/mercbot/useChatWork.js`
@@ -58,7 +59,11 @@ Mercbot has no sign-in page and no signed-out front page (`genesis/program/authe
 it and signs its one person in (D-81). A copy built on Mercbot that has people sign in replaces `/` with its own page.
 The shell itself is private. It shows one
 home at a time at `/w/<home>`; `/` opens the home used last (else the first),
-and a home the person doesn't belong to shows a not-yours card. The home layout joins JSKIT's navigation
+and a home the person doesn't belong to shows a not-yours card. While the homes load, `/` and a home's address show
+the shell's loading look (the background and the sidebar's column, `MercbotShellLoading.vue`), never a blank page, as
+the home's first page does while its chats load; a chats read that fails says "Mercbot couldn't load your chats." on
+that look, with Try again. A person in no home reads "You're not in any home yet" and "Ask someone in a home to invite
+you: their invitation brings you into it.". The home layout joins JSKIT's navigation
 trail (D-64): its inner pages (Apps, an app, a table, Files) declare their parent in route meta and show
 shell-web's Up arrow first in their own top bar, which an app makes its close (D-106,
 `genesis/program/apps/screens.md`), and the chat, the home's top-level page, has none. Ctrl+[ does what the arrow does,
@@ -66,7 +71,8 @@ or a page's close (`useShellPageClose`) where it has one, as an app's.
 In-app links are resolved by `usePaths().page()`. The switcher at
 the top of the sidebar lists the person's homes with their role, and Create a home opens New home
 (`MercbotNewHomeDialog.vue`): only its name (D-109), and it opens on the person's welcome chat there. A person with
-no chats in a home sees the intro slides and a short transition while their welcome chat is made
+no chats in a home sees the intro slides (each said to a screen reader as it comes, "Slide 2 of 3: …"; Previous on the way back to the first gives
+its focus to Next; fitted to a phone) and a short transition while their welcome chat is made
 (`genesis/program/bots/onboarding.md`), unless a copy built on Mercbot has first-run screens of its own
 (`extensions.js` `introSlides: false`, `shellChat.js` `showsIntroSlides`, D-142); everyone else lands in the Mercbot shell on their chats. The shell waits on
 the page's loading surface, with the chats, for any read a copy built on Mercbot asks for before it (`extensions.js`
@@ -86,16 +92,19 @@ person's) beside the last, the name they wrote under once they've left (R2), men
 the working bots, and an @ menu (everyone, the chat's other people, its bots, apps; D-114) whose choices stay
 in the message box as one-piece tokens, reactions, hover actions (react,
 reply, more) beside the bubble at every width, so nothing but "Not sent." ever
-takes a line under a message, right-click menus (on a message Reply, Copy and Copy request ID,
+takes a line under a message (a message refused says the server's words, as do a reaction, a card's answer and
+the other chat actions, `accountApi.js` `saidByServer`; a card answered twice before the server has the first sends
+once, and a request's Cancel is asked once), right-click menus (on a message Reply, Copy and Copy request ID,
 under a row of six reactions on a bot's or another person's; on a picture or chart Copy image, as PNG, and Save
 image; a link or selected text keeps the browser's own menu; each menu takes the keyboard as it
 opens, holding an arrow typed before it shows for its first or last row, and gives focus back as it closes), a growing composer with attachments (each a file card whose remove cross shows on hover or focus, and always on a
 touch screen, `@media (hover: none)`) and quote tokens (its lines counted at the width the field has beside its buttons, again as its text or its laid-out width changes, and once more as it moves above its buttons or back, `useComposerLines.js`; its mention and skill tokens drawn by a layer behind the masked field with the field's own glyph widths), find in chat
 with highlights, an add-to-chat pill for selections, and a microphone error
-popover. Scrolled up, the chat stays where it is as messages arrive: the
+popover. A screenshot from the chat's computer whose picture didn't load says "This screenshot couldn't load." in its
+tile. Scrolled up, the chat stays where it is as messages arrive: the
 round scroll-down button turns into an "N new messages" pill counting what came after the
 last message the reader had (not their own messages or time stamps); the pill goes down to
-the newest, its × dismisses it, and sending always goes down. While a bot works, a status line says the step its run is on
+the newest, its × dismisses it, and sending always goes down; it glides, or jumps at once under reduced motion. While a bot works, a status line says the step its run is on
 ("Opening facebook.com…", "Still waiting for facebook.com to open (1 min)…", "Reading the page…", "Writing the reply…",
 D-155) on every page of everyone in the chat, also one opened mid-run, and the bot's
 avatar changes expression (attention, thinking, working, concentrating, happy). In a chat with several people, where
@@ -139,7 +148,9 @@ service) and speech synthesis; there's no server speech service.
   - it listens until you stop speaking, then sends what you said as an ordinary
     message;
   - it shows "thinking" until the reply arrives, then reads the reply aloud (tapping
-    the avatar interrupts) and listens again.
+    the avatar interrupts) and listens again; a reply that fails ("<Bot> couldn't answer", with the server's reason
+    when it gave one) or words that didn't send ("What you said didn't send.") are said beside Listening, and it
+    listens again.
 - **Call bar controls:** captions show the words, mute pauses listening, and the gear
   picks the voice and speed (kept on the device). A call muted while the bot replied waits, Muted, and listens again
   once unmuted; a call ended while the microphone was still being checked leaves nothing listening.

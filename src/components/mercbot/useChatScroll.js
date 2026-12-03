@@ -17,6 +17,12 @@ export function newMessagesAfter(messages, lastId, me) {
 }
 
 /**
+ * How the chat glides: smoothly, or at once for someone who asked for less motion (docs/ui-style.md, section 8). Off a
+ * page (a server's render) there is no one to ask, and it glides.
+ */
+const glide = () => (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
+
+/**
  * Following the newest message: the chat follows while the reader is at the bottom, and
  * stops only when they scroll up themselves. The chat's own gliding never counts as that, and
  * content that grows afterwards (a picture, a reply landing) is followed too. The space under the
@@ -48,7 +54,7 @@ export function useChatScroll({ scroller, column, dock, messages, status, me }) 
     } else if (Date.now() > gliding) following.value = false;
   }
 
-  function scrollToBottom(behavior = "smooth") {
+  function scrollToBottom(behavior = glide()) {
     if (!scroller.value) return;
     gliding = Date.now() + 900;
     following.value = true;
@@ -74,7 +80,7 @@ export function useChatScroll({ scroller, column, dock, messages, status, me }) 
       if (last && last.offsetHeight > scroller.value.clientHeight - 120) {
         // A long message shows from its start; the reader carries on from there.
         gliding = Date.now() + 900;
-        last.scrollIntoView({ block: "start", behavior: "smooth" });
+        last.scrollIntoView({ block: "start", behavior: glide() });
         following.value = false;
       } else {
         scrollToBottom();

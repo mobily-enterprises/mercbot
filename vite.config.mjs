@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { fileURLToPath, URL } from "node:url";
+import { fileURLToPath, pathToFileURL, URL } from "node:url";
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
 import vuetify from "vite-plugin-vuetify";
@@ -8,6 +8,30 @@ import { createJskitClientBootstrapPlugin } from "@jskit-ai/kernel/client/vite";
 import { testConcurrency } from "@jskit-ai/jskit-catalog/test-budget";
 import { fromVitePage } from "./server/lib/vitePage.js";
 import { workerRelease } from "./server/lib/workerRelease.js";
+
+// Vitest keeps each transformed module on disk between runs, keyed by the file's own content (fsModuleCache). A
+// component whose linked file (`<style scoped src="./X.css">`) changed is still the same .vue file: served from the
+// cache, plugin-vue never parses it in that run, so the changed style, transformed afresh, finds no component to belong
+// to ("Cannot read properties of undefined (reading 'scoped')"). So a component's key carries its linked files too.
+function linkedFilesInModuleCacheKey() {
+  const contentOf = (url) => {
+    try {
+      return readFileSync(url, "utf8");
+    } catch {
+      return "missing";
+    }
+  };
+  return {
+    name: "mercbot-linked-files-in-module-cache-key",
+    configureVitest({ defineCacheKeyGenerator }) {
+      defineCacheKeyGenerator(({ id, sourceCode }) => {
+        if (!id.endsWith(".vue")) return "";
+        const linked = [...String(sourceCode).matchAll(/<(?:style|script|template)\b[^>]*\bsrc="([^"]+)"/gu)].map(([, src]) => src);
+        return linked.map((src) => `${src}\0${contentOf(new URL(src, pathToFileURL(id)))}`).join("\0");
+      });
+    }
+  };
+}
 
 const configuredDevPort = Number.parseInt(String(process.env.VITE_DEV_PORT || "").trim(), 10);
 const devPort = Number.isInteger(configuredDevPort) && configuredDevPort > 0 ? configuredDevPort : 3001;
@@ -108,7 +132,8 @@ export default defineConfig({
     },
     ownPageThroughVite(apiProxyTarget),
     // The service worker names its built files' cache by the release (src/public/sw.js, D-133).
-    workerRelease()
+    workerRelease(),
+    linkedFilesInModuleCacheKey()
   ],
   test: {
     include: ["tests/client/**/*.vitest.js"],

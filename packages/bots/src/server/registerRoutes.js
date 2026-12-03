@@ -5,6 +5,7 @@ import { KNOWLEDGE_LIMITS } from "./botKnowledge.js";
 import { isId } from "./botRows.js";
 import { BotsError, archivedBotRefusal } from "./botsError.js";
 import { isModelFailure, modelFailure } from "./modelFailures.js";
+import { chatNotFound } from "./records/chatRepository.js";
 
 /**
  * A model call that failed while a route worked, as the route answers it: our own refusal, never the provider's
@@ -65,7 +66,7 @@ export function registerRoutes(http, { bots, approvals, notices, meter, records,
     const writing = request.method !== "GET" && !archived;
     if (chatId !== undefined) {
       const chat = isId(chatId) ? await records.chats.find(String(chatId), options) : null;
-      if (!chat) throw new BotsError(404, "Chat not found.", { code: "bots_chat_not_found" });
+      if (!chat) throw chatNotFound();
       if (chat.archived_at && writing) throw new BotsError(409, "This chat is archived. Unarchive it to continue.", { code: "bots_chat_archived" });
     }
     if (botId !== undefined) {

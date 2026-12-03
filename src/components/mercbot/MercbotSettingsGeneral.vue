@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
 import MercbotHomeName from "./MercbotHomeName.vue";
 import MercbotSettingsNotifications from "./MercbotSettingsNotifications.vue";
@@ -44,11 +45,24 @@ async function copyEmail() {
 }
 
 // The actions a copy built on Mercbot adds (extensions.js): the last one asked about, and whether it is being asked.
+// One runs once at a time, its button pending (v-pending) meanwhile; one that fails is passed on as a failure.
 const confirming = ref(null);
 const asking = ref(false);
+const running = ref("");
+async function run(action) {
+  if (running.value) return;
+  running.value = action.title;
+  try {
+    await action.run();
+  } catch (error) {
+    emit("failure", error);
+  } finally {
+    running.value = "";
+  }
+}
 function act(action) {
   if (!action.confirm) {
-    action.run();
+    run(action);
     return;
   }
   confirming.value = action;
@@ -128,7 +142,16 @@ onMounted(async () => {
           </span>
         </span>
         <button type="button" class="mb-set-pill" @click="router.push(paths.page('/', { surface: 'account' }))">Account details</button>
-        <button v-for="action in extensions.generalActions" :key="action.title" type="button" class="mb-set-pill" @click="act(action)">{{ action.title }}</button>
+        <button
+          v-for="action in extensions.generalActions"
+          :key="action.title"
+          v-pending="running === action.title"
+          type="button"
+          class="mb-set-pill"
+          @click="act(action)"
+        >
+          {{ action.title }}
+        </button>
       </div>
     </div>
 
@@ -195,7 +218,7 @@ onMounted(async () => {
       :title="confirming.confirm.title"
       :confirm-label="confirming.confirm.label"
       dim
-      @confirm="confirming.run()"
+      @confirm="run(confirming)"
     />
   </section>
 </template>

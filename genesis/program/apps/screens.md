@@ -91,7 +91,12 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 - `POST …/apps/:slug/query {screen, query, state, params, version}` runs one declared query of
   that screen: a list (filter, sort, pages of 100), one record, or totals. Page values are limited
   to the declared ones and their types. A query touching a removed field fails closed
-  (`needsAttention`, no records).
+  (`needsAttention`, no records). Totals over too many records to work out tell a person "These totals cover too many
+  records to work out here: ask the Builder to narrow them down." (a bot, the Builder trying a screen, keeps the words
+  saying what to filter).
+- **What a failure reads as (D-220):** Apps screens show a failed request's text through `appsApi.js` `errorText`: the
+  server's own words when it refused (a 4xx with a message), else the screen's own sentence, never the transport's
+  ("Request failed with status 502."), a server failure's or a fault in the page.
 - `POST …/apps/:slug/action {screen, path, row, values, typed, …}` runs the steps stored at `path`
   (`do`, `onRowClick`, a table's `swipe/do` and `swipe/undo`, or an input's `onEnter` with `typed`, D-165; a list's
   `onOpen`, `leading/checkbox/do` and `/undo`, `trailing/button/do` and `trailing/menu/<n>/do`, and chips' `do`, D-167,
@@ -139,7 +144,8 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   app snackbar sits `--app-snackbar-bottom` above Vuetify's own place (80 px over a phone's navigation bar, 72 more over
   a FAB), set on the page's root while the app is open. A wider dialog holding a form is Material 3's basic dialog in
   Mercbot's frame: 16 px corners, 24 px in, a 22 px title, and Cancel then the form's main action as text buttons at its
-  foot (`AppDialog.vue`, offered by `AppForm.vue`); closed, a dialog gives focus back to what opened it. `AppField.vue` is the field part's value-first read view; long text keeps its line breaks there, so paragraphs read as
+  foot (`AppDialog.vue`, offered by `AppForm.vue`); a dialog is named by its title, and closed gives focus back to what
+  opened it. `AppField.vue` is the field part's value-first read view; long text keeps its line breaks there, so paragraphs read as
   paragraphs (D-200). A form's link search offers the last search's records, whichever answers last, and the frame shows
   the app or version it's at even when the one it left answers last.
 - Parts include `chart` (bar, line or pie of a totals query, Chart.js loaded only with a chart)
@@ -154,10 +160,17 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   Settings page, `/apps/<app>/settings` (`AppSettingsPage.vue`, never a definition's screen: the save check refuses
   one named `settings`), lists the Settings screens; on a phone the bar's More menu opens it (`AppMoreMenu.vue`). The
   frame shows the catalog's parts with skeleton loading, values by field type, a draft
-  banner ("Practice data: …") with Reset and Publish, Ask Builder, Point and ask, and the details panel. Parts that point at a
+  banner ("Practice data: …") with Reset and Publish (pending with their labels while they run), Ask Builder, Point and
+  ask, and the details panel. An app whose read fails other than 404 says the server's refusal or "This app couldn't
+  load." with Try again. A record a screen shows that couldn't be read is said over its parts (`appRuntime.js`
+  `recordTrouble`), never as fields reading "Not set": "This record couldn't load." with Try again, or "This record isn't
+  available to you: its table is private."; an edit form says the same in its own place, else "This record doesn't
+  exist.". Parts that point at a
   removed field are skipped and the panel says so. A list part with no rows says why (`appRuntime.js` `listProblem`):
   its table is private, its read failed ("This list couldn't load. Try again in a moment.", never that it uses a
-  removed field), or it uses a removed field. A screen's reads still on their way stop, with those of the views
+  removed field), or it uses a removed field; a list the screen's search or filter values narrowed to nothing says
+  "Nothing matches these filters." with Clear filters, which sets them back to where the screen starts (`emptyOf`,
+  `clearFilters`), and a table's own search "Nothing matches that search." with Clear search. A screen's reads still on their way stop, with those of the views
   on it (`appRuntime.js` `stop()` and `signal`, an aborted fetch), when another screen opens and before Reset or
   Publish, which clear the practice copy they read. Each new screen runtime starts the screen's parts again (after
   Reset, a view copy reads the new practice copy), and Publish that fails reads the draft again.
@@ -225,7 +238,9 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 
 - **Link pickers (D-140):** `POST …/apps/:slug/link-choices` (`runtime.linkChoices`) answers a form's link field's
   records through the gate, the first 100 or those whose title has the search (404 `apps_link_field_not_found` for a
-  field the form doesn't show or isn't a link); a visitor's reach only what visitor access lists. A public create preset
+  field the form doesn't show or isn't a link); a visitor's reach only what visitor access lists. A read of them that
+  fails says "The records to pick from couldn't load. Type to search again." under the field, and a required link is
+  marked as other required fields are. A public create preset
   may be exactly one of the screen's own params (`pageParamOf`).
 - **Lists (D-140):** a list query takes the person's `page`, `sort` (a stored field, "-" for descending; an unknown one
   keeps the screen's) and `search` (stored text fields, ANDed with the query's where); a table part sorts by a column
@@ -236,7 +251,9 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 - **Ready-made pieces (D-177, `shared/library.js`):** a `records` piece shows a table's records in one of nine kinds
   (list, cards, gallery, table, board, calendar, timeline, feed; map refused) from a few settings: its query (or a source
   script's `rows`), what a tap opens (its form's dialog, or a screen), adding (a FAB and form, or quick add; a calendar, board or timeline adds by its FAB too, unless `add` is false), a tick (a
-  yes/no field, or steps with Undo), a life ring (`AppLife.vue`, coloured by the days left, `appLife.js`), search by title, and empty words. A `record` piece is a record's page:
+  yes/no field, or steps with Undo), a life ring (`AppLife.vue`, coloured by the days left, `appLife.js`), search by title
+  (refused at saving unless the title is a stored field of words, never a link, calculated or roll-up field, so the box
+  always finds something), and empty words. A `record` piece is a record's page:
   its head, one focal value, notices, chips, fields as icon rows, its own `actions` and Edit and Remove in the bar. Both
   are checked by names (each kind's settings and fit rules, refusals at the piece's own settings, a filter that can't run
   in the database at its `where`) and run as the parts they stand for (`expandApp`, `apps.get(..., { running: true })`,
@@ -253,7 +270,9 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   row's empty line is left out, as tryouts read it.
 - **Boards, calendars and timelines (D-140, `shared/boards.js`):** over a list query of a table's records; moving a
   card (`runtime.move`, `POST …/apps/:slug/move`) changes its record through the gate as an edit, a board's to a
-  column's choice, a calendar's or a timeline's by whole days; `move: false` keeps cards still; a view only shows them.
+  column's choice, a calendar's or a timeline's by whole days (at most 3660); `move: false` keeps cards still; a view only
+  shows them. A move the part can't make, because its table no longer has the field its columns are of or the date its
+  cards are placed by, is refused in words saying to ask the Builder. A card that opens does so with Enter or Space.
   Each shows its query's first page (100 unless its limit says); one with more says "The first N of M." under it, as a
   list does, and a board's column counts then read "· N+", never standing for the column's whole (`useBoardCards.js`).
 - **Buttons (D-140):** `if { when, then, else }`, `set` (a declared screen value from a formula, applied by the browser,
@@ -285,8 +304,10 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   keeps plain values only (at most 50, texts cut at 2,000, `runtime.js` `scriptRowValues`) as `row` for the steps, and
   runs only steps that hand them to a script or only show (`runScript`, `go`, `notify`, `celebrate`, open and close a
   dialog, `set`, `if`): `update`, `markObsolete`, `create` and `askBot` are refused at saving (`listParts.js`
-  `checkScriptRowSteps`) and by the server (400 `apps_script_row_step`). The script then works through the data gate
-  as the person, so a row the browser made up does only what the person could do.
+  `checkScriptRowSteps`, telling the Builder to hand the row's `id`, or a totals group's `key`, to a script) and by the
+  server (400 `apps_script_row_step`, to a person "That row is worked out, not a record of its own, so this button can't
+  change it: ask the Builder to fix the button."). A totals query's groups (D-198) are held to the same steps. The script
+  then works through the data gate as the person, so a row the browser made up does only what the person could do.
 - **Live screens (D-144):** an app's running screen, as a view's (D-55), follows the home's change stream
   (`useLiveData`): the queries whose tables changed, roll-up parents included, are read again after a quiet second. An
   edit form read again keeps what the person typed and hasn't saved and shows the rest as it is now (`fieldValues.js`
@@ -318,7 +339,10 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   characters a field, 60,000 in all, each cut with a note); a form field marked `"private": true` is left out. The chat
   is offered only on a live app with a bot, never a view (`appBotChat.js` `offersChat`). A question card answered there
   asks for the bot's reply to that card (`afterCard`, as the shell's chats do, D-204), and Try again after that reply
-  failed asks for it the same way; otherwise the reply asked for is to the latest message. Closed, or moved to another
+  failed asks for it the same way; otherwise the reply asked for is to the latest message. A card is answered once: a
+  second press before the first is in sends nothing, and an answer that didn't go through says so under the card in the
+  server's words with Retry, which sends the same answer. Older messages that didn't load say so at the chat's top with
+  Retry, keeping what's shown. Closed, or moved to another
   app's chat, while it opens or a message goes, it stops following the chat's news and asking for the reply, and shows
   nothing more; the reply is in its chat when that opens again.
 

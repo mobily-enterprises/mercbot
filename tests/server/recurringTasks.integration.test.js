@@ -157,6 +157,31 @@ test("watches and apps' jobs are listed with their schedules in words; a job run
   assert.equal(his.find((task) => task.kind === "job").can.pause, false, "a member can't switch an app's job");
 });
 
+test("a watch Mercbot paused by itself says why in the recurring tasks", async (context) => {
+  const watches = [];
+  const kit = await setup(context, { watches, scripts: [] });
+  watches.push({
+    id: "43", name: "Old deals", table: "Deals", on: "create", condition: null, enabled: false, lastRunAt: null, pausedByLimit: false,
+    pauseReason: "bot_archived", pausedWhy: "Mercbot paused it: its bot was archived.", chatId: kit.shared.id, canResume: true, botId: kit.scout
+  });
+  const { tasks } = await kit.owner.list();
+  const paused = tasks.find((task) => task.id === "43");
+  assert.deepEqual([paused.state, paused.why], ["paused", "Mercbot paused it: its bot was archived."]);
+});
+
+test("a routine waiting in a chat with no bot says why it's paused and that adding a bot there takes it over", async (context) => {
+  const { knex, homeId, olive, owner } = await setup(context);
+  const [shed] = await knex("conversations").insert({ workspace_id: homeId, kind: "public", title: "Shed", made_by: olive }).returning("id");
+  await knex("bot_routines").insert({
+    workspace_id: homeId, conversation_id: shed.id, made_by: olive, name: "Water the plants", enabled: false,
+    schedule: "Every day at 7:00 (UTC)", instructions: "Water", cron: "0 7 * * *", timezone: "UTC"
+  });
+  const waiting = (await owner.list()).tasks.find((task) => task.name === "Water the plants");
+  assert.deepEqual([waiting.state, waiting.why, waiting.bot, waiting.can.resume], [
+    "paused", "Waiting for a bot to join Shed: add one there and it takes this over", null, false
+  ]);
+});
+
 test("schedules in words", () => {
   assert.equal(jobSchedule({ every: "hour", at: "00:15" }), "Every hour at :15");
   assert.equal(jobName("sync_latest_weight"), "Sync latest weight");

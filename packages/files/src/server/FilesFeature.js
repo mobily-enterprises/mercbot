@@ -49,7 +49,7 @@ const FilesFeature = defineFeature({
   domain: "files",
   owns: FILES_OWNS,
   systemScope:
-    "open each home's own file storage for its bots, move a home's files to the storage it chose and sweep the moves whose server stopped, start, beat, finish and sweep the bots' command runs, count and limit the internet they use by home and day and by bot and minute, and keep the versions of the pages bots save, which run on no request, in any home; reach the Google Drive account a home keeps its files in, as the person it belongs to; queue and check the pictures and videos bots save and their computers' screenshots, in every home; keep which files key a new files bucket uses, for every server",
+    "open each home's own file storage for its bots, move a home's files to the storage it chose and sweep the moves whose server stopped, start, beat, finish and sweep the bots' command runs, count and limit the internet they use by home and day and by bot and minute, and keep the versions of the pages bots save, which run on no request, in any home; reach the Google Drive account a home keeps its files in, as the person it belongs to; queue and check the pictures and videos bots save and their computers' screenshots, in every home, and tell a chat when one a bot saved there is removed; keep which files key a new files bucket uses, for every server",
   requires: {
     records: "mercbot.bots.records",
     http: "runtime.http",
@@ -57,6 +57,7 @@ const FilesFeature = defineFeature({
     uploads: "runtime.uploads",
     storage: "runtime.storage",
     integrations: "mercbot.integrations",
+    notices: "mercbot.notices",
     env: "runtime.env",
     config: "runtime.config",
     meter: "mercbot.meter",
@@ -77,6 +78,7 @@ const FilesFeature = defineFeature({
    * @param {import("@jskit-ai/uploads-runtime/server/types").RuntimeUploads} capabilities.uploads
    * @param {import("@jskit-ai/storage-runtime/server/types").RuntimeStorage} capabilities.storage
    * @param {import("@local/integrations/server/types").Integrations} capabilities.integrations
+   * @param {import("@local/notices/server/types").Notices} capabilities.notices a chat's open pages hear of a line in it
    * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} capabilities.env
    * @param {import("@jskit-ai/kernel/server/types").RuntimeConfig} capabilities.config the app's configuration, whose
    *   `webdavStorage` says whether this copy offers WebDAV storage (D-208)
@@ -91,9 +93,9 @@ const FilesFeature = defineFeature({
    * @param {(reason: string) => object} capabilities.systemContext
    */
   async setup({
-    records, http, fastify, uploads, storage, integrations, env, config, meter, sweeps, apps, mediaCheck, resources, systemContext
+    records, http, fastify, uploads, storage, integrations, notices, env, config, meter, sweeps, apps, mediaCheck, resources, systemContext
   }) {
-    const runtime = createFilesRuntime({ resources, systemContext, env, meter, integrations, mediaCheck, config });
+    const runtime = createFilesRuntime({ resources, systemContext, env, meter, integrations, mediaCheck, config, records, notices });
     // Copy to… and Move to… between the places a person can open: chats and bots are the records' (D-120).
     const files = Object.freeze({ ...runtime, transfer: createFileTransfer({ files: runtime, records }) });
     sweeps.useFilesSync(files.volume.sync);

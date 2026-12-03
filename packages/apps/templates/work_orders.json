@@ -215,7 +215,7 @@
                 "icon": "money",
                 "name": "job",
                 "title": "=row.title",
-                "supporting": "=money(row.price)",
+                "supporting": "=row.price > 0.0 ? money(row.price) : \"No price agreed yet\"",
                 "image": "=row.crew",
                 "colour": "green",
                 "open": "job",
@@ -286,7 +286,7 @@
             "open": "job",
             "add": false,
             "search": "Find a job",
-            "empty": "No jobs yet."
+            "empty": "No jobs yet: add one on Jobs."
           }
         ]
       },
@@ -591,9 +591,53 @@
             }
           }
         ]
+      },
+      {
+        "name": "With no jobs yet, All says where to add one",
+        "today": "2026-06-08",
+        "steps": [
+          {
+            "screen": "all",
+            "expect": {
+              "shows": [
+                "No jobs yet: add one on Jobs."
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A job done with no agreed price says so, not 0.00",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "work_orders",
+            "values": {
+              "title": "Fence repair",
+              "starts": "2026-06-01",
+              "finishes": "2026-06-03",
+              "status": "Done"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Done, to invoice",
+                "Fence repair",
+                "No price agreed yet"
+              ],
+              "hides": [
+                "0.00"
+              ]
+            }
+          }
+        ]
       }
     ]
   },
+  "sampleDay": "2026-11-28",
   "sample": {
     "contacts": [
       {

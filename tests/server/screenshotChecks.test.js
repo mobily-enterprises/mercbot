@@ -23,7 +23,7 @@ function turn({ checking = true, queue = null, ...options } = {}) {
   const queued = [];
   const guard = createMediaGuard(checking ? { check: async () => ({ verdict: "allow" }), checkText: async () => ({ verdict: "allow" }) } : null);
   const media = {
-    ...createMediaChecks({ guard, mediaChecks: null, systemContext: null, store: null }),
+    ...createMediaChecks({ guard, mediaChecks: null, systemContext: null, store: null, records: null, notices: null }),
     screenshotLater: queue ?? (async (screenshot) => queued.push(screenshot))
   };
   const run = buildTools(turnDoubles({

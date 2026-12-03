@@ -37,3 +37,32 @@ test("a claimed routine's runs missed while every server was down collapse into 
   const missed = { cron: "0 9 * * *", timezone: "UTC", nextRunAt: "2026-11-27T09:00:00.000Z" };
   assert.equal(nextRunOf(missed), "2026-12-02T09:00:00.000Z");
 });
+
+test("a routine's run that fails outside its chat's turn is logged with the routine, never dropped silently", async (context) => {
+  const logged = [];
+  context.mock.method(console, "error", (...args) => logged.push(args.map(String).join(" ")));
+  let due = { id: "7", name: "Morning", cron: "0 9 * * *", timezone: "UTC", nextRunAt: null };
+  let failed;
+  const ended = new Promise((resolve) => {
+    failed = resolve;
+  });
+  const work = {
+    claimRoutine: async () => {
+      const routine = due;
+      due = null;
+      return routine;
+    },
+    claimStalledRoutine: async () => null,
+    renewRoutineRun: async () => true,
+    changeRoutineRun: async () => null,
+    now: () => "now()"
+  };
+  const run = async () => {
+    setImmediate(failed);
+    throw new Error("the database went away");
+  };
+  const runner = startRoutineRunner({ work, systemContext: () => ({}), run });
+  await ended;
+  await runner.drain();
+  assert.deepEqual(logged, ['Routine 7 ("Morning") failed: the database went away. Its lease runs out, and another run tries it again.']);
+});

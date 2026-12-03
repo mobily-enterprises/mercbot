@@ -3,6 +3,7 @@ import { computed, ref, watch } from "vue";
 import extensions from "./extensions.js";
 import { fileUrl, isHomePage, isHtmlPage, previewUrl } from "./filesApi.js";
 import WEBSITE_PARTS from "./websiteParts.js";
+import { useReturnFocus } from "./useReturnFocus.js";
 
 // A page's Share (D-74), from the page's viewer or the Library. Who can open it is where it's kept (D-112 R6, D13): a
 // page in a chat's folder, everyone who can open that chat; one in the bot's folder or the home's, everyone in the
@@ -11,6 +12,7 @@ import WEBSITE_PARTS from "./websiteParts.js";
 // home's (isHomePage), as the server shares no other. An older Markdown page offers its words to copy or its file to
 // download.
 const open = defineModel({ type: Boolean, default: false });
+useReturnFocus(open);
 const props = defineProps({
   botId: { type: String, required: true },
   // The chat whose folder holds it, or null (MercbotPageFrame).
@@ -39,7 +41,8 @@ watch(open, async (now) => {
 async function pageText() {
   const response = await fetch(previewUrl(props.botId, props.path, props.chatId), { credentials: "include" });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.error || "The page didn't load.");
+  // Its status goes with it, so the shell says the server's refusal (accountApi.js saidByServer).
+  if (!response.ok) throw Object.assign(new Error(body.error || "The page didn't load."), { status: response.status });
   return new Blob([String(body.text || "")], { type: "text/plain" });
 }
 

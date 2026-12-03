@@ -169,8 +169,13 @@ test("who each person is in Sedna: their address, or the user they pick once an 
   // A member's pick waits for an owner or admin; until then they're no one in Sedna.
   const asked = await connections.pickAppUser(account.id, "203", as(sam));
   assert.deepEqual([asked.person, asked.asked], [null, { id: "203", name: "Sam Poe" }]);
-  await assert.rejects(connections.confirmAppPerson(account.id, sam, as(kim)), { statusCode: 403, code: "integrations_account_manage_forbidden" });
-  await assert.rejects(connections.appPeople(account.id, as(kim)), { statusCode: 403 });
+  const onlyManagers = {
+    statusCode: 403,
+    code: "integrations_app_people_forbidden",
+    message: "Only the home's owners and admins can say who its people are at this app."
+  };
+  await assert.rejects(connections.confirmAppPerson(account.id, sam, as(kim)), onlyManagers);
+  await assert.rejects(connections.appPeople(account.id, as(kim)), onlyManagers);
   const listed = await connections.appPeople(account.id, as(lee, true));
   const shown = Object.fromEntries(listed.people.map((entry) => [entry.id, entry]));
   assert.deepEqual([shown[pat].via, shown[pat].appUser.name, shown[sam].asked.name, shown[kim].asked, shown[lee].via], ["email", "Pat Doe", "Sam Poe", null, "email"]);
@@ -180,6 +185,9 @@ test("who each person is in Sedna: their address, or the user they pick once an 
   const samInSedna = await connections.appPerson(account.id, as(sam));
   assert.deepEqual([samInSedna.person.id, samInSedna.via, samInSedna.person.teams.map((team) => team.name)], ["203", "picked", ["Chartering", "Operations"]]);
   await assert.rejects(connections.confirmAppPerson(account.id, sam, as(lee, true)), { statusCode: 404, code: "integrations_app_person_not_asked" });
+  await assert.rejects(connections.confirmAppPerson(account.id, sam, as(lee, true)), {
+    message: "There's nothing to confirm for that person any more: their pick was already confirmed or withdrawn."
+  }, "an owner or admin whose list is behind reads what happened");
   // One Sedna user is one person: Kim can't be Sam too.
   await assert.rejects(connections.pickAppUser(account.id, "203", as(kim)), { code: "integrations_app_user_taken" });
 
@@ -342,4 +350,32 @@ test("two owners adding Sedna at the same moment make one home account between t
   // The index keeps it so for any other writer; an account added for everyone with a label isn't held to it.
   await assert.rejects(knex("plugin_accounts").insert({ user_id: lee, workspace_id: homeId, plugin_id: "sedna", name: "" }), { code: "23505" });
   await knex("plugin_accounts").insert({ user_id: lee, workspace_id: homeId, plugin_id: "sedna", name: "Second desk" });
+});
+
+test("two owners adding Sedna's unlabelled account at the same moment: the second is asked for a label, never a database error", async (context) => {
+  const { knex, accounts, serviceWith, account, homeId, people: { pat, lee }, as } = await setup(context);
+  await knex("plugin_accounts").where({ id: account.id }).del();
+  // Each looks for the home's unlabelled account and finds none before either adds one: the race, every time.
+  const looked = [];
+  let both;
+  const met = new Promise((resolve) => { both = resolve; });
+  const racing = serviceWith({
+    ...accounts,
+    async reachable(options, query) {
+      const found = await accounts.reachable(options, query);
+      if (query?.filters?.pluginId === "sedna" && looked.length < 2) {
+        looked.push(found.length);
+        if (looked.length === 2) both();
+        await met;
+      }
+      return found;
+    }
+  });
+  const settled = await Promise.allSettled([racing.addAccount("sedna", "", as(pat, true)), racing.addAccount("sedna", "", as(lee, true))]);
+  assert.deepEqual(looked, [0, 0]);
+  assert.deepEqual(
+    settled.filter((outcome) => outcome.status === "rejected").map(({ reason }) => [reason.statusCode, reason.code, reason.message]),
+    [[400, "integrations_account_label_missing", "Give the account a label, such as work or family."]]
+  );
+  assert.equal((await knex("plugin_accounts").where({ workspace_id: homeId, plugin_id: "sedna", name: "" })).length, 1, "one unlabelled home account");
 });

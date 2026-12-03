@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, ref, useId, watch } from "vue";
 import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotChatAvatar from "./MercbotChatAvatar.vue";
 import MercbotTemplateTag from "./MercbotTemplateTag.vue";
@@ -11,6 +11,7 @@ import { paletteCommands, paletteEntries } from "./paletteEntries.js";
 import { pluginsApi } from "./pluginsApi.js";
 import { useShellInitials } from "./shellInitials.js";
 import { initialsOf } from "./messageAuthors.js";
+import { useReturnFocus } from "./useReturnFocus.js";
 
 // The search palette: the person's chats, then commands, before you type (hidden and archived chats left out); while
 // typing, chats, the home's bots and people, apps, hidden and archived chats, commands, routines, made files and
@@ -25,6 +26,7 @@ const props = defineProps({
   theme: { type: String, default: "system" }
 });
 const open = defineModel({ type: Boolean, default: false });
+useReturnFocus(open);
 const emit = defineEmits(["run"]);
 const initials = useShellInitials();
 
@@ -100,6 +102,11 @@ const entries = computed(() => paletteEntries({
   messages: messages.value
 }));
 
+// For a screen reader the field is a combobox over the results; focus stays in it, and it names the row the arrows are on.
+const listId = `mb-palette-${useId().replace(/[^\w-]/gu, "")}`;
+const optionId = (index) => `${listId}-${index}`;
+const activeId = computed(() => (entries.value[active.value] ? optionId(active.value) : undefined));
+
 // While messages are being searched and nothing else matches, five placeholder rows show.
 const loading = computed(() => searching.value && !entries.value.length);
 
@@ -159,14 +166,20 @@ function onKeydown(event) {
           ref="input"
           v-model="query"
           class="mb-palette__input"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded="true"
+          :aria-controls="listId"
+          :aria-activedescendant="activeId"
           aria-label="Search"
           placeholder="Search"
           @keydown="onKeydown"
         >
       </div>
-      <ul ref="list" class="mb-palette__list" role="listbox" aria-label="Results">
+      <ul :id="listId" ref="list" class="mb-palette__list" role="listbox" aria-label="Results">
         <li
           v-for="(entry, index) in entries"
+          :id="optionId(index)"
           :key="entry.key"
           role="option"
           class="mb-palette__row"
@@ -257,6 +270,13 @@ function onKeydown(event) {
   font-size: 14px;
   color: rgb(var(--v-theme-on-surface));
   outline: none;
+}
+
+/* Where typing goes, ringed for the keyboard (docs/ui-style.md, section 10). */
+.mb-palette__input:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 
 .mb-palette__list {

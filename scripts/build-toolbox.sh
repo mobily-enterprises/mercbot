@@ -87,6 +87,25 @@ use_toolbox() {
 # can't make a missing one in a toolbox its user can't write, such as root's for a host's servers to share.
 if [ "$(stamp "$BOX/rootfs")" = "$STAMP" ]; then node "$ROOT/scripts/toolbox-mount-points.mjs" "$BOX/rootfs"; use_toolbox; exit 0; fi
 if [ ! -x "$RUNSC" ]; then echo "The toolbox needs gVisor (.tools/bin/runsc): run scripts/install-tools.sh." >&2; exit 1; fi
+# Progress and what went wrong, on standard error; standard output says the toolbox was built.
+say() { printf '%s\n' "$*" >&2; }
+# A download that doesn't match its pinned sum goes, so the store never keeps it for the next build.
+checked() { # file sha256 url
+  echo "$2  $1" | sha256sum -c --quiet - && return 0
+  rm -f "$1"
+  say "$(basename "$1") doesn't match the SHA-256 sum pinned in scripts/build-toolbox.sh, so it was deleted. Build the toolbox again to download it again; if it still doesn't match, $3 isn't the file that was pinned."
+  return 1
+}
+# Downloads a file once into the store's downloads, and checks it.
+download() { # file sha256 url
+  if [ ! -f "$1" ]; then
+    say "Downloading $(basename "$1")."
+    curl -fsSL --retry 3 -o "$1.part" "$3"
+    mv "$1.part" "$1"
+  fi
+  checked "$@"
+}
+say "Building the toolbox bots' commands run in. This takes several minutes."
 
 mkdir -p "$BOX/downloads"
 NEW="$BOX/rootfs.new"
@@ -96,12 +115,7 @@ rm -rf "$NEW" "$APT" "$STATE"
 mkdir -p "$NEW" "$STATE"
 
 # Ubuntu's base system, checked against the sum pinned above
-if [ ! -f "$BOX/downloads/$BASE" ]; then
-  curl -fsSL --retry 3 -o "$BOX/downloads/$BASE.part" "$BASE_RELEASE/$BASE"
-  mv "$BOX/downloads/$BASE.part" "$BOX/downloads/$BASE"
-fi
-# A download that doesn't match its sum goes, so the store never keeps it for the next build.
-(cd "$BOX/downloads" && printf '%s  %s\n' "$BASE_SHA" "$BASE" | sha256sum -c --quiet -) || { rm -f "$BOX/downloads/$BASE"; exit 1; }
+download "$BOX/downloads/$BASE" "$BASE_SHA" "$BASE_RELEASE/$BASE"
 tar -xzf "$BOX/downloads/$BASE" -C "$NEW" --exclude='./dev/*'
 # Package scripts copy files keeping their permissions, which fails on access lists the toolbox's files inherit from
 # the host's folders (gVisor can't set them: "cp: preserving permissions … Operation not supported"), so the toolbox
@@ -129,21 +143,19 @@ PY
 no_acls "$NEW"
 
 # The packages, obtained the host's way, into $NEW/debs
+say "Getting the toolbox's packages."
 host_toolbox_packages "$APT" "$NEW" "${PACKAGES[@]}"
 node_file="$BOX/downloads/$(basename "${NODE% *}")"
-[ -f "$node_file" ] || curl -fsSL --retry 3 -o "$node_file" "${NODE% *}"
-echo "${NODE#* }  $node_file" | sha256sum -c --quiet - || { rm -f "$node_file"; exit 1; }
+download "$node_file" "${NODE#* }" "${NODE% *}"
 tar -xJf "$node_file" -C "$NEW/usr/local" --strip-components=1 --exclude='*/CHANGELOG.md' --exclude='*/README.md' --exclude='*/LICENSE'
 chrome_file="$BOX/downloads/chrome-linux64-$(basename "$(dirname "$(dirname "${CHROME% *}")")").zip"
-[ -f "$chrome_file" ] || curl -fsSL --retry 3 -o "$chrome_file" "${CHROME% *}"
-echo "${CHROME#* }  $chrome_file" | sha256sum -c --quiet - || { rm -f "$chrome_file"; exit 1; }
+download "$chrome_file" "${CHROME#* }" "${CHROME% *}"
 # Unpacked inside the sandbox below, by its own unzip, so the host needs no unzip or Python.
 cp "$chrome_file" "$NEW/chrome.zip"
 mkdir -p "$NEW/wheels"
 for wheel in "${WHEELS[@]}"; do
   url="${wheel% *}" sum="${wheel#* }" file="$BOX/downloads/$(basename "${wheel% *}")"
-  [ -f "$file" ] || curl -fsSL --retry 3 -o "$file" "$url"
-  echo "$sum  $file" | sha256sum -c --quiet - || { rm -f "$file"; exit 1; }
+  download "$file" "$sum" "$url"
   cp "$file" "$NEW/wheels/"
 done
 
@@ -189,6 +201,7 @@ cat > "$BOX/config.json" <<EOF
   "linux": { "namespaces": [{ "type": "pid" }, { "type": "ipc" }, { "type": "uts" }, { "type": "mount" }, { "type": "network" }] }
 }
 EOF
+say "Installing the packages in the toolbox."
 toolbox_run "$RUNSC" "$STATE" "$BOX" "$NEW"
 
 missing="$(for package in "${PACKAGES[@]}"; do grep -q "^Package: $package\$" "$NEW/var/lib/dpkg/status" || echo "$package"; done)"

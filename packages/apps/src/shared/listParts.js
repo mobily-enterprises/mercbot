@@ -98,12 +98,19 @@ export function scriptRowRefusal(steps) {
   return null;
 }
 
-/** Why a step can't run on a script's row, for the save check and the server alike. */
-export const scriptRowMessage = (kind) =>
-  `a script's row isn't a record this screen can change with "${kind}": hand its fields to a script instead, as { "runScript": { "script": "<action>", "input": { "id": "=row.id" } } }.`;
+/**
+ * Why a step can't run on a script's row, or (`grouped`) a totals query's (D-198, the runtime's apps_script_row_step), in
+ * the save check's words for the Builder (the server tells a person its own way).
+ */
+export const scriptRowMessage = (kind, { grouped = false } = {}) => (grouped
+  ? `a totals query's row is a group worked out from its records, not a record this screen can change with "${kind}": hand its key to a script instead, as { "runScript": { "script": "<action>", "input": { "key": "=row.key" } } }.`
+  : `a script's row isn't a record this screen can change with "${kind}": hand its fields to a script instead, as { "runScript": { "script": "<action>", "input": { "id": "=row.id" } } }.`);
 
-/** The save check of a script's rows' steps: a table's tap, its row buttons' and its swipe's; a list's or chips' (D-167). */
-export function checkScriptRowSteps(path, node, report) {
+/**
+ * The save check of a script's or a totals query's (`grouped`) rows' steps: a table's tap, its row buttons' and its
+ * swipe's; a list's or chips' (D-167).
+ */
+export function checkScriptRowSteps(path, node, report, { grouped = false } = {}) {
   const lists = node.type === "table"
     ? [
         ["onRowClick", node.onRowClick],
@@ -114,7 +121,7 @@ export function checkScriptRowSteps(path, node, report) {
     : rowStepPlaces(node).map(([place, steps]) => [dottedPlace(place), steps]);
   for (const [at, steps] of lists) {
     const refused = scriptRowRefusal(steps);
-    if (refused) report(`${path}.${at}`, scriptRowMessage(refused));
+    if (refused) report(`${path}.${at}`, scriptRowMessage(refused, { grouped }));
   }
 }
 
@@ -370,9 +377,10 @@ export function checkRowPart(path, node, parts) {
   const table = records(node.rows, "list", `${path}.rows`);
   const query = screenData[DATA_REFERENCE.exec(String(node.rows || ""))?.[1]];
   const fromScript = Boolean(query?.script);
-  if (fromScript && !onlyShows) checkScriptRowSteps(path, node, report);
-  // A totals query's rows are its groups ({ key, count, total }, D-191's chips), not its table's records.
+  // A totals query's rows are its groups ({ key, count, total }, D-191's chips), not its table's records: as a script's,
+  // they take only the steps that hand them on, as the server runs them.
   const grouped = Boolean(query?.groupBy);
+  if ((fromScript || grouped) && !onlyShows) checkScriptRowSteps(path, node, report, { grouped });
   const rowVariables = grouped || fromScript ? { ...variables, row: "map" } : table ? { ...variables, row: celSchema(table) } : variables;
   if (table && !grouped) rowTables.set(rowVariables.row, table);
   if (node.type === "list") checkList(path, node, { report, checkSteps, formula, rowVariables, icons, scripts });
@@ -391,8 +399,9 @@ const DATED = new Set(["date", "datetime"]);
 export function checkShownRecords(path, node, parts) {
   const { report, checkSteps, formula, records, screenData, rowTables, variables, onlyShows } = parts;
   const table = records(node.rows, "list", `${path}.rows`);
-  const fromScript = Boolean(screenData[DATA_REFERENCE.exec(String(node.rows || ""))?.[1]]?.script);
-  if (fromScript && !onlyShows) checkScriptRowSteps(path, node, report);
+  const query = screenData[DATA_REFERENCE.exec(String(node.rows || ""))?.[1]];
+  const fromScript = Boolean(query?.script);
+  if ((fromScript || query?.groupBy) && !onlyShows) checkScriptRowSteps(path, node, report, { grouped: Boolean(query?.groupBy) });
   const rowVariables = table ? { ...variables, row: celSchema(table) } : fromScript ? { ...variables, row: "map" } : variables;
   if (table) rowTables.set(rowVariables.row, table);
   if (node.title === undefined) report(`${path}.title`, 'is each record\'s first line: words, or a formula of the row such as "=row.name".');

@@ -109,7 +109,9 @@ any bot's memory.
   or $Y while it's still cached from a recent one", the cached part left out when $Y reads as $X, or "less than
   $0.0001"), **Add text** (the editor dialog, full
   screen on a phone) and **Add file** (upload to `/files/bot/Knowledge`, then add). It polls every 2 s while a piece is
-  being read or split. Non-changers read it with a note saying who changes it.
+  being read or split. Non-changers read it with a note saying who changes it. Add file and the editor's Save stay
+  pending while they run, a second press sending nothing, and a piece that can't be opened or saved shows the server's
+  refusal in its words, else "That couldn't be opened." or "That didn't save." with Try again.
 - **Stand-in model** (`tools/standInModel.mjs`): asked "What do you know about <topic>?", answers with the first line
   of its in-mind knowledge or the state's found parts naming the topic, and where it's from, or that its knowledge
   doesn't say.
@@ -167,14 +169,16 @@ any bot's memory.
 - **Forgetting** (O23): deleting a public chat empties its bots' digests at once (no turn reads them) and asks for a
   rebuild from the chats themselves (`rebuild`), without it, which the serving server starts at once. Leaving or archiving a chat, or archiving a bot, keeps
   what it remembers; an archived bot's refreshes write nothing until it's back, and the composer doesn't name it.
-- **The card** (Details, under Knowledge, `MercbotRoomsMemorySection.vue`): Rooms memory (made when, Show all), then
+- **The card** (Details, under Knowledge, `MercbotRoomsMemorySection.vue`): Rooms memory (made when, in the reader's
+  own time and language, Show all), then
   one line, "<Bot> also knows the home's common knowledge (N) →" (N from `GET …/common-knowledge/count`, `{ count, more }`, counted in one read of at most 51 entries: "50+" past 50), which opens
   Settings at Bots' common knowledge (`open-settings`, the shell's `openSettings` command with `section`). The composer
   of a public room says "Everyone in <home> can read this · <bots> remember it" (`readersLine`), and so does its
   first-time notice.
 - **Settings → Bots' common knowledge** (`MercbotSettingsCommonKnowledge.vue`, `useCommonKnowledge.js`): a line saying
   every bot reads it in every chat; the entries, newest first, each with who asked, through which bot and when, and
-  its bin for those who may (Remove from common knowledge?); Show older; the empty sentence "No common knowledge yet.
+  its bin for those who may (Remove from common knowledge?); Show older ("Showing older…" while it reads, pressed
+  once); while the first page loads, two rows' placeholders, and a failed read says so with Try again; the empty sentence "No common knowledge yet.
   Ask a bot to tell every bot something, such as a date or an allergy; it asks you first."
 - **Names** (D-119): the tables were `bot_memories`, `bot_memory_queue` and `home_notes` until
   `20261123140000_rooms_memory_common_knowledge.cjs` renamed them, their constraints, indexes and sequences.

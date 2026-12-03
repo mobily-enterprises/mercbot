@@ -15,7 +15,9 @@ import { shellPreferences } from "../../src/components/mercbot/shellPreferences.
 // The chat's routines, as the server lists them.
 const routines = vi.hoisted(() => ({ listed: [] }));
 // `listed` an Error: the list fails with it.
-vi.mock("../../src/components/mercbot/chatsApi.js", () => ({ chatsApi: { routinesIn: async () => {
+// `listed` a function: the list is what it answers for the chat asked about, when it answers.
+vi.mock("../../src/components/mercbot/chatsApi.js", () => ({ chatsApi: { routinesIn: async (chatId) => {
+  if (typeof routines.listed === "function") return routines.listed(chatId);
   if (routines.listed instanceof Error) throw routines.listed;
   return { routines: routines.listed };
 } } }));
@@ -34,6 +36,7 @@ vi.mock("../../src/components/files/FileBrowser.vue", async () => stub(await imp
 vi.mock("../../src/components/mercbot/MercbotChatComputers.vue", async () => stub(await import("vue"), "MercbotChatComputers"));
 
 const { default: MercbotChatDetails } = await import("../../src/components/mercbot/MercbotChatDetails.vue");
+const { bareMount } = await import("./bareMount.js");
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 /**
@@ -221,6 +224,38 @@ describe("Chat details", () => {
     expect(text(html)).toContain("Routines didn't load.");
     expect(text(html)).not.toContain("No routines run");
     expect(buttons(html).some((entry) => entry.text === "Try again")).toBe(true);
+  });
+
+  it("holds its routines' place with a skeleton of their rows while they load, never a bare word", async () => {
+    const routinesPart = section(await details({ chat: KITCHEN, me: "2" }), "Routines");
+    expect(routinesPart).toContain("v-skeleton-loader");
+    expect(text(routinesPart)).toBe("Routines");
+  });
+
+  it("says its routines didn't load in an alert in their place, with Try again", async () => {
+    routines.listed = Object.assign(new Error("down"), { status: 503 });
+    const routinesPart = section(await details({ chat: KITCHEN, me: "2" }, { afterReads: true }), "Routines");
+    expect(routinesPart).toMatch(/<div class="v-alert[^"]*v-alert--density-compact[^"]*v-alert--variant-tonal[^"]*"[^>]*role="alert"/u);
+    expect(text(routinesPart)).toBe("Routines Routines didn't load. Try again");
+  });
+
+  it("shows the routines of the chat open now when an earlier chat's answer comes after it", async () => {
+    const answers = {};
+    routines.listed = (chatId) => new Promise((resolve) => { answers[chatId] = resolve; });
+    const shown = { chat: null };
+    const { ref: vueRef, defineComponent, h: render } = await import("vue");
+    const chat = vueRef(KITCHEN);
+    const panel = vueRef(null);
+    const Holder = defineComponent({ setup: () => { shown.panel = panel; return () => render(MercbotChatDetails, { ref: panel, chat: chat.value, me: "2" }); } });
+    const { unmount } = bareMount(Holder);
+    chat.value = chatOf({ id: "10", title: "Garden" });
+    await settled();
+    answers["10"]({ routines: [{ id: "g1", name: "Water the beds" }] });
+    await settled();
+    answers["9"]({ routines: [{ id: "k1", name: "Weekly shop" }] });
+    await settled();
+    expect(shown.panel.value.$.setupState.routines.map((routine) => routine.name)).toEqual(["Water the beds"]);
+    unmount();
   });
 
   it("has the tabs Chat, Files and Computer, and opens the one kept on this device, given the chat's row", async () => {

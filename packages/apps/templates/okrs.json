@@ -140,7 +140,7 @@
             "sort": "title",
             "name": "objective",
             "title": "=row.title",
-            "overline": "=row.quarter != \"\" ? row.quarter + \" \" + string(int(row.year)) : \"\"",
+            "overline": "=row.quarter != \"\" ? row.quarter + (row.year > 0.0 ? \" \" + string(int(row.year)) : \"\") : \"\"",
             "supporting": "=row.department",
             "groupBy": "=row.status == \"\" ? \"On track\" : row.status",
             "image": "=row.title",
@@ -228,7 +228,7 @@
             "subtitle": "=row.department",
             "focus": {
               "value": "=row.status == \"\" ? \"On track\" : row.status",
-              "label": "=row.quarter != \"\" ? row.quarter + \" \" + string(int(row.year)) : \"Status\"",
+              "label": "=row.quarter != \"\" ? row.quarter + (row.year > 0.0 ? \" \" + string(int(row.year)) : \"\") : \"Status\"",
               "tone": "=row.status == \"Off track\" ? \"danger\" : \"primary\""
             },
             "fields": [
@@ -382,7 +382,7 @@
           "target",
           "unit"
         ],
-        "formula": "=string(current) + \" of \" + string(target) + (unit != \"\" ? \" \" + unit : \"\")"
+        "formula": "=string(current + 0.0) + \" of \" + string(target + 0.0) + (unit != \"\" ? \" \" + unit : \"\")"
       }
     },
     "tests": [
@@ -432,6 +432,60 @@
                 "New customers",
                 "10 of 40",
                 "25%"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A goal with no year or progress yet shows neither as a zero",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "objectives",
+            "values": {
+              "title": "Hire well",
+              "quarter": "Q3",
+              "status": "On track"
+            }
+          },
+          {
+            "table": "key_results",
+            "values": {
+              "objective": "Hire well",
+              "title": "Interviews",
+              "start_value": 0,
+              "target": 40
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Hire well",
+                "Q3"
+              ],
+              "hides": [
+                "Q3 0"
+              ]
+            }
+          },
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Hire well"
+            },
+            "expect": {
+              "screen": "objective",
+              "shows": [
+                "Interviews",
+                "0 of 40",
+                "0%"
+              ],
+              "hides": [
+                "Q3 0",
+                "-0"
               ]
             }
           }

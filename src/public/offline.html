@@ -23,9 +23,12 @@
       h1 { margin: 4px 0 0; font-size: 22px; line-height: 28px; font-weight: 400; color: var(--on-surface); }
       p { max-width: 320px; margin: 0; }
       button {
-        margin-top: 8px; min-height: 40px; padding: 0 24px; border: 0; border-radius: 20px; cursor: pointer;
+        margin-top: 8px; min-width: 120px; min-height: 40px; padding: 0 24px; border: 0; border-radius: 20px; cursor: pointer;
         background: transparent; color: var(--primary); font: inherit; font-weight: 500;
       }
+      button[aria-disabled="true"] { cursor: progress; }
+      /* The status line keeps its height while empty, so its words never push the page. */
+      #status { min-height: 20px; }
       button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
     </style>
   </head>
@@ -34,6 +37,7 @@
     <h1>You're offline</h1>
     <p>Mercbot will reconnect by itself as soon as you're back online. Your bots keep working meanwhile.</p>
     <button type="button" id="again">Try again</button>
+    <p id="status" role="status"></p>
     <script src="/offline.js"></script>
   </body>
 </html>

@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import iconUrl from "../../../favicon.svg";
 import { useAppInstall } from "./appInstall.js";
+import { useReturnFocus } from "./useReturnFocus.js";
 
 // How to install Mercbot where the browser has no sheet of its own to show (D-133, D-157), once for the whole app, as
 // the install section, the account menu's Install app and Settings open it: on an iPhone or iPad, Safari's Share → Add
@@ -21,6 +22,7 @@ const open = computed({
   get: () => Boolean(guide.value),
   set: (value) => !value && app.closeGuide()
 });
+useReturnFocus(open);
 </script>
 
 <template>

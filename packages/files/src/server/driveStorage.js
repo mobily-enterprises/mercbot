@@ -31,7 +31,8 @@ function noneIfMissing(error) {
   throw error;
 }
 
-const unreachable = (message) => new FilesError(400, `${message} Try again in a few minutes.`, { code: "files_storage_drive_unreachable" });
+// Google not answering, or not doing what was asked, is an outside service failing (502), never the person's input.
+const unreachable = (message) => new FilesError(502, `${message} Try again in a few minutes.`, { code: "files_storage_drive_unreachable" });
 
 const signInAgain = (label) =>
   new FilesError(409, "This home's files are in Google Drive, which needs signing in again.", {

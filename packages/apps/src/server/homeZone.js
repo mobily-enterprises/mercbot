@@ -10,12 +10,35 @@ import { GateError } from "./validate.js";
 // learns of a change within the minute.
 const KEPT_MS = 60000;
 const current = new AsyncLocalStorage();
-useTimeZoneSource(() => current.getStore() || "UTC");
+useTimeZoneSource(() => zoneInUse());
 // An app's test that gives its day (D-175, amended) runs on it: today() in formulas, filters and scripts.
 const day = new AsyncLocalStorage();
 useDaySource(() => day.getStore() ?? null);
 /** Runs `work` with today as `fixed` ("YYYY-MM-DD"); without one, on the real day. */
 export const onDay = (fixed, work) => (fixed ? day.run(fixed, work) : work());
+/** The time zone of the home the call works in (inHomeZone), or "UTC" outside one. */
+export const zoneInUse = () => current.getStore() || "UTC";
+
+/**
+ * The moment a day ("YYYY-MM-DD") starts in a time zone: its local midnight, on a day the clocks change too.
+ * @param {string} day
+ * @param {string} zone an IANA time zone, such as "Europe/Rome"
+ */
+export function dayStart(day, zone) {
+  const [year, month, date] = String(day).split("-").map(Number);
+  const midnight = Date.UTC(year, month - 1, date);
+  const offset = (at) => {
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" })
+        .formatToParts(new Date(at))
+        .map((part) => [part.type, Number(part.value)])
+    );
+    return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second) - at;
+  };
+  // The zone's offset at that midnight read as UTC, then at the moment it gives, which settles a change between them.
+  const guess = midnight - offset(midnight);
+  return new Date(midnight - offset(guess));
+}
 
 /**
  * @param {object} dependencies

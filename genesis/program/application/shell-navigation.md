@@ -74,6 +74,7 @@ render across compact, medium, and expanded layouts.
 - `src/components/mercbot/MercbotShell.css`
 - `src/views/NotFound.vue`
 - `src/error.js`
+- `src/components/mercbot/accountApi.js`
 
 ## Public contract
 
@@ -97,13 +98,21 @@ render across compact, medium, and expanded layouts.
   downloaded or initialization fails, which then says "Mercbot could not open". Successful mounting replaces it.
 - An address that is no page shows "Page not found" with Go home (`NotFound.vue`). Failures reach the person through
   JSKIT's error runtime (`src/error.js`): an action's in a snackbar, a recoverable one in a banner, a blocking one in a
-  dialog, and a resource that didn't load silently, for its own place to say.
+  dialog, and a resource that didn't load silently, for its own place to say. A request refused reads in the server's
+  own words (a 4xx with a message, or a 5xx Mercbot gave its own code), else the place's own sentence, never the
+  transport's or a 5xx's text (`accountApi.js` `saidByServer`, D-220); a sidebar command the server refuses (who may, a
+  chat archived meanwhile, the everyone chat, which no one leaves, a bad name) is said that way too, else "That didn't
+  work. Try again." (`useSidebarCommands.js`). Mercbot's dialogs are named by their titles, a confirmation by its
+  question (`MercbotDialogFrame.vue`, `MercbotConfirmDialog.vue`).
+- Offline, by the browser's online and offline events, a status line over the chat, under its header, says "You're
+  offline. Mercbot reconnects by itself when you're back.", covering nothing and taking no click, until the connection
+  is back (`MercbotShell.vue`); the chat's news and sends recover by themselves.
 - The page's title, which a browser tab, a bookmark and a phone's home-screen shortcut show, is `Mercbot` from the
   initial document on; the help centre sets its own page's title while it is open and gives it back.
 - The `home` surface uses the app-owned Mercbot shell: sidebar or compact
   rail, chat panel and the details panel (`MercbotDetailsPanel.vue`: Chat details for a room, or a member's card for a
   direct chat's bot or other person and for a member opened beside the chat), with per-device layout choices (compact,
-  widths, dragged with the pointer, `pointerDrag.js`, details open, accent, each home's folded sections). Other surfaces keep the JSKIT shell.
+  widths, dragged with the pointer or, the edge focused, moved 16 px by the left and right arrows, `pointerDrag.js`, details open, accent, each home's folded sections). Other surfaces keep the JSKIT shell.
 - The account menu offers Settings (the account page); a copy built on Mercbot adds its own entries, such as Sign
   out (`extensions.js` `accountMenu`).
 - The sidebar footer shows the account's name and square Skills (a book) and
@@ -118,7 +127,8 @@ render across compact, medium, and expanded layouts.
   as the person comes back from their settings, so a changed or removed
   picture shows with no reload; one that doesn't load shows the initials.
 - Global shortcuts are listed in the shortcuts sheet (Ctrl+/, `MercbotShortcutsDialog.vue`, the keys that really work
-  here, filling the screen on a phone); tooltips (`MercbotTooltip.vue`) never show on a device without hover; where the browser keeps a
+  here, filling the screen on a phone); tooltips (`MercbotTooltip.vue`) never show on a device without hover; a key typed with AltGr (which Windows
+  reports as Ctrl+Alt) is the person's character, never a shortcut, and shows no position hints; where the browser keeps a
   key for itself, Mercbot uses its own replacement (D-2). Back and forward are the
   browser's own (D-64): Mercbot binds no key for them. Ctrl+[ is the Up
   arrow's key: on Apps, an app, a table and Files the home layout
@@ -180,6 +190,10 @@ render across compact, medium, and expanded layouts.
   - **Bots** (+ "Add bots"; "+ Add bots" at its foot while there are none): the home's active bots, the main bot first,
     then by name, each opening the person's direct chat with it; under "Archived bots" (folded, with its count), each
     archived bot, faded, opening its card.
+  Until the home's people and bots answer (`chatDirectory.js` `members`), Bots shows rows in their shape (the rail
+  its faces' shape), People stays hidden and "+ Add bots" waits; a read that failed says "Your home's people and bots
+  didn't load." with Try again in Bots' place, never an empty home, and the person's chats still open (the latest in
+  use first).
   People and Bots each show every entry while they have seven or fewer (`chatDirectory.js`), so a new home's one other
   person or its first bots are never behind "1 more". Past seven, an entry goes under "N more" (opened for the visit)
   only when it was both added and last talked with (its direct chat's latest activity) more than 14 days ago; the open
@@ -192,10 +206,13 @@ render across compact, medium, and expanded layouts.
   (Public) or lock (Private); the latest message, the draft or the task waiting is the row's tooltip. A bot's row shows
   its template's tag after its name (the template chip's source, D-98), smaller and in `on-surface-variant`, shrinking
   long before the name so the bot's name is cut last; its tooltip and accessible description add "Template <tag>:
-  <description>", while its accessible name stays the bot's name. A bot with no template shows its name alone. "Hidden chats" and "Archived chats"
+  <description>", while its accessible name is its name. A row's
+  accessible name ends with its marks (", draft", ", waiting for you: <task>", ", mentioned you" or ", unread"), as a
+  rail face's ends ", unread" and the bar's Chats and a phone's menu button add ", new messages". A bot with no template shows its name alone. "Hidden chats" and "Archived chats"
   (newest archived first, "Archived · read-only") follow, for rooms. The list the page loads leaves archived chats out
   and counts them; Archived chats shows that count, and reads them 100 at a time when it opens (and as the page opens
-  when it was left open) and on its "N more" (`useArchivedChats.js`); one of the person's chats archived, unarchived
+  when it was left open) and on its "N more" (`useArchivedChats.js`); a read that fails says "Your archived chats didn't load. Open
+  Archived chats again to try again." once, and the section reads again when next opened; one of the person's chats archived, unarchived
   or deleted reads the first page and the count again. Position hints, Go to chat (Ctrl+Alt+1…9),
   previous/next (Alt+Up/Down) and Switch chats follow the visual order of what's shown (pins, the everyone chat, rooms, faded rooms,
   people, bots, then hidden and archived when open); the rail shows the same faces in groups with dividers. A room's
@@ -226,12 +243,15 @@ render across compact, medium, and expanded layouts.
   (`genesis/program/bots/chats.md`); in a chat with a bot, "Continue with others…"; and Chat details (i). An archived
   chat says "This chat is archived, so it's read-only." with Unarchive for whoever may. The composer's + offers Attach
   files and, in a chat with one bot, "Teach <Bot> a task"; "/" picks skills in a chat with one bot, "@" mentions in a
-  chat of several. With no chat open: "No chats yet", "Start a room in <home>, or open a person or a bot in the sidebar
-  to talk with them." with New room and Add bots.
+  chat of several. With no chat open: while the home's chats and members load, the chat's shape (its header, three
+  messages, the composer), never "No chats yet"; then, with chats but none open, "No chat open", "Open a chat in the
+  sidebar, start a room in <home>, or open a person or a bot to talk with them."; with none, "No chats yet", "Start a
+  room in <home>, or open a person or a bot in the sidebar to talk with them."; each with New room and Add bots.
 - The details panel shows Chat details for a room (`genesis/program/bots/chats.md`) or, for a direct chat's bot or
   other person and for a member opened beside the chat, the member's card (`genesis/program/bots/team.md`) with the bot's live avatar, an in-place editable name and its
   template's tag (`MercbotTemplateTag.vue`, a button to its Instructions), and Details, Files, Library and Computer
-  tabs; the chosen tab is saved on the device. Ctrl+Alt+B opens it; Escape closes it when nothing else is open. Its
+  tabs; the chosen tab is saved on the device. Ctrl+Alt+B opens it; Escape closes it when nothing else is open and it wasn't pressed in a field
+  (the message box keeps it). Its
   top shows, for a bot, the actions a copy built on Mercbot adds there (`extensions.js` `botActions`), before Close;
   Mercbot adds none.
 - The Library tab gives each row its age ("now", "5m", "3h", "4d",
@@ -239,8 +259,11 @@ render across compact, medium, and expanded layouts.
   and, for a page, who can open it (`pageAccess`, from its folder: this chat's, the bot's or the home's).
   "…" or a right-click opens its menu: Pin or Unpin, and for
   a page Open, Share… (who can open it, with Copy text and Download) and Delete,
-  which asks first in the app's own dialog.
-- Instructions come first on the Details tab (`useBotInstructions.js`, D-98):
+  which asks first in the app's own dialog, naming the item. A first read that fails says "<Bot>'s library didn't
+  load." (or the server's refusal) with Try again, never an empty Library; a later one keeps the rows shown
+  (`useBotLibrary.js`).
+- Instructions come first on the Details tab (`useBotInstructions.js`, D-98), in their shape while they're read, a
+  failed read said in place with Try again:
   "This bot is a <tag> bot, plus its own additions.", the template's box
   (read-only with a lock: its source, Tested day, the newest change, its
   instructions with Show all, its skills, and Change template, which opens
@@ -249,7 +272,7 @@ render across compact, medium, and expanded layouts.
   that stay; Escape goes back), then the Additions box: its maker and the
   home's owners and admins select it to edit in a text box
   with Cancel and Save (pills, as Settings' forms); a refusal shows under the box
-  in the server's words, and a note says who
+  in the server's words, Save staying pending while it saves, and a note says who
   can change them. They're read again when Mercbot's own line comes in the open chat
   (`chatView.js` `detailsNews`: an approved change, a routine set up or moved), never for each message, so an
   approved change card shows there too; the bot's routines below are read again on the same lines and on a routine's run. An approval card that carries a
@@ -258,14 +281,16 @@ render across compact, medium, and expanded layouts.
   in a chat they are that bot's routines in that chat alone (`?bot=`), so no row names its chat; on one opened outside
   a chat (the sidebar's Bots) they are its routines in every chat the person can open, each row naming its chat. A late
   answer for the bot before a quick switch never shows on the bot now open, nor do its instructions or Library
-  (`genesis/program/bots/routines.md`). A click only highlights a row; right-click offers Pause
+  (`genesis/program/bots/routines.md`). A click only highlights a row; a switch pressed again while its change is saved waits for the answer
+  (`useBotRoutines.js`); right-click offers Pause
   or Resume, Edit (puts `Edit your routine "<name>": ` in the composer and
   focuses it) and Delete (after a confirmation). Right-click menus and delete
   confirmations share one menu and one dialog component with the chat list.
 - The shell listens to `/api/w/:workspaceSlug/bot-events` (`useChatEvents.js`): a bot's work plays its avatar's
   moods on the chat's row and its new messages are read in, marking the chat unread unless it is open. A `messages`
   notice reads that chat's row again and, if its messages are loaded, only what changed since its cursor; a `chat`
-  notice reads the chat again or, when it's gone for the person, takes it off the list (and opens the first chat
+  notice reads the chat again (each time, when news comes quickly; an older read answering after a newer one is dropped)
+  or, when it's gone for the person, takes it off the list (and opens the first chat
   if it was the one shown); after a reconnect
   the list and every loaded chat catch up the same way. A chat opens on its
   newest 100 messages; scrolling within 600 px of the top reads the page before
@@ -291,12 +316,14 @@ render across compact, medium, and expanded layouts.
   template tag; opens the direct chat) and people (with their role; opens their card), apps (by name or description; opens the app's
   page), hidden chats, archived chats (the loaded ones, and those `GET …/chats?archived=only&q=` finds by the same
   letters a moment after typing stops), commands, then from `GET …/search?q=` up to 20 routines (the server matches their
-  names the same way, from the first letter), made files and up to 5 messages (each in its chat: "In <chat> · <when>"; opens the chat with the message at the top, ringed;
+  names the same way, from the first letter), made files and up to 5 messages (each in its chat: "In <chat> · <when>", days counted by the calendar, so
+  yesterday is the day before today; opens the chat with the message at the top, ringed;
   `genesis/program/bots/chats.md`). Contiguous
   runs are bold; five placeholder rows show while only messages are pending, then
   results or "No results"; a search that failed says "Routines, archived chats, messages and files couldn't be searched
   just now. Try again.", never No results, and a found message whose older pages didn't load says "Older messages
-  didn't load.". Up and Down stop at the ends.
+  didn't load.". Up and Down stop at the ends. For a screen reader its field is a combobox over the results, naming the row
+  the arrows are on, and the focus stays in it.
 
 
 Composer skill picker: in a chat with one bot, "/" at the start of the composer opens
@@ -351,7 +378,7 @@ folder is a "Home files →" link to the Files page, and Move to… still offers
     beside the chats"); dropped there, the app sits in a panel between the chat and the details, one at a time (another
     swaps it). The panel's header names it and has "Back to the bar"; dragging the header down onto the bar (which says
     "Drop here to put it back in the bar") does the same. Its own close ("Close") closes it. It's dragged wider by its
-    left edge (360–760 px, 440 at first, kept per device, `shellPreferences.dockWidth`), and floats over the chat with a
+    left edge, or by the arrows with it focused (360–760 px, 440 at first, kept per device, `shellPreferences.dockWidth`), and floats over the chat with a
     scrim when the window can't fit it beside a chat of 424 px (`shellGeometry.js`); the scrim puts it back in the bar.
     Where the panel and the details don't both fit, the one asked for last shows: an app moved beside closes the
     details, the details put it back in the bar.

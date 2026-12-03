@@ -46,9 +46,12 @@ The web app manifest (`/manifest.webmanifest`) installs Mercbot as a standalone 
 theme colours, shortcuts (`/?go=new-chat`, `/?settings=recurring-tasks`, `/?settings=files`) and a share target
 (`POST /share`, multipart: title, text, url, files). The service worker (`/sw.js`, scope `/`) answers a page that can't
 load with `/offline.html`, never for `/api`, `/a`, `/p` or `/console`, and the offline page's script and icon from
-its own copy when the network can't give them; it keeps the built files under `/assets/` that the server marks `immutable` (a release's, named by their content; never a development server's bundle, D-160) and nothing else, in a cache
+its own copy when the network can't give them. The offline page tries again by itself until the page answers, then
+reloads it; its Try again tries at once, saying "Trying…" (and doing nothing more) while a try is out, and after one
+that failed its status line says "Mercbot still can't be reached. It keeps trying by itself.". The worker keeps the built files under `/assets/` that the server marks `immutable` (a release's, named by their content; never a development server's bundle, D-160) and nothing else, in a cache
 named by its release, which the build writes into the worker (`server/lib/workerRelease.js`, `vite.config.mjs`) so
-each release's worker is installed anew and, activating, drops the last release's cache, and turns a share into `/?go=share&key=<key>`, where the shell asks **Send to a chat**: the share, kept an hour under
+each release's worker is installed anew and, activating, drops the last release's cache, and turns a share into `/?go=share&key=<key>`, where the shell asks **Send to a chat** (with no chats it says "No chats yet.", a search that finds none "No chat by
+that name."): the share, kept an hour under
 its one-time key, is read once a chat is chosen and goes into that chat's message box once it's the chat open, or says
 it's gone (`sharedIn.js`).
 
@@ -57,12 +60,13 @@ it's gone (`sharedIn.js`).
 `quietFrom`, `quietTo` (HH:MM or null) and `timeZone`; each device is `{ id, label, endpoint, createdAt, lastSentAt }`.
 `PUT …/push/settings` changes any of them (400 `account_push_setting`, `account_push_quiet_hours`,
 `account_push_time_zone`); `POST …/push/devices` keeps the browser's subscription `{ endpoint, keys: { p256dh, auth },
-label }` (409 `account_push_off` without the secret; 400 `account_push_endpoint` for anything but a known push
-service's https address on its default port with no credentials, since the server POSTs there when it sends: Chrome's
+label }` (409 `account_push_off` without the secret; 400 `account_push_endpoint`, "This browser's notification
+service isn't one Mercbot can send to. Turn notifications on in Chrome, Edge, Firefox or Safari.", for anything but a
+known push service's https address on its default port with no credentials, since the server POSTs there when it sends: Chrome's
 and Edge's FCM, Firefox's, Safari's and Windows' WNS; 400 `account_push_keys`; 409 `account_push_device_taken` for a
 device another person allowed, unless it comes with that device's own keys, the same browser signed in as someone else
 now). The label is kept as one line. `DELETE …/push/devices/:deviceId` forgets one of the person's own (404
-`account_push_device_missing` for anyone else's). A body that isn't an object is refused (400). Each answers the
+`account_push_device_missing`, "That device isn't on your list any more: it was already removed.", for anyone else's). A body that isn't an object is refused (400). Each answers the
 person's state as GET does; signed out, each is 401, and outside the home 404. `POST /api/push/devices/forget`
 `{ endpoint }`, from any page and in no home, forgets the signed-in person's own device at that push address, as a
 browser signing out asks, and answers `{ forgotten }` (false for an address not theirs; 400 `account_push_endpoint` for
@@ -115,7 +119,8 @@ close, or **Not now**), it comes back an hour later (localStorage). On an iPhone
 to add it there, with **Show me how**; with permission refused, there's no question (the browser won't ask) and the bar
 says to allow it in the site settings. **Do not remind me about notifications being off** (Settings → General →
 Notifications, under this device's switch, per device in localStorage) is the only thing that silences both. A change
-there that fails says what went wrong under the card until the next change is made (`MercbotSettingsNotifications.vue`). Browser
+there that fails says what went wrong under the card until the next change is made (`MercbotSettingsNotifications.vue`);
+Send a test notification ("Sending…") and a device's Remove ("Removing…") are sent once, pending until the answer. Browser
 specs run as a person who chose it (the harness's init script), but those that test it (`optInNotifyNudge`).
 
 ## Data

@@ -92,6 +92,12 @@ watch(() => props.reloads, load);
       :visible="visible"
     />
   </AppTheme>
-  <p v-else-if="failed" class="mb-0 text-on-surface-variant" role="alert">This view couldn't load. Try again in a moment.</p>
+  <!-- On a card (inside its button, and read again once it's back in sight) it only says so; in the viewer it offers
+       Try again. -->
+  <p v-else-if="failed && card" class="mb-0 text-on-surface-variant" role="alert">This view couldn't load. Try again in a moment.</p>
+  <v-alert v-else-if="failed" type="error" variant="tonal" density="compact" data-testid="view-surface-problem">
+    This view couldn't load.
+    <template #append><v-btn variant="text" size="small" @click="load">Try again</v-btn></template>
+  </v-alert>
   <v-skeleton-loader v-else type="table-tbody" />
 </template>

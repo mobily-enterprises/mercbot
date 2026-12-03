@@ -86,7 +86,7 @@ async function transferHome(context) {
   const pages = createPages({ store, resources, systemContext, env: { AUTH_LOCAL_SESSION_SECRET: "transfer-test-secret-0123456789abcdef" }, insecure: true });
   // The copy's checker allows everything; what matters is what's queued for it.
   const checker = { check: async () => ({ verdict: "allow" }), checkText: async () => ({ verdict: "allow" }) };
-  const media = createMediaChecks({ guard: createMediaGuard(checker), mediaChecks: resources.mediaChecks, systemContext, store });
+  const media = createMediaChecks({ guard: createMediaGuard(checker), mediaChecks: resources.mediaChecks, systemContext, store, records: null, notices: null });
   const files = { store, pages, media, apps: null, storage: null };
   const call = filesRoutes({ ...files, transfer: createFileTransfer({ files, records }) });
 

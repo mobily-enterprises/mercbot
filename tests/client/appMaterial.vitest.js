@@ -43,6 +43,8 @@ function screenRuntime(rows = ROWS) {
     busy: { value: false },
     showsPictures: true,
     run: vi.fn(async () => ({ effects: [] })),
+    // No screen value narrows its query: an empty list says its own words.
+    filtering: () => [],
     referenced: (reference) => /^=data\.(\w+)$/u.exec(String(reference || ""))?.[1] ?? null,
     queryTable: () => null,
     rowScope: (_rows, record) => ({ variables: {}, values: { row: record }, record, table: { fields: [] } }),
@@ -61,6 +63,19 @@ async function render(component, props, { runtime = screenRuntime(), width = 128
 }
 const text = (html) => html.replace(/<!--.*?-->/gsu, "").replace(/<[^>]+>/gu, " ").replace(/\s+/gu, " ").trim();
 const checklist = { type: "list", rows: "=data.all", title: "=row.name", leading: { checkbox: { checked: "=row.done", do: [{ notify: "Got it" }], undo: [{ notify: "Not got" }] } } };
+
+// A table's row that opens its record (`onRowClick`) is reached from the keyboard, as a list's item is: each such row
+// takes focus; a table whose rows don't open has none to take.
+describe("a table's rows that open", () => {
+  const rowsOf = (html) => html.match(/<tr\b[^>]*>/gu).filter((row) => !row.includes("app-list-heading")).slice(1);
+
+  it("each take focus, and none do in a table whose rows don't open", async () => {
+    const opens = await render(AppNode, { node: { type: "table", rows: "=data.all", columns: [{ label: "Item", value: "=row.name" }], onRowClick: [{ notify: "Open" }] }, path: "content/0" });
+    expect(rowsOf(opens).map((row) => row.includes('tabindex="0"'))).toEqual([true, true, true]);
+    const still = await render(AppNode, { node: { type: "table", rows: "=data.all", columns: [{ label: "Item", value: "=row.name" }] }, path: "content/0" });
+    expect(rowsOf(still).map((row) => row.includes("tabindex"))).toEqual([false, false, false]);
+  });
+});
 
 // A swipe's button, for a mouse or keyboard (D-165), is an icon button named by the swipe's label, with it as its tooltip,
 // at every width: Material 3's row actions are trailing icon buttons, never the same text button on every row. A swipe

@@ -592,7 +592,7 @@
                 "label": "Due"
               }
             ],
-            "empty": "No subtasks."
+            "empty": "No subtasks yet: add one to split this to-do into steps."
           }
         ]
       },
@@ -915,9 +915,37 @@
             }
           }
         ]
+      },
+      {
+        "name": "A to-do with no subtasks says how to split it",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "todos",
+            "values": {
+              "title": "Plan the party",
+              "status": "To do"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Plan the party"
+            },
+            "expect": {
+              "screen": "task",
+              "shows": [
+                "No subtasks yet: add one to split this to-do into steps."
+              ]
+            }
+          }
+        ]
       }
     ]
   },
+  "sampleDay": "2026-11-28",
   "sample": {
     "departments": [
       {

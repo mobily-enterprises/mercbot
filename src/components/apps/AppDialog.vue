@@ -1,10 +1,11 @@
 <script setup>
-import { computed, inject, onBeforeUnmount, provide, ref, shallowRef, watch } from "vue";
+import { computed, inject, onBeforeUnmount, provide, ref, shallowRef, useId, watch } from "vue";
 import { useDisplay } from "vuetify";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import AppNode from "./AppNode.vue";
 import { APP_DIALOG_KEY, APP_SCREEN_KEY } from "./screenKeys.js";
 import { longForm, mainButtonIndex } from "./appDialogs.js";
+import { useReturnFocus } from "../mercbot/useReturnFocus.js";
 
 // A dialog part (D-35). Holding a long or complex form (more than two fields, a file or picture, line items:
 // appDialogs.js `longForm`), it is Material 3's full-screen dialog on a phone (D-167): a top bar with Close, its title
@@ -57,16 +58,10 @@ onBeforeUnmount(() => {
 });
 // Closed, it gives focus back to what opened it (a FAB, a row's button), so the keyboard keeps its place: its steps open
 // it, with no activator for Vuetify to return focus to.
-let opener = null;
-watch(open, (shown) => {
-  if (shown && typeof document !== "undefined") opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-});
-function returnFocus() {
-  const back = opener;
-  opener = null;
-  if (back?.isConnected) back.focus();
-}
+useReturnFocus(open);
 const title = computed(() => String(runtime.evaluate(props.node.title, props.scope) ?? ""));
+// Its title names it, for a screen reader as it opens.
+const titleId = useId();
 // The form's main action, in the top bar while the dialog fills the screen and at its foot otherwise: its words from the
 // form's button as it's written, until the form offers it with its own state ({ label, disabled, press }).
 const action = shallowRef(null);
@@ -87,11 +82,11 @@ provide(APP_DIALOG_KEY, {
 </script>
 
 <template>
-  <v-dialog v-model="open" :fullscreen="fullscreen" :max-width="fullscreen ? undefined : 560" :scrollable="keyboardSafe" :content-class="keyboardSafe ? 'app-dialog__content--keyboard' : undefined" class="app-dialog" @after-leave="returnFocus">
+  <v-dialog v-model="open" :fullscreen="fullscreen" :max-width="fullscreen ? undefined : 560" :scrollable="keyboardSafe" :content-class="keyboardSafe ? 'app-dialog__content--keyboard' : undefined" class="app-dialog" :aria-labelledby="node.title ? titleId : undefined">
     <v-card v-if="fullscreen" :rounded="0" class="app-dialog__full">
       <header class="app-dialog__bar">
         <v-btn icon="$close" variant="text" aria-label="Close" @click="open = false" />
-        <span class="app-dialog__title mb-text-18 mb-text-strong">{{ title }}</span>
+        <span class="app-dialog__title mb-text-18 mb-text-strong" :id="titleId">{{ title }}</span>
         <v-btn v-if="main" v-pending="Boolean(action?.pending)" variant="text" color="primary" :disabled="!action || action.disabled" class="app-dialog__action" @click="!action.pending && action.press()">{{ barLabel }}</v-btn>
       </header>
       <div class="d-flex flex-column ga-4 app-dialog__body">
@@ -99,7 +94,7 @@ provide(APP_DIALOG_KEY, {
       </div>
     </v-card>
     <v-card v-else class="app-dialog__card" :class="{ 'app-dialog__card--keyboard': keyboardSafe }" :style="keyboardSafe && visible ? { maxHeight: `${visible - 32}px` } : undefined">
-      <h2 v-if="node.title" class="app-dialog__headline mb-text-22">{{ title }}</h2>
+      <h2 v-if="node.title" class="app-dialog__headline mb-text-22" :id="titleId">{{ title }}</h2>
       <div class="d-flex flex-column ga-4 app-dialog__content">
         <AppNode v-for="(child, index) in node.content" :key="index" :node="child" :path="`${path}/content/${index}`" :scope="scope" />
       </div>

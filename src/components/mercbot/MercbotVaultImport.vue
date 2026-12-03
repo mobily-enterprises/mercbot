@@ -1,12 +1,15 @@
 <script setup>
 import { computed, ref, watch } from "vue";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { VAULT_FIELDS } from "@local/account/shared/vault";
-import { accountApi } from "./accountApi.js";
+import { accountApi, saidByServer } from "./accountApi.js";
 import { FIELD_TITLES, KIND_TITLES, ROW_LIMIT, guessKind, importItems, itemsFrom, matchColumns, previewValue, readCsvFile } from "./vaultImport.js";
+import { useReturnFocus } from "./useReturnFocus.js";
 
 // Settings → Vault → Import from a CSV file (vaultImport.js): choose a file, say what's in it,
 // check which column fills each field and what will be saved, then import.
 const open = defineModel({ type: Boolean, default: false });
+useReturnFocus(open);
 const emit = defineEmits(["imported"]);
 
 const file = ref(null);
@@ -63,6 +66,7 @@ const ready = computed(() => Boolean(result.value.items.length));
 const plural = (count, word) => `${count.toLocaleString()} ${word}${count === 1 ? "" : "s"}`;
 
 async function run() {
+  if (busy.value) return;
   busy.value = true;
   problem.value = "";
   const { items } = result.value;
@@ -74,7 +78,7 @@ async function run() {
     open.value = false;
     return;
   }
-  const why = error?.message || "The import didn't work.";
+  const why = saidByServer(error, "The import didn't work. Try again.");
   problem.value = added
     ? `Added ${plural(added, "item")} before the import stopped. ${why} Select Import to add the others.`
     : `Nothing was imported. ${why}`;
@@ -148,7 +152,7 @@ async function run() {
       <v-alert v-if="problem" type="error" variant="tonal" density="compact" class="mt-3" role="alert">{{ problem }}</v-alert>
       <div class="d-flex justify-end ga-2 mt-4">
         <v-btn variant="text" :disabled="busy" @click="open = false">Cancel</v-btn>
-        <v-btn color="primary" variant="flat" :disabled="busy || !ready" @click="run">
+        <v-btn v-pending="busy" color="primary" variant="flat" :disabled="!ready" @click="run">
           {{ busy ? "Importing…" : `Import ${ready ? plural(result.items.length, "item") : ""}`.trim() }}
         </v-btn>
       </div>

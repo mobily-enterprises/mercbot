@@ -1,7 +1,7 @@
 import { computed, inject, reactive } from "vue";
 import { fileUrl } from "@/components/mercbot/filesApi.js";
 import { groupRows } from "./appLists.js";
-import { FIELD_REFERENCE, dayText, isDay, listProblem, showValue } from "./appRuntime.js";
+import { FIELD_REFERENCE, dayText, emptyOf, isDay, showValue } from "./appRuntime.js";
 import { initialOf } from "./appListItems.js";
 import { APP_SCREEN_KEY } from "./screenKeys.js";
 
@@ -84,10 +84,7 @@ export function useRecordPart(props) {
   }
   const tapItem = (record) => (opens.value ? run("onOpen", record) : undefined);
 
-  const empty = computed(() => {
-    if (listProblem(runtime.attention[queryName.value])) return listProblem(runtime.attention[queryName.value]);
-    return { icon: "$inbox", text: props.node.empty || "Nothing here yet." };
-  });
+  const empty = computed(() => emptyOf(runtime, queryName.value, props.node.empty));
 
   return { runtime, queryName, rows, loading, list, hasMore, rowScope, shown, said, pictureOf, pictureFailed, initialOf, groups, rowKey, opens, isPending, tapItem, empty };
 }

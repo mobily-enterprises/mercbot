@@ -31,11 +31,13 @@ export function createBackgroundWork() {
   const pending = new Set();
 
   /**
-   * Runs `work` in the background; a failure ends it quietly.
+   * Runs `work` in the background; a failure ends it, said in the server's log, as nobody waits on it.
    * @param {unknown} work
    */
   function add(work) {
-    const tracked = Promise.resolve(work).catch(() => {}).finally(() => pending.delete(tracked));
+    const tracked = Promise.resolve(work)
+      .catch((error) => console.warn("Background work failed, and nobody waits on it:", error))
+      .finally(() => pending.delete(tracked));
     pending.add(tracked);
   }
 

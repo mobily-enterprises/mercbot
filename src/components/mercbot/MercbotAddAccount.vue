@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref } from "vue";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { addAccountStep, sharedWith } from "./appsCatalogue.js";
 import { signInInThisTab } from "./signInReturn.js";
 
@@ -18,6 +19,7 @@ const shared = computed(() => sharedWith(props.plugin, props.homeName));
 const label = ref("");
 
 function submit() {
+  if (props.busy) return;
   emit("add", { label: label.value.trim() });
 }
 </script>
@@ -40,7 +42,7 @@ function submit() {
     <p class="mb-add-account__note">{{ step.note }}</p>
     <div class="mb-add-account__actions">
       <button type="button" class="mb-add-account__pill" @click="emit('cancel')">Cancel</button>
-      <button type="submit" class="mb-add-account__pill mb-add-account__pill--primary" :disabled="busy">{{ step.submit }}</button>
+      <button v-pending="busy" type="submit" class="mb-add-account__pill mb-add-account__pill--primary">{{ step.submit }}</button>
     </div>
   </form>
 </template>

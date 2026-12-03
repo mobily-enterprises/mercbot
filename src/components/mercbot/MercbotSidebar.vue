@@ -46,6 +46,8 @@ const emit = defineEmits(["select", "command", "search", "new-chat", "new-bot", 
 // The rail's faces: pinned chats, rooms, people and bots, each a chat row or a person's or bot's entry (chatDirectory.js).
 const rail = computed(() => buildRailModel(props.model));
 const railName = (item) => (item.entry === "bot" ? item.bot.name : item.entry === "person" ? item.person.name : chatTitle(item, props.me));
+// A button's name is all a screen reader reads of it, so a face with news says so there, not only in its dot.
+const railLabel = (item) => `${railName(item)}${item.unread ? ", unread" : ""}`;
 
 // The footer: at rest the account's name and square Skills and Connect apps buttons; while
 // the footer is hovered, or Connect apps has focus, the avatar, Skills and a wide Connect apps pill with app icons.
@@ -119,17 +121,21 @@ const paths = usePaths();
               class="mb-bot"
               :class="{ 'mb-bot--selected': item.id === currentChatId, 'mb-bot--switching': item.id === switchHighlightId, 'mb-bot--faded': item.visiting }"
               :aria-current="item.id === currentChatId ? 'page' : undefined"
-              :aria-label="railName(item)"
+              :aria-label="railLabel(item)"
               @click="emit('select', item.id)"
             >
               <MercbotAvatar v-if="item.entry === 'bot'" :bot="item.bot" :size="36" :state="(item.chat && moods[item.chat.id]) || 'idle'" />
               <span v-else-if="item.entry === 'person'" class="mb-bot__initials" aria-hidden="true">{{ initialsOf(item.person.name) }}</span>
               <MercbotChatAvatar v-else :chat="item" :me="me" :size="36" :state="moods[item.id] || 'idle'" />
-              <span v-if="item.unread" class="mb-bot__unread" aria-label="Unread" />
+              <span v-if="item.unread" class="mb-bot__unread" aria-hidden="true" />
               <kbd v-if="hints[item.id]" class="mb-bot__hint">{{ hints[item.id] }}</kbd>
             </button>
           </li>
         </template>
+        <!-- The home's people and bots on their way (model.members): their faces' shape, as the list's rows have. -->
+        <li v-if="model.members === 'loading'" class="mb-rail-list__loading" aria-busy="true" aria-label="Loading people and bots">
+          <v-skeleton-loader v-for="index in 2" :key="index" type="avatar" class="mb-rail-list__skeleton" />
+        </li>
       </ul>
     </div>
 
@@ -288,6 +294,21 @@ const paths = usePaths();
   height: 1px;
   margin: 4px 8px 8px;
   background: rgb(var(--v-theme-outline-variant));
+}
+
+.mb-rail-list__skeleton {
+  width: 54px;
+  height: 54px;
+  margin-bottom: 4px;
+  background: transparent;
+}
+
+.mb-rail-list__skeleton :deep(.v-skeleton-loader__avatar) {
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  min-height: 36px;
+  margin: 9px;
 }
 
 .mb-bot {

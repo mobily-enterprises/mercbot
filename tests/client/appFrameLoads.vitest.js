@@ -40,7 +40,7 @@ vi.mock("../../src/components/apps/appsApi.js", () => ({
   errorText: (error, fallback) => error?.message || fallback,
   appsApi: {
     // Each app's first screen has its own name, so a read of one app with the other's screens shows.
-    get: (slug) => new Promise((resolve) => calls.gets.push({ slug, answer: () => resolve({
+    get: (slug) => new Promise((resolve, reject) => calls.gets.push({ slug, refuse: (error) => reject(error), answer: () => resolve({
       app: { id: slug, slug, name: slug, kind: "app" },
       definition: { home: `${slug}_home`, screens: { [`${slug}_home`]: { data: { rows: { from: "things" } }, content: [] } } },
       tables: [],
@@ -80,3 +80,33 @@ describe("an app's frame moved on to another app", () => {
     frame.unmount();
   });
 });
+
+describe("an app's frame whose app couldn't be read", () => {
+  it("says the server's words when it refused, and opens the app on Try again", async () => {
+    calls.route = reactive({ params: { workspaceSlug: "home", slug: "shop", path: [] }, query: {}, fullPath: "/w/home/apps/shop", path: "/w/home/apps/shop" });
+    calls.gets.length = 0;
+    const frame = bareMount(AppFrame);
+    await settle();
+    calls.gets[0].refuse(Object.assign(new Error("Only members of this home can open its apps."), { status: 403 }));
+    await settle();
+    expect([frame.setup.problem, frame.setup.retryable]).toEqual(["Only members of this home can open its apps.", true]);
+    frame.setup.reopenApp();
+    await settle();
+    calls.gets[1].answer();
+    await settle();
+    expect([frame.setup.problem, frame.setup.loaded.app.slug, frame.setup.runtime.screenKey]).toEqual(["", "shop", "shop_home"]);
+    frame.unmount();
+  });
+
+  it("says there's no app at an address that isn't one, without Try again", async () => {
+    calls.route = reactive({ params: { workspaceSlug: "home", slug: "gone", path: [] }, query: {}, fullPath: "/w/home/apps/gone", path: "/w/home/apps/gone" });
+    calls.gets.length = 0;
+    const frame = bareMount(AppFrame);
+    await settle();
+    calls.gets[0].refuse(Object.assign(new Error("Not found."), { status: 404 }));
+    await settle();
+    expect([frame.setup.problem, frame.setup.retryable]).toEqual(["There's no app or view at this address in this home. An app may have been removed, or a view retired.", false]);
+    frame.unmount();
+  });
+});
+

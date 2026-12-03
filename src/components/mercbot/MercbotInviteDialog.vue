@@ -6,6 +6,7 @@ import MercbotAvatar from "./MercbotAvatar.vue";
 import { chatTitle } from "./chatView.js";
 import { inviteChoices } from "./chatMenus.js";
 import { initialsOf } from "./messageAuthors.js";
+import { useReturnFocus } from "./useReturnFocus.js";
 
 // Invite (plan 4.6), from a room's header and right after a private room is made: the home's people and bots not in it
 // yet, picked as chips in one field that filters as the person types. A room's people invite people and bots ("Invite"):
@@ -13,6 +14,7 @@ import { initialsOf } from "./messageAuthors.js";
 // Someone reading a public room without being in it invites bots only ("Invite a bot"). Add emits each pick, for the
 // shell to add one by one.
 const open = defineModel({ type: Boolean, default: false });
+useReturnFocus(open);
 const props = defineProps({
   chat: { type: Object, default: null },
   // The home's people and bots (useTeam), the person among them.

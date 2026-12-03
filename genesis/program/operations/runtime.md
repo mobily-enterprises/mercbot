@@ -28,7 +28,9 @@ content's hash in their names and are sent as immutable for a year, so a browser
 asks for them once; the page itself is sent fresh on every load. A start that
 finds no built page (none yet, or a build emptying `dist` at that moment) serves
 the API without pages. Missing or invalid database configuration stops startup
-or preparation with an error instead of guessing credentials.
+or preparation with an error instead of guessing credentials. A start that fails says "Mercbot couldn't start: <why>"
+once, on its first line, in the refusal's own words (each of Mercbot's says what to set), then where it failed and its
+cause (`server.js` `reportStartFailure`), so the service's journal that `mercbot start` points to reads plainly.
 
 The server starts only when `APP_ENV` says where it runs (D-87): `resolveRuntimeEnv` asks JSKIT's
 `assertAppEnvironment` first, so a start without it, with `SIDE_EFFECTS` set, or in staging or production without
@@ -36,7 +38,7 @@ The server starts only when `APP_ENV` says where it runs (D-87): `resolveRuntime
 isn't https (D-65), unless it's an http one on
 `localhost`, `127.0.0.1` or `[::1]` while it listens at `HOST` `127.0.0.1` or `::1`; without one it starts, and links
 point at `http://localhost`. No key stops the start: each turns its feature on, and the server logs one line at start
-for each one missing (`packages/account/src/server/keys.js`). In staging and production `AUTH_LOCAL_EMAIL_CONFIRMATION` is
+for each one missing (`packages/account/src/server/keys.js`), as `.env.example` says. In staging and production `AUTH_LOCAL_EMAIL_CONFIRMATION` is
 `false` unless set (`resolveRuntimeEnv`): nobody registers, and JSKIT's confirmation links, which Mercbot has no sender for,
 would otherwise stop the start. Bots' files are in the files bucket only with all of its settings and
 `MERCBOT_FILES_PASSPHRASE` (D-91); with any missing they stay in the files folder, and the start names each one. Once
@@ -44,7 +46,8 @@ the server listens it sends what changed in its working copy every 5 seconds, an
 The server believes `X-Forwarded-For` only from the proxies `TRUSTED_PROXIES` names (`trustedProxies`, JSKIT's
 `resolveTrustedProxies`; a proxy on this computer without it), so behind a load balancer each visitor keeps their own
 address for the sign-in limits, and a value that would believe anyone stops the start. `npm run develop` (`bin/develop.js`, `server/lib/develop.js`), the Preview, runs with
-`APP_ENV=development` whatever `.env` says, empties every credential-shaped setting, and every live payment key whatever its name, but a payment provider's test-mode
+`APP_ENV=development` whatever `.env` says (a `PORT` that isn't a port stops it: "PORT must be a port number from 1 to
+65535; it is <value>.", exit 1), empties every credential-shaped setting, and every live payment key whatever its name, but a payment provider's test-mode
 key (`sk_test_…`, `rk_test_…`, which can't move money, D-116) and the AI keys (`aiKeysOf`, D-118), so its bots use
 their providers; a kind of AI without a key runs on the stand-in model (`tools/previewAi.mjs`, D-83). No other
 outside service gets a key from a Preview, and payments can be tried there. It starts only on loopback and its HTTP server is the single-user gate

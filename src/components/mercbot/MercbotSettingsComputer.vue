@@ -1,17 +1,20 @@
 <script setup>
 import { ref } from "vue";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
 import { accountApi } from "./accountApi.js";
 import { resetComputersLine } from "./chatView.js";
 
 // Settings → Computer: your chats' computers, one per chat (D-197). The browser is kept current
 // for you, so they're always up to date; Reset, after asking, closes the browser of each chat only
-// you are in and clears what it had saved, such as sign-ins.
+// you are in and clears what it had saved, such as sign-ins. It is sent once: Reset is pending (v-pending) until the
+// answer.
 const emit = defineEmits(["failure", "notify"]);
 const confirming = ref(false);
 const resetting = ref(false);
 
 async function reset() {
+  if (resetting.value) return;
   resetting.value = true;
   try {
     const { reset: count } = await accountApi.resetComputers();
@@ -40,7 +43,7 @@ async function reset() {
           <span class="mb-set-row__label">Reset</span>
           <span class="mb-set-row__description">Starts afresh the computers of the chats only you are in. Open pages close, and saved sign-ins and website data are cleared. A chat with other people in it keeps its computer, as it's theirs too.</span>
         </span>
-        <button type="button" class="mb-set-pill mb-set-pill--danger" :disabled="resetting" @click="confirming = true">
+        <button v-pending="resetting" type="button" class="mb-set-pill mb-set-pill--danger" @click="confirming = true">
           {{ resetting ? "Resetting…" : "Reset" }}
         </button>
       </div>

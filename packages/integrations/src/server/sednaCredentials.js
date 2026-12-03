@@ -93,7 +93,7 @@ export function createSednaCredentials({ standIn = "", fetch: fetchImpl = (...ar
         params: { what, permission: PERMISSION[what] }
       });
     }
-    throw new ConnectionError(502, `Sedna answered ${response.status} to ${path}.`, { code: "integrations_sedna_failed", params: { status: response.status } });
+    throw new ConnectionError(502, `Sedna answered ${response.status} to ${path}. Try again in a few minutes.`, { code: "integrations_sedna_failed", params: { status: response.status } });
   }
 
   function normalize(values) {

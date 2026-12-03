@@ -144,7 +144,9 @@ files are kept.
   transaction claims up to 25 due rows (`SKIP LOCKED`) and holds them five minutes; they're checked three at a time,
   and the rows done go in one statement. A blocked file is removed (a file through `existingFile(…, {writing:
   true})`, so it waits while the home's files move, D-80); one that can't be checked now waits a minute, then twice as long each time, up to 30 minutes;
-  a file gone, or no longer a picture or video, leaves the queue; one over 100 MB is removed unchecked. Shutdown
+  a file gone, or no longer a picture or video, leaves the queue; one over 100 MB is removed unchecked. A saved file
+  removed leaves one of Mercbot's lines in its chat naming it and why (`records.messages.appendLines`, a home's in
+  one statement), and the chat's people hear of it (`notices`); a failure there only warns. Shutdown
   stops the sweep; rows this server held go to another once their hold ends. A copy whose own review later judges a
   file its check allowed removes it with `remove({origin, place, path, conversationId, workspaceId})`, as the check
   gave them: an upload's or a saved file's from its place as the sweep does (`existingFile(…, {writing: true})`,
@@ -166,7 +168,9 @@ files are kept.
   that isn't there is empty), `folderTree(place)` (`{chat?, bot?, shared}`: every sub-folder's
   path, in name order, at most 5,000 in each folder), `move`
   (files and folders, between any of the folders, never over a file or a folder into itself),
-  `remove` (a file or an empty folder) and `makeFolder` only reach the place's folders;
+  `remove` (a file or an empty folder: 409 `files_folder_not_empty`, "That folder isn't empty. Move or delete what's in
+  it first.") and `makeFolder` only reach the place's folders, a name already there refused with 409
+  `files_destination_taken` naming it ("There's already a file or folder called <name> there. Choose another name.");
   `existingFile` also checks the link-free real path, and every write (`resolve` for writing) is refused unless its
   link-free path is in a folder the place may change, so a link a bot's command made (`/files/shared/x` → `../db`)
   never leads a change into Database files or a folder a private chat only reads.
@@ -361,12 +365,14 @@ widened, the person's own doing):
   the Drive is nearly full or full; the home's Files page tells everyone the same. Every answer has `move`, the home's
   latest move (`{status, cancelling, from, to, stage, files, bytes, filesDone, bytesDone, error, sourceUnreadable,
   startedAt, finishedAt}`, `from` and `to` as `{kind, label}`) or null; Settings → Files follows a running one every
-  2 s until the move ends or the section closes, with Cancel for owners and admins (Cancelling… until the move ends), and the Files page says the files are
+  2 s until the move ends or the section closes (the section loads in its shape, and a read that failed says "Where
+  this home keeps its files didn't load." or the server's refusal, with Try again), with Cancel for owners and admins (Cancelling… until the move ends), and the Files page says the files are
   read-only meanwhile.
   `PUT …/files/storage` (owners and admins, else 403 `files_storage_manage_forbidden`, nothing changed) chooses one: `{kind:
   "drive", accountId}` makes or reuses Mercbot's folder (400
   `files_storage_drive_account_unknown` for an account the person doesn't
-  reach, 409 `files_storage_sign_in_again` when it needs signing in again);
+  reach, 409 `files_storage_sign_in_again` when it needs signing in again, 502 `files_storage_drive_unreachable` when
+  Google doesn't answer or doesn't make the folder, "… Try again in a few minutes.");
   WebDAV storage is checked
   first (400 with the reason when it can't be reached or refuses the sign-in), and refused where this copy turned it
   off (403 `files_storage_webdav_off`, "This copy of Mercbot doesn't keep files in a home's own storage. Choose
@@ -383,14 +389,18 @@ The file browser (D-47): one `FileBrowser` everywhere. On the left it lists ever
 once as it opens (`GET …/files/places`, ordered by `filePlaces.js` `orderPlaces`): the chat it was opened from first
 ("This room", or "This chat" for a direct chat), then Home files, then the bots (the home's main bot first, when the
 place says `main`), then the rooms and chats ("Rooms and chats", an archived one taking nothing new). On the right it
-shows one folder of the place chosen, with breadcrumbs, upload and new folder, reading each folder as it is opened
+shows one folder of the place chosen, with breadcrumbs, upload and new folder (Enter pressed again while it's made
+or renamed sends nothing more), reading each folder as it is opened
 (`useFolderListing`), so a folder's older files and folders that hold only old files are reached however many newer
 files the rest of the place has. Where it is narrower than 600px (a phone, or the details panel) the places are a
 picker at the top instead. Each place is reached by the per-place routes as before: the home's naming neither chat nor
 bot, a bot's naming the bot, a chat's naming the chat (through the bot whose card it's on, or the chat's first bot, for
 the chat it was opened from, so the viewer offers Edit on computer there). The sidebar's Home files row, under App Center
 (D-158), opens `/w/<home>/files`, the browser at Home files; chat details' Files tab opens it at the chat; a
-bot's card's Files tab at the bot's own files (`?bot=<id>&files=1` still opens that card on Files).
+bot's card's Files tab at the bot's own files (`?bot=<id>&files=1` still opens that card on Files). The places and a
+folder load as three rows in a row's shape; a read that fails says the server's refusal, else "The files couldn't
+load." or "The places couldn't load."; an empty folder that takes files offers Upload files (never in Database files
+or an archived chat).
 
 Every file and folder has Open, Download (files), Rename, Copy to…, Move to… and Delete; in an archived chat, as in
 Database files, only Open, Download and Copy to…, and a drag out copies. When a folder read asks for Google Drive to be
@@ -401,7 +411,7 @@ with Ctrl held (⌥ on a Mac), the place saying "Move to <place>" or "Copy to <p
 `useFileTransfer` runs all of them alike: a move inside one place is the place's own `POST …/files/move`; anything else
 is `POST …/files/transfer`, and its 409 `files_wider_needs_confirm` asks "Everyone who can open <place> will see this
 file. Continue?", sending it again with `confirmed: true` on Continue. Refusals go to the shared snackbar, in the
-server's words. The message box's + has Add from files…: the same picker over every other place, choosing files, each
+server's words, never the transport's (`accountApi.js` `saidByServer`). The message box's + has Add from files…: the same picker over every other place, choosing files, each
 copied into the chat's `Uploads` by the same transfer and attached to the message being written as an attached upload
 is (`useComposerFiles` `addCopies`: its name, size and path in the chat's folder); a file not copied is left out. A file
 chosen with Attach files shows above the message box at once and goes up through `sendToFolder` (XMLHttpRequest, so its
@@ -419,7 +429,9 @@ the viewer draws as a table with column letters and row numbers that stay in vie
 sheet; a Markdown file formatted, tables and task boxes included, with Formatted and Source to read it as written;
 other text as it is; and documents, other spreadsheets, slides and PDFs as page pictures. Given another file while
 open, the viewer shows that one, a late preview of the one before never showing; it takes the keyboard's focus as it
-opens, keeps Tab inside it and gives focus back as it closes (`useViewerFocus.js`).
+opens, keeps Tab inside it and gives focus back as it closes (`useViewerFocus.js`); Escape closes it first, unless
+it ends a word still being composed (`useEscapeToClose.js`), and Edit on computer refused says the server's words,
+else "The computer couldn't open it.".
 
 ## Proved by
 

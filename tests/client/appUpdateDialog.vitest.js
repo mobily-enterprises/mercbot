@@ -13,7 +13,11 @@ const api = vi.hoisted(() => ({ answer: null, pushed: [] }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => `/w/casa${path}` }) }));
 vi.mock("vue-router", () => ({ useRouter: () => ({ push: async (to) => api.pushed.push(to) }) }));
 vi.mock("../../src/components/apps/askInChat.js", () => ({ askBuilder: async () => {} }));
-vi.mock("../../src/components/apps/appsApi.js", () => ({ appsApi: { takeTemplateUpdate: async () => api.answer } }));
+vi.mock("@/components/mercbot/homeApi.js", () => ({ homePath: (path) => path, requestInHome: async () => ({}) }));
+vi.mock("../../src/components/apps/appsApi.js", async (original) => ({
+  ...(await original()),
+  appsApi: { takeTemplateUpdate: async () => (api.answer instanceof Error ? Promise.reject(api.answer) : api.answer) }
+}));
 const { default: AppUpdateDialog } = await import("../../src/components/apps/AppUpdateDialog.vue");
 
 /** The dialog for Orders, its setup run through `steps` (given its state and what it emitted) as it renders. */
@@ -75,3 +79,12 @@ describe("an update that failed", () => {
     expect(await dialog((setup) => setup.update())).toEqual([["updated", "Orders is on its new version."]]);
   });
 });
+
+describe("an update the connection lost", () => {
+  it("says it didn't go through in the page's words, never the transport's", async () => {
+    const { buildNetworkError } = await import("@jskit-ai/http-runtime/client");
+    api.answer = buildNetworkError(new TypeError("Failed to fetch"));
+    expect(await dialog((setup) => setup.update())).toEqual([["failed", "The update didn't go through. Try again."]]);
+  });
+});
+

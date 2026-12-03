@@ -331,7 +331,12 @@ test("a copy's update keeps the rest of the draft, and refuses what the app can'
 
   // The original now needs a parameter this app doesn't pass: it's refused, plainly, and nothing changes.
   await f.views.save(f.ctx, { view: view.key, title: "Deals", definition: { ...list(), params: { who: {} } } }, { userId: f.maker });
-  await assert.rejects(f.views.updateCopy(f.ctx.actor, app.slug, screen, f.options), { code: "apps_view_copy_refused" });
+  await assert.rejects(f.views.updateCopy(f.ctx.actor, app.slug, screen, f.options), {
+    statusCode: 409,
+    code: "apps_view_copy_refused",
+    message: "This app can't take the view's new version as it is: ask the Builder to bring it in.",
+    params: { path: "screens.home.content[1].params", problem: "this view needs \"who\"." }
+  });
   assert.equal((await f.apps.get(app.slug, {}, f.options)).definition.screens[screen].copiedFrom.version, 2);
   assert.equal((await f.apps.get(app.slug, {}, f.options)).version.draft, false);
 

@@ -90,12 +90,17 @@ const noRoutines = computed(() => {
     ? `No routines run in this chat. Ask ${leader.name} to do something on a schedule: it runs this chat's routines.`
     : "No routines run in this chat. A bot that joins it can run some.";
 });
-// The chat's routines: null while they load, "failed" when they didn't (with Try again), else the list.
+// The chat's routines: null while they load, "failed" when they didn't (with Try again), else the list. Only the read
+// begun last counts: an earlier chat's answer, arriving after another chat opened, is dropped.
+let routinesRead = 0;
 async function loadRoutines() {
+  const read = ++routinesRead;
   routines.value = null;
   try {
-    routines.value = (await chatsApi.routinesIn(props.chat.id)).routines || [];
+    const listed = (await chatsApi.routinesIn(props.chat.id)).routines || [];
+    if (read === routinesRead) routines.value = listed;
   } catch (error) {
+    if (read !== routinesRead) return;
     routines.value = "failed";
     emit("failure", error);
   }
@@ -238,11 +243,13 @@ function confirmAsked() {
 
       <section class="mb-chat-details__group" aria-label="Routines">
         <h3>Routines</h3>
-        <p v-if="routines === null" class="mb-chat-details__none">Loading…</p>
-        <p v-else-if="routines === 'failed'" class="mb-chat-details__none">
+        <v-skeleton-loader v-if="routines === null" type="list-item-two-line" class="mb-chat-details__loading" />
+        <v-alert v-else-if="routines === 'failed'" type="error" variant="tonal" density="compact" class="mb-chat-details__failed">
           Routines didn't load.
-          <v-btn size="small" variant="text" prepend-icon="$refresh" @click="loadRoutines">Try again</v-btn>
-        </p>
+          <template #append>
+            <v-btn size="small" variant="text" prepend-icon="$refresh" @click="loadRoutines">Try again</v-btn>
+          </template>
+        </v-alert>
         <p v-else-if="!routines.length" class="mb-chat-details__none">{{ noRoutines }}</p>
         <ul v-else class="mb-chat-details__routines">
           <li v-for="routine in routines" :key="routine.id" class="mb-chat-details__routine">
@@ -405,6 +412,14 @@ function confirmAsked() {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.mb-chat-details__loading {
+  background: transparent;
+}
+
+.mb-chat-details__failed {
+  font-size: 12px;
 }
 
 .mb-chat-details__group h3 {

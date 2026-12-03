@@ -121,14 +121,43 @@ test("email search and reading give sender, subject and the plain text", async (
   const [found] = await searchEmail(appKey("key"), "from:air");
   assert.equal(found.subject, "Booking");
   assert.equal(found.unread, true);
+  assert.equal(found.snippet, "Your flight");
   const email = await readEmail(appKey("key"), "m1");
   assert.equal(email.text, "Flight QF1 on 3 Nov");
   assert.equal(bodyText({ mimeType: "text/html", body: { data: b64("<style>x{}</style><p>Hello&nbsp;there</p>") } }), "Hello there");
 });
 
+// Gmail leaves out the snippet of an email with no text: the bot reads it as empty, never as "undefined".
+test("an email Gmail gives no snippet for is listed with an empty one", async (context) => {
+  fakeGoogle(context, {
+    "/messages?": [200, { messages: [{ id: "m2" }] }],
+    "/messages/m2?format=metadata": [200, { labelIds: [], payload: { headers: [{ name: "Subject", value: "(photo)" }] } }]
+  });
+  const [found] = await searchEmail(appKey("key"), "");
+  assert.deepEqual([found.subject, found.snippet], ["(photo)", ""]);
+});
+
 test("a refused key says to sign in again", async (context) => {
   fakeGoogle(context, { "/calendarList": [401, { error: { message: "Invalid Credentials" } }] });
   await assert.rejects(calendarEvents(appKey("old"), { from: "2026-10-28", to: "2026-10-29", timeZone: "UTC" }), /signing in again/u);
+});
+
+// An account signed in without the access a draft's Send needs: the person who pressed Send reads what to do, in their
+// words, never the bot's ("Ask the person to...").
+test("an account that didn't allow sending tells the person who pressed Send to sign it in again and allow it", async (context) => {
+  fakeGoogle(context, {
+    "graph.microsoft.com": [403, { error: { message: "Access is denied." } }],
+    "gmail.googleapis.com": [403, { error: { message: "Request had insufficient authentication scopes." } }]
+  });
+  const mail = { to: ["ana@example.com"], subject: "Lunch", text: "1pm?" };
+  await assert.rejects(microsoft.sendEmail(appKey("key"), mail), {
+    person: "Microsoft refused: this account didn't allow it when it was signed in, or its organisation blocks it. Sign it in " +
+      "again in Connect apps and allow everything it asks, then try again."
+  });
+  await assert.rejects(sendEmail(appKey("key"), mail), {
+    person: "Google refused: this account didn't allow it when it was signed in (a box on Google's screen was left unticked). " +
+      "Sign it in again in Connect apps and allow everything it asks, then try again."
+  });
 });
 
 // Several accounts of one app: all of them unless one is named, by address or label.
@@ -238,7 +267,12 @@ test("one address in two apps: named by app, listed with the app's name", async 
   await assert.rejects(connectedKey(app, ["google-calendar", "outlook"], "calendar", "work"), /ask_with_options/u);
 });
 
-// An action switched off for one app says so, never that the account is unknown.
+// An action switched off for one app says so, never that the account is unknown: switched off for this home, so it
+// wasn't run, and an owner or admin can switch it on, as Connect apps' own refusal says (integrationsService.js).
+const SWITCHED_OFF = (apps) =>
+  `This action is switched off for ${apps} in this home's Connect apps, so it wasn't run; don't do it there, nor on its ` +
+  "website. Say so plainly in one line, and that an owner or admin of the home can switch it on in Connect apps (the app's " +
+  "Tools). Don't blame the account and don't ask which account.";
 test("an action switched off for the named account's app is reported as switched off", async () => {
   const rows = [
     { id: 8, pluginId: "gmail", name: "work", label: "pat@gmail.com", status: "connected" },
@@ -246,10 +280,10 @@ test("an action switched off for the named account's app is reported as switched
   ];
   const reachableAccounts = async () => rows;
   const app = (skip) => ({ integrations: { reachableAccounts, connections: { accessToken: async (id) => accessOf(`key-${id}`) } }, reach: { userId: 7 }, skip });
-  await assert.rejects(connectedKey(app(["gmail"]), ["gmail", "outlook"], "email", "Gmail: work · pat@gmail.com"), /switched this action off for Gmail in Connect apps.*Don't blame the account/u);
+  await assert.rejects(connectedKey(app(["gmail"]), ["gmail", "outlook"], "email", "Gmail: work · pat@gmail.com"), { message: SWITCHED_OFF("Gmail") });
   assert.equal((await connectedKey(app(["gmail"]), ["gmail", "outlook"], "email", "pat@outlook.com")).key.token, "key-13", "the other app still works");
-  await assert.rejects(connectedKey(app(["gmail", "outlook"]), ["gmail", "outlook"], "email"), /switched this action off for Gmail and Outlook/u);
-  await assert.rejects(connectedKey(app(["outlook"]), ["outlook"], "email"), /switched this action off for Outlook/u);
+  await assert.rejects(connectedKey(app(["gmail", "outlook"]), ["gmail", "outlook"], "email"), { message: SWITCHED_OFF("Gmail and Outlook") });
+  await assert.rejects(connectedKey(app(["outlook"]), ["outlook"], "email"), { message: SWITCHED_OFF("Outlook") });
   await assert.rejects(connectedKey(app([]), ["gmail", "outlook"], "email", "nope"), /no connected email account called nope/u);
 });
 
@@ -305,17 +339,17 @@ test("a busy Google or Microsoft answer stops at once and says when to try again
   });
 
   const gmail = appKey("g", { app: "Gmail" });
-  await assert.rejects(searchEmail(gmail, "from:air"), { code: "integrations_app_busy", message: "Gmail is busy: try again in 120 s. Nothing was done." });
+  await assert.rejects(searchEmail(gmail, "from:air"), { code: "integrations_app_busy", message: "Gmail is busy: try again in 2 minutes. Nothing was done." });
   assert.equal(calls.length, 1, "a long wait is reported at once");
   await assert.rejects(searchEmail(gmail, "from:air"), { code: "integrations_app_busy" });
   assert.equal(calls.length, 1, "while Gmail asked to wait, nothing more is sent to it");
 
   const contacts = appKey("c", { app: "Google Contacts" });
-  await assert.rejects(google.findContacts(contacts, "Ana"), { code: "integrations_app_busy", message: "Google Contacts is busy: try again in 5 s. Nothing was done." });
+  await assert.rejects(google.findContacts(contacts, "Ana"), { code: "integrations_app_busy", message: "Google Contacts is busy: try again in 5 seconds. Nothing was done." });
   assert.equal(calls.filter((call) => call.url.includes("searchContacts")).length, 2, "Google's rate-limit refusal is waited out once, then reported");
 
   const outlook = appKey("o", { app: "Outlook" });
-  await assert.rejects(microsoft.searchEmail(outlook, "in:inbox"), { code: "integrations_app_busy", message: "Outlook is busy: try again in 30 s. Nothing was done." });
+  await assert.rejects(microsoft.searchEmail(outlook, "in:inbox"), { code: "integrations_app_busy", message: "Outlook is busy: try again in 30 seconds. Nothing was done." });
   // A 503 to a change may have been made: it's never sent again, and the caller says what Microsoft answered.
   const sending = appKey("s", { app: "Outlook" });
   await assert.rejects(microsoft.sendEmail(sending, { to: ["ana@example.com"], subject: "Hi", text: "Hello" }), /Service unavailable/u);

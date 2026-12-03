@@ -34,6 +34,8 @@ async function drawn(node, { rows = PLANTS, press = null } = {}) {
     screen: { content: [node], data: { all: { from: "plants" } } },
     showsPictures: true,
     run,
+    // No screen value narrows its query: an empty list says its own words.
+    filtering: () => [],
     referenced: (reference) => /^=data\.(\w+)$/u.exec(String(reference || ""))?.[1] ?? null,
     queryTable: () => null,
     rowScope: (_rows, record) => ({ variables: {}, values: { row: record }, record, table: { fields: FIELDS } }),

@@ -10,6 +10,7 @@ import { FILES_OWNS } from "../../packages/files/src/server/FilesFeature.js";
 import { createFileStore } from "../../packages/files/src/server/fileStore.js";
 import { createMediaChecks } from "../../packages/files/src/server/mediaChecks.js";
 import { PICTURE } from "../support/browser.mjs";
+import { seedChat } from "../support/chatFixtures.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { statementsDuring } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
@@ -85,14 +86,18 @@ test("screenshots and the pictures and videos bots save are checked afterwards, 
       return taken;
     }
   });
-  const server = () => createMediaChecks({ guard: createMediaGuard(copy), mediaChecks, systemContext, store });
+  // Chat 5 has no row here, so the lines a removed file leaves in its chat go to a stand-in (the last test reads a real
+  // chat's line).
+  const chatLines = { messages: { appendLines: async (lines) => lines }, chats: { peopleOf: async () => new Map() } };
+  const quiet = { publishMany: async () => {} };
+  const server = () => createMediaChecks({ guard: createMediaGuard(copy), mediaChecks, systemContext, store, records: chatLines, notices: quiet });
   const checks = server();
   const cat = await save("cat.png", PICTURE);
   const dog = await save("dog.mp4", MP4);
   await save("notes.txt", "Tuesday's minutes");
 
   await context.test("without a checker nothing is queued, and a sweep reads nothing", async () => {
-    const none = createMediaChecks({ guard: createMediaGuard(null), mediaChecks: resources.mediaChecks, systemContext, store });
+    const none = createMediaChecks({ guard: createMediaGuard(null), mediaChecks: resources.mediaChecks, systemContext, store, records: null, notices: null });
     const statements = await statementsDuring(knex, async () => {
       await none.filesLater(turn(["cat.png", "dog.mp4"]));
       await none.screenshotLater({ computerId: "5", name: `5-${"a".repeat(16)}.jpg`, workspaceId: home });
@@ -215,7 +220,7 @@ test("screenshots and the pictures and videos bots save are checked afterwards, 
         await store.settleComputer(id);
       }
     };
-    const later = createMediaChecks({ guard: createMediaGuard(copy), mediaChecks: resources.mediaChecks, systemContext, store: watched });
+    const later = createMediaChecks({ guard: createMediaGuard(copy), mediaChecks: resources.mediaChecks, systemContext, store: watched, records: null, notices: null });
     // What a checker keeps of an item and gives back: JSON, without the file.
     const kept = ({ origin, place: where = null, path: virtualPath, conversationId = null, workspaceId }) =>
       JSON.parse(JSON.stringify({ origin, place: where, path: virtualPath, conversationId, workspaceId }));
@@ -356,4 +361,55 @@ test("screenshots and the pictures and videos bots save are checked afterwards, 
     assert.deepEqual(leases, names.map(() => 300), "each taken row is held for its lease");
     assert.deepEqual(await rows(), []);
   });
+});
+
+test("a file a bot saved that a later check blocks is removed, and its chat's people read a line there saying which and why", async (context) => {
+  const knex = await connectTestDatabase();
+  const [userId] = (await knex("users").orderBy("id").limit(1).pluck("id")).map(String);
+  assert.ok(userId, "the test database needs a user");
+  const [made] = await knex("workspaces")
+    .insert({ slug: `media-told-${randomBytes(5).toString("hex")}`, name: "Media told", owner_user_id: userId, is_personal: false })
+    .returning("id");
+  const home = String(made.id ?? made);
+  const volume = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-media-told-"));
+  await fs.writeFile(path.join(volume, ".mercbot-files"), "");
+  context.after(async () => {
+    await knex("media_checks").where({ workspace_id: home }).del();
+    await knex("workspaces").where({ id: home }).del();
+    await knex.destroy();
+    await fs.rm(volume, { recursive: true, force: true });
+  });
+  const { records, features } = await ownedHandles(knex, context, { "mercbot.files": FILES_OWNS });
+  const { resources, systemContext } = features["mercbot.files"];
+  const store = createFileStore({ root: volume, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  const [botId] = (await knex("bots").insert({ workspace_id: home, made_by: userId, name: "Snapper", color: "#1E86FC" }).returning("id")).map((row) => String(row.id));
+  const chat = await seedChat(knex, { homeId: home, kind: "public", title: "Holiday", people: [userId], bots: [botId] });
+  const place = store.placeFor({ homeId: home, chatId: chat.id, chatKind: "public", botId });
+  await store.prepare(place);
+  const save = async (name) => {
+    const real = await store.resolve(place, `/files/chat/${name}`);
+    await fs.mkdir(path.dirname(real), { recursive: true });
+    await fs.writeFile(real, PICTURE);
+    return real;
+  };
+  const beach = await save("beach.png");
+  const kept = await save("kept.png");
+  // The copy's checker blocks beach.png and allows kept.png; the chat's pages hear of new messages through notices.
+  const copy = {
+    check: async (item) => (item.path === "/files/chat/beach.png" ? { verdict: "block" } : { verdict: "allow" }),
+    checkText: async () => ({ verdict: "allow" })
+  };
+  const published = [];
+  const notices = { publishMany: async (topic, list) => published.push([topic, list]) };
+  const checks = createMediaChecks({ guard: createMediaGuard(copy), mediaChecks: resources.mediaChecks, systemContext, store, records, notices });
+  context.after(() => checks.stop());
+  context.mock.method(console, "info", () => {});
+
+  await checks.filesLater({ place, paths: ["/files/chat/beach.png", "/files/chat/kept.png"], workspaceId: home, userId, chatBotId: chat.chatBotIds.get(botId) });
+  assert.equal(await checks.sweep(), 2);
+  assert.equal(existsSync(beach), false, "the blocked picture is gone");
+  assert.ok(existsSync(kept), "the allowed one stays");
+  const lines = await knex("messages").where({ conversation_id: chat.id }).orderBy("id").select("role", "kind", "body");
+  assert.deepEqual(lines, [{ role: "system", kind: "event", body: { text: "Removed beach.png, which a bot saved here. This file can't be used." } }]);
+  assert.deepEqual(published, [["bots", [{ keys: [userId], event: { type: "messages", chatId: chat.id } }]]], "the chat's people see it at once");
 });

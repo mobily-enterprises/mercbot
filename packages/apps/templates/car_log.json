@@ -300,7 +300,7 @@
             "label": "Log",
             "icon": "notes",
             "name": "log entry",
-            "title": "=row.kind",
+            "title": "=kind_name(row.kind)",
             "overline": "=formatDate(row.on, \"d MMM yyyy\")",
             "supporting": "=row.odometer > 0.0 ? string(int(row.odometer)) + \" miles\" + (row.garage != \"\" ? \" · \" + row.garage : \"\") : row.garage",
             "image": "=row.kind",
@@ -430,6 +430,12 @@
           "tax"
         ],
         "formula": "=service != \"\" && (insurance == \"\" || service <= insurance) && (tax == \"\" || service <= tax) ? service : insurance != \"\" && (tax == \"\" || insurance <= tax) ? insurance : tax"
+      },
+      "kind_name": {
+        "params": [
+          "kind"
+        ],
+        "formula": "=kind == \"\" ? \"Other\" : kind"
       }
     },
     "tests": [
@@ -503,9 +509,46 @@
             }
           }
         ]
+      },
+      {
+        "name": "A log entry with no kind is listed as Other",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "vehicles",
+            "values": {
+              "name": "The van"
+            }
+          },
+          {
+            "table": "vehicle_events",
+            "values": {
+              "vehicle": "The van",
+              "on": "2026-06-01",
+              "cost": 1000
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/onOpen",
+            "row": {
+              "name": "The van"
+            },
+            "expect": {
+              "screen": "vehicle",
+              "shows": [
+                "Other",
+                "1 Jun 2026",
+                "10.00"
+              ]
+            }
+          }
+        ]
       }
     ]
   },
+  "sampleDay": "2026-11-28",
   "sample": {
     "vehicles": [
       {

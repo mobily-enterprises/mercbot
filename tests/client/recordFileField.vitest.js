@@ -54,3 +54,17 @@ describe("a file field", () => {
     expect(buttons(html)).toEqual(["Try again", "Remove"]);
   });
 });
+
+// A picture field's stored picture that couldn't load (its file gone, or the network down) says so in its 72px box,
+// named for a screen reader, never an empty box; its name, Replace and Remove stay (the person's standing rule, 3 Dec).
+describe("a picture field whose picture couldn't load", () => {
+  it("shows the picture icon in the thumbnail's box, named for the picture; its name, Replace and Remove stay", async () => {
+    const app = createSSRApp({ render: () => h(RecordFileField, { field: { key: "photo", label: "Photo", type: "image", options: {} }, current: { path: "/files/db/items/1/fern.jpg", name: "fern.jpg", size: 2048 } }) });
+    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+    app.mixin({ serverPrefetch() { if (this.$.type === RecordFileField) this.$.setupState.pictureFailed(); } });
+    const html = (await renderToString(app)).replaceAll("&#39;", "'").replace(/ data-v-[0-9a-f]+(?:-s)?/gu, "");
+    expect(html).toMatch(/<div class="app-picture-failed bg-surface-container-low rounded-lg" role="img" aria-label="Picture that couldn't load: fern\.jpg" style="width:72px;height:72px;"><i[^>]*aria-hidden="true"/u);
+    expect(html).not.toContain('aria-label="fern.jpg"');
+    expect(text(html)).toBe("Photo fern.jpg 2 KB Replace Remove");
+  });
+});

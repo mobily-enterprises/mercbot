@@ -38,8 +38,10 @@ export function searchCategories(query) {
   return text ? [...MAIN_CATEGORIES, ...MORE_CATEGORIES].filter((name) => name.toLowerCase().includes(text)) : [];
 }
 
-// The owner's badges (D-33), and apps whose connection isn't built yet: listed, but not addable.
+// The owner's badges (D-33), and apps whose connection isn't built yet: listed, but not addable. The catalogue keeps
+// each as its glyph (b, ✓, ★); everyone reads its word on the pill, and what it means on hover and as its name.
 export const BADGES = { b: "Beta: built, not yet tested by hand", "✓": "Tested", "★": "Works well" };
+export const BADGE_WORDS = { b: "Beta", "✓": "Tested", "★": "Works well" };
 
 // Catalogue rows show the logo, the name and one pill: Add (which never signs in, D-110), or Request for an
 // app that's coming.

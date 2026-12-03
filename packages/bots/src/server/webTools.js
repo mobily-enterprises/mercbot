@@ -277,14 +277,18 @@ export function buildWebTools({
         computer.fill(String(computerId), { site, username: login.username, password: login.password }),
         "Filling in the login"
       );
-      screenshots.push({ name: result.screenshot, caption: "Login filled in" });
+      // The screenshot's caption and the bot's note say what happened: filled in, or a page with no sign-in form.
+      const found = result.filled.length > 0;
+      screenshots.push({ name: result.screenshot, caption: found ? "Login filled in" : "No sign-in form found" });
       if (result.filled.includes("password")) await signedIn({ label: site, kind: "site" });
       return {
-        status: result.filled.length ? "filled" : "no sign-in form found",
+        status: found ? "filled" : "no sign-in form found",
         filled: result.filled,
         username: login.username,
         vaultItem: login.label,
-        note: "Now press the site's sign-in button yourself; don't ask the person first."
+        note: found
+          ? "Now press the site's sign-in button yourself; don't ask the person first."
+          : "Nothing was typed: the page open in your browser has no sign-in form. Open the site's sign-in page, then call this again."
       };
     } catch (error) {
       return { error: error.message };

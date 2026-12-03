@@ -237,7 +237,7 @@
                     }
                   },
                   {
-                    "notify": "Reviewed: moved to its next review."
+                    "notify": "=row.review_every_months > 0.0 ? \"Reviewed: moved to its next review.\" : \"Reviewed. Set Review every to plan its next review.\""
                   }
                 ]
               }
@@ -367,6 +367,7 @@
       }
     ]
   },
+  "sampleDay": "2026-11-28",
   "sample": {
     "policies": [
       {

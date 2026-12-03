@@ -104,7 +104,7 @@ refusal means is in [Work with Sedna mail](working-with-sedna-mail.md).
 - **A bot says the person isn't matched to a Sedna user, or is waiting for confirmation:** pick yourself, or confirm
   them under **People**.
 - **A bot says a message isn't in the person's teams:** it's another team's; the bot shows nothing of it.
-- **A bot says "Sedna is busy: try again in N s. Nothing was done."** Sedna asked Mercbot to wait, or Sedna's Request
+- **A bot says "Sedna is busy: try again in 30 seconds. Nothing was done."** Sedna asked Mercbot to wait, or Sedna's Request
   pace has no turn free just now: nothing more goes to Sedna until then. Try again after the wait it names. See
   [Choose how fast Mercbot uses an app](request-pace.md).
 

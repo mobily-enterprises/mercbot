@@ -133,6 +133,49 @@ export function listProblem(attention) {
   return null;
 }
 
+/**
+ * What a screen says over its parts when a record it shows couldn't be read, so its fields and headings, which would
+ * show "Not set" and "—", come with the reason: the record's table is private (D-138), or its read failed, with Try again
+ * (`retry`: the queries to read again). One notice for each reason, failed first. A record an edit form shows is the
+ * form's to say, in its place (AppForm), so it isn't said twice.
+ * @param {any} screen the screen's definition
+ * @param {Record<string, unknown>} attention the screen's queries' attention
+ * @returns {{ text: string, retry: string[] }[]}
+ */
+export function recordTrouble(screen, attention) {
+  const formShows = new Set();
+  const walk = (value) => {
+    if (Array.isArray(value)) value.forEach(walk);
+    else if (value && typeof value === "object") {
+      const name = value.type === "form" ? /^=data\.(\w+)$/u.exec(String(value.record || ""))?.[1] : null;
+      if (name) formShows.add(name);
+      Object.values(value).forEach(walk);
+    }
+  };
+  walk(screen);
+  const records = Object.entries(screen?.data || {}).filter(([name, query]) => query?.record && !formShows.has(name)).map(([name]) => name);
+  const failed = records.filter((name) => attention?.[name] === "failed");
+  const hidden = records.filter((name) => attention?.[name] === "private");
+  return [
+    ...(failed.length ? [{ text: "This record couldn't load.", retry: failed }] : []),
+    ...(hidden.length ? [{ text: "This record isn't available to you: its table is private.", retry: [] }] : [])
+  ];
+}
+
+/**
+ * What an empty list part says (D-167): why it can't show (listProblem), else that nothing matches the screen's search
+ * or filters with Clear filters (`clear`), else the part's own `empty` words.
+ * @param {any} runtime the screen's
+ * @param {string} name the part's query
+ * @param {string | undefined} empty the part's own words
+ */
+export function emptyOf(runtime, name, empty) {
+  const problem = listProblem(runtime.attention?.[name]);
+  if (problem) return problem;
+  if (runtime.filtering(name).length) return { icon: "$searchOff", text: "Nothing matches these filters.", clear: true };
+  return { icon: "$inbox", text: empty || "Nothing here yet." };
+}
+
 // When something happened, and who did it ("Otto (bot)"), as the Apps screens show them.
 export const whenText = (at) => (at ? new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "");
 export const actorName = (actor, fallback = "Someone") => (actor?.type === "bot" ? `${actor.name} (bot)` : actor?.name || fallback);
@@ -201,7 +244,8 @@ export function createScreenRuntime({
   readOnly = false
 }) {
   const state = reactive({});
-  for (const [name, def] of Object.entries(screen.state || {})) state[name] = def.default ?? (def.type === "double" ? 0 : def.type === "bool" ? false : "");
+  const startOf = (def) => def.default ?? (def.type === "double" ? 0 : def.type === "bool" ? false : "");
+  for (const [name, def] of Object.entries(screen.state || {})) state[name] = startOf(def);
   const data = reactive({});
   const attention = reactive({});
   const loading = reactive(new Set(Object.keys(screen.data || {})));
@@ -446,6 +490,18 @@ export function createScreenRuntime({
   // flash into skeletons; one record (a dialog's, picked by a tap) at once, loading until it's in, so its dialog never
   // shows the record before. Returns stop(), which the scope it starts in (the app's frame) also calls when it ends.
   const readers = (name) => Object.keys(screen.data || {}).filter((key) => new RegExp(`\\bstate\\.${name}\\b`, "u").test(JSON.stringify(screen.data[key])));
+
+  /**
+   * The screen values that narrow query `name` now (a search box's words, a filter's choice): those it reads that are
+   * no longer what the screen starts with. An empty list then says nothing matches, and offers `clearFilters`.
+   */
+  const filtering = (name) => (screen.data?.[name]
+    ? Object.entries(screen.state || {}).filter(([key, def]) => state[key] !== startOf(def) && readers(key).includes(name)).map(([key]) => key)
+    : []);
+  /** The values narrowing query `name` set back to where the screen starts: the list reads again as they change. */
+  function clearFilters(name) {
+    for (const key of filtering(name)) state[key] = startOf(screen.state[key]);
+  }
   function followState() {
     let timer = null;
     let stopped = false;
@@ -495,6 +551,7 @@ export function createScreenRuntime({
   return {
     slug, state, data, grandTotals, attention, loading, busy, dialogs, forms, tables, people, screen, screenKey, screens, tableNamed, queryTable, referenced, evaluate,
     rowScope, load, loadAll, reloadChanged, run, move, moves, linkChoices, lists, browse, showMore, showDays, followState, stop, signal: reading.signal, version,
+    filtering, clearFilters,
     attachesFiles, filesOnNew, attachNew, showsPictures
   };
 }

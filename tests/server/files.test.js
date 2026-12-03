@@ -34,7 +34,7 @@ test("files live in the data folder without a volume", () => {
 // them into the data folder's files/, beside the copy's other files, so a new release folder still finds them.
 test("a move to Mercbot's storage ends in the data folder without a volume", async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-files-test-"));
-  const files = createFilesRuntime({ resources: {}, systemContext: () => ({}), env: { MERCBOT_DATA_DIR: dir }, integrations: {}, mediaCheck: null });
+  const files = createFilesRuntime({ resources: {}, systemContext: () => ({}), env: { MERCBOT_DATA_DIR: dir }, integrations: {}, mediaCheck: null, records: null, notices: null });
   try {
     assert.equal(await files.store.ownFolder(7), path.join(dir, "files", "homes", "7"));
   } finally {
@@ -51,7 +51,7 @@ test("in a person's own copy, a coding run works on its project in the copy's da
   const env = { MERCBOT_DATA_DIR: dir, MERCBOT_RUNSC: "/usr/local/lib/mercbot/runsc" };
   // The home keeps its files in Mercbot's storage: it has no file_storage row.
   const resources = { fileStorage: { queryAll: async () => [] } };
-  const files = createFilesRuntime({ resources, systemContext: () => ({ forWorkspace: () => ({}) }), env, integrations: {}, mediaCheck: null });
+  const files = createFilesRuntime({ resources, systemContext: () => ({ forWorkspace: () => ({}) }), env, integrations: {}, mediaCheck: null, records: null, notices: null });
   try {
     const { chat } = await files.store.prepare(at(3, 12, 7));
     await fs.mkdir(path.join(chat, "site"));
@@ -482,6 +482,30 @@ test("a configured folder without its marker is unavailable, so nothing lands on
     await assert.rejects(store.prepare(at(3, 12, 7)), /aren't available/);
     await fs.writeFile(path.join(dir, ".mercbot-files"), "");
     assert.equal(await store.available(), true);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+// A refusal the file browser shows says what the person can do about it, not only what's wrong.
+test("moving onto a name that's taken, or deleting a folder that isn't empty, says what to do instead", async () => {
+  const { dir, store } = await tempStore();
+  try {
+    const home = store.homePlace(3);
+    await store.makeFolder(home, "/files/shared/Team");
+    await store.makeFolder(home, "/files/shared/Archive");
+    await store.prepare(home);
+    await fs.writeFile(path.join(dir, "homes", "3", "shared", "Team", "notes.txt"), "notes");
+    await assert.rejects(store.move(home, "/files/shared/Archive", "/files/shared/Team"), {
+      statusCode: 409,
+      code: "files_destination_taken",
+      message: "There's already a file or folder called Team there. Choose another name."
+    });
+    await assert.rejects(store.remove(home, "/files/shared/Team"), {
+      statusCode: 409,
+      code: "files_folder_not_empty",
+      message: "That folder isn't empty. Move or delete what's in it first."
+    });
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }

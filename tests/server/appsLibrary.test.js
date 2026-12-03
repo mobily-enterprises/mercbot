@@ -115,6 +115,14 @@ test("a piece's search box finds records by their title, within its own filter",
   assert.deepEqual(messages(app([piece({ kind: "board", column: "status", search: "Find" })])), [`${at}.search: a board shows every record: leave search out.`]);
 });
 
+test("a piece's search is refused when its title isn't a text field, since the box would never find anything", () => {
+  const withShop = [{ ...tables[0], fields: [...tables[0].fields, field("f_shop", "shop", "link", { target: "t_items" })] }];
+  const words = (name) => `${at}.search: a search looks in the words of each record's title, so its title is "=row.<a text field>": "${name}" isn't one, so the box would never find anything. Title the records by a text field, or leave search out.`;
+  assert.deepEqual(messages(app([piece({ title: "=row.shop", search: "Find an item" })]), undefined, withShop), [words("shop")]);
+  assert.deepEqual(messages(app([piece({ title: "=row.twice", search: "Find an item" })])), [words("twice")]);
+  assert.deepEqual(messages(app([piece({ title: "=row.aisle", search: "Find an item" })])), []);
+});
+
 // D-196: filter chips are part of the piece, so a list is narrowed by a field without the Builder wiring chips, a screen
 // value and a filter by hand (it improvised a row of plain buttons and a text box instead).
 test("a piece's filter chips narrow its records by a field's values, one at a time, within its own filter and search", () => {
@@ -336,4 +344,12 @@ test("a records calendar shows a week when its span says so", () => {
   assert.equal(part.span, "week");
   assert.deepEqual(messages(app([week])), []);
   assert.match(messages(app([piece({ kind: "calendar", date: "bought_on", span: "day" })])).join("\n"), /span: is month or week/u);
+});
+
+test("a piece's add button says a or an as the name sounds: a unit, a user, a euro, an hour, an item", () => {
+  const label = (name) => expandApp(app([piece({ name })]), tables).screens.list.content.find((part) => part.type === "fab").label;
+  assert.deepEqual(
+    ["unit", "user", "euro note", "one-off cost", "hour", "item", "umbrella", "plant", "uniform"].map(label),
+    ["Add a unit", "Add a user", "Add a euro note", "Add a one-off cost", "Add an hour", "Add an item", "Add an umbrella", "Add a plant", "Add a uniform"]
+  );
 });

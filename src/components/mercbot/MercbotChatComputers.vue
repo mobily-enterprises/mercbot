@@ -8,7 +8,8 @@ import { MERCBOT_CHAT_KEY } from "./shellChat.js";
 
 // A chat's one computer (D14, D16, D-197), run by its leader bot, for Chat details and a direct chat's bot card. Its
 // status is read when it's shown and again when `computerNews` (the shell's count per chat's computer, by chat id) says
-// it changed, or when Try again asks after it failed; Hand back is sent here, and its line shown in the chat. Reset is for the home's owners and admins, the
+// it changed, or when Try again asks after it failed (a failure is told once, not with each news while it lasts); Hand
+// back is sent here, once however often it's pressed, and its line shown in the chat. Reset is for the home's owners and admins, the
 // chat's maker, and in a direct chat its person (as the server allows).
 const props = defineProps({
   chat: { type: Object, required: true },
@@ -42,8 +43,10 @@ async function read() {
     if (ask === asked) status.value = answer;
   } catch (error) {
     if (ask !== asked) return;
+    // Told once: a news count moving while it still doesn't load reads it again without saying so again.
+    const told = status.value === "failed";
     status.value = "failed";
-    emit("failure", error);
+    if (!told) emit("failure", error);
   }
 }
 // Read again for another chat, or when its news count moves: another chat's news changes nothing here.
@@ -57,6 +60,7 @@ function retry() {
 }
 
 async function handBack() {
+  if (handingBack.value) return;
   handingBack.value = true;
   try {
     const result = await computerApi.handBack(chatId.value);
@@ -70,6 +74,7 @@ async function handBack() {
 }
 // Reset's answer is the computer as it is now: a read asked before it, answering after it, is dropped, as an older read is.
 async function reset() {
+  if (resetting.value) return;
   const ask = ++asked;
   resetting.value = true;
   try {

@@ -4,12 +4,21 @@ import { memberAdder } from "./chatInvites.js";
 import { leaderIn } from "./records/leader.js";
 import { BotsError, directChatRefusal } from "./botsError.js";
 import { cleanName, cloudShape, isId, previewOf, toMessage, toSection } from "./botRows.js";
-import { isDirect } from "./records/chatRepository.js";
+import { chatNotFound, isDirect } from "./records/chatRepository.js";
 import { createCallerReaders } from "./records/recordRows.js";
+
+// What the home's everyone chat refuses, by what was asked of it: it has every member of the home (O9).
+const EVERYONE_REFUSED = Object.freeze({
+  leave: "Everyone in the home is in this chat: you leave it only by leaving the home.",
+  remove: "Everyone in the home is in this chat, so no one is taken out of it but by leaving the home.",
+  archive: "The home's everyone chat isn't archived: everyone in the home is in it.",
+  delete: "The home's everyone chat can't be deleted: everyone in the home is in it, for as long as the home has people."
+});
 
 // The line in an archived chat naming the routines and watches its archiving paused.
 const ARCHIVED_LINE = Object.freeze({
   text: "Paused while archived",
+  reason: "chat_archived",
   detail: (paused) => `This chat was archived, so its ${paused} paused. They stay paused when it's unarchived: resume them here.`
 });
 
@@ -105,14 +114,17 @@ export function createChatMembers({ records, notices, computer, systemContext, p
   /** The seats of a chat's bots, read before the chat goes. */
   const seatsIn = async (chatId, options) => (await chats.bots(chatId, options)).map((bot) => String(bot.chat_bot_id));
 
-  /** Refused for the everyone chat, which has every active member of the home. */
-  function requireNotEveryone(chat) {
-    if (chat.everyone) throw new BotsError(409, "Everyone in the home is in this chat.", { code: "bots_chat_everyone" });
+  /**
+   * Refused for the everyone chat, which has every active member of the home: what can't be done there and why, for
+   * `doing` (leave, remove, archive or delete).
+   */
+  function requireNotEveryone(chat, doing) {
+    if (chat.everyone) throw new BotsError(409, EVERYONE_REFUSED[doing], { code: "bots_chat_everyone" });
   }
 
   /** The chat, which the caller may open, or a 404. */
   async function openChat(chatId, options) {
-    if (!isId(chatId)) throw new BotsError(404, "Chat not found.", { code: "bots_chat_not_found" });
+    if (!isId(chatId)) throw chatNotFound();
     return chats.get(chatId, options);
   }
 
@@ -358,7 +370,7 @@ export function createChatMembers({ records, notices, computer, systemContext, p
   /** A public chat joined by the person. */
   async function join(chatId, options) {
     const chat = await openChat(chatId, options);
-    if (chat.kind !== "public") throw new BotsError(404, "Chat not found.", { code: "bots_chat_not_found" });
+    if (chat.kind !== "public") throw chatNotFound();
     if (await chats.addPeople(chat.id, [personOf(options)], options)) await told(chat.id, "members", options);
     return get(chat.id, options);
   }
@@ -370,8 +382,8 @@ export function createChatMembers({ records, notices, computer, systemContext, p
    */
   async function removePerson(chatId, userId, options) {
     const chat = await openChat(chatId, options);
-    requireNotEveryone(chat);
     const leaving = String(userId) === personOf(options);
+    requireNotEveryone(chat, leaving ? "leave" : "remove");
     // A chat between two people is theirs: each may leave it, and neither takes the other out.
     if (!leaving && chat.direct_person_id) throw directChatRefusal(chat);
     if (!leaving) requireManager(chat, options, "remove people from");
@@ -432,10 +444,13 @@ export function createChatMembers({ records, notices, computer, systemContext, p
     return get(chat.id, options);
   }
 
-  /** A chat's settings changed: `title` renames it and `botsJoinIn` switches joining in (D-115), each only when given. */
+  /**
+   * A chat's settings changed: `title` renames it and `botsJoinIn` switches joining in (D-115), each only when given, so
+   * a change that names neither (an empty body) changes nothing and never takes the chat's name away.
+   */
   async function change(chatId, changes = {}, options) {
     if (Object.hasOwn(changes, "botsJoinIn")) await switchJoinIn(chatId, changes.botsJoinIn, options);
-    if (Object.hasOwn(changes, "title") || !Object.hasOwn(changes, "botsJoinIn")) return rename(chatId, changes.title, options);
+    if (Object.hasOwn(changes, "title")) return rename(chatId, changes.title, options);
     return get(chatId, options);
   }
 
@@ -457,7 +472,7 @@ export function createChatMembers({ records, notices, computer, systemContext, p
         : "A Private room isn't archived: hide it from your sidebar instead.";
       throw new BotsError(409, message, { code: "bots_chat_private_archive" });
     }
-    if (archived) requireNotEveryone(chat);
+    if (archived) requireNotEveryone(chat, "archive");
     if (Boolean(chat.archived_at) === archived) return get(chat.id, options);
     await chats.withTransaction(options, async (txOptions) => {
       if (!archived) return chats.unarchive(chat.id, txOptions);
@@ -482,7 +497,7 @@ export function createChatMembers({ records, notices, computer, systemContext, p
   async function remove(chatId, options) {
     const chat = await openChat(chatId, options);
     requireManager(chat, options, "delete");
-    requireNotEveryone(chat);
+    requireNotEveryone(chat, "delete");
     const publicRoom = chat.kind === "public" && !isDirect(chat);
     const [people, bots] = await Promise.all([
       publicRoom ? chats.everyoneIn(options) : chats.people(chat.id, options),

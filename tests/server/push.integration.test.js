@@ -121,6 +121,24 @@ test("a person's notification settings and devices are their own, and what's wro
   await assert.rejects(off.addDevice(anna, subscription()), { statusCode: 409, code: "account_push_off" });
 });
 
+test("a browser whose notification service Mercbot can't send to, and a device already removed, say so and what to do", async (context) => {
+  const { anna } = await home(context);
+  const push = await startPush(context);
+  const keys = { p256dh: `B${"x".repeat(86)}`, auth: "abcdefghijklmnop" };
+  await assert.rejects(push.addDevice(anna, { endpoint: "https://push.other-browser.example/send/abc", keys }), {
+    statusCode: 400,
+    code: "account_push_endpoint",
+    message: "This browser's notification service isn't one Mercbot can send to. Turn notifications on in Chrome, Edge, Firefox or Safari."
+  });
+  const [device] = (await push.addDevice(anna, { endpoint: "https://fcm.googleapis.com/fcm/send/removed-twice", keys })).devices;
+  await push.removeDevice(anna, device.id);
+  await assert.rejects(push.removeDevice(anna, device.id), {
+    statusCode: 404,
+    code: "account_push_device_missing",
+    message: "That device isn't on your list any more: it was already removed."
+  }, "removed again from a page still showing it");
+});
+
 test("forgetting this browser's device takes its push address alone, the same statements however many devices, and never another person's", async (context) => {
   const { anna, ben } = await home(context);
   const push = await startPush(context);

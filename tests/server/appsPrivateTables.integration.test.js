@@ -142,7 +142,7 @@ test("a private table's records reach only whom its owners chose, every way in",
     assert.equal(await code(list(ctxOf.kim)), "apps_table_private");
     assert.equal((await list(ctxOf.ann)).records.length, 1);
     const press = (id, role) => scripts.runNamed("action", appId, "count_pay", {}, { kind: "button" }, null, home.memberOptions(id, workspace, { role, permissions: [] }));
-    await assert.rejects(press(kim, "member"), { message: `Something went wrong in “Counts the pay records”: Error: ${refusal}` });
+    await assert.rejects(press(kim, "member"), { message: `Something went wrong in “Counts the pay records”: ${refusal}` });
     assert.equal((await press(ann, "member")).notify, "1");
   });
 

@@ -13,6 +13,7 @@ vi.mock("../../src/components/apps/MercbotViewViewer.vue", () => ({ default: { r
 vi.mock("../../src/components/apps/MercbotAppDraftCard.vue", () => ({ default: { render: () => null } }));
 vi.mock("../../src/components/apps/MercbotFieldRemovalCard.vue", () => ({ default: { render: () => null } }));
 const { default: MercbotTimeline } = await import("../../src/components/mercbot/MercbotTimeline.vue");
+const { default: MercbotHandoverCard } = await import("../../src/components/mercbot/MercbotHandoverCard.vue");
 
 // A chat's timeline (D-112, plan 4.4): who wrote what, by author; your own on the right, every other person's on the
 // left with their name and initials, each bot's with its face and name; a card waiting for someone else says whom; and
@@ -375,5 +376,75 @@ describe("a bot's reply's mentions", () => {
       '<p>Ask <span class="mb-mention-chip">everyone</span>: see ' +
         '<a href="https://example.com/a" title="&lt;@everyone&gt; &lt;@bot:7&gt;" target="_blank" rel="noopener noreferrer" class="mb-link">docs</a>.</p>\n'
     );
+  });
+});
+
+// A screenshot whose picture didn't load (the computer gone, the file cleared) says so in its tile, never a blank grey
+// box that opens a blank lightbox; the others in its message stay as they are.
+describe("a screenshot that couldn't load", () => {
+  it("shows a tile that says it couldn't load, with its caption, in place of the picture", async () => {
+    const shots = card("screenshots", "7", { images: [{ name: "shot-1.png", caption: "The page" }, { name: "shot-2.png", caption: "The form" }] });
+    const app = createSSRApp({ render: () => h(MercbotTimeline, { me: "1", chat: KITCHEN, messages: [shots] }) });
+    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+    // The browser's error event for the first picture, as its <img> would send it.
+    app.mixin({ serverPrefetch() { if (this.$.type === MercbotTimeline) this.$.setupState.shotFailed("shot-1.png"); } });
+    const part = item((await renderToString(app)).replaceAll("&#39;", "'").replace(/ data-v-[0-9a-f]+/gu, ""), shots);
+    expect(part).toMatch(/<div class="mb-shot mb-shot--failed" role="img" aria-label="Screenshot that couldn't load: The page"[^>]*>[\s\S]*<span class="mb-shot__failed">This screenshot couldn't load\.<\/span><\/div>/u);
+    expect(part).not.toContain("shot-1.png");
+    expect(part).toContain('aria-label="Open screenshot: The form"');
+    expect(part).toContain('src="/api/w/rossi/chats/9/computer/screenshots/shot-2.png"');
+  });
+});
+
+// A picture a bot drew, a chart, an image attached to a message and the computer's screen on a "Your turn" card whose
+// picture didn't load say so in their tile, at the tile's size, never a blank box that opens a blank lightbox; the
+// picture's name stays its text alternative.
+describe("a picture that couldn't load", () => {
+  /** The timeline's HTML after the browser's error event for each address in `failed`, as its <img> would send it. */
+  async function failing(messages, failed, component = MercbotTimeline, call = "pictureFailed") {
+    const app = createSSRApp({ render: () => h(MercbotTimeline, { me: "1", chat: KITCHEN, messages }) });
+    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+    app.mixin({ serverPrefetch() { if (this.$.type === component) for (const src of failed) this.$.setupState[call](src); } });
+    return (await renderToString(app)).replaceAll("&#39;", "'").replaceAll("&amp;", "&").replace(/ data-v-[0-9a-f]+/gu, "");
+  }
+  const MENU = "/api/w/rossi/files/content?path=%2Ffiles%2Fchat%2FPictures%2Fmenu.png&chat=9&bot=7";
+  const CAKE = "/api/w/rossi/files/content?path=%2Ffiles%2Fchat%2FPictures%2Fcake.png&chat=9&bot=7";
+
+  it("is a bot's drawn picture: its tile says it couldn't load, with its caption, and opens nothing; the others stay", async () => {
+    const pictures = card("pictures", "7", { images: [
+      { path: "/files/chat/Pictures/menu.png", title: "Menu", caption: "The menu" },
+      { path: "/files/chat/Pictures/cake.png", title: "Cake", caption: "The cake" }
+    ] });
+    const part = item(await failing([pictures], [MENU]), pictures);
+    expect(part).toMatch(/<div class="mb-pictures__open mb-picture-failed" role="img" aria-label="Picture that couldn't load: The menu"><i[^>]*aria-hidden="true"[^>]*><svg[^>]*><path[^>]*><\/path><\/svg><\/i><span class="mb-picture-failed__words">This picture couldn't load\.<\/span><\/div>/u);
+    expect(part).not.toContain(`src="${MENU}"`);
+    expect(part).not.toContain('aria-label="Open picture: Menu"');
+    expect(part).toContain('aria-label="Open picture: Cake"');
+    expect(part).toContain(`src="${CAKE}"`);
+  });
+
+  it("is a chart: its tile says it couldn't load, with its caption, and opens nothing", async () => {
+    const chart = card("chart", "8", { path: "/files/bot/Charts/costs.png", title: "Costs", caption: "Costs by month" });
+    const part = item(await failing([chart], ["/api/w/rossi/files/content?path=%2Ffiles%2Fbot%2FCharts%2Fcosts.png&chat=9&bot=8"]), chart);
+    expect(part).toMatch(/<div class="mb-chart__open mb-chart__open--failed mb-picture-failed" role="img" aria-label="Chart that couldn't load: Costs by month"><i[^>]*aria-hidden="true"[^>]*><svg[^>]*><path[^>]*><\/path><\/svg><\/i><span class="mb-picture-failed__words">This chart couldn't load\.<\/span><\/div>/u);
+    expect(part).not.toContain("<img");
+    expect(part).not.toContain("Open chart");
+  });
+
+  it("is an image attached to a message: its tile says it couldn't load, with the image's name; the message's words stay", async () => {
+    const sent = said(ANNA, "Our cat", { body: { text: "Our cat", attachments: [{ name: "cat.png", type: "image/png", size: 3, path: "/files/chat/Uploads/cat.png" }] } });
+    const part = item(await failing([sent], ["/api/w/rossi/files/content?path=%2Ffiles%2Fchat%2FUploads%2Fcat.png&chat=9"]), sent);
+    expect(part).toMatch(/<span class="mb-bubble__frame"><span class="mb-bubble__picture mb-bubble__picture--failed mb-picture-failed" role="img" aria-label="Image that couldn't load: cat\.png"><i[^>]*aria-hidden="true"[^>]*><svg[^>]*><path[^>]*><\/path><\/svg><\/i><span class="mb-picture-failed__words">This image couldn't load\.<\/span><\/span><\/span>/u);
+    expect(part).not.toContain("<img");
+    expect(part.replace(/<!--[\s\S]*?-->/gu, "")).toContain('<p class="mb-bubble__text">Our cat</p>');
+  });
+
+  it("is the computer's screen on a Your turn card: its screen says it couldn't load, and the card's buttons stay", async () => {
+    const handover = card("handover", "7", { status: "pending", task: "Sign in", screenshot: "turn.png" });
+    const part = item(await failing([handover], ["/api/w/rossi/chats/9/computer/screenshots/turn.png"], MercbotHandoverCard, "screenFailed"), handover);
+    expect(part).toMatch(/<div class="mb-handover__screen"><p class="mb-handover__failed mb-picture-failed"><i[^>]*aria-hidden="true"[^>]*><svg[^>]*><path[^>]*><\/path><\/svg><\/i><span class="mb-picture-failed__words">This screenshot couldn't load\.<\/span><\/p><\/div>/u);
+    expect(part).not.toContain("<img");
+    expect(part).toContain("I'm done");
+    expect(part).toContain("Take over");
   });
 });

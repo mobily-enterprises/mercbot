@@ -1,4 +1,4 @@
-import { createHttpClient } from "@jskit-ai/http-runtime/client";
+import { createHttpClient, isGenericHttpErrorMessage } from "@jskit-ai/http-runtime/client";
 import { AUTH_PATHS } from "@jskit-ai/auth-core/shared/authPaths";
 import { homePath, requestInHome } from "@/components/mercbot/homeApi.js";
 import { uploadFile } from "./uploadFile.js";
@@ -14,8 +14,22 @@ const queryString = (params) => {
   const entries = Object.entries(params || {}).filter(([, value]) => value !== undefined && value !== null && value !== "");
   return entries.length ? `?${new URLSearchParams(entries)}` : "";
 };
-// The message to show for a failed request: the server's own words when it gave any.
-export const errorText = (error, fallback) => error?.data?.error || error?.message || fallback;
+/**
+ * The message to show for a failed request: the server's own words when it refused with some, else `fallback`. The
+ * transport's wording ("Network request failed.", "Request failed with status 502.", a deadline's "signal timed out"),
+ * a hidden server failure and a fault in the page (a TypeError) keep the fallback; a plain Error the page wrote for the
+ * person (an upload's lost connection) keeps its words.
+ * @param {unknown} error
+ * @param {string} fallback
+ */
+export function errorText(error, fallback) {
+  if (!error || isGenericHttpErrorMessage(error)) return fallback;
+  const status = Number(error.status);
+  const message = String(error.data?.error || error.message || "").trim();
+  if (!message || message === "Internal server error.") return fallback;
+  if (status >= 400) return message;
+  return !("status" in error) && Object.getPrototypeOf(error) === Error.prototype ? message : fallback;
+}
 
 // A table's records, and one record (`id`), in the Data tab's routes.
 const records = (table, id = null) => `/app-data/tables/${encodeURIComponent(table)}/records${id === null ? "" : `/${encodeURIComponent(id)}`}`;

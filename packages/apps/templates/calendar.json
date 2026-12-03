@@ -90,6 +90,11 @@
           "type": "text"
         },
         {
+          "key": "channel_problem",
+          "label": "Live changes problem",
+          "type": "text"
+        },
+        {
           "key": "sync_started",
           "label": "Sync started",
           "type": "datetime"
@@ -883,7 +888,7 @@
       "key": "link_calendar",
       "kind": "action",
       "summary": "Links a calendar to its Google calendar: reads its events in and asks Google to send changes.",
-      "code": "// A run's record calls and Google calls, counted against its limits (50 and 5 for a button, 200 and 5 for a job).\nlet calls = 0;\nlet asked = 0;\nconst rec = (operation, ...args) => { calls += 1; return records[operation](...args); };\nconst google = (input, account) => { asked += 1; return connected.run(\"google-calendar\", \"calendar_info\", input, account || \"\"); };\n// One Google calendar brought up to date (D-215, amended), a share at a time: Google's changes a page at a time, from\n// the page it stopped at (`page_token`) else its sync token (everything again when Google forgot it), each event made,\n// changed or cancelled here by its calendar and Google id. A run stops before its record calls run out, keeping the\n// page it got to, and the next run carries on. An event whose version is the one kept is left alone, so a change made\n// here and coming back changes nothing; an all-day event keeps its day, placed at midday UTC so every time zone shows it\n// on that day.\nconst midday = (day) => day + \"T12:00:00.000Z\";\nconst dayBefore = (day) => new Date(Date.parse(day + \"T00:00:00Z\") - 86400000).toISOString().slice(0, 10);\nfunction placed(event) {\n  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(String(event.start))) {\n    const last = event.end ? dayBefore(event.end) : event.start;\n    return { starts: midday(event.start), ends: midday(last < event.start ? event.start : last), allDay: true, day: event.start };\n  }\n  return { starts: new Date(event.start).toISOString(), ends: event.end ? new Date(event.end).toISOString() : null, allDay: false, day: null };\n}\nasync function syncOne(given, budget, pageSize) {\n  // The calendar's row first, so a second sync of it at the same moment (another server's) waits for this run to end\n  // and then reads the links it made, never making the same events twice; then the row as it is now.\n  await rec(\"update\", \"cal_calendars\", given.id, { sync_started: new Date().toISOString() });\n  const calendar = (await rec(\"get\", \"cal_calendars\", given.id)) || given;\n  let token = calendar.sync_token || \"\";\n  let page = calendar.page_token || \"\";\n  let changed = 0;\n  const ask = () => google({ action: \"changes\", calendarId: calendar.external_id || \"primary\", syncToken: token, pageToken: page, pageSize }, calendar.account);\n  const keep = async () => {\n    await rec(\"update\", \"cal_calendars\", calendar.id, { sync_token: token, page_token: page, events_in: Number(calendar.events_in || 0) + changed, problem: \"\" });\n    return { changed, done: false, total: Number(calendar.events_in || 0) + changed };\n  };\n  for (;;) {\n    // Two Google calls left at least (a page, and asking again from scratch when Google forgot the token); else next run.\n    if (asked > 3) return keep();\n    let answer = await ask();\n    if (answer && answer.expired) {\n      token = \"\";\n      page = \"\";\n      answer = await ask();\n    }\n    if (!answer || answer.error) {\n      await rec(\"update\", \"cal_calendars\", calendar.id, { problem: \"Google didn't answer: \" + String((answer && answer.error) || \"no answer\") });\n      return { changed, done: false };\n    }\n    // The page's links in one read, by Google id (a page holds at most 50 events).\n    const ids = (answer.events || []).map((event) => String(event.id));\n    const links = new Map(ids.length\n      ? (await rec(\"list\", \"cal_event_links\", { where: \"=calendar == params.calendar && external_id in params.ids\", params: { calendar: calendar.id, ids }, limit: 100 })).map((link) => [link.external_id, link])\n      : []);\n    for (const event of answer.events || []) {\n      const link = links.get(String(event.id));\n      if (link && link.etag === event.etag) continue;\n      if (event.cancelled) {\n        if (link) await rec(\"update\", \"events\", link.event, { status: \"Cancelled\" });\n      } else {\n        const where = placed(event);\n        const values = { title: event.title || \"(no title)\", starts: where.starts, ends: where.ends, notes: event.description || \"\" };\n        if (link) {\n          await rec(\"update\", \"events\", link.event, values);\n          await rec(\"update\", \"cal_event_links\", link.id, { etag: event.etag, changed_here: false, all_day: where.allDay, day: where.day });\n        } else {\n          const made = await rec(\"create\", \"events\", { ...values, status: \"Confirmed\" });\n          await rec(\"create\", \"cal_event_links\", { event: made.id, calendar: calendar.id, external_id: String(event.id), etag: event.etag, all_day: where.allDay, day: where.day });\n        }\n      }\n      changed += 1;\n    }\n    const total = Number(calendar.events_in || 0) + changed;\n    if (answer.nextPageToken) {\n      page = answer.nextPageToken;\n      // Room for a whole next page (its links' read, two record calls an event at most) and this calendar's own update;\n      // else carry on next run.\n      if (calls + 2 * pageSize + 3 > budget) return keep();\n      continue;\n    }\n    await rec(\"update\", \"cal_calendars\", calendar.id, { sync_token: answer.syncToken || token, page_token: \"\", events_in: total, synced: new Date().toISOString(), problem: \"\" });\n    return { changed, done: true, total };\n  }\n}\n\n// A channel for Google's notices at the app's webhook (D-213); the calendar's old one stopped first, so none is left open.\nasync function openChannel(calendar) {\n  if (calendar.channel_id && calendar.channel_resource) {\n    await google({ action: \"stop\", channelId: calendar.channel_id, resourceId: calendar.channel_resource }, calendar.account);\n  }\n  const address = await webhooks.address(\"google\", { table: \"cal_pushes\" });\n  const channelId = \"cal-\" + calendar.id + \"-\" + Date.now();\n  // From the server's random source, not the clock (D-217): Google echoes it on each notice.\n  const channelToken = await webhooks.token();\n  const watch = await google({ action: \"watch\", calendarId: calendar.external_id, address, channelId, channelToken }, calendar.account);\n  if (!watch || watch.error) {\n    await rec(\"update\", \"cal_calendars\", calendar.id, { channel_id: \"\", channel_token: \"\", channel_resource: \"\", channel_ends: null, problem: \"Google won't send changes, so they come in every 15 minutes, and it's asked again within the hour: \" + String((watch && watch.error) || \"no answer\") });\n    return false;\n  }\n  await rec(\"update\", \"cal_calendars\", calendar.id, { channel_id: channelId, channel_token: channelToken, channel_resource: watch.resourceId || \"\", channel_ends: watch.ends || null, problem: \"\" });\n  return true;\n}\n\n// Links a calendar to its Google calendar (D-214, amended): Google is asked to send its changes, and its events come in a\n// share at a time, the first share now and the rest every 15 minutes until done.\nasync function main(input) {\n  const calendar = await rec(\"get\", \"cal_calendars\", String(input.id || \"\"));\n  if (!calendar) return { notify: \"That calendar is no longer here.\" };\n  if (!calendar.account || !calendar.external_id) return { notify: \"Give the calendar its Google account and Google calendar id first.\" };\n  const fresh = { ...calendar, source: \"Google\", sync_token: \"\", page_token: \"\", events_in: 0 };\n  await rec(\"update\", \"cal_calendars\", calendar.id, { source: \"Google\", sync_token: \"\", page_token: \"\", events_in: 0 });\n  await openChannel(fresh);\n  const read = await syncOne(fresh, 50, 12);\n  return { notify: read.done ? \"Linked: \" + read.total + \" events read in, and changes in Google come in as they happen.\" : \"Still linking: \" + (read.total || 0) + \" events read in so far; the rest come in within 15 minutes.\" };\n}",
+      "code": "// A run's record calls and Google calls, counted against its limits (50 and 5 for a button, 200 and 5 for a job).\nlet calls = 0;\nlet asked = 0;\nconst rec = (operation, ...args) => { calls += 1; return records[operation](...args); };\n// Google's refusal comes thrown: kept as the answer's error, so the calendar's Problem says why and a run goes on.\nconst google = async (input, account) => {\n  asked += 1;\n  try {\n    return await connected.run(\"google-calendar\", \"calendar_info\", input, account || \"\");\n  } catch (error) {\n    return { error: String((error && error.message) || error) };\n  }\n};\n// One Google calendar brought up to date (D-215, amended), a share at a time: Google's changes a page at a time, from\n// the page it stopped at (`page_token`) else its sync token (everything again when Google forgot it), each event made,\n// changed or cancelled here by its calendar and Google id. A run stops before its record calls run out, keeping the\n// page it got to, and the next run carries on. An event whose version is the one kept is left alone, so a change made\n// here and coming back changes nothing; an all-day event keeps its day, placed at midday UTC so every time zone shows it\n// on that day.\nconst midday = (day) => day + \"T12:00:00.000Z\";\nconst dayBefore = (day) => new Date(Date.parse(day + \"T00:00:00Z\") - 86400000).toISOString().slice(0, 10);\nfunction placed(event) {\n  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(String(event.start))) {\n    const last = event.end ? dayBefore(event.end) : event.start;\n    return { starts: midday(event.start), ends: midday(last < event.start ? event.start : last), allDay: true, day: event.start };\n  }\n  return { starts: new Date(event.start).toISOString(), ends: event.end ? new Date(event.end).toISOString() : null, allDay: false, day: null };\n}\nasync function syncOne(given, budget, pageSize) {\n  // The calendar's row first, so a second sync of it at the same moment (another server's) waits for this run to end\n  // and then reads the links it made, never making the same events twice; then the row as it is now.\n  await rec(\"update\", \"cal_calendars\", given.id, { sync_started: new Date().toISOString() });\n  const calendar = (await rec(\"get\", \"cal_calendars\", given.id)) || given;\n  let token = calendar.sync_token || \"\";\n  let page = calendar.page_token || \"\";\n  let changed = 0;\n  const ask = () => google({ action: \"changes\", calendarId: calendar.external_id || \"primary\", syncToken: token, pageToken: page, pageSize }, calendar.account);\n  const keep = async () => {\n    await rec(\"update\", \"cal_calendars\", calendar.id, { sync_token: token, page_token: page, events_in: Number(calendar.events_in || 0) + changed, problem: \"\" });\n    return { changed, done: false, total: Number(calendar.events_in || 0) + changed };\n  };\n  for (;;) {\n    // Two Google calls left at least (a page, and asking again from scratch when Google forgot the token); else next run.\n    if (asked > 3) return keep();\n    let answer = await ask();\n    if (answer && answer.expired) {\n      token = \"\";\n      page = \"\";\n      answer = await ask();\n    }\n    if (!answer || answer.error) {\n      // Why, and what the person does: the calendar's page shows it, and the Calendars list marks the calendar.\n      const failed = String((answer && answer.error) || \"no answer\").replace(/[.\\s]+$/, \"\");\n      const problem = \"Syncing with Google failed: \" + failed + \". Check the calendar's Google account and calendar id; it's tried again every 15 minutes.\";\n      await rec(\"update\", \"cal_calendars\", calendar.id, { problem });\n      return { changed, done: false, failed, problem };\n    }\n    // The page's links in one read, by Google id (a page holds at most 50 events).\n    const ids = (answer.events || []).map((event) => String(event.id));\n    const links = new Map(ids.length\n      ? (await rec(\"list\", \"cal_event_links\", { where: \"=calendar == params.calendar && external_id in params.ids\", params: { calendar: calendar.id, ids }, limit: 100 })).map((link) => [link.external_id, link])\n      : []);\n    for (const event of answer.events || []) {\n      const link = links.get(String(event.id));\n      if (link && link.etag === event.etag) continue;\n      if (event.cancelled) {\n        if (link) await rec(\"update\", \"events\", link.event, { status: \"Cancelled\" });\n      } else {\n        const where = placed(event);\n        const values = { title: event.title || \"(no title)\", starts: where.starts, ends: where.ends, notes: event.description || \"\" };\n        if (link) {\n          await rec(\"update\", \"events\", link.event, values);\n          await rec(\"update\", \"cal_event_links\", link.id, { etag: event.etag, changed_here: false, all_day: where.allDay, day: where.day });\n        } else {\n          const made = await rec(\"create\", \"events\", { ...values, status: \"Confirmed\" });\n          await rec(\"create\", \"cal_event_links\", { event: made.id, calendar: calendar.id, external_id: String(event.id), etag: event.etag, all_day: where.allDay, day: where.day });\n        }\n      }\n      changed += 1;\n    }\n    const total = Number(calendar.events_in || 0) + changed;\n    if (answer.nextPageToken) {\n      page = answer.nextPageToken;\n      // Room for a whole next page (its links' read, two record calls an event at most) and this calendar's own update;\n      // else carry on next run.\n      if (calls + 2 * pageSize + 3 > budget) return keep();\n      continue;\n    }\n    await rec(\"update\", \"cal_calendars\", calendar.id, { sync_token: answer.syncToken || token, page_token: \"\", events_in: total, synced: new Date().toISOString(), problem: \"\" });\n    return { changed, done: true, total };\n  }\n}\n\n// A channel for Google's notices at the app's webhook (D-213); the calendar's old one stopped first, so none is left open.\n// Its problem is its own (channel_problem), so a sync's outcome never clears it, nor its outcome the sync's problem.\nasync function openChannel(calendar) {\n  if (calendar.channel_id && calendar.channel_resource) {\n    await google({ action: \"stop\", channelId: calendar.channel_id, resourceId: calendar.channel_resource }, calendar.account);\n  }\n  const address = await webhooks.address(\"google\", { table: \"cal_pushes\" });\n  const channelId = \"cal-\" + calendar.id + \"-\" + Date.now();\n  // From the server's random source, not the clock (D-217): Google echoes it on each notice.\n  const channelToken = await webhooks.token();\n  const watch = await google({ action: \"watch\", calendarId: calendar.external_id, address, channelId, channelToken }, calendar.account);\n  if (!watch || watch.error) {\n    await rec(\"update\", \"cal_calendars\", calendar.id, { channel_id: \"\", channel_token: \"\", channel_resource: \"\", channel_ends: null, channel_problem: \"Google won't send changes, so they come in every 15 minutes, and it's asked again within the hour: \" + String((watch && watch.error) || \"no answer\").replace(/[.\\s]+$/, \"\") + \".\" });\n    return false;\n  }\n  await rec(\"update\", \"cal_calendars\", calendar.id, { channel_id: channelId, channel_token: channelToken, channel_resource: watch.resourceId || \"\", channel_ends: watch.ends || null, channel_problem: \"\" });\n  return true;\n}\n\n// Links a calendar to its Google calendar (D-214, amended): Google is asked to send its changes, and its events come in a\n// share at a time, the first share now and the rest every 15 minutes until done.\nasync function main(input) {\n  const calendar = await rec(\"get\", \"cal_calendars\", String(input.id || \"\"));\n  if (!calendar) return { notify: \"That calendar is no longer here.\" };\n  if (!calendar.account || !calendar.external_id) return { notify: \"Give the calendar its Google account and Google calendar id first.\" };\n  const fresh = { ...calendar, source: \"Google\", sync_token: \"\", page_token: \"\", events_in: 0 };\n  await rec(\"update\", \"cal_calendars\", calendar.id, { source: \"Google\", sync_token: \"\", page_token: \"\", events_in: 0 });\n  await openChannel(fresh);\n  const read = await syncOne(fresh, 50, 12);\n  if (read.failed) return { notify: \"Google didn't answer, so no events came in: \" + read.failed + \". Check the calendar's Google account and calendar id; it's tried again every 15 minutes.\" };\n  return { notify: read.done ? \"Linked: \" + read.total + \" events read in, and changes in Google come in as they happen.\" : \"Still linking: \" + (read.total || 0) + \" events read in so far; the rest come in within 15 minutes.\" };\n}",
       "tests": [
         {
           "name": "its events come in, and Google is asked for its changes",
@@ -1143,6 +1148,42 @@
             "token": "tok-1",
             "address": "https://copy.test/api/hooks/1.x"
           }
+        },
+        {
+          "name": "when Google refuses the calendar, it says why instead of still linking",
+          "input": {
+            "id": "1"
+          },
+          "expect": {
+            "notify": "Google didn't answer, so no events came in: Not Found. Check the calendar's Google account and calendar id; it's tried again every 15 minutes."
+          },
+          "records": {
+            "cal_calendars": [
+              {
+                "name": "Family",
+                "source": "This app",
+                "account": "pat@example.com",
+                "external_id": "family@group",
+                "sync_token": "",
+                "page_token": "",
+                "events_in": 0,
+                "channel_id": "",
+                "channel_token": "",
+                "channel_resource": ""
+              }
+            ],
+            "events": [],
+            "cal_event_links": []
+          },
+          "connected": {
+            "google-calendar.calendar_info": {
+              "error": "Not Found"
+            }
+          },
+          "webhooks": {
+            "address": "https://copy.test/api/hooks/1.x",
+            "token": "tok-1"
+          }
         }
       ]
     },
@@ -1156,7 +1197,7 @@
           "on": "create"
         }
       },
-      "code": "// A run's record calls and Google calls, counted against its limits (50 and 5 for a button, 200 and 5 for a job).\nlet calls = 0;\nlet asked = 0;\nconst rec = (operation, ...args) => { calls += 1; return records[operation](...args); };\nconst google = (input, account) => { asked += 1; return connected.run(\"google-calendar\", \"calendar_info\", input, account || \"\"); };\n// One Google calendar brought up to date (D-215, amended), a share at a time: Google's changes a page at a time, from\n// the page it stopped at (`page_token`) else its sync token (everything again when Google forgot it), each event made,\n// changed or cancelled here by its calendar and Google id. A run stops before its record calls run out, keeping the\n// page it got to, and the next run carries on. An event whose version is the one kept is left alone, so a change made\n// here and coming back changes nothing; an all-day event keeps its day, placed at midday UTC so every time zone shows it\n// on that day.\nconst midday = (day) => day + \"T12:00:00.000Z\";\nconst dayBefore = (day) => new Date(Date.parse(day + \"T00:00:00Z\") - 86400000).toISOString().slice(0, 10);\nfunction placed(event) {\n  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(String(event.start))) {\n    const last = event.end ? dayBefore(event.end) : event.start;\n    return { starts: midday(event.start), ends: midday(last < event.start ? event.start : last), allDay: true, day: event.start };\n  }\n  return { starts: new Date(event.start).toISOString(), ends: event.end ? new Date(event.end).toISOString() : null, allDay: false, day: null };\n}\nasync function syncOne(given, budget, pageSize) {\n  // The calendar's row first, so a second sync of it at the same moment (another server's) waits for this run to end\n  // and then reads the links it made, never making the same events twice; then the row as it is now.\n  await rec(\"update\", \"cal_calendars\", given.id, { sync_started: new Date().toISOString() });\n  const calendar = (await rec(\"get\", \"cal_calendars\", given.id)) || given;\n  let token = calendar.sync_token || \"\";\n  let page = calendar.page_token || \"\";\n  let changed = 0;\n  const ask = () => google({ action: \"changes\", calendarId: calendar.external_id || \"primary\", syncToken: token, pageToken: page, pageSize }, calendar.account);\n  const keep = async () => {\n    await rec(\"update\", \"cal_calendars\", calendar.id, { sync_token: token, page_token: page, events_in: Number(calendar.events_in || 0) + changed, problem: \"\" });\n    return { changed, done: false, total: Number(calendar.events_in || 0) + changed };\n  };\n  for (;;) {\n    // Two Google calls left at least (a page, and asking again from scratch when Google forgot the token); else next run.\n    if (asked > 3) return keep();\n    let answer = await ask();\n    if (answer && answer.expired) {\n      token = \"\";\n      page = \"\";\n      answer = await ask();\n    }\n    if (!answer || answer.error) {\n      await rec(\"update\", \"cal_calendars\", calendar.id, { problem: \"Google didn't answer: \" + String((answer && answer.error) || \"no answer\") });\n      return { changed, done: false };\n    }\n    // The page's links in one read, by Google id (a page holds at most 50 events).\n    const ids = (answer.events || []).map((event) => String(event.id));\n    const links = new Map(ids.length\n      ? (await rec(\"list\", \"cal_event_links\", { where: \"=calendar == params.calendar && external_id in params.ids\", params: { calendar: calendar.id, ids }, limit: 100 })).map((link) => [link.external_id, link])\n      : []);\n    for (const event of answer.events || []) {\n      const link = links.get(String(event.id));\n      if (link && link.etag === event.etag) continue;\n      if (event.cancelled) {\n        if (link) await rec(\"update\", \"events\", link.event, { status: \"Cancelled\" });\n      } else {\n        const where = placed(event);\n        const values = { title: event.title || \"(no title)\", starts: where.starts, ends: where.ends, notes: event.description || \"\" };\n        if (link) {\n          await rec(\"update\", \"events\", link.event, values);\n          await rec(\"update\", \"cal_event_links\", link.id, { etag: event.etag, changed_here: false, all_day: where.allDay, day: where.day });\n        } else {\n          const made = await rec(\"create\", \"events\", { ...values, status: \"Confirmed\" });\n          await rec(\"create\", \"cal_event_links\", { event: made.id, calendar: calendar.id, external_id: String(event.id), etag: event.etag, all_day: where.allDay, day: where.day });\n        }\n      }\n      changed += 1;\n    }\n    const total = Number(calendar.events_in || 0) + changed;\n    if (answer.nextPageToken) {\n      page = answer.nextPageToken;\n      // Room for a whole next page (its links' read, two record calls an event at most) and this calendar's own update;\n      // else carry on next run.\n      if (calls + 2 * pageSize + 3 > budget) return keep();\n      continue;\n    }\n    await rec(\"update\", \"cal_calendars\", calendar.id, { sync_token: answer.syncToken || token, page_token: \"\", events_in: total, synced: new Date().toISOString(), problem: \"\" });\n    return { changed, done: true, total };\n  }\n}\n\n// Google's notices (D-213, D-214): each new record in Calendar news names a channel and its token; a calendar whose\n// channel and token match is synced once, however many notices came, within the job's 200 record calls. \"sync\" notices\n// only say a channel started. Answers how many calendars were synced and how many events changed.\nasync function main(input) {\n  const seen = new Set();\n  let synced = 0;\n  let changed = 0;\n  for (const change of input.changes) {\n    let headers = {};\n    try { headers = JSON.parse(change.record.headers || \"{}\"); } catch (error) { continue; }\n    const channel = String(headers[\"x-goog-channel-id\"] || \"\");\n    if (!channel || seen.has(channel) || headers[\"x-goog-resource-state\"] === \"sync\") continue;\n    seen.add(channel);\n    const [calendar] = await rec(\"list\", \"cal_calendars\", { where: \"=channel_id == params.channel\", params: { channel }, limit: 1 });\n    if (!calendar || calendar.source !== \"Google\" || calendar.channel_token !== String(headers[\"x-goog-channel-token\"] || \"\")) continue;\n    if (calls + 2 * 50 + 6 > 200 || asked > 3) break;\n    synced += 1;\n    changed += (await syncOne(calendar, 200, 50)).changed;\n  }\n  return { synced, changed };\n}",
+      "code": "// A run's record calls and Google calls, counted against its limits (50 and 5 for a button, 200 and 5 for a job).\nlet calls = 0;\nlet asked = 0;\nconst rec = (operation, ...args) => { calls += 1; return records[operation](...args); };\n// Google's refusal comes thrown: kept as the answer's error, so the calendar's Problem says why and a run goes on.\nconst google = async (input, account) => {\n  asked += 1;\n  try {\n    return await connected.run(\"google-calendar\", \"calendar_info\", input, account || \"\");\n  } catch (error) {\n    return { error: String((error && error.message) || error) };\n  }\n};\n// One Google calendar brought up to date (D-215, amended), a share at a time: Google's changes a page at a time, from\n// the page it stopped at (`page_token`) else its sync token (everything again when Google forgot it), each event made,\n// changed or cancelled here by its calendar and Google id. A run stops before its record calls run out, keeping the\n// page it got to, and the next run carries on. An event whose version is the one kept is left alone, so a change made\n// here and coming back changes nothing; an all-day event keeps its day, placed at midday UTC so every time zone shows it\n// on that day.\nconst midday = (day) => day + \"T12:00:00.000Z\";\nconst dayBefore = (day) => new Date(Date.parse(day + \"T00:00:00Z\") - 86400000).toISOString().slice(0, 10);\nfunction placed(event) {\n  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(String(event.start))) {\n    const last = event.end ? dayBefore(event.end) : event.start;\n    return { starts: midday(event.start), ends: midday(last < event.start ? event.start : last), allDay: true, day: event.start };\n  }\n  return { starts: new Date(event.start).toISOString(), ends: event.end ? new Date(event.end).toISOString() : null, allDay: false, day: null };\n}\nasync function syncOne(given, budget, pageSize) {\n  // The calendar's row first, so a second sync of it at the same moment (another server's) waits for this run to end\n  // and then reads the links it made, never making the same events twice; then the row as it is now.\n  await rec(\"update\", \"cal_calendars\", given.id, { sync_started: new Date().toISOString() });\n  const calendar = (await rec(\"get\", \"cal_calendars\", given.id)) || given;\n  let token = calendar.sync_token || \"\";\n  let page = calendar.page_token || \"\";\n  let changed = 0;\n  const ask = () => google({ action: \"changes\", calendarId: calendar.external_id || \"primary\", syncToken: token, pageToken: page, pageSize }, calendar.account);\n  const keep = async () => {\n    await rec(\"update\", \"cal_calendars\", calendar.id, { sync_token: token, page_token: page, events_in: Number(calendar.events_in || 0) + changed, problem: \"\" });\n    return { changed, done: false, total: Number(calendar.events_in || 0) + changed };\n  };\n  for (;;) {\n    // Two Google calls left at least (a page, and asking again from scratch when Google forgot the token); else next run.\n    if (asked > 3) return keep();\n    let answer = await ask();\n    if (answer && answer.expired) {\n      token = \"\";\n      page = \"\";\n      answer = await ask();\n    }\n    if (!answer || answer.error) {\n      // Why, and what the person does: the calendar's page shows it, and the Calendars list marks the calendar.\n      const failed = String((answer && answer.error) || \"no answer\").replace(/[.\\s]+$/, \"\");\n      const problem = \"Syncing with Google failed: \" + failed + \". Check the calendar's Google account and calendar id; it's tried again every 15 minutes.\";\n      await rec(\"update\", \"cal_calendars\", calendar.id, { problem });\n      return { changed, done: false, failed, problem };\n    }\n    // The page's links in one read, by Google id (a page holds at most 50 events).\n    const ids = (answer.events || []).map((event) => String(event.id));\n    const links = new Map(ids.length\n      ? (await rec(\"list\", \"cal_event_links\", { where: \"=calendar == params.calendar && external_id in params.ids\", params: { calendar: calendar.id, ids }, limit: 100 })).map((link) => [link.external_id, link])\n      : []);\n    for (const event of answer.events || []) {\n      const link = links.get(String(event.id));\n      if (link && link.etag === event.etag) continue;\n      if (event.cancelled) {\n        if (link) await rec(\"update\", \"events\", link.event, { status: \"Cancelled\" });\n      } else {\n        const where = placed(event);\n        const values = { title: event.title || \"(no title)\", starts: where.starts, ends: where.ends, notes: event.description || \"\" };\n        if (link) {\n          await rec(\"update\", \"events\", link.event, values);\n          await rec(\"update\", \"cal_event_links\", link.id, { etag: event.etag, changed_here: false, all_day: where.allDay, day: where.day });\n        } else {\n          const made = await rec(\"create\", \"events\", { ...values, status: \"Confirmed\" });\n          await rec(\"create\", \"cal_event_links\", { event: made.id, calendar: calendar.id, external_id: String(event.id), etag: event.etag, all_day: where.allDay, day: where.day });\n        }\n      }\n      changed += 1;\n    }\n    const total = Number(calendar.events_in || 0) + changed;\n    if (answer.nextPageToken) {\n      page = answer.nextPageToken;\n      // Room for a whole next page (its links' read, two record calls an event at most) and this calendar's own update;\n      // else carry on next run.\n      if (calls + 2 * pageSize + 3 > budget) return keep();\n      continue;\n    }\n    await rec(\"update\", \"cal_calendars\", calendar.id, { sync_token: answer.syncToken || token, page_token: \"\", events_in: total, synced: new Date().toISOString(), problem: \"\" });\n    return { changed, done: true, total };\n  }\n}\n\n// Google's notices (D-213, D-214): each new record in Calendar news names a channel and its token; a calendar whose\n// channel and token match is synced once, however many notices came, within the job's 200 record calls. \"sync\" notices\n// only say a channel started. Answers how many calendars were synced and how many events changed.\nasync function main(input) {\n  const seen = new Set();\n  let synced = 0;\n  let changed = 0;\n  for (const change of input.changes) {\n    let headers = {};\n    try { headers = JSON.parse(change.record.headers || \"{}\"); } catch (error) { continue; }\n    const channel = String(headers[\"x-goog-channel-id\"] || \"\");\n    if (!channel || seen.has(channel) || headers[\"x-goog-resource-state\"] === \"sync\") continue;\n    seen.add(channel);\n    const [calendar] = await rec(\"list\", \"cal_calendars\", { where: \"=channel_id == params.channel\", params: { channel }, limit: 1 });\n    if (!calendar || calendar.source !== \"Google\" || calendar.channel_token !== String(headers[\"x-goog-channel-token\"] || \"\")) continue;\n    if (calls + 2 * 50 + 6 > 200 || asked > 3) break;\n    synced += 1;\n    changed += (await syncOne(calendar, 200, 50)).changed;\n  }\n  return { synced, changed };\n}",
       "tests": [
         {
           "name": "notices with their channel's token sync that calendar once, however many came",
@@ -1498,7 +1539,7 @@
       "settings": {
         "every": "15min"
       },
-      "code": "// A run's record calls and Google calls, counted against its limits (50 and 5 for a button, 200 and 5 for a job).\nlet calls = 0;\nlet asked = 0;\nconst rec = (operation, ...args) => { calls += 1; return records[operation](...args); };\nconst google = (input, account) => { asked += 1; return connected.run(\"google-calendar\", \"calendar_info\", input, account || \"\"); };\n// One Google calendar brought up to date (D-215, amended), a share at a time: Google's changes a page at a time, from\n// the page it stopped at (`page_token`) else its sync token (everything again when Google forgot it), each event made,\n// changed or cancelled here by its calendar and Google id. A run stops before its record calls run out, keeping the\n// page it got to, and the next run carries on. An event whose version is the one kept is left alone, so a change made\n// here and coming back changes nothing; an all-day event keeps its day, placed at midday UTC so every time zone shows it\n// on that day.\nconst midday = (day) => day + \"T12:00:00.000Z\";\nconst dayBefore = (day) => new Date(Date.parse(day + \"T00:00:00Z\") - 86400000).toISOString().slice(0, 10);\nfunction placed(event) {\n  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(String(event.start))) {\n    const last = event.end ? dayBefore(event.end) : event.start;\n    return { starts: midday(event.start), ends: midday(last < event.start ? event.start : last), allDay: true, day: event.start };\n  }\n  return { starts: new Date(event.start).toISOString(), ends: event.end ? new Date(event.end).toISOString() : null, allDay: false, day: null };\n}\nasync function syncOne(given, budget, pageSize) {\n  // The calendar's row first, so a second sync of it at the same moment (another server's) waits for this run to end\n  // and then reads the links it made, never making the same events twice; then the row as it is now.\n  await rec(\"update\", \"cal_calendars\", given.id, { sync_started: new Date().toISOString() });\n  const calendar = (await rec(\"get\", \"cal_calendars\", given.id)) || given;\n  let token = calendar.sync_token || \"\";\n  let page = calendar.page_token || \"\";\n  let changed = 0;\n  const ask = () => google({ action: \"changes\", calendarId: calendar.external_id || \"primary\", syncToken: token, pageToken: page, pageSize }, calendar.account);\n  const keep = async () => {\n    await rec(\"update\", \"cal_calendars\", calendar.id, { sync_token: token, page_token: page, events_in: Number(calendar.events_in || 0) + changed, problem: \"\" });\n    return { changed, done: false, total: Number(calendar.events_in || 0) + changed };\n  };\n  for (;;) {\n    // Two Google calls left at least (a page, and asking again from scratch when Google forgot the token); else next run.\n    if (asked > 3) return keep();\n    let answer = await ask();\n    if (answer && answer.expired) {\n      token = \"\";\n      page = \"\";\n      answer = await ask();\n    }\n    if (!answer || answer.error) {\n      await rec(\"update\", \"cal_calendars\", calendar.id, { problem: \"Google didn't answer: \" + String((answer && answer.error) || \"no answer\") });\n      return { changed, done: false };\n    }\n    // The page's links in one read, by Google id (a page holds at most 50 events).\n    const ids = (answer.events || []).map((event) => String(event.id));\n    const links = new Map(ids.length\n      ? (await rec(\"list\", \"cal_event_links\", { where: \"=calendar == params.calendar && external_id in params.ids\", params: { calendar: calendar.id, ids }, limit: 100 })).map((link) => [link.external_id, link])\n      : []);\n    for (const event of answer.events || []) {\n      const link = links.get(String(event.id));\n      if (link && link.etag === event.etag) continue;\n      if (event.cancelled) {\n        if (link) await rec(\"update\", \"events\", link.event, { status: \"Cancelled\" });\n      } else {\n        const where = placed(event);\n        const values = { title: event.title || \"(no title)\", starts: where.starts, ends: where.ends, notes: event.description || \"\" };\n        if (link) {\n          await rec(\"update\", \"events\", link.event, values);\n          await rec(\"update\", \"cal_event_links\", link.id, { etag: event.etag, changed_here: false, all_day: where.allDay, day: where.day });\n        } else {\n          const made = await rec(\"create\", \"events\", { ...values, status: \"Confirmed\" });\n          await rec(\"create\", \"cal_event_links\", { event: made.id, calendar: calendar.id, external_id: String(event.id), etag: event.etag, all_day: where.allDay, day: where.day });\n        }\n      }\n      changed += 1;\n    }\n    const total = Number(calendar.events_in || 0) + changed;\n    if (answer.nextPageToken) {\n      page = answer.nextPageToken;\n      // Room for a whole next page (its links' read, two record calls an event at most) and this calendar's own update;\n      // else carry on next run.\n      if (calls + 2 * pageSize + 3 > budget) return keep();\n      continue;\n    }\n    await rec(\"update\", \"cal_calendars\", calendar.id, { sync_token: answer.syncToken || token, page_token: \"\", events_in: total, synced: new Date().toISOString(), problem: \"\" });\n    return { changed, done: true, total };\n  }\n}\n\n// Every 15 minutes each linked calendar is brought up to date too (D-215, amended): one still linking carries on, and a\n// notice Google never sent is caught; the calendars synced longest ago first, while the run's record calls last.\nasync function main() {\n  let changed = 0;\n  for (const calendar of await rec(\"list\", \"cal_calendars\", { where: \"=source == \\\"Google\\\"\", sort: \"synced\", limit: 20 })) {\n    if (calls + 2 * 50 + 6 > 200 || asked > 3) break;\n    changed += (await syncOne(calendar, 200, 50)).changed;\n  }\n  return { changed, recordCalls: calls };\n}",
+      "code": "// A run's record calls and Google calls, counted against its limits (50 and 5 for a button, 200 and 5 for a job).\nlet calls = 0;\nlet asked = 0;\nconst rec = (operation, ...args) => { calls += 1; return records[operation](...args); };\n// Google's refusal comes thrown: kept as the answer's error, so the calendar's Problem says why and a run goes on.\nconst google = async (input, account) => {\n  asked += 1;\n  try {\n    return await connected.run(\"google-calendar\", \"calendar_info\", input, account || \"\");\n  } catch (error) {\n    return { error: String((error && error.message) || error) };\n  }\n};\n// One Google calendar brought up to date (D-215, amended), a share at a time: Google's changes a page at a time, from\n// the page it stopped at (`page_token`) else its sync token (everything again when Google forgot it), each event made,\n// changed or cancelled here by its calendar and Google id. A run stops before its record calls run out, keeping the\n// page it got to, and the next run carries on. An event whose version is the one kept is left alone, so a change made\n// here and coming back changes nothing; an all-day event keeps its day, placed at midday UTC so every time zone shows it\n// on that day.\nconst midday = (day) => day + \"T12:00:00.000Z\";\nconst dayBefore = (day) => new Date(Date.parse(day + \"T00:00:00Z\") - 86400000).toISOString().slice(0, 10);\nfunction placed(event) {\n  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(String(event.start))) {\n    const last = event.end ? dayBefore(event.end) : event.start;\n    return { starts: midday(event.start), ends: midday(last < event.start ? event.start : last), allDay: true, day: event.start };\n  }\n  return { starts: new Date(event.start).toISOString(), ends: event.end ? new Date(event.end).toISOString() : null, allDay: false, day: null };\n}\nasync function syncOne(given, budget, pageSize) {\n  // The calendar's row first, so a second sync of it at the same moment (another server's) waits for this run to end\n  // and then reads the links it made, never making the same events twice; then the row as it is now.\n  await rec(\"update\", \"cal_calendars\", given.id, { sync_started: new Date().toISOString() });\n  const calendar = (await rec(\"get\", \"cal_calendars\", given.id)) || given;\n  let token = calendar.sync_token || \"\";\n  let page = calendar.page_token || \"\";\n  let changed = 0;\n  const ask = () => google({ action: \"changes\", calendarId: calendar.external_id || \"primary\", syncToken: token, pageToken: page, pageSize }, calendar.account);\n  const keep = async () => {\n    await rec(\"update\", \"cal_calendars\", calendar.id, { sync_token: token, page_token: page, events_in: Number(calendar.events_in || 0) + changed, problem: \"\" });\n    return { changed, done: false, total: Number(calendar.events_in || 0) + changed };\n  };\n  for (;;) {\n    // Two Google calls left at least (a page, and asking again from scratch when Google forgot the token); else next run.\n    if (asked > 3) return keep();\n    let answer = await ask();\n    if (answer && answer.expired) {\n      token = \"\";\n      page = \"\";\n      answer = await ask();\n    }\n    if (!answer || answer.error) {\n      // Why, and what the person does: the calendar's page shows it, and the Calendars list marks the calendar.\n      const failed = String((answer && answer.error) || \"no answer\").replace(/[.\\s]+$/, \"\");\n      const problem = \"Syncing with Google failed: \" + failed + \". Check the calendar's Google account and calendar id; it's tried again every 15 minutes.\";\n      await rec(\"update\", \"cal_calendars\", calendar.id, { problem });\n      return { changed, done: false, failed, problem };\n    }\n    // The page's links in one read, by Google id (a page holds at most 50 events).\n    const ids = (answer.events || []).map((event) => String(event.id));\n    const links = new Map(ids.length\n      ? (await rec(\"list\", \"cal_event_links\", { where: \"=calendar == params.calendar && external_id in params.ids\", params: { calendar: calendar.id, ids }, limit: 100 })).map((link) => [link.external_id, link])\n      : []);\n    for (const event of answer.events || []) {\n      const link = links.get(String(event.id));\n      if (link && link.etag === event.etag) continue;\n      if (event.cancelled) {\n        if (link) await rec(\"update\", \"events\", link.event, { status: \"Cancelled\" });\n      } else {\n        const where = placed(event);\n        const values = { title: event.title || \"(no title)\", starts: where.starts, ends: where.ends, notes: event.description || \"\" };\n        if (link) {\n          await rec(\"update\", \"events\", link.event, values);\n          await rec(\"update\", \"cal_event_links\", link.id, { etag: event.etag, changed_here: false, all_day: where.allDay, day: where.day });\n        } else {\n          const made = await rec(\"create\", \"events\", { ...values, status: \"Confirmed\" });\n          await rec(\"create\", \"cal_event_links\", { event: made.id, calendar: calendar.id, external_id: String(event.id), etag: event.etag, all_day: where.allDay, day: where.day });\n        }\n      }\n      changed += 1;\n    }\n    const total = Number(calendar.events_in || 0) + changed;\n    if (answer.nextPageToken) {\n      page = answer.nextPageToken;\n      // Room for a whole next page (its links' read, two record calls an event at most) and this calendar's own update;\n      // else carry on next run.\n      if (calls + 2 * pageSize + 3 > budget) return keep();\n      continue;\n    }\n    await rec(\"update\", \"cal_calendars\", calendar.id, { sync_token: answer.syncToken || token, page_token: \"\", events_in: total, synced: new Date().toISOString(), problem: \"\" });\n    return { changed, done: true, total };\n  }\n}\n\n// Every 15 minutes each linked calendar is brought up to date too (D-215, amended): one still linking carries on, and a\n// notice Google never sent is caught; the calendars synced longest ago first, while the run's record calls last.\n// Each calendar Google refused is named in the answer, with its problem's words.\nasync function main() {\n  let changed = 0;\n  const problems = [];\n  for (const calendar of await rec(\"list\", \"cal_calendars\", { where: \"=source == \\\"Google\\\"\", sort: \"synced\", limit: 20 })) {\n    if (calls + 2 * 50 + 6 > 200 || asked > 3) break;\n    const read = await syncOne(calendar, 200, 50);\n    changed += read.changed;\n    if (read.problem) problems.push(calendar.name + \": \" + read.problem);\n  }\n  return problems.length ? { changed, recordCalls: calls, problems } : { changed, recordCalls: calls };\n}",
       "tests": [
         {
           "name": "an event cancelled in Google is cancelled here",
@@ -2043,6 +2084,40 @@
               "syncToken": ""
             }
           }
+        },
+        {
+          "name": "a calendar Google refuses to sync keeps why and what to do as its problem, named in the run's answer",
+          "input": {},
+          "expect": {
+            "changed": 0,
+            "recordCalls": 4,
+            "problems": [
+              "Family: Syncing with Google failed: Not Found. Check the calendar's Google account and calendar id; it's tried again every 15 minutes."
+            ]
+          },
+          "records": {
+            "cal_calendars": [
+              {
+                "name": "Family",
+                "source": "Google",
+                "account": "pat@example.com",
+                "external_id": "family@group",
+                "sync_token": "t1",
+                "page_token": "",
+                "events_in": 3,
+                "channel_id": "ch-1",
+                "channel_token": "secret-1",
+                "channel_resource": "res-9"
+              }
+            ],
+            "events": [],
+            "cal_event_links": []
+          },
+          "connected": {
+            "google-calendar.calendar_info": {
+              "error": "Not Found"
+            }
+          }
         }
       ]
     },
@@ -2053,7 +2128,7 @@
       "settings": {
         "every": "hour"
       },
-      "code": "// A run's record calls and Google calls, counted against its limits (50 and 5 for a button, 200 and 5 for a job).\nlet calls = 0;\nlet asked = 0;\nconst rec = (operation, ...args) => { calls += 1; return records[operation](...args); };\nconst google = (input, account) => { asked += 1; return connected.run(\"google-calendar\", \"calendar_info\", input, account || \"\"); };\n\n// A channel for Google's notices at the app's webhook (D-213); the calendar's old one stopped first, so none is left open.\nasync function openChannel(calendar) {\n  if (calendar.channel_id && calendar.channel_resource) {\n    await google({ action: \"stop\", channelId: calendar.channel_id, resourceId: calendar.channel_resource }, calendar.account);\n  }\n  const address = await webhooks.address(\"google\", { table: \"cal_pushes\" });\n  const channelId = \"cal-\" + calendar.id + \"-\" + Date.now();\n  // From the server's random source, not the clock (D-217): Google echoes it on each notice.\n  const channelToken = await webhooks.token();\n  const watch = await google({ action: \"watch\", calendarId: calendar.external_id, address, channelId, channelToken }, calendar.account);\n  if (!watch || watch.error) {\n    await rec(\"update\", \"cal_calendars\", calendar.id, { channel_id: \"\", channel_token: \"\", channel_resource: \"\", channel_ends: null, problem: \"Google won't send changes, so they come in every 15 minutes, and it's asked again within the hour: \" + String((watch && watch.error) || \"no answer\") });\n    return false;\n  }\n  await rec(\"update\", \"cal_calendars\", calendar.id, { channel_id: channelId, channel_token: channelToken, channel_resource: watch.resourceId || \"\", channel_ends: watch.ends || null, problem: \"\" });\n  return true;\n}\n\n// Google's channels last a week (D-214, amended): every hour, a linked calendar whose channel ends within two days, or\n// that has none because Google refused one, gets a new one, the old one stopped, two calendars a run (each takes two of\n// the run's five Google calls), so changes keep coming in.\nasync function main() {\n  const soon = new Date(Date.now() + 2 * 86400000).toISOString();\n  let opened = 0;\n  for (const calendar of await rec(\"list\", \"cal_calendars\", { where: \"=source == \\\"Google\\\" && (channel_id == \\\"\\\" || channel_ends < params.soon)\", params: { soon }, sort: \"channel_ends\", limit: 20 })) {\n    if (asked + 2 > 5) break;\n    if (await openChannel(calendar)) opened += 1;\n  }\n  return opened;\n}",
+      "code": "// A run's record calls and Google calls, counted against its limits (50 and 5 for a button, 200 and 5 for a job).\nlet calls = 0;\nlet asked = 0;\nconst rec = (operation, ...args) => { calls += 1; return records[operation](...args); };\n// Google's refusal comes thrown: kept as the answer's error, so the calendar's Problem says why and a run goes on.\nconst google = async (input, account) => {\n  asked += 1;\n  try {\n    return await connected.run(\"google-calendar\", \"calendar_info\", input, account || \"\");\n  } catch (error) {\n    return { error: String((error && error.message) || error) };\n  }\n};\n\n// A channel for Google's notices at the app's webhook (D-213); the calendar's old one stopped first, so none is left open.\n// Its problem is its own (channel_problem), so a sync's outcome never clears it, nor its outcome the sync's problem.\nasync function openChannel(calendar) {\n  if (calendar.channel_id && calendar.channel_resource) {\n    await google({ action: \"stop\", channelId: calendar.channel_id, resourceId: calendar.channel_resource }, calendar.account);\n  }\n  const address = await webhooks.address(\"google\", { table: \"cal_pushes\" });\n  const channelId = \"cal-\" + calendar.id + \"-\" + Date.now();\n  // From the server's random source, not the clock (D-217): Google echoes it on each notice.\n  const channelToken = await webhooks.token();\n  const watch = await google({ action: \"watch\", calendarId: calendar.external_id, address, channelId, channelToken }, calendar.account);\n  if (!watch || watch.error) {\n    await rec(\"update\", \"cal_calendars\", calendar.id, { channel_id: \"\", channel_token: \"\", channel_resource: \"\", channel_ends: null, channel_problem: \"Google won't send changes, so they come in every 15 minutes, and it's asked again within the hour: \" + String((watch && watch.error) || \"no answer\").replace(/[.\\s]+$/, \"\") + \".\" });\n    return false;\n  }\n  await rec(\"update\", \"cal_calendars\", calendar.id, { channel_id: channelId, channel_token: channelToken, channel_resource: watch.resourceId || \"\", channel_ends: watch.ends || null, channel_problem: \"\" });\n  return true;\n}\n\n// Google's channels last a week (D-214, amended): every hour, a linked calendar whose channel ends within two days, or\n// that has none because Google refused one, gets a new one, the old one stopped, two calendars a run (each takes two of\n// the run's five Google calls), so changes keep coming in.\nasync function main() {\n  const soon = new Date(Date.now() + 2 * 86400000).toISOString();\n  let opened = 0;\n  for (const calendar of await rec(\"list\", \"cal_calendars\", { where: \"=source == \\\"Google\\\" && (channel_id == \\\"\\\" || channel_ends < params.soon)\", params: { soon }, sort: \"channel_ends\", limit: 20 })) {\n    if (asked + 2 > 5) break;\n    if (await openChannel(calendar)) opened += 1;\n  }\n  return opened;\n}",
       "tests": [
         {
           "name": "a channel ending soon is replaced",
@@ -2132,7 +2207,7 @@
       "key": "unlink_calendar",
       "kind": "action",
       "summary": "Unlinks a calendar from Google: its events stay here.",
-      "code": "// Unlinks a calendar (D-214, amended): Google stops sending its changes, and its events stay here as the home's own. Its\n// events' links stay as they are: a link counts only while its calendar is linked to Google, so nothing is done event by\n// event, however many there are.\nasync function main(input) {\n  const calendar = await records.get(\"cal_calendars\", String(input.id || \"\"));\n  if (!calendar) return { notify: \"That calendar is no longer here.\" };\n  if (calendar.channel_id && calendar.channel_resource) {\n    await connected.run(\"google-calendar\", \"calendar_info\", { action: \"stop\", channelId: calendar.channel_id, resourceId: calendar.channel_resource }, calendar.account);\n  }\n  await records.update(\"cal_calendars\", calendar.id, { source: \"This app\", sync_token: \"\", page_token: \"\", channel_id: \"\", channel_token: \"\", channel_resource: \"\", channel_ends: null });\n  return { notify: \"Unlinked: its events stay here, and Google's changes no longer come in.\" };\n}",
+      "code": "// Unlinks a calendar (D-214, amended): Google stops sending its changes, and its events stay here as the home's own. Its\n// events' links stay as they are: a link counts only while its calendar is linked to Google, so nothing is done event by\n// event, however many there are.\nasync function main(input) {\n  const calendar = await records.get(\"cal_calendars\", String(input.id || \"\"));\n  if (!calendar) return { notify: \"That calendar is no longer here.\" };\n  // Asking Google to stop is a courtesy: a calendar unlinks even when Google no longer answers (access taken back), and\n  // a notice still coming in names a calendar no longer linked, so it changes nothing.\n  if (calendar.channel_id && calendar.channel_resource) {\n    try {\n      await connected.run(\"google-calendar\", \"calendar_info\", { action: \"stop\", channelId: calendar.channel_id, resourceId: calendar.channel_resource }, calendar.account);\n    } catch (error) {\n      // Unlinked all the same.\n    }\n  }\n  await records.update(\"cal_calendars\", calendar.id, { source: \"This app\", sync_token: \"\", page_token: \"\", channel_id: \"\", channel_token: \"\", channel_resource: \"\", channel_ends: null });\n  return { notify: \"Unlinked: its events stay here, and Google's changes no longer come in.\" };\n}",
       "tests": [
         {
           "name": "Google stops sending, and the events stay",
@@ -2173,6 +2248,46 @@
               "stopped": true
             }
           }
+        },
+        {
+          "name": "it unlinks even when Google no longer answers, and the events stay",
+          "input": {
+            "id": "1"
+          },
+          "expect": {
+            "notify": "Unlinked: its events stay here, and Google's changes no longer come in."
+          },
+          "records": {
+            "cal_calendars": [
+              {
+                "name": "Family",
+                "source": "Google",
+                "account": "pat@example.com",
+                "external_id": "family@group",
+                "sync_token": "t1",
+                "channel_id": "ch-1",
+                "channel_token": "secret-1",
+                "channel_resource": "res-9"
+              }
+            ],
+            "cal_event_links": [
+              {
+                "event": "1",
+                "calendar": "1",
+                "external_id": "g-1"
+              }
+            ],
+            "events": [
+              {
+                "title": "Dentist"
+              }
+            ]
+          },
+          "connected": {
+            "google-calendar.calendar_info": {
+              "error": "Token has been expired or revoked."
+            }
+          }
         }
       ]
     }
@@ -2209,7 +2324,7 @@
         }
       ]
     },
-    "brief": "The home's calendar: its own events and the events of linked Google calendars, on the shared events table. A linked event changes in Google first; its Google id and version are in Linked events, and what the home adds to any event is in Event details.",
+    "brief": "The home's calendar: its own events and the events of linked Google calendars, on the shared events table. A linked event changes in Google first; its Google id and version are in Linked events, and what the home adds to any event is in Event details. A linked calendar's Problem says why Google wouldn't sync it and what to do; its Live changes problem why Google won't send its changes, which then come in every 15 minutes.",
     "formulas": {
       "day_group": {
         "params": [
@@ -2352,6 +2467,10 @@
             "name": "calendar",
             "title": "=row.name",
             "supporting": "=row.source == \"Google\" ? row.account : \"Kept in this app\"",
+            "chip": {
+              "value": "=row.source == \"Google\" && (row.problem != \"\" || row.channel_problem != \"\") ? \"Problem\" : \"\"",
+              "tone": "=row.problem != \"\" ? \"danger\" : \"warning\""
+            },
             "open": "calendar",
             "preset": {
               "source": "This app"
@@ -2377,6 +2496,20 @@
             "name": "calendar",
             "title": "=row.name",
             "subtitle": "=row.source",
+            "notices": [
+              {
+                "tone": "danger",
+                "title": "Not syncing with Google",
+                "text": "=row.problem",
+                "showIf": "=row.source == \"Google\" && row.problem != \"\""
+              },
+              {
+                "tone": "warning",
+                "title": "No live changes from Google",
+                "text": "=row.channel_problem",
+                "showIf": "=row.source == \"Google\" && row.channel_problem != \"\""
+              }
+            ],
             "fields": [
               {
                 "field": "account",
@@ -2392,11 +2525,6 @@
                 "field": "synced",
                 "label": "Last synced",
                 "icon": "clock"
-              },
-              {
-                "field": "problem",
-                "label": "Problem",
-                "icon": "alert"
               }
             ],
             "actions": [
@@ -2605,8 +2733,143 @@
           }
         ]
       }
-    }
+    },
+    "tests": [
+      {
+        "name": "A calendar Google won't sync is marked, and its page says why and what to do",
+        "given": [
+          {
+            "table": "cal_calendars",
+            "values": {
+              "name": "Family",
+              "source": "Google",
+              "account": "pat@example.com",
+              "external_id": "family@group",
+              "problem": "Syncing with Google failed: Not Found. Check the calendar's Google account and calendar id; it's tried again every 15 minutes."
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "calendars",
+            "expect": {
+              "shows": [
+                "Family",
+                "Problem"
+              ]
+            }
+          },
+          {
+            "press": "content/0/onOpen",
+            "row": {
+              "name": "Family"
+            },
+            "expect": {
+              "shows": [
+                "Not syncing with Google",
+                "Syncing with Google failed: Not Found. Check the calendar's Google account and calendar id; it's tried again every 15 minutes."
+              ],
+              "hides": [
+                "No live changes from Google"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A calendar Google won't send changes for says they come every 15 minutes",
+        "given": [
+          {
+            "table": "cal_calendars",
+            "values": {
+              "name": "Family",
+              "source": "Google",
+              "account": "pat@example.com",
+              "external_id": "family@group",
+              "channel_problem": "Google won't send changes, so they come in every 15 minutes, and it's asked again within the hour: Not Found."
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "calendars",
+            "expect": {
+              "shows": [
+                "Family",
+                "Problem"
+              ]
+            }
+          },
+          {
+            "press": "content/0/onOpen",
+            "row": {
+              "name": "Family"
+            },
+            "expect": {
+              "shows": [
+                "No live changes from Google",
+                "Google won't send changes, so they come in every 15 minutes, and it's asked again within the hour: Not Found."
+              ],
+              "hides": [
+                "Not syncing with Google"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A calendar without a problem, or no longer linked, shows none",
+        "given": [
+          {
+            "table": "cal_calendars",
+            "values": {
+              "name": "Family",
+              "source": "Google",
+              "account": "pat@example.com",
+              "external_id": "family@group"
+            }
+          },
+          {
+            "table": "cal_calendars",
+            "values": {
+              "name": "Old",
+              "source": "This app",
+              "problem": "Syncing with Google failed: Not Found. Check the calendar's Google account and calendar id; it's tried again every 15 minutes.",
+              "channel_problem": "Google won't send changes, so they come in every 15 minutes, and it's asked again within the hour: Not Found."
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "calendars",
+            "expect": {
+              "shows": [
+                "Family",
+                "Old"
+              ],
+              "hides": [
+                "Problem"
+              ]
+            }
+          },
+          {
+            "press": "content/0/onOpen",
+            "row": {
+              "name": "Old"
+            },
+            "expect": {
+              "hides": [
+                "Not syncing with Google",
+                "No live changes from Google",
+                "Syncing with Google failed"
+              ]
+            }
+          }
+        ]
+      }
+    ]
   },
+  "sampleDay": "2026-12-03",
   "sample": {
     "events": [
       {

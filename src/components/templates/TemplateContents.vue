@@ -102,6 +102,11 @@ const paragraphs = (text) => String(text || "").split(/\n\s*\n/u).map((part) => 
   cursor: pointer;
 }
 
+.mb-tcontents__item:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
+}
+
 .mb-tcontents__item[aria-pressed="true"] {
   background: rgb(var(--v-theme-surface-variant));
 }
@@ -117,6 +122,8 @@ const paragraphs = (text) => String(text || "").split(/\n\s*\n/u).map((part) => 
 }
 
 .mb-tcontents__panel {
+  /* A long address in a skill's steps breaks rather than widening the page past a phone's edge. */
+  overflow-wrap: anywhere;
   padding: 18px 20px;
   border-radius: 16px;
   background: rgb(var(--v-theme-surface-variant));

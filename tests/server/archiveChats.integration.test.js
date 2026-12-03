@@ -62,14 +62,16 @@ async function setup(context, { pausedWatches = [] } = {}) {
   const parts = await startBotParts(knex, context);
   const turns = [];
   const watchCalls = [];
+  const watchReasons = [];
   bots = createBotsService(serviceDoubles({
     knex,
     ...parts,
     approvals: { decide: async () => "allow" },
     apps: {
       watches: {
-        pauseIn: async (where) => {
+        pauseIn: async (where, _options, how) => {
           watchCalls.push(where);
+          watchReasons.push(how?.reason ?? null);
           return pausedWatches.filter((watch) => (where.chatBotIds || []).includes(watch.chatBotId));
         }
       }
@@ -107,7 +109,7 @@ async function setup(context, { pausedWatches = [] } = {}) {
     workspace_id: homeId, chat_bot_id: await seatIn(chatId), made_by: madeBy, name, schedule: "Every morning", cron: "0 8 * * *",
     timezone: "UTC", instructions: "Say hello", enabled: true, next_run_at: knex.raw("now() + interval '1 hour'")
   }).returning("*"))[0];
-  return { knex, parts, bots, as, homeId, otherHome, pat, kim, bot, turns, watchCalls, chatBy, seatIn, say, listed, routine };
+  return { knex, parts, bots, as, homeId, otherHome, pat, kim, bot, turns, watchCalls, watchReasons, chatBy, seatIn, say, listed, routine };
 }
 
 /** The bots routes on the real service and records: one route called as a member's request in the home. */
@@ -191,6 +193,9 @@ test("each refusal: a member's archive of a chat she didn't start, the everyone 
   await assert.rejects(bots.chats.archive(String(family), as(pat)), refused(409, "bots_chat_everyone"));
   // Nor deleted: it's the home's, for as long as the home has people.
   await assert.rejects(bots.chats.remove(String(family), as(pat)), refused(409, "bots_chat_everyone"));
+  // Each says so in its own words: what can't be done to it, and why.
+  await assert.rejects(bots.chats.archive(String(family), as(pat)), { message: "The home's everyone chat isn't archived: everyone in the home is in it." });
+  await assert.rejects(bots.chats.remove(String(family), as(pat)), { message: "The home's everyone chat can't be deleted: everyone in the home is in it, for as long as the home has people." });
   assert.ok(await knex("conversations").where({ id: family }).first("id"), "the everyone chat is still there");
   // A Private chat isn't archived for everyone, even by its maker, an owner (plan 5.1): each of its people hides it for
   // themselves, and it stays in the others' lists. Someone in it who may not manage it hears that first.
@@ -218,7 +223,7 @@ test("each refusal: a member's archive of a chat she didn't start, the everyone 
 
 test("archiving pauses a chat's routines and watches with a line, nothing runs there, and they stay paused after unarchiving", async (context) => {
   const pausedWatches = [];
-  const { knex, bots, as, pat, kim, turns, watchCalls, chatBy, seatIn, routine } = await setup(context, { pausedWatches });
+  const { knex, bots, as, pat, kim, turns, watchCalls, watchReasons, chatBy, seatIn, routine } = await setup(context, { pausedWatches });
   const plans = await chatBy(kim, "Plans", [pat]);
   const budget = await chatBy(pat, "Budget", [kim]);
   const inPlans = await routine(plans, "Morning brief");
@@ -230,6 +235,7 @@ test("archiving pauses a chat's routines and watches with a line, nothing runs t
   assert.deepEqual([paused.enabled, paused.next_run_at], [false, null], "its routine paused");
   assert.equal((await knex("bot_routines").where({ id: inBudget.id }).first()).enabled, true, "another chat's runs on");
   assert.deepEqual(watchCalls, [{ chatBotIds: [await seatIn(plans)] }], "its watches pause");
+  assert.deepEqual(watchReasons, ["chat_archived"], "because its chat was archived, which they say where they're listed");
   const line = await knex("messages").where({ conversation_id: plans, kind: "event" }).orderBy("id", "desc").first();
   assert.equal(line?.body.text, "Paused while archived");
   assert.equal(line.body.detail, "This chat was archived, so its routine \"Morning brief\", watch \"New deals\" paused. They stay paused when it's unarchived: resume them here.");

@@ -1,9 +1,11 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from "vue";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { useRoute } from "vue-router";
 import ShellUpButton from "@jskit-ai/shell-web/client/components/ShellUpButton";
 import FieldRemoval from "./FieldRemoval.vue";
 import RecordDialog from "./RecordDialog.vue";
+import AppPictureFailed from "./AppPictureFailed.vue";
 import { appsApi, errorText } from "./appsApi.js";
 import { fileUrl } from "@/components/mercbot/filesApi.js";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
@@ -13,6 +15,7 @@ import { accessOf, isCalculated, isPersonal, isPrivate, isRollup } from "@local/
 import { actorName, showValue, whenText as when } from "./appRuntime.js";
 import { exportTable, importRows, matchColumns, readSheetFile } from "./sheets.js";
 import { useSnackbar } from "./useSnackbar.js";
+import { useReturnFocus } from "../mercbot/useReturnFocus.js";
 
 // One table as a spreadsheet (D-35): search, sort, pages, add and edit records, mark obsolete
 // (never delete) and restore, each record's history, and CSV/Excel import and export. Every write
@@ -34,10 +37,13 @@ const search = ref("");
 const showObsolete = ref(false);
 const editor = reactive({ open: false, record: null });
 // A record's history, 50 changes at a time, newest first: `more` while older ones remain (Show older).
-const history = reactive({ open: false, record: null, events: [], loading: false, more: false });
+// One that couldn't load says so in the drawer (`problem`), with Try again, never "No changes recorded."
+const history = reactive({ open: false, record: null, events: [], loading: false, more: false, problem: "" });
 const { snackbar, notify } = useSnackbar();
 const fieldsDialog = reactive({ open: false, removing: null });
 const importing = reactive({ open: false, file: null, rows: [], match: null, problem: "", errors: [], busy: false });
+useReturnFocus(() => fieldsDialog.open);
+useReturnFocus(() => importing.open);
 const exporting = ref(false);
 // Who may see and change the table's records (D-138): the home's owners and admins choose.
 const canManage = ref(false);
@@ -47,6 +53,7 @@ const LEVELS = [
   { value: "people", title: "Owners, admins and people I choose" }
 ];
 const access = reactive({ open: false, read: "everyone", change: "everyone", people: [], busy: false, problem: "" });
+useReturnFocus(() => access.open);
 const tableEntry = computed(() => tables.value.find((entry) => entry.key === key.value));
 const personItems = computed(() => people.value.map((person) => ({ value: String(person.id), title: person.name })));
 function openAccess() {
@@ -68,6 +75,9 @@ async function saveAccess() {
 }
 
 const fields = computed(() => (table.value?.fields || []).filter((field) => !field.obsolete));
+// A record's picture that couldn't load (`pictureFailed`, by its file's path) says so in its 32px box (AppPictureFailed).
+const failedPictures = reactive(new Set());
+const pictureFailed = (path) => failedPictures.add(path);
 // What this table links to, what links to it and what extends it (D-130), each opening that table.
 const links = computed(() => {
   const found = linksOf(tableEntry.value, tables.value);
@@ -115,7 +125,8 @@ async function load() {
     records.value = result.records;
     total.value = result.total ?? result.records.length;
   } catch (error) {
-    if (turn === reads) problem.value = error?.status === 404 ? "This table doesn't exist in this home." : "The table couldn't load.";
+    // A refusal (a private table, D-138) says the server's own words.
+    if (turn === reads) problem.value = error?.status === 404 ? "This table doesn't exist in this home." : errorText(error, "The table couldn't load.");
   } finally {
     if (turn === reads) loading.value = false;
   }
@@ -136,6 +147,12 @@ watch(search, () => {
   }, 300);
 });
 watch(showObsolete, load);
+// What the table says with no rows: nothing yet, or nothing matching the search, which it offers to clear; nothing while
+// its read failed, which the alert above says.
+const noData = computed(() => (problem.value ? "" : search.value ? "Nothing matches that search." : "No records yet."));
+const clearSearch = () => {
+  search.value = "";
+};
 // Another table (a Related or links chip): the open record belongs to the one before, so its dialog closes, and it starts
 // at its first page in its own order (the sort named a field of the table before).
 watch(key, () => {
@@ -162,7 +179,7 @@ async function setObsolete(record, obsolete) {
 }
 
 async function openHistory(record) {
-  Object.assign(history, { open: true, record, events: [], loading: true, more: false });
+  Object.assign(history, { open: true, record, events: [], loading: true, more: false, problem: "" });
   await moreHistory();
 }
 
@@ -171,13 +188,14 @@ async function moreHistory() {
   const record = history.record;
   const before = history.events.at(-1)?.id ?? null;
   history.loading = true;
+  history.problem = "";
   try {
     const page = await appsApi.recordHistory(key.value, record.id, before);
     if (history.record !== record) return;
     history.events = [...history.events, ...page.events];
     history.more = Boolean(page.more);
   } catch (error) {
-    fail(error);
+    if (history.record === record) history.problem = errorText(error, "The history couldn't load.");
   } finally {
     history.loading = false;
   }
@@ -251,7 +269,7 @@ const titleOf = (record) => (record ? String(record[table.value?.titleFieldId] ?
       <v-btn variant="text" :disabled="!table" prepend-icon="$uploadArrow" @click="openImport">Import</v-btn>
       <v-menu content-class="mb-popover">
         <template #activator="{ props: menuProps }">
-          <v-btn v-bind="menuProps" variant="text" :disabled="!table || exporting" prepend-icon="$download">{{ exporting ? "Exporting…" : "Export" }}</v-btn>
+          <v-btn v-bind="menuProps" v-pending="exporting" variant="text" :disabled="!table" prepend-icon="$download">Export</v-btn>
         </template>
         <v-list density="compact">
           <v-list-item title="CSV (.csv)" @click="download('csv')" />
@@ -262,7 +280,10 @@ const titleOf = (record) => (record ? String(record[table.value?.titleFieldId] ?
     </header>
 
     <main class="apps-table__main">
-      <v-alert v-if="problem" type="error" variant="tonal" class="mb-4">{{ problem }}</v-alert>
+      <v-alert v-if="problem" type="error" variant="tonal" density="compact" class="mb-4" data-testid="apps-table-problem">
+        {{ problem }}
+        <template #append><v-btn variant="text" size="small" @click="load">Try again</v-btn></template>
+      </v-alert>
       <div class="d-flex align-center flex-wrap ga-4 mb-4">
         <v-text-field v-model="search" label="Search" density="comfortable" variant="outlined" hide-details clearable class="apps-table__search" />
         <v-switch v-model="showObsolete" label="Show obsolete" color="primary" inset hide-details />
@@ -294,7 +315,8 @@ const titleOf = (record) => (record ? String(record[table.value?.titleFieldId] ?
           <template v-for="field in fields" :key="field.id" #[`item.${field.id}`]="{ item }">
             <!-- A record's picture as a thumbnail, its file as a link (D-130); the click opens the file, not the record. -->
             <a v-if="item[field.id]?.path" :href="fileUrl(null, item[field.id].path, { download: field.type !== 'image', chat: null })" target="_blank" rel="noopener" class="d-inline-flex align-center ga-2" @click.stop>
-              <v-img v-if="field.type === 'image'" :src="fileUrl(null, item[field.id].path, { download: false, chat: null })" :alt="item[field.id].name" width="32" height="32" cover rounded="sm" class="flex-grow-0" />
+              <AppPictureFailed v-if="field.type === 'image' && failedPictures.has(item[field.id].path)" :name="item[field.id].name" :size="32" />
+              <v-img v-else-if="field.type === 'image'" :src="fileUrl(null, item[field.id].path, { download: false, chat: null })" :alt="item[field.id].name" width="32" height="32" cover rounded="sm" class="flex-grow-0" @error="pictureFailed(item[field.id].path)" />
               <span v-else>{{ item[field.id].name }}</span>
             </a>
             <span v-else :class="{ 'text-disabled': item.obsolete }">{{ showValue(field, item[field.id]) }}</span>
@@ -315,7 +337,12 @@ const titleOf = (record) => (record ? String(record[table.value?.titleFieldId] ?
               </v-menu>
             </div>
           </template>
-          <template #no-data><span class="text-on-surface-variant">{{ search ? "Nothing matches." : "No records yet." }}</span></template>
+          <template #no-data>
+            <span v-if="noData" class="d-inline-flex align-center flex-wrap ga-2 text-on-surface-variant">
+              {{ noData }}
+              <v-btn v-if="search" variant="text" size="small" @click="clearSearch">Clear search</v-btn>
+            </span>
+          </template>
         </v-data-table-server>
       </v-card>
     </main>
@@ -391,8 +418,8 @@ const titleOf = (record) => (record ? String(record[table.value?.titleFieldId] ?
         </v-alert>
         <div class="d-flex justify-end ga-2 mt-4">
           <v-btn variant="text" :disabled="importing.busy" @click="importing.open = false">Cancel</v-btn>
-          <v-btn color="primary" variant="flat" :disabled="importing.busy || !importing.rows.length || !usedColumns.length || Boolean(importing.problem)" @click="runImport">
-            {{ importing.busy ? "Importing…" : `Import ${importing.rows.length || ""} record${importing.rows.length === 1 ? "" : "s"}` }}
+          <v-btn v-pending="importing.busy" color="primary" variant="flat" :disabled="!importing.rows.length || !usedColumns.length || Boolean(importing.problem)" @click="runImport">
+            {{ `Import ${importing.rows.length || ""} record${importing.rows.length === 1 ? "" : "s"}` }}
           </v-btn>
         </div>
       </v-card>
@@ -402,7 +429,7 @@ const titleOf = (record) => (record ? String(record[table.value?.titleFieldId] ?
       <div class="pa-4">
         <div class="mb-3">History of {{ titleOf(history.record) }}</div>
         <v-skeleton-loader v-if="history.loading && !history.events.length" type="list-item-two-line@3" />
-        <div v-else-if="!history.events.length" class="text-on-surface-variant">No changes recorded.</div>
+        <div v-else-if="!history.events.length && !history.problem" class="text-on-surface-variant">No changes recorded.</div>
         <v-card v-for="event in history.events" :key="event.id" flat class="pa-3 mb-2">
           <div><strong>{{ actorName(event.actor) }}</strong> {{ what[event.action] || event.action }}</div>
           <div class="text-on-surface-variant">{{ when(event.at) }}</div>
@@ -411,7 +438,11 @@ const titleOf = (record) => (record ? String(record[table.value?.titleFieldId] ?
             <span v-if="event.action === 'update'" class="text-on-surface-variant">{{ showValue(fieldById(fieldId), pair[0]) }} → </span>{{ showValue(fieldById(fieldId), pair[1]) }}
           </div>
         </v-card>
-        <v-btn v-if="history.more" variant="text" :disabled="history.loading" @click="moreHistory">{{ history.loading ? "Loading…" : "Show older" }}</v-btn>
+        <v-alert v-if="history.problem" type="error" variant="tonal" density="compact" class="mb-2">
+          {{ history.problem }}
+          <template #append><v-btn variant="text" size="small" @click="moreHistory">Try again</v-btn></template>
+        </v-alert>
+        <v-btn v-else-if="history.more" variant="text" :disabled="history.loading" @click="moreHistory">{{ history.loading ? "Loading…" : "Show older" }}</v-btn>
       </div>
     </v-navigation-drawer>
 

@@ -5,6 +5,7 @@ import { checkApp } from "../shared/check.js";
 import { scriptWrites } from "../shared/listParts.js";
 import { CATALOG, needsOf } from "./tableCatalog.js";
 import { upgradesProblems } from "./dataUpgrades.js";
+import { sampleDayProblems } from "./sampleDays.js";
 import { createScriptChecks } from "./scriptChecks.js";
 import { createScriptPool } from "./scriptPool.js";
 import { BUNDLED_TEMPLATES, useTemplates } from "./templates.js";
@@ -90,7 +91,8 @@ export function templateTables(template) {
 
 /**
  * What's wrong with a set of apps, each problem naming its app: none when every one is whole, passes the save check on
- * its own tables, has sound upgrades, and every script is well formed and passes its own tests.
+ * its own tables, has sound upgrades, a sample with dates names its sampleDay, and every script is well formed and passes
+ * its own tests.
  * @param {ReadonlyArray<any>} templates
  * @param {{ checkScript: Function, runTests: Function }} scriptChecks
  */
@@ -108,6 +110,8 @@ export async function catalogueProblems(templates, { checkScript, runTests }) {
     keys.add(template.key);
     problems.push(...upgradesProblems(template).map((problem) => `${template.key}: ${problem}`));
     const tables = templateTables(template);
+    // A sample with dates names the day it was written for, which installing moves them on from.
+    problems.push(...sampleDayProblems(template, tables));
     const scripts = (template.scripts || []).map((script) => ({
       key: script.key,
       kind: script.kind,

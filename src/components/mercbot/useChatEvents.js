@@ -38,18 +38,24 @@ export function useChatEvents({ store, work, team, onDropped, onComputer, onRoom
 
   // A chat read again: its row as the server answers it, with its working bots' steps, or off the list once the person
   // can't open it (404). A public room the person isn't in joins the list only once it's open here (a visit); the faded
-  // rooms take it in or out either way.
+  // rooms take it in or out either way. News that comes quickly (renamed, then archived) reads it again each time; an
+  // older read that answers after a newer one is dropped, but for the archived chats it was for.
+  const readsOf = new Map();
   async function readChat(chatId, change = "") {
+    const read = (readsOf.get(chatId) || 0) + 1;
+    readsOf.set(chatId, read);
+    const latest = () => readsOf.get(chatId) === read;
     try {
       const sentAt = performance.now();
       const { chat } = await chatsApi.get(chatId);
+      // One of the person's chats archived or unarchived: the archived chats' count, and their first page, again.
+      if (chat.place && (change === "archived" || change === "unarchived")) archived.changed().catch(() => {});
+      if (!latest()) return;
       if (chat.place || store.knowsChat(chatId)) store.updateChat(chat);
       work.chatFromServer([chat], { sentAt });
       onRoom(chatId, chat);
-      // One of the person's chats archived or unarchived: the archived chats' count, and their first page, again.
-      if (chat.place && (change === "archived" || change === "unarchived")) archived.changed().catch(() => {});
     } catch (error) {
-      if (error?.status !== 404) return;
+      if (error?.status !== 404 || !latest()) return;
       drop(chatId);
       onRoom(chatId, null);
     }

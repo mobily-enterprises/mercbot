@@ -1,4 +1,9 @@
+import { createSSRApp, h } from "vue";
+import { renderToString } from "vue/server-renderer";
+import { createVuetify } from "vuetify";
+import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
+import { theme } from "../../src/theme/index.js";
 import { bareMount } from "./bareMount.js";
 
 // A view on its card or in its viewer (D-55): one that isn't there any more (404: retired, D-62) says so; one whose read
@@ -45,6 +50,22 @@ describe("a view's surface whose read didn't answer", () => {
     expect(surface.setup.failed).toBe(false);
     expect(heard).toEqual(["loaded"]);
     surface.unmount();
+  });
+});
+
+describe("a view in its viewer whose read failed", () => {
+  it("offers Try again beside what it says", async () => {
+    calls.answers = [failing(503)];
+    const app = createSSRApp({ render: () => h(ViewSurface, { slug: "deals" }) });
+    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+    app.mixin({
+      async serverPrefetch() {
+        if (this.$.type === ViewSurface) await this.$.setupState.load();
+      }
+    });
+    const html = await renderToString(app);
+    expect(html).toContain("This view couldn&#39;t load.");
+    expect(html).toMatch(/<button[^>]*>(?:(?!<\/button>)[\s\S])*Try again(?:(?!<\/button>)[\s\S])*<\/button>/u);
   });
 });
 

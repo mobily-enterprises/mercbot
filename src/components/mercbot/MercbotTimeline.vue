@@ -175,8 +175,15 @@ function clickRich(event, message) {
   emit("open-skill", link.dataset.skill);
 }
 
-// Screenshots from the chat's computer: skeleton until loaded, then a lightbox.
+// Screenshots from the chat's computer: skeleton until loaded, then a lightbox. One whose picture didn't load (the
+// computer's files cleared) says so in its tile.
 const loadedShots = ref({});
+const failedShots = ref({});
+const shotFailed = (name) => { failedShots.value = { ...failedShots.value, [name]: true }; };
+// A picture a bot drew, a chart or an image attached to a message whose file didn't load (deleted, or the server
+// couldn't send it) says so in its tile, at the tile's size, and opens nothing. Keyed by its address.
+const failedPictures = ref({});
+const pictureFailed = (src) => { failedPictures.value = { ...failedPictures.value, [src]: true }; };
 const lightbox = ref(null);
 // A secure form the bot asked for, open in its dialog.
 const secureForm = ref(null);
@@ -384,10 +391,18 @@ const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
           <template v-for="file in message.body.attachments || []" :key="file.name">
             <!-- A picture the person sent shows as itself. -->
             <span v-if="file.path && /^image\//u.test(file.type || '')" class="mb-bubble__frame">
+              <span
+                v-if="failedPictures[fileOf(message, file.path)]"
+                class="mb-bubble__picture mb-bubble__picture--failed mb-picture-failed"
+                role="img"
+                :aria-label="`Image that couldn't load: ${file.name}`"
+              ><v-icon icon="$image" size="24" aria-hidden="true" /><span class="mb-picture-failed__words">This image couldn't load.</span></span>
               <img
+                v-else
                 class="mb-bubble__picture"
                 :src="fileOf(message, file.path)"
                 :alt="file.name"
+                @error="pictureFailed(fileOf(message, file.path))"
                 @contextmenu.stop="openPictureMenu($event, file.name)"
               >
             </span>
@@ -562,22 +577,28 @@ const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
         class="mb-shots"
         :class="{ 'mb-shots--single': message.body.images.length === 1 }"
       >
-        <button
-          v-for="image in message.body.images"
-          :key="image.name"
-          type="button"
-          class="mb-shot"
-          :aria-label="`Open screenshot: ${image.caption}`"
-          @click="lightbox = { src: shotOf(image.name), caption: image.caption, fileName: image.name }"
-        >
-          <img
-            :src="shotOf(image.name)"
-            :alt="image.caption"
-            :class="{ 'mb-shot__img--loaded': loadedShots[image.name] }"
-            @load="loadedShots = { ...loadedShots, [image.name]: true }"
-            @contextmenu="openPictureMenu($event, image.name)"
+        <template v-for="image in message.body.images" :key="image.name">
+          <div v-if="failedShots[image.name]" class="mb-shot mb-shot--failed" role="img" :aria-label="`Screenshot that couldn't load: ${image.caption}`">
+            <v-icon icon="$image" size="24" aria-hidden="true" />
+            <span class="mb-shot__failed">This screenshot couldn't load.</span>
+          </div>
+          <button
+            v-else
+            type="button"
+            class="mb-shot"
+            :aria-label="`Open screenshot: ${image.caption}`"
+            @click="lightbox = { src: shotOf(image.name), caption: image.caption, fileName: image.name }"
           >
-        </button>
+            <img
+              :src="shotOf(image.name)"
+              :alt="image.caption"
+              :class="{ 'mb-shot__img--loaded': loadedShots[image.name] }"
+              @load="loadedShots = { ...loadedShots, [image.name]: true }"
+              @error="shotFailed(image.name)"
+              @contextmenu="openPictureMenu($event, image.name)"
+            >
+          </button>
+        </template>
       </div>
 
       <MercbotDraftCard v-else-if="message.kind === 'draft'" :key="`${message.id}-${message.body.status}`" :message="message" :waiting-for="waitingFor(message)" @settle="(answer, onFail) => emit('settle-draft', { message, answer, onFail })" @manage-rules="emit('manage-rules')" />
@@ -587,24 +608,45 @@ const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
       <MercbotVoiceMemo v-else-if="message.kind === 'voice'" :bot-id="botOf(message)" :chat-id="chatId" :memo="message.body" />
 
       <div v-else-if="message.kind === 'pictures'" class="mb-pictures">
-        <button
-          v-for="image in message.body.images"
-          :key="image.path"
-          type="button"
-          class="mb-pictures__open"
-          :aria-label="`Open picture: ${image.title}`"
-          @click="lightbox = { src: fileOf(message, image.path), caption: image.caption, fileName: `${image.title}.png` }"
-        >
-          <img
-            :src="fileOf(message, image.path)"
-            :alt="image.caption"
-            @contextmenu="openPictureMenu($event, `${image.title}.png`)"
+        <template v-for="image in message.body.images" :key="image.path">
+          <div
+            v-if="failedPictures[fileOf(message, image.path)]"
+            class="mb-pictures__open mb-picture-failed"
+            role="img"
+            :aria-label="`Picture that couldn't load: ${image.caption}`"
           >
-        </button>
+            <v-icon icon="$image" size="24" aria-hidden="true" />
+            <span class="mb-picture-failed__words">This picture couldn't load.</span>
+          </div>
+          <button
+            v-else
+            type="button"
+            class="mb-pictures__open"
+            :aria-label="`Open picture: ${image.title}`"
+            @click="lightbox = { src: fileOf(message, image.path), caption: image.caption, fileName: `${image.title}.png` }"
+          >
+            <img
+              :src="fileOf(message, image.path)"
+              :alt="image.caption"
+              @error="pictureFailed(fileOf(message, image.path))"
+              @contextmenu="openPictureMenu($event, `${image.title}.png`)"
+            >
+          </button>
+        </template>
       </div>
 
       <figure v-else-if="message.kind === 'chart'" class="mb-chart">
+        <div
+          v-if="failedPictures[fileOf(message, message.body.path)]"
+          class="mb-chart__open mb-chart__open--failed mb-picture-failed"
+          role="img"
+          :aria-label="`Chart that couldn't load: ${message.body.caption}`"
+        >
+          <v-icon icon="$image" size="24" aria-hidden="true" />
+          <span class="mb-picture-failed__words">This chart couldn't load.</span>
+        </div>
         <button
+          v-else
           type="button"
           class="mb-chart__open"
           :style="{ background: PAPER }"
@@ -614,6 +656,7 @@ const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
           <img
             :src="fileOf(message, message.body.path)"
             :alt="message.body.caption"
+            @error="pictureFailed(fileOf(message, message.body.path))"
             @contextmenu="openPictureMenu($event, `${message.body.title}.png`)"
           >
         </button>
@@ -642,7 +685,7 @@ const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
           <span class="mb-files__icon"><v-icon :icon="fileKind(file.name).icon" size="22" /></span>
           <span class="mb-files__text">
             <span class="mb-files__name">{{ file.name }}</span>
-            <span class="mb-files__meta">{{ fileKind(file.name).label }} · {{ formatSize(file.size) }}</span>
+            <span class="mb-files__meta">{{ [fileKind(file.name).label, formatSize(file.size)].filter(Boolean).join(" · ") }}</span>
           </span>
         </button>
       </div>
@@ -671,7 +714,7 @@ const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
         v-else-if="message.kind === 'bot_request'"
         :message="message"
         :waiting-for="waitingFor(message)"
-        @cancel="emit('cancel-request', $event)"
+        @cancel="(requestId, onFail) => emit('cancel-request', requestId, onFail)"
       />
 
       <MercbotDiscussionCard v-else-if="message.kind === 'discussion'" :message="message" :chat="chat" :me="me" :manages="manages" />
@@ -684,7 +727,7 @@ const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
         :me="me"
         :live="liveCards.has(String(message.id))"
         @take-over="emit('take-over', { message })"
-        @settle="emit('settle-handover', { message, outcome: $event })"
+        @settle="(outcome, onFail) => emit('settle-handover', { message, outcome, onFail })"
       />
 
       <!-- A kind of card a copy built on Mercbot adds (extensions.js). -->

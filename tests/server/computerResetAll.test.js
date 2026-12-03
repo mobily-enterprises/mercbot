@@ -65,5 +65,5 @@ test("Settings → Reset goes on past a computer that fails, and says how many o
   await route.settled();
   assert.deepEqual(route.started, ["11", "12", "13", "14"], "the fourth still starts");
   route.finishers[0].resolve();
-  assert.deepEqual(await done, { status: 502, body: { error: "1 of 4 computers couldn't be reset. Try again." } });
+  assert.deepEqual(await done, { status: 502, body: { error: "1 of 4 computers couldn't be reset. Try again.", code: "computer_reset_failed" } });
 });

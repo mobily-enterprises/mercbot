@@ -1,9 +1,11 @@
 <script setup>
 import { computed, nextTick, ref, watch } from "vue";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { useDisplay } from "vuetify";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
 import MercbotIconButton from "./MercbotIconButton.vue";
 import { pieceLine, pieceProgress, useBotKnowledge } from "./useBotKnowledge.js";
+import { useReturnFocus } from "./useReturnFocus.js";
 
 // A bot's Knowledge (D-107), on its card's Details under its Instructions: what it knows, in every chat it's in. One
 // sentence, then each piece of text or file with its size and whether it's always in mind or searched first (a book
@@ -33,6 +35,7 @@ const textField = ref(null);
 const READABLE = ".pdf,.docx,.doc,.odt,.rtf,.html,.htm,.xlsx,.xls,.xlsm,.ods,.pptx,.txt,.md,.csv,.tsv,.json,.xml";
 
 const editorOpen = computed({ get: () => Boolean(editor.value), set: (value) => { if (!value && !editor.value?.saving) editor.value = null; } });
+useReturnFocus(editorOpen);
 const editorChars = computed(() => [...(editor.value?.text || "")].length);
 const editorTitle = computed(() => (editor.value?.id ? editor.value.title || "Knowledge" : `Add text to ${props.bot.name}'s knowledge`));
 // The opened piece's name as it was, so a renamed one counts as changed.
@@ -108,7 +111,7 @@ function chooseFiles(event) {
 
       <div v-if="canChange" class="mb-knowledge__actions">
         <button type="button" class="mb-set-pill" :disabled="Boolean(adding)" @click="openNew"><v-icon icon="$add" size="16" /> Add text</button>
-        <button type="button" class="mb-set-pill" :disabled="Boolean(adding)" @click="fileInput?.click()">
+        <button v-pending="Boolean(adding)" type="button" class="mb-set-pill" @click="fileInput?.click()">
           <v-icon icon="$upload" size="16" /> {{ adding ? "Adding…" : "Add file" }}
         </button>
         <input ref="fileInput" type="file" class="mb-knowledge__file" :accept="READABLE" multiple aria-label="Add file" @change="chooseFiles">
@@ -164,7 +167,8 @@ function chooseFiles(event) {
             v-if="canChange"
             type="button"
             class="mb-kedit__button mb-kedit__button--primary"
-            :disabled="editor.saving || editor.loading || !editorChanged || (editor.kind === 'text' && !editor.text.trim())"
+            v-pending="editor.saving"
+            :disabled="editor.loading || !editorChanged || (editor.kind === 'text' && !editor.text.trim())"
             @click="saveEditor"
           >
             {{ editor.saving ? "Saving…" : editor.id ? "Save" : "Add" }}

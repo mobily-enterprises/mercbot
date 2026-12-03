@@ -14,7 +14,7 @@ import { theme } from "../../src/theme/index.js";
 // Archiving a whole bot (D-108, plan 5.1): a member of the home that has left. Bots lists it under Archived bots
 // (chatList.vitest.js), its card has Resume for whoever may; who may archive it and why not; the question first; the lines it shows; and its direct chat's banner
 // in place of the composer. No route is called here.
-vi.mock("@jskit-ai/http-runtime/client", () => ({ createHttpClient: () => ({ request: async () => ({}) }) }));
+vi.mock("@jskit-ai/http-runtime/client", async (importOriginal) => ({ ...(await importOriginal()), createHttpClient: () => ({ request: async () => ({}) }) }));
 
 /** A component's HTML, rendered with the app's Vuetify, its apostrophes as written. */
 async function rendered(component, props) {

@@ -157,7 +157,7 @@ describe("Settings → Recurring tasks", () => {
   });
 
   it("keeps the server's words in place when the list can't load, with Try again", async () => {
-    listed.error = Object.assign(new Error("Recurring tasks are resting for a minute."), { status: 503 });
+    listed.error = Object.assign(new Error("Recurring tasks are resting for a minute."), { status: 503, code: "bots_routines_resting" });
     try {
       const html = await rendered();
       expect(html).toContain("Recurring tasks are resting for a minute.");

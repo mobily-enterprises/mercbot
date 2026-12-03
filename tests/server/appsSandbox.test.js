@@ -110,6 +110,21 @@ test("a script's call to a listed IPv6 address of the private network is refused
   }
 });
 
+test("the home's web list still lists its addresses without the vault key, each with secret headers marking theirs unavailable", async () => {
+  // A header sealed under some key: without MERCBOT_VAULT_KEY its names can't be read, but the Scripts tab still loads.
+  const sealed = { v: 1, iv: "AAAAAAAAAAAAAAAA", tag: "AAAAAAAAAAAAAAAAAAAAAA==", data: "AA==" };
+  const rows = [{ origin: "https://a.example", headers: sealed }, { origin: "https://b.example", headers: null }];
+  const resources = { appWebAccess: { queryAll: async () => rows }, auditEvents: {} };
+  const web = createWebAccess({ resources, env: {} });
+  assert.deepEqual(await web.list({}), [
+    { origin: "https://a.example", secretHeaders: [], secretHeadersUnavailable: true },
+    { origin: "https://b.example", secretHeaders: [] }
+  ]);
+  // Sealed under another key than the server's now: the same.
+  const otherKey = createWebAccess({ resources, env: { MERCBOT_VAULT_KEY: Buffer.alloc(32, 7).toString("base64") } });
+  assert.deepEqual((await otherKey.list({}))[0], { origin: "https://a.example", secretHeaders: [], secretHeadersUnavailable: true });
+});
+
 // A call has 10 seconds in all (help/apps-logic.md), not 10 between bytes: an address that keeps sending a little
 // never holds the connection past them. The stand-in answers on this machine, so `insecure` lets it be listed.
 test("a script's call to an address that keeps answering a byte at a time ends at 10 seconds in all", async (context) => {
@@ -159,6 +174,15 @@ test("a job's next run is the next hourly, daily or weekly slot after now, in it
   assert.equal(nextSlot({ every: "day", at: "08:00", timeZone: "Europe/Rome" }, from).toISOString(), "2026-10-30T07:00:00.000Z", "08:00 in Rome is 07:00 UTC in winter");
   assert.equal(nextSlot({ every: "day", at: "12:00", timeZone: "Europe/Rome" }, from).toISOString(), "2026-10-29T11:00:00.000Z");
   assert.equal(nextSlot({ every: "week", day: 1, at: "09:00", timeZone: "UTC" }, from).toISOString(), "2026-11-02T09:00:00.000Z", "the next Monday");
+});
+
+test("an hourly job runs at its minutes on the local clock, in a time zone a half or three quarters of an hour off UTC", () => {
+  const from = new Date("2026-10-29T10:15:00Z");
+  // 10:15 UTC is 15:45 in Kolkata (UTC+5:30) and 16:00 in Kathmandu (UTC+5:45).
+  assert.equal(nextSlot({ every: "hour", at: "00:00", timeZone: "Asia/Kolkata" }, from).toISOString(), "2026-10-29T10:30:00.000Z", "16:00 in Kolkata");
+  assert.equal(nextSlot({ every: "hour", at: "00:20", timeZone: "Asia/Kolkata" }, from).toISOString(), "2026-10-29T10:50:00.000Z", "16:20 in Kolkata");
+  assert.equal(nextSlot({ every: "hour", at: "00:00", timeZone: "Asia/Kathmandu" }, from).toISOString(), "2026-10-29T11:15:00.000Z", "17:00 in Kathmandu, never the moment it is");
+  assert.equal(nextSlot({ every: "hour", at: "00:15", timeZone: "Europe/Rome" }, from).toISOString(), "2026-10-29T11:15:00.000Z", "a whole hour off UTC is as before");
 });
 
 test("a job's next run every 15 minutes, on chosen weekdays, or monthly on a day or the last day (D-140)", () => {

@@ -1,21 +1,24 @@
 <script setup>
 import MercbotAddAccount from "./MercbotAddAccount.vue";
 import MercbotPluginLogo from "./MercbotPluginLogo.vue";
+import { useReturnFocus } from "./useReturnFocus.js";
 
 // Before signing in from a chat card: what connecting means, then the same Add account step as Connect apps (D-110),
-// which says who uses the account (everyone in the home and their bots, D-111), what opens next, and signs it in.
+// which says who uses the account (everyone in the home and their bots, D-111), what opens next, and signs it in. Its
+// heading names the dialog.
 const props = defineProps({
   plugin: { type: Object, default: null },
   botName: { type: String, default: "your bot" },
   homeName: { type: String, default: "this home" }
 });
 const open = defineModel({ type: Boolean, default: false });
+useReturnFocus(open);
 const emit = defineEmits(["continue"]);
 const add = (choice) => emit("continue", { plugin: props.plugin, ...choice });
 </script>
 
 <template>
-  <v-dialog v-model="open" width="380">
+  <v-dialog v-model="open" width="380" :aria-label="plugin ? `Link ${plugin.name} to Mercbot` : undefined">
     <div v-if="plugin" class="mb-explainer">
       <button type="button" class="mb-explainer__close" aria-label="Close" @click="open = false">
         <v-icon icon="$close" size="18" />

@@ -6,6 +6,7 @@ import { appsApi, errorText } from "./appsApi.js";
 import { askInChat } from "./askInChat.js";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import { useOpenApp } from "./useOpenApps.js";
+import { useReturnFocus } from "../mercbot/useReturnFocus.js";
 
 // What people do with a view (D-55): restore a version, ask its bot, retire it (D-62). Everyone in the
 // home sees every view and may do these (D-66); no bot tool does any of them but asking. `loaded` is
@@ -31,6 +32,7 @@ const problem = reactive({ open: false, text: "" });
 const showProblem = (error, fallback) => Object.assign(problem, { open: true, text: errorText(error, fallback) });
 
 const versions = ref(null);
+useReturnFocus(() => Boolean(versions.value));
 // Whether older versions than those listed follow (the list comes a page at a time).
 const moreVersions = ref(false);
 async function openVersions() {
@@ -67,6 +69,7 @@ function ask() {
 }
 
 const confirmRetire = ref(false);
+useReturnFocus(confirmRetire);
 async function retire() {
   confirmRetire.value = false;
   try {

@@ -224,6 +224,7 @@
                 "type": "button",
                 "label": "Send",
                 "emphasis": "primary",
+                "disabled": "=!form.valid",
                 "do": [
                   {
                     "create": {

@@ -11,14 +11,15 @@ const names = (labels) => (labels.length > 1 ? `${labels.slice(0, -1).join(", ")
 /** The gate's ctx an action runs with: the call it runs in (the turn's, or the approving person's), as the bot that asked. */
 const tableCtx = (call, as) => ({ options: call, actor: as, via: { kind: "chat", botId: as.id } });
 
-// The changes a person approves on a card (botActions.js): never by a rule, since they change the home's tables.
+// The changes a person approves on a card (botActions.js): never by a rule, since they change the home's tables. A card
+// names a table by its name (`baseName`, `tableName`, kept with the action when it was asked), never by its key.
 export const TABLE_ACTIONS = Object.freeze({
   table_extend: {
     alwaysAsks: true,
     reversible: () => true,
     describe: ({ base, key }) => `add the table "${key}", one row per record of ${base}`,
-    question: ({ base, key, label, fields }) =>
-      `Shall I add a "${label || key}" table that holds more about each record of ${base}` +
+    question: ({ base, baseName, key, label, fields }) =>
+      `Shall I add a "${label || key}" table that holds more about each record of ${baseName || base}` +
       `${fields.length ? `, with ${names(fields.map((field) => field.label || field.key))}` : ""}?`,
     async run({ apps, call }, args) {
       const extension = { key: args.key, label: args.label, fields: args.fields };
@@ -26,7 +27,7 @@ export const TABLE_ACTIONS = Object.freeze({
       return {
         kind: "event",
         role: "bot",
-        body: { text: "Added a table", name: table.label, detail: `Added the table "${table.label}", one row per record of ${args.base}.` },
+        body: { text: "Added a table", name: table.label, detail: `Added the table "${table.label}", one row per record of ${args.baseName || args.base}.` },
         result: { table: table.key, fields: table.fields.filter((field) => !field.obsolete).map((field) => field.key) }
       };
     }
@@ -35,13 +36,13 @@ export const TABLE_ACTIONS = Object.freeze({
     alwaysAsks: true,
     reversible: () => true,
     describe: ({ table, field }) => `add the field "${field.key}" to ${table}`,
-    question: ({ table, field }) => `Shall I add a "${field.label || field.key}" field (${field.type}) to ${table}?`,
+    question: ({ table, tableName, field }) => `Shall I add a "${field.label || field.key}" field (${field.type}) to ${tableName || table}?`,
     async run({ apps, call }, args) {
       const field = await apps.registry.addField(args.as, args.table, args.field, call);
       return {
         kind: "event",
         role: "bot",
-        body: { text: "Added a field", name: field.label, detail: `Added the field "${field.label}" to ${args.table}.` },
+        body: { text: "Added a field", name: field.label, detail: `Added the field "${field.label}" to ${args.tableName || args.table}.` },
         result: { table: args.table, field: field.key }
       };
     }
@@ -94,7 +95,9 @@ export function buildTableTools({ apps, call, actor, ctx, failed, postLead, atte
       // Refused now, rather than on a card the person would approve for nothing.
       const taken = catalog.match(key);
       if (taken) return { error: catalog.useInstead(taken, key) };
-      return await attempt("table_extend", { base, key, label, fields, as: await actor() });
+      // The base table's name for the card, when the home has it (its key otherwise).
+      const baseName = (await apps.gate.tableFor(base, call).catch(() => null))?.table?.label || base;
+      return await attempt("table_extend", { base, baseName, key, label, fields, as: await actor() });
     } catch (error) {
       return failed(error);
     }
@@ -104,7 +107,7 @@ export function buildTableTools({ apps, call, actor, ctx, failed, postLead, atte
     try {
       const { table: found } = await apps.gate.tableFor(table, call);
       if (found.fields.some((entry) => !entry.obsolete && entry.key === field.key)) return { error: `${found.label} already has a field "${field.key}".` };
-      return await attempt("table_field_add", { table: found.key, field, as: await actor() });
+      return await attempt("table_field_add", { table: found.key, tableName: found.label, field, as: await actor() });
     } catch (error) {
       return failed(error);
     }

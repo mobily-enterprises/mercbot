@@ -187,9 +187,14 @@ test("an owner or admin keeps the home's files in any Google Drive of the home, 
   assert.equal((await stored()).settings.folderId, homeFolder, "each account keeps its own folder");
   assert.equal([...drive.files.values()].filter((file) => file.name === "Mercbot – Drive test").length, 2);
 
-  // Google not answering when the folder is looked for doesn't make another one; once it's in the bin, it does.
+  // Google not answering when the folder is looked for doesn't make another one; once it's in the bin, it does. An
+  // outside service that didn't answer is a 502, never the person's bad input.
   drive.state.unavailable = true;
-  await assert.rejects(storage.choose(homeId, { kind: "drive", accountId: patDrive.id }, as(pat)), { code: "files_storage_drive_unreachable" });
+  await assert.rejects(storage.choose(homeId, { kind: "drive", accountId: patDrive.id }, as(pat)), {
+    statusCode: 502,
+    code: "files_storage_drive_unreachable",
+    message: "Google Drive didn't answer Mercbot. Try again in a few minutes."
+  });
   drive.state.unavailable = false;
   assert.equal((await stored()).settings.folderId, homeFolder, "the choice didn't change");
   folder.trashed = true;

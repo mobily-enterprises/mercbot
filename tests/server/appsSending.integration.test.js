@@ -6,6 +6,7 @@ import { testServerEnv } from "../support/testEnv.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 import { createRuntime } from "../../packages/apps/src/server/runtime.js";
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
+import { createHomeZone } from "../../packages/apps/src/server/homeZone.js";
 import { compile } from "../../packages/apps/src/server/visitorAccess.js";
 
 // Sending without a button press (D-137), on the test database: nothing goes until an owner or admin switches it on for
@@ -157,4 +158,35 @@ test("an app's sends without a button press", async (context) => {
       email(1, "Reminder"), email(2, "Reminder"), email(1, "Reminder"), notice, notice, ...signUp, ...signUp, ...signUp, notice
     ], "each send is in the activity, with how many it went to, and no refused one");
   });
+});
+
+test("an app's daily send limit counts the home's day, in its time zone, and answers 429 past it", async (context) => {
+  // 20:00 UTC on 3 December is 09:00 on 4 December in Auckland (UTC+13 in summer).
+  context.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-03T20:00:00Z") });
+  const cleanup = cleanupStack(context);
+  const home = await appsHome(cleanup, { slug: "apps-sending-day" });
+  const { knex, options } = home;
+  const owner = { type: "person", id: String(home.userId), name: "Pat" };
+  const ctx = home.ctx(owner);
+  const bots = { mailboxes: async () => [{ id: "9", app: "gmail", address: "office@acme.example" }], sendEmail: async () => ({ simulated: true }) };
+  const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { trustMs: Infinity });
+  const scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [], connected: () => bots });
+  cleanup.after(() => scripts.close());
+  await createHomeZone({ resources }).chooseZone(owner, "Pacific/Auckland", options);
+  await apps.createApp(owner, { name: "Reminders" }, options);
+  const app = () => apps.find("reminders", options);
+  await scripts.sending.choose(owner, await app(), { email: true, account: "9", daily: 1 }, options);
+  const mail = { to: "sam@example.com", subject: "Reminder", text: "Tomorrow at 9." };
+  const limit = { statusCode: 429, code: "apps_send_limit", message: "This app has sent its 1 emails for today." };
+
+  assert.deepEqual(await scripts.sending.email(ctx, await app(), mail), { sent: 1, logged: true });
+  const counted = await knex("app_send_counts").where({ workspace_id: home.workspaceId, what: "email" }).select(knex.raw("to_char(day, 'YYYY-MM-DD') as day"));
+  assert.deepEqual(counted.map((row) => row.day), ["2026-12-04"], "counted on the home's day");
+  await assert.rejects(scripts.sending.email(ctx, await app(), mail), limit);
+  // 10:00 UTC on 4 December: a new UTC day, still 4 December (23:00) in Auckland.
+  context.mock.timers.setTime(new Date("2026-12-04T10:00:00Z").getTime());
+  await assert.rejects(scripts.sending.email(ctx, await app(), mail), limit, "the home's day hasn't ended");
+  // 11:30 UTC is 00:30 on 5 December in Auckland: a new day for the home.
+  context.mock.timers.setTime(new Date("2026-12-04T11:30:00Z").getTime());
+  assert.deepEqual(await scripts.sending.email(ctx, await app(), mail), { sent: 1, logged: true });
 });

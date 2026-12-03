@@ -48,6 +48,8 @@ instead of the live ones, so Save works in a preview without touching the live a
   has one: a template update's). The sweep leaves a test copy younger than ten minutes alone (`testCopyInUse`). A test is
   `trial.tryScreen` steps (a row named by values, `rowOf`) with `given` records made first through the gate, `expect` checked
   after each step, 2 s a test and 15 s a run on a clock the runner takes. `tryScreen` shows the screen with what the press set.
+  A refusal (a 4xx) while making its `given` records or pressing fails the test in its words; a failure of the server's
+  own (the database gone) is no failing test: it stays a server error.
 - A saved test may give `today` ("YYYY-MM-DD", D-175 amended): while it runs, today() and now() in formulas, list
   filters and scripts are that day (`homeZone.js` `onDay`, formulas' `useDaySource`), so a test about dates passes on any
   day it's replayed. A script a test's press runs joins the caller's transaction (`scripts.js` passes its options on), so

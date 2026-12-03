@@ -4,11 +4,12 @@ import AppTile from "../apps/AppTile.vue";
 import { frameKey, useAppFrames } from "../apps/useAppFrames.js";
 import MercbotTooltip from "./MercbotTooltip.vue";
 import { movedEnough } from "./appDrag.js";
-import { emitResizeDrag } from "./pointerDrag.js";
+import { emitResizeDrag, emitResizeKey } from "./pointerDrag.js";
 
 // The app a computer keeps beside the chats (D-202): one at a time, dragged here from the bar at the foot of the page.
 // Its header names it and puts it back in the bar, by its Back to the bar button or by dragging the header down onto
-// the bar; the app's own close button closes it. Resizable from its left edge; its frame stays loaded where it is.
+// the bar; the app's own close button closes it. Resizable from its left edge, by dragging it or, focused, with the
+// left and right arrows; its frame stays loaded where it is.
 const props = defineProps({
   // The app beside the chats (useOpenApps): { slug, name, icon, color, picture, path }.
   app: { type: Object, required: true },
@@ -103,7 +104,10 @@ onBeforeUnmount(() => window.removeEventListener("keydown", escapeDrag));
       role="separator"
       aria-orientation="vertical"
       :aria-label="`Resize ${app.name}`"
+      tabindex="0"
+      :aria-valuenow="width"
       @pointerdown.prevent="emitResizeDrag($event, emit)"
+      @keydown="emitResizeKey($event, emit)"
     />
   </aside>
 </template>
@@ -172,5 +176,10 @@ onBeforeUnmount(() => window.removeEventListener("keydown", escapeDrag));
   width: 7px;
   cursor: col-resize;
   touch-action: none;
+}
+
+.mb-dock__resize:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 </style>

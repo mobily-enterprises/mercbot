@@ -271,6 +271,11 @@
   border-color: rgb(var(--v-theme-outline));
 }
 
+.mb-kedit__input:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
+}
+
 /* The text fills what's left of the editor, scrolling inside itself however long it is. */
 .mb-kedit__text {
   flex: 1;

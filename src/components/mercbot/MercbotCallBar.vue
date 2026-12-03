@@ -9,7 +9,8 @@ import { pageSpeechSynthesis } from "@/browser.js";
 // A voice conversation with the bot of a direct chat (useDictation's canCall): a call bar under the
 // header chip. It connects (checking the microphone), then takes turns: listening until you
 // stop speaking, sending what you said as an ordinary message, thinking while the bot replies,
-// then reading the reply aloud and listening again. Tap the avatar while it speaks to interrupt.
+// then reading the reply aloud and listening again. A reply that fails (its error line in the chat) or words that didn't
+// send say so, and it listens again. Tap the avatar while it speaks to interrupt.
 // Captions show the words; mute pauses listening; the gear picks the voice and its speed.
 const props = defineProps({
   // The bot the call is with, as the avatars draw it: { id, name, color, shape }.
@@ -28,7 +29,11 @@ const startedAt = Date.now();
 let session = null;
 let speech = null;
 let awaitingAfter = null;
+// The chat's error lines and unsent messages when the person last spoke: one that comes after is this turn's.
+let troublesBefore = null;
 let ended = false;
+// Why the bot's last turn didn't come: said with Listening until the person speaks again.
+const problem = ref("");
 
 const lang = currentLanguage();
 const voices = ref([]);
@@ -39,7 +44,7 @@ function refreshVoices() {
 const RATES = [0.8, 1, 1.25, 1.5];
 const statusText = computed(() => ({
   connecting: "Connecting",
-  listening: muted.value ? "Muted" : "Listening",
+  listening: `${problem.value ? `${problem.value} ` : ""}${muted.value ? "Muted" : "Listening"}`,
   thinking: `${props.bot.name} is thinking`,
   speaking: `${props.bot.name} is speaking`
 })[phase.value]);
@@ -83,7 +88,9 @@ function startListening() {
       }
       phase.value = "thinking";
       caption.value = said;
+      problem.value = "";
       awaitingAfter = lastBotId();
+      troublesBefore = new Set(props.messages.filter(troubled).map((message) => String(message.id)));
       emit("say", said);
     }
   });
@@ -94,11 +101,28 @@ function lastBotId() {
   return last ? Number(last.id) || 0 : 0;
 }
 
-// The bot's reply arrives as ordinary messages; its text is read aloud.
-watch(() => props.messages.length, () => {
+// A turn that went wrong: the reply's error line ("Couldn't get a reply.", or the server's refusal), or the person's words
+// marked as not sent.
+const troubled = (message) => message.kind === "error" || message.failed === true;
+function couldntAnswer(message) {
+  if (message.kind !== "error") return "What you said didn't send.";
+  const reason = String(message.body?.text || "").trim();
+  return reason && reason !== "Couldn't get a reply." ? `${props.bot.name} couldn't answer: ${reason}` : `${props.bot.name} couldn't answer.`;
+}
+
+// The bot's reply arrives as ordinary messages; its text is read aloud. A turn that went wrong is said, and the call
+// listens again.
+watch(() => props.messages, () => {
   if (phase.value !== "thinking" || awaitingAfter === null) return;
   const reply = props.messages.filter((message) => saidByBot(message) && (Number(message.id) || 0) > awaitingAfter);
-  if (!reply.length) return;
+  if (!reply.length) {
+    const trouble = props.messages.find((message) => troubled(message) && !troublesBefore?.has(String(message.id)));
+    if (!trouble) return;
+    awaitingAfter = null;
+    problem.value = couldntAnswer(trouble);
+    startListening();
+    return;
+  }
   awaitingAfter = null;
   const text = reply.map((message) => message.body.text).join("\n\n");
   phase.value = "speaking";

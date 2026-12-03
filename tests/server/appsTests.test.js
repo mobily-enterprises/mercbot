@@ -3,6 +3,7 @@ import test from "node:test";
 import { checkApp } from "../../packages/apps/src/shared/check.js";
 import { toIds, toNames } from "../../packages/apps/src/shared/definitions.js";
 import { appGuide } from "../../packages/apps/src/shared/appGuide.js";
+import { createAppTests } from "../../packages/apps/src/server/appTests.js";
 
 // An app's own tests (D-175): the shape the save check holds them to, the limits and their words, the table and field
 // names that go by ids like the rest of the app, and what the app guide says of them.
@@ -127,4 +128,32 @@ test("the app guide says what the tests are, in a line each", () => {
     "- Ticking (2 steps)"
   ]);
   assert.ok(!appGuide({ name: "Pantry", definition: app(), tables }).includes("## Tests"), "no section without tests");
+});
+
+// A test run that fails for the server's own reason (the database gone mid-step) is no failing test: it stays the
+// server's error, never a "Not published: Test …" refusal in the database's words.
+const runWith = ({ tryScreen, create }) => createAppTests({
+  apps: { get: async () => ({ app: { id: "a_1", slug: "shop" }, version: { id: "v_1", draft: true }, definition: app([good()]), tables }) },
+  trial: { tryScreen },
+  gate: { create, get: async () => null },
+  practices: { forTest: () => ({ practice: () => ({ changes: [] }), empty: async () => {}, drop: async () => {} }) }
+});
+
+test("a test step that fails for the server's own reason stays the server's error, never a failing test in its words", async () => {
+  const lost = new Error("Connection terminated unexpectedly");
+  const tests = runWith({ tryScreen: async () => { throw lost; }, create: async () => ({ id: "1" }) });
+  assert.equal(await tests.run({ options: {} }, { slug: "shop" }).catch((thrown) => thrown), lost);
+});
+
+test("a test's starting record that fails for the server's own reason stays the server's error, never a failing test in its words", async () => {
+  const lost = new Error("Connection terminated unexpectedly");
+  const tests = runWith({ tryScreen: async () => ({ shown: { screen: "list", parts: [] } }), create: async () => { throw lost; } });
+  assert.equal(await tests.run({ options: {} }, { slug: "shop" }).catch((thrown) => thrown), lost);
+});
+
+test("a test step refused for the person's reason still fails the test, in the refusal's words", async () => {
+  const refusal = Object.assign(new Error("Type something to add first."), { statusCode: 400, code: "apps_input_empty" });
+  const tests = runWith({ tryScreen: async () => { throw refusal; }, create: async () => ({ id: "1" }) });
+  const outcome = await tests.run({ options: {} }, { slug: "shop" });
+  assert.deepEqual(outcome.results, [{ name: "Typing adds an item", ok: false, step: 1, why: 'Test "Typing adds an item", step 1: Type something to add first.' }]);
 });

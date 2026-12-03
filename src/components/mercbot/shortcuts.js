@@ -68,8 +68,12 @@ const BINDINGS = [
   { action: "connectApps", ctrl: true, shift: true, code: "KeyM" }
 ];
 
+/** Whether a key was typed with AltGr, which Windows reports as Ctrl+Alt: the person's character, never a shortcut. */
+export const typedWithAltGr = (event) => event.getModifierState("AltGraph");
+
 // Returns { action, index? } for a handled key event, or null.
 export function matchShortcut(event) {
+  if (typedWithAltGr(event)) return null;
   const ctrl = Boolean(event.ctrlKey || event.metaKey);
   const alt = Boolean(event.altKey);
   const shift = Boolean(event.shiftKey);

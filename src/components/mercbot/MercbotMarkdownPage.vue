@@ -6,7 +6,9 @@ import { checkPageItem, previewUrl } from "./filesApi.js";
 import { renderRichText } from "./richText.js";
 
 // An old Markdown page, as it was before pages were HTML (D-74): shown as a document,
-// with checklist items as boxes the person ticks; each tick is saved into the page.
+// with checklist items as boxes the person ticks; each tick is saved into the page. Lines in a document's shape show
+// until its text comes; one that can't be shown says why in the server's words, or in plain ones when nothing (or a
+// gateway's page) answered.
 const props = defineProps({
   botId: { type: String, required: true },
   // The chat whose page this is (its folder, /files/chat), or null for a bot's own or the home's.
@@ -15,21 +17,52 @@ const props = defineProps({
 });
 const html = ref("");
 const problem = ref("");
+const loaded = ref(false);
+const UNREACHABLE = "This page can't be shown right now. Try again in a moment.";
 const errorRuntime = useShellWebErrorRuntime();
 
-async function load() {
+/** The page's preview as the server answered it ({ text } or { error }), or null when nothing readable answered. */
+async function preview() {
   try {
     const response = await fetch(previewUrl(props.botId, props.path, props.chatId), { credentials: "include" });
-    const body = await response.json();
-    if (!response.ok) throw new Error(body.error || "This page can't be shown.");
-    // Checklist items become real boxes that remember being ticked: each carries its line number.
+    return { ok: response.ok, body: (await response.json()) || {} };
+  } catch {
+    return null;
+  }
+}
+
+/** A checklist item's words without its Markdown: emphasis and code marks dropped, a link as its text. */
+const plainWords = (item) => item.replace(/\[([^\]]*)\]\([^)]*\)/gu, "$1").replace(/[*_`~]/gu, "").replace(/\s+/gu, " ").trim();
+const escapeAttribute = (words) => words.replaceAll("&", "&amp;").replaceAll("\"", "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+
+async function load() {
+  const answer = await preview();
+  loaded.value = true;
+  if (!answer) {
+    problem.value = UNREACHABLE;
+    return;
+  }
+  const { ok, body } = answer;
+  if (!ok) {
+    problem.value = typeof body.error === "string" && body.error.trim() ? body.error : "This page can't be shown.";
+    return;
+  }
+  try {
+    // Checklist items become real boxes that remember being ticked: each carries its line number, and is named by its
+    // item's plain words ("Done: Buy milk"), so a screen reader says which one it's on.
+    const names = new Map();
     const text = String(body.text || "").split("\n")
-      .map((line, index) => line.replace(/^(\s*[-*]) \[( |x|X)\] /u, (match, bullet, mark) => `${bullet} ⟦box:${index}:${mark.trim() ? 1 : 0}⟧ `))
+      .map((line, index) => line.replace(/^(\s*[-*]) \[( |x|X)\] (.*)$/u, (match, bullet, mark, item) => {
+        names.set(String(index), plainWords(item));
+        return `${bullet} ⟦box:${index}:${mark.trim() ? 1 : 0}⟧ ${item}`;
+      }))
       .join("\n");
-    html.value = renderRichText(text).replace(/⟦box:(\d+):([01])⟧/gu, (match, line, checked) =>
-      `<input type="checkbox" class="mb-md-page__box" data-line="${line}"${checked === "1" ? " checked" : ""} aria-label="Done">`);
-  } catch (error) {
-    problem.value = error.message || "This page can't be shown right now.";
+    html.value = renderRichText(text).replace(/⟦box:(\d+):([01])⟧/gu, (match, line, checked) => {
+      const item = names.get(line);
+      return `<input type="checkbox" class="mb-md-page__box" data-line="${line}"${checked === "1" ? " checked" : ""} aria-label="${escapeAttribute(item ? `Done: ${item}` : "Done")}">`;
+    });
+  } catch {
+    problem.value = UNREACHABLE;
   }
 }
 
@@ -51,6 +84,9 @@ onMounted(load);
 
 <template>
   <p v-if="problem" class="mb-md-page__problem">{{ problem }}</p>
+  <div v-else-if="!loaded" class="mb-md-page__loading" aria-busy="true" aria-label="Loading the page">
+    <v-skeleton-loader type="heading, paragraph, paragraph" />
+  </div>
   <!-- eslint-disable-next-line vue/no-v-html -- markdown-it escapes raw HTML (html: false) -->
   <v-theme-provider v-else theme="light" with-background tag="article" class="mb-md-page" @change="toggle"><div class="mb-rich" v-html="html" /></v-theme-provider>
 </template>
@@ -101,6 +137,10 @@ onMounted(load);
   vertical-align: -3px;
   accent-color: rgb(var(--v-theme-link));
   cursor: pointer;
+}
+
+.mb-md-page__loading {
+  padding: 32px 40px;
 }
 
 .mb-md-page__problem {

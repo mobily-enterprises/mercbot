@@ -15,6 +15,20 @@ export const RESULTS_FILE = path.join(TEMPLATES_DIR, "checks", "results.json");
 export const TEAMS_FILE = path.join(TEMPLATES_DIR, "teams.json");
 
 /**
+ * A JSON file read as Mercbot starts (a template, the teams, the results): one that isn't well formed stops startup
+ * naming the file and what's wrong in it, not with JSON's bare "Unexpected token".
+ * @param {string} file
+ * @param {string} [text] the file's text, when already read
+ */
+export function parseJsonFile(file, text = readFileSync(file, "utf8")) {
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    throw new Error(`${file} isn't well-formed JSON (${error.message}): put it right, then start Mercbot again.`);
+  }
+}
+
+/**
  * The source that defines how bots behave (D-79), in the owner's five parts. A check's result counts only for the
  * fingerprint of these files it ran on (behaviourFingerprint), so any change to them shows "Not tested yet" until
  * `npm run check:templates` runs again. Each path is a file or a folder (every file in it), from the app's folder, or
@@ -168,7 +182,7 @@ export function readResults(file = RESULTS_FILE) {
     if (error?.code === "ENOENT") return {};
     throw error;
   }
-  const { results = {} } = JSON.parse(text);
+  const { results = {} } = parseJsonFile(file, text);
   const problems = Object.entries(results).flatMap(([slug, result]) => resultProblems(result).map((problem) => `${slug}: ${problem}`));
   if (problems.length) throw new Error(`The bot templates' results in ${file}: ${problems.join("; ")}`);
   return results;

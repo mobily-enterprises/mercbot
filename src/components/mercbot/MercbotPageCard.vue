@@ -123,8 +123,9 @@ const html = computed(() => isHtmlPage(props.page.path));
   cursor: default;
 }
 
+/* Inside the card, whose rounded edge would clip a ring set outside it. */
 .mb-page-card__open:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-link));
+  outline: 2px solid rgb(var(--v-theme-secondary));
   outline-offset: -2px;
   border-radius: 14px;
 }

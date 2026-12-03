@@ -5,7 +5,24 @@ import { resolveAuditActorId } from "@jskit-ai/kernel/server/actions/actionContr
 import { logSideEffect } from "@jskit-ai/kernel/server/runtime/appEnvironment";
 import { appEnvironment } from "@jskit-ai/kernel/shared/support/appEnvironment";
 
-export class ConnectedAppError extends Error {}
+/**
+ * A connected app's refusal, in the words a bot is told (`message`: what failed and what it does now). Where a person
+ * reads it too, on a card they pressed (a draft's Send), `person` is the same refusal in their own words, never the bot's
+ * instructions; without one, `message` reads well to a person as it is.
+ */
+export class ConnectedAppError extends Error {
+  /**
+   * @param {string} message
+   * @param {{ person?: string }} [words]
+   */
+  constructor(message, { person = "" } = {}) {
+    super(message);
+    if (person) this.person = person;
+  }
+}
+
+/** What a person reads of a connected app's refusal (ConnectedAppError's `person`, else its message). */
+export const personWords = (error) => String(error?.person || error?.message || error);
 
 /**
  * An app asked Mercbot to wait, or the account's Request pace has no turn for it soon (integrations' AppBusyError,
@@ -152,19 +169,22 @@ function named(entry, wanted) {
   return saysApp && (!address || String(entry.label || "").toLowerCase() === address);
 }
 
-/** An action the person switched off for an app is never blamed on the account. */
+/**
+ * An action switched off for an app in the home's Connect apps is never blamed on the account: it wasn't run, and an
+ * owner or admin can switch it on, as Connect apps' own refusal says (integrationsService.js).
+ */
 const switchedOff = (apps) =>
   new ConnectedAppError(
-    `The person has switched this action off for ${apps.join(" and ")} in Connect apps, so don't do it there, nor on its ` +
-      `website. Say so plainly in one line and that they can switch it back on in Connect apps (the app's Tools). Don't blame the ` +
-      `account and don't ask which account.`
+    `This action is switched off for ${apps.join(" and ")} in this home's Connect apps, so it wasn't run; don't do it there, ` +
+      `nor on its website. Say so plainly in one line, and that an owner or admin of the home can switch it on in Connect apps ` +
+      `(the app's Tools). Don't blame the account and don't ask which account.`
   );
 
 /**
  * The connected accounts a tool should use, from one or more plugins (Gmail and Outlook for mail):
  * the one the bot named, by address or label, or else all of them, each with its id and title, and
  * `mine`: whether the person whose turn it is connected it (turnPerson). Every account is the home's (D-111).
- * `skip` lists apps the person has switched this action off for in Connect apps.
+ * `skip` lists apps this action is switched off for in the home's Connect apps.
  * `own` keeps only the accounts the person whose turn it is connected.
  */
 export async function connectedAccounts({ integrations, skip = [], call, own = false }, pluginIds, name, wanted = "") {
@@ -187,7 +207,8 @@ export async function connectedAccounts({ integrations, skip = [], call, own = f
   if (!accounts.length) {
     if (offAccounts.length) throw switchedOff(offApps());
     throw new ConnectedAppError(
-      `${name} isn't connected. Offer to connect it in Connect apps, or use the website in your browser instead.`
+      `${name} isn't connected. Offer to connect it in Connect apps, or use the website in your browser instead.`,
+      { person: `${name} isn't connected any more. Connect it again in Connect apps, then try again.` }
     );
   }
   const match = String(wanted || "").trim().toLowerCase();

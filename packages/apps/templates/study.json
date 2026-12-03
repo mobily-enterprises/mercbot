@@ -3610,7 +3610,7 @@
                 "showIf": "=row.status == \"Problem\"",
                 "tone": "danger",
                 "title": "Something went wrong",
-                "text": "=row.note"
+                "text": "=row.note == \"\" ? \"Press Plan again, under Change the course, to try again.\" : row.note.contains(\"Plan again\") ? row.note : row.note + \" Press Plan again, under Change the course, to try again.\""
               },
               {
                 "showIf": "=size(data.lessons) > 0 && count_in(data.done) >= size(data.lessons)",
@@ -5105,6 +5105,7 @@
       }
     ]
   },
+  "sampleDay": "2026-11-28",
   "sample": {
     "books": [
       {

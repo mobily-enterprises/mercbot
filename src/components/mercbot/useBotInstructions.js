@@ -1,10 +1,13 @@
 import { computed, nextTick, ref, watch } from "vue";
+import { saidByServer } from "./accountApi.js";
 import { botsApi } from "./botsApi.js";
 
 /**
  * A bot card's Instructions (D-98), its template and its additions. Read on the Details tab, and read again there when
  * the open chat's news says Mercbot's own line came (an approved card may have changed its additions: chatView.js
- * detailsNews), unless they're being edited.
+ * detailsNews), unless they're being edited. A first read that fails is said in place (`instructionsProblem`: the server's
+ * words when it refused, else that the bot's instructions didn't load), with Try again (`loadInstructions`); a later
+ * read that fails leaves them as shown and tells the page (onFailure).
  * Its maker and the home's owners and admins edit the additions in place: Save writes them, Cancel puts them back, and a
  * refusal (too long, not allowed) shows under the box in the server's words. The template is read-only here.
  * @param {{
@@ -21,17 +24,21 @@ export function useBotInstructions({ bot, tab, activity, onSaved, onFailure }) {
   const additionsDraft = ref("");
   const savingAdditions = ref(false);
   const additionsProblem = ref("");
+  const instructionsProblem = ref("");
   const additionsBox = ref(null);
   const additionsChanged = computed(() => instructions.value && additionsDraft.value.trim() !== instructions.value.additions);
 
   async function loadInstructions() {
     if (editingAdditions.value) return;
     const botId = bot().id;
+    instructionsProblem.value = "";
     try {
       const read = await botsApi.instructions(botId);
       if (bot().id === botId && !editingAdditions.value) instructions.value = read;
     } catch (error) {
-      onFailure(error);
+      if (bot().id !== botId) return;
+      if (instructions.value) onFailure(error);
+      else instructionsProblem.value = saidByServer(error, `${bot().name || "This bot"}'s instructions didn't load.`);
     }
   }
 
@@ -50,6 +57,7 @@ export function useBotInstructions({ bot, tab, activity, onSaved, onFailure }) {
   }
 
   async function saveAdditions() {
+    if (savingAdditions.value) return;
     const botId = bot().id;
     savingAdditions.value = true;
     additionsProblem.value = "";
@@ -63,7 +71,7 @@ export function useBotInstructions({ bot, tab, activity, onSaved, onFailure }) {
       }
       onSaved(changed);
     } catch (error) {
-      additionsProblem.value = error?.message || "That didn't save. Try again.";
+      additionsProblem.value = saidByServer(error, "That didn't save. Try again.");
     }
     savingAdditions.value = false;
   }
@@ -74,6 +82,7 @@ export function useBotInstructions({ bot, tab, activity, onSaved, onFailure }) {
       instructions.value = null;
       editingAdditions.value = false;
       additionsProblem.value = "";
+      instructionsProblem.value = "";
     }
     instructionsFor = bot().id;
     if (tab.value === "details") loadInstructions();
@@ -81,6 +90,7 @@ export function useBotInstructions({ bot, tab, activity, onSaved, onFailure }) {
 
   return {
     instructions,
+    instructionsProblem,
     loadInstructions,
     editingAdditions,
     additionsDraft,

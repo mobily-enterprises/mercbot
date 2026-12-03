@@ -329,9 +329,23 @@ async function serve({ gate, role } = {}) {
     process.once("SIGTERM", () => drain("SIGTERM"));
     process.once("SIGINT", () => drain("SIGINT"));
   } catch (error) {
-    console.error("Failed to start account-app server:", error);
+    reportStartFailure(error);
     process.exitCode = 1;
   }
+}
+
+/**
+ * A failed start, as the person reads it in the start's output or the service's journal (`mercbot start` points there):
+ * first why, in the failure's own words, which for each of Mercbot's refusals says what to set; then where it failed,
+ * for whoever looks into it, without saying why a second time.
+ * @param {unknown} error
+ */
+function reportStartFailure(error) {
+  const why = error instanceof Error ? error.message : String(error);
+  console.error(`Mercbot couldn't start: ${why}`);
+  const where = String(error instanceof Error ? error.stack : "").split("\n").filter((line) => /^\s+at /u.test(line));
+  if (where.length) console.error(where.join("\n"));
+  if (error instanceof Error && error.cause) console.error("Its cause:", error.cause);
 }
 
 export { createServer, createServerWith, pageFallback, serve, startServer, trustedProxies };

@@ -99,7 +99,9 @@
 }
 
 .mb-files__crumb {
+  overflow-wrap: anywhere;
   padding: 2px 4px;
+  text-align: left;
   border: 0;
   border-radius: 6px;
   background: none;
@@ -117,6 +119,18 @@
 .mb-files__crumb:hover,
 .mb-files__crumb:focus-visible {
   background: rgba(var(--v-theme-on-surface), 0.06);
+}
+
+/* The focus ring (docs/ui-style.md, section 10): inside the places and rows, whose column would clip it outside. */
+.mb-files__place:focus-visible,
+.mb-files__open:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: -2px;
+}
+
+.mb-files__crumb:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 
 .mb-files__crumb-sep {
@@ -192,10 +206,15 @@
   color: rgb(var(--v-theme-link));
 }
 
+/* Loading: three rows in a row's geometry (its 32px More button beside the name, 8px in), so nothing jumps when they come. */
 .mb-files__skeleton {
-  height: 96px;
-  border-radius: 8px;
-  background: rgba(var(--v-theme-on-surface), 0.05);
+  background: transparent;
+}
+
+.mb-files__skeleton :deep(.v-skeleton-loader__list-item) {
+  height: 32px;
+  margin: 0;
+  padding: 0 8px;
 }
 
 .mb-files__uploads {

@@ -48,29 +48,41 @@ export function useTeam({ homeSlug, reportFailure }) {
   // The bots' list is read one at a time, news of many bots at once sharing one more read (sharedRead). People's reads
   // can answer out of order: only the one begun last is applied, so an older answer never drops a newer person.
   let peopleRead = 0;
-  const loadBots = sharedRead(async () => {
+  // A failure is told once for each ask: both lists failing together (opening offline, say) is one notice, not two.
+  let asked = 0;
+  let toldFor = -1;
+  function tell(error) {
+    failed.value = true;
+    if (toldFor === asked) return;
+    toldFor = asked;
+    reportFailure("Your home's people and bots didn't load. Try again in a moment.", error);
+  }
+
+  const readBots = sharedRead(async () => {
     try {
       bots.value = (await botsApi.list()).bots;
     } catch (error) {
-      failed.value = true;
-      reportFailure("Your home's people and bots didn't load. Try again in a moment.", error);
+      tell(error);
     }
   });
 
-  async function loadPeople() {
+  async function readPeople() {
     const read = ++peopleRead;
     try {
       const answer = (await peopleApi.members(homeSlug())).map(toPerson);
       if (read === peopleRead) people.value = answer;
     } catch (error) {
-      failed.value = true;
-      reportFailure("Your home's people and bots didn't load. Try again in a moment.", error);
+      tell(error);
     }
   }
 
+  const loadBots = () => { asked += 1; return readBots(); };
+  const loadPeople = () => { asked += 1; return readPeople(); };
+
   function load() {
     failed.value = false;
-    return Promise.all([loadBots(), loadPeople()]);
+    asked += 1;
+    return Promise.all([readBots(), readPeople()]);
   }
 
   /** One bot's new fields, as the bots' list answers it. */

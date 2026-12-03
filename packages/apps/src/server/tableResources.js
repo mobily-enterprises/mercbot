@@ -152,6 +152,8 @@ export const appWatcheResource = defineTableResource({
     lastRunAt: { type: "dateTime", nullable: true },
     name: { type: "string", maxLength: 120, noTrim: true, required: true, search: true },
     on: { type: "string", maxLength: 16, noTrim: true, required: true },
+    // Why Mercbot paused it by itself (watches.js PAUSED_BECAUSE): null when it runs, or a person or its limit paused it.
+    pauseReason: { type: "string", maxLength: 32, noTrim: true, nullable: true },
     runsHourStart: { type: "dateTime", nullable: true },
     runsInHour: { type: "integer" },
     tableId: { type: "string", maxLength: 24, noTrim: true, required: true },

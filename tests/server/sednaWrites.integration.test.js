@@ -22,7 +22,7 @@ const TEST_COPY = { ...testServerEnv(), APP_ENV: "test" };
  * Pat and Kim's home with Pat's bot, Pat's direct chat with it and a public chat of the three; the home's Sedna,
  * connected, with Pat matched to the person by email (D-93). `service(env, reply)` is the turns in a copy of `env`.
  */
-async function setup(context) {
+async function setup(context, { appPerson = async () => ({ person: PAT, via: "email" }) } = {}) {
   const fake = await startFakeSedna();
   const api = `${fake.url}/acme/platform/2019-01-01`;
   const mint = async () => {
@@ -34,7 +34,7 @@ async function setup(context) {
     reachableAccounts: async () => [{ id: "9", pluginId: "sedna", name: "", label: "Acme Shipping", status: "connected", home: true }],
     toolSwitches: async () => ({ skip: {}, removed: [], turnedOff: [], connected: ["sedna"] }),
     app: (id) => (id === "sedna" ? { id: "sedna", name: "Sedna", credentials: { home: true } } : null),
-    connections: { accessToken: async () => ({ ...accessOf(key), api }), appPerson: async () => ({ person: PAT, via: "email" }), whenConnected: () => () => {} }
+    connections: { accessToken: async () => ({ ...accessOf(key), api }), appPerson, whenConnected: () => () => {} }
   };
   const kit = await startChatTurns(context, { integrations, env: LIVE });
   kit.cleanup.after(() => fake.close());
@@ -74,7 +74,7 @@ test("Send on a Sedna draft card sends it once as the person from their team; a 
   // Sedna failed without saying whether it sent it: the card waits, saying to look in Sedna first; nothing is resent.
   const other = await card(bot.conversation_id, { ...REPLY, subject: "Laycan" });
   fake.state.failNext = 500;
-  await assert.rejects(bots.chat.settleDraft(bot.conversation_id, other.id, { action: "send" }, as), { statusCode: 502, message: /It wasn't sent: Sedna answered 500/u });
+  await assert.rejects(bots.chat.settleDraft(bot.conversation_id, other.id, { action: "send" }, as), { statusCode: 502, message: "Sedna answered 500 before confirming it. It may still have gone out, so check Sent in Sedna before you press Send again." });
   const waiting = (await knex("messages").where({ id: other.id }).first()).body;
   assert.deepEqual([waiting.status, waiting.unsure], ["pending", true]);
   assert.equal(fake.requests.filter((entry) => entry.route.endsWith("/message/send")).length, 2, "tried once, never again by itself");
@@ -101,6 +101,31 @@ test("in a chat with others, only the person a Sedna card is for sends it, as th
   const sent = await bots.chat.settleDraft(shared, pending.id, { action: "send" }, as);
   assert.equal(sent.messages[0].body.status, "sent", "Pat sends it in the shared chat (D14)");
   assert.deepEqual([fake.sent.length, fake.sent[0].from, fake.sent[0].team], [1, "201", "11"], "as Pat's own Sedna user, from Pat's team");
+});
+
+test("a Sedna draft's Send that Sedna may have sent tells the person to check Sent in Sedna, in their words, with its own code", async (context) => {
+  const { knex, bot, fake, service, card, as } = await setup(context);
+  const bots = await service(LIVE);
+  const pending = await card(bot.conversation_id, REPLY);
+  fake.state.failNext = 500;
+  await assert.rejects(bots.chat.settleDraft(bot.conversation_id, pending.id, { action: "send" }, as), {
+    statusCode: 502,
+    code: "bots_draft_send_unsure",
+    message: "Sedna answered 500 before confirming it. It may still have gone out, so check Sent in Sedna before you press Send again."
+  });
+  assert.deepEqual([(await knex("messages").where({ id: pending.id }).first()).body.status, fake.sent.length], ["pending", 0]);
+});
+
+test("a Sedna draft's Send for a person matched to no Sedna user says what they do about it, not what the bot does", async (context) => {
+  const { knex, bot, fake, service, card, as } = await setup(context, { appPerson: async () => ({ person: null }) });
+  const bots = await service(LIVE);
+  const pending = await card(bot.conversation_id, REPLY);
+  await assert.rejects(bots.chat.settleDraft(bot.conversation_id, pending.id, { action: "send" }, as), {
+    statusCode: 502,
+    code: "bots_draft_send_failed",
+    message: "It wasn't sent: you aren't matched to a Sedna user, as no Sedna user has your email address. Pick yourself in Connect apps (Sedna, Who you are in Sedna), and an owner or admin confirms it."
+  });
+  assert.deepEqual([(await knex("messages").where({ id: pending.id }).first()).body.status, fake.sent.length], ["pending", 0]);
 });
 
 test("a routine's run reads Sedna's new mail from where its last good run got to, and moves on only when the run ends well", async (context) => {

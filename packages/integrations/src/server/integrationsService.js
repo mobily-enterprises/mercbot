@@ -13,6 +13,9 @@ export const ACTION_SWITCH_FILTERS = Object.freeze({
   actionId: { type: "string", actualField: "action_id", filterOperator: "=" }
 });
 
+/** A skill the call names that isn't there: deleted meanwhile, often from another tab still showing it. */
+const SKILL_GONE = "That skill isn't there any more: it was deleted, perhaps in another tab.";
+
 /** A LIKE pattern's text taken literally: its wildcards and the escape character escaped. */
 const literally = (text) => text.replace(/[\\%_]/gu, "\\$&");
 
@@ -295,14 +298,21 @@ export function createIntegrationsService({ resources, accounts, catalogue, conn
     const entry = plugin(pluginId);
     if (entry.credentials?.home && !accounts.managesHome(options)) throw homeAppForbidden(entry);
     const name = String(label || "").trim().slice(0, 80);
-    if (!name && entry.credentials?.home) {
-      const found = await accounts.reachable(options, { filters: { pluginId: entry.id } });
-      if (found.some((account) => !account.name)) {
-        throw new IntegrationsError(400, "Give the account a label, such as work or family.", { code: "integrations_account_label_missing" });
+    const add = async (txOptions) => {
+      if (!name && entry.credentials?.home) {
+        const found = await accounts.reachable(txOptions, { filters: { pluginId: entry.id } });
+        if (found.some((account) => !account.name)) {
+          throw new IntegrationsError(400, "Give the account a label, such as work or family.", { code: "integrations_account_label_missing" });
+        }
       }
-    }
-    await addToHome(entry, options);
-    const accountId = await accounts.addAccount({ pluginId: entry.id, name }, options);
+      await addToHome(entry, txOptions);
+      return accounts.addAccount({ pluginId: entry.id, name }, txOptions);
+    };
+    // The home's one unlabelled account (ix_plugin_accounts_home_app_unlabelled): of two added at once, the second finds
+    // the first's and is asked for a label, as it would have been a moment later.
+    const accountId = !name && entry.credentials?.home
+      ? await retryLostInsertRace(options, () => homePlugins.withTransaction(passedOn(options), add))
+      : await add(options);
     return { ...await list(options), accountId };
   }
 
@@ -358,14 +368,14 @@ export function createIntegrationsService({ resources, accounts, catalogue, conn
       : Object.keys(changes).length
         ? await userSkills.patch(id, changes, { ...mine, missing: "skip" })
         : await userSkills.get(id, {}, { ...mine, missing: "skip" });
-    if (!record) throw new IntegrationsError(404, "Skill not found.", { code: "integrations_skill_not_found" });
+    if (!record) throw new IntegrationsError(404, SKILL_GONE, { code: "integrations_skill_not_found" });
     return { skill: toSkill(record) };
   }
 
   async function deleteSkill(skillId, options) {
     const id = String(skillId ?? "");
     const deleted = /^\d+$/u.test(id) ? await userSkills.delete(id, { ...own(options), missing: "skip" }) : null;
-    if (deleted == null) throw new IntegrationsError(404, "Skill not found.", { code: "integrations_skill_not_found" });
+    if (deleted == null) throw new IntegrationsError(404, SKILL_GONE, { code: "integrations_skill_not_found" });
     return { deleted: id };
   }
 
@@ -549,7 +559,7 @@ export function createIntegrationsService({ resources, accounts, catalogue, conn
     const found = await accounts.reachableAccount(accountId, options);
     const entry = plugin(found.pluginId);
     if ((await actionsOff(options)).get(entry.id)?.has(name)) {
-      throw new IntegrationsError(403, `The person has switched ${name} off for ${entry.name} in Connect apps.`, {
+      throw new IntegrationsError(403, `The ${name} action of ${entry.name} is switched off for this home in Connect apps, so it wasn't run. An owner or admin of the home can switch it on there.`, {
         code: "integrations_connector_action_off",
         params: { app: entry.name, action: name }
       });

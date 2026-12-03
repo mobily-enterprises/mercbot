@@ -10,7 +10,14 @@ import { theme } from "../../src/theme/index.js";
 const api = vi.hoisted(() => ({ sent: [], answer: null }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => `/w/casa${path}` }) }));
 vi.mock("../../src/components/apps/appsApi.js", () => ({
-  appsApi: { renameApp: async (slug, name) => { api.sent.push([slug, name]); return api.answer ?? { slug, name }; } }
+  errorText: (error, fallback) => error?.message || fallback,
+  appsApi: {
+    renameApp: async (slug, name) => {
+      api.sent.push([slug, name]);
+      if (api.refusal) throw api.refusal;
+      return api.answer ?? { slug, name };
+    }
+  }
 }));
 const { default: AppRenameDialog } = await import("../../src/components/apps/AppRenameDialog.vue");
 
@@ -77,5 +84,21 @@ describe("renaming an app", () => {
     expect(api.sent).toEqual([]);
     expect(emitted).toEqual([]);
     expect([seen.blank, seen.problem]).toEqual(["", "At most 80 characters."]);
+  });
+
+  it("keeps the dialog and the name typed when the server refuses it, saying why beside the name", async () => {
+    api.sent = [];
+    api.refusal = Object.assign(new Error("Another app in this home is called Pantry. Choose another name."), { status: 409 });
+    globalThis.window ??= new EventTarget();
+    const { emitted, seen } = await dialog(async (setup, shown) => {
+      setup.name = "Pantry";
+      await setup.rename();
+      Object.assign(shown, { name: setup.name, problem: setup.problem });
+      setup.name = "Pantry 2";
+      shown.typing = setup.problem;
+    });
+    api.refusal = null;
+    expect(emitted).toEqual([]);
+    expect(seen).toEqual({ name: "Pantry", problem: "Another app in this home is called Pantry. Choose another name.", typing: "" });
   });
 });

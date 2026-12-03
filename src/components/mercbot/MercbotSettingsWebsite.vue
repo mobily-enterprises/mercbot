@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from "vue";
 import { errorText } from "@/components/apps/appsApi.js";
+import { saidByServer } from "./accountApi.js";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
 import { websitesApi } from "./websitesApi.js";
 
@@ -8,7 +9,8 @@ import { websitesApi } from "./websitesApi.js";
 // folder on this computer that a web server already serves, or to S3-compatible storage, and the website's address is
 // where that place is served. Mercbot checks the folder or the bucket before saving. The storage's keys are never
 // shown again: left empty, the saved ones stay. Owners and admins set it up; members see it. Only the people who run
-// this copy are offered a folder on its computer.
+// this copy are offered a folder on its computer. While it's read, the form's shape shows; a read that failed says so in
+// place, with Try again.
 const emit = defineEmits(["failure", "notify"]);
 const current = ref(null);
 const canManage = ref(false);
@@ -25,6 +27,8 @@ const secretAccessKey = ref("");
 const saving = ref(false);
 const problem = ref("");
 const removing = ref(false);
+// Why the website's settings couldn't be read (the server's refusal, else Mercbot's words), said with Try again.
+const loadProblem = ref("");
 
 const saved = computed(() => current.value?.website || null);
 
@@ -44,13 +48,15 @@ function show(answer) {
   secretAccessKey.value = "";
 }
 
-onMounted(async () => {
+async function read() {
+  loadProblem.value = "";
   try {
     show(await websitesApi.get());
   } catch (error) {
-    emit("failure", error);
+    loadProblem.value = saidByServer(error, "The website's settings didn't load.");
   }
-});
+}
+onMounted(read);
 
 function entered() {
   const place = kind.value === "folder"
@@ -60,6 +66,7 @@ function entered() {
 }
 
 async function save() {
+  if (saving.value) return;
   saving.value = true;
   problem.value = "";
   try {
@@ -84,7 +91,20 @@ async function remove() {
 </script>
 
 <template>
-  <section v-if="current">
+  <section v-if="!current && loadProblem">
+    <p class="mb-set-group">Where this home's pages are published</p>
+    <v-alert type="error" variant="tonal" density="compact">
+      {{ loadProblem }}
+      <template #append><v-btn variant="text" size="small" @click="read">Try again</v-btn></template>
+    </v-alert>
+  </section>
+  <section v-else-if="!current" aria-busy="true">
+    <p class="mb-set-group">Where this home's pages are published</p>
+    <div class="mb-set-card">
+      <v-skeleton-loader type="list-item-two-line@3" aria-hidden="true" />
+    </div>
+  </section>
+  <section v-else>
     <p class="mb-set-group">Where this home's pages are published</p>
     <fieldset class="mb-set-card mb-site-set__card" :disabled="!canManage || saving">
       <label v-if="canUseFolder || saved?.kind === 'folder'" class="mb-set-row mb-site-set__choice">
@@ -150,7 +170,7 @@ async function remove() {
     <div v-else class="mb-site-set__actions">
       <button v-if="saved" type="button" class="mb-set-pill" :disabled="saving" @click="removing = true">Remove website</button>
       <span v-else class="mb-site-set__note">Publishing a page puts it on the internet, for anyone.</span>
-      <button type="button" class="mb-set-pill mb-set-pill--dark" :disabled="saving" @click="save">
+      <button type="button" class="mb-set-pill mb-set-pill--dark" :aria-disabled="saving ? 'true' : undefined" @click="save">
         {{ saving ? "Checking…" : "Save" }}
       </button>
     </div>

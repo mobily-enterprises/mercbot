@@ -86,6 +86,11 @@
   outline: none;
 }
 
+.mb-card__field:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
+}
+
 /* Its template's tag under its name (D-98); selecting it opens its Instructions. */
 .mb-card__tag {
   margin-top: 6px;
@@ -232,10 +237,10 @@
   line-height: 22px;
 }
 
-.mb-card__skeleton {
-  height: 58px;
-  border-radius: 12px;
-  background: rgb(var(--v-theme-surface-container-high));
+/* Its Instructions while they're read, or when they didn't load. */
+.mb-instructions__loading,
+.mb-instructions__failed {
+  margin-bottom: 22px;
 }
 
 /* A boxed part of a section (the Additions box), with its description and note. */
@@ -468,4 +473,12 @@
 
 .mb-switch--on .mb-switch__knob {
   transform: translateX(16px);
+}
+
+/* The switch flips without sliding for a person who asks for less motion. */
+@media (prefers-reduced-motion: reduce) {
+  .mb-switch,
+  .mb-switch__knob {
+    transition: none;
+  }
 }

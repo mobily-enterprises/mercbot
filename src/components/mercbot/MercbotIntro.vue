@@ -1,9 +1,10 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import MercbotAvatar from "./MercbotAvatar.vue";
 import { BOT_COLOURS, INTRO_SCENE, ONBOARDING_BLACK } from "@/theme/palettes.js";
 
-// First-run intro slides: Enter or → goes on, ← goes back.
+// First-run intro slides: Enter or → goes on, ← goes back. Each slide is said as it comes ("Slide 2 of 3: …"); Previous,
+// pressed back to the first slide (which has none), gives its focus to Next instead of dropping it on the page.
 const emit = defineEmits(["finish"]);
 const slide = ref(0);
 // Each slide's name for screen readers and its title, in one line or three: the page's one h1.
@@ -13,6 +14,9 @@ const SLIDES = [
   { key: "team", label: "Give each bot a job", lines: ["Give each bot a job"] }
 ];
 const current = computed(() => SLIDES[slide.value]);
+const announced = computed(() => `Slide ${slide.value + 1} of ${SLIDES.length}: ${current.value.label}`);
+const nextButton = shallowRef(null);
+const previousButton = shallowRef(null);
 const promptIndex = ref(0);
 const demoVisible = ref(true);
 const labelsVisible = ref(false);
@@ -63,7 +67,10 @@ function next() {
 }
 
 function previous() {
-  if (slide.value > 0) slide.value -= 1;
+  if (slide.value === 0) return;
+  const hadFocus = Boolean(previousButton.value) && document.activeElement === previousButton.value;
+  slide.value -= 1;
+  if (hadFocus && slide.value === 0) nextTick(() => nextButton.value?.focus());
 }
 
 function onKeydown(event) {
@@ -130,9 +137,10 @@ onBeforeUnmount(() => {
         </template>
       </section>
 
-      <button type="button" class="mb-intro__button mb-intro__button--next" @click="next">Next</button>
-      <button v-if="slide > 0" type="button" class="mb-intro__button mb-intro__button--previous" @click="previous">Previous</button>
+      <button ref="nextButton" type="button" class="mb-intro__button mb-intro__button--next" @click="next">Next</button>
+      <button v-if="slide > 0" ref="previousButton" type="button" class="mb-intro__button mb-intro__button--previous" @click="previous">Previous</button>
     </div>
+    <p class="d-sr-only" aria-live="polite">{{ announced }}</p>
   </div>
 </template>
 
@@ -395,6 +403,35 @@ onBeforeUnmount(() => {
   0% { transform: translate(0, 0); }
   50% { transform: translate(120px, 30px); }
   100% { transform: translate(70px, 80px); }
+}
+
+/* A phone under 480px: the pictures shrink to fit (the scene is drawn at 440px), the boxes and buttons keep 16px from
+   the screen's edges, and the jobs' labels wrap under their faces. */
+@media (max-width: 479px) {
+  .mb-intro__title {
+    padding: 0 16px;
+    font-size: 24px;
+    line-height: 30px;
+  }
+
+  .mb-intro__scene,
+  .mb-intro__team {
+    transform: translateX(-50%) scale(0.72);
+    transform-origin: top center;
+  }
+
+  .mb-intro__demo,
+  .mb-intro__button {
+    max-width: calc(100% - 32px);
+  }
+
+  .mb-intro__job {
+    max-width: 128px;
+    font-size: 18px;
+    line-height: 24px;
+    white-space: normal;
+    text-align: center;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

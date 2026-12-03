@@ -163,7 +163,7 @@ The catalogue shows:
 - A summary at the top right, such as "3 connected", which opens **Your apps and skills**: the apps added to the home with their state, and your private skills.
 - **Bot templates**, which opens the template gallery in a new tab.
 
-Each app has a small badge: **b** means built but not yet tested by hand, **✓** means tested, and **★** means it has worked well in everyday use.
+Each app has a small badge: **Beta** means built but not yet tested by hand, **Tested** means tested, and **Works well** means it has worked well in everyday use. Hover over the badge to see what it means.
 
 Select an app to open its page. It shows a description, the home's accounts, the app's tools, **What your bots learn** from it, and an Information table (capabilities, developer, category, website and availability). **Share** copies a link to the app, and **View source** shows the app's definition.
 
@@ -232,7 +232,7 @@ Every app limits how many requests it takes from one account, and Mercbot keeps 
 
 The person who added an account and the home's owners and admins choose its pace. Sedna, for example, allows 100 requests a second: Gentle sends at most 10.
 
-If an app asks Mercbot to wait, Mercbot sends that account nothing until the wait is over, and a bot or card says, for example, **Sedna is busy: try again in 30 s. Nothing was done.** It says the same when the account's pace has no turn free in the next 20 seconds because your bots already used it. Try again after the time it names. A routine that meets a busy app reads the same new mail on its next run, so nothing is skipped.
+If an app asks Mercbot to wait, Mercbot sends that account nothing until the wait is over, and a bot or card says, for example, **Sedna is busy: try again in 30 seconds. Nothing was done.** It says the same when the account's pace has no turn free in the next 20 seconds because your bots already used it. Try again after the time it names. A routine that meets a busy app reads the same new mail on its next run, so nothing is skipped.
 
 ## Account states
 

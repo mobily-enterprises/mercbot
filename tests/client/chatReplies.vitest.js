@@ -9,7 +9,7 @@ import { useChatWork } from "../../src/components/mercbot/useChatWork.js";
 // shows a bot working, and asks what it's doing, only once the server says one started; a reply with nothing in it shows
 // nothing; a chat of people only asks for no reply; and the reply after a card's answer says so. The chat routes are
 // stand-ins that record each call.
-vi.mock("@jskit-ai/http-runtime/client", () => ({ createHttpClient: () => ({ request: async () => ({}) }) }));
+vi.mock("@jskit-ai/http-runtime/client", async (importOriginal) => ({ ...(await importOriginal()), createHttpClient: () => ({ request: async () => ({}) }) }));
 vi.mock("../../src/components/mercbot/chatsApi.js", () => ({
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   chatsApi: { reply: vi.fn(), activity: vi.fn(), send: vi.fn(), answer: vi.fn() }

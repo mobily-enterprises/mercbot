@@ -1,17 +1,21 @@
 <script setup>
 import { computed, onMounted, ref, watch } from "vue";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { vaultProblem } from "@local/account/shared/vault";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
 import MercbotVaultImport from "./MercbotVaultImport.vue";
 import MercbotVaultPhoto from "./MercbotVaultPhoto.vue";
-import { accountApi, vaultName as vaultNameOf } from "./accountApi.js";
+import { accountApi, saidByServer, vaultName as vaultNameOf } from "./accountApi.js";
 import { useVaultList } from "./vaultList.js";
+import { useReturnFocus } from "./useReturnFocus.js";
 
 // Settings → Vault (D-17): the home's vault, logins its bots can sign in with, and cards and contact info kept there. The
 // server encrypts passwords, card numbers and codes; the list only shows what identifies an item. Items are added one at a
 // time, or from a CSV file (MercbotVaultImport); contact info can be read from a photo (MercbotVaultPhoto). An item is
 // deleted by the person who added it or the home's owners and admins (accountService.js deleteVaultItem). The list is read a
-// page at a time, of the tab chosen and matching the search, which the server does (vaultList.js).
+// page at a time, of the tab chosen and matching the search, which the server does (vaultList.js): rows' shapes while the
+// first page is read, a read that failed said in place with Try again, and an empty tab told apart from a search that
+// found nothing, which offers Clear search.
 const create = defineModel("create", { type: String, default: "" });
 const props = defineProps({
   // The person looking, whether they're one of the home's owners or admins, and the home's name.
@@ -23,7 +27,8 @@ const vaultName = computed(() => vaultNameOf(props.homeName));
 const canDelete = (item) => props.manages || (Boolean(props.me) && String(item.madeBy ?? "") === String(props.me));
 const emit = defineEmits(["failure"]);
 
-const { items, counts, tab, query, loaded, loadingMore, hasMore, load, more, added, removed } = useVaultList({ onFailure: (error) => emit("failure", error) });
+const { items, counts, tab, query, loaded, loadingMore, problem, searched, hasMore, load, more, added, removed } =
+  useVaultList({ onFailure: (error) => emit("failure", error) });
 const TABS = [
   { value: "all", title: "All" },
   { value: "login", title: "Logins" },
@@ -33,14 +38,29 @@ const TABS = [
 
 onMounted(load);
 
+// What an empty list says: that a search found nothing, or what the tab would hold and how to add it.
+const KINDS = { login: "logins", card: "cards", contact: "contact info" };
+const emptyWords = computed(() => {
+  if (searched.value) return `Nothing matches “${searched.value}”.`;
+  if (tab.value === "all") return "Nothing saved yet. Use New item to add a login, a card or contact info.";
+  return `No ${KINDS[tab.value]} saved yet. Use New item to add one.`;
+});
+function clearSearch() {
+  query.value = "";
+}
+
 function summary(item) {
   if (item.kind === "login") return item.data.username || "Login";
   if (item.kind === "card") return [`${item.data.brand} •••• ${item.data.last4}`, `expires ${item.data.expiry}`, item.data.name].filter(Boolean).join(" · ");
   return [item.data.fullName, item.data.address, item.data.city, item.data.email, item.data.phone].filter(Boolean).join(" · ");
 }
 
-// Deleting asks first, like Reset and Sign out.
+// Deleting asks first, like Reset and Sign out. The question keeps the item's name while it closes.
 const pendingDelete = ref(null);
+const deleteName = ref("");
+watch(pendingDelete, (item) => {
+  if (item) deleteName.value = item.label;
+}, { flush: "sync" });
 
 async function remove(item) {
   removed(item);
@@ -54,6 +74,7 @@ async function remove(item) {
 
 // The three item dialogs. Each saves only when its required fields are filled in.
 const dialog = ref("");
+useReturnFocus(() => Boolean(dialog.value));
 const error = ref("");
 const saving = ref(false);
 const login = ref({});
@@ -92,7 +113,7 @@ const formData = () => ({ login: login.value, card: card.value, contact: contact
 const valid = computed(() => Boolean(dialog.value) && !vaultProblem(dialog.value, formData()));
 
 async function save() {
-  if (!valid.value) return;
+  if (!valid.value || saving.value) return;
   saving.value = true;
   error.value = "";
   try {
@@ -101,7 +122,7 @@ async function save() {
     added(item);
     dialog.value = "";
   } catch (failure) {
-    error.value = failure?.message || "That couldn't be saved. Try again.";
+    error.value = saidByServer(failure, "That couldn't be saved. Try again.");
   } finally {
     saving.value = false;
   }
@@ -136,7 +157,14 @@ const TITLES = { login: "New login", card: "New card", contact: "New contact inf
       </label>
     </div>
 
-    <ul v-if="items.length" class="mb-set-card mb-vault__list">
+    <v-alert v-if="problem" type="error" variant="tonal" density="compact" class="mb-vault__problem">
+      {{ problem }}
+      <template #append><v-btn variant="text" size="small" @click="load">Try again</v-btn></template>
+    </v-alert>
+    <div v-else-if="!loaded" class="mb-set-card mb-vault__list" aria-busy="true">
+      <v-skeleton-loader type="list-item-two-line@3" aria-hidden="true" />
+    </div>
+    <ul v-else-if="items.length" class="mb-set-card mb-vault__list">
       <li v-for="item in items" :key="item.id" class="mb-set-row">
         <span class="mb-set-row__text">
           <span class="mb-set-row__label">{{ item.label }}</span>
@@ -147,17 +175,18 @@ const TITLES = { login: "New login", card: "New card", contact: "New contact inf
         </button>
       </li>
     </ul>
-    <div v-if="hasMore" class="mb-vault__more">
-      <button type="button" class="mb-set-pill" :disabled="loadingMore" @click="more">{{ loadingMore ? "Loading…" : "Show more" }}</button>
+    <div v-if="!problem && hasMore" class="mb-vault__more">
+      <button v-pending="loadingMore" type="button" class="mb-set-pill" @click="more">{{ loadingMore ? "Loading…" : "Show more" }}</button>
     </div>
-    <div v-else-if="loaded && !items.length" class="mb-vault__empty">
-      <p>{{ counts.all ? "Nothing matches." : "Nothing saved yet. Use New item to add a login, a card or contact info." }}</p>
+    <div v-else-if="!problem && loaded && !items.length" class="mb-vault__empty">
+      <p>{{ emptyWords }}</p>
+      <button v-if="searched" type="button" class="mb-set-pill" @click="clearSearch">Clear search</button>
     </div>
     <p class="mb-vault__footnote">Your bots never see your passwords or a card's number or security code. They can use a saved login to sign in for you, seeing only its username. Cards and contact info are kept here for you; bots don't use them yet.</p>
 
     <MercbotConfirmDialog
       :model-value="Boolean(pendingDelete)"
-      :title="`Delete ${pendingDelete?.label}?`"
+      :title="`Delete ${deleteName}?`"
       :text="`It's removed from ${vaultName}, and its bots can't use it any more.`"
       dim
       @update:model-value="pendingDelete = null"
@@ -240,7 +269,7 @@ const TITLES = { login: "New login", card: "New card", contact: "New contact inf
         <p v-if="error" class="mb-item__error" role="alert">{{ error }}</p>
         <div class="mb-item__actions">
           <button v-if="dialog === 'contact'" type="button" class="mb-set-pill" @click="dialog = ''">Cancel</button>
-          <button type="submit" class="mb-set-pill mb-set-pill--dark" :disabled="!valid || saving">{{ saving ? "Saving…" : "Save" }}</button>
+          <button v-pending="saving" type="submit" class="mb-set-pill mb-set-pill--dark" :disabled="!valid">{{ saving ? "Saving…" : "Save" }}</button>
         </div>
       </form>
     </v-dialog>
@@ -250,6 +279,7 @@ const TITLES = { login: "New login", card: "New card", contact: "New contact inf
 <style scoped>
 .mb-vault__bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -259,6 +289,7 @@ const TITLES = { login: "New login", card: "New card", contact: "New contact inf
 
 .mb-vault__tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
 }
 
@@ -305,6 +336,17 @@ const TITLES = { login: "New login", card: "New card", contact: "New contact inf
   outline: none;
 }
 
+/* The search field's own outline is off: the ring goes round its whole pill. */
+.mb-vault__search:focus-within {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
+}
+
+.mb-vault__problem {
+  max-width: 636px;
+  margin-bottom: 16px;
+}
+
 .mb-vault__list {
   padding: 0;
   list-style: none;
@@ -329,6 +371,8 @@ const TITLES = { login: "New login", card: "New card", contact: "New contact inf
 
 .mb-vault__empty {
   display: flex;
+  flex-direction: column;
+  gap: 8px;
   align-items: center;
   justify-content: center;
   max-width: 636px;
@@ -406,6 +450,11 @@ const TITLES = { login: "New login", card: "New card", contact: "New contact inf
   outline: none;
 }
 
+.mb-item__plain:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
+}
+
 textarea.mb-item__plain {
   height: auto;
   padding: 8px 10px;
@@ -428,6 +477,12 @@ textarea.mb-item__plain {
   font-size: 14px;
   color: rgb(var(--v-theme-on-surface));
   outline: none;
+}
+
+/* A field with an icon or a button in it: the ring goes round the whole box. */
+.mb-item__input:focus-within {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 
 .mb-item__pair {

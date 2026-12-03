@@ -5,6 +5,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { FREE_RECORDER } from "../support/freeRecorder.mjs";
 import { startChatRecords } from "../support/botRecords.mjs";
@@ -22,7 +23,7 @@ import { moduleClock } from "../support/moduleClock.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 
 // A copy that checks no pictures (Mercbot's own): nothing is queued.
-const NO_CHECKS = createMediaChecks({ guard: createMediaGuard(null), mediaChecks: null, systemContext: null, store: null });
+const NO_CHECKS = createMediaChecks({ guard: createMediaGuard(null), mediaChecks: null, systemContext: null, store: null, records: null, notices: null });
 
 // Bot computers shared by several servers (D-15), against the disposable test database.
 // A stand-in replaces the real desktop, so this needs no Xvfb or Chrome.
@@ -75,6 +76,8 @@ function fakeDesktops(log, name, profile = null) {
         log.push(`${name} ${held ? "held" : "let go of"} ${computerId}`);
       },
       async open(computerId, virtualPath) {
+        // As a computer refuses, with its own status and code: a file its desktop's check turned down.
+        if (virtualPath.endsWith("refused.docx")) throw new AppError(409, `${virtualPath} wasn't opened.`, { code: "computer_test_refused", params: { file: virtualPath } });
         log.push(`${name} opened ${virtualPath}`);
         return { opened: virtualPath };
       },
@@ -139,7 +142,9 @@ async function startServer(knex, context, name, log, store, { placement = PLACE_
       const result = await computers.answer(request.headers, JSON.parse(raw));
       response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ result: result ?? null }));
     } catch (error) {
-      response.writeHead(error.statusCode || 500, { "content-type": "application/json" }).end(JSON.stringify({ error: error.message }));
+      // As the internal route answers (registerRoutes.js): a refusal with its code and params.
+      const refusal = error instanceof AppError ? { code: error.code, params: error.params } : {};
+      response.writeHead(error.statusCode || 500, { "content-type": "application/json" }).end(JSON.stringify({ error: error.message, ...refusal }));
     }
   });
   await new Promise((resolve) => httpServer.listen(0, "127.0.0.1", resolve));
@@ -984,4 +989,33 @@ test("a chat's computer's Terminal attaches its leader's command line, by the le
   // jskit-test: fixed-wait - not a wait: computers.sleep puts the chat's computer to sleep (detaches its shell); no clock is waited on
   await computers.sleep(chatId);
   assert.deepEqual(shell, [["attach", String(seat.id), String(bot.id), "Tripbot's commands"], ["detach", String(seat.id)]]);
+});
+
+// A refusal made on the server running a computer reaches the person on the server they asked with its own status, code
+// and words (D-15), never as an unknown error that server answers "Internal server error." with.
+test("a refusal on the server running a computer reaches the server that asked with its own status, code and params", async (context) => {
+  const knex = await connectTestDatabase();
+  const log = [];
+  const { store } = await volumeFor(context);
+  const placement = { secret: "refusal-secret-for-the-integration-test", choose: async () => "refusal-A" };
+  const web = await startServer(knex, context, "refusal-web", log, store, { placement });
+  const a = await startServer(knex, context, "refusal-A", log, store, { placement });
+  const userId = (await knex("users").first())?.id;
+  const bot = await testBot(knex, userId, { name: "Refuses" });
+  const computerId = String(bot.conversation_id);
+  context.after(async () => {
+    for (const server of [web, a]) await server.stop().catch(() => {});
+    await knex("bots").where({ id: bot.id }).del();
+    await knex("mercbot_servers").whereIn("id", ["refusal-web", "refusal-A"]).del();
+    await knex.destroy();
+  });
+  await web.computers.wake(computerId);
+  assert.equal((await knex("chat_computers").where({ conversation_id: computerId }).first()).server_id, "refusal-A");
+  await assert.rejects(web.computers.open(computerId, "/files/chat/refused.docx"), (error) => {
+    assert.deepEqual(
+      { status: error.statusCode, code: error.code, params: error.params, message: error.message },
+      { status: 409, code: "computer_test_refused", params: { file: "/files/chat/refused.docx" }, message: "/files/chat/refused.docx wasn't opened." }
+    );
+    return true;
+  });
 });

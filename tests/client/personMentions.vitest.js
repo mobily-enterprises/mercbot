@@ -124,8 +124,8 @@ describe("the chat list's @", () => {
     id, kind: "public", title, everyone: false, directBotId: null, archivedAt: null, lastActivityAt: `2026-11-22T10:0${id}:00.000Z`,
     people: [ANNA, BEN], bots: [CHEF], latest: null, place: { pinPosition: null, sectionId: null, hidden: false, unread: false, mentioned: false, ...place }
   });
-  /** What each row and tile shows at its end: "@", "unread" or nothing. */
-  const markers = (html) => [...html.matchAll(/<button[^>]*aria-label="([^"]*)"[^>]*>([\s\S]*?)<\/button>/gu)]
+  /** What each row and tile shows at its end: "@", "unread" or nothing (by the chat's name, before the marks its own name says). */
+  const markers = (html) => [...html.matchAll(/<button[^>]*aria-label="([^",]*)[^"]*"[^>]*>([\s\S]*?)<\/button>/gu)]
     .filter(([, label]) => ["Kitchen", "Garden", "Bathroom", "Party"].includes(label))
     .map(([, label, inside]) => [label, /aria-label="Mentioned you"[^>]*>@</u.test(inside) ? "@" : /aria-label="Unread"/u.test(inside) ? "unread" : ""]);
 

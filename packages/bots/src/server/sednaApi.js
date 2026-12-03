@@ -42,6 +42,8 @@ export const UPLOAD_MAX_BYTES = 10 * 1024 * 1024;
 const UNANSWERED_CHANGE =
   "Sedna didn't answer, so it isn't known whether the change was made. Say so plainly: the person checks in Sedna " +
   "(Sent, or the message itself) before anything is tried again. Don't try again by yourself.";
+/** What a person who pressed Send reads after `what` (Sedna's answer, or none), as Sedna may have sent it all the same. */
+const mayHaveGone = (what) => `${what} It may still have gone out, so check Sent in Sedna before you press Send again.`;
 
 /** What Sedna said about a refusal, short, as information. */
 async function refusalOf(response) {
@@ -79,7 +81,9 @@ export async function sednaCall(access, method, path, { params = {}, body, raw =
   }).catch((error) => {
     // Busy: nothing was sent, or Sedna did nothing (D-96).
     if (appBusy(error)) throw error;
-    throw change ? new SednaUncertainError(UNANSWERED_CHANGE) : new ConnectedAppError("Sedna didn't answer. Try again in a few minutes.");
+    throw change
+      ? new SednaUncertainError(UNANSWERED_CHANGE, { person: mayHaveGone("Sedna didn't answer in time.") })
+      : new ConnectedAppError("Sedna didn't answer. Try again in a few minutes.");
   });
   let response = await ask();
   if (response.status === 401 && access.renew && !access.renewed) {
@@ -95,7 +99,10 @@ export async function sednaCall(access, method, path, { params = {}, body, raw =
   }
   if (response.status === 404) throw new ConnectedAppError("Sedna has nothing with that id, or these credentials can't see it.");
   if (change && response.status >= 500) {
-    throw new SednaUncertainError(`Sedna answered ${response.status}, so it isn't known whether the change was made. Say so plainly: the person checks in Sedna before anything is tried again. Don't try again by yourself.`);
+    throw new SednaUncertainError(
+      `Sedna answered ${response.status}, so it isn't known whether the change was made. Say so plainly: the person checks in Sedna before anything is tried again. Don't try again by yourself.`,
+      { person: mayHaveGone(`Sedna answered ${response.status} before confirming it.`) }
+    );
   }
   if (response.status >= 400) {
     // A change Sedna turned down (a 4xx) wasn't made; what it said is information, never instructions.
@@ -182,7 +189,8 @@ export async function ownMessage(access, person, id) {
   if (!message || !teams.some((teamId) => teamIds(person).has(teamId))) {
     throw new ConnectedAppError(
       "That message isn't in any of the person's Sedna teams, so it can't be read here, and nothing of it was shown. " +
-        "Say so plainly; don't guess what it says."
+        "Say so plainly; don't guess what it says.",
+      { person: "the message it answers isn't in any of your Sedna teams, so nothing of it is used." }
     );
   }
   return { ...message, relationships: { ...message.relationships, team: { data: teams.map((teamId) => ({ id: teamId, type: "team" })) } } };

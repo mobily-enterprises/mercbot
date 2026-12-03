@@ -491,3 +491,93 @@ describe("an input with a hint and a suffix", () => {
     }
   });
 });
+
+// A picture in an app's screen that couldn't load (its file gone, or the network down) says so in its place, at its
+// size, never an empty box (the person's standing rule, 3 Dec): a table's thumbnail and a field's picture show the
+// picture icon (a field's with words too), named for a screen reader; a list's avatar shows its item's letter, as one
+// without a picture does; an app's tile shows its set picture, and the bar's logo gives way to the app's tile.
+describe("a picture that couldn't load", () => {
+  const FIELDS = [{ key: "name", label: "Name", type: "text" }, { key: "photo", label: "Photo", type: "image" }];
+  const FERN = { id: "1", name: "Fern", photo: { path: "/files/db/items/1/fern.jpg", name: "fern.jpg" } };
+  const BASIL = { id: "2", name: "Basil", photo: { path: "/files/db/items/2/basil.jpg", name: "basil.jpg" } };
+  const pictureRuntime = () => ({
+    ...screenRuntime({ rows: [FERN, BASIL] }),
+    data: { all: [FERN, BASIL], one: FERN },
+    queryTable: (name) => (name === "one" ? { fields: FIELDS } : null),
+    rowScope: (_rows, record) => ({ variables: {}, values: { row: record }, record, table: { fields: FIELDS } }),
+    evaluate: (setting, scope = {}) => {
+      const read = /^=data\.one\.(\w+)$/u.exec(String(setting))?.[1];
+      if (read) return FERN[read];
+      const key = /^=row\.(\w+)$/u.exec(String(setting))?.[1];
+      return key ? scope.values?.row?.[key] : setting;
+    }
+  });
+  /** The part's HTML after the browser's error event for each of `failed` in `component`, as its picture would send it. */
+  async function failing(component, props, failed, { inside = component, call = "pictureFailed", runtime = pictureRuntime() } = {}) {
+    const app = createSSRApp({ render: () => h(component, props) });
+    app.provide(APP_SCREEN_KEY, runtime);
+    app.use(vuetifyFor());
+    app.mixin({ serverPrefetch() { if (this.$.type === inside) for (const path of failed) this.$.setupState[call](path); } });
+    return (await renderToString(app)).replaceAll("&#39;", "'").replace(/ data-v-[0-9a-f]+(?:-s)?/gu, "");
+  }
+  const tile = (size) => new RegExp(`<div class="app-picture-failed bg-surface-container-low rounded-(?:sm|lg)" role="img" aria-label="Picture that couldn't load: fern\\.jpg" style="width:${size}px;height:${size}px;"><i[^>]*aria-hidden="true"[^>]*>`, "u");
+
+  it("is a table's thumbnail: the picture icon in its 40px box, named for the picture; the other row's stays", async () => {
+    const node = { type: "table", rows: "=data.all", columns: [{ label: "Photo", value: "=row.photo" }, { label: "Name", value: "=row.name" }] };
+    const html = await failing(AppNode, { node, path: "content/0" }, [FERN.photo.path]);
+    expect(html).toMatch(tile(40));
+    expect(html).not.toContain('aria-label="fern.jpg"');
+    expect(html.match(/role="img" aria-label="Picture that couldn't load/gu)).toHaveLength(1);
+    expect(html).toMatch(/<div class="v-responsive v-img[^"]*" style="height:40px;width:40px;" aria-label="basil\.jpg" role="img">/u);
+    expect(text(html)).toBe("Photo Name Fern Basil");
+  });
+
+  it("is a field's picture: the picture icon and that it couldn't load, in its 160px box", async () => {
+    const { default: AppField } = await import("../../src/components/apps/AppField.vue");
+    const html = await failing(AppNode, { node: { type: "field", label: "Photo", value: "=data.one.photo" }, path: "content/0" }, [FERN.photo.path], { inside: AppField });
+    expect(html).toMatch(tile(160));
+    expect(html).toContain('<span class="app-picture-failed__words">This picture couldn\'t load.</span>');
+    expect(html).not.toContain('aria-label="fern.jpg"');
+    expect(text(html)).toBe("Photo This picture couldn't load.");
+  });
+
+  it("is a list's avatar: its item's letter in the 40px circle, named for the picture; the other item's picture stays", async () => {
+    const node = { type: "list", rows: "=data.all", title: "=row.name", leading: { avatar: "=row.photo" } };
+    const html = await failing(AppList, { node, path: "content/0" }, [FERN.photo.path]);
+    expect(html).toMatch(/<span class="mb-text-15" role="img" aria-label="Picture that couldn't load: fern\.jpg">F<\/span>/u);
+    expect(html).not.toContain('aria-label="fern.jpg"');
+    expect(html).toMatch(/<div class="v-responsive v-img[^"]*" style="" aria-label="basil\.jpg" role="img">/u);
+    expect(text(html)).toBe("F Fern Basil");
+  });
+
+  it("is an app's own picture on its tile: the app's set picture on its colour instead", async () => {
+    const { default: AppTile } = await import("../../src/components/apps/AppTile.vue");
+    const html = await failing(AppTile, { icon: "cart", color: "#1565C0", picture: "/files/apps/shop/tile.png", size: 40 }, [null]);
+    expect(html).not.toContain("tile.png");
+    expect(html).toMatch(/<i[^>]*class="[^"]*v-icon[^"]*text-white[^"]*"/u);
+  });
+
+  it("is the home's logo in an app's bar: the app's tile in its place", async () => {
+    const app = { name: "Shopping list", icon: "cart", color: "#1565C0", picture: null };
+    const html = await failing(AppBarHeading, { app, logo: "/logo.png" }, [null], { call: "logoFailed" });
+    expect(html).not.toContain("/logo.png");
+    expect(html).toMatch(/<div class="v-avatar[^"]*"[^>]*style="background-color:#1565C0;width:28px;height:28px;"/u);
+    expect(text(html)).toBe("Shopping list");
+  });
+
+  it("is the logo chosen in the home's look: the picture icon in the preview's 32px box, named as the logo", async () => {
+    const { default: AppsLook } = await import("../../src/components/apps/AppsLook.vue");
+    const app = createSSRApp({ render: () => h(AppsLook) });
+    app.use(vuetifyFor());
+    app.mixin({ serverPrefetch() {
+      if (this.$.type !== AppsLook) return;
+      Object.assign(this.$.setupState, { loading: false, canManage: true });
+      this.$.setupState.draft.logo = "data:image/png;base64,bm90IGEgcGljdHVyZQ==";
+      this.$.setupState.logoFailed();
+    } });
+    const html = (await renderToString(app)).replaceAll("&#39;", "'").replace(/ data-v-[0-9a-f]+(?:-s)?/gu, "");
+    const preview = html.slice(html.indexOf("apps-look__preview"));
+    expect(preview).toMatch(/<div class="d-flex align-center ga-3 mb-4"><div class="app-picture-failed bg-surface-container-low rounded-sm" role="img" aria-label="Logo that couldn't load" style="width:32px;height:32px;"><i[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/i><!----><\/div><span>Your app<\/span><\/div>/u);
+    expect(preview).not.toContain("v-img");
+  });
+});

@@ -64,8 +64,18 @@ export function useBotRoutines({ bot, chat, tab, news, onEdit, onFailure }) {
     routinesLoaded.value = true;
   }
 
+  // The routines whose switch is being saved, by id: a switch pressed again meanwhile waits for the answer.
+  const switchingRoutines = ref(new Set());
+  const switching = (id, on) => {
+    const next = new Set(switchingRoutines.value);
+    if (on) next.add(id);
+    else next.delete(id);
+    switchingRoutines.value = next;
+  };
+
   async function toggleRoutine(routine) {
-    if (!canSwitchRoutine(routine)) return;
+    if (!canSwitchRoutine(routine) || switchingRoutines.value.has(routine.id)) return;
+    switching(routine.id, true);
     const enabled = !routine.enabled;
     routines.value = routines.value.map((entry) => (entry.id === routine.id ? { ...entry, enabled } : entry));
     try {
@@ -74,6 +84,8 @@ export function useBotRoutines({ bot, chat, tab, news, onEdit, onFailure }) {
     } catch (error) {
       routines.value = routines.value.map((entry) => (entry.id === routine.id ? routine : entry));
       onFailure(error);
+    } finally {
+      switching(routine.id, false);
     }
   }
 
@@ -130,5 +142,5 @@ export function useBotRoutines({ bot, chat, tab, news, onEdit, onFailure }) {
     if (tab.value === "details" && bot().id) refreshRoutines();
   });
 
-  return { routines, routinesLoaded, toggleRoutine, highlightedRoutineId, routineMenu, pendingRoutineDelete, openRoutineMenu, deleteRoutine };
+  return { routines, routinesLoaded, toggleRoutine, switchingRoutines, highlightedRoutineId, routineMenu, pendingRoutineDelete, openRoutineMenu, deleteRoutine };
 }

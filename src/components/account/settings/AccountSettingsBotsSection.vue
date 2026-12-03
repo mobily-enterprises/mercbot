@@ -1,6 +1,8 @@
 <script setup>
 import { computed, onMounted, ref } from "vue";
 import { botsApi } from "@/components/mercbot/botsApi.js";
+import { saidByServer } from "@/components/mercbot/accountApi.js";
+import MercbotSwitch from "@/components/mercbot/MercbotSwitch.vue";
 
 defineProps({
   embedded: { type: Boolean, default: false }
@@ -15,6 +17,8 @@ const behaviourLabel = (value) => BEHAVIOURS.find((entry) => entry.value === val
 
 const policy = ref(null);
 const failed = ref(false);
+// Why the last change didn't save: the server's own words when it refused, else Mercbot's.
+const problem = ref("");
 const draft = ref({ action: "", behaviour: "allow" });
 const editingId = ref("");
 const editDraft = ref({ action: "", behaviour: "allow" });
@@ -26,11 +30,18 @@ async function run(work) {
   try {
     policy.value = await work();
     failed.value = false;
-  } catch {
+    problem.value = "";
+  } catch (error) {
     failed.value = true;
+    problem.value = saidByServer(error, "That didn't save. Try again.");
   } finally {
     saving.value = false;
   }
+}
+
+// A change pressed again while one saves sends nothing more: one request, one answer.
+function change(work) {
+  return saving.value ? Promise.resolve() : run(work);
 }
 
 // The settings as they are; a read that failed says so, with Try again.
@@ -41,12 +52,12 @@ function load() {
 onMounted(load);
 
 function toggleAutoReview() {
-  run(() => botsApi.setAutoReview(!policy.value.autoReview));
+  return change(() => botsApi.setAutoReview(!policy.value.autoReview));
 }
 
 async function addRule() {
   if (!canAdd.value) return;
-  await run(() => botsApi.addRule(draft.value));
+  await change(() => botsApi.addRule(draft.value));
   if (!failed.value) draft.value = { action: "", behaviour: "allow" };
 }
 
@@ -57,9 +68,12 @@ function startEdit(rule) {
 
 async function saveEdit() {
   if (!editDraft.value.action.trim()) return;
+  if (saving.value) return;
   await run(() => botsApi.updateRule(editingId.value, editDraft.value));
   if (!failed.value) editingId.value = "";
 }
+
+const deleteRule = (rule) => change(() => botsApi.deleteRule(rule.id));
 </script>
 
 <template>
@@ -83,18 +97,7 @@ async function saveEdit() {
               Rules below can fine-tune this.
             </p>
           </div>
-          <button
-            type="button"
-            role="switch"
-            class="mb-switch"
-            :class="{ 'mb-switch--on': policy.autoReview }"
-            :aria-checked="policy.autoReview"
-            aria-label="Auto-review"
-            :disabled="saving"
-            @click="toggleAutoReview"
-          >
-            <span class="mb-switch__knob" />
-          </button>
+          <MercbotSwitch class="mb-bots-switch" :model-value="policy.autoReview" label="Auto-review" :disabled="saving" @update:model-value="toggleAutoReview" />
         </div>
 
         <p class="mb-bots-title mt-6">Your rules</p>
@@ -169,7 +172,7 @@ async function saveEdit() {
                   size="small"
                   variant="text"
                   :aria-label="`Delete rule: ${rule.action}`"
-                  @click="run(() => botsApi.deleteRule(rule.id))"
+                  @click="deleteRule(rule)"
                 />
               </span>
             </div>
@@ -177,7 +180,7 @@ async function saveEdit() {
         </div>
 
         <p class="mb-bots-note">These rules are yours alone. Mercbot's own safety checks always apply on top.</p>
-        <p v-if="failed" class="text-error">That didn't save. Try again.</p>
+        <p v-if="failed" class="text-error" role="alert">{{ problem }}</p>
       </template>
     </div>
   </v-sheet>
@@ -271,36 +274,7 @@ async function saveEdit() {
   justify-content: flex-end;
 }
 
-.mb-switch {
-  position: relative;
-  flex: none;
-  width: 36px;
-  height: 20px;
+.mb-bots-switch {
   margin-top: 4px;
-  padding: 0;
-  border: 0;
-  border-radius: 10px;
-  background: rgb(var(--v-theme-surface-container-high));
-  cursor: pointer;
-}
-
-.mb-switch--on {
-  background: rgb(var(--v-theme-link));
-}
-
-.mb-switch__knob {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: rgb(var(--v-theme-surface-container-lowest));
-  box-shadow: 0 1px 2px rgba(var(--v-theme-shadow), 0.2);
-  transition: transform 0.15s ease;
-}
-
-.mb-switch--on .mb-switch__knob {
-  transform: translateX(16px);
 }
 </style>

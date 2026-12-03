@@ -9,9 +9,11 @@ import { SCRIPT_KIND, whenText } from "@/components/apps/appRuntime.js";
 // The Logic tab of an app's details (D-35, scripts): what each script does in plain words, when it
 // runs, its code and tests (read-only: only the Builder changes scripts), recent runs and errors,
 // the coding loop's rounds, and "Ask Builder to fix"; which connected apps its scripts may use (D-136), and what its jobs
-// and public forms may send without a button press (D-137), which the home's owners and admins choose.
+// and public forms may send without a button press (D-137), which the home's owners and admins choose. Scripts that
+// couldn't load say so in their place with Try again; a change the server refuses goes to the frame's snackbar
+// ("failed", in its words) and the scripts stay on show.
 const props = defineProps({ slug: { type: String, required: true } });
-const emit = defineEmits(["ask"]);
+const emit = defineEmits(["ask", "failed"]);
 const scripts = ref(null);
 const canManage = ref(false);
 const problem = ref("");
@@ -50,6 +52,7 @@ const lastError = (script) => script.runs.find((run) => !run.ok);
 
 async function load() {
   problem.value = "";
+  scripts.value = null;
   try {
     const result = await appsApi.scripts(props.slug);
     scripts.value = result.scripts;
@@ -80,7 +83,7 @@ async function setSending(change) {
   try {
     sending.value.sending = (await appsApi.setSending(props.slug, next)).sending;
   } catch (error) {
-    problem.value = errorText(error, "That didn't work.");
+    emit("failed", errorText(error, "That couldn't be saved. Try again."));
   } finally {
     saving.value = false;
   }
@@ -92,7 +95,7 @@ async function allow(id, on) {
   try {
     connected.value.allowed = (await appsApi.allowConnected(props.slug, wanted)).allowed;
   } catch (error) {
-    problem.value = errorText(error, "That didn't work.");
+    emit("failed", errorText(error, "That couldn't be saved. Try again."));
   } finally {
     saving.value = false;
   }
@@ -102,7 +105,7 @@ async function toggle(script) {
   try {
     script.enabled = (await appsApi.setScriptEnabled(props.slug, script.key, !script.enabled)).enabled;
   } catch (error) {
-    problem.value = errorText(error, "That didn't work.");
+    emit("failed", errorText(error, `${script.enabled ? "Turning it off" : "Turning it on"} didn't work. Try again.`));
   }
 }
 function askToFix(script) {
@@ -117,7 +120,10 @@ onMounted(() => {
 
 <template>
   <div>
-    <v-alert v-if="problem" type="error" variant="tonal" density="compact" class="mb-3">{{ problem }}</v-alert>
+    <v-alert v-if="problem" type="error" variant="tonal" density="compact" class="mb-3">
+      {{ problem }}
+      <template #append><v-btn variant="text" size="small" @click="load">Try again</v-btn></template>
+    </v-alert>
     <v-skeleton-loader v-else-if="!scripts" type="list-item-two-line, list-item-two-line" />
     <div v-else-if="!scripts.length" class="text-on-surface-variant">
       No scripts yet. When an app needs logic that formulas can't express (a ranking, a rule checked on every save, a nightly job, a call to another service), ask the Builder: it writes a script with tests.

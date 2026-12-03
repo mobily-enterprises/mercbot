@@ -1,3 +1,4 @@
+import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
 import { appFor } from "@local/files/office-apps";
 import { hasPermission } from "@jskit-ai/kernel/shared/support";
 import { checkRouteVisibility } from "@jskit-ai/kernel/shared/support/visibility";
@@ -105,7 +106,7 @@ export function registerRoutes(http, { computer, files, records, streams, meter 
     const computerId = await computerOf(request, reply);
     if (!computerId) return;
     if ((await computer.status(computerId)).state !== "awake") {
-      reply.code(409).send({ error: "The computer is asleep." });
+      reply.code(409).send({ error: "The computer is asleep. Wake it to see its screen.", code: "computer_asleep" });
       return;
     }
     reply.send({ ticket: await computer.issueTicket(computerId, String(request.user.id)) });
@@ -126,13 +127,15 @@ export function registerRoutes(http, { computer, files, records, streams, meter 
       return;
     }
     if (!appFor(virtualPath)) {
-      reply.code(415).send({ error: "There's no app on the computer for this kind of file." });
+      reply.code(415).send({ error: "There's no app on the computer for this kind of file.", code: "computer_open_unsupported" });
       return;
     }
     try {
       reply.send(await computer.open(computerId, virtualPath));
     } catch (error) {
-      reply.code(503).send({ error: error.message });
+      // A refusal keeps its own status and code; an app that didn't start says so in the words it failed with.
+      if (error instanceof AppError) reply.code(error.statusCode).send({ error: error.message, code: error.code, params: error.params });
+      else reply.code(503).send({ error: error.message });
     }
   });
 
@@ -182,7 +185,7 @@ export function registerRoutes(http, { computer, files, records, streams, meter 
       failed += results.filter((result) => result.status === "rejected").length;
     }
     if (failed) {
-      reply.code(502).send({ error: `${failed} of ${toReset.length} computers couldn't be reset. Try again.` });
+      reply.code(502).send({ error: `${failed} of ${toReset.length} computers couldn't be reset. Try again.`, code: "computer_reset_failed" });
       return;
     }
     reply.send({ reset: toReset.length });
@@ -218,7 +221,7 @@ export function registerRoutes(http, { computer, files, records, streams, meter 
     if (!computerId) return;
     const data = await computer.screenshotData(computerId, request.params.name);
     if (!data) {
-      reply.code(404).send({ error: "Screenshot not found." });
+      reply.code(404).send({ error: "That screenshot isn't there any more.", code: "computer_screenshot_not_found" });
       return;
     }
     reply.header("content-type", "image/jpeg").header("cache-control", "private, max-age=86400").send(data);
@@ -230,7 +233,9 @@ export function registerRoutes(http, { computer, files, records, streams, meter 
     try {
       reply.send({ result: (await computer.answer(request.headers, request.body)) ?? null });
     } catch (error) {
-      reply.code(error.statusCode || 500).send({ error: error.message });
+      // A refusal goes back with its status, code and params, so the server that asked refuses the same way (computers.js).
+      const refusal = error instanceof AppError ? { code: error.code, params: error.params } : {};
+      reply.code(error.statusCode || 500).send({ error: error.message, ...refusal });
     }
   });
 }

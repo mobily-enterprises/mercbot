@@ -101,7 +101,7 @@ test("without its app, connecting Google, Microsoft or GitHub says sign-in isn't
   assert.throws(() => vaultEntry(login, vaultKey({})), {
     statusCode: 503,
     code: "account_vault_unavailable",
-    message: "The vault isn't set up to keep passwords and cards on this server."
+    message: "The vault isn't set up to keep passwords and cards on this server. Contact info can still be saved; whoever runs this copy sets MERCBOT_VAULT_KEY."
   });
   // A contact has nothing to seal, so the Vault still keeps those.
   assert.equal(vaultEntry({ kind: "contact", data: { fullName: "Pat" } }, vaultKey({})).label, "Pat");

@@ -8,6 +8,7 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 - `migrations/20261221120100_app_catalogues.cjs`
 
 - Main: `packages/apps/src/server/templates.js`
+- `packages/apps/src/server/sampleDays.js`
 - `packages/apps/src/server/templateFollow.js`
 - `packages/apps/src/server/templateCopies.js`
 - `packages/apps/src/server/dataUpgrades.js`
@@ -116,7 +117,8 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   the main bot (`ai.work`); `judge_again` sends up to 50 without a verdict, and `draw_it` draws a canary for one.
 - `templateSummaries` answers each template's `icon` (its glyph), `audiences`, `abilities` (lines, board, calendar,
   timeline, public, sends, from its definition), `needs` and `bot` (the library bot it comes with, or null, D-148); the Templates tab filters by kind of use and searches
-  (`templateFilter.js`), both kept in the address; the Builder's `template_list` filters by `audience` and `search`
+  (`templateFilter.js`), both kept in the address, and a list that couldn't load says so in the tab with Try again,
+  never that no template matches; the Builder's `template_list` filters by `audience` and `search`
   and answers `{ key, name, description, audiences, needs, comesWith }` (`comesWith`: its bot's library name).
 - A template's `scripts` are saved into the new app's draft before its definition, as the person installing it, their
   tests run (D-139), errors under `scripts.<key>`; on update too. Roll-up fields are added once every table exists.
@@ -136,7 +138,7 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
     `done_before` and `due_before`.
   - A rule keeps what there's one of, in one read a save, however the record is written: Habit tracker's
     `one_tick_a_day` refuses a second tick of a habit on a day it's ticked ("This habit is already ticked for
-    <day>: each habit is ticked once a day."), and Room bookings' `no_double_booking` a booking of a room at a time it's
+    that day: each habit is ticked once a day."), and Room bookings' `no_double_booking` a booking of a room at a time it's
     booked (back to back is fine: "This room is already booked at that time, for <title>: pick another time or another
     room.") and one that ends before it starts (`appsTemplateRules.integration.test.js`). Two saves at the same moment
     can each pass the read before the other is written: Habit tracker's rule also fills the tick's `habit_day`
@@ -178,6 +180,12 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   - Car log's notices name what's due and when ("Service due in 12 days.", "Insurance renewal due tomorrow.", "Tax 3
     days overdue.", "… with no date."); Suppliers and orders says a late order "was expected yesterday" or "N days
     ago", and with no suppliers asks to tag an organisation as one.
+- **What templates say (the Quality pass, D-220):** an empty list says where to add a first record, a list a filter or
+  search emptied says nothing matches, and a missing value shows as "—", never a stray dot, zero or blank. Home
+  maintenance's tick of a one-off job clears its date, so it's never overdue, and lists it as Done under No date;
+  Content calendar's samples are Drafts, never due at install; Orders and Suppliers and orders are titled and searched
+  by order number. Learn to program says a plan or explanation Coach couldn't make, with Plan again, and shows a lesson
+  Coach couldn't write, or that fails its own tests, as Problem with why and Write them again, never waiting for ever.
 - Study (D-143) shares `books` with Reading list (its own `contents_status`, `contents_note`, `file`), adds
   `book_parts` and its own `study_courses`, `study_units`, `study_lessons` and `study_questions` (with the personal
   `study_progress` and `study_answers`), brings 20 scripts (jobs reading a book in parts, planning a course, building
@@ -259,7 +267,13 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   is (with its zone), and change the record only once Google answers `done`: a refusal (thrown) or a change waiting for
   the person's yes leaves it as it was, with words saying why. Its rule `linked_change_here` refuses any other change
   to a linked event's title, times, notes or status (a person's form or Data tab, a bot's record tools); a script's
-  changes go through. It comes with Planner, as Family calendar now does (D-212).
+  changes go through. It comes with Planner, as Family calendar now does (D-212). A calendar keeps its two problems
+  apart (D-217, D-220), each in its own field, shown on the list and the calendar's page with what to do: "Not syncing
+  with Google" (`problem`: Google refused a sync, Google's words kept; it's tried again every 15 minutes) and "No live
+  changes from Google" (`channel_problem`: Google won't send changes, so they come every 15 minutes), so a sync that
+  goes through never clears why changes don't come live. A calendar Google refuses doesn't stop the run for the others,
+  linking one Google refuses says why instead of "Still linking", and unlinking works even after access was revoked,
+  keeping the events.
   `appsCalendarTemplate.integration.test.js` proves both against the connected apps' real answers.
 - **Courses checked on the computer (D-146):** a template's definition may bring files for its scripts' programs
   (`computer.files`, read-only in `/work`, scripts.md). Learn to program (`prog_*`, with its bot Coach) has Coach plan
@@ -307,7 +321,9 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   updates pass), `scripts.remove`, `restore`. `withTemplateState` adds `templateUpdate` (any app from a
   template whose version moved on) to the apps list and an app's read; App Center's tile and the app's details show
   **Has updates!** to owners and admins (`AppUpdateDialog.vue`: Update for an app not forked; for a fork, Explore the
-  differences, opening the app's Builder chat with the request ready to send), and a note to other members.
+  differences, opening the app's Builder chat with the request ready to send; a refusal is said in the server's words,
+  any other failure in the dialog's own), and a note to other members. An update refused (a 4xx) explains itself; one
+  that fails for the server's own reason stays a server error, never a refusal's text.
 - A template's records move with its new versions (D-169, `dataUpgrades.js`): its optional `upgrades`, in order, each
   `{ id, note, steps }` (at most 20, of at most 5 steps; an id never used again), each step a `fill` (a field set where
   it's empty, to a constant or another field of the record, `where` a formula over the record's fields; with `by`, a
@@ -357,8 +373,14 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   through the gate (audited `via template`), skipping and counting ones that don't fit. A sample
   link names another of the sample's records, made earlier, by its table and values
   (`{ "sample": "contacts", "name": "Ana Ruiz" }`, so the CRM's sample contacts are in its Pipeline
-  and own its deals), and a row whose linked record was skipped is skipped too. Nothing is removed
-  or renamed.
+  and own its deals), and a row whose linked record was skipped is skipped too. A sample is written
+  for a day, its template's `sampleDay` ("YYYY-MM-DD"): before its links are made, every value in a
+  date or date-and-time field (links' values too) moves on by the whole days from that day to the
+  home's today in the home's time zone (`sampleDays.js`, `movedSample`; a date and time keeps its
+  time), so a sample installed weeks later is as current as on the day it was written and nothing
+  in it comes due at once. The catalogue's checks (`catalogueProblems`, `sampleDayProblems`) refuse
+  a template whose sample has a date and no `sampleDay`, or a `sampleDay` that isn't a day, naming
+  it. Nothing is removed or renamed.
 
 ## Proved by
 
@@ -370,6 +392,7 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 - `tests/server/appsTemplateScripts.test.js`
 - `tests/server/appsCanaryTemplate.integration.test.js`
 - `tests/server/appsTemplatesInstallAll.integration.test.js`
+- `tests/server/appsSampleDays.test.js` and `tests/server/appsSampleDays.integration.test.js` (a sample's days)
 - `tests/server/appsTemplateTests.integration.test.js` (and 2 to 4: each template's fresh copy)
 - `tests/server/appsStudyTemplate.integration.test.js`
 - `tests/server/appsInvoicesTemplate.integration.test.js`

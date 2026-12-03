@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, provide, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from "vue";
 import { loadBuilderBot } from "./builderBot.js";
 import { useRoute, useRouter } from "vue-router";
 import { useWebPlacementContext } from "@jskit-ai/shell-web/client/placement";
@@ -94,10 +94,26 @@ const noticeParts = extensions.shellParts.filter((part) => part.place === "notic
 const dialogParts = extensions.shellParts.filter((part) => part.place !== "notice");
 
 function reportFailure(message, cause) {
-  // Work the copy refused says why (accountApi.js refusedWork), as does anything written to an archived bot (D-108).
-  const said = refusedWork(cause) || cause?.code === "bots_bot_archived" ? cause.message || message : message;
-  errorRuntime.report({ source: "mercbot.chat", message: said, cause, intent: "action-feedback", severity: "error" });
+  // A refused request says the server's own sentence (a missing permission, a conflict, a limit, an archived bot, D-108,
+  // work the copy refused, counted for the parts that show why: accountApi.js refusedWork); `message` only when the
+  // server said nothing a person can read.
+  refusedWork(cause);
+  errorRuntime.report({ source: "mercbot.chat", message: saidByServer(cause, message), cause, intent: "action-feedback", severity: "error" });
 }
+
+// Offline, as the browser says (its online and offline events): a small notice says so until the connection is back;
+// the chat's news and sends recover by themselves then (useChatEvents, useChatActions).
+const offline = ref(typeof navigator !== "undefined" && navigator.onLine === false);
+const followConnection = () => { offline.value = navigator.onLine === false; };
+onMounted(() => {
+  window.addEventListener("online", followConnection);
+  window.addEventListener("offline", followConnection);
+  followConnection();
+});
+onBeforeUnmount(() => {
+  window.removeEventListener("online", followConnection);
+  window.removeEventListener("offline", followConnection);
+});
 
 function notify(message) {
   errorRuntime.report({ source: "mercbot.chat", message, intent: "action-feedback", severity: "success" });
@@ -151,8 +167,10 @@ const sidebarModel = computed(() => buildSidebarModel({
   chats: chats.value,
   sections: sections.value,
   publicRooms: publicRooms.value,
-  people: team.people.value || [],
-  bots: team.bots.value || [],
+  // null until they answer, and whether a read failed: People and Bots show them loading or failed, never empty.
+  people: team.people.value,
+  bots: team.bots.value,
+  membersFailed: team.failed.value,
   me: me.value,
   // The chat shown, as the address names it (the chat shown is itself read from this list's order).
   openId: addressedChatId.value || unnamedChatId.value,
@@ -164,13 +182,24 @@ const sidebarModel = computed(() => buildSidebarModel({
   archivedMore: Boolean(archived.more.value)
 }));
 const visualOrder = computed(() => (geometry.value.compact ? railOrder(sidebarModel.value) : sidebarModel.value.visualOrder));
+// Until the home's people and bots answer, the first chat can't be told: a chat with a bot or a person is listed by their
+// row alone. The chat panel waits in its shape meanwhile, rather than saying there are no chats.
+const membersLoading = computed(() => sidebarModel.value.members === "loading");
+// The sidebar's Try again, when they didn't load, reads them again; every other command is the sidebar's own.
+function sidebarCommand(command) {
+  return command.name === "loadTeam" ? team.load() : runCommand(command);
+}
 
 // The open chat, by id; `currentChat` below says which one it is.
 const currentChatId = () => currentChat.value?.id || "";
 const store = useChatMessages({ chats, currentChatId });
 const { messagesByChat, olderByChat, markSeen } = store;
 // The person's archived chats, read when Archived chats is open (as the page opens when it was left open).
-const archived = useArchivedChats({ store, count: props.initialArchivedCount });
+const archived = useArchivedChats({
+  store,
+  count: props.initialArchivedCount,
+  onFailure: (error) => reportFailure("Your archived chats didn't load. Open Archived chats again to try again.", error)
+});
 if (shellPreferences.archivedExpanded) archived.load().catch(() => {});
 const work = useChatWork({ store });
 const { workByChat, speakersByChat, moodByChat } = work;
@@ -178,7 +207,12 @@ const { workByChat, speakersByChat, moodByChat } = work;
 work.chatFromServer(chats.value, { whole: true });
 
 const openable = (id) => (id ? chats.value.find((chat) => chat.id === id) || null : null);
-const firstOpenable = () => visualOrder.value.find(openable) || "";
+// When the home's people and bots didn't load, the person's chats still open: the latest one in use, as the list has it.
+const firstOpenable = () => visualOrder.value.find(openable) ||
+  (sidebarModel.value.members === "failed" ? latestInUse() : "");
+const latestInUse = () => chats.value
+  .filter((chat) => !chat.visiting && !chat.archivedAt && !chat.hidden)
+  .reduce((latest, chat) => (!latest || (chat.lastActivityAt || "") > (latest.lastActivityAt || "") ? chat : latest), null)?.id || "";
 const firstChatQuery = () => (firstOpenable() ? { chat: firstOpenable() } : {});
 
 /** The person's direct chat with a bot (made the first time), opened: a bot's [Message], and a link naming a bot. */
@@ -192,7 +226,7 @@ async function openDirect(botId, replace = false) {
     closeNewChat();
     await showChat(String(chat.id), { replace });
   } catch (error) {
-    reportFailure(error?.code === "bots_bot_archived" ? error.message : "That chat didn't open. Try again.", error);
+    reportFailure("That chat didn't open. Try again.", error);
   }
 }
 
@@ -441,7 +475,7 @@ async function openPerson(userId) {
     drawerOpen.value = false;
     await showChat(String(chat.id));
   } catch (error) {
-    reportFailure(error?.status === 404 && error.message ? error.message : "That chat didn't open. Try again.", error);
+    reportFailure("That chat didn't open. Try again.", error);
   }
 }
 
@@ -597,7 +631,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
           :initials="initials"
           :picture="picture"
           @select="selectChat"
-          @command="runCommand"
+          @command="sidebarCommand"
           @search="paletteOpen = true"
           @new-chat="beginNewChat()"
           @new-bot="openNewBot()"
@@ -615,12 +649,15 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
       <!-- Right of the sidebar: the chat, the app kept beside it and the details in a row, and the bar of open apps at the
            foot, whose app on show covers the row (D-202). -->
       <div class="mb-shell__column">
+        <!-- Over the chat, below its header, never moving the page or taking a click; the composer stays clear. -->
+        <div v-if="offline" class="mb-shell__offline" role="status">You're offline. Mercbot reconnects by itself when you're back.</div>
         <div class="mb-shell__row">
           <MercbotChatPanel
             ref="chatPanel"
             v-model:draft="currentDraft"
             :chat="currentChat"
             :messages="currentMessages"
+            :loading="membersLoading"
             :people="team.people.value"
             :team-bots="team.bots.value || []"
             :home-name="homeName"
@@ -641,6 +678,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
             :column-width="geometry.columnWidth"
             :find-open="findOpen"
             :me="me"
+            :has-chats="chats.length > 0"
             @open-page="showPage"
             @close-page="closePage"
             @new-chat="beginNewChat()"
@@ -657,7 +695,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
             @close-find="findOpen = false"
             @voice-ended="endVoiceConversation"
             @send="send"
-            @failure="reportFailure($event?.message || 'That file didn\'t upload.', $event)"
+            @failure="(error, words) => reportFailure(words || 'That file didn\'t upload.', error)"
             @answer="answerChoice"
             @take-over="takeOverFor({ ...$event, chatId: currentChat.id })"
             @use-computer="workOnFile({ ...$event, chatId: currentChat.id })"
@@ -721,7 +759,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
             @message="messageMember"
             @command="runCommand"
             @changed="team.updateBot($event)"
-            @failure="reportFailure(saidByServer($event, 'That didn\'t work. Try again.'), $event)"
+            @failure="reportFailure('That didn\'t work. Try again.', $event)"
             @notify="notify"
             @messages="showChanged"
             @edit-routine="editRoutine"
@@ -761,7 +799,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
         :handover="Boolean(liveView.handover)"
         :teach="Boolean(liveView.teach)"
         @taught="finishTeaching"
-        @failure="reportFailure(saidByServer($event, 'That didn\'t work. Try again.'), $event)"
+        @failure="reportFailure('That didn\'t work. Try again.', $event)"
         @close="closeLive"
         @minimise="minimiseLive"
         @restore="restoreLive"
@@ -794,7 +832,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
       :theme="themePreference" :display-name="displayName" :initials="initials"
       :me="me" :manages="manages" :home-name="homeName" :task-bot="settingsTaskBot"
       @theme="setTheme"
-      @failure="reportFailure(saidByServer($event, 'That didn\'t work. Try again.'), $event)"
+      @failure="reportFailure('That didn\'t work. Try again.', $event)"
       @notify="notify"
       @connect="settingsOpen = false; openApp($event)"
       @bots-changed="team.loadBots()"
@@ -842,7 +880,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
       @add-team="addTeam"
       @add-bots="addBots"
     />
-    <MercbotAppsModal v-model="appsOpen" :main-bot="team.mainBot.value" :skill-id="appsSkillId" :app-id="appsAppId" :start-page="appsPage" @failure="reportFailure(saidByServer($event, 'That didn\'t work. Try again.'), $event)" />
+    <MercbotAppsModal v-model="appsOpen" :main-bot="team.mainBot.value" :skill-id="appsSkillId" :app-id="appsAppId" :start-page="appsPage" @failure="reportFailure('That didn\'t work. Try again.', $event)" />
     <MercbotConnectExplainer
       v-model="explainerOpen"
       :plugin="explainerPlugin"

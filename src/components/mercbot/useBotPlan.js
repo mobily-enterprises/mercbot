@@ -1,6 +1,10 @@
 import { computed, ref } from "vue";
 import { setupSkillOf } from "@local/bots/shared/templateBody";
+import { saidByServer } from "./accountApi.js";
 import { botsApi } from "./botsApi.js";
+
+/** A refusal's words (4xx) when the server gave a sentence, else `fallback`: a failure further on is Mercbot's to say. */
+const refusal = (error, fallback) => (error?.status >= 400 && error?.status < 500 ? saidByServer(error, fallback) : fallback);
 
 /**
  * What a new bot needs to know, as the review shows it (D-203): its Getting started skill's first three facts ("- Who's
@@ -60,7 +64,7 @@ export function useBotPlan({ api = botsApi } = {}) {
       });
       if (plan.value === shown) drafts.value = { ...drafts.value, [key]: { state: "ready", draft } };
     } catch (error) {
-      const message = error?.status >= 400 && error?.status < 500 ? error.message : "It couldn't be written just now.";
+      const message = refusal(error, "It couldn't be written just now.");
       if (plan.value === shown) drafts.value = { ...drafts.value, [key]: { state: "failed", message } };
     }
   }
@@ -84,7 +88,7 @@ export function useBotPlan({ api = botsApi } = {}) {
       for (const bot of next.bots) if (bot.new && !kept[bot.key]) write(bot.key);
       return next;
     } catch (error) {
-      failure.value = error?.status >= 400 && error?.status < 500 ? error.message : "Mercbot couldn't suggest bots just now. Try again.";
+      failure.value = refusal(error, "Mercbot couldn't suggest bots just now. Try again.");
       return null;
     } finally {
       asking.value = false;

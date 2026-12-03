@@ -13,6 +13,7 @@ import { createConnections } from "../../packages/integrations/src/server/connec
 import { createGithubApp } from "../../packages/integrations/src/server/githubApp.js";
 import { INTEGRATIONS_OWNS } from "../../packages/integrations/src/server/IntegrationsFeature.js";
 import { PROVIDERS, createOAuth } from "../../packages/integrations/src/server/oauth.js";
+import { githubCommandKey } from "../../packages/bots/src/server/githubCommands.js";
 
 // A person's own GitHub for bots' commands (D-128), against the disposable test database with real connected
 // accounts, and a stand-in for GitHub's API (no request leaves this process): only the GitHub account the call's
@@ -163,6 +164,49 @@ test("a bot's command uses the asker's own GitHub, never another person's in the
   const without = f.connectionsOf({ ...APP_ENV, GITHUB_APP_ID: "" }).github;
   assert.equal(without.ready(), false);
   await assert.rejects(without.repository(f.as(f.ann), "ann/site"), { code: "integrations_github_app_unset" });
+});
+
+test("a person whose GitHub can't be used on a bot's card reads why, in words for them, and what to do", async (context) => {
+  const f = await githubHome(context);
+  const { github } = f.connectionsOf(APP_ENV);
+  // Ben has connected no GitHub of his own in the home.
+  await assert.rejects(github.repositories(f.as(f.ben), {}), {
+    statusCode: 409,
+    code: "integrations_github_not_connected",
+    message: "Your own GitHub isn't connected in this home: connect it in Connect apps, then try again."
+  });
+  // Carla's was connected before bots could push.
+  await f.account(f.carla, "gho_carla");
+  await assert.rejects(github.repositories(f.as(f.carla), {}), {
+    statusCode: 409,
+    code: "integrations_github_sign_in_again",
+    message: "Your GitHub was connected before bots could push to it: sign in to GitHub again in Connect apps, then try again."
+  });
+  // Ann took Mercbot's access back on GitHub: her key is turned down.
+  await f.account(f.ann, "ghu_ann_taken_back");
+  await assert.rejects(github.repositories(f.as(f.ann), {}), {
+    statusCode: 409,
+    code: "integrations_github_sign_in_again",
+    message: "GitHub turned down your sign-in: sign in to GitHub again in Connect apps, then try again."
+  });
+});
+
+// The same refusals reach a bot's command (githubCommandKey) as the bot's answer: written to the person ("Your own
+// GitHub"), they'd read as the bot's own, so the bot is told whose GitHub it is and what the person does.
+test("a bot's command on a person's GitHub that can't be used tells the bot it's the person's, and what they do", async (context) => {
+  const f = await githubHome(context);
+  const integrations = { connections: f.connectionsOf(APP_ENV) };
+  const bot = { botId: "1", chatBotId: "2", botName: "Coder" };
+  const keyFor = (userId) => githubCommandKey({ integrations, githubRepos: {}, bot, call: f.as(userId) }, "ann/site");
+  assert.deepEqual(await keyFor(f.ben), {
+    error: "The person's own GitHub isn't connected in this home, so your command can't sign in to GitHub. Tell them to connect " +
+      "GitHub in Connect apps, then ask again."
+  });
+  await f.account(f.carla, "gho_carla");
+  assert.deepEqual(await keyFor(f.carla), {
+    error: "The person's GitHub needs signing in again before your commands can use it. Tell them to sign in to GitHub again in " +
+      "Connect apps, then ask again."
+  });
 });
 
 test("a search reads the person's repositories where the app is installed, and keeps where that is for Connect apps", async (context) => {

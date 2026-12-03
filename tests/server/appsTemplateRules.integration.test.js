@@ -25,9 +25,9 @@ test("the Habit tracker refuses a second tick of a habit on a day it's ticked, m
   const { gate, ctx } = await homeWithApp(context, "habits");
   const walk = await gate.create(ctx, "habits", { name: "Walk", active: true });
   await gate.create(ctx, "habit_checks", { habit: walk.id, day: "2026-06-08" });
-  await assert.rejects(gate.create(ctx, "habit_checks", { habit: walk.id, day: "2026-06-08", note: "Again" }), refusedWith("This habit is already ticked for 2026-06-08: each habit is ticked once a day."));
+  await assert.rejects(gate.create(ctx, "habit_checks", { habit: walk.id, day: "2026-06-08", note: "Again" }), refusedWith("This habit is already ticked for that day: each habit is ticked once a day."));
   const tuesday = await gate.create(ctx, "habit_checks", { habit: walk.id, day: "2026-06-09" });
-  await assert.rejects(gate.update(ctx, "habit_checks", tuesday.id, { day: "2026-06-08" }), refusedWith("This habit is already ticked for 2026-06-08: each habit is ticked once a day."));
+  await assert.rejects(gate.update(ctx, "habit_checks", tuesday.id, { day: "2026-06-08" }), refusedWith("This habit is already ticked for that day: each habit is ticked once a day."));
 });
 
 test("the Habit tracker ticks another habit the same day, and a tick's note changes", async (context) => {

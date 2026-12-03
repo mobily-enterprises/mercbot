@@ -247,8 +247,14 @@ test("every download the install makes is checked against a sum pinned in the sc
   const install = readFileSync(path.join(ROOT, "scripts/install-tools.sh"), "utf8");
   assert.doesNotMatch(install, /SHA256SUMS/u);
   const calls = install.split("\n").filter((line) => /^\s*fetch "/u.test(line));
-  assert.equal(calls.length, 4, "rclone, an ArtCraft app, PdfCraft's command line and gVisor");
-  for (const call of calls) assert.match(call, /^\s*fetch "\$base\/\$\w+" "\$\w+" "\$\w+"$/u, call);
+  assert.equal(calls.length, 7, "rclone, an ArtCraft app, PdfCraft's command line, gVisor and Piper's three");
+  // Each names its file and a sum the script pins (fetch checks it, and deletes a file that doesn't match).
+  const pinned = new Set([...install.matchAll(/^\s*(?:local\s+)?(\w+_SHA)="[0-9a-f]{64}"/gmu)].map(([, name]) => name).concat("sum"));
+  for (const call of calls) {
+    const [, sum] = /^\s*fetch "\$[\w./$]+" "\$(\w+)" "?[\w.$-]+"?$/u.exec(call) || [];
+    assert.ok(sum && pinned.has(sum), call);
+  }
+  assert.match(install, /printf '%s {2}%s\\n' "\$sum" "\$name" \| sha256sum -c --quiet -/u);
   const sums = [...install.matchAll(/\b[0-9a-f]{64}\b/gu)].map(([sum]) => sum);
   assert.equal(sums.length, 10, "rclone, gVisor, four apps, PdfCraft's command line and Piper's three");
 });
@@ -257,5 +263,6 @@ test("the toolbox's Ubuntu base is checked against a sum pinned in the build scr
   const build = readFileSync(path.join(ROOT, "scripts/build-toolbox.sh"), "utf8");
   assert.doesNotMatch(build, /SHA256SUMS/u);
   assert.match(build, /^BASE_SHA="[0-9a-f]{64}"$/mu);
-  assert.match(build, /printf '%s {2}%s\\n' "\$BASE_SHA" "\$BASE" \| sha256sum -c --quiet -/u);
+  assert.match(build, /^download "\$BOX\/downloads\/\$BASE" "\$BASE_SHA" "\$BASE_RELEASE\/\$BASE"$/mu);
+  assert.match(build, /echo "\$2 {2}\$1" \| sha256sum -c --quiet -/u);
 });

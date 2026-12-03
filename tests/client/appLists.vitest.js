@@ -89,6 +89,8 @@ describe("a list of how often things run out", () => {
       lists: { often: { page: 1, sort: "", search: "", total: null, capped } },
       screen: { data: { often: { from: "buys", groupBy: "item", every: { date: "bought_on" } } } },
       busy: { value: false },
+      // No screen value narrows its query: an empty list says its own words.
+      filtering: () => [],
       referenced: () => "often",
       evaluate: (value) => String(value).replace(/^=/u, ""),
       queryTable: () => null

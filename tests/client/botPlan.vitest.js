@@ -169,3 +169,29 @@ describe("what a new bot needs to know", () => {
     expect(firstNeeds(null)).toEqual([]);
   });
 });
+
+// A refusal the server gave no sentence for (only the transport's "Request failed with status 404.") is said in
+// Mercbot's own words, never the transport's.
+describe("a refusal without the server's words", () => {
+  const bare = (status) => Object.assign(new Error(`Request failed with status ${status}.`), { status });
+
+  it("says the plan couldn't be made, in plain words", async () => {
+    const { asked, api } = routes();
+    const planner = useBotPlan({ api });
+    const suggesting = planner.suggest("a shop");
+    asked[0].reject(bare(404));
+    await suggesting;
+    expect(planner.failure.value).toBe("Mercbot couldn't suggest bots just now. Try again.");
+  });
+
+  it("says a new bot's template couldn't be written, in plain words", async () => {
+    const { asked, api } = routes();
+    const planner = useBotPlan({ api });
+    const suggesting = planner.suggest("a shop");
+    asked[0].resolve({ plan: { ...PLAN, bots: [bot("new:rota", { new: true })] } });
+    await suggesting;
+    asked[1].reject(bare(404));
+    await settled();
+    expect(planner.drafts.value["new:rota"]).toEqual({ state: "failed", message: "It couldn't be written just now." });
+  });
+});

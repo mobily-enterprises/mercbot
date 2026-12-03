@@ -275,6 +275,10 @@ test("a suggested bot's template is written on its tag, told the others' jobs, a
   const taken = await homeTemplate(homeId, anna, fresh("h"));
   await assert.rejects(drafting.draftTemplate({ ...input, bot: { ...input.bot, tag: taken.tag } }, owner), { statusCode: 400, code: "bots_template_draft_tag_taken" });
   await assert.rejects(drafting.draftTemplate({ ...input, bot: { ...input.bot, tag: "meals" } }, owner), { statusCode: 400, code: "bots_template_draft_tag_taken" });
+  // Taken since the suggestion gave it: the card says so, and what the person can do.
+  await assert.rejects(drafting.draftTemplate({ ...input, bot: { ...input.bot, tag: taken.tag } }, owner), {
+    message: `Another template has the tag ${taken.tag} now. Remove this bot, or ask for the suggestions again.`
+  });
   await assert.rejects(drafting.draftTemplate({ ...input, bot: { ...input.bot, tag: "Rota!" } }, owner), { statusCode: 400, code: "bots_template_draft_bot" });
   await assert.rejects(drafting.draftTemplate({ ...input, bot: { name: "Rota", tag } }, owner), { statusCode: 400, code: "bots_template_draft_bot" });
   await assert.rejects(drafting.draftTemplate({ ...input, team: Array.from({ length: 8 }, () => input.team[0]) }, owner), { statusCode: 400, code: "bots_template_draft_team" });

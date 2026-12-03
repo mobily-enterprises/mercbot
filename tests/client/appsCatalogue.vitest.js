@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  accountLine, actionLabel, addAccountStep, availability, removeAppQuestion, sharedWith, signInName, signsIn
+  BADGES, BADGE_WORDS, accountLine, actionLabel, addAccountStep, availability, removeAppQuestion, sharedWith, signInName, signsIn
 } from "../../src/components/mercbot/appsCatalogue.js";
 
 // Connect apps' words for an app people sign in to: through Google, Microsoft or GitHub (`oauth`), or through the
@@ -91,5 +91,13 @@ describe("the Add account step", () => {
     expect(addAccountStep({ name: "Outlook", oauth: { provider: "microsoft" } }, false).submit).toBe("Sign in with Microsoft");
     expect(signInName({ name: "Notion", mcp: { url: "https://mcp.notion.com/mcp" } })).toBe("Notion");
     expect(addAccountStep({ name: "Sedna", credentials: { home: true } }, false)).toEqual({ note: "You enter Sedna's API credentials next.", submit: "Add" });
+  });
+});
+
+// An app's badge (D-33) as everyone reads it: a word on its pill, and what it means on hover and to a screen reader.
+describe("an app's badge", () => {
+  it("is Beta, Tested or Works well, never the glyph the catalogue keeps", () => {
+    expect(BADGE_WORDS).toEqual({ b: "Beta", "✓": "Tested", "★": "Works well" });
+    expect(Object.keys(BADGES)).toEqual(Object.keys(BADGE_WORDS));
   });
 });

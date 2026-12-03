@@ -1,7 +1,9 @@
 <script setup>
 import { computed, ref } from "vue";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { useDisplay } from "vuetify";
 import { KIND_MEANS } from "./chatView.js";
+import { useReturnFocus } from "./useReturnFocus.js";
 
 // New room (plan 4.3, D15), from Rooms' +: Public (the default) or Private, which can't change later, and its name,
 // which it needs. Create makes it with the person in it and no one else; what the server says of the name shows under
@@ -16,6 +18,7 @@ const props = defineProps({
   starting: { type: Boolean, default: false }
 });
 const emit = defineEmits(["change", "close", "start"]);
+useReturnFocus(() => Boolean(props.choice));
 
 const display = useDisplay();
 const phone = computed(() => display.width.value < 600);
@@ -95,7 +98,7 @@ const continuedBot = computed(() => props.bots.find((bot) => String(bot.id) === 
         </div>
         <div class="mb-ctemp__foot">
           <button type="button" class="mb-ctemp__button" :disabled="starting" @click="emit('close')">Cancel</button>
-          <button type="submit" class="mb-ctemp__button mb-ctemp__button--primary" :disabled="starting">
+          <button v-pending="starting" type="submit" class="mb-ctemp__button mb-ctemp__button--primary">
             {{ starting ? "Creating…" : "Create" }}
           </button>
         </div>

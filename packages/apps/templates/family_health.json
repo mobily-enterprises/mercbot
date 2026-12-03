@@ -162,7 +162,7 @@
                 "label": "Coming up",
                 "icon": "clock",
                 "name": "health event",
-                "title": "=row.kind",
+                "title": "=kind_name(row.kind)",
                 "supporting": "=row.member",
                 "image": "=row.kind",
                 "colour": "=kind_colour(row.kind)",
@@ -260,7 +260,7 @@
             "label": "Visits and treatments",
             "icon": "notes",
             "name": "health event",
-            "title": "=row.kind",
+            "title": "=kind_name(row.kind)",
             "overline": "=formatDate(row.on, \"d MMM yyyy\")",
             "supporting": "=row.with_whom",
             "image": "=row.kind",
@@ -301,7 +301,7 @@
             "where": "=next_due != \"\" && next_due >= addDays(today(), -30)",
             "sort": "next_due",
             "name": "health event",
-            "title": "=row.kind",
+            "title": "=kind_name(row.kind)",
             "supporting": "=row.member",
             "groupBy": "=due_group(row.next_due)",
             "image": "=row.kind",
@@ -338,7 +338,7 @@
             "from": "health_events",
             "date": "on",
             "name": "health event",
-            "title": "=row.kind",
+            "title": "=kind_name(row.kind)",
             "supporting": "=row.member",
             "fields": [
               "on",
@@ -397,6 +397,12 @@
           "birthday"
         ],
         "formula": "=birthday == \"\" ? \"\" : yearsSince(birthday) >= 1 ? string(yearsSince(birthday)) + (yearsSince(birthday) == 1 ? \" year old\" : \" years old\") : string(daysBetween(birthday, today()) / 30) + \" months old\""
+      },
+      "kind_name": {
+        "params": [
+          "kind"
+        ],
+        "formula": "=kind == \"\" ? \"Other\" : kind"
       }
     },
     "tests": [
@@ -473,9 +479,45 @@
             }
           }
         ]
+      },
+      {
+        "name": "Something due with no kind is listed as Other",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "family_members",
+            "values": {
+              "name": "Maya"
+            }
+          },
+          {
+            "table": "health_events",
+            "values": {
+              "member": "Maya",
+              "on": "2026-06-01",
+              "next_due": "2026-06-10"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "due",
+            "expect": {
+              "shows": [
+                "Other",
+                "Maya",
+                "In 2 days"
+              ],
+              "hides": [
+                "—"
+              ]
+            }
+          }
+        ]
       }
     ]
   },
+  "sampleDay": "2026-11-28",
   "sample": {
     "family_members": [
       {

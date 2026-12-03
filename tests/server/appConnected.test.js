@@ -215,7 +215,9 @@ test("a person's switched-off action is refused and not listed; codes in a mailb
   switchedOff.toolSwitches = async () => ({ skip: { search_email: ["gmail"] }, removed: [], turnedOff: [], connected: ["gmail"] });
   await assert.rejects(connectedApps(switchedOff).run(call, { app: "gmail", action: "search_email", input: { query: "x" } }, "read"), {
     code: "apps_connected_refused",
-    message: /switched this action off/u
+    message: "This action is switched off for Gmail in this home's Connect apps, so it wasn't run; don't do it there, nor on its " +
+      "website. Say so plainly in one line, and that an owner or admin of the home can switch it on in Connect apps (the app's " +
+      "Tools). Don't blame the account and don't ask which account."
   });
   assert.ok(!(await connectedApps(switchedOff).actions(call, ["gmail"])).some((entry) => entry.action === "search_email"));
   assert.deepEqual(calls, [], "Gmail was never asked");

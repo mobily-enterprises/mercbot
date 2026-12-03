@@ -99,4 +99,10 @@ test("transfer_file asks on a card, changes nothing until its person says yes, a
   const before = (await ask([["transferFile", { mode: "copy", from: { path: "/files/chat/none.txt" }, to: { folder: "/files/shared" } }]])).id;
   assert.match(answers.at(-1).error, /isn't there/u);
   assert.equal(before, nowhere.id, "no new card");
+  // A folder named with a slash after it is that folder, by its name on the card; a top folder so named isn't one to move.
+  await fs.mkdir(await store.resolve(chatPlace(plans.id), "/files/chat/Reports"), { recursive: true });
+  const folder = await ask([["transferFile", { mode: "copy", from: { path: "/files/chat/Reports/" }, to: { folder: "/files/shared" } }]]);
+  assert.equal(folder.body.question, "Copy Reports from this chat to Home files?");
+  await ask([["transferFile", { mode: "copy", from: { path: "/files/chat/" }, to: { folder: "/files/shared" } }]]);
+  assert.equal(answers.at(-1).error, "Name a file or folder, not one of the folders themselves.");
 });

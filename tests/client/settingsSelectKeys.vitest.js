@@ -121,3 +121,18 @@ describe("a settings dropdown by keyboard", () => {
     expect(active).toBe(options[1][0]);
   });
 });
+
+// A searchable dropdown (Language, Timezone) whose search matches nothing says so, naming what was typed, rather than
+// showing an empty list; the search field's clear button empties it.
+describe("a searchable settings dropdown whose search matches nothing", () => {
+  it("says nothing matches what was typed, and nothing while something does", async () => {
+    const { page } = await opened({ searchable: true });
+    page.setup.query = "Klingon";
+    await nextTick();
+    expect([page.setup.shown.length, page.setup.noMatch]).toEqual([0, "Nothing matches “Klingon”."]);
+    page.setup.query = "dar";
+    await nextTick();
+    expect(page.setup.noMatch).toBe("");
+    page.unmount();
+  });
+});

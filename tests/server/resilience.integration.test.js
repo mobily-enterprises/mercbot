@@ -386,14 +386,37 @@ test("a secure form pressed twice at once is filled once: the second press is re
 test("a secure form whose fill fails is open again for another try", async (context) => {
   const { knex, as, userId, bot, cleanup } = await setup(context);
   let fails = true;
+  const logged = context.mock.method(console, "error", () => {});
   const computer = { fill: async () => { if (fails) throw new Error("the page went away"); return { filled: ["code"], url: "", screenshot: "s" }; } };
   const { records, account } = await startBotRecordsWithAccount(knex, cleanup);
   const bots = startBotsService(cleanup, { knex, records, account, computer, approvals: { decide: async () => "allow" }, reply: async () => ({ text: "ok", transcript: [] }) });
   const [card] = await knex("messages").insert({ workspace_id: bot.workspace_id, conversation_id: bot.conversation_id, author_bot_id: bot.id, kind: "secure_form", role: "bot", body: { site: "practice.example", form: "code", status: "pending" } }).returning("*");
-  await assert.rejects(bots.chat.settleSecureForm(bot.conversation_id, card.id, { action: "submit", code: "123456" }, as(userId)), /It couldn't be filled in: the page went away/u);
+  // The computer's own failure is the log's, never the person's: the form says only that it went wrong, and what to do.
+  await assert.rejects(bots.chat.settleSecureForm(bot.conversation_id, card.id, { action: "submit", code: "123456" }, as(userId)), {
+    statusCode: 409,
+    code: "bots_form_fill_failed",
+    message: "It couldn't be filled in: something went wrong on the bot's computer. Try again, or ask the bot to open its sign-in page again."
+  });
+  assert.equal(logged.mock.calls[0].arguments[1].message, "the page went away");
   assert.equal((await knex("messages").where({ id: card.id }).first()).body.status, "pending");
   fails = false;
   assert.equal((await bots.chat.settleSecureForm(bot.conversation_id, card.id, { action: "submit", code: "123456" }, as(userId))).messages[0].body.status, "submitted");
+});
+
+// The computer's refusal (a page not on the form's site) is in words for the person, so the form shows it as it is.
+test("a secure form whose page isn't on its site says so, and is open again", async (context) => {
+  const { knex, as, userId, bot, cleanup } = await setup(context);
+  const offSite = Object.assign(new Error("The page open on the computer isn't on practice.example."), { statusCode: 409, code: "computer_page_off_site" });
+  const computer = { fill: async () => { throw offSite; } };
+  const { records, account } = await startBotRecordsWithAccount(knex, cleanup);
+  const bots = startBotsService(cleanup, { knex, records, account, computer, approvals: { decide: async () => "allow" }, reply: async () => ({ text: "ok", transcript: [] }) });
+  const [card] = await knex("messages").insert({ workspace_id: bot.workspace_id, conversation_id: bot.conversation_id, author_bot_id: bot.id, kind: "secure_form", role: "bot", body: { site: "practice.example", form: "login", status: "pending" } }).returning("*");
+  await assert.rejects(bots.chat.settleSecureForm(bot.conversation_id, card.id, { action: "submit", username: "pat", password: "s3cret!" }, as(userId)), {
+    statusCode: 409,
+    code: "bots_form_fill_failed",
+    message: "It couldn't be filled in. The page open on the computer isn't on practice.example. Ask the bot to open its sign-in page again, then try again."
+  });
+  assert.equal((await knex("messages").where({ id: card.id }).first()).body.status, "pending");
 });
 
 test("a draft card's Send and Discard pressed at once: only one settles it, the other is refused", async (context) => {
@@ -673,6 +696,21 @@ test("Send on an email draft sends it from the connected mailbox, once", async (
     globalThis.fetch = original;
     await knex("plugin_accounts").where({ id: account.id }).del();
   }
+});
+
+// The mailbox a draft comes from was disconnected since the bot wrote it: Send says so and how to send it, and the card
+// waits, never the words a bot is told about connecting an account.
+test("Send on an email draft whose mailbox isn't connected any more says so in the person's words, and keeps the card", async (context) => {
+  const { knex, parts, as, userId, bot, cleanup } = await setup(context);
+  const integrations = { reachableAccounts: async () => [], connections: { accessToken: async () => accessOf("key") } };
+  const bots = startBotsService(cleanup, { knex, ...parts, integrations, env: live(), approvals: { decide: async () => "allow" }, reply: async () => ({ text: "ok", transcript: [] }) });
+  const [card] = await knex("messages").insert({ workspace_id: bot.workspace_id, conversation_id: bot.conversation_id, author_bot_id: bot.id, kind: "draft", role: "bot", body: { to: "Ana <ana@example.com>", via: "Gmail", from: "pat@example.com", subject: "Lunch", text: "1pm?", status: "pending" } }).returning("*");
+  await assert.rejects(bots.chat.settleDraft(bot.conversation_id, card.id, { action: "send" }, as(userId)), {
+    statusCode: 409,
+    code: "bots_draft_mailbox_gone",
+    message: "pat@example.com isn't connected any more, so it wasn't sent. Connect it again in Connect apps, then press Send."
+  });
+  assert.equal((await knex("messages").where({ id: card.id }).first()).body.status, "pending");
 });
 
 // A test copy (APP_ENV not production, D-69, D-87) sends nothing from a connected mailbox: Send logs the

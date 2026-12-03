@@ -1,12 +1,16 @@
 <script setup>
 import { ref, watch } from "vue";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { errorText } from "@/components/apps/appsApi.js";
 import { whenText } from "@/components/apps/appRuntime.js";
 import { pagesApi } from "./filesApi.js";
+import { useReturnFocus } from "./useReturnFocus.js";
 
 // A page's versions (D-63, D-74), as views have them: every save, change and restore is kept, newest
-// first, and Restore brings an earlier one back as the newest. Its link, if it has one, stays the same.
+// first, and Restore brings an earlier one back as the newest. Its link, if it has one, stays the same. A Restore is sent
+// once: its button says Restoring… and is pending (v-pending) until the answer, and the others wait for it.
 const open = defineModel({ type: Boolean, default: false });
+useReturnFocus(open);
 const props = defineProps({
   botId: { type: String, required: true },
   // The chat whose folder holds it, or null (MercbotPageFrame).
@@ -20,6 +24,9 @@ const emit = defineEmits(["restored"]);
 
 const versions = ref(null);
 const problem = ref("");
+// The version being restored, by id, or "".
+const restoring = ref("");
+const restoreLabel = (version) => (restoring.value === version.id ? "Restoring…" : "Restore");
 
 function label(version) {
   if (version.kind === "restore") return version.userId && version.userId === props.me ? "Restored by you" : "Restored";
@@ -40,12 +47,16 @@ watch(open, (now) => {
 }, { immediate: true });
 
 async function restore(version) {
+  if (restoring.value) return;
+  restoring.value = version.id;
   problem.value = "";
   try {
     versions.value = (await pagesApi.restore(props.botId, props.path, version.id, props.chatId)).versions;
     emit("restored");
   } catch (error) {
     problem.value = errorText(error, "That version couldn't be restored.");
+  } finally {
+    restoring.value = "";
   }
 }
 </script>
@@ -64,7 +75,7 @@ async function restore(version) {
           :subtitle="whenText(version.at)"
         >
           <template #append>
-            <v-btn v-if="!version.current" variant="text" size="small" @click="restore(version)">Restore</v-btn>
+            <v-btn v-if="!version.current" v-pending="Boolean(restoring)" variant="text" size="small" @click="restore(version)">{{ restoreLabel(version) }}</v-btn>
           </template>
         </v-list-item>
       </v-list>

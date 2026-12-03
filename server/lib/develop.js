@@ -10,7 +10,7 @@ function requiredPort(value) {
   const normalized = String(value || "").trim();
   const parsed = Number.parseInt(normalized, 10);
   if (!Number.isInteger(parsed) || parsed < 1 || parsed > 65_535) {
-    throw new Error(`Invalid development port: ${normalized || "(empty)"}.`);
+    throw new Error(`PORT must be a port number from 1 to 65535; it is ${normalized || "empty"}.`);
   }
   return parsed;
 }
@@ -37,8 +37,6 @@ function waitForChild(child) {
  */
 export async function develop({ gate } = {}) {
   process.env.APP_ENV = "development";
-  const previewHost = String(process.env.HOST || "").trim() || "0.0.0.0";
-  const previewPort = requiredPort(process.env.PORT || String(DEFAULT_PORT));
   let previewAi = null;
   let apiServer = null;
   let viteProcess = null;
@@ -51,14 +49,16 @@ export async function develop({ gate } = {}) {
     }
   }
 
-  process.once("SIGINT", () => requestShutdown("SIGINT"));
-  process.once("SIGTERM", () => requestShutdown("SIGTERM"));
-
-  loadEnvFile();
-  const aiKeys = aiKeysOf(process.env);
-  withoutCredentials(process.env);
-
   try {
+    const previewHost = String(process.env.HOST || "").trim() || "0.0.0.0";
+    const previewPort = requiredPort(process.env.PORT || String(DEFAULT_PORT));
+    process.once("SIGINT", () => requestShutdown("SIGINT"));
+    process.once("SIGTERM", () => requestShutdown("SIGTERM"));
+
+    loadEnvFile();
+    const aiKeys = aiKeysOf(process.env);
+    withoutCredentials(process.env);
+
     previewAi = await startPreviewAi(aiKeys);
     // Only a Preview uses its own AI keys beside the stand-in (aiKind); a test copy with inherited keys never does.
     Object.assign(process.env, previewAi.env, { MERCBOT_PREVIEW_AI_KEYS: "1" });

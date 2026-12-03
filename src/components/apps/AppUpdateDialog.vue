@@ -2,8 +2,9 @@
 import { ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
-import { appsApi } from "./appsApi.js";
+import { appsApi, errorText } from "./appsApi.js";
 import { askBuilder } from "./askInChat.js";
+import { useReturnFocus } from "../mercbot/useReturnFocus.js";
 
 // Has updates (D-162): an app's template has improved, and the update is the person's choice. An app that still follows
 // its template takes the new version at once, with no AI; a fork's update is merged by the Builder in two steps, first
@@ -15,6 +16,7 @@ const props = defineProps({
   // The app: { slug, name, forked }.
   app: { type: Object, default: null }
 });
+useReturnFocus(() => Boolean(props.app));
 const emit = defineEmits(["close", "updated", "failed"]);
 const router = useRouter();
 const paths = usePaths();
@@ -39,7 +41,7 @@ async function update() {
     }
     emit("updated", updated ? `${props.app.name} is on its new version.` : `${props.app.name} was up to date already.`);
   } catch (error) {
-    emit("failed", error?.message || "The update didn't go through. Try again.");
+    emit("failed", errorText(error, "The update didn't go through. Try again."));
   } finally {
     busy.value = false;
   }
@@ -67,7 +69,7 @@ async function explore() {
     await askBuilder(router, { chat: paths.page("/"), appSlug: props.app.slug, line: EXPLORE });
     emit("close");
   } catch (error) {
-    emit("failed", error?.message || "The Builder's chat couldn't open.");
+    emit("failed", errorText(error, "The Builder's chat couldn't open. Try again."));
   } finally {
     busy.value = false;
   }

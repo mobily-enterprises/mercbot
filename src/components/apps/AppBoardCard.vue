@@ -15,6 +15,13 @@ const props = defineProps({
   bar: { type: Boolean, default: false }
 });
 const emit = defineEmits(["open", "move", "drag"]);
+// A card that opens is a button: Enter and Space on it open it (Space without scrolling the page); the keys pressed on
+// its Move button are the button's.
+function press(event) {
+  if (!props.clickable || event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
+  event.preventDefault();
+  emit("open");
+}
 const menu = ref(false);
 const chosenDay = ref("");
 function openMenu(open) {
@@ -40,7 +47,7 @@ function moveTo(to) {
     :role="clickable ? 'button' : undefined"
     data-testid="app-card"
     @click="clickable && emit('open')"
-    @keydown.enter="clickable && emit('open')"
+    @keydown="press"
     @dragstart="emit('drag')"
   >
     <div class="flex-grow-1 app-card__words">

@@ -679,8 +679,10 @@ export function createDataUpgrades({ loadTables, guard, apiFor, withTransaction,
           else if (step.fill) done.push(await fill(inside, tables, shapes, step.fill));
           else done.push(await copy(inside, tables, shapes, step.copy, carried));
         } catch (error) {
-          const why = error?.message || String(error);
-          throw new GateError(Number.isInteger(error?.statusCode) && error.statusCode < 500 ? error.statusCode : 409, `Step ${index + 1} (${stepWords(step, shapes)}) failed: ${why}`, {
+          // Only a refusal (a 4xx) is the step's to explain; the server's own failure (the database gone) stays itself.
+          if (!(Number.isInteger(error?.statusCode) && error.statusCode < 500)) throw error;
+          const why = error.message;
+          throw new GateError(error.statusCode, `Step ${index + 1} (${stepWords(step, shapes)}) failed: ${why}`, {
             code: "apps_upgrade_step_failed",
             params: { step: index + 1, what: stepWords(step, shapes), why, done }
           });

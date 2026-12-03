@@ -122,7 +122,7 @@
             "open": "visit",
             "add": false,
             "sort": "-arrived",
-            "supporting": "=\"Visiting \" + row.visiting + \" · since \" + formatDate(row.arrived, \"HH:mm\")",
+            "supporting": "=\"Visiting \" + row.visiting + (row.arrived != \"\" ? \" · since \" + formatDate(row.arrived, \"HH:mm\") : \"\")",
             "chip": {
               "value": "=row.purpose",
               "tone": "=purpose_colour(row.purpose)"
@@ -180,7 +180,7 @@
               "tone": "=row.status == \"Here\" ? \"success\" : \"neutral\""
             },
             "search": "Find a visitor",
-            "empty": "No visits yet."
+            "empty": "No visits yet: visitors sign in on the Sign-in page."
           }
         ]
       },
@@ -417,9 +417,51 @@
             }
           }
         ]
+      },
+      {
+        "name": "A visit with no arrival time doesn't say since when",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "office_visits",
+            "values": {
+              "name": "Dan Lee",
+              "visiting": "Ana",
+              "status": "Here"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Dan Lee",
+                "Visiting Ana"
+              ],
+              "hides": [
+                "since"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "All visits with none says where visits come from",
+        "today": "2026-06-08",
+        "steps": [
+          {
+            "screen": "visits",
+            "expect": {
+              "shows": [
+                "No visits yet: visitors sign in on the Sign-in page."
+              ]
+            }
+          }
+        ]
       }
     ]
   },
+  "sampleDay": "2026-11-27",
   "sample": {
     "office_visits": [
       {

@@ -13,7 +13,8 @@ const { paletteCommands } = await import("../../src/components/mercbot/paletteEn
 
 describe("Skills", () => {
   it("is Ctrl+Alt+W, and a search palette command after Connect Apps", () => {
-    expect(matchShortcut({ code: "KeyW", ctrlKey: true, altKey: true, shiftKey: false })).toEqual({ action: "skills" });
+    // A key event as a browser gives it: typed without AltGr.
+    expect(matchShortcut({ code: "KeyW", ctrlKey: true, altKey: true, shiftKey: false, getModifierState: () => false })).toEqual({ action: "skills" });
     const titles = paletteCommands({ currentBot: null, settingsSections: [], theme: "system" }).map((command) => command.title);
     expect(titles.slice(titles.indexOf("Connect Apps"), titles.indexOf("Connect Apps") + 2)).toEqual(["Connect Apps", "Skills"]);
   });

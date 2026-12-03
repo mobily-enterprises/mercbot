@@ -36,3 +36,10 @@ if (!Intl[PINNED]) {
     };
   }
 }
+
+// The browser's language, which "the person's language" falls back to (shellPreferences.js currentLanguage) when they
+// haven't chosen one: the viewer's too, never the host's (Node takes it from the host's LANG).
+if (globalThis.navigator && globalThis.navigator.language !== LOCALE) {
+  Object.defineProperty(globalThis.navigator, "language", { value: LOCALE, configurable: true });
+  Object.defineProperty(globalThis.navigator, "languages", { value: [LOCALE], configurable: true });
+}

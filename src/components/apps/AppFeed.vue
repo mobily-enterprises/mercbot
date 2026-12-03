@@ -31,7 +31,7 @@ const letterOf = (record) => initialOf(whoOf(record) || said(props.node.title, r
     <div v-if="loading" aria-busy="true">
       <v-skeleton-loader v-for="index in 3" :key="index" type="list-item-avatar-three-line" />
     </div>
-    <AppEmpty v-else-if="!rows.length" :icon="empty.icon" :text="empty.text" />
+    <AppEmpty v-else-if="!rows.length" :icon="empty.icon" :text="empty.text" :action="empty.clear ? 'Clear filters' : ''" @act="runtime.clearFilters(queryName)" />
     <ol v-else class="app-feed__list">
       <li v-for="(record, index) in rows" :key="rowKey(record, index)" class="app-feed__item">
         <div

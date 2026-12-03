@@ -528,6 +528,10 @@ export function createComputers({
       throw Object.assign(new Error("The server running this computer didn't answer."), { unreachable });
     }
     const body = await response.json().catch(() => ({}));
+    // A refusal the computer made there is this server's refusal too, with its status, code and params (registerRoutes).
+    if (!response.ok && body.code && body.error) {
+      throw new AppError(response.status, String(body.error), { code: String(body.code), params: body.params ?? {} });
+    }
     if (!response.ok) throw new Error(body.error || `The server running this computer answered ${response.status}.`);
     return body.result;
   }

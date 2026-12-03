@@ -7,12 +7,17 @@ function cleanRoutine(input) {
   return Object.fromEntries(Object.entries(input).map(([key, value]) => [key, String(value ?? "").trim()]));
 }
 
+/** Whether a routine as the card leaves it is paused: set up paused, paused by this change, or paused and not started. */
+const pausedAfter = (routine) =>
+  routine.paused === "true" || routine.running === "false" || (routine.enabled === false && routine.running !== "true");
+
+/** When a routine runs, as the bot tells the person: a paused one has no next run (its event line says "not scheduled"). */
 function whenItRuns(routine) {
   if (!routine.cron) return {};
   return {
     schedule: routine.schedule,
     timezone: routine.timezone,
-    nextRun: describeRun(nextRunAt(routine.cron, routine.timezone), routine.timezone)
+    nextRun: pausedAfter(routine) ? "none: it's paused" : describeRun(nextRunAt(routine.cron, routine.timezone), routine.timezone)
   };
 }
 

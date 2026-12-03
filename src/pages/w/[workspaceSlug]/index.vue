@@ -3,6 +3,7 @@ import { onMounted, ref } from "vue";
 import MercbotAvatar from "@/components/mercbot/MercbotAvatar.vue";
 import MercbotIntro from "@/components/mercbot/MercbotIntro.vue";
 import MercbotShell from "@/components/mercbot/MercbotShell.vue";
+import MercbotShellLoading from "@/components/mercbot/MercbotShellLoading.vue";
 import extensions from "@/components/mercbot/extensions.js";
 import { beforeShell, showsIntroSlides } from "@/components/mercbot/shellChat.js";
 import { ONBOARDING_BLACK } from "@/theme/palettes.js";
@@ -71,13 +72,7 @@ onMounted(load);
   <div v-else-if="phase === 'transition'" class="mb-first-run">
     <div class="mb-first-run__avatar"><MercbotAvatar :bot="firstBot" :size="74" /></div>
   </div>
-  <div v-else class="mb-first-run mb-first-run--loading">
-    <div class="mb-first-run__sidebar" />
-    <div v-if="loadFailed" class="mb-first-run__error" role="alert">
-      <p>Mercbot couldn't load your chats.</p>
-      <v-btn variant="tonal" @click="load">Try again</v-btn>
-    </div>
-  </div>
+  <MercbotShellLoading v-else label="Loading your chats…" :problem="loadFailed ? 'Mercbot couldn\'t load your chats.' : ''" @retry="load" />
 </template>
 
 <style scoped>
@@ -92,26 +87,5 @@ onMounted(load);
   top: max(0px, calc((100vh - 760px) / 2 + 222px));
   left: 50%;
   transform: translateX(-50%);
-}
-
-.mb-first-run--loading {
-  display: flex;
-}
-
-.mb-first-run__sidebar {
-  width: 280px;
-  height: 100%;
-  border-right: 1px solid rgb(var(--v-theme-outline-variant));
-  background: rgb(var(--v-theme-surface-container-low));
-}
-
-.mb-first-run__error {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  font-size: 14px;
 }
 </style>

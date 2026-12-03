@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { SNIFF_BYTES, sniffMedia } from "@local/account/media-check";
+import { MEDIA_BLOCKED, SNIFF_BYTES, sniffMedia } from "@local/account/media-check";
 import { FilesError } from "./fileStore.js";
 
 // A copy built on Mercbot may check every picture and video before it's kept or sent (`mercbot.media-check`, D-90).
@@ -8,8 +8,9 @@ import { FilesError } from "./fileStore.js";
 // shows people, and the files a bot's turn saves, may be many, so those are checked afterwards instead, within
 // minutes: each waits in media_checks, where every server takes a batch in turn (D-15), and stays visible meanwhile. A
 // blocked one is removed; one that can't be checked now stays waiting, and is tried again later, further each time,
-// so none is ever left unchecked. A screenshot nobody is shown is never queued. Without a checker nothing is queued,
-// and nothing here runs. A copy whose own review later judges a file it allowed removes it (`remove`).
+// so none is ever left unchecked. A screenshot nobody is shown is never queued. A file a bot saved that is removed is
+// told in its chat, in one of Mercbot's lines naming it and why, so its people don't look for it in vain. Without a
+// checker nothing is queued, and nothing here runs. A copy whose own review later judges a file it allowed removes it (`remove`).
 
 const SWEEP_MS = 20000;
 // The most rows one server takes in one sweep, and checks a few at a time.
@@ -72,8 +73,11 @@ const unlessGone = (work) => work.catch((error) => {
  * @param {import("@jskit-ai/resource-runtime/server/types").ResourceHandle} dependencies.mediaChecks the media_checks handle
  * @param {(reason: string) => object} dependencies.systemContext the files feature's system scope
  * @param {import("./types.js").FileStore} dependencies.store
+ * @param {{ messages: { appendLines: Function }, chats: { peopleOf: Function } }} dependencies.records
+ *   mercbot.bots.records: the line a removed saved file leaves in its chat, and that chat's people
+ * @param {{ publishMany: Function }} dependencies.notices mercbot.notices: the chat's open pages hear of the line
  */
-export function createMediaChecks({ guard, mediaChecks, systemContext, store }) {
+export function createMediaChecks({ guard, mediaChecks, systemContext, store, records, notices }) {
   const everyHome = () => ({ context: systemContext("check the pictures and videos waiting for a copy's check, in every home") });
   const inHome = (homeId) => ({ context: systemContext("queue a home's pictures and videos for a copy's check").forWorkspace(String(homeId)) });
   const secondsFromNow = (seconds) => mediaChecks.raw("now() + make_interval(secs => ?)", [Number(seconds)]);
@@ -199,8 +203,37 @@ export function createMediaChecks({ guard, mediaChecks, systemContext, store }) 
 
   const where = (row) => `${row.origin === "screenshot" ? "screenshot" : "file"} ${row.path} (home ${row.workspaceId})`;
 
-  /** One row: checked, or its file gone, answering true; or false when it can't be checked now, so it waits again. */
-  async function checkRow(row) {
+  /**
+   * The chats whose saved files a sweep removed hear of it: one line each (`why` in plain words), written a home at a
+   * time in one statement, and their people's open pages told in one more. A failure only warns: the file is gone
+   * either way, and the line is a courtesy.
+   * @param {Array<{ row: object, why: string }>} removed
+   */
+  async function tellRemoved(removed) {
+    const told = removed.filter(({ row }) => row.origin === "saved_file" && row.conversationId != null);
+    if (!told.length) return;
+    const byHome = new Map();
+    for (const { row, why } of told) {
+      const line = { chatId: String(row.conversationId), kind: "event", body: { text: `Removed ${path.posix.basename(row.path)}, which a bot saved here. ${why}` } };
+      byHome.set(String(row.workspaceId), [...(byHome.get(String(row.workspaceId)) ?? []), line]);
+    }
+    for (const [homeId, lines] of byHome) {
+      try {
+        const options = { context: systemContext("tell a chat's people that a file a bot saved there was removed by a check").forWorkspace(homeId) };
+        await records.messages.appendLines(lines, options);
+        const people = await records.chats.peopleOf([...new Set(lines.map((line) => line.chatId))], options);
+        await notices.publishMany("bots", [...people].map(([chatId, list]) => ({ keys: list.map((person) => person.user_id), event: { type: "messages", chatId } })));
+      } catch (error) {
+        console.warn(`Telling home ${homeId}'s chats of the files a check removed failed: ${String(error?.message || error).split("\n")[0]}`);
+      }
+    }
+  }
+
+  /**
+   * One row: checked, or its file gone, answering true; or false when it can't be checked now, so it waits again. A
+   * file removed is added to `removed`, with why in the words its chat reads.
+   */
+  async function checkRow(row, removed) {
     const file = await fileOf(row);
     const size = file ? await unlessGone(fs.stat(file.real).then((stat) => stat.size)) : null;
     if (size === null) return true;
@@ -208,6 +241,7 @@ export function createMediaChecks({ guard, mediaChecks, systemContext, store }) 
       const head = await unlessGone(headOf(file.real));
       if (head && sniffMedia(head)) {
         await file.remove();
+        removed.push({ row, why: `At ${Math.round(size / 1048576)} MB it's too big to check.` });
         console.warn(`A ${where(row)} was removed: at ${Math.round(size / 1048576)} MB it's too big to check.`);
       }
       return true;
@@ -230,6 +264,7 @@ export function createMediaChecks({ guard, mediaChecks, systemContext, store }) 
     if (answer.verdict === "unavailable") return false;
     if (answer.verdict === "block") {
       await file.remove();
+      removed.push({ row, why: answer.notice || MEDIA_BLOCKED });
       console.info(`A ${where(row)} was removed: its check blocked it${answer.ref ? ` (${answer.ref})` : ""}.`);
     }
     return true;
@@ -293,9 +328,10 @@ export function createMediaChecks({ guard, mediaChecks, systemContext, store }) 
     const rows = await claim();
     const done = [];
     const waiting = [];
+    const removed = [];
     for (let start = 0; start < rows.length; start += AT_ONCE) {
       const group = rows.slice(start, start + AT_ONCE);
-      const finished = await Promise.all(group.map((row) => checkRow(row).catch((error) => {
+      const finished = await Promise.all(group.map((row) => checkRow(row, removed).catch((error) => {
         console.warn(`Checking a ${where(row)} failed; it's tried again later: ${String(error?.message || error).split("\n")[0]}`);
         return false;
       })));
@@ -305,6 +341,7 @@ export function createMediaChecks({ guard, mediaChecks, systemContext, store }) 
       }
     }
     if (done.length) await mediaChecks.deleteWhere({ id: done }, { ...everyHome(), returning: "none" });
+    await tellRemoved(removed);
     // A row its server can't make wait again is taken again once its lease runs out.
     await waitAgain(waiting).catch((error) => console.warn("Media checks that couldn't be made now wait for their lease instead:", error?.message));
     return rows.length;

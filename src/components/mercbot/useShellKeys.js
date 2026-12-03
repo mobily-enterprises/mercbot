@@ -1,5 +1,5 @@
 import { onBeforeUnmount, onMounted, ref } from "vue";
-import { matchShortcut } from "./shortcuts.js";
+import { matchShortcut, typedWithAltGr } from "./shortcuts.js";
 
 /**
  * The shell's keyboard. `actions` runs a shortcut's action by name,
@@ -44,9 +44,10 @@ export function useShellKeys({
   }
 
   function onKeydown(event) {
-    positionHints.value = event.ctrlKey && event.altKey;
+    positionHints.value = event.ctrlKey && event.altKey && !typedWithAltGr(event);
     if (event.key === "Escape" && detailsDismissable()) {
-      const typing = /^(INPUT|TEXTAREA)$/u.test(document.activeElement?.tagName || "");
+      // Where the key was pressed, not where focus is now: the message box blurs itself on Escape before this hears it.
+      const typing = /^(INPUT|TEXTAREA)$/u.test(event.target?.tagName || "") || Boolean(event.target?.isContentEditable);
       const overlay = document.querySelector(".v-overlay--active");
       if (!typing && !overlay) {
         closeDetails();
@@ -76,7 +77,7 @@ export function useShellKeys({
 
   function onKeyup(event) {
     if (event.code === "KeyD") releaseDictation();
-    positionHints.value = event.ctrlKey && event.altKey;
+    positionHints.value = event.ctrlKey && event.altKey && !typedWithAltGr(event);
     if (!positionHints.value && switchHighlightId.value) {
       selectChat(switchHighlightId.value);
       switchHighlightId.value = "";

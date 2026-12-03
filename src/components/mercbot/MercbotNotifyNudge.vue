@@ -5,6 +5,7 @@ import { notificationsOutcome, useAppInstall } from "./appInstall.js";
 import {
   askedThisVisit, dismissedAt, notificationsChanged, notifyNudge, nudgeFor, rememberAsked, rememberDismissed
 } from "./notifyNudge.js";
+import { useReturnFocus } from "./useReturnFocus.js";
 
 // While notifications are off on this device (notifyNudge.js): the question as soon as the signed-in person opens
 // Mercbot, then the bar at the top of the shell, back an hour after it's put away, until they're on here or the person
@@ -50,6 +51,7 @@ const asking = computed({
   get: () => nudge.value.ask,
   set: (open) => !open && notNow()
 });
+useReturnFocus(asking);
 
 /** Not now: the question goes for this visit, and the bar for an hour. */
 function notNow() {

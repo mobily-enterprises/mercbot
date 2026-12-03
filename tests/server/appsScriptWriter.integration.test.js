@@ -81,6 +81,17 @@ test("the Builder's coding loop", async (context) => {
     assert.deepEqual([garbled.status, garbled.rounds, garbled.failures], ["not saved", 5, [{ error: "the model's answer wasn't usable JSON: Unexpected token" }]]);
   });
 
+  await context.test("a model call that fails stops the loop after that round, saying the model failed and that it stopped, not that it wrote bad JSON", async () => {
+    let calls = 0;
+    const down = await writeScript({ ...base, key: "down", model: async () => {
+      calls += 1;
+      throw new Error("The AI service didn't answer.");
+    } });
+    assert.deepEqual([down.status, down.rounds, calls, down.failures], ["not saved", 1, 1, [{ error: "the model couldn't answer: The AI service didn't answer. Stopped after this round, as another would fail the same way: try script_write again later." }]]);
+    const rounds = await knex("app_script_rounds").where({ workspace_id: workspaceId, script_key: "down" }).orderBy("id");
+    assert.deepEqual(rounds.map((round) => [round.round, round.passed, round.failed]), [[1, 0, 1]]);
+  });
+
   await context.test("past 90 seconds the loop stops between rounds", async () => {
     // Past 90 seconds it stops between rounds.
     let clock = 0;
