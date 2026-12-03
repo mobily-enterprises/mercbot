@@ -154,6 +154,27 @@ async function updated(message) {
   await load();
 }
 
+// Update all (D-221): every app with an update takes it at once, for owners and admins; a forked app keeps its own
+// Has updates. One that couldn't is named, and stays as it was with its update still there.
+const canUpdateAll = computed(() => state.canManage && state.apps.some((app) => app.templateUpdate && !app.forked));
+const updatingAll = ref(false);
+async function updateAll() {
+  updatingAll.value = true;
+  try {
+    const { results } = await appsApi.updateAll();
+    const done = results.filter((result) => result.updated).length;
+    const stuck = results.filter((result) => !result.updated).map((result) => result.name);
+    const said = done === 1 ? "1 app is on its new version." : `${done} apps are on their new versions.`;
+    notify(stuck.length ? `${said} Not updated: ${stuck.join(", ")}. Open each one's Has updates to see why.` : said, stuck.length ? "error" : undefined);
+    window.dispatchEvent(new CustomEvent("mercbot:apps-changed"));
+    await load();
+  } catch (error) {
+    notify(errorText(error, "The apps couldn't be updated. Try again."), "error");
+  } finally {
+    updatingAll.value = false;
+  }
+}
+
 // An app's name, changed from its tile's menu by owners and admins; its address stays.
 const renaming = ref(null);
 async function renamed(name) {
@@ -226,6 +247,9 @@ async function newApp() {
         </v-alert>
         <div v-if="state.loading" class="apps-home__grid">
           <v-skeleton-loader v-for="index in 4" :key="index" type="card" height="140" />
+        </div>
+        <div v-if="canUpdateAll && showing !== 'retired'" class="d-flex justify-end mb-2">
+          <v-btn color="primary" variant="tonal" prepend-icon="$sync" :loading="updatingAll" data-testid="apps-update-all" @click="updateAll">Update all</v-btn>
         </div>
         <v-chip-group v-if="(state.apps.length && hasViews) || state.retired.length" v-model="showing" mandatory class="mb-2" aria-label="Show">
           <v-chip value="all" size="small" filter>All</v-chip>

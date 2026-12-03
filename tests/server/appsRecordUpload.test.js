@@ -3,6 +3,8 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import test from "node:test";
 import { registerRoutes } from "../../packages/apps/src/server/registerRoutes.js";
+// The BotApps repository's reads, which these routes never wait on (D-216): none here.
+const QUIET_CATALOGUE = Object.freeze({ freshen: async () => {}, freshenGallery: async () => {} });
 
 // A record's file or picture uploaded through its route (D-130): one past the files' size limit is refused before the
 // record changes, saying what the limit is, as the file browser's own upload says it.
@@ -20,7 +22,7 @@ function uploadRoute({ truncated }) {
       return { fileName: "huge.mov", mimeType: "video/quicktime", stream };
     }
   };
-  registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { appsRuntime, notices: {}, streams: new Set(), uploads });
+  registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { appsRuntime, notices: {}, streams: new Set(), uploads, catalogue: QUIET_CATALOGUE });
   async function call() {
     const answered = {};
     const reply = { code(status) { answered.status = status; return reply; }, send(sent) { answered.body = sent; return reply; } };

@@ -8013,6 +8013,8 @@ redeployment … A separate repository, checked etc."*
 Proved by `appsCatalogue.integration.test.js` (a stand-in for GitHub, a rule a test) and the routes' guard by
 `appsMemberRoutes.test.js`.
 
+*Amended by D-221 (2026-12-03): apps are read one at a time when opened, with no timer, claim or stored catalogue; Update all updates every app that isn't a fork.*
+
 ## D-217 — The Calendar app works on real calendars a share at a time; one server reads the BotApps repository (2026-12-02)
 *Amends D-214, D-215 and D-216, from the re-review of the owner's night work (each finding took its recommended answer,
 by the owner's standing rule).*
@@ -8132,3 +8134,28 @@ The person chose the recommended answer for each (standing rule, 2026-12-02); ea
   `tests/client/shellStates.vitest.js`, `serverWords.vitest.js`, `failedLoads.vitest.js`, `appsErrorText.vitest.js`,
   `appEmptyFiltered.vitest.js`, `focusRing.vitest.js`, `dialogNames.vitest.js`, `tests/server/appsSampleDays.test.js`,
   `appsWatches.integration.test.js`, `appsSending.integration.test.js` and `mercbotCommand.test.js`.
+
+## D-221 — BotApps checked when they're opened, one at a time, and Update all (2026-12-03)
+*Amends D-216 and D-217. The owner, 3 Dec 2026: the timer, the one server claiming it and the stored catalogue were far
+more than needed; "the server … asks the github server whether that particular app has a new version … when the app is
+launched", and "update all — but work the right way".*
+
+- **On demand, one app at a time** (`appCatalogue.js`). When an app made from a template is opened, or the apps list
+  is read, the server reads that app's `templates/<key>.json` from the repository (raw, no key, at most 512 KB). When
+  its version differs from the one here and it passes every check the bundled apps pass (a whole app, its save check
+  on its own tables, its upgrades, a dated sample's sampleDay, each script's shape and tests), it takes that one app's
+  place (`useTemplate`), and the home sees Has updates (D-162). The Get BotApps gallery also reads the repository's
+  list, for apps new there. What a server read it keeps 5 minutes, and two reads of one app at once read it once.
+- **A failing or unreachable file changes nothing** and is said in the server's log; nothing is recorded. A test copy
+  (APP_ENV test) still never reads a repository.
+- **No timer, no claim, no stored catalogue.** The 10-minute refresh, `app_catalogue_claims`, `app_catalogues` and the
+  runners' catalogue routes are gone from the code; the two tables stay in the database, unused, until a later release
+  drops them (migrations only add, then remove a release later).
+- **Update all** (`POST /api/w/:home/apps/template-update-all`, owners and admins; a member is refused): every app in
+  the home with an update that isn't a fork takes it, as Has updates does for one; one that couldn't stays as it was,
+  with its update still there, and is named. A fork keeps its own Has updates, merged by the Builder.
+- The apps in `packages/apps/templates/` stay the source and the fallback; the repository is their copy, which homes
+  take without a redeploy.
+
+Proved by `appsCatalogue.test.js` (a stand-in for GitHub), `appsMemberRoutes.test.js` (Update all's guard, what it
+updates and skips) and `tests/client/appsHomeUpdateAll.vitest.js`.

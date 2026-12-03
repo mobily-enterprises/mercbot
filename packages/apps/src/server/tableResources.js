@@ -407,37 +407,6 @@ export const appWebhookCallResource = defineTableResource({
   }
 });
 
-/** app_catalogues
- * each commit of the ready-made apps' repository this copy checked, and the one in use (D-216, appCatalogue.js)
- */
-export const appCatalogueResource = defineTableResource({
-  name: "appCatalogues",
-  tableName: "app_catalogues",
-  ownership: "public",
-  schema: {
-    checkedAt: { type: "dateTime" },
-    commitSha: { type: "string", maxLength: 64, noTrim: true, required: true, search: true },
-    problems: { type: "array", items: { type: "string" } },
-    repository: { type: "string", maxLength: 200, noTrim: true, required: true, search: true },
-    state: { type: "string", maxLength: 16, noTrim: true, required: true, search: true },
-    templates: { type: "array", items: { type: "object", additionalProperties: true } }
-  }
-});
-
-/** app_catalogue_claims
- * when the ready-made apps' repository is next read, claimed by one server at a time (D-216, appCatalogue.js)
- */
-export const appCatalogueClaimResource = defineTableResource({
-  name: "appCatalogueClaims",
-  tableName: "app_catalogue_claims",
-  ownership: "public",
-  idProperty: "name",
-  schema: {
-    id: { type: "string", primary: true, maxLength: 40, noTrim: true, required: true, storage: { column: "name" } },
-    dueAt: { type: "dateTime" }
-  }
-});
-
 export const TABLE_RESOURCES = Object.freeze([
   appResource,
   appVersionResource,
@@ -457,7 +426,5 @@ export const TABLE_RESOURCES = Object.freeze([
   appConnectedConfirmResource,
   appSendCountResource,
   appWebhookResource,
-  appWebhookCallResource,
-  appCatalogueResource,
-  appCatalogueClaimResource
+  appWebhookCallResource
 ]);

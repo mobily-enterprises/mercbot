@@ -32,9 +32,7 @@ const AppsFeature = defineFeature({
     // A home's row, held while its apps are changed, in the order its delete takes it (createApps' holdHome).
     workspaces: "workspaces"
   },
-  // Who runs this copy (D-84), who alone may refresh the ready-made apps' catalogue (D-216).
   optional: {
-    copyRunners: "mercbot.copy-runners",
     // The app's configuration: whether its ready-made apps come from a repository (`appsCatalogue`, D-216).
     config: "runtime.config"
   },
@@ -58,7 +56,7 @@ const AppsFeature = defineFeature({
    */
   async setup(capabilities) {
     const { resources, systemContext, records, http, database, fastify, notices, env, uploads, workspaces } = capabilities;
-    const { copyRunners = null, config = {} } = capabilities;
+    const { config = {} } = capabilities;
     // Each home's AnyAPI declares its runtime tables from the home's registry, whoever asks first.
     const anyapi = createAnyapi({
       knex: database.knex,
@@ -71,14 +69,14 @@ const AppsFeature = defineFeature({
     // app_jobs: queued by apps (queueTask), claimed by the bots' app job runner in its system context, and finished
     // ones past their months pruned here (Q14).
     const jobs = createAppJobs({ appJobs: resources.appJobs });
-    // The ready-made apps from their own repository when the configuration names one (D-216): every server takes in the
-    // live catalogue as it starts, and the loop below keeps it current.
-    const catalogue = createAppCatalogue({ resources, systemContext, config, env });
+    // The ready-made apps from their own repository when the configuration names one (D-216, amended): each app read as
+    // it is opened, the list as the gallery is, a refused one told in the log.
+    const warn = (message, details) => fastify.log.warn(details, message);
+    const catalogue = createAppCatalogue({ config, env, warn });
     // Only a web server that is serving checks watches (D-15, D-131); on shutdown it finishes the
     // claim in hand (D-19).
     let watchLoop = null;
     fastify.addHook("onListen", async () => {
-      await catalogue.follow().catch((error) => fastify.log.error({ err: error }, "The ready-made apps' catalogue couldn't be read"));
       if (!claimsSharedWork(env)) return;
       watchLoop = apps.watches.start({
         prune: async () => {
@@ -86,15 +84,7 @@ const AppsFeature = defineFeature({
           await jobs.prune({ context: systemContext("prune finished app jobs") });
           await apps.practices.sweep();
         },
-        also: async () => {
-          await apps.scripts.runDue({ matchChanges: apps.watches.matchChanges });
-          // A refresh that went wrong is told in the log; the last good catalogue stays.
-          await catalogue.tick(Date.now(), (outcome) => {
-            if (outcome instanceof Error || ["refused", "unreachable"].includes(outcome?.state)) {
-              fastify.log.warn({ outcome: outcome instanceof Error ? outcome.message : outcome }, "The ready-made apps' repository wasn't taken in");
-            }
-          });
-        }
+        also: () => apps.scripts.runDue({ matchChanges: apps.watches.matchChanges })
       });
     });
     // Live streams close first, so pages reconnect to another server (D-19).
@@ -106,7 +96,7 @@ const AppsFeature = defineFeature({
       await apps.scripts.close();
       catalogue.close();
     });
-    registerRoutes(http, { appsRuntime: apps, notices, streams, uploads, catalogue, copyRunners });
+    registerRoutes(http, { appsRuntime: apps, notices, streams, uploads, catalogue });
     refuseBodyType(fastify);
     return {
       apps: Object.freeze({

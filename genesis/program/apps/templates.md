@@ -5,7 +5,6 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 ## Sources
 
 - `packages/apps/src/server/appCatalogue.js`
-- `migrations/20261221120100_app_catalogues.cjs`
 
 - Main: `packages/apps/src/server/templates.js`
 - `packages/apps/src/server/sampleDays.js`
@@ -84,15 +83,14 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 
 ## Public contract
 
-- **The catalogue from a repository (D-216):** with `appsCatalogue: { repository, ref }` in the configuration (a GitHub
-  address only), `appCatalogue.js` reads the ref's newest commit every 10 minutes on a server doing shared work, and
-  on demand for the copy's runners (`GET /api/w/:home/apps-catalogue`, `POST …/refresh`). A new commit's
-  `templates/*.json` (at most 200, 512 KB each) is checked as the bundled apps are (shape, save check on its own
-  tables, upgrades, each script's checks and tests); only when all pass is it recorded live (`app_catalogues`, one live
-  at most) and taken in by every server (`useTemplates`, in place) within a minute. A refused commit (an app failing a
-  check, more than 200 apps, a file over 512 KB or not JSON) is recorded with its problems and not read again; an
-  unreachable repository changes nothing. Two servers making the same commit live at once both answer it live (the
-  one-live index lets one in, and the other finds it live). Unset, `BUNDLED_TEMPLATES` are the catalogue.
+- **Apps from a repository (D-216, D-221):** with `appsCatalogue: { repository, ref }` in the configuration (a GitHub
+  address only), `appCatalogue.js` reads an app's `templates/<key>.json` (raw, 512 KB at most) when an app made from it
+  is opened or the apps list is read, and the repository's list when the gallery is. An app whose version differs and
+  passes every check the bundled apps pass takes that one app's place (`useTemplate`, in place); a failing or
+  unreachable file changes nothing and is logged. Reads are kept 5 minutes per server; a test copy never reads. Unset,
+  `BUNDLED_TEMPLATES` are the apps. (`app_catalogues` and `app_catalogue_claims` are unused, to be dropped.)
+- **Update all (D-221):** `POST /api/w/:home/apps/template-update-all`, owners and admins: each app with an update that
+  isn't a fork takes it (`takeTemplateUpdate`); the answer lists each app, updated or with its problem.
 - **Calendar (D-214, D-215):** events on the shared `events`, with `cal_calendars`, the one-to-one extensions
   `cal_event_links` and `cal_event_details`, and `cal_pushes` for Google's notices. `change_event` and `remove_event`
   change a linked event in Google first; the rule `linked_change_here` refuses any other change to it;

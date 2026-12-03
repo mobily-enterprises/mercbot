@@ -1,0 +1,138 @@
+import assert from "node:assert/strict";
+import test, { after } from "node:test";
+import { createAppCatalogue, repositoryOf } from "../../packages/apps/src/server/appCatalogue.js";
+import { BUNDLED_TEMPLATES, __testables, templateSummaries, templateVersionNow } from "../../packages/apps/src/server/templates.js";
+
+// The ready-made apps checked on demand (D-216, amended): an app is read from the BotApps repository when it is opened,
+// the list when the gallery is. A newer app that passes every check takes that one app's place; one that fails, or a
+// repository that doesn't answer, changes nothing; what a server read it keeps a few minutes; a test copy never reads.
+// GitHub is a stand-in here.
+
+const REPOSITORY = "https://github.com/example/botapps";
+const CONFIG = { appsCatalogue: { repository: REPOSITORY } };
+const bundled = (key) => structuredClone(BUNDLED_TEMPLATES.find((template) => template.key === key));
+const originals = new Map(BUNDLED_TEMPLATES.map((template) => [template.key, template]));
+const { TEMPLATES } = __testables;
+
+// Every test leaves the ready-made apps as Mercbot ships them.
+function restore() {
+  TEMPLATES.splice(0, TEMPLATES.length, ...BUNDLED_TEMPLATES);
+}
+
+/** A stand-in for GitHub: `files` by key (an app, or a status), `list` the repository's templates/ names. */
+function github(state) {
+  const reads = [];
+  const fetch = async (url) => {
+    reads.push(url);
+    const answer = (status, body) => new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
+    if (state.down) return answer(503, { message: "unavailable" });
+    const listed = /\/contents\/templates\?ref=main$/u.test(url);
+    if (listed) return answer(200, (state.list || []).map((name) => ({ name: `${name}.json` })));
+    const key = /\/main\/templates\/([a-z0-9_]+)\.json$/u.exec(url)?.[1];
+    const file = state.files[key];
+    if (file === undefined) return answer(404, "404: Not Found");
+    return answer(200, typeof file === "string" ? file : JSON.stringify(file));
+  };
+  return { fetch, reads };
+}
+
+const catalogues = [];
+function catalogueOf(state, extra = {}) {
+  const warned = [];
+  const stand = github(state);
+  let clock = 1_000_000;
+  const catalogue = createAppCatalogue({ config: CONFIG, fetch: stand.fetch, warn: (message, details) => warned.push([message, details]), now: () => clock, ...extra });
+  catalogues.push(catalogue);
+  return { catalogue, reads: stand.reads, warned, later: (ms) => { clock += ms; } };
+}
+after(() => {
+  restore();
+  for (const catalogue of catalogues) catalogue.close();
+});
+
+test("an app newer in the repository, passing every check, takes that one app's place", async () => {
+  restore();
+  // A new version: what an app gets from it changed (its brief for the app's bot), and its name with it.
+  const todos = { ...bundled("todos"), name: "To-dos, from the repository" };
+  todos.definition = { ...todos.definition, brief: "The home's to-dos, from the repository." };
+  const { catalogue } = catalogueOf({ files: { todos } });
+  const before = templateVersionNow("todos");
+  await catalogue.freshen(["todos"]);
+  assert.notEqual(templateVersionNow("todos"), before, "its version is the repository's, so apps on it have updates");
+  assert.equal(templateSummaries().find((template) => template.key === "todos").name, "To-dos, from the repository");
+  assert.equal(TEMPLATES.find((template) => template.key === "contacts"), originals.get("contacts"), "the others stay");
+});
+
+test("an app the repository has as it is here changes nothing", async () => {
+  restore();
+  const { catalogue } = catalogueOf({ files: { todos: bundled("todos") } });
+  await catalogue.freshen(["todos"]);
+  assert.equal(TEMPLATES.find((template) => template.key === "todos"), originals.get("todos"), "the same object: nothing taken");
+});
+
+test("a newer app that fails its checks, or isn't the app named, is never taken, and the log says why", async () => {
+  restore();
+  const broken = bundled("contacts");
+  broken.definition.screens[broken.definition.home].content = [{ type: "table", rows: "=data.nothing", columns: [] }];
+  const { catalogue, warned } = catalogueOf({ files: { contacts: broken, todos: { ...bundled("todos"), key: "chores" } } });
+  await catalogue.freshen(["contacts", "todos"]);
+  assert.equal(TEMPLATES.find((template) => template.key === "contacts"), originals.get("contacts"));
+  assert.equal(TEMPLATES.find((template) => template.key === "todos"), originals.get("todos"));
+  assert.deepEqual(warned.map(([message]) => message).sort(), [
+    "The ready-made app contacts in the repository wasn't taken in",
+    "The ready-made app todos couldn't be read"
+  ]);
+  assert.ok(warned.find(([message]) => message.startsWith("The ready-made app contacts"))[1].problems.some((problem) => problem.startsWith("contacts: ")));
+});
+
+test("an app over 512 KB, or a repository that doesn't answer, changes nothing and never throws", async () => {
+  restore();
+  const big = { ...bundled("todos"), description: "x".repeat(600 * 1024) };
+  const { catalogue, warned } = catalogueOf({ files: { todos: big } });
+  await catalogue.freshen(["todos"]);
+  const down = catalogueOf({ files: {}, down: true });
+  await down.catalogue.freshen(["contacts"]);
+  assert.equal(TEMPLATES.find((template) => template.key === "todos"), originals.get("todos"));
+  assert.match(warned[0][1].error, /larger than 512 KB/u);
+  assert.match(down.warned[0][1].error, /GitHub answered 503/u);
+});
+
+test("an app read is kept a few minutes: opening it again reads nothing, and two opens at once read it once", async () => {
+  restore();
+  const { catalogue, reads, later } = catalogueOf({ files: { todos: bundled("todos") } });
+  await Promise.all([catalogue.freshen(["todos"]), catalogue.freshen(["todos", "todos"])]);
+  await catalogue.freshen(["todos"]);
+  assert.equal(reads.length, 1);
+  later(5 * 60_000);
+  await catalogue.freshen(["todos"]);
+  assert.equal(reads.length, 2, "read again once its few minutes are up");
+});
+
+test("the gallery reads the repository's list: an app new there joins the ready-made apps", async () => {
+  restore();
+  const fresh = { ...bundled("todos"), key: "packing", name: "Packing lists" };
+  const { catalogue, reads } = catalogueOf({ list: ["packing", "todos"], files: { packing: fresh, todos: bundled("todos") } });
+  await catalogue.freshenGallery();
+  assert.ok(templateSummaries().some((template) => template.key === "packing" && template.name === "Packing lists"));
+  await catalogue.freshenGallery();
+  assert.equal(reads.filter((url) => url.includes("/contents/")).length, 1, "the list is kept a few minutes too");
+});
+
+test("with no repository, or on a test copy, nothing is ever read", async () => {
+  restore();
+  const none = catalogueOf({ files: {} }, { config: {} });
+  const testCopy = catalogueOf({ files: {} }, { env: { APP_ENV: "test" } });
+  for (const { catalogue } of [none, testCopy]) {
+    await catalogue.freshen(["todos"]);
+    await catalogue.freshenGallery();
+  }
+  assert.deepEqual([none.reads, testCopy.reads], [[], []]);
+});
+
+test("a repository is named by its GitHub address, and nothing else", () => {
+  assert.equal(repositoryOf({}), null);
+  assert.deepEqual(repositoryOf({ appsCatalogue: { repository: "https://github.com/example/botapps.git" } }), { owner: "example", name: "botapps", address: REPOSITORY, ref: "main" });
+  assert.equal(repositoryOf({ appsCatalogue: { repository: "https://github.com/example/botapps/", ref: "v2" } }).ref, "v2");
+  assert.throws(() => repositoryOf({ appsCatalogue: { repository: "https://evil.example/botapps" } }), /a GitHub repository's address/u);
+  assert.throws(() => repositoryOf({ appsCatalogue: { repository: "https://github.com/../../x" } }), /a GitHub repository's address/u);
+});

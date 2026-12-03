@@ -12,7 +12,6 @@ import { CATALOG, needsOf } from "./tableCatalog.js";
 import { GateError } from "./validate.js";
 import { sendingOf } from "./appSending.js";
 import { WEBHOOK_BODY_LIMIT, WEBHOOK_PATH, bodyTypeRefusal } from "./appWebhooks.js";
-import { asCopyRunner } from "./appCatalogue.js";
 
 /**
  * A request's answer: the work's result, or the error it raised as a 4xx with its message, code
@@ -93,7 +92,25 @@ const answerWebhook = (webhooks) => async (request, reply) => {
  * @param {Set<import("node:http").ServerResponse>} capabilities.streams the open live streams, closed on shutdown
  * @param {import("@jskit-ai/uploads-runtime/server/types").RuntimeUploads} capabilities.uploads a record's file, uploaded
  */
-export function registerRoutes(http, { appsRuntime, notices, streams, uploads, catalogue, copyRunners = null }) {
+/**
+ * Update all (D-221): every app in the home whose template has a newer version takes it, one after another, as Has
+ * updates does for one; a fork is left to its own Has updates, and an update that doesn't go through leaves its app as it
+ * was, saying why.
+ */
+async function updateEveryApp(apps, takeTemplateUpdate, ctx) {
+  const due = (await apps.list({}, ctx.options)).apps.map(withTemplateState).filter((app) => app.templateUpdate && !app.forked);
+  const results = [];
+  for (const app of due) {
+    try {
+      results.push({ slug: app.slug, name: app.name, ...(await takeTemplateUpdate(app.slug, ctx.actor, ctx.options)) });
+    } catch (error) {
+      results.push({ slug: app.slug, name: app.name, updated: false, problem: String(error.message || error) });
+    }
+  }
+  return { results };
+}
+
+export function registerRoutes(http, { appsRuntime, notices, streams, uploads, catalogue }) {
   const { registry, gate, apps, icons, practices, views, runtime, scripts, watches, homePeople, recordUploads } = appsRuntime;
   const { starterApps, takeTemplateUpdate, appBots, appRemoval, webhooks } = appsRuntime;
   const router = http.router;
@@ -101,8 +118,6 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
   // Publishing and taking a template's update first run the app's saved tests, up to a minute of the server's work
   // (D-175): one client does each at most 10 times a minute.
   const testsFirst = Object.freeze({ ...home, rateLimit: { max: 10, timeWindow: "1 minute" } });
-
-  registerCatalogueRoutes(router, { home, testsFirst, catalogue, copyRunners });
 
   // A call to an app's webhook (D-213, appWebhooks.js): no session, its address is its key; a record in the app's
   // table at once, or 404, 413, 415 (refuseBodyType), 429 or a repeat's 200, never a bot or the AI.
@@ -136,6 +151,8 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
     handle(async (_request, ctx) => {
       await starterApps.ensure(ctx.options);
       const listed = await apps.list({}, ctx.options);
+      // Each app made from a template is read from the BotApps repository (D-221): an update shows once read.
+      void catalogue.freshen(listed.apps.map((app) => app.templateKey).filter(Boolean));
       return { ...listed, apps: listed.apps.map(withTemplateState), builder: await apps.builder(ctx.options), canManage: ctx.canManage };
     })
   );
@@ -156,6 +173,11 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
       return takeTemplateUpdate(request.params.slug, ctx.actor, ctx.options);
     })
   );
+  // Update all (D-221): owners and admins.
+  router.register("POST", `${base}/template-update-all`, testsFirst, handle(async (_request, ctx) => {
+    if (!ctx.canManage) throw forbidden("Only the home's owners and admins can update apps.", "apps_template_update_forbidden");
+    return updateEveryApp(apps, takeTemplateUpdate, ctx);
+  }));
   // Ask Builder: the app's chat with the Builder, made the first time (D-41). Any member, as every app is everyone's.
   router.register("POST", `${base}/:slug/chat`, home, handle(async (request, ctx) => ({ chat: await apps.appChat(request.params.slug, ctx.options) })));
   // The app's chat button: the person's own chat with the app's bot, made the first time (D-147). Any member.
@@ -175,6 +197,7 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
     const { app, version, definition, tables } = await apps.get(request.params.slug, {
       version: request.query?.version === "draft" ? "draft" : "live"
     }, ctx.options);
+    if (app.templateKey) void catalogue.freshen([app.templateKey]);
     const theme = await apps.themeOf({ color: app.color, theme: app.themeOverride }, ctx.options);
     return {
       app: withTemplateState(app),
@@ -554,6 +577,8 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
         ...(entry.extends ? { extends: CATALOG.get(entry.extends).label } : {}),
         inHome: have.has(entry.key)
       }));
+      // The gallery reads the BotApps repository's list too (D-216): an app new there shows once read.
+      void catalogue.freshenGallery();
       // Each template's app in this home, if it has one: a template makes one app in a home.
       const made = await apps.templateApps(ctx.options);
       const templates = templateSummaries().map((template) => ({ ...template, inHome: made.get(template.key)?.[0].slug ?? null }));
@@ -696,21 +721,4 @@ export function refuseBodyType(fastify) {
     const refusal = bodyTypeRefusal(request.headers["content-type"]);
     if (refusal) return reply.code(refusal.statusCode).send({ error: refusal.message, code: refusal.code });
   });
-}
-
-/**
- * The ready-made apps' catalogue (D-216): what it is, and reading its repository now, for whoever runs this copy only.
- * @param {any} router
- * @param {{ home: object, testsFirst: object, catalogue: any, copyRunners: any }} dependencies
- */
-function registerCatalogueRoutes(router, { home, testsFirst, catalogue, copyRunners }) {
-  const runner = (ctx) => asCopyRunner(copyRunners, ctx);
-  router.register("GET", "/api/w/:workspaceSlug/apps-catalogue", home, handle(async (_request, ctx) => {
-    await runner(ctx);
-    return catalogue.status();
-  }));
-  router.register("POST", "/api/w/:workspaceSlug/apps-catalogue/refresh", testsFirst, handle(async (_request, ctx) => {
-    await runner(ctx);
-    return catalogue.refresh();
-  }));
 }

@@ -84,6 +84,8 @@ export const appsApi = {
   removeApp: (slug) => post(`${app(slug)}/remove`),
   // Has updates (D-162): an app that follows its template takes its latest version; a fork is refused (409).
   takeTemplateUpdate: (slug) => post(`${app(slug)}/template-update`),
+  // Update all (D-221): every app with an update takes it: { results: [{ slug, name, updated, failed?, problem? }] }.
+  updateAll: () => post("/template-update-all"),
   retiredViews: () => request("/retired"),
   bringBack: (slug) => post(`/retired/${encodeURIComponent(slug)}/bring-back`),
   updateCopy: (slug, screen) => post(`${app(slug)}/copies/${encodeURIComponent(screen)}/update`),

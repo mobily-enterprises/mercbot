@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { registerRoutes } from "../../packages/apps/src/server/registerRoutes.js";
 import { WEBHOOK_BODY_LIMIT, WebhookError } from "../../packages/apps/src/server/appWebhooks.js";
+// The BotApps repository's reads, which these routes never wait on (D-216): none here.
+const QUIET_CATALOGUE = Object.freeze({ freshen: async () => {}, freshenGallery: async () => {} });
 
 // Every member sees every app and view and changes every table (D-66): the routes that chose who may
 // are gone, so their addresses answer 404 like any address with no route. Every apps route needs
 // sign-in, the live stream of table changes too.
-function registeredWith(register = (http) => registerRoutes(http, { appsRuntime: {}, notices: {}, streams: new Set() })) {
+function registeredWith(register = (http) => registerRoutes(http, { appsRuntime: {}, notices: {}, streams: new Set(), catalogue: QUIET_CATALOGUE })) {
   const routes = new Map();
   const http = { router: { register: (method, path, options) => routes.set(`${method} ${path}`, options) } };
   register(http);
@@ -60,7 +62,7 @@ test("a webhook call is answered with its status, a refusal with its words, and 
   const handlers = new Map();
   let outcome = null;
   const webhooks = { receive: async (call) => outcome(call) };
-  registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { appsRuntime: { webhooks }, notices: {}, streams: new Set() });
+  registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { appsRuntime: { webhooks }, notices: {}, streams: new Set(), catalogue: QUIET_CATALOGUE });
   async function call() {
     const answered = {};
     const reply = { code(status) { answered.status = status; return reply; }, send(sent) { answered.body = sent; return reply; } };
@@ -89,7 +91,7 @@ test("only the home's owners and admins choose the Builder; everyone reads which
     }
   };
   const handlers = new Map();
-  registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { appsRuntime: { apps }, notices: {}, streams: new Set() });
+  registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { appsRuntime: { apps }, notices: {}, streams: new Set(), catalogue: QUIET_CATALOGUE });
   async function call(key, body, permissions) {
     const answered = {};
     const reply = { code(status) { answered.status = status; return reply; }, send(sent) { answered.body = sent; return reply; } };
@@ -116,7 +118,7 @@ test("only the home's owners and admins remove an app; a member is told why", as
   const withTransaction = async () => {};
   const appRemoval = createAppRemoval({ resources: { apps: { withTransaction }, appJobs: {}, appScripts: {}, auditEvents: {} }, systemContext: () => null, records: {}, apps });
   const handlers = new Map();
-  registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { appsRuntime: { appRemoval }, notices: {}, streams: new Set() });
+  registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { appsRuntime: { appRemoval }, notices: {}, streams: new Set(), catalogue: QUIET_CATALOGUE });
   async function call(permissions) {
     const answered = {};
     const reply = { code(status) { answered.status = status; return reply; }, send(sent) { answered.body = sent; return reply; } };
@@ -141,7 +143,7 @@ test("only the home's owners and admins take an app's template update, and readi
     apps: { list: async () => ({ apps: [] }), builder: async () => null }
   };
   const handlers = new Map();
-  registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { appsRuntime, notices: {}, streams: new Set() });
+  registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { appsRuntime, notices: {}, streams: new Set(), catalogue: QUIET_CATALOGUE });
   async function call(key, permissions) {
     const answered = {};
     const reply = { code(status) { answered.status = status; return reply; }, send(sent) { answered.body = sent; return reply; } };
@@ -167,7 +169,7 @@ test("a screen's query, button, move and link choices never take an app the brow
   const runtime = Object.fromEntries(["query", "action", "move", "linkChoices"].map((name) => [name, async (_ctx, request) => (asked.push([name, request]), {})]));
   const apps = { find: async (slug) => ({ id: "a1", slug }) };
   const handlers = new Map();
-  registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { appsRuntime: { runtime, apps }, notices: {}, streams: new Set() });
+  registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { appsRuntime: { runtime, apps }, notices: {}, streams: new Set(), catalogue: QUIET_CATALOGUE });
   const forged = { app: { id: "a1", kind: "app", sending: { email: true, account: "mailbox-1", daily: 100000 } }, definition: { screens: {} }, tables: [], version: { draft: true, id: "9" } };
   for (const route of ["query", "action", "move", "link-choices"]) {
     const reply = { code() { return reply; }, send() { return reply; } };
@@ -178,56 +180,73 @@ test("a screen's query, button, move and link choices never take an app the brow
   assert.deepEqual(asked, ["query", "action", "move", "linkChoices"].map((name) => [name, { screen: "list", path: "content/0/do", slug: "notes" }]));
 });
 
-// The ready-made apps' catalogue (D-216): reading what it is and refreshing it from its repository are for whoever runs
-// this copy (mercbot.copy-runners) alone. Anyone else, an owner of a home included, and anyone on a copy that names no
-// runners, is refused with why, and the catalogue is neither read nor refreshed.
-function catalogueRoutes(copyRunners) {
-  const asked = [];
-  const catalogue = {
-    status: async () => (asked.push("status"), { repository: null, commit: null, apps: 3, bundled: true }),
-    refresh: async () => (asked.push("refresh"), { state: "bundled" })
+// Update all (D-216, amended): every app in the home whose template has a newer version takes it, one after another, as
+// Has updates does for one. Only owners and admins; a fork is left out, and an update that fails says why while the
+// others go on. Opening the apps list asks the BotApps repository about each app made from a template, never waiting.
+function updateAllRoutes(listed, take) {
+  const taken = [];
+  const freshened = [];
+  const appsRuntime = {
+    takeTemplateUpdate: async (slug) => (taken.push(slug), take(slug)),
+    starterApps: { ensure: async () => {} },
+    apps: { list: async () => ({ apps: listed }), builder: async () => null }
   };
+  const catalogue = { freshen: async (keys) => { freshened.push(...keys); }, freshenGallery: async () => {} };
   const handlers = new Map();
-  const register = (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler);
-  registerRoutes({ router: { register } }, { appsRuntime: {}, notices: {}, streams: new Set(), catalogue, copyRunners });
-  async function call(key, userId) {
+  registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { appsRuntime, notices: {}, streams: new Set(), catalogue });
+  async function call(key, permissions) {
     const answered = {};
     const reply = { code(status) { answered.status = status; return reply; }, send(sent) { answered.body = sent; return reply; } };
-    const request = { workspace: { id: "3", slug: "home-3" }, user: { id: userId, displayName: "Ben" }, permissions: ["workspace.settings.update"], params: {}, callOptions: async () => ({}) };
+    const request = { workspace: { id: "3", slug: "home-3" }, user: { id: "2", displayName: "Ben" }, permissions, params: {}, callOptions: async () => ({}) };
     await handlers.get(key)(request, reply);
     return answered;
   }
-  return { call, asked };
+  return { call, taken, freshened };
 }
-const CATALOGUE_ROUTES = ["GET /api/w/:workspaceSlug/apps-catalogue", "POST /api/w/:workspaceSlug/apps-catalogue/refresh"];
-const RUNNERS_ONLY = { error: "Only whoever runs this copy can see or refresh its ready-made apps.", code: "apps_catalogue_runners_only", params: {} };
+// Two apps whose templates have no version here (a key no template has) show no update; study and learn_to_program
+// carry an old version, so each has one.
+const APP = (slug, templateKey, extra = {}) => ({ id: slug, slug, name: slug, templateKey, templateVersion: "old", ...extra });
+const UPDATE_ALL = "POST /api/w/:workspaceSlug/apps/template-update-all";
 
-test("the apps catalogue's routes refuse a home's owner who doesn't run the copy, reading nothing", async () => {
-  const runners = { runsThisCopy: async (userId) => userId === "1" };
-  const { call, asked } = catalogueRoutes(runners);
-  for (const route of CATALOGUE_ROUTES) assert.deepEqual(await call(route, "2"), { status: 403, body: RUNNERS_ONLY }, route);
-  assert.deepEqual(asked, []);
+test("Update all is the owners' and admins': a member is refused with why, and nothing is updated", async () => {
+  const { call, taken } = updateAllRoutes([APP("study", "study")], () => ({ updated: true, forked: false }));
+  const member = await call(UPDATE_ALL, []);
+  assert.deepEqual([member.status, member.body.code], [403, "apps_template_update_forbidden"]);
+  assert.deepEqual(taken, []);
 });
 
-test("the apps catalogue's routes refuse everyone on a copy that names no runners", async () => {
-  const { call, asked } = catalogueRoutes(null);
-  for (const route of CATALOGUE_ROUTES) assert.deepEqual(await call(route, "1"), { status: 403, body: RUNNERS_ONLY }, route);
-  assert.deepEqual(asked, []);
+test("Update all takes every app's template update, leaves a fork out, and says why one that fails didn't", async () => {
+  const listed = [APP("study", "study"), APP("learn", "learn_to_program"), APP("mine", "study", { forked: true }), APP("own", null), APP("gone", "no_such_template")];
+  const { call, taken } = updateAllRoutes(listed, (slug) => {
+    if (slug === "learn") throw new Error("Its update doesn't fit this home's tables.");
+    return { updated: true, forked: false };
+  });
+  const owner = await call(UPDATE_ALL, ["workspace.settings.update"]);
+  assert.equal(owner.status ?? 200, 200);
+  assert.deepEqual(owner.body.results, [
+    { slug: "study", name: "study", updated: true, forked: false },
+    { slug: "learn", name: "learn", updated: false, problem: "Its update doesn't fit this home's tables." }
+  ]);
+  assert.deepEqual(taken, ["study", "learn"], "the fork, the app of its own and the unknown template are left out");
 });
 
-test("whoever runs the copy reads the apps catalogue and refreshes it", async () => {
-  const checked = [];
-  const { call, asked } = catalogueRoutes({ runsThisCopy: async (userId) => (checked.push(userId), userId === "1") });
-  assert.deepEqual(await call(CATALOGUE_ROUTES[0], "1"), { status: 200, body: { repository: null, commit: null, apps: 3, bundled: true } });
-  assert.deepEqual(await call(CATALOGUE_ROUTES[1], "1"), { status: 200, body: { state: "bundled" } });
-  assert.deepEqual([asked, checked], [["status", "refresh"], ["1", "1"]]);
+test("opening the apps list asks the repository about each app made from a template, and updates none", async () => {
+  const { call, taken, freshened } = updateAllRoutes([APP("study", "study"), APP("own", null)], () => ({ updated: true }));
+  await call("GET /api/w/:workspaceSlug/apps", ["workspace.settings.update"]);
+  assert.deepEqual([freshened, taken], [["study"], []]);
+});
+
+test("the apps catalogue's timer routes are gone: each app is read when it is opened", () => {
+  for (const gone of ["GET /api/w/:workspaceSlug/apps-catalogue", "POST /api/w/:workspaceSlug/apps-catalogue/refresh"]) {
+    assert.ok(!registered().includes(gone), gone);
+  }
 });
 
 test("a webhook call that fails for the server's own reason is logged with its cause, and a refusal isn't", async () => {
   const handlers = new Map();
   let outcome = null;
   const webhooks = { receive: async () => outcome() };
-  registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { appsRuntime: { webhooks }, notices: {}, streams: new Set() });
+  registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { appsRuntime: { webhooks }, notices: {}, streams: new Set(), catalogue: QUIET_CATALOGUE });
   const logged = [];
   const log = { error: (...args) => logged.push(args) };
   const reply = { code() { return reply; }, send() { return reply; } };

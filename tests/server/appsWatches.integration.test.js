@@ -12,6 +12,8 @@ import { compile } from "../../packages/apps/src/server/visitorAccess.js";
 import { createWatches } from "../../packages/apps/src/server/watches.js";
 import { registerRoutes } from "../../packages/apps/src/server/registerRoutes.js";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+// The BotApps repository's reads, which these routes never wait on (D-216): none here.
+const QUIET_CATALOGUE = Object.freeze({ freshen: async () => {}, freshenGallery: async () => {} });
 
 // Watches (D-35): every recorded change is checked once, across servers, even when a transaction
 // that started earlier commits later; matches become one bot task per claim; a bot's own watch run
@@ -376,7 +378,7 @@ test("another home's watch, or its bot's seat there, is refused on every write: 
   // The Details panel's routes, as Pat's request in this home reaches them, with the other home's watch id.
   const routes = new Map();
   registerRoutes({ router: { register: (method, route, _options, handler) => routes.set(`${method} ${route}`, handler) } },
-    { appsRuntime: h.apps, notices: { subscribe: () => () => {} }, streams: new Set() });
+    { appsRuntime: h.apps, notices: { subscribe: () => () => {} }, streams: new Set(), catalogue: QUIET_CATALOGUE });
   const send = async (route, body = {}) => {
     const reply = {
       statusCode: 200,
