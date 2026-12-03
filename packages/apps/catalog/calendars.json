@@ -1,0 +1,96 @@
+{
+  "key": "calendars",
+  "label": "Calendars",
+  "description": "The home's calendars: its own, and Google or Outlook calendars kept in sync with it, each with its colour.",
+  "aliases": [
+    "linked calendars"
+  ],
+  "fields": [
+    {
+      "key": "name",
+      "type": "text",
+      "label": "Name",
+      "required": true
+    },
+    {
+      "key": "provider",
+      "type": "choice",
+      "label": "Kept in",
+      "choices": [
+        "This app",
+        "Google",
+        "Outlook"
+      ]
+    },
+    {
+      "key": "account",
+      "type": "text",
+      "label": "Account"
+    },
+    {
+      "key": "external_id",
+      "type": "text",
+      "label": "Calendar id"
+    },
+    {
+      "key": "colour",
+      "type": "text",
+      "label": "Colour"
+    },
+    {
+      "key": "cursor",
+      "type": "text",
+      "label": "Sync position"
+    },
+    {
+      "key": "page_cursor",
+      "type": "text",
+      "label": "Page position"
+    },
+    {
+      "key": "events_in",
+      "type": "number",
+      "label": "Events in"
+    },
+    {
+      "key": "channel_id",
+      "type": "text",
+      "label": "Live notices"
+    },
+    {
+      "key": "channel_resource",
+      "type": "text",
+      "label": "Live notices' resource"
+    },
+    {
+      "key": "channel_ends",
+      "type": "datetime",
+      "label": "Live notices end"
+    },
+    {
+      "key": "synced",
+      "type": "datetime",
+      "label": "Last synced"
+    },
+    {
+      "key": "problem",
+      "type": "text",
+      "label": "Problem"
+    },
+    {
+      "key": "live_problem",
+      "type": "text",
+      "label": "Live problem"
+    },
+    {
+      "key": "sync_started",
+      "type": "datetime",
+      "label": "Sync started"
+    },
+    {
+      "key": "linked_by",
+      "type": "person",
+      "label": "Linked by"
+    }
+  ]
+}

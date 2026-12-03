@@ -1,0 +1,50 @@
+{
+  "key": "calendar_events",
+  "label": "Calendar events",
+  "description": "Which calendar an event came from, with its id and version there, so a change goes both ways.",
+  "aliases": [
+    "linked events"
+  ],
+  "extends": "events",
+  "fields": [
+    {
+      "key": "event",
+      "type": "link",
+      "label": "Event",
+      "target": "events",
+      "required": true,
+      "unique": true
+    },
+    {
+      "key": "calendar",
+      "type": "link",
+      "label": "Calendar",
+      "target": "calendars"
+    },
+    {
+      "key": "external_id",
+      "type": "text",
+      "label": "Id in its calendar"
+    },
+    {
+      "key": "version",
+      "type": "text",
+      "label": "Version"
+    },
+    {
+      "key": "all_day",
+      "type": "yesno",
+      "label": "All day"
+    },
+    {
+      "key": "day",
+      "type": "date",
+      "label": "Day"
+    },
+    {
+      "key": "changed_here",
+      "type": "yesno",
+      "label": "Changed here"
+    }
+  ]
+}

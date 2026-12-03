@@ -1,0 +1,246 @@
+// The calendar layer (D-246): a home's calendars kept in sync with Google or Outlook, for every app that uses the home's
+// shared calendars, events and calendar_events tables (packages/apps/catalog). Ported from the Calendar app's own
+// scripts (D-214, D-215), whose rules it keeps: a calendar's changes come a page at a time from its cursor, each event
+// made, changed or cancelled here by its calendar and id; an event whose version is the one kept is left alone, so a
+// change made here coming back changes nothing; an all-day event keeps its day at midday UTC, so every time zone shows
+// it on that day; a linked event changes in its provider first, and here only once the provider took it. Each provider
+// answers in the same shapes (calendarTools.js `calendar_info`), so nothing here knows Google from Outlook but its name.
+
+/** A calendar's provider, by the `provider` its record keeps, as the connected app it is. */
+export const CALENDAR_PROVIDERS = Object.freeze({ Google: "google-calendar", Outlook: "outlook" });
+/** The provider names a calendar is linked by. */
+export const LINKED = Object.freeze(Object.keys(CALENDAR_PROVIDERS));
+
+const DAY_MS = 86400000;
+const midday = (day) => `${day}T12:00:00.000Z`;
+const dayBefore = (day) => new Date(Date.parse(`${day}T00:00:00Z`) - DAY_MS).toISOString().slice(0, 10);
+/** A moment as providers take it: whole and in UTC, so no time zone moves it (D-215). */
+const utc = (value) => new Date(value).toISOString().replace(/\.\d{3}Z$/u, "Z");
+const why = (answer) => String(answer?.error || "no answer").replace(/[.\s]+$/u, "");
+
+/** Where an event sits here: a timed one at its moments, an all-day one on its day (its last day, not the day after). */
+export function placed(event) {
+  if (/^\d{4}-\d{2}-\d{2}$/u.test(String(event.start))) {
+    const last = event.end ? dayBefore(event.end) : event.start;
+    return { starts: midday(event.start), ends: midday(last < event.start ? event.start : last), allDay: true, day: event.start };
+  }
+  const ends = event.end ? new Date(event.end).toISOString() : null;
+  return { starts: new Date(event.start).toISOString(), ends, allDay: false, day: null };
+}
+
+/**
+ * @param {object} dependencies
+ * @param {(operation: "get" | "list" | "create" | "update", table: string, ...args: unknown[]) => Promise<any>} dependencies.rec
+ *   the home's records, as a script's `records` reads and writes them
+ * @param {(calendar: { provider: string, account: string }, action: string, input: object) => Promise<any>} dependencies.ask
+ *   the calendar's provider, through the connected app of its account; a refusal comes as `{ error }`
+ * @param {{ address: (provider: string) => Promise<string>, token: (channelId: string) => string }} dependencies.notices
+ *   the webhook address a provider's notices go to, and the token each notice on a channel must carry
+ * @param {() => Date} [dependencies.now]
+ */
+export function createCalendarSync({ rec, ask, notices, now = () => new Date() }) {
+  const providerName = (calendar) => (calendar.provider === "Outlook" ? "Outlook" : "Google");
+
+  /** One page of a calendar's events applied here: each made, changed or cancelled by its id. Answers how many changed. */
+  async function applyPage(calendar, events) {
+    const ids = events.map((event) => String(event.id));
+    const byIds = "=calendar == params.calendar && external_id in params.ids";
+    const found = ids.length ? await rec("list", "calendar_events", { where: byIds, params: { calendar: calendar.id, ids }, limit: ids.length * 2 }) : [];
+    const links = new Map(found.map((link) => [link.external_id, link]));
+    let changed = 0;
+    for (const event of events) {
+      const link = links.get(String(event.id));
+      if (link && link.version === event.etag) continue;
+      if (event.cancelled) {
+        if (link) await rec("update", "events", link.event, { status: "Cancelled" });
+      } else {
+        const where = placed(event);
+        const values = { title: event.title || "(no title)", starts: where.starts, ends: where.ends, notes: event.description || "" };
+        if (link) {
+          await rec("update", "events", link.event, values);
+          await rec("update", "calendar_events", link.id, { version: event.etag, changed_here: false, all_day: where.allDay, day: where.day });
+        } else {
+          const made = await rec("create", "events", { ...values, status: "Confirmed" });
+          await rec("create", "calendar_events", { event: made.id, calendar: calendar.id, external_id: String(event.id), version: event.etag, all_day: where.allDay, day: where.day });
+        }
+      }
+      changed += 1;
+    }
+    return changed;
+  }
+
+  /**
+   * A calendar brought up to date, at most `pages` pages of `pageSize` events (D-215, amended): from the page it stopped
+   * at, else its cursor (everything again when the provider forgot it). It stops with its place kept, and the next sync
+   * carries on. Answers `{ changed, done, total }`, or with `problem` when the provider refused, which the calendar keeps.
+   */
+  async function sync(calendarId, { pages = 4, pageSize = 50 } = {}) {
+    // Its row first, so a second sync of it at the same moment waits for this one and reads the links it made.
+    await rec("update", "calendars", calendarId, { sync_started: now().toISOString() });
+    const calendar = await rec("get", "calendars", calendarId);
+    if (!calendar || !LINKED.includes(calendar.provider)) return { changed: 0, done: true, total: 0, unlinked: true };
+    let cursor = calendar.cursor || "";
+    let page = calendar.page_cursor || "";
+    let changed = 0;
+    const total = () => Number(calendar.events_in || 0) + changed;
+    const changes = () => ask(calendar, "calendar_info", { action: "changes", calendarId: calendar.external_id, syncToken: cursor, pageToken: page, pageSize });
+    for (let read = 0; read < pages; read += 1) {
+      let answer = await changes();
+      if (answer?.expired) {
+        cursor = "";
+        page = "";
+        answer = await changes();
+      }
+      if (!answer || answer.error) {
+        const problem = `Syncing with ${providerName(calendar)} failed: ${why(answer)}. It's tried again every 15 minutes.`;
+        await rec("update", "calendars", calendar.id, { problem });
+        return { changed, done: false, total: total(), problem };
+      }
+      changed += await applyPage(calendar, answer.events || []);
+      if (!answer.nextPageToken) {
+        await rec("update", "calendars", calendar.id, { cursor: answer.syncToken || cursor, page_cursor: "", events_in: total(), synced: now().toISOString(), problem: "" });
+        return { changed, done: true, total: total() };
+      }
+      page = answer.nextPageToken;
+    }
+    await rec("update", "calendars", calendar.id, { cursor, page_cursor: page, events_in: total(), problem: "" });
+    return { changed, done: false, total: total() };
+  }
+
+  /**
+   * The provider asked to send a calendar's changes to the home's webhook (D-213), its old channel stopped first, so none
+   * is left open. Its problem is its own (`live_problem`), so a sync never clears it, nor this a sync's. Answers whether
+   * the provider agreed.
+   */
+  async function listen(calendar) {
+    await stopListening(calendar);
+    const address = await notices.address(calendar.provider);
+    const channelId = `cal-${calendar.id}-${now().getTime()}`;
+    const watch = await ask(calendar, "calendar_info", { action: "watch", calendarId: calendar.external_id, address, channelId, channelToken: notices.token(channelId) });
+    if (!watch || watch.error) {
+      const problem = `${providerName(calendar)} won't send changes, so they come in every 15 minutes, and it's asked again within the hour: ${why(watch)}.`;
+      await rec("update", "calendars", calendar.id, { channel_id: "", channel_resource: "", channel_ends: null, live_problem: problem });
+      return false;
+    }
+    // Google names the channel by the id it was given, Graph by one of its own: either is the one a notice names.
+    await rec("update", "calendars", calendar.id, { channel_id: watch.channelId || channelId, channel_resource: watch.resourceId || "", channel_ends: watch.ends || null, live_problem: "" });
+    return true;
+  }
+
+  /** A calendar's channel stopped, as a courtesy: a provider that no longer answers (access taken back) changes nothing. */
+  async function stopListening(calendar) {
+    if (!calendar.channel_id) return;
+    await ask(calendar, "calendar_info", { action: "stop", channelId: calendar.channel_id, resourceId: calendar.channel_resource || calendar.channel_id }).catch(() => null);
+  }
+
+  /**
+   * A calendar of a connected account linked (D-246): the home's calendar for it made, or the one it had taken up again,
+   * the provider asked to send its changes, and its events read in, the first share now and the rest by the next syncs.
+   * @param {{ provider: string, account: string, externalId: string, name: string, colour?: string, linkedBy?: string }} chosen
+   */
+  async function link({ provider, account, externalId, name, colour = "", linkedBy = "" }) {
+    const [known] = await rec("list", "calendars", {
+      where: "=provider == params.provider && account == params.account && external_id == params.id",
+      params: { provider, account, id: externalId },
+      limit: 1
+    });
+    const values = { name, provider, account, external_id: externalId, colour, cursor: "", page_cursor: "", events_in: 0, problem: "", ...(linkedBy ? { linked_by: linkedBy } : {}) };
+    const id = known ? known.id : (await rec("create", "calendars", values)).id;
+    if (known) await rec("update", "calendars", id, values);
+    const calendar = await rec("get", "calendars", id);
+    await listen(calendar);
+    return { calendar, read: await sync(id) };
+  }
+
+  /**
+   * A calendar unlinked: its provider stops sending changes, and its events stay here as the home's own. Its events' links
+   * stay as they are (a link counts only while its calendar is linked), so nothing is done event by event.
+   */
+  async function unlink(calendarId) {
+    const calendar = await rec("get", "calendars", calendarId);
+    if (!calendar) return false;
+    await stopListening(calendar);
+    await rec("update", "calendars", calendar.id, { provider: "This app", cursor: "", page_cursor: "", channel_id: "", channel_resource: "", channel_ends: null, live_problem: "" });
+    return true;
+  }
+
+  /** An event's link to its calendar, while that calendar is linked: `{ link, calendar }`, or none. */
+  async function linkOf(eventId) {
+    const [link] = await rec("list", "calendar_events", { where: "=event == params.id", params: { id: eventId }, limit: 1 });
+    const calendar = link?.external_id && link.calendar ? await rec("get", "calendars", link.calendar) : null;
+    return calendar && LINKED.includes(calendar.provider) ? { link, calendar } : null;
+  }
+
+  /** What a provider's answer to a change means here: null when it took it, else the person's words for why not. */
+  function refusal(answer, calendar, done, waiting) {
+    if (answer?.status === "done") return null;
+    const name = `${providerName(calendar)} Calendar`;
+    return answer?.status === "waiting_for_approval" ? `${name} is waiting for your yes, so ${waiting}.` : `${name} ${done}`;
+  }
+
+  /**
+   * An event changed (D-214): a linked one in its provider first, and here only once the provider made the change; when it
+   * refuses, or waits for the person's yes, nothing changes here and `notify` says why.
+   * @param {string} eventId
+   * @param {{ title?: string, starts?: string, ends?: string, notes?: string }} input
+   */
+  async function changeEvent(eventId, input) {
+    const event = await rec("get", "events", eventId);
+    if (!event) return { notify: "That event is no longer here." };
+    const values = {
+      title: String(input.title ?? event.title),
+      starts: input.starts || event.starts,
+      ends: input.ends || event.ends,
+      notes: input.notes ?? event.notes
+    };
+    if (!values.title.trim()) return { notify: "An event needs a title." };
+    if (values.ends && values.starts && new Date(values.ends) < new Date(values.starts)) return { notify: "It can't end before it starts." };
+    const linked = await linkOf(eventId);
+    if (linked?.link.all_day && (String(values.starts) !== String(event.starts) || String(values.ends ?? "") !== String(event.ends ?? ""))) {
+      return { notify: `This all-day event's days change in ${providerName(linked.calendar)} Calendar; here you can change its title and notes.` };
+    }
+    if (linked) {
+      const { link, calendar } = linked;
+      const answer = await ask(calendar, "change_calendar_event", {
+        eventId: link.external_id,
+        calendarId: calendar.external_id,
+        title: values.title,
+        ...(values.starts && !link.all_day ? { start: utc(values.starts) } : {}),
+        ...(values.ends && !link.all_day ? { end: utc(values.ends) } : {}),
+        description: String(values.notes || "")
+      });
+      const failed = answer?.error ? `: ${why(answer)}` : "";
+      const refused = refusal(answer, calendar, `didn't take the change, so nothing changed${failed}.`, "nothing has changed here yet: it shows here once it has it");
+      if (refused) return { notify: refused };
+      // The version the provider keeps, so this change coming back changes nothing (D-215).
+      const version = String(answer.result?.etag || answer.result?.updated || link.version || "");
+      await rec("update", "calendar_events", link.id, { version, changed_here: true });
+    }
+    await rec("update", "events", eventId, values);
+    return { notify: linked ? `Changed here and in ${providerName(linked.calendar)} Calendar.` : "Changed.", changed: true };
+  }
+
+  /** An event removed (D-214): a linked one deleted in its provider first, and cancelled here only once it was. */
+  async function removeEvent(eventId) {
+    const linked = await linkOf(eventId);
+    if (linked) {
+      const { link, calendar } = linked;
+      const answer = await ask(calendar, "delete_calendar_event", { eventId: link.external_id, calendarId: calendar.external_id });
+      const refused = refusal(answer, calendar, `didn't remove it, so it's still here${answer?.error ? `: ${why(answer)}` : ""}.`, "it's still here: it goes once it has been removed there");
+      if (refused) return { notify: refused };
+      await rec("update", "calendar_events", link.id, { external_id: "", changed_here: true });
+    }
+    await rec("update", "events", eventId, { status: "Cancelled" });
+    return { notify: "Removed.", removed: true };
+  }
+
+  return Object.freeze({
+    sync,
+    listen,
+    stopListening,
+    link,
+    unlink,
+    changeEvent,
+    removeEvent
+  });
+}
