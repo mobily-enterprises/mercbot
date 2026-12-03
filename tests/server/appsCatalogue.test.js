@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { createAppCatalogue, repositoryOf } from "../../packages/apps/src/server/appCatalogue.js";
-import { BUNDLED_TEMPLATES, __testables, templateSummaries, templateVersionNow } from "../../packages/apps/src/server/templates.js";
+import { BUNDLED_TEMPLATES, __testables, templateSummaries, templateVersionNow, templateVersionOf } from "../../packages/apps/src/server/templates.js";
 
 // The ready-made apps checked on demand (D-216, amended): an app is read from the BotApps repository when it is opened,
 // the list when the gallery is. A newer app that passes every check takes that one app's place; one that fails, or a
@@ -9,6 +9,8 @@ import { BUNDLED_TEMPLATES, __testables, templateSummaries, templateVersionNow }
 // GitHub is a stand-in here.
 
 const REPOSITORY = "https://github.com/example/botapps";
+// Where an app's file is read: raw, at the configured ref, with no key.
+const RAW = (key) => `https://raw.githubusercontent.com/example/botapps/main/templates/${key}.json`;
 const CONFIG = { appsCatalogue: { repository: REPOSITORY } };
 const bundled = (key) => structuredClone(BUNDLED_TEMPLATES.find((template) => template.key === key));
 const originals = new Map(BUNDLED_TEMPLATES.map((template) => [template.key, template]));
@@ -55,10 +57,10 @@ test("an app newer in the repository, passing every check, takes that one app's 
   // A new version: what an app gets from it changed (its brief for the app's bot), and its name with it.
   const todos = { ...bundled("todos"), name: "To-dos, from the repository" };
   todos.definition = { ...todos.definition, brief: "The home's to-dos, from the repository." };
-  const { catalogue } = catalogueOf({ files: { todos } });
-  const before = templateVersionNow("todos");
+  const { catalogue, reads } = catalogueOf({ files: { todos } });
   await catalogue.freshen(["todos"]);
-  assert.notEqual(templateVersionNow("todos"), before, "its version is the repository's, so apps on it have updates");
+  assert.deepEqual(reads, [RAW("todos")]);
+  assert.equal(templateVersionNow("todos"), templateVersionOf(todos), "its version is the repository's, so apps on it have updates");
   assert.equal(templateSummaries().find((template) => template.key === "todos").name, "To-dos, from the repository");
   assert.equal(TEMPLATES.find((template) => template.key === "contacts"), originals.get("contacts"), "the others stay");
 });
@@ -73,16 +75,38 @@ test("an app the repository has as it is here changes nothing", async () => {
 test("a newer app that fails its checks, or isn't the app named, is never taken, and the log says why", async () => {
   restore();
   const broken = bundled("contacts");
-  broken.definition.screens[broken.definition.home].content = [{ type: "table", rows: "=data.nothing", columns: [] }];
+  broken.definition.brief = 42;
   const { catalogue, warned } = catalogueOf({ files: { contacts: broken, todos: { ...bundled("todos"), key: "chores" } } });
   await catalogue.freshen(["contacts", "todos"]);
   assert.equal(TEMPLATES.find((template) => template.key === "contacts"), originals.get("contacts"));
   assert.equal(TEMPLATES.find((template) => template.key === "todos"), originals.get("todos"));
-  assert.deepEqual(warned.map(([message]) => message).sort(), [
-    "The ready-made app contacts in the repository wasn't taken in",
-    "The ready-made app todos couldn't be read"
+  assert.deepEqual(warned.sort(([one], [other]) => one.localeCompare(other)), [
+    ["The ready-made app contacts in the repository wasn't taken in", { problems: ["contacts: brief: is a few plain sentences: what the app's bot is for in this app and how it helps."] }],
+    ["The ready-made app todos couldn't be read", { error: 'templates/todos.json names the app "chores"' }]
   ]);
-  assert.ok(warned.find(([message]) => message.startsWith("The ready-made app contacts"))[1].problems.some((problem) => problem.startsWith("contacts: ")));
+});
+
+test("an app the repository doesn't have changes nothing, and nothing is said", async () => {
+  restore();
+  const { catalogue, reads, warned } = catalogueOf({ files: {} });
+  await catalogue.freshen(["todos"]);
+  assert.deepEqual([reads, warned], [[RAW("todos")], []]);
+  assert.equal(TEMPLATES.find((template) => template.key === "todos"), originals.get("todos"));
+});
+
+test("an app whose file isn't JSON changes nothing, and the log says why", async () => {
+  restore();
+  const { catalogue, warned } = catalogueOf({ files: { todos: "{ not json" } });
+  await catalogue.freshen(["todos"]);
+  const parsing = (() => {
+    try {
+      JSON.parse("{ not json");
+    } catch (error) {
+      return error.message;
+    }
+  })();
+  assert.deepEqual(warned, [["The ready-made app todos couldn't be read", { error: parsing }]]);
+  assert.equal(TEMPLATES.find((template) => template.key === "todos"), originals.get("todos"));
 });
 
 test("an app over 512 KB, or a repository that doesn't answer, changes nothing and never throws", async () => {
@@ -93,8 +117,10 @@ test("an app over 512 KB, or a repository that doesn't answer, changes nothing a
   const down = catalogueOf({ files: {}, down: true });
   await down.catalogue.freshen(["contacts"]);
   assert.equal(TEMPLATES.find((template) => template.key === "todos"), originals.get("todos"));
-  assert.match(warned[0][1].error, /larger than 512 KB/u);
-  assert.match(down.warned[0][1].error, /GitHub answered 503/u);
+  assert.deepEqual([warned, down.warned], [
+    [["The ready-made app todos couldn't be read", { error: "templates/todos.json is larger than 512 KB" }]],
+    [["The ready-made app contacts couldn't be read", { error: `GitHub answered 503 for ${RAW("contacts")}` }]]
+  ]);
 });
 
 test("an app read is kept a few minutes: opening it again reads nothing, and two opens at once read it once", async () => {
@@ -116,6 +142,22 @@ test("the gallery reads the repository's list: an app new there joins the ready-
   assert.ok(templateSummaries().some((template) => template.key === "packing" && template.name === "Packing lists"));
   await catalogue.freshenGallery();
   assert.equal(reads.filter((url) => url.includes("/contents/")).length, 1, "the list is kept a few minutes too");
+});
+
+test("a gallery whose list can't be read changes nothing, and the log says why", async () => {
+  restore();
+  const { catalogue, warned } = catalogueOf({ files: {}, down: true });
+  await catalogue.freshenGallery();
+  assert.deepEqual(warned, [["The ready-made apps' list couldn't be read", { error: "GitHub answered 503 for https://api.github.com/repos/example/botapps/contents/templates?ref=main" }]]);
+  assert.deepEqual(TEMPLATES, BUNDLED_TEMPLATES);
+});
+
+test("the gallery reads at most 200 of the apps the repository lists", async () => {
+  restore();
+  const list = Array.from({ length: 201 }, (_, index) => `app_${String(index).padStart(3, "0")}`);
+  const { catalogue, reads } = catalogueOf({ list, files: {} });
+  await catalogue.freshenGallery();
+  assert.deepEqual(reads.filter((url) => url.startsWith("https://raw.")), list.slice(0, 200).map(RAW));
 });
 
 // Whether this server can tell an app is behind (registerRoutes' Has updates): once its read from the repository has

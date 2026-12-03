@@ -12,8 +12,7 @@ import { compile } from "../../packages/apps/src/server/visitorAccess.js";
 import { createWatches } from "../../packages/apps/src/server/watches.js";
 import { registerRoutes } from "../../packages/apps/src/server/registerRoutes.js";
 import { cleanupStack } from "../support/cleanupStack.mjs";
-// The BotApps repository's reads, which these routes never wait on (D-216): none here.
-const QUIET_CATALOGUE = Object.freeze({ freshen: async () => {}, freshenGallery: async () => {}, known: () => true });
+import { QUIET_CATALOGUE } from "../support/quietCatalogue.mjs";
 
 // Watches (D-35): every recorded change is checked once, across servers, even when a transaction
 // that started earlier commits later; matches become one bot task per claim; a bot's own watch run

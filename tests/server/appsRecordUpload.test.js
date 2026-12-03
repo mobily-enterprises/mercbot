@@ -3,8 +3,7 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import test from "node:test";
 import { registerRoutes } from "../../packages/apps/src/server/registerRoutes.js";
-// The BotApps repository's reads, which these routes never wait on (D-216): none here.
-const QUIET_CATALOGUE = Object.freeze({ freshen: async () => {}, freshenGallery: async () => {}, known: () => true });
+import { QUIET_CATALOGUE } from "../support/quietCatalogue.mjs";
 
 // A record's file or picture uploaded through its route (D-130): one past the files' size limit is refused before the
 // record changes, saying what the limit is, as the file browser's own upload says it.

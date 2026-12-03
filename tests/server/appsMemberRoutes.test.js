@@ -3,8 +3,7 @@ import test from "node:test";
 import { registerRoutes } from "../../packages/apps/src/server/registerRoutes.js";
 import { WEBHOOK_BODY_LIMIT, WebhookError } from "../../packages/apps/src/server/appWebhooks.js";
 import { BUNDLED_TEMPLATES, __testables, templateVersionOf, useTemplate } from "../../packages/apps/src/server/templates.js";
-// The BotApps repository's reads (D-216): none here.
-const QUIET_CATALOGUE = Object.freeze({ freshen: async () => {}, freshenGallery: async () => {}, known: () => true });
+import { QUIET_CATALOGUE } from "../support/quietCatalogue.mjs";
 
 // Every member sees every app and view and changes every table (D-66): the routes that chose who may
 // are gone, so their addresses answer 404 like any address with no route. Every apps route needs
@@ -192,9 +191,24 @@ function updateAllRoutes(listed, take, read = () => {}, known = () => true) {
   const appsRuntime = {
     takeTemplateUpdate: async (slug, _actor, _options, how) => (taken.push(slug), asked.push(how), take(slug)),
     starterApps: { ensure: async () => {} },
-    apps: { list: async () => ({ apps: listed }), find: async (slug) => listed.find((app) => app.slug === slug), builder: async () => null }
+    apps: {
+      list: async () => ({ apps: listed }),
+      find: async (slug) => listed.find((app) => app.slug === slug),
+      builder: async () => null,
+      // An app's own page (GET /apps/:slug), and the gallery's apps in this home.
+      get: async (slug) => ({ app: listed.find((app) => app.slug === slug), version: "live", definition: { home: "main", screens: {} }, tables: [] }),
+      themeOf: async () => ({}),
+      templateApps: async () => new Map()
+    },
+    gate: { canReach: async () => true },
+    scripts: { functionCode: async () => null },
+    views: { copyUpdates: async () => [] },
+    homePeople: async () => [],
+    homeZone: { zoneOf: async () => "UTC" },
+    appBots: { botFor: async () => null, chatNews: async () => null },
+    registry: { loadTables: async () => [] }
   };
-  const catalogue = { freshen: async (keys) => { freshened.push(...keys); read(keys); }, freshenGallery: async () => {}, known };
+  const catalogue = { freshen: async (keys) => { freshened.push(...keys); read(keys); }, freshenGallery: async () => freshened.push("the gallery's list"), known };
   const handlers = new Map();
   registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { appsRuntime, notices: {}, streams: new Set(), catalogue });
   async function call(key, permissions, params = {}, sent = undefined) {
@@ -268,6 +282,21 @@ test("the apps list offers an app's update only once this server has read the ap
   read = true;
   const after = await call("GET /api/w/:workspaceSlug/apps", ["workspace.settings.update"]);
   assert.deepEqual([before.body.apps[0].templateUpdate, after.body.apps[0].templateUpdate], [false, true]);
+});
+
+test("opening an app asks the repository about its template, and offers its update only once this server has read it", async () => {
+  let read = false;
+  const { call, freshened } = updateAllRoutes([APP("study", "study")], () => ({ updated: true }), () => {}, (key) => key === "study" && read);
+  const before = await call("GET /api/w/:workspaceSlug/apps/:slug", ["workspace.settings.update"], { slug: "study" });
+  read = true;
+  const after = await call("GET /api/w/:workspaceSlug/apps/:slug", ["workspace.settings.update"], { slug: "study" });
+  assert.deepEqual([freshened, before.body.app.templateUpdate, after.body.app.templateUpdate], [["study", "study"], false, true]);
+});
+
+test("opening the Templates gallery asks the repository for its list of apps", async () => {
+  const { call, freshened } = updateAllRoutes([], () => ({ updated: true }));
+  const gallery = await call("GET /api/w/:workspaceSlug/apps-templates", ["workspace.settings.update"]);
+  assert.deepEqual([gallery.status, freshened], [200, ["the gallery's list"]]);
 });
 
 // A server just started has only the apps it shipped with until it reads the repository: an app already on the

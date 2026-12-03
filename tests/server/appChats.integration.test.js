@@ -7,8 +7,7 @@ import { startBotRecords } from "../support/botRecords.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { statementsDuring } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
-// The BotApps repository's reads, which these routes never wait on (D-216): none here.
-const QUIET_CATALOGUE = Object.freeze({ freshen: async () => {}, freshenGallery: async () => {}, known: () => true });
+import { QUIET_CATALOGUE } from "../support/quietCatalogue.mjs";
 
 // Ask Builder (D-41): an app has one chat with the home's Builder, made the first time anyone asks, Public, named after
 // the app, with the Builder and the person who asked in it, and found again after that, also when two pages ask at
