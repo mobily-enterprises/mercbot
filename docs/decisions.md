@@ -8174,6 +8174,9 @@ launched", and "update all — but work the right way".*
   update back to the shipped one. Each server now offers an app's update only once its read of that app has finished
   (`appCatalogue.js known`; a failed read counts, and leaves the shipped version), so the update shows from the next
   read of the list. Proved by `appsCatalogue.test.js` and `appsMemberRoutes.test.js`.
+- **A file is read only up to its 512 KB** (security pass, 3 Dec 2026). It was read whole before its size was
+  checked, and the gallery reads up to 200 at once: a repository sending large files could fill a server's memory. The
+  read now stops at the limit (`textUpTo`). Proved by `appsCatalogue.test.js`.
 - **Update all works in rounds** (review, 3 Dec 2026). Pressed on a home with 50 apps to update, it took more than a
   minute in one request, longer than a proxy waits, so the page said it failed while it worked. Each request now starts
   updates for about 20 seconds and answers how many are `remaining`; the page asks again, sending the slugs it has

@@ -33,6 +33,7 @@ function github(state) {
     const key = /\/main\/templates\/([a-z0-9_]+)\.json$/u.exec(url)?.[1];
     const file = state.files[key];
     if (file === undefined) return answer(404, "404: Not Found");
+    if (typeof file === "function") return file();
     return answer(200, typeof file === "string" ? file : JSON.stringify(file));
   };
   return { fetch, reads };
@@ -84,6 +85,37 @@ test("a newer app that fails its checks, or isn't the app named, is never taken,
     ["The ready-made app contacts in the repository wasn't taken in", { problems: ["contacts: brief: is a few plain sentences: what the app's bot is for in this app and how it helps."] }],
     ["The ready-made app todos couldn't be read", { error: 'templates/todos.json names the app "chores"' }]
   ]);
+});
+
+// A file over the limit is never read whole (the gallery reads up to 200 at once): what the server takes of it stops
+// at the limit's next chunk, however much the repository would send.
+test("an app's file is read only up to its 512 KB, however much the repository sends", async () => {
+  restore();
+  const CHUNK = 64 * 1024;
+  let sent = 0;
+  const endless = () => new Response(new ReadableStream({
+    pull(controller) {
+      sent += CHUNK;
+      controller.enqueue(new Uint8Array(CHUNK).fill(32));
+      if (sent >= 8 * 1024 * 1024) controller.close();
+    }
+  }), { status: 200 });
+  const { catalogue, warned } = catalogueOf({ files: { todos: endless } });
+  await catalogue.freshen(["todos"]);
+  assert.deepEqual(warned, [["The ready-made app todos couldn't be read", { error: "templates/todos.json is larger than 512 KB" }]]);
+  // The 9 chunks that pass 512 KB, and the one the stream holds ready ahead of them: 640 KB of the 8 MB on offer.
+  assert.equal(sent, 10 * CHUNK);
+});
+
+// An app's key goes into GitHub's address: one that isn't an app's name (a path, a query) is never read, whether a
+// home's app gives it or the repository's list does.
+test("a key that isn't an app's name is never read, from a home's app or the repository's list", async () => {
+  restore();
+  const odd = ["../../secrets", "todos?x=1", "a/b", "Todos", ""];
+  const { catalogue, reads } = catalogueOf({ list: ["../../secrets"], files: {} });
+  await catalogue.freshen(odd);
+  await catalogue.freshenGallery();
+  assert.deepEqual(reads, ["https://api.github.com/repos/example/botapps/contents/templates?ref=main"]);
 });
 
 test("an app the repository doesn't have changes nothing, and nothing is said", async () => {

@@ -232,6 +232,13 @@ test("Update all is the owners' and admins': a member is refused with why, and n
   assert.deepEqual(taken, []);
 });
 
+test("a member's update or Update all is refused before the app or the BotApps repository is read", async () => {
+  const { call, taken, freshened } = updateAllRoutes([APP("study", "study")], () => ({ updated: true, forked: false }));
+  const one = await call("POST /api/w/:workspaceSlug/apps/:slug/template-update", [], { slug: "study" });
+  const all = await call(UPDATE_ALL, []);
+  assert.deepEqual([one.status, all.status, freshened, taken], [403, 403, [], []]);
+});
+
 test("Update all takes every app's template update, leaves a fork out, and says why one that fails didn't", async () => {
   const listed = [APP("study", "study"), APP("learn", "learn_to_program"), APP("mine", "study", { forked: true }), APP("own", null), APP("gone", "no_such_template")];
   const { call, taken, asked } = updateAllRoutes(listed, (slug) => {

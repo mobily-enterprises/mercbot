@@ -128,6 +128,31 @@ function scriptChecksWhenNeeded() {
   };
 }
 
+/** What `textUpTo` answers for a body past its limit. */
+const TOO_LARGE = Symbol("too large");
+
+/**
+ * A response's text, read only up to `most` bytes: past them the read stops and TOO_LARGE is the answer, so a file
+ * over the limit is never held whole (the gallery reads up to MOST_APPS at once).
+ * @param {Response} response
+ * @param {number} most
+ */
+async function textUpTo(response, most) {
+  const reader = response.body.getReader();
+  const chunks = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return Buffer.concat(chunks).toString("utf8");
+    size += value.byteLength;
+    if (size > most) {
+      await reader.cancel();
+      return TOO_LARGE;
+    }
+    chunks.push(value);
+  }
+}
+
 /** How long a server keeps what it read of an app, or of the repository's list, before reading it again. */
 const KEPT_MS = 5 * 60_000;
 
@@ -167,14 +192,14 @@ export function createAppCatalogue({
     const response = await fetch(url, { headers, signal: AbortSignal.timeout(15000) });
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(`GitHub answered ${response.status} for ${url}`);
-    return as === "json" ? response.json() : response.text();
+    return as === "json" ? response.json() : textUpTo(response, MOST_FILE_BYTES);
   }
 
   /** One app's file read and, when it is new and sound, taken in. */
   async function readApp(repository, key) {
     const text = await read(`https://raw.githubusercontent.com/${repository.owner}/${repository.name}/${encodeURIComponent(repository.ref)}/templates/${key}.json`, "text");
     if (text === null) return;
-    if (Buffer.byteLength(text) > MOST_FILE_BYTES) throw new Error(`templates/${key}.json is larger than ${MOST_FILE_BYTES / 1024} KB`);
+    if (text === TOO_LARGE) throw new Error(`templates/${key}.json is larger than ${MOST_FILE_BYTES / 1024} KB`);
     const template = JSON.parse(text);
     if (template?.key !== key) throw new Error(`templates/${key}.json names the app "${template?.key}"`);
     if (templateVersionOf(template) === templateVersionNow(key)) return;
