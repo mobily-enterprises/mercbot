@@ -88,6 +88,10 @@ export const chatsApi = {
   direct: (botId) => post(`/bots/${encodeURIComponent(botId)}/direct`),
   // A person's [Message] and their row in People: the private chat of just the two of them, made on first use: { chat }.
   personDirect: (userId) => post(`/people/${encodeURIComponent(userId)}/direct`),
+  // The people the person blocked in the home (D-227): their list, and blocking or unblocking one, each answering it.
+  blocked: () => request("/blocks"),
+  block: (userId) => request(`/blocks/${encodeURIComponent(userId)}`, { method: "PUT" }),
+  unblock: (userId) => remove(`/blocks/${encodeURIComponent(userId)}`),
   // An app's chat with the Builder (D-41: Ask Builder), public and named after the app, made the first time anyone asks:
   // { chat }. Every home has a Builder (D-169).
   appChat: (appSlug) => post(`/apps/${encodeURIComponent(appSlug)}/chat`),

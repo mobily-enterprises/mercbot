@@ -212,7 +212,18 @@ without a reload):
   left it is seated again. 404 `bots_person_not_found` for someone who isn't an active member of the home, 400
   `bots_direct_self` "You can't start a chat with yourself." for themselves. Adding anyone to it, or renaming it, answers 409 `bots_chat_direct`;
   either person may leave it, and it is deleted once both have. The chat view names the other person (`directPerson`,
-  `{ userId, name }`, one read of names for any number of such chats).
+  `{ userId, name }`, one read of names for any number of such chats). Someone the other person blocked gets 409
+  `bots_person_blocked` "You can't message this person." (D-227).
+- **Blocking (D-227).** `GET …/blocks` (`{ blocked, people }`: the caller's own list, with names), `PUT …/blocks/:userId`
+  and `DELETE …/blocks/:userId` (`{ blocked }`), any member, for another active member of the home (400
+  `bots_block_self`, 404 `bots_person_not_found`); `person_blocks` (`records/blockRepository.js`, the home's rows as
+  `chat_people` are, one per blocker and blocked person), served by `personBlocks.js`. The blocked person can't start a
+  direct chat with the blocker or write in the one they have (`chatMembers.js` `personDirect`, `botChat.js`
+  `sendMessage`); their "@" doesn't mark the blocker (`sendMessage`, one read of who among those named blocked the
+  writer) and their messages queue no notification for the blocker (`pushQueueRepository.js` `notePostedEach`, one read
+  when people wrote the messages). The blocker's screen hides their messages behind "Show" (`MercbotTimeline.vue`,
+  `useBlocks.js`); Block and Unblock are on the person's card (`MercbotMemberCard.vue`), and Settings → General lists
+  them (`MercbotBlockedPeople.vue`). Nobody is told.
 - A message by someone marks the chat unread for its other people and counts as its activity
   (`records/messageRepository.js` `append`); Mercbot's own lines do neither.
 - **Mentions (D-114).** A message that mentions some of the chat's other people (`body.mentionedPeople`,

@@ -18,6 +18,7 @@ import { createMakerRepository } from "./makerRepository.js";
 import { createMessageRepository } from "./messageRepository.js";
 import { createNewBotRepository } from "./newBotRepository.js";
 import { createPolicyRepository } from "./policyRepository.js";
+import { BLOCK_SEARCH, createBlockRepository } from "./blockRepository.js";
 import { PUSH_QUEUE_SEARCH, createPushQueueRepository } from "./pushQueueRepository.js";
 import { ROOMS_MEMORY_QUEUE_SEARCH, ROOMS_MEMORY_SEARCH, createRoomsMemoryRepository } from "./roomsMemoryRepository.js";
 import {
@@ -47,6 +48,7 @@ import {
   connectFollowUpResource,
   conversationResource,
   messageResource,
+  personBlockResource,
   pushQueueResource,
   roomsMemoryQueueResource,
   roomsMemoryResource
@@ -78,6 +80,7 @@ const ROW_POLICIES = new Map([
 // know (commonKnowledgeRepository.js).
 const SEARCH = new Map([
   [pushQueueResource, PUSH_QUEUE_SEARCH],
+  [personBlockResource, BLOCK_SEARCH],
   [botResource, BOT_SEARCH],
   [conversationResource, CHAT_SEARCH],
   [chatPersonResource, CHAT_PERSON_SEARCH],
@@ -163,6 +166,8 @@ const BotRecordsFeature = defineFeature({
       // The home's bots.
       bots: botRows,
       chats,
+      // The people each person blocked in the home (D-227).
+      blocks: createBlockRepository({ resources }),
       // Everything said in a chat, and the notifications it queues for the chat's people (D-133).
       messages: createMessageRepository({ resources, systemContext, pushQueue }),
       pushQueue,

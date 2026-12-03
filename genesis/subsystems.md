@@ -100,6 +100,7 @@ subsystems read chats, seats and bots.
 - Table `database` `default` `bots`
 - Table `database` `default` `conversations`
 - Table `database` `default` `chat_people`
+- Table `database` `default` `person_blocks`
 - Table `database` `default` `chat_bots`
 - Table `database` `default` `messages`
 - Table `database` `default` `conversation_sections`

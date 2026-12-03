@@ -44,6 +44,7 @@ import { tinyCloudMarkup } from "./tinyCloud.js";
 import { closestElement } from "@/browser.js";
 import { MENU_REACTIONS, MORE_REACTIONS, QUICK_REACTIONS, messageMenuItems, offersRequestId, pictureMenuItems, plainText, savePictureAsFile } from "./messageMenus.js";
 import { addedItems } from "./addedActions.js";
+import { useBlocks } from "./useBlocks.js";
 
 // A file or a view open on its own loads as it first opens, not with the page (Speed pass).
 const MercbotFileViewer = defineAsyncComponent(() => import("./MercbotFileViewer.vue"));
@@ -144,6 +145,14 @@ function seenMark(message) {
 // saved before commands were grouped carry a single `command`.
 const commandsOf = (message) => message.body.commands || (message.body.command ? [message.body.command] : null);
 const openCommands = ref(new Set());
+// A person the reader blocked (D-227): their messages show as one line until the reader chooses Show for one.
+const blocks = useBlocks();
+const shownBlocked = ref(new Set());
+const hiddenAsBlocked = (message) => message.role === "user" && message.authorUserId != null && message.authorUserId !== String(props.me)
+  && blocks.isBlocked(message.authorUserId) && !shownBlocked.value.has(message.id);
+function showBlocked(messageId) {
+  shownBlocked.value = new Set([...shownBlocked.value, messageId]);
+}
 function toggleCommand(id) {
   const next = new Set(openCommands.value);
   if (!next.delete(id)) next.add(id);
@@ -433,6 +442,11 @@ const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
       <p v-else-if="message.kind === 'error'" class="mb-timeline__error" role="alert">
         {{ message.body.text }}
         <button type="button" class="mb-timeline__retry" @click="emit('retry', message)">Try again</button>
+      </p>
+
+      <p v-else-if="message.kind === 'text' && hiddenAsBlocked(message)" class="mb-timeline__centred mb-timeline__blocked">
+        Message from someone you blocked
+        <button type="button" class="mb-timeline__retry" @click="showBlocked(message.id)">Show</button>
       </p>
 
       <div

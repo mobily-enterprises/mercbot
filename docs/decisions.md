@@ -8665,3 +8665,28 @@ recommended answer; the path changes, never the product: no new permission, rule
   section stays at `/` and over the shell with nothing open. Still every visit, with nothing to put it away (D-157):
   a way to put it away would be a remembered answer, which this pass doesn't add.
 - Proved by the client tests named in `.git/genesis/passes/ux-pass/ledger-followups-FE-B.md`, each seen failing first.
+
+## D-227 — A person can block someone in their home (2026-12-03)
+
+Any copy of Mercbot can have several people in a home, so a person needs a way to stop someone bothering them. Blocking
+is one person's choice about another, in one home:
+
+- **Their messages are hidden from the blocker:** each shows as "Message from someone you blocked" with Show, on the
+  blocker's screen only (`MercbotTimeline.vue`, `useBlocks.js`, read once per home).
+- **No direct messages:** the blocked person can't start a direct chat with the blocker or write in the one they have
+  (409 `bots_person_blocked`, "You can't message this person.").
+- **No "@" and no notifications:** their mention doesn't mark the blocker, and their messages queue no notification for
+  the blocker, each one read however many people a message names or reaches.
+- **Nobody is told,** both stay in the rooms they share, and the blocker can still write to them. Owners and admins
+  can remove someone from the home, as before.
+- Block and Unblock are on a person's card, never on your own; Settings → General lists the people you blocked, with
+  Unblock.
+
+`person_blocks` (migration `20261226120000`) holds one row per blocker and blocked person, the home's rows as
+`chat_people` are, since whether someone blocked the writer is read when the writer acts; `blockRepository.js` gives a
+person only their own list, and answers the checks only as yes or no.
+
+Proved by `tests/server/personBlocks.integration.test.js` (no direct chat, no writing, no "@" or notification for the
+blocker but for others, the blocker still writes, unblocking undoes it, not yourself or a stranger, a list is one's
+own, the same reads for two blockers as one), `tests/client/blockedMessages.vitest.js` (hidden behind Show, one at a
+time) and `tests/client/memberCardPersonActions.vitest.js` (Block or Unblock on another person's card only).

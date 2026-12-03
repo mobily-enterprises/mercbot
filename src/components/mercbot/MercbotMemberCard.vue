@@ -20,6 +20,7 @@ import MercbotTemplateTag from "./MercbotTemplateTag.vue";
 import { leftLine } from "./archiveBot.js";
 import { chatTitle, detailsNews, isDirect, kindIcon, kindLabel, libraryNews } from "./chatView.js";
 import extensions from "./extensions.js";
+import { useBlocks } from "./useBlocks.js";
 import { fileUrl } from "./filesApi.js";
 import { shellPreferences } from "./shellPreferences.js";
 import { useBotInstructions } from "./useBotInstructions.js";
@@ -83,6 +84,28 @@ const shown = () => bot.value || NOBODY;
 // What may have changed its routines or instructions in the open chat (chatView.js detailsNews).
 const news = () => detailsNews({ chat: props.chat, messages: props.messages });
 const name = computed(() => bot.value?.name || person.value?.name || "");
+
+// Blocking another person (D-227): asked first with what it does; unblocking at once.
+const blocks = useBlocks();
+const blockedHere = computed(() => Boolean(person.value) && blocks.isBlocked(person.value.id));
+const askingBlock = ref(false);
+async function blockPerson() {
+  askingBlock.value = false;
+  try {
+    await blocks.block(person.value.id);
+    emit("notify", `${name.value} is blocked`);
+  } catch (error) {
+    emit("failure", error);
+  }
+}
+async function unblockPerson() {
+  try {
+    await blocks.unblock(person.value.id);
+    emit("notify", `${name.value} is unblocked`);
+  } catch (error) {
+    emit("failure", error);
+  }
+}
 const initialsOf = (text) => String(text || "?").split(/\s+/u).filter(Boolean).map((part) => part[0]).join("").slice(0, 2).toUpperCase();
 
 /** The line under a member's name: a person's role; a bot's maker, or when it left. */
@@ -327,7 +350,25 @@ async function openInstructions() {
       >
         <v-icon icon="$sms" size="16" /> Message
       </button>
+      <v-btn
+        v-if="person && !isMe"
+        variant="text"
+        size="small"
+        class="mb-card__block"
+        @click="blockedHere ? unblockPerson() : (askingBlock = true)"
+      >
+        {{ blockedHere ? "Unblock" : "Block" }}
+      </v-btn>
     </div>
+    <MercbotConfirmDialog
+      v-if="person && !isMe"
+      v-model="askingBlock"
+      :title="`Block ${name}?`"
+      text="Their messages are hidden from you, they can't message you directly, and their @mentions don't notify you. They aren't told. You can still both be in the same rooms, and you can unblock them here or in Settings."
+      confirm-label="Block"
+      :danger="false"
+      @confirm="blockPerson"
+    />
 
     <!-- The person's own card: what others see of them, and where to change it, in place of the chats they share. -->
     <section v-if="isMe" class="mb-card__shared" aria-labelledby="mb-card-own-title">

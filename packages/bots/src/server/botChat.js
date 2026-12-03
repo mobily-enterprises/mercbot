@@ -125,6 +125,13 @@ export function createBotChat({ records, model, integrations, goals, replies, se
   async function sendMessage(chatId, input = {}, options, known = null) {
     const chat = known ?? await records.chats.get(String(chatId), options);
     const { me, joining } = await messageWriter(chat, options);
+    // Two people's direct chat: nothing is sent to someone who blocked the writer (D-227).
+    if (chat.direct_person_id != null) {
+      const other = String(chat.direct_user_id) === me ? String(chat.direct_person_id) : String(chat.direct_user_id);
+      if (await records.blocks.hasBlocked(other, me, options)) {
+        throw new BotsError(409, "You can't message this person.", { code: "bots_person_blocked" });
+      }
+    }
     const [chatBots, people] = await Promise.all([records.chats.bots(chat.id, options), records.chats.people(chat.id, options)]);
     const others = people.filter((person) => String(person.user_id) !== me)
       .map((person) => ({ id: String(person.user_id), name: person.name }));
@@ -171,7 +178,13 @@ export function createBotChat({ records, model, integrations, goals, replies, se
       // A welcome chat written in before its greeting has it first, above the person's message (D-238).
       const greeted = chat.onboarding_step === "start" ? await onboarding.beforeMessage(chat, body.authorName, txOptions) : [];
       const [userMessage] = await history.append(chat.id, [{ kind: "text", role: "user", body }], txOptions);
-      if (body.mentionedPeople) await records.chats.markMentioned(chat.id, body.mentionedPeople.map((person) => person.id), txOptions);
+      if (body.mentionedPeople) {
+        // Someone who blocked the writer isn't told of the "@" (D-227); the message still names them, as written.
+        const named = body.mentionedPeople.map((person) => String(person.id));
+        const blockedMe = await records.blocks.blockedPairs(named, [me], txOptions);
+        const told = named.filter((id) => !blockedMe.has(`${id}:${me}`));
+        if (told.length) await records.chats.markMentioned(chat.id, told, txOptions);
+      }
       // Typing while one's own choice card is open makes the card inactive; another person's card stays theirs (R4).
       const openChoice = await history.latestOfKind(chat.id, "choice", txOptions);
       const mine = openChoice && mayAnswerCard(openChoice, chat, me);

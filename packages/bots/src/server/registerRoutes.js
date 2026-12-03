@@ -212,6 +212,13 @@ export function registerRoutes(http, { bots, approvals, notices, meter, records,
   // A person's [Message] (People, their card): the private chat between the two of them, made on first use.
   router.register("POST", `${home}/people/:userId/direct`, auth, handle(async (request, _user, options) =>
     chats.personDirect(request.params.userId, options)));
+  // The people the caller blocked in the home (D-227): their list, and blocking or unblocking one, answering the list.
+  router.register("GET", `${home}/blocks`, auth, handle(async (_request, _user, options) =>
+    chats.blockedPeople(options)));
+  router.register("PUT", `${home}/blocks/:userId`, auth, handle(async (request, _user, options) =>
+    chats.block(request.params.userId, options)));
+  router.register("DELETE", `${home}/blocks/:userId`, auth, handle(async (request, _user, options) =>
+    chats.unblock(request.params.userId, options)));
 
   // What is said in a chat (D-112; the turns, step 2's A, and onboarding, B): its messages a page at a time (`before`,
   // a message id) or what changed since a cursor (`since`), with the chat's row too (`chat=1`), Find in chat, a person's

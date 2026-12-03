@@ -68,7 +68,7 @@ export function pushRecipients(rows, people, { work, personId, direct = false })
  * @param {() => Date} [dependencies.now]
  */
 export function createPushQueueRepository({ resources, systemContext, now = () => new Date() }) {
-  const { pushQueue, chatPeople, conversations, messages } = resources;
+  const { pushQueue, chatPeople, conversations, messages, personBlocks } = resources;
 
   /**
    * Queues the notifications a chat's new messages make (pushRecipients), in the transaction that added them: one read
@@ -85,7 +85,8 @@ export function createPushQueueRepository({ resources, systemContext, now = () =
 
   /**
    * Queues the notifications new messages in several chats of one home make, as notePosted does for one (each
-   * `{ chatId, added, direct }`): one read of those chats' people and one insert, however many chats and people.
+   * `{ chatId, added, direct }`): one read of those chats' people and one insert, however many chats and people, and,
+   * when people wrote them, one read of who among those notified blocked an author (D-227), who isn't notified.
    * @param {Array<{ chatId: string, added: Array<{ id: string, role: string, kind: string, body?: any, authorUserId?: string | null }>, direct?: boolean }>} posts
    * @param {string} homeId
    * @param {object} home the call's options in the chats' home, as the system
@@ -96,11 +97,28 @@ export function createPushQueueRepository({ resources, systemContext, now = () =
     const found = await chatPeople.queryAll({ filters: { conversationIds: said.map((post) => String(post.chatId)) }, fields: ["conversationId", "userId", "muted"] }, home);
     const peopleOf = Map.groupBy(found, (person) => String(person.conversationId));
     const sendAfter = new Date(now().getTime() + PUSH_DELAY_MS).toISOString();
-    const rows = said.flatMap(({ chatId, added, direct = false }) => {
+    const authorsOf = (added) => [...new Set(added
+      .filter((row) => row.role === "user" && row.authorUserId != null)
+      .map((row) => String(row.authorUserId)))];
+    const noted = said.flatMap(({ chatId, added, direct = false }) => {
       const messageId = String(added.at(-1).id);
+      const authors = authorsOf(added);
       return pushRecipients(added, peopleOf.get(String(chatId)) ?? [], { work: currentWork(), personId: currentPerson(), direct })
-        .map(({ userId, kind }) => ({ workspaceId: String(homeId), userId, chatId: String(chatId), kind, messageId, sendAfter }));
+        .map(({ userId, kind }) => ({
+          row: { workspaceId: String(homeId), userId, chatId: String(chatId), kind, messageId, sendAfter },
+          authors
+        }));
     });
+    const authorIds = [...new Set(noted.flatMap((note) => note.authors))];
+    const blocked = new Set();
+    if (authorIds.length && noted.length) {
+      const found = await personBlocks.queryAll(
+        { filters: { userIds: [...new Set(noted.map((note) => note.row.userId))], blockedUserIds: authorIds }, fields: ["userId", "blockedUserId"] },
+        home
+      );
+      for (const pair of found) blocked.add(`${pair.userId}:${pair.blockedUserId}`);
+    }
+    const rows = noted.filter((note) => !note.authors.some((author) => blocked.has(`${note.row.userId}:${author}`))).map((note) => note.row);
     if (rows.length) await pushQueue.createMany(rows, { ...home, returning: "none" });
   }
 

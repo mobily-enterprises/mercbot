@@ -6,6 +6,7 @@ import { BotsError, directChatRefusal } from "./botsError.js";
 import { cleanName, cloudShape, isId, previewOf, toMessage, toSection } from "./botRows.js";
 import { chatNotFound, isDirect } from "./records/chatRepository.js";
 import { createCallerReaders } from "./records/recordRows.js";
+import { createPersonBlocks } from "./personBlocks.js";
 
 // What the home's everyone chat refuses, by what was asked of it: it has every member of the home (O9).
 const EVERYONE_REFUSED = Object.freeze({
@@ -83,6 +84,8 @@ function departureNews(userId, { left, deleted }, people) {
 export function createChatMembers({ records, notices, computer, systemContext, pauseWork, forget }) {
   const { chats, messages } = records;
   const { homeOf, personOf } = createCallerReaders();
+  // Blocking people in the home (D-227, personBlocks.js).
+  const blocking = createPersonBlocks({ records });
   // The bots' runs, to show which bots are working in a chat and on what step, to a page opened while they work.
   const runs = records.agent.createRuns();
 
@@ -357,6 +360,7 @@ export function createChatMembers({ records, notices, computer, systemContext, p
    * themselves. Both of them hear of it.
    */
   async function personDirect(userId, options) {
+    await blocking.refuseIfBlocked(String(userId ?? ""), options);
     const chat = await chats.personDirect(String(userId ?? ""), options);
     await told(chat.id, "members", options);
     return get(chat.id, options);
@@ -646,6 +650,10 @@ export function createChatMembers({ records, notices, computer, systemContext, p
     create,
     direct,
     personDirect,
+    blocked: blocking.blocked,
+    blockedPeople: blocking.blockedPeople,
+    block: blocking.block,
+    unblock: blocking.unblock,
     addMembers,
     addPerson,
     join,

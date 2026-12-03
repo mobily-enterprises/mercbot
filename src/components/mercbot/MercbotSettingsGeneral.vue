@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
+import MercbotBlockedPeople from "./MercbotBlockedPeople.vue";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
 import MercbotHomeName from "./MercbotHomeName.vue";
 import MercbotSettingsSelect from "./MercbotSettingsSelect.vue";
@@ -198,6 +199,7 @@ onMounted(async () => {
       <div class="mb-set-card">
         <MercbotHomeName :home="home" :manages="manages" @failure="emit('failure', $event)" @notify="emit('notify', $event)" />
       </div>
+      <MercbotBlockedPeople @failure="emit('failure', $event)" @notify="emit('notify', $event)" />
     </template>
 
     <p class="mb-set-group">Bots</p>

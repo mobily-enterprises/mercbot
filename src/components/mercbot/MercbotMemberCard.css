@@ -107,6 +107,10 @@
   margin-top: 14px;
 }
 
+.mb-card__block {
+  margin-top: 6px;
+}
+
 .mb-card__name--edit:focus-visible,
 .mb-card__tab:focus-visible,
 .mb-card__chat:focus-visible,
