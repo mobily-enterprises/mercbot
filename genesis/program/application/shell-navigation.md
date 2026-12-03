@@ -259,8 +259,10 @@ render across compact, medium, and expanded layouts.
   template's tag (`MercbotTemplateTag.vue`, a button to its Instructions), and Details, Files, Library and Computer
   tabs; the chosen tab is saved on the device. Ctrl+Alt+B opens it; Escape closes it when nothing else is open and it wasn't pressed in a field
   (the message box keeps it). Its
-  top shows, for a bot, the actions a copy built on Mercbot adds there (`extensions.js` `botActions`), before Close;
-  Mercbot adds none.
+  top shows, for a bot, the actions a copy built on Mercbot adds there (`extensions.js` `botActions`), and for another
+  person, never on their own card, the copy's `personActions` (D-226), before Close; Mercbot adds none. A message's
+  menus (right-click and More) end with the copy's `messageActions`, and a web page's More menu with its `pageActions`,
+  each item shown only where its `shows` says (`addedActions.js`, D-226).
 - The Library tab gives each row its age ("now", "5m", "3h", "4d",
   "2w", "1y") and a hover card: what it is, its name, the bot, when it was made
   and, for a page, who can open it (`pageAccess`, from its folder: this chat's, the bot's or the home's).

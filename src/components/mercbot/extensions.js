@@ -30,7 +30,18 @@
 //   for Mercbot's own.
 // - appParts: parts shown at the end of an app's Overview (behind an app), each { component, visible }. The panel asks
 //   `visible` once when it opens; the component gets the app as `loaded` and the home's slug as `home`, and may emit
-//   "failed" (a message for the snackbar) and "narrowed" (a new live version), which the panel passes on.
+//   "failed" (a message for the snackbar) and "narrowed" (a new live version), which the panel passes on. This is also
+//   where an action on the app itself goes (D-226).
+// - messageActions: items at the end of a message's menus (its right-click menu and its More), each
+//   { title, icon, shows, run }. `shows(message, { chat, me })` answers at once whether the item is on that message's
+//   menus (without it, it is on every message's); choosing it calls `run(message, { chat, me })` (D-226,
+//   addedActions.js).
+// - personActions: actions at the top of a person's card, never on the person's own card, each { component }. The
+//   component gets the `person` as the home has them ({ id, name, role }), and may use the chat (shellChat.js), as
+//   botActions' do (D-226).
+// - pageActions: items at the end of a web page's More menu (beside Versions and Download a copy), each
+//   { title, icon, shows, run }, given the page as { botId, chatId, path, title }, as messageActions are given a message
+//   (D-226).
 // - pageShareParts: parts shown in a web page's Share, under who in the home can open it, each { component, visible }.
 //   The Share asks `visible` each time it opens; the component gets the page's `botId`, `chatId` (the chat whose page it
 //   is, or null) and `path` and may emit `copied` with a short confirmation to show.
@@ -56,6 +67,9 @@ export default {
   appParts: [],
   pageShareParts: [],
   botActions: [],
+  messageActions: [],
+  personActions: [],
+  pageActions: [],
   messageCards: [],
   peopleActions: [],
   introSlides: true

@@ -8296,3 +8296,24 @@ Proved by `sednaTools.test.js` (the first ask, reading on, a week-old place, Sed
 beginning), `sednaCredentials.integration.test.js` (the place kept between asks in the database, other teams' mail left
 out) and `requestPace.integration.test.js`, and the departure by `integrationsQueryCounts.integration.test.js`.
 
+
+## D-226 — A copy built on Mercbot can add actions to a message, a person and a page (2026-12-03)
+
+Mercbot already lets a copy built on it add to its screens (`src/components/mercbot/extensions.js`): Settings sections,
+the account menu, a bot's card (`botActions`), an app's Overview (`appParts`) and more. Three places had no such hook,
+and a copy that serves many people needs them, for example to let people report what they see:
+
+- **`messageActions`:** items at the end of a message's menus, its right-click menu and its More, each
+  `{ title, icon, shows, run }`. `shows(message, { chat, me })` answers at once whether the item is on that message's
+  menus; choosing it calls `run(message, { chat, me })`.
+- **`personActions`:** components at the top of another person's card, never on the person's own card, given the
+  `person`, as `botActions` are given the bot.
+- **`pageActions`:** items at the end of a web page's More menu, beside Versions and Download a copy, given the page as
+  `{ botId, chatId, path, title }`.
+
+An action on an app itself goes in the app's Overview, through the existing `appParts`. Mercbot adds nothing to any of
+them: the lists are empty here, as the others are. The menus' items are made by `addedActions.js` `addedItems`.
+
+Proved by `tests/client/addedActions.vitest.js` (only the items that show, after Mercbot's own, each run with its
+message and chat) and `tests/client/memberCardPersonActions.vitest.js` (on another person's card, never on the person's
+own or on a bot's).

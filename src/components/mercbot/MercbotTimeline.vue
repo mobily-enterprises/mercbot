@@ -41,6 +41,7 @@ import { fileKind, fileUrl, formatSize } from "./filesApi.js";
 import { renderRichText } from "./richText.js";
 import { closestElement } from "@/browser.js";
 import { MENU_REACTIONS, MORE_REACTIONS, QUICK_REACTIONS, messageMenuItems, pictureMenuItems, plainText, savePictureAsFile } from "./messageMenus.js";
+import { addedItems } from "./addedActions.js";
 
 // A file or a view open on its own loads as it first opens, not with the page (Speed pass).
 const MercbotFileViewer = defineAsyncComponent(() => import("./MercbotFileViewer.vue"));
@@ -147,7 +148,7 @@ function openMessageMenu(event, message) {
   contextMenu.value = {
     open: true,
     target: [event.clientX, event.clientY],
-    items: messageMenuItems(message, { reply: (chosen) => emit("reply", chosen), copy: (copied) => emit("copy", copied) }),
+    items: messageMenuItems(message, { reply: (chosen) => emit("reply", chosen), copy: (copied) => emit("copy", copied), added: addedTo(message) }),
     reactions: mayReact(message, props.me) ? MENU_REACTIONS : [],
     message
   };
@@ -157,6 +158,9 @@ function openMessageMenu(event, message) {
 // the button again closes it, and closing gives the focus back to the button when it was in the menu.
 const ACTION_MENU_ID = `mb-message-actions-${useId()}`;
 const actionMenu = ref({ open: false, kind: "", target: null, message: null });
+// What a copy built on Mercbot adds to a message's menus (extensions.js messageActions, D-226), in both of them.
+const addedTo = (message) => addedItems(extensions.messageActions, message, { chat: props.chat, me: props.me });
+const moreAdded = computed(() => (actionMenu.value.message ? addedTo(actionMenu.value.message) : []));
 const actionOpen = (message, kind) => actionMenu.value.open && actionMenu.value.kind === kind && actionMenu.value.message === message;
 // Whether the menu was open at this button when it was pressed: the press closes it (the click outside it), and the
 // click that follows leaves it closed.
@@ -831,6 +835,9 @@ const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
         </v-list-item>
         <v-list-item min-height="32" class="px-3" @click="emit('copy', { text: `req_${actionMenu.message.id}`, what: 'Request ID' })">
           <span class="mb-menu-text">Copy request ID</span>
+        </v-list-item>
+        <v-list-item v-for="item in moreAdded" :key="item.title" min-height="32" class="px-3" @click="item.run()">
+          <span class="mb-menu-text">{{ item.title }}</span>
         </v-list-item>
       </v-list>
     </v-menu>

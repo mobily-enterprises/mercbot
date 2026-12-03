@@ -9,6 +9,8 @@ import MercbotIconButton from "./MercbotIconButton.vue";
 import MercbotMarkdownPage from "./MercbotMarkdownPage.vue";
 import MercbotPageFrame from "./MercbotPageFrame.vue";
 import MercbotPageShare from "./MercbotPageShare.vue";
+import extensions from "./extensions.js";
+import { addedItems } from "./addedActions.js";
 
 // A page open in place of the chat (D-74): close, its title, Share and a menu with Versions
 // and a copy to download, over the page itself; the composer stays at the bottom, still sending to
@@ -39,6 +41,8 @@ const MercbotPageVersions = defineAsyncComponent(() => import("./MercbotPageVers
 const versionsOpened = ref(false);
 watch(versionsOpen, (open) => { if (open) versionsOpened.value = true; }, { flush: "sync" });
 const copyUrl = computed(() => (html.value ? pageCopyUrl(props.botId, props.path, props.chatId) : fileUrl(props.botId, props.path, { chat: props.chatId })));
+// What a copy built on Mercbot adds to the page's More menu (extensions.js pageActions, D-226).
+const pageAdded = computed(() => addedItems(extensions.pageActions, { botId: props.botId, chatId: props.chatId, path: props.path, title: props.title }));
 
 watch(() => props.stamp, () => frame.value?.reload());
 
@@ -85,6 +89,7 @@ function restored() {
         <v-list class="py-1" width="220" density="compact">
           <v-list-item v-if="html" prepend-icon="$history" title="Versions" @click="versionsOpen = true" />
           <v-list-item prepend-icon="$download" title="Download a copy" :href="copyUrl" />
+          <v-list-item v-for="item in pageAdded" :key="item.title" :prepend-icon="item.icon" :title="item.title" @click="item.run()" />
         </v-list>
       </v-menu>
     </header>

@@ -11,16 +11,18 @@ export const MENU_REACTIONS = Object.freeze([...QUICK_REACTIONS, "🙏"]);
 export const plainText = (message) => message.body.text || [message.body.heading, ...(message.body.bullets || [])].filter(Boolean).join("\n");
 
 /**
- * A message's right-click menu: Reply, Copy and Copy request ID, each with its icon. A bot's
- * message adds the reaction row above them (MercbotContextMenu's `reactions`).
+ * A message's right-click menu: Reply, Copy and Copy request ID, each with its icon, then the items a copy built on
+ * Mercbot adds (`added`, addedActions.js, D-226). A bot's message adds the reaction row above them
+ * (MercbotContextMenu's `reactions`).
  * @param {object} message
- * @param {{ reply: (message: object) => void, copy: (copied: { text: string, what: string }) => void }} actions
+ * @param {{ reply: (message: object) => void, copy: (copied: { text: string, what: string }) => void, added?: Array<{ title: string, icon?: string, run: () => void }> }} actions
  */
-export function messageMenuItems(message, { reply, copy }) {
+export function messageMenuItems(message, { reply, copy, added = [] }) {
   return [
     { title: "Reply", icon: "$reply", run: () => reply(message) },
     { title: "Copy", icon: "$contentCopy", run: () => copy({ text: plainText(message), what: "Message" }) },
-    { title: "Copy request ID", icon: "$dataObject", run: () => copy({ text: `req_${message.id}`, what: "Request ID" }) }
+    { title: "Copy request ID", icon: "$dataObject", run: () => copy({ text: `req_${message.id}`, what: "Request ID" }) },
+    ...added
   ];
 }
 

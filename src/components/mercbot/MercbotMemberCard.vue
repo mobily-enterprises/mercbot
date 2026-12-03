@@ -291,6 +291,10 @@ async function openInstructions() {
     <div v-if="bot && extensions.botActions.length" class="mb-card__top">
       <component :is="action.component" v-for="(action, at) in extensions.botActions" :key="at" :bot="bot" />
     </div>
+    <!-- And for another person, never on the person's own card (extensions.js personActions, D-226). -->
+    <div v-else-if="person && !isMe && extensions.personActions.length" class="mb-card__top">
+      <component :is="action.component" v-for="(action, at) in extensions.personActions" :key="at" :person="person" />
+    </div>
 
     <div class="mb-card__head">
       <div class="mb-card__face">
