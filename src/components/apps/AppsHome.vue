@@ -173,8 +173,11 @@ async function updateAll() {
     const said = done === 1 ? "1 app is on its new version." : `${done} apps are on their new versions.`;
     notify(stuck.length ? `${said} Not updated: ${stuck.join(", ")}. Open each one's Has updates to see why.` : said, stuck.length ? "error" : undefined);
   } catch (error) {
+    // A later round that failed: the server's words, then what the earlier rounds did, which stays done.
+    const said = errorText(error, "The apps couldn't be updated. Try again.");
     const sofar = results.filter((result) => result.updated).length;
-    notify(errorText(error, sofar ? `${sofar} apps were updated before it stopped. Try again for the rest.` : "The apps couldn't be updated. Try again."), "error");
+    const before = sofar === 1 ? "1 app was" : `${sofar} apps were`;
+    notify(sofar ? `${said} ${before} updated before it stopped: press Update all again for the rest.` : said, "error");
   } finally {
     updatingAll.value = false;
   }

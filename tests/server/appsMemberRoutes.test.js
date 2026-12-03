@@ -187,9 +187,10 @@ test("a screen's query, button, move and link choices never take an app the brow
 // updating waits for it (`read`, the repository's answer, a stand-in).
 function updateAllRoutes(listed, take, read = () => {}) {
   const taken = [];
+  const asked = [];
   const freshened = [];
   const appsRuntime = {
-    takeTemplateUpdate: async (slug) => (taken.push(slug), take(slug)),
+    takeTemplateUpdate: async (slug, _actor, _options, how) => (taken.push(slug), asked.push(how), take(slug)),
     starterApps: { ensure: async () => {} },
     apps: { list: async () => ({ apps: listed }), find: async (slug) => listed.find((app) => app.slug === slug), builder: async () => null }
   };
@@ -203,7 +204,7 @@ function updateAllRoutes(listed, take, read = () => {}) {
     await handlers.get(key)(request, reply);
     return answered;
   }
-  return { call, taken, freshened };
+  return { call, taken, freshened, asked };
 }
 // Two apps whose templates have no version here (a key no template has) show no update; study and learn_to_program
 // carry an old version, so each has one.
@@ -219,7 +220,7 @@ test("Update all is the owners' and admins': a member is refused with why, and n
 
 test("Update all takes every app's template update, leaves a fork out, and says why one that fails didn't", async () => {
   const listed = [APP("study", "study"), APP("learn", "learn_to_program"), APP("mine", "study", { forked: true }), APP("own", null), APP("gone", "no_such_template")];
-  const { call, taken } = updateAllRoutes(listed, (slug) => {
+  const { call, taken, asked } = updateAllRoutes(listed, (slug) => {
     if (slug === "learn") throw new Error("Its update doesn't fit this home's tables.");
     return { updated: true, forked: false };
   });
@@ -231,6 +232,8 @@ test("Update all takes every app's template update, leaves a fork out, and says 
   ]);
   assert.deepEqual(taken, ["study", "learn"], "the fork, the app of its own and the unknown template are left out");
   assert.equal(owner.body.remaining, 0);
+  // A failed one is named, not handed to the Builder (AI work); its own Has updates does that (D-221).
+  assert.deepEqual(asked, [{ handOff: false }, { handOff: false }]);
 });
 
 // A home's every app can take minutes, longer than a proxy waits for one answer: each request updates apps for about

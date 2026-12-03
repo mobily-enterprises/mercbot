@@ -142,8 +142,10 @@ export function createTemplateFollow({ resources, apps, updating, connected }) {
    * @param {string} slug the app
    * @param {object} actor who takes it: an owner or admin
    * @param {object} options the call's
+   * @param {{ handOff?: boolean }} [how] `handOff: false` (Update all, D-221): a failed update is only warned about, with
+   *   no Builder turn, which is AI work; the app's own Has updates hands it over.
    */
-  async function takeUpdate(slug, actor, options) {
+  async function takeUpdate(slug, actor, options, { handOff: toBuilder = true } = {}) {
     const { app } = await apps.get(slug, {}, options);
     const version = app.templateKey ? templateVersionNow(app.templateKey) : null;
     if (!version) {
@@ -158,7 +160,7 @@ export function createTemplateFollow({ resources, apps, updating, connected }) {
     if (app.templateVersion === version || !(await claim(app, version, options))) return { updated: false, forked: false };
     const { updated, failure } = await update(app, actor, options);
     if (!failure) return { updated, forked: false };
-    const builder = await handOff(app, failure, options);
+    const builder = toBuilder ? await handOff(app, failure, options) : null;
     const warning = warningOf(app, failure, builder);
     const { stopped } = failure;
     const upgrade = stopped

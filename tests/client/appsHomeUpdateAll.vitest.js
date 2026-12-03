@@ -33,7 +33,9 @@ vi.mock("../../src/components/apps/appsApi.js", () => ({
     updateAll: async (tried) => {
       calls.updates += 1;
       calls.tried.push(tried);
-      return calls.rounds ? calls.rounds.shift() : { results: calls.results, remaining: 0 };
+      const round = calls.rounds ? calls.rounds.shift() : { results: calls.results, remaining: 0 };
+      if (round instanceof Error) throw round;
+      return round;
     }
   }
 }));
@@ -86,6 +88,21 @@ describe("Update all", () => {
     await page.setup.updateAll();
     expect(calls.tried).toEqual([[], ["a", "b"]]);
     expect(page.setup.snackbar.text).toBe("2 apps are on their new versions. Not updated: B. Open each one's Has updates to see why.");
+    calls.rounds = null;
+    page.unmount();
+  });
+
+  it("says how many apps were updated when a later round fails, beside the server's own words, and shows them", async () => {
+    const page = bareMount(AppsHome);
+    await settle();
+    changes.length = 0;
+    calls.rounds = [
+      { results: [{ slug: "a", name: "A", updated: true }, { slug: "b", name: "B", updated: true }], remaining: 1 },
+      Object.assign(new Error("Too many requests. Try again in a minute."), { status: 429 })
+    ];
+    await page.setup.updateAll();
+    expect(page.setup.snackbar.text).toBe("Too many requests. Try again in a minute. 2 apps were updated before it stopped: press Update all again for the rest.");
+    expect(changes).toEqual(["mercbot:apps-changed"]);
     calls.rounds = null;
     page.unmount();
   });

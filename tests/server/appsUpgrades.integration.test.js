@@ -349,6 +349,23 @@ test("Has updates: an upgrade that fails changes nothing, warns the person, and 
   assert.deepEqual([after.live_version_id, after.template_version, after.template_upgrades], [before.live_version_id, before.template_version, []]);
 });
 
+// Update all (D-221, the owner, 3 Dec 2026: "Update all only names failures"): an app whose update fails there is
+// named and left as it was, with no Builder turn, which is AI work; its own Has updates hands it over as above.
+test("an update taken by Update all that fails warns, changes nothing and hands nothing to the Builder", async (context) => {
+  const turns = [];
+  const connected = { ...NO_CONNECTED_APPS, builderTakesOver: async (options, turn) => turns.push(turn) };
+  const lab = await labHome(context, "upg-all-fail", { records: "real", extras: { inputs: { "mercbot.app-connected": connected } } });
+  await lab.add("lab_old_items", { title: "Jam" });
+  await lab.add("lab_old_items", { title: "Jam" });
+  lab.template.upgrades = [CODES];
+  lab.template.definition = { home: "main", screens: { main: { content: [{ type: "text", value: "Lab, improved" }] } } };
+  const result = await lab.capability.takeTemplateUpdate(lab.app.slug, lab.ctx.actor, lab.options, { handOff: false });
+  assert.deepEqual([result.updated, result.failed, "builder" in result, turns.length], [false, true, false, 0]);
+  assert.match(result.warning, /Ask your Builder to finish the update: Ask Builder in Lab upg-all-fail\./u);
+  assert.equal((await lab.knex("conversations").where({ workspace_id: lab.workspaceId, app_id: lab.app.id }).first("id")), undefined, "no chat made for it");
+  assert.deepEqual(await lab.shown(), { forked: false, templateUpdate: true });
+});
+
 test("Has updates: an upgrade that fails leaves the app following its template, not a fork, with Has updates still on", async (context) => {
   const lab = await labHome(context, "upg-fail-follow", TAKES_OVER);
   await lab.add("lab_old_items", { title: "Jam" });

@@ -98,8 +98,9 @@ const UPDATE_ALL_MS = 20_000;
 /**
  * Update all (D-221): every app in the home whose template has a newer version takes it, one after another, as Has
  * updates does for one; a fork is left to its own Has updates, and an update that doesn't go through leaves its app as it
- * was, saying why. The repository is read first and waited for: a server just started has only the apps it shipped
- * with, and an app already on the repository's version would otherwise "update" back to one of those. One request
+ * was, named, and is not handed to the Builder (AI work: its own Has updates does that). The repository is read first
+ * and waited for: a server just started has only the apps it shipped with, and an app already on the repository's
+ * version would otherwise "update" back to one of those. One request
  * starts updates for about UPDATE_ALL_MS and says how many are `remaining`; the next leaves out the slugs `tried`.
  */
 async function updateEveryApp({ apps, takeTemplateUpdate, catalogue }, ctx, triedSlugs) {
@@ -112,7 +113,8 @@ async function updateEveryApp({ apps, takeTemplateUpdate, catalogue }, ctx, trie
   for (const app of due) {
     if (results.length && Date.now() - started >= UPDATE_ALL_MS) break;
     try {
-      results.push({ slug: app.slug, name: app.name, ...(await takeTemplateUpdate(app.slug, ctx.actor, ctx.options)) });
+      const taken = await takeTemplateUpdate(app.slug, ctx.actor, ctx.options, { handOff: false });
+      results.push({ slug: app.slug, name: app.name, ...taken });
     } catch (error) {
       results.push({ slug: app.slug, name: app.name, updated: false, problem: String(error.message || error) });
     }

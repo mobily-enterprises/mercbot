@@ -8162,6 +8162,9 @@ launched", and "update all — but work the right way".*
   minute in one request, longer than a proxy waits, so the page said it failed while it worked. Each request now starts
   updates for about 20 seconds and answers how many are `remaining`; the page asks again, sending the slugs it has
   `tried`, which the server leaves out, so an app whose update fails is tried once. The button says "Updating…" meanwhile.
+- **Update all only names failures** (the owner, 3 Dec 2026). An app whose update fails there stays as it was and is
+  named; it isn't handed to the Builder, which is AI work charged to the home, so a bad template version can't start a
+  Builder turn for every app at once. Its own Has updates hands it over as before (`takeUpdate`'s `handOff: false`).
 - The apps in `packages/apps/templates/` stay the source and the fallback; the repository is their copy, which homes
   take without a redeploy.
 

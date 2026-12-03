@@ -94,6 +94,7 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   single update read the repository's version of each app first and wait for it, so a server just started never moves an
   app back to the version it shipped with. One request starts updates for about 20 seconds and answers `{ results,
   remaining }`; the client asks again with the slugs it has `tried` (body `{ tried }`), which are left out.
+  An app whose update fails there is named, not handed to the Builder (`takeTemplateUpdate`'s `{ handOff: false }`).
 - **Calendar (D-214, D-215):** events on the shared `events`, with `cal_calendars`, the one-to-one extensions
   `cal_event_links` and `cal_event_details`, and `cal_pushes` for Google's notices. `change_event` and `remove_event`
   change a linked event in Google first; the rule `linked_change_here` refuses any other change to it;
