@@ -15,6 +15,7 @@ import { testServerEnv } from "../support/testEnv.mjs";
 import { __testables } from "../../packages/apps/src/server/templates.js";
 import { templateTables } from "../../packages/apps/src/server/appCatalogue.js";
 import { expandApp } from "../../packages/apps/src/shared/library.js";
+import { buildAppTools } from "../../packages/bots/src/server/appTools.js";
 
 // The Study template (D-143), end to end on the test database, as a person uses it once it's published with AI allowed:
 // a book's text file is read in parts the home's main bot summarises, each heading kept by the template's rule; a course
@@ -235,6 +236,13 @@ test("Study, as a person uses it once it's published with AI allowed", async (co
     assert.equal(pictured.picture?.type, "image/png", "the picture is the lesson's");
     const drawing = await knex("app_jobs").where({ app_id: app.id, kind: "ai_picture" }).orderBy("id", "desc").first();
     assert.match(drawing.prompt, /^A bright, cheerful flat illustration for a lesson, .+ It shows what the lesson teaches: 💧 Water\. Why seeds need water\. All about 💧 Water\./u);
+    // Learner draws it too, through Study's own tool (D-245), straight into the lesson: never a picture in its chat.
+    const learnerTools = buildAppTools({ apps: home.apps, directory: { findBot: async () => ({ name: "Learner" }) }, call: options, botId: String(learner), chatBotId: null, userId, isBuilder: false, appSlug: app.slug, after: [], attempted: [], via: null });
+    const asked = await learnerTools.appCall.execute({ tool: "draw_picture", input: { lesson: water.id } }, {});
+    assert.equal(asked.error, undefined, asked.error);
+    assert.match(asked.result, /Drawing a picture: it shows here in a moment\./u);
+    const again = await knex("app_jobs").where({ app_id: app.id, kind: "ai_picture" }).orderBy("id", "desc").first();
+    assert.ok(Number(again.id) > Number(drawing.id), "a second drawing is queued for the lesson");
   });
 
   await context.test("a quiz's right answer celebrates, a wrong one doesn't, and finishing the lesson celebrates its score", async () => {

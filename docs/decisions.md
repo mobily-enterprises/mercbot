@@ -8737,3 +8737,20 @@ now (a calendar's spans in one destination's view switcher is the recommended ne
 
 Proved by `tests/server/appsTemplates.test.js` ("a ready-made app's second view of the same records is a tab or a pane
 of their one destination", seen failing first) and each template's integration test, its paths into the tabs.
+
+## D-245 — Study's bot draws a lesson's picture straight onto the lesson (2026-12-03)
+*The owner, 3 Dec 2026, after asking Learner for "more text and pictures": the pictures appeared in the chat, then a card
+asked to copy them to Home files, and still no lesson showed one.*
+
+Study's `draw_picture` was a button's script only, so Learner's call to it was refused ("isn't a tool"). Learner then
+drew the pictures with its own chat tool, into the chat's folder, which a record can't take (a private chat's files
+aren't the whole home's), and asked to copy them to `/files/shared` before attaching each one.
+
+- **`draw_picture` is Study's tool** (`settings.tool`, input `lesson`, `writes`): Learner draws a lesson's picture with
+  the home's picture model straight into the lesson's picture field, as the lesson's Change → Picture does. Nothing
+  goes into the chat and no copy is asked for.
+- **Learner says a lesson holds one picture** (its instructions, and the template's newest change): asked for more, it
+  says so before it starts, and it never draws lesson pictures in the chat.
+
+Proved by `appsStudy.integration.test.js` (Learner's call to `draw_picture` queues the lesson's drawing; seen failing
+first with the refusal Learner got).

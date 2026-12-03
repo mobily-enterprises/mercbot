@@ -1884,7 +1884,15 @@
       "key": "draw_picture",
       "kind": "action",
       "summary": "Has the home's picture model draw a picture for the lesson, into its picture field.",
-      "settings": {},
+      "settings": {
+        "tool": {
+          "description": "Draws the one picture a lesson has, straight into its picture field (shown beside the lesson's title), with the home's picture model: only when the person asks for a picture, as each one costs. A lesson holds one picture; drawing again replaces it.",
+          "input": {
+            "lesson": "string"
+          },
+          "writes": true
+        }
+      },
       "code": "// A picture for the lesson, drawn by the home's picture model into its picture field: it shows under the lesson's title\n// once it's drawn. Only when the person asks for one, as each picture costs.\nasync function main(input) {\n  const id = String(input.lesson);\n  const lesson = await records.get(\"study_lessons\", id);\n  if (!lesson) return { notify: \"That lesson is no longer there.\" };\n  const about = [lesson.title, lesson.goal, String(lesson.text || \"\").slice(0, 600)].filter(Boolean).join(\". \");\n  try {\n    await ai.picture({\n      prompt: \"A bright, cheerful flat illustration for a lesson, bold simple shapes and happy colours, no words or letters. It shows what the lesson teaches: \" + about,\n      into: { table: \"study_lessons\", id, field: \"picture\" }\n    });\n  } catch (error) {\n    return { notify: \"I couldn't draw it: \" + String((error && error.message) || error).slice(0, 200) };\n  }\n  return { notify: \"Drawing a picture: it shows here in a moment.\" };\n}",
       "tests": [
         {
