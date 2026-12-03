@@ -201,7 +201,6 @@
           {
             "type": "supporting",
             "label": "To pack",
-            "narrow": "below",
             "content": [
               {
                 "type": "records",
@@ -489,7 +488,7 @@
         "params": [
           "status"
         ],
-        "formula": "=status == \"New\" ? \"grey\" : status == \"Paid\" ? \"blue\" : status == \"Packed\" ? \"purple\" : status == \"Shipped\" ? \"teal\" : status == \"Delivered\" ? \"success\" : status == \"Cancelled\" ? \"danger\" : \"neutral\""
+        "formula": "=status == \"Paid\" ? \"warning\" : status == \"Packed\" || status == \"Shipped\" ? \"primary\" : status == \"Delivered\" ? \"success\" : status == \"Cancelled\" ? \"danger\" : \"neutral\""
       },
       "order_status": {
         "params": [

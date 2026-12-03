@@ -443,7 +443,7 @@ test("leaving a public room leaves it faded, and writing there brings you back; 
     // Leave, asked first: a public room stays in Rooms, faded, and still open, with its composer.
     await chip(page, title).click();
     await details.getByRole("button", { name: "Leave room", exact: true }).click();
-    await expect(question.locator(".mb-confirm__title")).toHaveText(`Leave “${title}”?`);
+    await expect(question.locator(".mb-ctemp__title")).toHaveText(`Leave “${title}”?`);
     await expect(question.locator(".mb-confirm__text")).toHaveText("It's public, so it stays in Rooms, faded, and opening it again brings you back.");
     const left = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === `/api${home!.path}/chats/${hello.id}/leave`);
     // Its row moves to the faded ones drawn once, never beside the row it was: the page moves that one room on the leave's
@@ -481,7 +481,7 @@ test("leaving a public room leaves it faded, and writing there brings you back; 
       .toEqual([home.owner, home.ben].sort());
     if (!(await details.isVisible())) await chip(page, title).click();
     await details.getByRole("button", { name: "Delete room", exact: true }).click();
-    await expect(question.locator(".mb-confirm__title")).toHaveText(`Delete “${title}”?`);
+    await expect(question.locator(".mb-ctemp__title")).toHaveText(`Delete “${title}”?`);
     await expect(question.locator(".mb-confirm__text")).toHaveText("This chat goes for everyone in it, with its whole history, its files and its computer. Its bots stay in the home. This can't be undone.");
     const deleted = page.waitForResponse((response) => response.request().method() === "DELETE" && new URL(response.url()).pathname === `/api${home!.path}/chats/${hello.id}`);
     await question.getByRole("button", { name: "Delete", exact: true }).click();

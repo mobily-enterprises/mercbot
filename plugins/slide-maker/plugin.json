@@ -4,7 +4,7 @@
   "category": "Design",
   "kind": "add",
   "description": "Turn notes into a simple slide deck.",
-  "color": "#F59312",
+  "color": "#A15C00",
   "icon": "slides",
   "recommended": false,
   "connectors": [

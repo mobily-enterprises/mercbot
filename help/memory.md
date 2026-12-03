@@ -51,7 +51,7 @@ Common knowledge belongs to the home, not to one bot, even when you asked from a
 
 Open a bot's card (select it under **Bots** in the sidebar, then the chat's name at the top, or select it under **Bots** in a room's **Chat details**) and its **Details** tab. Under **Knowledge**, **Rooms memory** shows what the bot remembers and when it was made. Select **Show all** to read all of it. Everyone in the home can read it, as everyone can open the Public chats it comes from.
 
-Below it, "*Bot* also knows the home's common knowledge (3) →" opens **Settings** > **Bots' common knowledge**, the home's list, newest first, each with who asked for it, through which bot, and when. **Show older** reads further back. The person who asked for something there, and the home's owners and admins, can remove it with its bin. Every bot stops reading it from its next reply.
+Below it, "*Bot* also knows the home's common knowledge (3) →" opens **Settings** → **Bots' common knowledge**, the home's list, newest first, each with who asked for it, through which bot, and when. **Show older** reads further back. The person who asked for something there, and the home's owners and admins, can remove it with its bin. Every bot stops reading it from its next reply.
 
 ## Make a bot forget
 

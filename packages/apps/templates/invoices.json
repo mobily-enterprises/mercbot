@@ -236,11 +236,6 @@
           "icon": "document"
         },
         {
-          "screen": "all",
-          "label": "All invoices",
-          "icon": "notes"
-        },
-        {
           "screen": "summary",
           "label": "Summary",
           "icon": "chart"
@@ -251,38 +246,72 @@
       "invoices": {
         "content": [
           {
-            "type": "records",
-            "kind": "list",
-            "from": "invoices",
-            "where": "=status == \"Sent\"",
-            "sort": "due",
-            "name": "invoice",
-            "title": "=row.number",
-            "overline": "=row.customer",
-            "supporting": "=money(row.total)",
-            "groupBy": "=row.overdue ? \"Overdue\" : \"Waiting to be paid\"",
-            "image": "=row.customer",
-            "colour": "=row.overdue ? \"red\" : \"blue\"",
-            "chip": {
-              "value": "=due_words(row.due)",
-              "tone": "=due_tone(row.due)"
-            },
-            "open": "invoice",
-            "preset": {
-              "status": "Draft",
-              "issued": "=today()",
-              "due": "=addDays(today(), 30)"
-            },
-            "fields": [
-              "number",
-              "customer",
-              "contact",
-              "issued",
-              "due",
-              "notes",
-              "document"
-            ],
-            "empty": "Nothing waiting to be paid: an invoice shows here once it's sent."
+            "type": "tabs",
+            "tabs": [
+              {
+                "title": "To be paid",
+                "content": [
+                  {
+                    "type": "records",
+                    "kind": "list",
+                    "from": "invoices",
+                    "where": "=status == \"Sent\"",
+                    "sort": "due",
+                    "name": "invoice",
+                    "title": "=row.number",
+                    "overline": "=row.customer",
+                    "supporting": "=money(row.total)",
+                    "groupBy": "=row.overdue ? \"Overdue\" : \"Waiting to be paid\"",
+                    "image": "=row.customer",
+                    "chip": {
+                      "value": "=due_words(row.due)",
+                      "tone": "=due_tone(row.due)"
+                    },
+                    "open": "invoice",
+                    "preset": {
+                      "status": "Draft",
+                      "issued": "=today()",
+                      "due": "=addDays(today(), 30)"
+                    },
+                    "fields": [
+                      "number",
+                      "customer",
+                      "contact",
+                      "issued",
+                      "due",
+                      "notes",
+                      "document"
+                    ],
+                    "empty": "Nothing waiting to be paid: an invoice shows here once it's sent."
+                  }
+                ]
+              },
+              {
+                "title": "All invoices",
+                "content": [
+                  {
+                    "type": "records",
+                    "kind": "list",
+                    "from": "invoices",
+                    "sort": "-issued",
+                    "name": "invoice",
+                    "title": "=row.number",
+                    "overline": "=row.customer",
+                    "supporting": "=money(row.total) + \" · \" + formatDate(row.issued, \"d MMM yyyy\")",
+                    "image": "=row.customer",
+                    "colour": "=invoice_colour(invoice_status(row.status))",
+                    "chip": {
+                      "value": "=invoice_status(row.status)",
+                      "tone": "=invoice_tone(invoice_status(row.status))"
+                    },
+                    "open": "invoice",
+                    "add": false,
+                    "search": "Find an invoice",
+                    "empty": "No invoices yet: add one with the button."
+                  }
+                ]
+              }
+            ]
           },
           {
             "type": "supporting",
@@ -311,30 +340,6 @@
           }
         ]
       },
-      "all": {
-        "content": [
-          {
-            "type": "records",
-            "kind": "list",
-            "from": "invoices",
-            "sort": "-issued",
-            "name": "invoice",
-            "title": "=row.number",
-            "overline": "=row.customer",
-            "supporting": "=money(row.total) + \" · \" + formatDate(row.issued, \"d MMM yyyy\")",
-            "image": "=row.customer",
-            "colour": "=invoice_colour(invoice_status(row.status))",
-            "chip": {
-              "value": "=invoice_status(row.status)",
-              "tone": "=invoice_tone(invoice_status(row.status))"
-            },
-            "open": "invoice",
-            "add": false,
-            "search": "Find an invoice",
-            "empty": "No invoices yet: add one on Invoices."
-          }
-        ]
-      },
       "invoice": {
         "params": {
           "id": {
@@ -358,7 +363,7 @@
             "focus": {
               "value": "=money(row.total)",
               "label": "=invoice_status(row.status) == \"Paid\" ? \"Paid\" : \"Total\"",
-              "tone": "=row.overdue ? \"danger\" : \"primary\""
+              "tone": "primary"
             },
             "chips": [
               {
@@ -368,7 +373,7 @@
               {
                 "value": "=due_words(row.due)",
                 "tone": "=due_tone(row.due)",
-                "showIf": "=row.status == \"Sent\""
+                "showIf": "=row.status == \"Sent\" && row.overdue != true"
               }
             ],
             "notices": [
@@ -925,7 +930,7 @@
         ],
         "steps": [
           {
-            "press": "content/0/onOpen",
+            "press": "content/0/tabs/0/content/0/onOpen",
             "row": {
               "number": "INV-1041"
             },
@@ -1040,14 +1045,13 @@
         ]
       },
       {
-        "name": "With no invoices yet, All says where to add one",
+        "name": "With no invoices yet, All invoices says how to add one",
         "today": "2026-06-08",
         "steps": [
           {
-            "screen": "all",
             "expect": {
               "shows": [
-                "No invoices yet: add one on Invoices."
+                "No invoices yet: add one with the button."
               ]
             }
           }

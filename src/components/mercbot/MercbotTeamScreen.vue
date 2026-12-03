@@ -4,6 +4,7 @@ import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { templatesApi } from "../templates/templatesApi.js";
 import { appsApi } from "../apps/appsApi.js";
 import MercbotAvatar from "./MercbotAvatar.vue";
+import MercbotPill from "./MercbotPill.vue";
 import MercbotTemplateTag from "./MercbotTemplateTag.vue";
 import { botsApi } from "./botsApi.js";
 import { TEAM_INTRO, addLabel, appOf, appsFor, botsToAdd, teamGroups } from "./teamChoice.js";
@@ -184,10 +185,10 @@ defineExpose({ back, add });
   </div>
   <p v-if="error" class="mb-ctemp__error" role="alert">{{ error }}</p>
   <div class="mb-ctemp__foot">
-    <button type="button" class="mb-ctemp__button" :disabled="busy" @click="back">Back</button>
-    <button v-if="teamId" v-pending="busy" type="button" class="mb-ctemp__button mb-ctemp__button--primary" :disabled="!adding.length" @click="add">
+    <MercbotPill :disabled="busy" @click="back">Back</MercbotPill>
+    <MercbotPill v-if="teamId" v-pending="busy" tone="dark" :disabled="!adding.length" @click="add">
       {{ addLabel(adding.length, busy) }}
-    </button>
+    </MercbotPill>
   </div>
 </template>
 
@@ -211,8 +212,13 @@ defineExpose({ back, add });
   font: inherit;
   font-size: 13px;
   font-weight: 600;
-  color: rgb(var(--v-theme-primary));
+  color: rgb(var(--v-theme-link));
   cursor: pointer;
+}
+
+.mb-team__describe:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 
 .mb-team__group + .mb-team__group {
@@ -247,7 +253,7 @@ defineExpose({ back, add });
 .mb-team__bot {
   padding: 10px 12px;
   border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 14px;
+  border-radius: 12px;
 }
 
 .mb-team__choice {
@@ -319,7 +325,7 @@ defineExpose({ back, add });
 
 .mb-team__in {
   padding: 0 8px;
-  border-radius: 10px;
+  border-radius: 9px;
   background: rgb(var(--v-theme-surface-container-high));
   font-size: 11px;
   line-height: 18px;

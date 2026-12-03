@@ -35,7 +35,9 @@ watch(homeChanges, load);
       Today's internet use couldn't be read.
       <template #append><v-btn variant="text" size="small" @click="load">Try again</v-btn></template>
     </v-alert>
-    <div v-else-if="!today" class="mb-internet__loading" aria-hidden="true" />
+    <div v-else-if="!today" class="mb-set-card mb-internet__loading" aria-busy="true" aria-label="Loading today's internet use">
+      <v-skeleton-loader type="heading, text" class="mb-internet__skeleton" />
+    </div>
     <div v-else class="mb-set-card mb-internet">
       <div class="mb-internet__body">
         <p class="mb-internet__label">Used today</p>
@@ -70,10 +72,11 @@ watch(homeChanges, load);
 }
 
 .mb-internet__loading {
-  height: 128px;
   margin-bottom: 26px;
-  border-radius: 12px;
-  background: rgb(var(--v-theme-surface-container-high));
+}
+
+.mb-internet__skeleton {
+  background: transparent;
 }
 
 .mb-internet__body {

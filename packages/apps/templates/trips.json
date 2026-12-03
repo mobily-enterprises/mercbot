@@ -163,7 +163,6 @@
             "overline": "=row.destination",
             "supporting": "=trip_dates(row.starts, row.ends)",
             "image": "=row.name",
-            "colour": "=status_colour(trip_status(row.status))",
             "chip": {
               "value": "=countdown(row.starts, row.ends)",
               "tone": "=status_tone(trip_status(row.status))"
@@ -449,13 +448,7 @@
         "params": [
           "status"
         ],
-        "formula": "=status == \"Booked\" ? \"success\" : status == \"Planning\" ? \"primary\" : status == \"Done\" ? \"neutral\" : \"purple\""
-      },
-      "status_colour": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"Booked\" ? \"green\" : status == \"Planning\" ? \"blue\" : status == \"Done\" ? \"grey\" : \"purple\""
+        "formula": "=status == \"Booked\" ? \"success\" : status == \"Planning\" ? \"primary\" : status == \"Done\" ? \"neutral\" : \"neutral\""
       },
       "trip_dates": {
         "params": [

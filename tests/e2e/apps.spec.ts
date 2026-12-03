@@ -219,7 +219,8 @@ test("the Data tab imports a CSV file (all rows or none) and exports it again", 
   const before = (await contacts(page)).length;
 
   await page.getByRole("button", { name: "Import" }).click();
-  const dialog = page.locator(".v-dialog .v-card").filter({ hasText: "Import into Contacts" });
+  const dialog = page.getByTestId("apps-table-import");
+  await expect(dialog).toContainText("Import into Contacts");
   await dialog.locator("input[type=file]").setInputFiles(bad);
   await expect(dialog).toContainText("Not used (no field with that name): Shoe size.");
   await dialog.getByRole("button", { name: "Import 2 records" }).click();
@@ -487,7 +488,7 @@ test("a calculated total shows in the list, the totals and the form, follows an 
   await expect(page.getByRole("columnheader", { name: "Price" })).toHaveClass(/sortable/u);
   await expect(page.getByTestId("apps-table-calculated-note")).toHaveText("Search and sorting leave out Total: it's calculated each time a record is shown, not stored.");
   await page.getByRole("button", { name: "New record" }).click();
-  const dialog = page.locator(".v-overlay--active .v-card");
+  const dialog = page.locator(".v-overlay--active .mb-dialog-frame");
   await dialog.getByLabel("Item *").fill("Pen");
   await dialog.getByLabel("Price").fill("3");
   await dialog.getByLabel("Quantity").fill("2");
@@ -519,6 +520,6 @@ test("on a phone the Data tab's buttons all fit, New record included", async ({ 
   for (const name of ["Fields", "Import", "Export", "New record"]) await expect(page.getByRole("button", { name })).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
   await page.getByRole("button", { name: "New record" }).click();
-  await expect(page.locator(".v-overlay--active .v-card").getByLabel("Item *")).toBeVisible();
+  await expect(page.locator(".v-overlay--active .mb-dialog-frame").getByLabel("Item *")).toBeVisible();
   await keepShot(page, testInfo.outputPath("data-tab-phone.png"));
 });

@@ -77,7 +77,7 @@ test("a list's lines, leading, trailing, open and empty are each said wrong in w
     "screens.list.content[0].leading.checkbox.checked: is a formula of the row saying whether it's ticked, such as \"=row.done\".",
     "screens.list.content[0].leading.checkbox.do: needs at least one step, run on the item's row, ticking it.",
     'screens.list.content[0].trailing.menu[0].label: is the action\'s name in plain words, 1 to 40 characters, such as "Remove".',
-    "screens.list.content[0].trailing.menu[0].icon: must be one of: search, edit, back, save, add, open, check, close, person, mail, phone, calendar, chart, star, cart, box, shop, tag, kitchen, hourglass, done, unlock, lock, money, clock, place, notes, document, picture, alert, idea."
+    "screens.list.content[0].trailing.menu[0].icon: must be one of: search, edit, back, save, add, open, check, close, person, mail, phone, calendar, week, chart, star, cart, box, shop, tag, kitchen, hourglass, done, unlock, lock, money, clock, place, notes, document, picture, alert, idea."
   ]);
 });
 

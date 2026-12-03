@@ -1,6 +1,6 @@
 <script setup>
 import { computed, inject, ref, watch } from "vue";
-import { useDisplay } from "vuetify";
+import { useShellWindowSizeClass } from "@jskit-ai/shell-web/client/composables/useShellWindowSizeClass";
 import { homeDay } from "@local/apps/shared";
 import AppBoardCard from "./AppBoardCard.vue";
 import { APP_SCREEN_KEY } from "./screenKeys.js";
@@ -8,9 +8,11 @@ import { monthDays } from "./partDays.js";
 import { addDay, daysApart, mondayOf, useBoardCards } from "./useBoardCards.js";
 
 // A calendar (D-140): a month of weeks (or one week, `span`), each record a card on the day of its date, in the home's
-// time zone. A card dragged to another day, or moved with its menu, moves its date (and its end) by as many days. On a
-// narrow screen it is a list of the week's days. It shows the records its query reads: the query picks the range, and
-// its days on show narrow it when nothing else on the screen reads it (runtime.showDays).
+// time zone. A card dragged to another day, or moved with its menu, moves its date (and its end) by as many days. A
+// month is its grid of weeks from a medium window up; in a compact one (under 600px), where seven columns leave a card a
+// few letters, it is the month's days that hold something, and today, each with its cards (UI pass). A week is its
+// week's days at every width. It shows the records its query reads: the query picks the range, and its days on show
+// narrow it when nothing else on the screen reads it (runtime.showDays).
 const props = defineProps({
   node: { type: Object, required: true },
   path: { type: String, required: true }
@@ -18,10 +20,12 @@ const props = defineProps({
 /** @type {import("../../types.js").ScreenRuntime} */
 const runtime = inject(APP_SCREEN_KEY);
 const { queryName, cards, loading, shownNote, titleOf, subtitleOf, dayOf, movable, open, move, dragged, dropped } = useBoardCards(props, runtime);
-const display = useDisplay();
+const { isCompact } = useShellWindowSizeClass();
 
 const today = homeDay(new Date().toISOString());
-const week = computed(() => props.node.span === "week" || display.smAndDown.value);
+const week = computed(() => props.node.span === "week");
+// A month in a compact window: its own days (not the weeks' ends from the months around it) that hold a card, and today.
+const agenda = computed(() => !week.value && isCompact.value);
 // The first day shown: a week's Monday, or the first of the month.
 const todayStart = () => (week.value ? mondayOf(today) : `${today.slice(0, 7)}-01`);
 const cursor = ref(todayStart());
@@ -38,6 +42,7 @@ const heading = computed(() => {
 });
 const byDay = computed(() => Map.groupBy(cards.value.filter((record) => dayOf(record, "date")), (record) => dayOf(record, "date")));
 const weekdays = computed(() => days.value.slice(0, 7).map((day) => new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: "UTC", weekday: "short" })));
+const agendaDays = computed(() => days.value.filter((day) => day.slice(0, 7) === month.value && (byDay.value.has(day) || day === today)));
 const dayLabel = (day) => new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" });
 
 function step(direction) {
@@ -49,8 +54,6 @@ function step(direction) {
   cursor.value = new Date(Date.UTC(year, monthNumber - 1 + direction, 1)).toISOString().slice(0, 10);
 }
 const goToday = () => (cursor.value = todayStart());
-// A screen turned narrow (a week) or wide (a month) starts again from today.
-watch(week, goToday);
 const moveTo = (record, day) => move(record, daysApart(dayOf(record, "date"), day));
 function drop(day) {
   const record = dropped();
@@ -67,9 +70,11 @@ function drop(day) {
       <v-btn icon="$chevronRight" size="small" variant="text" :aria-label="week ? 'Next week' : 'Next month'" @click="step(1)" />
     </div>
     <v-skeleton-loader v-if="loading" type="table-tbody" />
-    <div v-else-if="week" class="d-flex flex-column ga-2">
+    <!-- A compact window's month with nothing in it, today in another month: one line says so (docs/ui-style.md, section 9). -->
+    <p v-else-if="agenda && !agendaDays.length" class="mb-text-13 text-on-surface-variant my-4">Nothing this month.</p>
+    <div v-else-if="week || agenda" class="d-flex flex-column ga-2">
       <section
-        v-for="day in days"
+        v-for="day in week ? days : agendaDays"
         :key="day"
         class="rounded-lg pa-2 bg-surface-container-low"
         :aria-label="dayLabel(day)"
@@ -99,7 +104,7 @@ function drop(day) {
       <section
         v-for="day in days"
         :key="day"
-        class="app-calendar__day rounded pa-1 d-flex flex-column ga-1"
+        class="app-calendar__day rounded-lg pa-1 d-flex flex-column ga-1"
         :class="{ 'bg-surface-container-low': day.slice(0, 7) === month }"
         :aria-label="dayLabel(day)"
         data-testid="app-calendar-day"

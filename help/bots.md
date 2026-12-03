@@ -39,7 +39,7 @@ Anyone in a home can add bots. A new bot is a member of the home for everyone: i
 1. In **Add bots**, write a sentence or two under **Describe what you need**, for example "I run a dog-grooming salon with two staff". In a home that already has bots, the box asks what's missing, for example "help with payroll".
 2. Select **Suggest bots**, or press **Enter**. If what you wrote is too short to go on, Mercbot asks a question above the box instead: add to what you wrote and suggest again.
 3. **Suggested bots** shows what Mercbot would add, all ticked:
-   - **From Mercbot's library**: each with why it's suggested. **Read it all** shows everything it's told. If it works with an app in **BotApp Center** and you're an owner or admin of the home, a box under it sets up that app as a draft for you to review; untick it to leave the app out. Anyone else reads that an owner or admin can add it from **BotApp Center** > **Get BotApps**.
+   - **From Mercbot's library**: each with why it's suggested. **Read it all** shows everything it's told. If it works with an app in **BotApp Center** and you're an owner or admin of the home, a box under it sets up that app as a draft for you to review; untick it to leave the app out. Anyone else reads that an owner or admin can add it from **BotApp Center** → **Get BotApps**.
    - **Your home's templates**, when one of yours does the job.
    - **New, written for this home**: a bot for a job nothing else does, with what it does, why, and the first questions it will ask you. Its template is written while you look (**Writing its template…**). **Read it all** shows the whole template, and **Edit** opens it on the draft screen, where you change any part or **Ask for changes**, then select **Use this**. If one couldn't be written, select **Try again**, or **Remove** to leave it out.
    - A bot your home already has shows **Already in this home**, unticked (**Archived in this home** when it was archived: resume it instead), and **Already doing it in this home** lists your bots that already do a job you asked for.
@@ -76,7 +76,7 @@ Pick what you need help with, and Mercbot adds a few bots that work well togethe
 1. In **Add bots**, select **A ready-made set**. The sets are listed under **For home and life** and **For work**. For one made to fit, select **Want one made to fit? Describe what you need** instead.
 2. Choose a set. Each one shows its bots' faces and how many there are.
 3. The set's bots are listed with their name, look, tag and what they do, all ticked. Untick any you don't want. A bot whose template the home already has says **Already in this home** and isn't added again.
-4. If a bot works with an app in Apps and you're an owner or admin of the home, a box under it sets up that app as a draft for you to review; untick it to leave the app out. Anyone else reads that an owner or admin can add it from **BotApp Center** > **Get BotApps**.
+4. If a bot works with an app in Apps and you're an owner or admin of the home, a box under it sets up that app as a draft for you to review; untick it to leave the app out. Anyone else reads that an owner or admin can add it from **BotApp Center** → **Get BotApps**.
 5. Select **Add N bots**. **Back** or the close button leaves without adding anything.
 
 The bots are added together, all or none, and appear under **Bots**, and Mercbot's chat with you introduces them, each with **Message**. Each greets you with what it does when you start a chat with it; until you write to it, none of them does any AI work.
@@ -178,7 +178,7 @@ Each **Draft it**, **Start from this bot**, ticking **Fold in**, **Ask for chang
 
 Every home has one main bot: the home's first bot, Mercbot unless you've renamed it, the one that welcomes you in your first chat. It's a good general helper and the natural place to start a new kind of job before you give it a bot of its own.
 
-The main bot can't be archived, so you always have someone to talk to: its card shows a **Main bot** chip and says "The main bot can't be archived. Make another bot main first." You can rename it like any other bot. It's first under **Bots** in the sidebar. The home's owners and admins choose the main bot in **Settings** > **Main bot and Builder**; **Change in Settings →** on a bot's card opens it.
+The main bot can't be archived, so you always have someone to talk to: its card shows a **Main bot** chip and says "The main bot can't be archived. Make another bot main first." You can rename it like any other bot. It's first under **Bots** in the sidebar. The home's owners and admins choose the main bot in **Settings** → **Main bot and Builder**; **Change in Settings →** on a bot's card opens it.
 
 ## Start from a bot template
 
@@ -235,7 +235,7 @@ When the home has finished with a bot but you may want it again, archive it inst
 
 The person who made the bot and the home's owners and admins. Some bots can't be archived, and the bot's card says why:
 
-- **The main bot**: make another bot main first, in **Settings** > **Main bot and Builder**.
+- **The main bot**: make another bot main first, in **Settings** → **Main bot and Builder**.
 - **The Builder**, the bot that builds the home's apps: choose another Builder first, in the same place.
 
 ### Archive one

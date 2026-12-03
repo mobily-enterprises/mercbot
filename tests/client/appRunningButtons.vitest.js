@@ -31,7 +31,8 @@ function elementsOf(file) {
 
 /** The one button of `file` that `pick` finds. */
 function buttonOf(file, pick) {
-  const buttons = elementsOf(file).filter((element) => element.tag === "v-btn" && pick(element));
+  // A button is Vuetify's, or in Mercbot's own look the shared pill (docs/ui-style.md, section 6), v-pending on its button.
+  const buttons = elementsOf(file).filter((element) => ["v-btn", "MercbotPill"].includes(element.tag) && pick(element));
   expect(buttons, `one such button in ${file}`).toHaveLength(1);
   return buttons[0];
 }

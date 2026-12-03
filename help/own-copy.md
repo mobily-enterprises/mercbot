@@ -123,7 +123,7 @@ While a chat's computer is awake, its browser profile lives in the data folder. 
 
 Profile pictures are kept with the bots' files.
 
-**Settings**, **About** shows the version and build date, and **Spending** shows what each home's bots cost at the AI providers. Check what's left with your model providers on their own websites.
+**Settings** → **About** shows the version and build date, and **Settings** → **Spending** shows what each home's bots cost at the AI providers. Check what's left with your model providers on their own websites.
 
 ## Checklist
 

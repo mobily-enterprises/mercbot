@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import MercbotVncScreen from "./MercbotVncScreen.vue";
+import MercbotPill from "./MercbotPill.vue";
 import { enterLandscapeFullScreen, isPhone, leaveLandscapeFullScreen, pageMediaQuery } from "@/browser.js";
 import { refusedWork, saidByServer } from "./accountApi.js";
 import { chatsApi } from "./chatsApi.js";
@@ -256,15 +257,15 @@ onBeforeUnmount(() => {
       <template v-if="inControl">
         <v-icon icon="$arrowSelectorTool" size="16" />
         <span class="mb-live__label">You have control. {{ bot ? `${bot.name} waits` : "Its bots wait" }} until you hand it back.</span>
-        <button v-if="handover" type="button" class="mb-live__button mb-live__button--dark" @click="emit('done')">I'm done</button>
-        <button v-else-if="!teach" type="button" class="mb-live__button" @click="emit('hand-back')">Hand back</button>
+        <MercbotPill v-if="handover" tone="dark" @click="emit('done')">I'm done</MercbotPill>
+        <MercbotPill v-else-if="!teach" @click="emit('hand-back')">Hand back</MercbotPill>
       </template>
       <template v-else>
         <v-icon icon="$visibility" size="16" />
         <span v-if="archived" class="mb-live__label">Watching · this chat is archived</span>
         <template v-else>
           <span class="mb-live__label">Watching</span>
-          <button type="button" class="mb-live__button mb-live__button--dark" :disabled="!connected" @click="emit('take-over')">Take over</button>
+          <MercbotPill tone="dark" :disabled="!connected" @click="emit('take-over')">Take over</MercbotPill>
         </template>
       </template>
     </v-theme-provider>
@@ -334,6 +335,15 @@ onBeforeUnmount(() => {
 
 .mb-live__icon:hover {
   background: rgba(var(--v-theme-on-surface), 0.1);
+}
+
+.mb-live__icon:focus-visible,
+.mb-live__fit:focus-visible,
+.mb-teach__record:focus-visible,
+.mb-teach__timer:focus-visible,
+.mb-teach__close:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 
 .mb-live__stage {
@@ -447,7 +457,7 @@ onBeforeUnmount(() => {
   padding: 4px 4px 4px 14px;
   border-radius: 18px;
   background: rgb(var(--v-theme-surface-container-lowest));
-  box-shadow: 0 4px 12px rgba(var(--v-theme-shadow), 0.3);
+  box-shadow: var(--mb-shadow-popover);
   color: rgb(var(--v-theme-on-surface));
   transform: translateX(-50%) translateY(50%);
 }
@@ -456,29 +466,6 @@ onBeforeUnmount(() => {
   font-size: 13px;
   line-height: 18px;
   color: rgb(var(--v-theme-on-surface-variant));
-}
-
-.mb-live__button {
-  flex: none;
-  height: 28px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 14px;
-  background: rgb(var(--v-theme-surface-container-high));
-  font: inherit;
-  font-size: 13px;
-  color: rgb(var(--v-theme-on-surface));
-  cursor: pointer;
-}
-
-.mb-live__button--dark {
-  background: rgb(var(--v-theme-inverse-surface));
-  color: rgb(var(--v-theme-inverse-on-surface));
-}
-
-.mb-live__button:disabled {
-  opacity: 0.5;
-  cursor: default;
 }
 
 /* Minimised (D-185): a small card at the chat's top right, below its header, in the shell's frame (--mb-live-right
@@ -493,7 +480,7 @@ onBeforeUnmount(() => {
   width: 320px;
   height: 236px;
   overflow: hidden;
-  border-radius: 16px;
+  border-radius: 12px;
   box-shadow: var(--mb-shadow-popover);
 }
 
@@ -543,8 +530,8 @@ onBeforeUnmount(() => {
 }
 
 .mb-live__restore:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-primary));
-  outline-offset: -2px;
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 
 .mb-live__fit {
@@ -587,7 +574,7 @@ onBeforeUnmount(() => {
   top: max(8px, env(safe-area-inset-top));
   z-index: 2;
   background: rgb(var(--v-theme-surface-container-lowest));
-  box-shadow: 0 2px 8px rgba(var(--v-theme-shadow), 0.3);
+  box-shadow: var(--mb-shadow-popover);
   color: rgb(var(--v-theme-on-surface));
 }
 

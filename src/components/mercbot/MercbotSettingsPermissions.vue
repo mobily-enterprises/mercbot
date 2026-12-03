@@ -176,6 +176,11 @@ async function remove(rule) {
   background: rgb(var(--v-theme-surface-container-high));
 }
 
+.mb-perm__remove:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
+}
+
 .mb-perm__form {
   gap: 8px;
 }
@@ -199,7 +204,7 @@ async function remove(rule) {
 }
 
 .mb-perm__input:focus {
-  border-color: rgb(var(--v-theme-on-surface));
+  border-color: rgb(var(--v-theme-outline));
 }
 
 .mb-perm__input:focus-visible {

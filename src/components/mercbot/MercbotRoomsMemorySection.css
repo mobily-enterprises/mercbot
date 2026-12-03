@@ -17,9 +17,7 @@
 }
 
 .mb-memory__skeleton {
-  height: 58px;
-  border-radius: 12px;
-  background: rgb(var(--v-theme-surface-container-high));
+  background: transparent;
 }
 
 .mb-memory__link {
@@ -28,9 +26,14 @@
   background: transparent;
   font: inherit;
   font-size: 13px;
-  font-weight: 500;
-  color: rgb(var(--v-theme-primary));
+  font-weight: 600;
+  color: rgb(var(--v-theme-link));
   cursor: pointer;
+}
+
+.mb-memory__link:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 
 .mb-memory__link:disabled {

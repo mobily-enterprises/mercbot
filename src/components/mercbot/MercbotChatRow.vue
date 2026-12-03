@@ -101,19 +101,19 @@ const emit = defineEmits([
   border-radius: 50%;
   background: rgb(var(--v-theme-surface-container-highest));
   color: rgb(var(--v-theme-on-surface-variant));
-  font-size: 9px;
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 600;
 }
 
 .mb-inline-name {
   width: 100%;
   padding: 0 4px;
   border: 1px solid rgb(var(--v-theme-outline));
-  border-radius: 6px;
+  border-radius: 8px;
   background: rgb(var(--v-theme-surface));
   color: rgb(var(--v-theme-on-surface));
   font: inherit;
-  font-size: 14px;
+  font-size: 15px;
 }
 
 .mb-inline-name:focus-visible {

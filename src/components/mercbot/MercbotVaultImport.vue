@@ -1,16 +1,24 @@
 <script setup>
 import { computed, ref, watch } from "vue";
+import { pageMatchesMedia } from "@/browser.js";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { VAULT_FIELDS } from "@local/account/shared/vault";
 import { accountApi, saidByServer } from "./accountApi.js";
 import { FIELD_TITLES, KIND_TITLES, ROW_LIMIT, guessKind, importItems, itemsFrom, matchColumns, previewValue, readCsvFile } from "./vaultImport.js";
 import { useReturnFocus } from "./useReturnFocus.js";
+import MercbotPill from "./MercbotPill.vue";
 
 // Settings → Vault → Import from a CSV file (vaultImport.js): choose a file, say what's in it,
 // check which column fills each field and what will be saved, then import.
 const open = defineModel({ type: Boolean, default: false });
 useReturnFocus(open);
 const emit = defineEmits(["imported"]);
+// A phone's width (docs/ui-style.md, section 7), read as the dialog is made.
+const phone = pageMatchesMedia("(max-width: 599px)");
+// Closing while it imports does nothing: the import finishes first.
+function close() {
+  if (!busy.value) open.value = false;
+}
 
 const file = ref(null);
 const header = ref([]);
@@ -86,85 +94,110 @@ async function run() {
 </script>
 
 <template>
-  <v-dialog v-model="open" max-width="640" scrim="scrim" :opacity="0.5" :persistent="busy">
-    <v-card rounded="lg" class="mb-import pa-4" aria-label="Import from a CSV file">
-      <div class="mb-2">Import from a CSV file</div>
-      <div class="text-on-surface-variant mb-4">
-        A .csv file whose first row names the columns, such as one exported from a password manager, a browser or an address book.
-        It's read here, in your browser: only what you import is sent, and passwords and card details are sealed like items you add by hand.
+  <v-dialog v-model="open" width="auto" :fullscreen="phone" scrim="scrim" :opacity="0.5" :persistent="busy">
+    <div class="mb-ctemp mb-import" :class="{ 'mb-ctemp--phone': phone }" role="dialog" aria-label="Import from a CSV file">
+      <div class="mb-ctemp__head">
+        <button v-if="phone" type="button" class="mb-ctemp__close" aria-label="Close" :disabled="busy" @click="close">
+          <v-icon icon="$close" size="18" />
+        </button>
+        <h2 class="mb-ctemp__title">Import from a CSV file</h2>
+        <button v-if="!phone" type="button" class="mb-ctemp__close" aria-label="Close" :disabled="busy" @click="close">
+          <v-icon icon="$close" size="14" />
+        </button>
       </div>
-      <v-file-input
-        :model-value="file"
-        accept=".csv,text/csv"
-        label="CSV file"
-        density="comfortable"
-        variant="outlined"
-        prepend-icon=""
-        prepend-inner-icon="$uploadArrow"
-        hide-details
-        :disabled="busy"
-        @update:model-value="choose"
-      />
+      <div class="mb-ctemp__body mb-ctemp__scroll">
+        <p class="mb-import__lead">
+          A .csv file whose first row names the columns, such as one exported from a password manager, a browser or an address book.
+          It's read here, in your browser: only what you import is sent, and passwords and card details are sealed like items you add by hand.
+        </p>
+        <v-file-input
+          :model-value="file"
+          accept=".csv,text/csv"
+          label="CSV file"
+          density="comfortable"
+          variant="outlined"
+          prepend-icon=""
+          prepend-inner-icon="$uploadArrow"
+          hide-details
+          :disabled="busy"
+          @update:model-value="choose"
+        />
 
-      <template v-if="rows.length">
-        <div class="mb-import__kinds mt-4">
-          <span>The rows are</span>
-          <v-btn-toggle :model-value="kind" mandatory density="compact" :disabled="busy" aria-label="What the rows are" @update:model-value="chooseKind">
-            <v-btn v-for="(title, value) in KIND_TITLES" :key="value" :value="value" size="small">{{ title }}</v-btn>
-          </v-btn-toggle>
-        </div>
+        <template v-if="rows.length">
+          <div class="mb-import__kinds">
+            <span>The rows are</span>
+            <v-btn-toggle :model-value="kind" mandatory density="compact" :disabled="busy" aria-label="What the rows are" @update:model-value="chooseKind">
+              <v-btn v-for="(title, value) in KIND_TITLES" :key="value" :value="value" size="small">{{ title }}</v-btn>
+            </v-btn-toggle>
+          </div>
 
-        <div class="mt-4 mb-2">Which column fills each detail:</div>
-        <div class="mb-import__columns">
-          <label v-for="field in fields" :key="field" class="mb-import__column">
-            <span class="text-on-surface-variant">{{ FIELD_TITLES[field] }}</span>
-            <select v-model="columns[field]" :disabled="busy">
-              <option :value="-1">Not used</option>
-              <option v-for="(name, index) in header" :key="index" :value="index">{{ name }}</option>
-            </select>
-          </label>
-        </div>
+          <p class="mb-import__label">Which column fills each detail:</p>
+          <div class="mb-import__columns">
+            <label v-for="field in fields" :key="field" class="mb-import__column">
+              <span class="mb-import__field">{{ FIELD_TITLES[field] }}</span>
+              <select v-model="columns[field]" :disabled="busy">
+                <option :value="-1">Not used</option>
+                <option v-for="(name, index) in header" :key="index" :value="index">{{ name }}</option>
+              </select>
+            </label>
+          </div>
 
-        <div class="mt-4">
-          {{ plural(result.items.length, "item") }} will be added<template v-if="result.skipped.length">; {{ plural(result.skipped.length, "row") }} can't be</template>.
-        </div>
-        <v-table v-if="result.items.length && shownFields.length" density="compact" class="mb-import__preview mt-2">
-          <thead>
-            <tr>
-              <th>Row</th>
-              <th v-for="field in shownFields" :key="field">{{ FIELD_TITLES[field] }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="item in result.items.slice(0, 5)" :key="item.row">
-              <td>{{ item.row }}</td>
-              <td v-for="field in shownFields" :key="field">{{ previewValue(field, item.data[field]) }}</td>
-            </tr>
-          </tbody>
-        </v-table>
-        <div v-if="result.items.length > 5" class="text-on-surface-variant mt-1">The first 5 of {{ plural(result.items.length, "item") }}. Hidden values are saved as they are in the file.</div>
-        <v-alert v-if="result.skipped.length" type="warning" variant="tonal" density="compact" class="mt-3">
-          <div v-for="entry in result.skipped.slice(0, 5)" :key="entry.row">Row {{ entry.row }}: {{ entry.problem }}</div>
-          <div v-if="result.skipped.length > 5">And {{ plural(result.skipped.length - 5, "more row") }}.</div>
-        </v-alert>
-      </template>
+          <p class="mb-import__count">
+            {{ plural(result.items.length, "item") }} will be added<template v-if="result.skipped.length">; {{ plural(result.skipped.length, "row") }} can't be</template>.
+          </p>
+          <v-table v-if="result.items.length && shownFields.length" density="compact" class="mb-import__preview">
+            <thead>
+              <tr>
+                <th>Row</th>
+                <th v-for="field in shownFields" :key="field">{{ FIELD_TITLES[field] }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="item in result.items.slice(0, 5)" :key="item.row">
+                <td>{{ item.row }}</td>
+                <td v-for="field in shownFields" :key="field">{{ previewValue(field, item.data[field]) }}</td>
+              </tr>
+            </tbody>
+          </v-table>
+          <p v-if="result.items.length > 5" class="mb-import__note">The first 5 of {{ plural(result.items.length, "item") }}. Hidden values are saved as they are in the file.</p>
+          <v-alert v-if="result.skipped.length" type="warning" variant="tonal" density="compact" class="mb-import__alert">
+            <div v-for="entry in result.skipped.slice(0, 5)" :key="entry.row">Row {{ entry.row }}: {{ entry.problem }}</div>
+            <div v-if="result.skipped.length > 5">And {{ plural(result.skipped.length - 5, "more row") }}.</div>
+          </v-alert>
+        </template>
 
-      <v-alert v-if="problem" type="error" variant="tonal" density="compact" class="mt-3" role="alert">{{ problem }}</v-alert>
-      <div class="d-flex justify-end ga-2 mt-4">
-        <v-btn variant="text" :disabled="busy" @click="open = false">Cancel</v-btn>
-        <v-btn v-pending="busy" color="primary" variant="flat" :disabled="!ready" @click="run">
+        <v-alert v-if="problem" type="error" variant="tonal" density="compact" class="mb-import__alert" role="alert">{{ problem }}</v-alert>
+      </div>
+      <div class="mb-ctemp__foot">
+        <MercbotPill :disabled="busy" @click="close">Cancel</MercbotPill>
+        <MercbotPill v-pending="busy" tone="dark" :disabled="!ready" @click="run">
           {{ busy ? "Importing…" : `Import ${ready ? plural(result.items.length, "item") : ""}`.trim() }}
-        </v-btn>
+        </MercbotPill>
       </div>
-    </v-card>
+    </div>
   </v-dialog>
 </template>
 
+<style scoped src="./MercbotChangeTemplateDialog.css"></style>
 <style scoped>
-/* A dialog's card is a column that scrolls: without this, the preview table and the alerts, which
-   clip what overflows them, shrink to fit and hide their rows and the end of their words. */
-.mb-import > * {
-  flex-shrink: 0;
+/* A file and its preview: as tall as they need, at most the frame's 640px wide; on a phone the frame fills the screen. */
+.mb-import:not(.mb-ctemp--phone) {
+  width: min(640px, calc(100vw - 48px));
+  height: auto;
+}
+
+.mb-import__lead,
+.mb-import__note {
+  margin: 0 0 16px;
+  font-size: 13px;
+  line-height: 18px;
+  color: rgb(var(--v-theme-on-surface-variant));
+}
+
+.mb-import__note {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 16px;
 }
 
 .mb-import__kinds {
@@ -172,6 +205,15 @@ async function run() {
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
+  margin-top: 16px;
+  font-size: 13px;
+}
+
+.mb-import__label,
+.mb-import__count {
+  margin: 16px 0 8px;
+  font-size: 13px;
+  line-height: 18px;
 }
 
 .mb-import__columns {
@@ -186,18 +228,30 @@ async function run() {
   gap: 2px;
 }
 
+.mb-import__field {
+  font-size: 12px;
+  line-height: 16px;
+  color: rgb(var(--v-theme-on-surface-variant));
+}
+
 .mb-import__column select {
   height: 34px;
   padding: 0 8px;
-  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border: 1px solid rgb(var(--v-theme-outline-variant));
   border-radius: 8px;
   background: rgb(var(--v-theme-surface));
   color: rgb(var(--v-theme-on-surface));
-  font-size: 14px;
+  font-size: 13px;
+}
+
+.mb-import__column select:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 
 .mb-import__preview {
   overflow-x: auto;
+  font-size: 13px;
 }
 
 .mb-import__preview td {
@@ -205,5 +259,9 @@ async function run() {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.mb-import__alert {
+  margin-top: 12px;
 }
 </style>

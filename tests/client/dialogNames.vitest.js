@@ -37,15 +37,17 @@ const labelledBy = (html) => {
 };
 
 describe("Mercbot's dialogs, for a screen reader", () => {
+  // Both are the shared dialog frame (docs/ui-style.md, section 6), whose title heads and names them.
   it("names a confirmation by its question", async () => {
     const html = await rendered(MercbotConfirmDialog, { modelValue: true, title: "Delete “Morning news”?", text: "It stops for good." });
-    expect(dialogOf(html)).toContain('aria-label="Delete “Morning news”?"');
+    expect(labelledBy(html)).toBe("Delete “Morning news”?");
+    expect(html.match(/role="dialog"/gu)).toHaveLength(1);
   });
 
   it("names Connect an app to Mercbot by its heading", async () => {
     const plugin = { id: "gmail", name: "Gmail", oauth: true, accounts: [], logo: "" };
     const html = await rendered(MercbotConnectExplainer, { modelValue: true, plugin, botName: "Chef" });
-    expect(dialogOf(html)).toContain('aria-label="Connect Gmail to Mercbot"');
+    expect(labelledBy(html)).toBe("Connect Gmail to Mercbot");
   });
 
   it("names the shared dialog frame by its title, once: the frame inside is no second dialog", async () => {

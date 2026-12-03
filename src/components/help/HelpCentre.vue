@@ -8,6 +8,7 @@ import added from "../../../help/extensions.json";
 import { closestElement } from "@/browser.js";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import extensions from "@/components/mercbot/extensions.js";
+import MercbotPill from "@/components/mercbot/MercbotPill.vue";
 import { helpGroups } from "./helpGroups.js";
 import { searchHelp, searchablePage } from "./helpSearch.js";
 
@@ -41,8 +42,17 @@ markdown.renderer.rules.heading_open = (tokens, at, options, env, self) => {
 // A table wider than a phone scrolls in its own box, so the page never scrolls sideways.
 markdown.renderer.rules.table_open = () => "<div class=\"mb-help__table\"><table>\n";
 markdown.renderer.rules.table_close = () => "</table>\n</div>\n";
-const html = computed(() => markdown.render(raw.value.replace(/^# .*\n/u, "")));
-const outline = computed(() => [...raw.value.matchAll(/^(##|###) (.+)$/gmu)].map(([, level, text]) => ({ level: level.length, text, id: idOf(text) })));
+// Code may break after its own punctuation (an underscore, a dot, a slash, a colon, an equals sign), so a long name
+// fits a phone, a table's narrow cell too, without being cut inside a word (APP_PUBLIC_URL, never APP_PUBLI C_URL).
+markdown.renderer.rules.code_inline = (tokens, at, options, env, self) =>
+  `<code${self.renderAttrs(tokens[at])}>${markdown.utils.escapeHtml(tokens[at].content).replace(/([_./:=])(?=[^\s])/gu, "$1<wbr>")}</code>`;
+const tokens = computed(() => markdown.parse(raw.value.replace(/^# .*\n/u, ""), {}));
+const html = computed(() => markdown.renderer.render(tokens.value, markdown.options, {}));
+// The outline names each heading as the page draws it: code without its backticks, quotes curled as in the text; its
+// id is the heading's, made from its Markdown.
+const outline = computed(() => tokens.value.flatMap((token, at) => (token.type === "heading_open" && ["h2", "h3"].includes(token.tag)
+  ? [{ level: Number(token.tag[1]), text: tokens.value[at + 1].children.map((child) => child.content).join(""), id: idOf(tokens.value[at + 1].content) }]
+  : [])));
 
 // The tab's title goes back to what it was when leaving the help centre without a reload.
 const titleBefore = document.title;
@@ -185,7 +195,7 @@ const resultId = (entry) => `mb-help-result-${entry.slug}`;
           <li v-else-if="searchFailed" class="mb-help__no-results" role="alert">The help pages couldn't load. Type again to try again.</li>
         </ul>
       </div>
-      <router-link :to="paths.page('/', { surface: 'start' })" class="mb-help__app">Open Mercbot</router-link>
+      <MercbotPill tone="dark" class="mb-help__app" :to="paths.page('/', { surface: 'start' })">Open Mercbot</MercbotPill>
     </header>
     <div class="mb-help__body">
       <nav class="mb-help__nav" aria-label="Help pages">
@@ -207,8 +217,8 @@ const resultId = (entry) => `mb-help-result-${entry.slug}`;
           <p class="mb-help__crumb">{{ page.group }}</p>
           <h1 class="mb-help__title">{{ page.title }}</h1>
           <div class="mb-help__tools">
-            <button type="button" class="mb-help__tool" @click="copyForAi"><v-icon icon="$contentCopy" size="14" /> {{ { done: "Copied", failed: "Couldn't copy" }[copied] || "Copy for AI" }}</button>
-            <button type="button" class="mb-help__tool" :aria-pressed="plain" @click="plain = !plain"><v-icon icon="$article" size="14" /> {{ plain ? "Formatted" : "Plain text" }}</button>
+            <MercbotPill @click="copyForAi"><v-icon icon="$contentCopy" size="16" /> {{ { done: "Copied", failed: "Couldn't copy" }[copied] || "Copy for AI" }}</MercbotPill>
+            <MercbotPill :aria-pressed="plain" @click="plain = !plain"><v-icon icon="$article" size="16" /> {{ plain ? "Formatted" : "Plain text" }}</MercbotPill>
             <component :is="tool.component" v-for="(tool, at) in extensions.helpPageTools" :key="at" :page="page" />
           </div>
           <v-alert v-if="pageFailed" type="error" variant="tonal" density="compact">
@@ -313,17 +323,18 @@ const resultId = (entry) => `mb-help-result-${entry.slug}`;
   margin: 0;
   padding: 6px;
   list-style: none;
-  border-radius: 14px;
+  border-radius: 12px;
   background: rgb(var(--v-theme-surface));
-  box-shadow: 0 8px 28px rgba(var(--v-theme-shadow), 0.14);
+  box-shadow: var(--mb-shadow-popover);
 }
 
 .mb-help__results li {
   display: flex;
   flex-direction: column;
   padding: 8px 10px;
-  border-radius: 10px;
-  font-size: 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 18px;
   cursor: pointer;
 }
 
@@ -345,14 +356,9 @@ const resultId = (entry) => `mb-help-result-${entry.slug}`;
   cursor: default;
 }
 
+/* Open Mercbot is the dark pill (MercbotPill, docs/ui-style.md, section 6), at the bar's end. */
 .mb-help__app {
   margin-left: auto;
-  padding: 7px 14px;
-  border-radius: 16px;
-  background: rgb(var(--v-theme-on-surface));
-  color: rgb(var(--v-theme-surface));
-  font-size: 13px;
-  text-decoration: none;
   white-space: nowrap;
 }
 
@@ -385,11 +391,11 @@ const resultId = (entry) => `mb-help-result-${entry.slug}`;
 
 .mb-help__link {
   display: block;
-  padding: 5px 10px;
+  padding: 6px 10px;
   border-radius: 8px;
   color: inherit;
-  font-size: 14px;
-  line-height: 20px;
+  font-size: 13px;
+  line-height: 18px;
   text-decoration: none;
 }
 
@@ -409,15 +415,17 @@ const resultId = (entry) => `mb-help-result-${entry.slug}`;
 
 .mb-help__crumb {
   margin: 0;
-  font-size: 13px;
+  font-size: 12px;
   color: rgb(var(--v-theme-on-surface-variant));
 }
 
+/* The type scale (docs/ui-style.md, section 2): a page's title 22px, a section's 18px, a part's 15px, all at 600, and
+   the text at 14px/22px as a bot's reply reads. */
 .mb-help__title {
   margin: 4px 0 14px;
-  font-size: 32px;
-  line-height: 40px;
-  font-weight: 700;
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 600;
 }
 
 .mb-help__tools {
@@ -427,21 +435,6 @@ const resultId = (entry) => `mb-help-result-${entry.slug}`;
   margin-bottom: 24px;
 }
 
-.mb-help__tool {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
-  border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 15px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 13px;
-  text-decoration: none;
-  cursor: pointer;
-}
-
 .mb-help__plain {
   white-space: pre-wrap;
   font-size: 13px;
@@ -449,20 +442,23 @@ const resultId = (entry) => `mb-help-result-${entry.slug}`;
 }
 
 .mb-help__article {
-  font-size: 15px;
-  line-height: 25px;
+  font-size: 14px;
+  line-height: 22px;
 }
 
 .mb-help__article :deep(h2) {
-  margin: 36px 0 10px;
-  font-size: 22px;
-  line-height: 30px;
+  margin: 32px 0 8px;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 24px;
   scroll-margin-top: 76px;
 }
 
 .mb-help__article :deep(h3) {
   margin: 24px 0 6px;
-  font-size: 17px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
   scroll-margin-top: 76px;
 }
 
@@ -481,18 +477,29 @@ const resultId = (entry) => `mb-help-result-${entry.slug}`;
 }
 
 .mb-help__article :deep(code) {
-  padding: 1px 5px;
-  border-radius: 5px;
+  padding: 1px 4px;
+  border-radius: 4px;
   background: rgb(var(--v-theme-surface-variant));
-  font-size: 13px;
+  font-size: 12px;
 }
 
-/* In the text, code breaks where it must, so a long address never makes the page wider than a phone; in a table it
-   stays whole, and the table scrolls in its own box. */
-/* A long name breaks anywhere, a table cell's too: a table of settings fits a phone's width rather than scrolling
-   sideways with its cells cut off at the edge, where axe can't decide their contrast either. */
+/* Code breaks after its own punctuation (the <wbr> the page's Markdown puts there), so a table of settings fits a phone's
+   width rather than scrolling sideways with its cells cut off at the edge, where axe can't decide their contrast either;
+   a word too long for its line still breaks rather than overflow. */
 .mb-help__article :deep(:is(p, li, td, th) code) {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+}
+
+/* A quote, as a bot's reply draws one (docs/ui-style.md, section 6, rich text): a 2px rule at its left. */
+.mb-help__article :deep(blockquote) {
+  margin: 0 0 14px;
+  padding-left: 12px;
+  border-left: 2px solid rgb(var(--v-theme-outline-variant));
+  color: rgb(var(--v-theme-on-surface-variant));
+}
+
+.mb-help__article :deep(blockquote p:last-child) {
+  margin-bottom: 0;
 }
 
 .mb-help__article :deep(.mb-help__table) {
@@ -503,7 +510,8 @@ const resultId = (entry) => `mb-help-result-${entry.slug}`;
 .mb-help__article :deep(table) {
   width: 100%;
   border-collapse: collapse;
-  font-size: 14px;
+  font-size: 13px;
+  line-height: 18px;
 }
 
 .mb-help__article :deep(th),
@@ -516,6 +524,7 @@ const resultId = (entry) => `mb-help-result-${entry.slug}`;
 
 .mb-help__article :deep(th) {
   background: rgb(var(--v-theme-surface-variant));
+  font-weight: 600;
 }
 
 .mb-help__outline-link {
@@ -523,7 +532,7 @@ const resultId = (entry) => `mb-help-result-${entry.slug}`;
   padding: 3px 0;
   color: rgb(var(--v-theme-on-surface-variant));
   font-size: 13px;
-  line-height: 19px;
+  line-height: 18px;
   text-decoration: none;
 }
 
@@ -549,7 +558,7 @@ const resultId = (entry) => `mb-help-result-${entry.slug}`;
   }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 599px) {
   .mb-help__body {
     grid-template-columns: minmax(0, 1fr);
   }

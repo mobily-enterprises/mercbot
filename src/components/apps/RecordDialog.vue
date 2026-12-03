@@ -1,5 +1,5 @@
 <script setup>
-import { computed, reactive, ref, useId, watch } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import SelectField from "@jskit-ai/http-web/client/components/SelectField";
 import { calculate, formulaRecord, isCalculated, isFileField, isRollup, isWorkedOut, limitProblem, showValue } from "@local/apps/shared";
@@ -9,6 +9,9 @@ import { EMAIL, SHARED_TYPES, TEXT_INPUT, inputOf, personChoices, storedOf } fro
 import RecordFileField from "./RecordFileField.vue";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import { useReturnFocus } from "../mercbot/useReturnFocus.js";
+import MercbotDialogFrame from "../mercbot/MercbotDialogFrame.vue";
+import MercbotPill from "../mercbot/MercbotPill.vue";
+import MercbotSwitch from "../mercbot/MercbotSwitch.vue";
 
 // Adding or editing one record in the Data tab (D-35). Inputs follow the field types; links pick a
 // record of the target table, searched on the server as the person types. Calculated fields (D-78)
@@ -27,8 +30,6 @@ const props = defineProps({
 useReturnFocus(() => props.open);
 // `changed`: the record was saved, but a file after it failed: the table reads it again while the dialog stays open.
 const emit = defineEmits(["update:open", "saved", "changed"]);
-// Its title names it, for a screen reader as it opens.
-const titleId = useId();
 
 const draft = reactive({});
 // The files chosen for file and picture fields, by field id, uploaded after the save.
@@ -174,14 +175,13 @@ async function save() {
 </script>
 
 <template>
-  <v-dialog :model-value="open" max-width="560" :aria-labelledby="titleId" @update:model-value="emit('update:open', $event)">
-    <v-card v-if="table" rounded="lg" class="pa-4">
-      <div :id="titleId" class="mb-4">{{ record ? `Edit ${table.label}` : `New in ${table.label}` }}</div>
+  <MercbotDialogFrame :open="open" :title="!table ? '' : record ? `Edit ${table.label}` : `New in ${table.label}`" :width="560" @close="emit('update:open', false)">
+    <template v-if="table">
       <template v-for="field in fields" :key="field.id">
         <!-- readable-check: allow selection-field - data: a choice field's options are part of its table's definition, which the dialog was given -->
         <v-select v-if="field.type === 'choice'" v-model="draft[field.id]" :items="field.options?.choices || []" :label="labelOf(field)" :error-messages="problemOf(field)" variant="outlined" density="comfortable" clearable />
         <SelectField v-else-if="field.type === 'link'" v-model="draft[field.id]" :items="links.choices[field.id] || []" :loading="Boolean(links.loading[field.id])" searchable no-filter :label="labelOf(field)" :error-messages="problemOf(field) || links.problem(field.id)" variant="outlined" density="comfortable" clearable @update:search="(text) => links.search(field.id, text, draft[field.id])" />
-        <v-switch v-else-if="field.type === 'yesno'" v-model="draft[field.id]" :label="field.label" color="primary" inset hide-details class="mb-4" />
+        <label v-else-if="field.type === 'yesno'" class="record-dialog__switch"><MercbotSwitch v-model="draft[field.id]" :label="field.label" />{{ field.label }}</label>
         <!-- readable-check: allow selection-field - data: the home's people come with the Data tab's tables, read once -->
         <v-select v-else-if="field.type === 'person'" v-model="draft[field.id]" :items="personChoices(people, record?.[field.id])" item-title="name" item-value="id" :label="labelOf(field)" :error-messages="problemOf(field)" variant="outlined" density="comfortable" clearable />
         <!-- readable-check: allow selection-field - data: a tags field's allowed tags are part of its table's definition, which the dialog was given -->
@@ -225,7 +225,7 @@ async function save() {
         class="mb-2"
       />
       <section v-if="record && (relatedLoading || relatedFailed || related.length)" class="mb-4" data-testid="record-related">
-        <div class="mb-2">Related</div>
+        <div class="mb-text-12 text-on-surface-variant mb-2">Related</div>
         <v-skeleton-loader v-if="relatedLoading" type="list-item@2" />
         <p v-else-if="relatedFailed" class="d-flex align-center flex-wrap ga-2 text-on-surface-variant mb-0" role="alert">
           The records linked to this one didn't load.
@@ -242,11 +242,23 @@ async function save() {
           </div>
         </div>
       </section>
-      <v-alert v-if="problem" type="error" variant="tonal" density="compact" class="mb-3">{{ problem }}</v-alert>
-      <div class="d-flex justify-end ga-2">
-        <v-btn variant="text" :disabled="saving" @click="emit('update:open', false)">Cancel</v-btn>
-        <v-btn v-pending="saving" color="primary" variant="flat" :disabled="!valid" @click="save">Save</v-btn>
-      </div>
-    </v-card>
-  </v-dialog>
+      <v-alert v-if="problem" type="error" variant="tonal" density="compact">{{ problem }}</v-alert>
+    </template>
+    <template #actions>
+      <MercbotPill :disabled="saving" @click="emit('update:open', false)">Cancel</MercbotPill>
+      <MercbotPill v-pending="saving" tone="dark" :disabled="!valid" @click="save">Save</MercbotPill>
+    </template>
+  </MercbotDialogFrame>
 </template>
+
+<style scoped>
+/* A yes or no field: the shared switch before its name, on the fields' keyline, 8px between (docs/ui-style.md, section 6). */
+.record-dialog__switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  margin-bottom: 16px;
+  cursor: pointer;
+}
+</style>

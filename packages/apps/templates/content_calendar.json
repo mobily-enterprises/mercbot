@@ -3877,7 +3877,6 @@
             "title": "=row.title",
             "overline": "=row.channel",
             "image": "=row.kind",
-            "colour": "=family_colour(row.family)",
             "open": "post",
             "supporting": "=when_words(row.ideal_at) + fit_words(row.characters, row.limit)",
             "groupBy": "=row.status == \"Failed\" ? \"Didn't go out\" : when_group(row.ideal_at)",
@@ -3942,7 +3941,6 @@
                 "title": "=row.title",
                 "overline": "=row.channel",
                 "image": "=row.kind",
-                "colour": "=family_colour(row.family)",
                 "open": "post",
                 "supporting": "=when_words(row.ideal_at) + fit_words(row.characters, row.limit)",
                 "tick": {
@@ -3986,7 +3984,6 @@
                 "title": "=row.title",
                 "overline": "=row.channel",
                 "image": "=row.kind",
-                "colour": "=family_colour(row.family)",
                 "open": "post",
                 "supporting": "=formatDate(row.posted_at, \"d MMM, HH:mm\")",
                 "add": false,
@@ -4191,7 +4188,6 @@
             "leading": {
               "avatar": "=row.kind"
             },
-            "colour": "=family_colour(row.family)",
             "trailing": {
               "chip": {
                 "value": "=row.state",
@@ -4265,7 +4261,6 @@
                 "overline": "=row.brand_name",
                 "supporting": "=row.words",
                 "image": "=row.kind",
-                "colour": "=family_colour(row.family)",
                 "chip": {
                   "value": "=row.state",
                   "tone": "=row.tone"
@@ -4404,16 +4399,17 @@
             "focus": {
               "value": "=row.status == \"Posted\" ? formatDate(row.posted_at, \"d MMM, HH:mm\") : when_words(row.ideal_at)",
               "label": "=row.status == \"Posted\" ? \"Went out\" : (row.status == \"Failed\" || late(row.status, row.ideal_at) ? \"Was due\" : \"Goes out\")",
-              "tone": "=row.status == \"Failed\" || late(row.status, row.ideal_at) ? \"danger\" : \"primary\""
+              "tone": "=late(row.status, row.ideal_at) ? \"danger\" : \"primary\""
             },
             "chips": [
               {
                 "value": "=row.status",
-                "tone": "=status_tone(row.status)"
+                "tone": "=status_tone(row.status)",
+                "showIf": "=row.status != \"Failed\""
               },
               {
                 "value": "=row.kind",
-                "tone": "=family_colour(row.family)",
+                "tone": "neutral",
                 "showIf": "=row.kind != \"\""
               },
               {
@@ -4680,7 +4676,6 @@
             "title": "=row.title",
             "overline": "=row.channel",
             "image": "=row.kind",
-            "colour": "=family_colour(row.family)",
             "open": "post",
             "supporting": "=when_words(row.ideal_at) + fit_words(row.characters, row.limit)",
             "chip": {
@@ -4944,7 +4939,6 @@
             "title": "=row.title",
             "overline": "=row.channel",
             "image": "=row.kind",
-            "colour": "=family_colour(row.family)",
             "open": "post",
             "supporting": "=when_words(row.ideal_at) + fit_words(row.characters, row.limit)",
             "chip": {
@@ -5109,7 +5103,7 @@
         "params": [
           "status"
         ],
-        "formula": "=status == \"Queued\" ? \"primary\" : (status == \"Typed in\" ? \"purple\" : (status == \"Posted\" ? \"success\" : (status == \"Failed\" ? \"danger\" : \"neutral\")))"
+        "formula": "=status == \"Queued\" ? \"primary\" : (status == \"Typed in\" ? \"primary\" : (status == \"Posted\" ? \"success\" : (status == \"Failed\" ? \"danger\" : \"neutral\")))"
       },
       "queued_words": {
         "params": [

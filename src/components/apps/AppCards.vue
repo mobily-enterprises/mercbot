@@ -73,15 +73,16 @@ const { runtime, queryName, rows, loading, list, hasMore, said, pictureOf, pictu
   font-weight: 600;
   color: rgb(var(--v-theme-on-surface-variant));
 }
-/* One column on a phone, two at medium, three or four when wide; 16px apart on a phone and 24px beyond it. */
+/* One column on a phone, two at medium, three or four when wide; 24px apart, and 16px on a phone (docs/ui-style.md,
+   section 7: the one phone breakpoint). */
 .app-cards__grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
-  gap: 16px;
+  gap: 24px;
 }
-@media (min-width: 600px) {
+@media (max-width: 599px) {
   .app-cards__grid {
-    gap: 24px;
+    gap: 16px;
   }
 }
 /* A filled card on the surface-container role, set apart by its 1px outline-variant edge (docs/ui-style.md, sections 4

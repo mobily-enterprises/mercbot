@@ -1,4 +1,6 @@
 <script setup>
+import MercbotDialogFrame from "../mercbot/MercbotDialogFrame.vue";
+import MercbotPill from "../mercbot/MercbotPill.vue";
 import { computed, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
@@ -173,17 +175,17 @@ async function install(template, sample, copy = {}) {
           </v-btn>
         </div>
         <div v-else-if="canManage" class="d-flex flex-wrap ga-2">
-          <v-btn size="small" variant="flat" color="primary" :disabled="Boolean(installing)" @click="install(template, false)">{{ installing === template.key ? "Installing…" : "Install" }}</v-btn>
+          <MercbotPill tone="dark" :disabled="Boolean(installing)" @click="install(template, false)">{{ installing === template.key ? "Installing…" : "Install" }}</MercbotPill>
           <v-btn v-if="template.sample" size="small" variant="text" :disabled="Boolean(installing)" @click="install(template, true)">With sample data</v-btn>
         </div>
         <!-- Someone who can't install asks the Builder, in its chat, with the request begun. -->
         <div v-else class="d-flex flex-wrap ga-2">
-          <v-btn size="small" variant="tonal" color="primary" @click="askToInstall(template)">Ask the Builder to install it</v-btn>
+          <MercbotPill @click="askToInstall(template)">Ask the Builder to install it</MercbotPill>
         </div>
       </v-card>
     </div>
     <section v-if="sharedTables.length" class="mt-8" data-testid="apps-shared-tables">
-      <div class="mb-1">Shared tables</div>
+      <h2 class="apps-templates__heading mb-1">Shared tables</h2>
       <div class="text-on-surface-variant mb-3">
         Every bot and app keeps its records in these, so there's one list of contacts, to-dos or places for the whole home. A bot adds one the first time it needs it.
       </div>
@@ -204,46 +206,42 @@ async function install(template, sample, copy = {}) {
         </li>
       </ul>
     </section>
-    <v-dialog v-model="copyOpen" max-width="460">
-      <v-card v-if="copying" class="pa-2">
-        <v-card-title class="text-wrap">Another {{ copying.name }}</v-card-title>
-        <v-card-text>
-          <p v-if="!copying.fresh" class="mb-3">
-            You have {{ copying.name }} already. The new one will show the same things, since what {{ copying.name }} keeps is
-            shared with your other apps.
-          </p>
-          <p v-else-if="!copying.share" class="mb-3">
-            You have {{ copying.name }} already. The new one starts fresh, with its own {{ things }}: {{ copying.name }} does
-            work on its own, and two apps sharing the same things would each do it.
-          </p>
-          <p v-else class="mb-3">You have {{ copying.name }} already. How should the new one start?</p>
-          <v-radio-group v-if="copying.fresh && copying.share" v-model="fresh" hide-details>
-            <v-radio :value="false" class="mb-2">
-              <template #label>
-                <div>
-                  <div class="font-weight-medium text-on-surface">Share with {{ copying.name }}</div>
-                  <div class="text-on-surface-variant">Both show the same {{ things }}.</div>
-                </div>
-              </template>
-            </v-radio>
-            <v-radio :value="true">
-              <template #label>
-                <div>
-                  <div class="font-weight-medium text-on-surface">Start fresh</div>
-                  <div class="text-on-surface-variant">It keeps its own {{ things }}, separate from {{ copying.name }}.</div>
-                </div>
-              </template>
-            </v-radio>
-          </v-radio-group>
-          <p v-if="copying.fresh && copying.share" class="text-on-surface-variant mt-4">You choose once: this can't be changed later.</p>
-        </v-card-text>
-        <v-card-actions>
-          <v-spacer />
-          <v-btn variant="text" @click="copying = null">Cancel</v-btn>
-          <v-btn variant="flat" color="primary" @click="installCopy">Add the copy</v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
+    <MercbotDialogFrame :open="copyOpen" :title="`Another ${copying?.name || ''}`" :width="460" @close="copyOpen = false">
+      <template v-if="copying">
+        <p v-if="!copying.fresh" class="mb-3">
+          You have {{ copying.name }} already. The new one will show the same things, since what {{ copying.name }} keeps is
+          shared with your other apps.
+        </p>
+        <p v-else-if="!copying.share" class="mb-3">
+          You have {{ copying.name }} already. The new one starts fresh, with its own {{ things }}: {{ copying.name }} does
+          work on its own, and two apps sharing the same things would each do it.
+        </p>
+        <p v-else class="mb-3">You have {{ copying.name }} already. How should the new one start?</p>
+        <v-radio-group v-if="copying.fresh && copying.share" v-model="fresh" hide-details>
+          <v-radio :value="false" class="mb-2">
+            <template #label>
+              <div>
+                <div class="mb-text-strong text-on-surface">Share with {{ copying.name }}</div>
+                <div class="text-on-surface-variant">Both show the same {{ things }}.</div>
+              </div>
+            </template>
+          </v-radio>
+          <v-radio :value="true">
+            <template #label>
+              <div>
+                <div class="mb-text-strong text-on-surface">Start fresh</div>
+                <div class="text-on-surface-variant">It keeps its own {{ things }}, separate from {{ copying.name }}.</div>
+              </div>
+            </template>
+          </v-radio>
+        </v-radio-group>
+        <p v-if="copying.fresh && copying.share" class="text-on-surface-variant mt-4 mb-0">You choose once: this can't be changed later.</p>
+      </template>
+      <template #actions>
+        <MercbotPill @click="copying = null">Cancel</MercbotPill>
+        <MercbotPill tone="dark" @click="installCopy">Add the copy</MercbotPill>
+      </template>
+    </MercbotDialogFrame>
   </div>
 </template>
 
@@ -274,11 +272,22 @@ a.apps-shared-tables__name:focus-visible {
   text-decoration: underline;
   text-decoration-color: rgb(var(--v-theme-outline-variant));
 }
+/* The page's section title, 18px at 600 (section 2). */
+.apps-templates__heading {
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+}
 .apps-templates__search {
   flex: 1 1 220px;
   max-width: 320px;
 }
+/* A template's name, as a list's names are: 15px at 600 (docs/ui-style.md, section 2). */
 .apps-templates__name {
+  min-width: 0;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

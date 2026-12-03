@@ -3,6 +3,7 @@ import { computed, ref, watch } from "vue";
 import { useDisplay } from "vuetify";
 import SelectField from "@jskit-ai/http-web/client/components/SelectField";
 import MercbotAvatar from "./MercbotAvatar.vue";
+import MercbotPill from "./MercbotPill.vue";
 import { chatTitle } from "./chatView.js";
 import { inviteChoices } from "./chatMenus.js";
 import { initialsOf } from "./messageAuthors.js";
@@ -114,8 +115,8 @@ function add() {
           </SelectField>
         </div>
         <div class="mb-ctemp__foot">
-          <button type="button" class="mb-ctemp__button" @click="open = false">Cancel</button>
-          <button type="submit" class="mb-ctemp__button mb-ctemp__button--primary" :disabled="!picked.length">Invite</button>
+          <MercbotPill @click="open = false">Cancel</MercbotPill>
+          <MercbotPill type="submit" tone="dark" :disabled="!picked.length">Invite</MercbotPill>
         </div>
       </form>
     </div>
@@ -161,20 +162,21 @@ function add() {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   margin-right: 6px;
   border-radius: 50%;
   background: rgb(var(--v-theme-surface-container-highest));
   color: rgb(var(--v-theme-on-surface-variant));
-  font-size: 7px;
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
 .mb-invite__initials--row {
   width: 24px;
   height: 24px;
   margin-right: 12px;
-  font-size: 9px;
+  letter-spacing: 0;
 }
 </style>

@@ -63,10 +63,12 @@ export function listsTo(screen, key) {
 
 /**
  * The list screen a screen shows beside on an expanded window (list-detail): below the top level, its `parent`, else
- * the screen the shell's Up goes back to (`from`, the last of JSKIT's trail), when that screen lists it and is a list
- * screen, with no params of its own. Another record's page (a course beside its unit) isn't: its params mean its own
- * record, not this one's, so the page fills the window. Null on a compact or medium window, where each screen is a
- * page of its own.
+ * the screen the shell's Up goes back to (`from`, the last of JSKIT's trail), else the app's first screen, where Up goes
+ * from a page opened afresh (D-168), the first of them that lists it and is a list screen, with no params of its own.
+ * So an address shows a list beside it however it was reached: opened afresh (a link, a reload) or from another screen,
+ * a page its first screen lists has that list beside it (UI pass). Another record's page (a course beside its unit)
+ * isn't one: its params mean its own record, not this one's, so the page fills the window. Null on a compact or medium
+ * window, where each screen is a page of its own.
  * @param {any} definition
  * @param {string} key The screen on show.
  * @param {{ expanded: boolean, from?: string | null }} options
@@ -76,7 +78,7 @@ export function listPaneOf(definition, key, { expanded, from = null }) {
   const screens = definition?.screens || {};
   const screen = screens[key];
   if (!expanded || !screen || !belowTop(definition, key)) return null;
-  for (const candidate of [screen.parent, from]) {
+  for (const candidate of [screen.parent, from, definition.home]) {
     const list = typeof candidate === "string" && candidate !== key ? screens[candidate] : null;
     if (list && !list.copiedFrom && !Object.keys(list.params || {}).length && listsTo(list, key)) return candidate;
   }
@@ -119,6 +121,19 @@ export function screenParts(screen) {
     else parts.main.push(part);
   });
   return parts;
+}
+
+/**
+ * The list pane's parts (list-detail, D-170): its screen's content, then its supporting content under it when that goes
+ * below on a narrow window (the pane is one); its bar actions are its own page's. Beside a detail with a FAB of its own
+ * (`detailFab`) its FAB is left out: one FAB a window (docs/ui-style.md, section 6), never two side by side.
+ * @param {any} screen The list screen.
+ * @param {{ detailFab: boolean }} beside
+ */
+export function listPaneParts(screen, { detailFab }) {
+  const parts = screenParts(screen);
+  const below = parts.supporting?.node?.narrow === "below" ? partsIn(parts.supporting) : [];
+  return [...parts.main.filter((part) => !(detailFab && part.node?.type === "fab")), ...below];
 }
 
 /** The parts inside a part (a supporting pane's), with their places. */

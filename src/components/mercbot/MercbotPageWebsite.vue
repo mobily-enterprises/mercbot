@@ -121,7 +121,7 @@ async function copyAddress() {
       <button
         v-if="website && !publication && canPublish"
         type="button"
-        class="mb-page-site__button"
+        class="mb-set-pill mb-set-pill--dark"
         :aria-disabled="busy ? 'true' : undefined"
         @click="publish()"
       >
@@ -135,10 +135,10 @@ async function copyAddress() {
     <div v-if="publication" class="mb-page-site__place">
       <input class="mb-page-site__address" :value="publication.url" readonly aria-label="Address on your website" @focus="$event.target.select()">
       <div class="mb-page-site__actions">
-        <button type="button" class="mb-page-site__button" @click="copyAddress"><v-icon icon="$contentCopy" size="16" /> Copy</button>
-        <a class="mb-page-site__button" :href="publication.url" target="_blank" rel="noopener noreferrer"><v-icon icon="$openInNew" size="16" /> Open</a>
-        <button v-if="canPublish" type="button" class="mb-page-site__button" :aria-disabled="busy ? 'true' : undefined" @click="publish()">Publish again</button>
-        <button type="button" class="mb-page-site__button" :aria-disabled="busy ? 'true' : undefined" @click="unpublish">Unpublish</button>
+        <button type="button" class="mb-set-pill" @click="copyAddress"><v-icon icon="$contentCopy" size="16" /> Copy</button>
+        <a class="mb-set-pill" :href="publication.url" target="_blank" rel="noopener noreferrer"><v-icon icon="$openInNew" size="16" /> Open</a>
+        <button v-if="canPublish" type="button" class="mb-set-pill" :aria-disabled="busy ? 'true' : undefined" @click="publish()">Publish again</button>
+        <button type="button" class="mb-set-pill" :aria-disabled="busy ? 'true' : undefined" @click="unpublish">Unpublish</button>
       </div>
     </div>
     <p v-if="warning" class="mb-page-site__problem" role="alert">{{ warning }}</p>
@@ -188,8 +188,8 @@ async function copyAddress() {
 }
 
 .mb-page-site__name {
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .mb-page-site__note {
@@ -208,16 +208,16 @@ async function copyAddress() {
   padding: 0;
   border: 0;
   background: none;
-  color: rgb(var(--v-theme-primary));
+  color: rgb(var(--v-theme-link));
   font: inherit;
   text-decoration: underline;
   cursor: pointer;
 }
 
-.mb-page-site__link:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-primary));
+.mb-page-site__link:focus-visible,
+.mb-page-site__address:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
   outline-offset: 2px;
-  border-radius: 2px;
 }
 
 .mb-page-site__place {
@@ -239,28 +239,6 @@ async function copyAddress() {
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 8px;
-}
-
-.mb-page-site__button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 34px;
-  padding: 0 14px;
-  border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 17px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 13px;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.mb-page-site__button[aria-disabled="true"] {
-  color: rgba(var(--v-theme-on-surface), 0.38);
-  cursor: default;
 }
 
 .mb-page-site__problem {

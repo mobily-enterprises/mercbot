@@ -3,7 +3,30 @@
    tabs (section.tabs), a numbered timeline (ol.timeline), a checklist (ul.checklist), link cards
    (a.card), unverified facts (.unverified), callouts (aside) and the doorway to an app (a.app).
    With scripts the helper adds the html element's mb-js class; without them (a page opened by its
-   link) every block still reads well. */
+   link) every block still reads well.
+   Its look is docs/ui-style.md's. A page is sealed off from Mercbot and has no theme of its own, and a document's page
+   shows light in both of Mercbot's themes (D-64), so its colours are the light scheme's roles of Mercbot's theme (seed
+   #0B6DD3), written once here and named as the roles are; every rule below takes a role, never a colour of its own. */
+:where(:root) {
+  --mb-surface-container-lowest: #ffffff;
+  --mb-surface-container: #ededf4;
+  --mb-surface-container-high: #e7e8ee;
+  --mb-surface-container-highest: #e2e2e9;
+  --mb-on-surface: #191c20;
+  --mb-on-surface-variant: #44474e;
+  --mb-outline-variant: #c4c6d0;
+  --mb-secondary: #565f71;
+  --mb-secondary-container: #dae2f9;
+  --mb-on-secondary-container: #3e4759;
+  --mb-inverse-surface: #2e3036;
+  --mb-inverse-on-surface: #f0f0f7;
+  --mb-link: #005db7;
+  --mb-warning: #944b00;
+  --mb-warning-container: #ffdcc5;
+  --mb-on-warning-container: #301400;
+  --mb-shadow: 0, 0, 0;
+}
+
 :where(html) {
   color-scheme: light;
   height: auto;
@@ -15,28 +38,41 @@
   max-width: 820px;
   margin: 0 auto;
   padding: 30px 30px 40px;
-  background: #fff;
-  color: #1c1c1c;
-  font: 15px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  background: var(--mb-surface-container-lowest);
+  color: var(--mb-on-surface);
+  font: 15px/24px system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, "DejaVu Sans", sans-serif;
   overflow-wrap: anywhere;
 }
 
+/* Headings on the type scale (ui-style §2): the page's title 22px, a section's 18px, then 15px and 13px, all at 600. */
 :where(h1, h2, h3, h4) {
   margin: 1.4em 0 0.5em;
-  line-height: 1.25;
+  font-weight: 600;
 }
 
 :where(h1) {
   margin-top: 0;
-  font-size: 26px;
+  font-size: 22px;
+  line-height: 28px;
 }
 
 :where(h2) {
-  font-size: 20px;
+  font-size: 18px;
+  line-height: 24px;
 }
 
 :where(h3) {
-  font-size: 16px;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+:where(h4) {
+  font-size: 13px;
+  line-height: 18px;
+}
+
+:where(b, strong, th) {
+  font-weight: 600;
 }
 
 :where(p, ul, ol, table, figure, blockquote) {
@@ -44,7 +80,7 @@
 }
 
 :where(a) {
-  color: #0b6dd3;
+  color: var(--mb-link);
 }
 
 :where(img, video, canvas, svg) {
@@ -61,65 +97,74 @@
 }
 
 :where(figcaption) {
-  color: #5f6368;
-  font-size: 13px;
+  color: var(--mb-on-surface-variant);
+  font-size: 12px;
+  line-height: 18px;
 }
 
 :where(table) {
   width: 100%;
   border-collapse: collapse;
   font-size: 14px;
+  line-height: 22px;
 }
 
 :where(th, td) {
   padding: 8px 10px;
-  border: 1px solid #dadce0;
+  border: 1px solid var(--mb-outline-variant);
   text-align: left;
   vertical-align: top;
 }
 
 :where(th) {
-  background: #f1f3f4;
+  background: var(--mb-surface-container);
 }
 
 :where(blockquote) {
   padding-left: 14px;
-  border-left: 3px solid #dadce0;
-  color: #5f6368;
+  border-left: 2px solid var(--mb-outline-variant);
+  color: var(--mb-on-surface-variant);
 }
 
 :where(code) {
-  padding: 1px 5px;
-  border-radius: 6px;
-  background: #f1f3f4;
-  font-size: 0.9em;
+  padding: 2px 6px;
+  border-radius: 8px;
+  background: var(--mb-surface-container);
+  font-size: 13px;
 }
 
 :where(button, input, select, textarea) {
   font: inherit;
 }
 
+/* The focus ring (ui-style §10), on everything a keyboard reaches. */
+:where(:focus-visible) {
+  outline: 2px solid var(--mb-secondary);
+  outline-offset: 2px;
+}
+
+/* A callout: a panel in the secondary container. */
 :where(aside) {
   margin: 0 0 14px;
   padding: 12px 16px;
-  border-left: 4px solid #0b6dd3;
   border-radius: 12px;
-  background: #eef5fd;
+  background: var(--mb-secondary-container);
+  color: var(--mb-on-secondary-container);
 }
 
-/* An unverified fact: the text, then a small orange tag. */
+/* An unverified fact: the text, then a small warning tag. */
 :where(.unverified) {
-  text-decoration: underline dotted #e8710a;
+  text-decoration: underline dotted var(--mb-warning);
 }
 
 :where(.unverified)::after {
   content: "unverified";
   display: inline-block;
   margin-left: 6px;
-  padding: 0 7px;
-  border-radius: 999px;
-  background: #feefe3;
-  color: #b45309;
+  padding: 0 8px;
+  border-radius: 9px;
+  background: var(--mb-warning-container);
+  color: var(--mb-on-warning-container);
   font-size: 11px;
   font-weight: 600;
   line-height: 18px;
@@ -137,8 +182,8 @@
   display: block;
   margin: 18px 0 8px;
   padding-bottom: 4px;
-  border-bottom: 2px solid #1c1c1c;
-  font-weight: 700;
+  border-bottom: 2px solid var(--mb-on-surface);
+  font-weight: 600;
 }
 
 :where(.mb-js section.tabs > section) {
@@ -158,7 +203,7 @@
   gap: 4px;
   margin-bottom: 14px;
   overflow-x: auto;
-  border-bottom: 1px solid #dadce0;
+  border-bottom: 1px solid var(--mb-outline-variant);
 }
 
 :where(.mb-tabbar button) {
@@ -166,18 +211,23 @@
   border: 0;
   border-bottom: 2px solid transparent;
   background: none;
-  color: #5f6368;
-  font-weight: 600;
+  color: var(--mb-on-surface-variant);
   white-space: nowrap;
   cursor: pointer;
 }
 
 :where(.mb-tabbar button[aria-selected="true"]) {
-  border-bottom-color: #1c1c1c;
-  color: #1c1c1c;
+  border-bottom-color: var(--mb-on-surface);
+  color: var(--mb-on-surface);
+  font-weight: 600;
 }
 
-/* A numbered timeline: a step number, the bold time and title, then a grey detail line. */
+/* The tab row scrolls, which would clip a ring outside a tab: it goes inside (ui-style §10). */
+:where(.mb-tabbar button:focus-visible) {
+  outline-offset: -2px;
+}
+
+/* A numbered timeline: a step number, the time and title, then a detail line in the secondary colour. */
 :where(ol.timeline) {
   padding: 0;
   list-style: none;
@@ -189,7 +239,7 @@
   min-height: 30px;
   margin: 0 0 16px;
   padding-left: 44px;
-  color: #5f6368;
+  color: var(--mb-on-surface-variant);
   counter-increment: mb-step;
 }
 
@@ -203,8 +253,8 @@
   height: 28px;
   place-items: center;
   border-radius: 50%;
-  background: #1c1c1c;
-  color: #fff;
+  background: var(--mb-inverse-surface);
+  color: var(--mb-inverse-on-surface);
   font-size: 13px;
   font-weight: 600;
 }
@@ -216,20 +266,20 @@
   bottom: -14px;
   left: 13px;
   width: 2px;
-  background: #e3e3e3;
+  background: var(--mb-outline-variant);
 }
 
 :where(ol.timeline > li > b, ol.timeline > li > strong) {
   display: block;
-  color: #1c1c1c;
+  color: var(--mb-on-surface);
 }
 
-/* A checklist: rows with a switch in a rounded box, a counter and Reset (the helper adds them). */
+/* A checklist: rows with Mercbot's switch in a panel, a counter and Reset (the helper adds them). */
 :where(ul.checklist) {
   padding: 0;
   overflow: hidden;
-  border: 1px solid #dadce0;
-  border-radius: 16px;
+  border: 1px solid var(--mb-outline-variant);
+  border-radius: 12px;
   list-style: none;
 }
 
@@ -237,25 +287,26 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 11px 16px;
-  border-top: 1px solid #ececec;
+  padding: 12px 16px;
+  border-top: 1px solid var(--mb-outline-variant);
 }
 
 :where(ul.checklist > li:first-child) {
   border-top: 0;
 }
 
+/* Without scripts, the switch drawn as it would look. */
 :where(ul.checklist > li)::before {
   content: "";
   flex: none;
-  width: 30px;
-  height: 18px;
-  border-radius: 9px;
-  background: #c4c7c5 radial-gradient(circle at 9px 9px, #fff 6px, transparent 7px);
+  width: 36px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--mb-surface-container-highest) radial-gradient(circle at 10px 10px, var(--mb-surface-container-lowest) 8px, transparent 8.5px);
 }
 
 :where(ul.checklist > li[data-done])::before {
-  background: #0b6dd3 radial-gradient(circle at 21px 9px, #fff 6px, transparent 7px);
+  background: var(--mb-link) radial-gradient(circle at 26px 10px, var(--mb-surface-container-lowest) 8px, transparent 8.5px);
 }
 
 :where(.mb-js ul.checklist > li)::before {
@@ -263,17 +314,18 @@
 }
 
 :where(ul.checklist > li[data-done]) {
-  color: #5f6368;
+  color: var(--mb-on-surface-variant);
 }
 
+/* Mercbot's switch (ui-style §6): a 36 by 20px track, link blue when on, a 16px knob. */
 :where(.mb-switch) {
   position: relative;
   flex: none;
-  width: 30px;
-  height: 18px;
+  width: 36px;
+  height: 20px;
   margin: 0;
-  border-radius: 9px;
-  background: #c4c7c5;
+  border-radius: 10px;
+  background: var(--mb-surface-container-highest);
   appearance: none;
   cursor: pointer;
   transition: background 0.15s;
@@ -283,32 +335,28 @@
 :where(.mb-switch)::before {
   content: "";
   position: absolute;
-  inset: -15px -9px;
+  inset: -14px -6px;
 }
 
 :where(.mb-switch)::after {
   content: "";
   position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 12px;
-  height: 12px;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--mb-surface-container-lowest);
+  box-shadow: 0 1px 2px rgba(var(--mb-shadow), 0.2);
   transition: transform 0.15s;
 }
 
 :where(.mb-switch:checked) {
-  background: #0b6dd3;
+  background: var(--mb-link);
 }
 
 :where(.mb-switch:checked)::after {
-  transform: translateX(12px);
-}
-
-:where(.mb-switch:focus-visible) {
-  outline: 2px solid #0b6dd3;
-  outline-offset: 2px;
+  transform: translateX(16px);
 }
 
 :where(.mb-checklist-bar) {
@@ -316,67 +364,80 @@
   align-items: center;
   justify-content: space-between;
   margin: -6px 4px 16px;
-  color: #5f6368;
-  font-size: 13px;
+  color: var(--mb-on-surface-variant);
+  font-size: 12px;
+  line-height: 18px;
 }
 
+/* Reset (and Undo): a low-emphasis text button. */
 :where(.mb-checklist-bar button) {
   padding: 4px 8px;
   border: 0;
+  border-radius: 8px;
   background: none;
-  color: #0b6dd3;
-  font-weight: 600;
+  color: var(--mb-on-surface);
+  font-size: 13px;
+  line-height: 18px;
   cursor: pointer;
 }
 
-/* A link card: a link icon, the title, the site's domain in grey and an outward arrow. */
+:where(.mb-checklist-bar button:hover) {
+  background: var(--mb-surface-container-high);
+}
+
+/* A link card: a link icon, the title, the site's domain in the secondary colour and an outward arrow. */
 :where(a.card) {
   display: flex;
   align-items: center;
   gap: 12px;
   margin: 0 0 10px;
   padding: 12px 16px;
-  border: 1px solid #dadce0;
-  border-radius: 16px;
-  color: #1c1c1c;
+  border: 1px solid var(--mb-outline-variant);
+  border-radius: 12px;
+  color: var(--mb-on-surface);
   font-weight: 600;
   text-decoration: none;
 }
 
+/* The icon's ink is on-surface-variant's colour: a picture can't take the role by name. */
 :where(a.card)::before {
   content: "";
   flex: none;
   width: 32px;
   height: 32px;
-  border-radius: 10px;
-  background: #f1f3f4 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%235f6368' d='M10.6 13.4a1 1 0 0 1 0-1.4l3.5-3.5a1 1 0 1 1 1.4 1.4L12 13.4a1 1 0 0 1-1.4 0ZM8.5 18.5a3.5 3.5 0 0 1-2.5-6l2.1-2.1a1 1 0 0 1 1.4 1.4l-2.1 2.1a1.5 1.5 0 0 0 2.1 2.1l2.1-2.1a1 1 0 0 1 1.4 1.4L10.9 17.5a3.5 3.5 0 0 1-2.4 1Zm6.4-4.9a1 1 0 0 1-.7-1.7l2.1-2.1a1.5 1.5 0 0 0-2.1-2.1l-2.1 2.1a1 1 0 0 1-1.4-1.4L12.8 6.3a3.5 3.5 0 0 1 4.9 4.9l-2.1 2.1a1 1 0 0 1-.7.3Z'/%3E%3C/svg%3E") center / 18px no-repeat;
+  border-radius: 8px;
+  background: var(--mb-surface-container) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%2344474e' d='M10.6 13.4a1 1 0 0 1 0-1.4l3.5-3.5a1 1 0 1 1 1.4 1.4L12 13.4a1 1 0 0 1-1.4 0ZM8.5 18.5a3.5 3.5 0 0 1-2.5-6l2.1-2.1a1 1 0 0 1 1.4 1.4l-2.1 2.1a1.5 1.5 0 0 0 2.1 2.1l2.1-2.1a1 1 0 0 1 1.4 1.4L10.9 17.5a3.5 3.5 0 0 1-2.4 1Zm6.4-4.9a1 1 0 0 1-.7-1.7l2.1-2.1a1.5 1.5 0 0 0-2.1-2.1l-2.1 2.1a1 1 0 0 1-1.4-1.4L12.8 6.3a3.5 3.5 0 0 1 4.9 4.9l-2.1 2.1a1 1 0 0 1-.7.3Z'/%3E%3C/svg%3E") center / 18px no-repeat;
 }
 
 :where(a.card)::after {
   content: attr(data-domain) "  \2197";
   margin-left: auto;
-  color: #5f6368;
-  font-size: 13px;
+  color: var(--mb-on-surface-variant);
+  font-size: 12px;
   font-weight: 400;
   white-space: nowrap;
 }
 
-/* The doorway to an app: a button that opens the app in its own view. */
+/* The doorway to an app: Mercbot's dark pill button (ui-style §6), which opens the app in its own view. */
 :where(a.app, button.app) {
   display: inline-flex;
+  box-sizing: border-box;
   align-items: center;
   gap: 6px;
-  padding: 8px 18px;
+  height: 30px;
+  padding: 0 14px;
   border: 0;
-  border-radius: 999px;
-  background: #1c1c1c;
-  color: #fff;
-  font-weight: 600;
+  border-radius: 15px;
+  background: var(--mb-inverse-surface);
+  color: var(--mb-inverse-on-surface);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 18px;
   text-decoration: none;
   cursor: pointer;
 }
 
-@media (max-width: 600px) {
+@media (max-width: 599px) {
   :where(body) {
     padding: 20px 16px 32px;
   }

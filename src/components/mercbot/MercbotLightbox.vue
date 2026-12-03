@@ -2,6 +2,7 @@
 import { ref } from "vue";
 import { useEscapeToClose } from "./useEscapeToClose.js";
 import { useViewerFocus } from "./useViewerFocus.js";
+import MercbotIconButton from "./MercbotIconButton.vue";
 
 // A screenshot shown large: caption below, download and close at the top right.
 const props = defineProps({
@@ -19,8 +20,8 @@ useViewerFocus(root);
 <template>
   <v-theme-provider ref="root" theme="dark" with-background class="mb-lightbox" role="dialog" aria-modal="true" aria-label="Screenshot" @click.self="emit('close')">
     <div class="mb-lightbox__buttons">
-      <a class="mb-lightbox__button" :href="props.src" :download="fileName" aria-label="Download"><v-icon icon="$download" size="18" /></a>
-      <button type="button" class="mb-lightbox__button" aria-label="Close" @click="emit('close')"><v-icon icon="$close" size="18" /></button>
+      <MercbotIconButton icon="$download" label="Download" tone="secondary" size="small" :icon-size="18" :href="props.src" :download="fileName" />
+      <MercbotIconButton icon="$close" label="Close" tone="secondary" size="small" :icon-size="18" @click="emit('close')" />
     </div>
     <figure class="mb-lightbox__figure">
       <img :src="src" :alt="caption">
@@ -49,19 +50,6 @@ useViewerFocus(root);
   gap: 8px;
 }
 
-.mb-lightbox__button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border: 0;
-  border-radius: 50%;
-  background: rgba(var(--v-theme-on-surface), 0.16);
-  color: rgb(var(--v-theme-on-surface));
-  cursor: pointer;
-}
-
 .mb-lightbox__figure {
   display: flex;
   flex-direction: column;
@@ -75,7 +63,7 @@ useViewerFocus(root);
 .mb-lightbox__figure img {
   max-width: 100%;
   max-height: calc(100vh - 160px);
-  border-radius: 6px;
+  border-radius: 8px;
 }
 
 .mb-lightbox__figure figcaption {

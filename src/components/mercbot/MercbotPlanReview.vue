@@ -5,6 +5,7 @@ import TemplateContents from "../templates/TemplateContents.vue";
 import { templatesApi } from "../templates/templatesApi.js";
 import { appsApi } from "../apps/appsApi.js";
 import MercbotAvatar from "./MercbotAvatar.vue";
+import MercbotPill from "./MercbotPill.vue";
 import MercbotTemplateDraft from "./MercbotTemplateDraft.vue";
 import MercbotTemplateTag from "./MercbotTemplateTag.vue";
 import { addLabel, appOf, appsFor } from "./teamChoice.js";
@@ -205,16 +206,16 @@ function add() {
       <form class="mb-plan__change" @submit.prevent="change">
         <label for="mb-plan-change">Not quite right?</label>
         <input id="mb-plan-change" v-model="changeWords" maxlength="600" placeholder="Tell Mercbot what to change…" :disabled="asking || busy">
-        <button v-pending="asking" type="submit" class="mb-ctemp__button" :disabled="!changeWords.trim() || busy">{{ asking ? "Changing…" : "Change" }}</button>
+        <MercbotPill v-pending="asking" type="submit" :disabled="!changeWords.trim() || busy">{{ asking ? "Changing…" : "Change" }}</MercbotPill>
       </form>
     </div>
     <p v-if="error || failure" class="mb-ctemp__error" role="alert">{{ error || failure }}</p>
     <div class="mb-ctemp__foot">
       <span v-if="waiting" class="mb-ctemp__hint">Waiting for the new templates…</span>
-      <button type="button" class="mb-ctemp__button" :disabled="busy" @click="emit('back')">Back</button>
-      <button v-pending="busy" type="button" class="mb-ctemp__button mb-ctemp__button--primary" :disabled="!ready || asking" @click="add">
+      <MercbotPill :disabled="busy" @click="emit('back')">Back</MercbotPill>
+      <MercbotPill v-pending="busy" tone="dark" :disabled="!ready || asking" @click="add">
         {{ addLabel(adding.length, busy) }}
-      </button>
+      </MercbotPill>
     </div>
   </template>
 </template>
@@ -259,7 +260,7 @@ function add() {
 .mb-plan__bot {
   padding: 10px 12px;
   border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 14px;
+  border-radius: 12px;
 }
 
 .mb-plan__pick {
@@ -315,7 +316,7 @@ function add() {
 
 .mb-plan__badge {
   padding: 0 8px;
-  border-radius: 10px;
+  border-radius: 9px;
   background: rgb(var(--v-theme-surface-container-high));
   font-size: 11px;
   line-height: 18px;
@@ -348,8 +349,14 @@ function add() {
   font: inherit;
   font-size: 13px;
   font-weight: 600;
-  color: rgb(var(--v-theme-primary));
+  color: rgb(var(--v-theme-link));
   cursor: pointer;
+}
+
+.mb-plan__link:focus-visible,
+.mb-plan__change input:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 
 .mb-plan__app {
@@ -376,7 +383,7 @@ function add() {
   min-width: 0;
   padding: 6px 10px;
   border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 10px;
+  border-radius: 8px;
   background: transparent;
   font: inherit;
   color: inherit;

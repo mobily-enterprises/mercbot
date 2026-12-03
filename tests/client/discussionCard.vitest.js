@@ -50,7 +50,8 @@ async function shown(message, { me = "2", manages = false } = {}) {
   return {
     status: text(/mb-discussion__status[^>]*>([\s\S]*?)<\/span>/u.exec(html)?.[1] ?? ""),
     line: text(/<p class="mb-discussion__line">([\s\S]*?)<\/p>/u.exec(html)?.[1] ?? ""),
-    buttons: [...html.matchAll(/<button[^>]*class="mb-discussion__button[^"]*"[^>]*>([\s\S]*?)<\/button>/gu)].map(([, inside]) => text(inside))
+    // Its actions are the shared pills (MercbotPill), the rounds' choice being radios of its own.
+    buttons: [...html.matchAll(/<button[^>]*class="mb-set-pill[^"]*"[^>]*>([\s\S]*?)<\/button>/gu)].map(([, inside]) => text(inside))
   };
 }
 

@@ -1,5 +1,6 @@
 <script setup>
-import { computed, defineAsyncComponent, inject, reactive, ref } from "vue";
+import { computed, defineAsyncComponent, h, inject, reactive, ref } from "vue";
+import { VSkeletonLoader } from "vuetify/components/VSkeletonLoader";
 import AppForm from "./AppForm.vue";
 import AppSwipeRow from "./AppSwipeRow.vue";
 import AppDialog from "./AppDialog.vue";
@@ -9,6 +10,7 @@ import AppPictureFailed from "./AppPictureFailed.vue";
 import { groupRows } from "./appLists.js";
 import MercbotConfirmDialog from "@/components/mercbot/MercbotConfirmDialog.vue";
 import MercbotTooltip from "@/components/mercbot/MercbotTooltip.vue";
+import { useShellWindowSizeClass } from "@jskit-ai/shell-web/client/composables/useShellWindowSizeClass";
 import { EVERY_GROUPS, isCalculated, progressPercent } from "@local/apps/shared";
 import { FIELD_REFERENCE, ICON_PATHS, dayText, emptyOf, groupLabel, isDay, listProblem, refersToRemovedField, showValue } from "./appRuntime.js";
 import { APP_FORM_KEY, APP_LAYER_KEY, APP_SCREEN_KEY, NO_APP_FORM } from "./screenKeys.js";
@@ -18,7 +20,9 @@ import { TONE_COLOURS, TONE_ICONS, namedColourStyle } from "./appColours.js";
 import { useTheme } from "vuetify";
 
 // Chart.js loads only on screens that show a chart.
-const AppChart = defineAsyncComponent(() => import("./AppChart.vue"));
+// While a chart's code loads, its place holds a skeleton in its shape (docs/ui-style.md, section 9), never an empty card.
+const ChartLoading = { name: "AppChartLoading", render: () => h(VSkeletonLoader, { type: "image", height: 260 }) };
+const AppChart = defineAsyncComponent({ loadingComponent: ChartLoading, delay: 0, loader: () => import("./AppChart.vue") });
 // Boards, calendars and timelines (D-140) load only on screens that show one.
 const AppBoard = defineAsyncComponent(() => import("./AppBoard.vue"));
 const AppCalendar = defineAsyncComponent(() => import("./AppCalendar.vue"));
@@ -198,6 +202,10 @@ const groups = computed(() => {
 // A row's swipe (D-165), also its button for a mouse or keyboard: its steps on the row, then its label with Undo for
 // 5 seconds, which runs its undo steps on the same row.
 const rowButtons = computed(() => Boolean(props.node.rowActions?.length || props.node.swipe));
+// A table row's action with an icon, in a compact window: an icon button named with its row, its label its tooltip, as a
+// swipe's button is, so the actions pinned at the table's end stay narrow (UI pass).
+const { isCompact } = useShellWindowSizeClass();
+const rowIconButton = computed(() => Boolean(props.rowItem) && isCompact.value && Boolean(ICON_PATHS[props.node.icon]));
 // A row's buttons are named with its item, its first column's words ("Got it: Milk", D-173), so a screen reader hears
 // which row's, as a list's are.
 const rowName = (record) => {
@@ -271,7 +279,22 @@ function undoSwipe() {
     <v-spacer v-else-if="node.type === 'spacer'" />
 
     <template v-else-if="node.type === 'button'">
+      <MercbotTooltip v-if="rowIconButton" :text="String(value(node.label) ?? '')">
+        <template #default="{ props: tip }">
+          <v-btn
+            v-bind="tip"
+            variant="text"
+            size="small"
+            :icon="ICON_PATHS[node.icon]"
+            :disabled="value(node.disabled) === true"
+            v-pending="pressing"
+            :aria-label="`${value(node.label)}: ${rowItem}`"
+            @click.stop="pressButton()"
+          />
+        </template>
+      </MercbotTooltip>
       <v-btn
+        v-else
         :color="node.emphasis === 'primary' ? 'primary' : undefined"
         :variant="node.emphasis === 'primary' ? 'flat' : 'text'"
         :prepend-icon="ICON_PATHS[node.icon]"
@@ -325,7 +348,7 @@ function undoSwipe() {
           @update:model-value="searchFor"
         />
       </div>
-      <v-table hover>
+      <v-table hover class="app-table">
         <thead>
           <tr>
             <th v-for="column in columns" :key="column.label" :aria-sort="sortMark(column) === '▲' ? 'ascending' : sortMark(column) === '▼' ? 'descending' : undefined">
@@ -370,14 +393,14 @@ function undoSwipe() {
                   width="40"
                   height="40"
                   cover
-                  rounded="sm"
+                  rounded="lg"
                   class="bg-surface-container-low"
                   @error="pictureFailed(pictureOf(column.value, record, rowScope(record).table).path)"
                 />
                 <v-chip v-else-if="column.display === 'chip'" size="small" variant="tonal">{{ shown(column.value, rowScope(record), record, rowScope(record).table) }}</v-chip>
                 <template v-else>{{ shown(column.value, rowScope(record), record, rowScope(record).table) }}</template>
               </td>
-              <td v-if="rowButtons" class="text-right text-no-wrap">
+              <td v-if="rowButtons" class="app-actions-cell text-right text-no-wrap">
                 <MercbotTooltip v-if="node.swipe && swipeIcon" :text="node.swipe.label">
                   <template #default="{ props: tip }">
                     <v-btn
@@ -579,6 +602,22 @@ function undoSwipe() {
 }
 .app-actions-column {
   width: 1%;
+}
+/* A table in a compact window (a record's lines: date, category, what, amount, Edit, Remove): each cell keeps its words
+   on one line rather than wrapping them word by word, the table scrolls sideways in its own box, and its row actions stay
+   pinned at its end, on the table's surface, so Edit and Remove are always in reach (UI pass). */
+@media (max-width: 599px) {
+  .app-table td,
+  .app-table th {
+    white-space: nowrap;
+  }
+  .app-table .app-actions-cell,
+  .app-table .app-actions-column {
+    position: sticky;
+    right: 0;
+    z-index: 1;
+    background: rgb(var(--v-theme-surface));
+  }
 }
 /* A toolbar row's fields: a search box takes at least 280px and a field 160px, growing into the line; past that the
    row wraps, so on a phone the search has its own line. */

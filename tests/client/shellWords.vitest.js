@@ -49,7 +49,8 @@ describe("connecting an app from a chat's card", () => {
     const plugin = { id: "gmail", name: "Gmail", oauth: true, accounts: [], logo: "" };
     const { html } = await rendered(MercbotConnectExplainer, { modelValue: true, plugin, botName: "Chef" });
     expect(textOf(/<h2[^>]*>([\s\S]*?)<\/h2>/u.exec(html)?.[1])).toBe("Connect Gmail to Mercbot");
-    expect(html).toContain('aria-label="Connect Gmail to Mercbot"');
+    // It is the shared dialog frame, named by its title (aria-labelledby).
+    expect(html).toMatch(/aria-labelledby="([^"]+)"[\s\S]*<h2 id="\1"[^>]*>Connect Gmail to Mercbot</u);
   });
 });
 

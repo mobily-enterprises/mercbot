@@ -4,7 +4,7 @@
   "category": "Support",
   "kind": "add",
   "description": "Read and answer support tickets.",
-  "color": "#8F59F9",
+  "color": "#7E3FB2",
   "icon": "support",
   "recommended": false,
   "connectors": [

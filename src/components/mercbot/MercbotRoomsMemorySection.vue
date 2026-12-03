@@ -22,7 +22,7 @@ const expanded = ref(false);
 <template>
   <section class="mb-memory" aria-labelledby="mb-memory-title">
     <p id="mb-memory-title" class="mb-memory__label">Rooms memory</p>
-    <div v-if="!loaded && !loadFailed" class="mb-memory__skeleton" aria-label="Loading rooms memory" />
+    <v-skeleton-loader v-if="!loaded && !loadFailed" type="list-item-two-line" class="mb-memory__skeleton" aria-busy="true" aria-label="Loading rooms memory" />
     <p v-else-if="loadFailed" class="mb-memory__sentence" role="alert">
       {{ bot.name }}'s rooms memory couldn't be loaded.
       <button type="button" class="mb-memory__link" @click="load">Try again</button>

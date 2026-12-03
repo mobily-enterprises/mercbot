@@ -247,6 +247,11 @@ async function remove() {
   color: rgb(var(--v-theme-on-surface));
 }
 
+.mb-site-set__field input:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
+}
+
 .mb-site-set__problem {
   margin: 10px 0 0;
   font-size: 13px;

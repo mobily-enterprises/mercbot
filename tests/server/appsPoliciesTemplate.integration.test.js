@@ -21,5 +21,5 @@ test("an app on the old Policies and reviews takes the new template and keeps ev
   const query = async (screen, name, params = {}) => (await home.apps.runtime.query(ctx, { slug: app.slug, screen, query: name, params })).records;
   const shown = async (screen, name, field, params = {}) => (await query(screen, name, params)).map((row) => row[field]);
   assert.deepEqual(await shown("policies", "policies_shown", "title"), ["Data"]);
-  assert.deepEqual(await shown("due", "policies_shown", "title"), ["Data"]);
+  assert.deepEqual(await shown("policies", "policies_shown_2", "title"), ["Data"]);
 });

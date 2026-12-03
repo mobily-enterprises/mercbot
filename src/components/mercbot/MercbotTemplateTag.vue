@@ -72,11 +72,11 @@ const label = computed(() => {
   height: 16px;
   padding: 0 6px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 8px;
   background: rgb(var(--v-theme-surface-container-high));
   font: inherit;
   font-size: 11px;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 16px;
   color: rgb(var(--v-theme-on-surface-variant));
   white-space: nowrap;
@@ -105,7 +105,7 @@ const label = computed(() => {
 
 .mb-ttag__plus {
   margin-left: -2px;
-  font-weight: 700;
+  font-weight: 600;
   color: rgb(var(--v-theme-primary));
 }
 

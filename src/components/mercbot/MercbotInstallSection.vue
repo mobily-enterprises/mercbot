@@ -107,10 +107,11 @@ function install() {
 
 .mb-install--compact .mb-install__button {
   width: auto;
-  height: 32px;
+  height: 30px;
   margin: 0;
-  padding: 0 16px;
-  border-radius: 16px;
+  padding: 0 14px;
+  border-radius: 15px;
   font-size: 13px;
+  font-weight: 400;
 }
 </style>

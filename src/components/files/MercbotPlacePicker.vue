@@ -1,16 +1,16 @@
 <script setup>
 import { computed, ref, watch } from "vue";
-import { useDisplay } from "vuetify";
 import { fileKind, formatSize } from "../mercbot/filesApi.js";
 import { saidByServer } from "../mercbot/accountApi.js";
+import MercbotDialogFrame from "../mercbot/MercbotDialogFrame.vue";
+import MercbotPill from "../mercbot/MercbotPill.vue";
 import { nameOf, pickerAction, pickerLabel, pickerRefusal, useFolderListing, usePlaceSearch } from "./filePlaces.js";
-import { useReturnFocus } from "../mercbot/useReturnFocus.js";
 
 // The one place picker (D-47): a place, then a folder in it, for Copy to… and Move to… ("Copy here", "Move here"), or,
 // for Add from files in a chat's message box, files in any place ("Add 2 files"). It only chooses; whoever opened it
-// copies or moves (useFileTransfer).
+// copies or moves (useFileTransfer). It is the shared dialog frame (MercbotDialogFrame.vue), full screen on a phone, which
+// gives the focus back to what opened it.
 const open = defineModel({ type: Boolean, default: false });
-useReturnFocus(open);
 const props = defineProps({
   // "copy", "move" or "add".
   mode: { type: String, required: true },
@@ -31,7 +31,6 @@ const emit = defineEmits(["choose", "search"]);
 // Older chats are found by name, on the server, as the person types.
 const placeSearch = usePlaceSearch((text) => emit("search", text));
 
-const display = useDisplay();
 const { at, current, failure, crumbs, go, reload } = useFolderListing();
 const placeKey = ref("");
 // Files chosen to add, from any place: { item, path, size, key }.
@@ -82,72 +81,69 @@ function choose() {
 </script>
 
 <template>
-  <v-dialog v-model="open" :max-width="display.xs.value ? undefined : 520" :fullscreen="display.xs.value">
-    <v-card :title="heading" class="mb-picker">
-      <v-card-text class="mb-picker__body">
-        <div v-if="!places" class="mb-picker__skeleton" aria-hidden="true" />
-        <template v-else>
-          <v-text-field
-            v-if="more"
-            v-model="placeSearch"
-            label="Find a room or chat"
-            prepend-inner-icon="$search"
-            variant="outlined"
-            density="compact"
-            hide-details
-            clearable
-          />
-          <!-- readable-check: allow selection-field - data: the places the browser already read, by key -->
-          <v-select
-            :model-value="placeKey"
-            :items="offered"
-            :item-title="pickerLabel"
-            item-value="key"
-            label="Place"
-            variant="outlined"
-            density="comfortable"
-            hide-details
-            @update:model-value="choosePlace"
-          />
-          <nav class="mb-picker__crumbs" aria-label="Folders">
-            <template v-for="(crumb, index) in crumbs" :key="crumb.path">
-              <v-icon v-if="index" icon="$chevronRight" size="14" class="mb-picker__sep" />
-              <button type="button" class="mb-picker__crumb" :class="{ 'mb-picker__crumb--here': crumb.path === at?.folder }" @click="go(place, crumb.path)">{{ crumb.label }}</button>
-            </template>
-          </nav>
-          <p v-if="failure" class="mb-picker__note" role="alert">
-            {{ saidByServer(failure, "The folder couldn't load.") }}
-            <v-btn size="small" variant="text" @click="reload">Try again</v-btn>
-          </p>
-          <div v-else-if="!current" class="mb-picker__skeleton" aria-hidden="true" />
-          <p v-else-if="!folders.length && !files.length" class="mb-picker__note">{{ adding ? "No files here." : "No folders in here." }}</p>
-          <ul v-else class="mb-picker__list">
-            <li v-for="entry in folders" :key="entry.path">
-              <button type="button" class="mb-picker__row" @click="go(place, entry.path)">
-                <v-icon icon="$folder" size="18" class="mb-picker__icon" />
-                <span class="mb-picker__name">{{ nameOf(entry.path) }}</span>
-                <v-icon icon="$chevronRight" size="18" class="mb-picker__icon" />
-              </button>
-            </li>
-            <li v-for="entry in files" :key="entry.path">
-              <label class="mb-picker__row">
-                <v-checkbox-btn :model-value="isChosen(entry)" density="compact" :aria-label="`Add ${nameOf(entry.path)}`" @update:model-value="toggle(entry)" />
-                <v-icon :icon="fileKind(entry.path).icon" size="18" class="mb-picker__icon" />
-                <span class="mb-picker__name">{{ nameOf(entry.path) }}</span>
-                <span class="mb-picker__meta">{{ formatSize(entry.size) }}</span>
-              </label>
-            </li>
-          </ul>
-          <p v-if="refusal" class="mb-picker__note">{{ refusal }}</p>
-        </template>
-      </v-card-text>
-      <v-card-actions>
-        <v-spacer />
-        <v-btn variant="text" @click="open = false">Cancel</v-btn>
-        <v-btn color="primary" variant="flat" :disabled="!ready" @click="choose">{{ actionLabel }}</v-btn>
-      </v-card-actions>
-    </v-card>
-  </v-dialog>
+  <MercbotDialogFrame :open="open" :title="heading" @close="open = false">
+    <div class="mb-picker mb-picker__body">
+      <div v-if="!places" class="mb-picker__skeleton" aria-hidden="true" />
+      <template v-else>
+        <v-text-field
+          v-if="more"
+          v-model="placeSearch"
+          label="Find a room or chat"
+          prepend-inner-icon="$search"
+          variant="outlined"
+          density="compact"
+          hide-details
+          clearable
+        />
+        <!-- readable-check: allow selection-field - data: the places the browser already read, by key -->
+        <v-select
+          :model-value="placeKey"
+          :items="offered"
+          :item-title="pickerLabel"
+          item-value="key"
+          label="Place"
+          variant="outlined"
+          density="comfortable"
+          hide-details
+          @update:model-value="choosePlace"
+        />
+        <nav class="mb-picker__crumbs" aria-label="Folders">
+          <template v-for="(crumb, index) in crumbs" :key="crumb.path">
+            <v-icon v-if="index" icon="$chevronRight" size="14" class="mb-picker__sep" />
+            <button type="button" class="mb-picker__crumb" :class="{ 'mb-picker__crumb--here': crumb.path === at?.folder }" @click="go(place, crumb.path)">{{ crumb.label }}</button>
+          </template>
+        </nav>
+        <v-alert v-if="failure" type="error" variant="tonal" density="compact" role="alert">
+          {{ saidByServer(failure, "The folder couldn't load.") }}
+          <template #append><v-btn size="small" variant="text" @click="reload">Try again</v-btn></template>
+        </v-alert>
+        <div v-else-if="!current" class="mb-picker__skeleton" aria-hidden="true" />
+        <p v-else-if="!folders.length && !files.length" class="mb-picker__note">{{ adding ? "No files here." : "No folders in here." }}</p>
+        <ul v-else class="mb-picker__list">
+          <li v-for="entry in folders" :key="entry.path">
+            <button type="button" class="mb-picker__row" @click="go(place, entry.path)">
+              <v-icon icon="$folder" size="18" class="mb-picker__icon" />
+              <span class="mb-picker__name">{{ nameOf(entry.path) }}</span>
+              <v-icon icon="$chevronRight" size="18" class="mb-picker__icon" />
+            </button>
+          </li>
+          <li v-for="entry in files" :key="entry.path">
+            <label class="mb-picker__row">
+              <v-checkbox-btn :model-value="isChosen(entry)" density="compact" :aria-label="`Add ${nameOf(entry.path)}`" @update:model-value="toggle(entry)" />
+              <v-icon :icon="fileKind(entry.path).icon" size="18" class="mb-picker__icon" />
+              <span class="mb-picker__name">{{ nameOf(entry.path) }}</span>
+              <span class="mb-picker__meta">{{ formatSize(entry.size) }}</span>
+            </label>
+          </li>
+        </ul>
+        <p v-if="refusal" class="mb-picker__note">{{ refusal }}</p>
+      </template>
+    </div>
+    <template #actions>
+      <MercbotPill @click="open = false">Cancel</MercbotPill>
+      <MercbotPill tone="dark" :disabled="!ready" @click="choose">{{ actionLabel }}</MercbotPill>
+    </template>
+  </MercbotDialogFrame>
 </template>
 
 <style scoped>
@@ -166,7 +162,7 @@ function choose() {
 .mb-picker__crumb {
   padding: 2px 4px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 8px;
   background: none;
   color: rgb(var(--v-theme-on-surface-variant));
   font: inherit;

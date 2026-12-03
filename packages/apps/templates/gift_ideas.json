@@ -136,7 +136,7 @@
           {
             "type": "supporting",
             "label": "Given",
-            "narrow": "hidden",
+            "narrow": "below",
             "content": [
               {
                 "type": "records",
@@ -150,7 +150,6 @@
                 "title": "=row.idea",
                 "supporting": "=row.for_whom",
                 "image": "=row.for_whom",
-                "colour": "=occasion_colour(row.occasion)",
                 "open": "gift",
                 "add": false,
                 "empty": "Gifts you give show here."
@@ -302,7 +301,7 @@
             "title": "=row.title",
             "chip": {
               "value": "=row.amount > 0 ? \"About \" + money(row.amount) : \"\"",
-              "tone": "teal"
+              "tone": "neutral"
             },
             "supporting": "=row.person",
             "tick": {
@@ -360,7 +359,7 @@
           {
             "type": "supporting",
             "label": "Already given",
-            "narrow": "hidden",
+            "narrow": "below",
             "content": [
               {
                 "type": "records",
@@ -465,7 +464,7 @@
         "params": [
           "status"
         ],
-        "formula": "=status == \"Given\" ? \"success\" : status == \"Wrapped\" ? \"purple\" : status == \"Bought\" ? \"primary\" : \"neutral\""
+        "formula": "=status == \"Given\" ? \"success\" : status == \"Wrapped\" ? \"primary\" : status == \"Bought\" ? \"primary\" : \"neutral\""
       },
       "occasion_colour": {
         "params": [

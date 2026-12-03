@@ -4,6 +4,8 @@ import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { appsApi, errorText } from "./appsApi.js";
 import { useReturnFocus } from "../mercbot/useReturnFocus.js";
+import MercbotDialogFrame from "../mercbot/MercbotDialogFrame.vue";
+import MercbotPill from "../mercbot/MercbotPill.vue";
 
 // Renaming an app (the owner, 1 Dec): owners and admins give it a new name, from its tile's menu or its details. The
 // name changes wherever it shows; its address, which the dialog shows, stays. A name the server refuses (another app has
@@ -47,23 +49,21 @@ async function rename() {
 </script>
 
 <template>
-  <v-dialog :model-value="Boolean(app)" max-width="480" @update:model-value="(open) => !open && emit('close')">
-    <v-card v-if="app" rounded="xl" class="pa-6" data-testid="app-rename-dialog">
-      <div class="mb-text-22 mb-text-strong mb-4">Rename {{ app.name }}</div>
-      <v-text-field
-        v-model="name"
-        label="Name"
-        variant="outlined"
-        autofocus
-        :error-messages="problem"
-        :hint="`Its address stays ${address}`"
-        persistent-hint
-        @keydown.enter.prevent="rename"
-      />
-      <div class="d-flex justify-end flex-wrap ga-2 mt-4">
-        <v-btn variant="text" @click="emit('close')">Cancel</v-btn>
-        <v-btn color="primary" variant="flat" :disabled="!trimmed || trimmed.length > 80" v-pending="saving" @click="rename">Rename</v-btn>
-      </div>
-    </v-card>
-  </v-dialog>
+  <MercbotDialogFrame :open="Boolean(app)" :title="`Rename ${app?.name || ''}`" :width="480" :frame="{ 'data-testid': 'app-rename-dialog' }" @close="emit('close')">
+    <v-text-field
+      v-if="app"
+      v-model="name"
+      label="Name"
+      variant="outlined"
+      autofocus
+      :error-messages="problem"
+      :hint="`Its address stays ${address}`"
+      persistent-hint
+      @keydown.enter.prevent="rename"
+    />
+    <template #actions>
+      <MercbotPill @click="emit('close')">Cancel</MercbotPill>
+      <MercbotPill v-pending="saving" tone="dark" :disabled="!trimmed || trimmed.length > 80" @click="rename">Rename</MercbotPill>
+    </template>
+  </MercbotDialogFrame>
 </template>

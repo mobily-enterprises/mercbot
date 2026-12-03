@@ -46,7 +46,8 @@ describe("a bot's watches", () => {
     const app = createSSRApp({ render: () => h(MercbotAppsSection, { bot: { id: "7", name: "Chef" } }) });
     app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
     const html = await renderToString(app);
-    const switches = [...html.matchAll(/<input[^>]*>/gu)].map(([input]) => `${/aria-label="([^"]*)"/u.exec(input)?.[1]}${/\sdisabled(?=[\s>=]|$)/u.test(input) ? ", held" : ""}`);
+    // The shared switch (docs/ui-style.md, section 6): a button with role="switch", held with aria-disabled.
+    const switches = [...html.matchAll(/<button[^>]*role="switch"[^>]*>/gu)].map(([input]) => `${/aria-label="([^"]*)"/u.exec(input)?.[1]}${/aria-disabled="true"/u.test(input) ? ", held" : ""}`);
     expect(switches).toEqual(["Pause New orders", "Resume Big orders, held", "Resume Late orders"]);
   });
 

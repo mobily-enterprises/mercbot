@@ -124,7 +124,7 @@
             "colour": "=kind_colour(row.kind)",
             "chip": {
               "value": "=row.effort",
-              "tone": "=effort_tone(row.effort)"
+              "tone": "=effort_colour(row.effort)"
             },
             "open": "workout",
             "preset": {
@@ -264,7 +264,7 @@
               },
               {
                 "value": "=row.effort",
-                "tone": "=effort_tone(row.effort)",
+                "tone": "=effort_colour(row.effort)",
                 "showIf": "=row.effort != \"\""
               }
             ],
@@ -304,18 +304,18 @@
         ],
         "formula": "=kind == \"Run\" ? \"orange\" : kind == \"Walk\" ? \"green\" : kind == \"Cycle\" ? \"blue\" : kind == \"Swim\" ? \"teal\" : kind == \"Gym\" ? \"indigo\" : kind == \"Yoga\" ? \"purple\" : kind == \"Sport\" ? \"red\" : \"grey\""
       },
-      "effort_tone": {
-        "params": [
-          "effort"
-        ],
-        "formula": "=effort == \"Easy\" ? \"green\" : effort == \"Steady\" ? \"blue\" : effort == \"Hard\" ? \"orange\" : effort == \"All out\" ? \"red\" : \"neutral\""
-      },
       "workout_line": {
         "params": [
           "minutes",
           "km"
         ],
         "formula": "=string(int(minutes)) + \" minutes\" + (km > 0.0 ? \" · \" + string(km) + \" km\" : \"\")"
+      },
+      "effort_colour": {
+        "params": [
+          "effort"
+        ],
+        "formula": "=effort == \"Easy\" ? \"green\" : effort == \"Steady\" ? \"blue\" : effort == \"Hard\" ? \"orange\" : effort == \"All out\" ? \"red\" : \"neutral\""
       }
     },
     "tests": [

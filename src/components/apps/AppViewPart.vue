@@ -52,7 +52,8 @@ onMounted(() => {
     {{ problem }}
     <template #append><v-btn variant="text" size="small" @click="load">Try again</v-btn></template>
   </v-alert>
-  <v-card v-else-if="problem" flat class="pa-4 text-on-surface-variant">{{ problem }}</v-card>
+  <!-- Not there for this screen: said in place, as a failed read is (docs/ui-style.md, section 9). -->
+  <v-alert v-else-if="problem" type="info" variant="tonal" density="compact">{{ problem }}</v-alert>
   <AppViewBody v-else-if="source" :key="JSON.stringify(params)" v-bind="source" :params="params" :path="`${path}/view/`" />
   <v-skeleton-loader v-else type="table-tbody" />
 </template>

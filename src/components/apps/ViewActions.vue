@@ -7,6 +7,8 @@ import { askInChat } from "./askInChat.js";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import { useOpenApp } from "./useOpenApps.js";
 import { useReturnFocus } from "../mercbot/useReturnFocus.js";
+import MercbotConfirmDialog from "../mercbot/MercbotConfirmDialog.vue";
+import MercbotDialogFrame from "../mercbot/MercbotDialogFrame.vue";
 
 // What people do with a view (D-55): restore a version, ask its bot, retire it (D-62). Everyone in the
 // home sees every view and may do these (D-66); no bot tool does any of them but asking. `loaded` is
@@ -89,30 +91,25 @@ async function retire() {
     <v-btn v-if="opens" prepend-icon="$openInFull" variant="text" size="small" @click="open">Open</v-btn>
     <v-btn icon="$archive" variant="text" size="small" aria-label="Retire this view" @click="confirmRetire = true" />
 
-    <v-dialog :model-value="Boolean(versions)" max-width="480" @update:model-value="versions = null">
-      <v-card v-if="versions" class="pa-4">
-        <div class="mb-2">Versions of {{ app.name }}</div>
-        <v-list density="compact">
-          <v-list-item v-for="version in versions" :key="version.id" :title="`Version ${version.number}${version.live ? ' (showing)' : ''}`" :subtitle="`${version.summary || ''} · ${actorName(version.by)} · ${when(version.publishedAt)}`">
-            <template #append>
-              <v-btn v-if="!version.live" variant="text" size="small" @click="restore(version)">Restore</v-btn>
-            </template>
-          </v-list-item>
-        </v-list>
-        <v-btn v-if="moreVersions" variant="text" size="small" @click="olderVersions">Older versions</v-btn>
-      </v-card>
-    </v-dialog>
+    <MercbotDialogFrame :open="Boolean(versions)" :title="`Versions of ${app.name}`" :width="480" @close="versions = null">
+      <v-list v-if="versions" density="compact" class="pa-0" bg-color="transparent">
+        <v-list-item v-for="version in versions" :key="version.id" :title="`Version ${version.number}${version.live ? ' (showing)' : ''}`" :subtitle="`${version.summary || ''} · ${actorName(version.by)} · ${when(version.publishedAt)}`">
+          <template #append>
+            <v-btn v-if="!version.live" variant="text" size="small" @click="restore(version)">Restore</v-btn>
+          </template>
+        </v-list-item>
+      </v-list>
+      <v-btn v-if="moreVersions" variant="text" size="small" @click="olderVersions">Older versions</v-btn>
+    </MercbotDialogFrame>
 
-    <v-dialog v-model="confirmRetire" max-width="420">
-      <v-card class="pa-4">
-        <div class="mb-2">Retire {{ app.name }}?</div>
-        <div class="mb-4">It leaves BotApp Center, search and the pins, and apps can't use it. Nothing is deleted: it and its versions are kept.</div>
-        <div class="d-flex justify-end ga-2">
-          <v-btn variant="text" @click="confirmRetire = false">Keep it</v-btn>
-          <v-btn color="primary" variant="flat" @click="retire">Retire</v-btn>
-        </div>
-      </v-card>
-    </v-dialog>
+    <MercbotConfirmDialog
+      v-model="confirmRetire"
+      :title="`Retire ${app.name}?`"
+      text="It leaves BotApp Center, search and the pins, and apps can't use it. Nothing is deleted: it and its versions are kept."
+      confirm-label="Retire"
+      :danger="false"
+      @confirm="retire"
+    />
     <v-snackbar v-model="problem.open" color="error" timeout="5000">{{ problem.text }}</v-snackbar>
   </div>
 </template>

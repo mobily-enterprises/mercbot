@@ -39,9 +39,9 @@ const LABEL = { todo: "To do", doing: "Doing now", done: "Done" };
 <style scoped>
 .mb-todos {
   max-width: 486px;
-  padding: 12px 14px;
+  padding: 12px 16px;
   border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 16px;
+  border-radius: 12px;
   background: rgb(var(--v-theme-surface));
   color: rgb(var(--v-theme-on-surface));
 }
@@ -138,5 +138,11 @@ const LABEL = { todo: "To do", doing: "Doing now", done: "Done" };
 .mb-todos__head--fold:focus-visible {
   outline: 2px solid rgb(var(--v-theme-secondary));
   outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mb-todos__chevron {
+    transition: none;
+  }
 }
 </style>

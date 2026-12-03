@@ -3,7 +3,7 @@
   "name": "To-dos",
   "icon": "check",
   "glyph": "checklist",
-  "color": "#14C16F",
+  "color": "#0B7A5B",
   "audiences": [
     "corporate",
     "business",
@@ -214,7 +214,7 @@
           {
             "type": "supporting",
             "label": "Archived",
-            "narrow": "hidden",
+            "narrow": "below",
             "content": [
               {
                 "type": "records",
@@ -354,7 +354,7 @@
               },
               "notes"
             ],
-            "empty": "Nothing to do on this list."
+            "empty": "Nothing to do on this list: add a to-do with the button."
           },
           {
             "type": "records",
@@ -891,7 +891,7 @@
               "screen": "todo_list",
               "shows": [
                 "Garden",
-                "Nothing to do on this list."
+                "Nothing to do on this list: add a to-do with the button."
               ]
             }
           },

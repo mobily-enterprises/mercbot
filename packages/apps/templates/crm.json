@@ -106,7 +106,6 @@
                 "name": "lead",
                 "title": "=row.contact",
                 "image": "=row.contact",
-                "colour": "=lead_colour(row.stage)",
                 "open": "lead",
                 "sort": "next_step_date",
                 "label": "Follow up",
@@ -169,7 +168,7 @@
               "owner"
             ],
             "search": "Find a deal",
-            "empty": "No deals yet."
+            "empty": "No deals yet: add one with the button."
           },
           {
             "type": "supporting",
@@ -207,7 +206,7 @@
               "notes"
             ],
             "search": "Find a contact",
-            "empty": "No contacts yet."
+            "empty": "No contacts yet: add one with the button."
           }
         ]
       },
@@ -325,7 +324,7 @@
               "closes",
               "owner"
             ],
-            "empty": "No deals with them yet."
+            "empty": "No deals with them yet: type one above."
           }
         ]
       },

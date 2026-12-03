@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watch } from "vue";
 import MercbotChatRow from "./MercbotChatRow.vue";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
 import MercbotContextMenu from "./MercbotContextMenu.vue";
+import MercbotIconButton from "./MercbotIconButton.vue";
 import MercbotSidebarRow from "./MercbotSidebarRow.vue";
 import AppTile from "../apps/AppTile.vue";
 import { leftLine } from "./archiveBot.js";
@@ -244,7 +245,7 @@ const SECTIONS = computed(() => [
           <span class="mb-section__label">Rooms</span>
           <span v-if="folded.rooms && model.rooms.hiddenCount" class="mb-header__count">{{ model.rooms.hiddenCount }}</span>
         </button>
-        <v-btn icon="$add" variant="text" size="small" density="comfortable" aria-label="New room" @click="emit('new-room')" />
+        <MercbotIconButton icon="$add" label="New room" tone="bare" size="small" density="comfortable" :icon-size="18" @click="emit('new-room')" />
       </div>
 
       <!-- The home's everyone chat, pinned for everyone in it (D-135): always the first row, with a pin mark, a pinned
@@ -411,7 +412,7 @@ const SECTIONS = computed(() => [
           <span v-if="folded.apps" class="mb-header__count">{{ apps.length }}</span>
         </button>
         <!-- More apps come from BotApp Center's Get BotApps (D-202). -->
-        <v-btn icon="$add" variant="text" size="small" density="comfortable" aria-label="Get BotApps" data-testid="get-apps" @click="emit('get-apps')" />
+        <MercbotIconButton icon="$add" label="Get BotApps" tone="bare" size="small" density="comfortable" :icon-size="18" data-testid="get-apps" @click="emit('get-apps')" />
       </div>
       <ul v-if="!folded.apps" class="mb-rows">
         <li v-for="app in apps" :key="app.id" v-memo="[app]">
@@ -441,7 +442,7 @@ const SECTIONS = computed(() => [
           <template v-if="part.key === 'people'">
             <component :is="action.component" v-for="(action, at) in peopleActions" :key="at" :home-name="homeName" />
           </template>
-          <v-btn v-else icon="$add" variant="text" size="small" density="comfortable" aria-label="Add bots" @click="emit('add-bots')" />
+          <MercbotIconButton v-else icon="$add" label="Add bots" tone="bare" size="small" density="comfortable" :icon-size="18" @click="emit('add-bots')" />
         </div>
         <!-- Until the home's people and bots answer, Bots holds rows in their shape; a read that failed says so here,
              with Try again, rather than looking like a home with no bots. -->
@@ -587,3 +588,47 @@ const SECTIONS = computed(() => [
 </template>
 
 <style scoped src="./MercbotChatList.css"></style>
+<style>
+/* The picture under the pointer while a chat's row is dragged (useChatDrag.js makes it on the page, outside this list,
+   so it isn't scoped): a sidebar row's look, a 24px initial and the name, floating as a popover does (docs/ui-style.md
+   sections 3 to 5), drawn off the screen, where the browser takes its picture. */
+.mb-drag-ghost {
+  position: fixed;
+  top: -1000px;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 240px;
+  height: 32px;
+  padding: 0 12px 0 4px;
+  border: 1px solid rgb(var(--v-theme-outline-variant));
+  border-radius: 8px;
+  background: rgb(var(--v-theme-surface));
+  box-shadow: var(--mb-shadow-popover);
+  color: rgb(var(--v-theme-on-surface));
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.mb-drag-ghost span {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgb(var(--v-theme-surface-container-highest));
+  color: rgb(var(--v-theme-on-surface-variant));
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.mb-drag-ghost b {
+  overflow: hidden;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+</style>

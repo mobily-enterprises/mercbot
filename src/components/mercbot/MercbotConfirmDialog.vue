@@ -1,10 +1,10 @@
 <script setup>
-import { useReturnFocus } from "./useReturnFocus.js";
+import MercbotDialogFrame from "./MercbotDialogFrame.vue";
 
-// A centred confirmation for something that can't be undone, or (danger false) a change to agree to first. Its question
-// names the dialog for a screen reader.
+// A centred confirmation for something that can't be undone, or (danger false) a change to agree to first, in Mercbot's
+// dialog frame (docs/ui-style.md, section 6): its question heads and names it, the confirmation the last pill at its
+// foot, `danger` for what can't be undone and `dark` otherwise. The frame gives the focus back as it closes.
 const open = defineModel({ type: Boolean, default: false });
-useReturnFocus(open);
 defineProps({
   title: { type: String, required: true },
   text: { type: String, default: "" },
@@ -22,67 +22,20 @@ function confirm() {
 </script>
 
 <template>
-  <v-dialog v-model="open" width="320" scrim="scrim" :opacity="dim ? 0.5 : 0.06" :aria-label="title">
-    <div class="mb-confirm">
-      <p class="mb-confirm__title" :class="{ 'mb-confirm__title--alone': !text }">{{ title }}</p>
-      <p v-if="text" class="mb-confirm__text">{{ text }}</p>
-      <div class="mb-confirm__actions">
-        <button type="button" class="mb-confirm__button" @click="open = false">Cancel</button>
-        <button type="button" class="mb-confirm__button" :class="{ 'mb-confirm__button--danger': danger, 'mb-confirm__button--go': !danger }" @click="confirm">{{ confirmLabel }}</button>
-      </div>
-    </div>
-  </v-dialog>
+  <MercbotDialogFrame :open="open" :title="title" :frame="{ class: 'mb-confirm' }" scrim="scrim" :opacity="dim ? 0.5 : 0.06" @close="open = false">
+    <p v-if="text" class="mb-confirm__text">{{ text }}</p>
+    <template #actions>
+      <button type="button" class="mb-set-pill" @click="open = false">Cancel</button>
+      <button type="button" class="mb-set-pill" :class="danger ? 'mb-set-pill--danger' : 'mb-set-pill--dark'" @click="confirm">{{ confirmLabel }}</button>
+    </template>
+  </MercbotDialogFrame>
 </template>
 
 <style scoped>
-.mb-confirm {
-  padding: 20px;
-  border-radius: 16px;
-  background: rgb(var(--v-theme-surface));
-  color: rgb(var(--v-theme-on-surface));
-}
-
-.mb-confirm__title {
-  margin: 0 0 6px;
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.mb-confirm__title--alone {
-  margin-bottom: 18px;
-}
-
 .mb-confirm__text {
-  margin: 0 0 18px;
+  margin: 0;
   font-size: 13px;
   line-height: 18px;
   color: rgb(var(--v-theme-on-surface-variant));
-}
-
-.mb-confirm__actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-
-.mb-confirm__button {
-  height: 34px;
-  border: 0;
-  border-radius: 17px;
-  background: rgb(var(--v-theme-surface-container-high));
-  color: rgb(var(--v-theme-on-surface));
-  font: inherit;
-  font-size: 14px;
-  cursor: pointer;
-}
-
-.mb-confirm__button--danger {
-  background: rgb(var(--v-theme-error));
-  color: rgb(var(--v-theme-on-error));
-}
-
-.mb-confirm__button--go {
-  background: rgb(var(--v-theme-primary));
-  color: rgb(var(--v-theme-on-primary));
 }
 </style>

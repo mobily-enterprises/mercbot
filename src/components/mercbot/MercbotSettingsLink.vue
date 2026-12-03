@@ -150,7 +150,7 @@ onBeforeUnmount(() => clearInterval(poll));
           <template v-if="confirming">
             <span class="mb-link-set__confirm">Sign out every account connected through {{ hubName() }}?</span>
             <button type="button" class="mb-set-pill" :disabled="busy" @click="confirming = false">Keep</button>
-            <button type="button" class="mb-set-pill mb-set-pill--dark" v-pending="busy" @click="unlink">Unlink</button>
+            <button type="button" class="mb-set-pill mb-set-pill--danger" v-pending="busy" @click="unlink">Unlink</button>
           </template>
           <button v-else type="button" class="mb-set-pill" :disabled="busy" @click="confirming = true">Unlink</button>
         </template>
@@ -220,6 +220,11 @@ onBeforeUnmount(() => clearInterval(poll));
   font: inherit;
   font-size: 14px;
   color: rgb(var(--v-theme-on-surface));
+}
+
+.mb-link-set__field input:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 
 .mb-link-set__waiting {

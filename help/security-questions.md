@@ -89,7 +89,7 @@ Only when a provider stops accepting Mercbot's key, or a sign-in is cancelled or
 
 ### What happens to a chat's computer when it shuts down?
 
-When it sleeps or its server stops, the browser profile is sealed with the vault key and saved with the bots' files, so sign-ins survive on any server. **Settings**, **Computer**, **Reset** clears it for the computers of the chats only you are in.
+When it sleeps or its server stops, the browser profile is sealed with the vault key and saved with the bots' files, so sign-ins survive on any server. **Settings** → **Computer** → **Reset** clears it for the computers of the chats only you are in.
 
 ### Does Mercbot hold security certifications?
 

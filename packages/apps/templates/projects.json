@@ -169,7 +169,7 @@
           {
             "type": "supporting",
             "label": "Finished",
-            "narrow": "hidden",
+            "narrow": "below",
             "content": [
               {
                 "type": "records",
@@ -276,13 +276,13 @@
             "focus": {
               "value": "=status_of(row.status)",
               "label": "=pdates(row.starts, row.ends)",
-              "tone": "=row.health == \"Red\" ? \"danger\" : \"primary\""
+              "tone": "primary"
             },
             "chips": [
               {
                 "value": "=row.health",
                 "tone": "=health_tone(row.health)",
-                "showIf": "=row.health != \"\""
+                "showIf": "=row.health != \"\" && row.health != \"Red\""
               }
             ],
             "notices": [
@@ -430,7 +430,7 @@
               "due",
               "owner"
             ],
-            "empty": "No milestones yet."
+            "empty": "No milestones yet: add one with the button."
           }
         ]
       }

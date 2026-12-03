@@ -32,7 +32,7 @@ const { state } = useComputerStream(computed(() => props.chatId), computed(() =>
   margin-top: 8px;
   overflow: hidden;
   border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 16px;
+  border-radius: 12px;
   background: rgb(var(--v-theme-surface));
 }
 
@@ -50,6 +50,11 @@ const { state } = useComputerStream(computed(() => props.chatId), computed(() =>
   color: rgb(var(--v-theme-on-surface-variant));
   text-align: left;
   cursor: pointer;
+}
+
+.mb-working-screen__label:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: -2px;
 }
 
 .mb-working-screen__name {

@@ -57,16 +57,18 @@ const paths = usePaths();
   padding: 24px 24px 80px;
 }
 
+/* A page's title (docs/ui-style.md, section 2): 22px at 600. */
 .mb-gallery__title {
   margin: 0;
-  font-size: 34px;
-  line-height: 42px;
-  font-weight: 700;
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 600;
 }
 
 .mb-gallery__lead {
   margin: 8px 0 20px;
-  font-size: 15px;
+  font-size: 14px;
+  line-height: 22px;
   color: rgb(var(--v-theme-on-surface-variant));
 }
 </style>

@@ -318,8 +318,8 @@
             "name": "action",
             "title": "=row.action",
             "chip": {
-              "value": "=row.status == \"Dropped\" ? \"Dropped\" : due_words(row.due)",
-              "tone": "=row.status == \"Dropped\" ? \"neutral\" : due_tone(row.due)"
+              "value": "=row.status == \"Dropped\" ? \"Dropped\" : row.status == \"Done\" ? \"Done\" : due_words(row.due)",
+              "tone": "=row.status == \"Dropped\" ? \"neutral\" : row.status == \"Done\" ? \"success\" : due_tone(row.due)"
             },
             "tick": {
               "checked": "=row.status == \"Done\"",

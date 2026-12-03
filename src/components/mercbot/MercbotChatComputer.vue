@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref } from "vue";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
 import { botFace, computerLine, controlLine, leaderLine, leaderOf } from "./chatView.js";
@@ -70,28 +71,27 @@ const signInName = (signIn) => (signIn.kind === "coding" ? `${signIn.label} (cod
         <p v-else class="mb-chat-computer__none">Nothing yet.</p>
       </template>
       <div class="mb-chat-computer__actions">
-        <v-btn size="small" variant="tonal" prepend-icon="$visibility" @click="emit('open-live', { ...where, control: false })">Watch</v-btn>
-        <v-btn v-if="failed" size="small" variant="tonal" prepend-icon="$refresh" @click="emit('retry')">Try again</v-btn>
-        <v-btn
+        <button type="button" class="mb-set-pill" @click="emit('open-live', { ...where, control: false })"><v-icon icon="$visibility" size="16" /> Watch</button>
+        <button v-if="failed" type="button" class="mb-set-pill" @click="emit('retry')"><v-icon icon="$refresh" size="16" /> Try again</button>
+        <button
           v-if="!mine && !archived"
-          size="small"
-          variant="flat"
-          color="primary"
+          type="button"
+          class="mb-set-pill mb-set-pill--dark"
           :disabled="!status"
           @click="emit('open-live', { ...where, control: true })"
         >
           Take over
-        </v-btn>
-        <v-btn
+        </button>
+        <button
           v-if="control"
-          size="small"
-          :variant="mine ? 'flat' : 'tonal'"
-          :color="mine ? 'primary' : undefined"
-          :loading="handingBack"
+          v-pending="handingBack"
+          type="button"
+          class="mb-set-pill"
+          :class="{ 'mb-set-pill--dark': mine }"
           @click="emit('hand-back', where)"
         >
-          Hand back
-        </v-btn>
+          {{ handingBack ? "Handing back…" : "Hand back" }}
+        </button>
         <v-btn
           v-if="canReset && !archived"
           size="small"
@@ -200,7 +200,8 @@ const signInName = (signIn) => (signIn.kind === "coding" ? `${signIn.label} (cod
 .mb-chat-computer__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
+  align-items: center;
   margin-top: 6px;
 }
 </style>

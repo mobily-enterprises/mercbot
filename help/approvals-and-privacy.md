@@ -22,7 +22,7 @@ A few habits are built in:
 
 ## Approval cards
 
-When a bot wants to do something that needs your OK, it tells you in a sentence or two what it would do, and an approval card appears under its message. The card asks a plain question, such as *Shall I add "Dentist" (2026-11-04 14:00) to your calendar and invite ana@example.com?*, with two buttons:
+When a bot wants to do something that needs your OK, it tells you in a sentence or two what it would do, and an approval card appears under its message. The card asks a plain question, such as *Shall I add "Dentist" (2026-11-04 14:00) to your calendar and invite `ana@example.com`?*, with two buttons:
 
 - **Go ahead** runs exactly the action shown on the card. The bot can't change it after you've approved it. A line in the chat records what was done.
 - **Don't do it** means nothing happens. The bot tells you it has left it.
@@ -75,7 +75,7 @@ Bots added from a template set up their routines paused, so nothing runs on a sc
 
 ### When your own request counts
 
-If your own message asked for exactly that action, with its details, that counts as your OK. "Invite ana@example.com", "send it to Sam" or "take the lunch off my calendar" are clear enough, so the bot just does it. Only one of your own **Always ask** rules can make it ask in that case.
+If your own message asked for exactly that action, with its details, that counts as your OK. "Invite `ana@example.com`", "send it to Sam" or "take the lunch off my calendar" are clear enough, so the bot just does it. Only one of your own **Always ask** rules can make it ask in that case.
 
 If the action is the bot's own idea, or your request was vaguer ("sort out the meeting"), it asks.
 

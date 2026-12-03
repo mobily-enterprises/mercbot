@@ -65,7 +65,7 @@ useViewerFocus(computed(() => ({ $el: root.value })));
   min-width: 80px;
   overflow: hidden;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -110,7 +110,7 @@ useViewerFocus(computed(() => ({ $el: root.value })));
   background: rgb(var(--v-theme-surface));
 }
 
-@media (max-width: 600px) {
+@media (max-width: 599px) {
   .mb-view-viewer__body {
     padding: 0 8px 16px;
   }

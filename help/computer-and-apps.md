@@ -95,7 +95,7 @@ Some steps only you can do: signing in with a passkey, approving on your phone, 
 2. Do the step, for example sign in.
 3. Select **I'm done**. The bot checks the page and carries on.
 
-If you'd rather not do it, select **Skip**. The bot hears that and works out what to do next. Either way, the card folds away to a one-line note, such as "Done · Sign in to example.com".
+If you'd rather not do it, select **Skip**. The bot hears that and works out what to do next. Either way, the card folds away to a one-line note, such as "Done · Sign in to `example.com`".
 
 The computer's screen shows live in one place at a time. While the bot is working, it's under the bot's status line at the bottom of the chat, so you can watch it work however far the chat has moved on. When the bot stops, its newest **Your turn** card shows it again. Older cards fold to a one-line note you can open, and a new **Your turn** card from the same bot replaces its older ones, which then read "Replaced". Select the screen's name to open the live view.
 
@@ -114,7 +114,7 @@ Once it's signed in, the chat says so in one line, naming the site: "Signed in t
 
 When a site emails you a sign-in or verification code, a bot signing in for you can fetch it itself, in any chat you ask in, as long as you've connected that mailbox (Gmail or Outlook). Mercbot looks only at mail that came in the last few minutes from the site the bot is signing in to: the bot never sees the code, and it never appears in the chat. A **Typed in the sign-in code from your email** line shows it happened. Only mailboxes you connected are used for this, never one someone else in the home connected. If no code turns up, for example because the site sent it by text message, the bot posts a secure form for you to type it in. It does the same in a routine or a task from an app, which run while you're away.
 
-The code goes in by itself only on the pages the sign-in you asked for leads to. The bot starts that sign-in from the site's front page, or from an address you give it, and follows the site's own redirects, forms and buttons from there, including windows it opens, such as **Sign in with Google**. That lasts until the sign-in is done, or 10 minutes, or until the bot opens another address itself. On any other page, even one on the same site, such as a form someone published on docs.google.com, and for a code from another site the sign-in passes through, such as Google's own, the bot asks first: a card asks *Shall I type the sign-in code from no-reply@example.com into this page?* with the page's full address under it. Check the address is the site you meant to sign in to before you press **Go ahead**. If the page has moved on by then, nothing is typed.
+The code goes in by itself only on the pages the sign-in you asked for leads to. The bot starts that sign-in from the site's front page, or from an address you give it, and follows the site's own redirects, forms and buttons from there, including windows it opens, such as **Sign in with Google**. That lasts until the sign-in is done, or 10 minutes, or until the bot opens another address itself. On any other page, even one on the same site, such as a form someone published on docs.google.com, and for a code from another site the sign-in passes through, such as Google's own, the bot asks first: a card asks *Shall I type the sign-in code from `no-reply@example.com` into this page?* with the page's full address under it. Check the address is the site you meant to sign in to before you press **Go ahead**. If the page has moved on by then, nothing is typed.
 
 The vault and the secure form are explained in [The vault: saved logins and secrets](/help/vault).
 
@@ -138,11 +138,11 @@ Sleeping doesn't lose anything. When a computer sleeps, its browser is saved, si
 
 Computers share the servers they run on. If every computer on a server is busy, waking one can take a little longer, and occasionally you'll see a message that all computers are in use and to try again in a moment.
 
-A computer counts the time it's awake, for the bot that leads the chat, including while it's paused because nobody is using it; it goes to sleep after a few minutes unused. Its time is counted every ten minutes while it's awake, and the rest when it sleeps, each part on the day (UTC) it fell. A command counts the time it runs. Both show in **Settings** > **Spending**, as **Computer time** and **Commands**, at no cost.
+A computer counts the time it's awake, for the bot that leads the chat, including while it's paused because nobody is using it; it goes to sleep after a few minutes unused. Its time is counted every ten minutes while it's awake, and the rest when it sleeps, each part on the day (UTC) it fell. A command counts the time it runs. Both show in **Settings** → **Spending**, as **Computer time** and **Commands**, at no cost.
 
 ### Update and Reset
 
-Open **Settings** > **Computer**:
+Open **Settings** → **Computer**:
 
 - **Update** always shows **Up to date**. Your chats' computers' browsers are kept up to date for you, and updating keeps their saved sign-ins.
 - **Reset** starts afresh the computers of the chats of this home where you're the only person. Open pages close, and saved sign-ins and website data are cleared. Mercbot asks first. A chat with other people keeps its computer, because it's theirs too. Your chats, routines and skills stay, and so does the vault.
@@ -205,7 +205,7 @@ Mercbot checks the credentials with Sedna before keeping them: a wrong ID or sec
 
 ### Everyone in the home uses its accounts
 
-Every account connected in a home is the home's. Everyone in the home, and every bot there, can use it, in any chat, Public or Private. Each account's line says so in plain words, such as **Everyone in Smith family, and their bots, can read and send from pat@example.com.** for a mailbox, then who added it (**Added by Pat.**, or **Added by you.**).
+Every account connected in a home is the home's. Everyone in the home, and every bot there, can use it, in any chat, Public or Private. Each account's line says so in plain words, such as **Everyone in Smith family, and their bots, can read and send from `pat@example.com`.** for a mailbox, then who added it (**Added by Pat.**, or **Added by you.**).
 
 - **Sending stays clear.** A draft card shows which mailbox the email goes from, and it's answered like any other card: only by the person whose message started the work (see [Approval cards](/help/approvals-and-privacy#approval-cards)).
 - **Sign-in codes stay with whoever connected the mailbox.** When a bot reads a mailbox someone else connected, Mercbot hides the sign-in codes and sign-in links in it, so a bot sees them only when the person who connected it is the one asking. This is worked out from the wording of each email, so now and then it hides a code that isn't a sign-in code, such as a discount code.
@@ -322,7 +322,7 @@ Google Drive asks for access to your whole Drive, so bots can work with any of y
 
 GitHub changes go ahead only when you asked for exactly that change; otherwise the bot asks first. Comments on issues and pull requests always ask.
 
-#### Pushing code from a bot's command line
+### Pushing code from a bot's command line
 
 Where your Mercbot has its GitHub App, a bot can also work on your repositories from its command line: clone a private one, push a branch and open a pull request with `gh pr create`.
 
@@ -404,7 +404,7 @@ No. The live view only shows the screen. The bot carries on, and you can open th
 
 ### Why did a chat's computer forget its sign-ins?
 
-Someone reset it: **Reset** in **Settings** > **Computer** clears the saved sign-ins and website data of the computers in the chats where the person who selects it is the only person. Sleeping and updates keep them. Each chat's computer is separate, with sign-ins of its own.
+Someone reset it: **Reset** in **Settings** → **Computer** clears the saved sign-ins and website data of the computers in the chats where the person who selects it is the only person. Sleeping and updates keep them. Each chat's computer is separate, with sign-ins of its own.
 
 ## Related pages
 

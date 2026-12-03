@@ -216,7 +216,9 @@ test("Knowledge looks like the rest of the app, on a desktop and a phone, light 
         const opening = page.locator(".v-overlay--active").filter({ has: page.locator(".mb-kedit") });
         await expect.poll(() => opening.evaluate((overlay) => overlay.getAnimations({ subtree: true }).filter((one) => one.playState === "running").length)).toBe(0);
         await keepShot(page, shot(info, `knowledge-editor-${device}-${scheme}.png`));
+        // Escape doesn't lose what was typed: it asks first, and only Discard lets it go.
         await page.keyboard.press("Escape");
+        await page.getByRole("dialog", { name: "Discard this text?" }).getByRole("button", { name: "Discard", exact: true }).click();
         await expect(editor(page)).toBeHidden();
       }
     }

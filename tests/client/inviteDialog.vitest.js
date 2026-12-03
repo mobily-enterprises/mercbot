@@ -60,6 +60,6 @@ describe("Invite", () => {
 
   it("waits for a pick before Invite, its button named for what it does", async () => {
     const html = await rendered({ chat: room() });
-    expect(html).toMatch(/<button type="submit"[^>]*disabled[^>]*>Invite<\/button>/u);
+    expect(html.replaceAll(/<!--[\s\S]*?-->/gu, "")).toMatch(/<button type="submit"[^>]*disabled[^>]*>Invite<\/button>/u);
   });
 });

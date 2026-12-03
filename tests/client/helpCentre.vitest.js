@@ -80,9 +80,45 @@ describe("the help centre on a phone", () => {
     }));
     const phone = [];
     postcss.parse(css).walkAtRules("media", (media) => {
-      if (media.params.includes("760px")) media.walkRules((rule) => phone.push(rule.selector));
+      if (media.params.includes("599px")) media.walkRules((rule) => phone.push(rule.selector));
     });
     expect([hidden, phone.includes(".mb-help__brand-name"), source.includes('<span class="mb-help__brand-name">Mercbot help</span>')])
       .toEqual([[".mb-help__outline"], true, true]);
+  });
+});
+
+// What a page shows (docs/ui-style.md, section 6, rich text; UI pass): its outline names each heading as the page draws
+// it, code without Markdown's backticks and quotes curled as in the text; code in the text breaks after its own
+// punctuation (an underscore, a dot, a slash) rather than inside a word, in a table's narrow cell too; and a quote has a
+// 2px outline-variant rule at its left, as a bot's reply draws one.
+describe("a help page", () => {
+  it("names its headings in the outline as the page draws them", async () => {
+    route.params.slug = "own-copy";
+    const page = await opened();
+    const texts = page.setup.outline.map((item) => item.text);
+    expect(texts).toContain("The mercbot command");
+    expect(texts).toContain("What it’s made of");
+    expect(texts.filter((text) => /[`'"]/u.test(text))).toEqual([]);
+    expect(page.setup.outline.find((item) => item.text === "The mercbot command").id).toBe("the-mercbot-command");
+    page.unmount();
+    route.params.slug = "files";
+  });
+
+  it("breaks its code after an underscore, a dot or a slash, never inside a word", async () => {
+    route.params.slug = "own-copy";
+    const page = await opened();
+    expect(page.setup.html).toContain("<code>APP_<wbr>PUBLIC_<wbr>URL</code>");
+    const { readFile } = await import("node:fs/promises");
+    const source = await readFile(new URL("../../src/components/help/HelpCentre.vue", import.meta.url), "utf8");
+    expect(source).not.toMatch(/overflow-wrap:\s*anywhere/u);
+    page.unmount();
+    route.params.slug = "files";
+  });
+
+  it("draws a quote with the rich text's rule at its left", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const source = await readFile(new URL("../../src/components/help/HelpCentre.vue", import.meta.url), "utf8");
+    const quote = /\.mb-help__article :deep\(blockquote\)\s*\{([^}]*)\}/u.exec(source)?.[1] || "";
+    expect(quote).toMatch(/border-left:\s*2px solid rgb\(var\(--v-theme-outline-variant\)\)/u);
   });
 });

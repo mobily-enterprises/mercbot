@@ -182,7 +182,8 @@ export function paletteEntries({ needle, me, chats: allChats, bots: allBots, peo
   }));
   const personRows = byScore(people.filter((person) => String(person.id) !== String(me))
     .map((person) => ({ ...personRow(person), score: score(person.name, needle) })));
-  const botAppRows = byScore(botApps.map((app) => ({ key: `botapp-${app.id}`, kind: "botApp", app, title: app.name, secondary: "BotApp", score: score(app.name, needle) })));
+  // A view is an apps row too (D-55), found once, as a view that opens in its viewer (D-237), never as a BotApp.
+  const botAppRows = byScore(botApps.filter((app) => app.kind !== "view").map((app) => ({ key: `botapp-${app.id}`, kind: "botApp", app, title: app.name, secondary: "BotApp", score: score(app.name, needle) })));
   const appRows = byScore(apps.map((plugin) => ({
     key: `app-${plugin.id}`,
     kind: "app",

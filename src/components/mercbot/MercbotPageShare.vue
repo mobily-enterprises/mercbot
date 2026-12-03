@@ -3,16 +3,15 @@ import { computed, ref, watch } from "vue";
 import extensions from "./extensions.js";
 import { fileUrl, isHomePage, isHtmlPage, previewUrl } from "./filesApi.js";
 import WEBSITE_PARTS from "./websiteParts.js";
-import { useReturnFocus } from "./useReturnFocus.js";
+import MercbotDialogFrame from "./MercbotDialogFrame.vue";
 
 // A page's Share (D-74), from the page's viewer or the Library. Who can open it is where it's kept (D-112 R6, D13): a
 // page in a chat's folder, everyone who can open that chat; one in the bot's folder or the home's, everyone in the
 // home. What a copy built on Mercbot adds to a web page's Share (extensions.js, pageShareParts) shows under that, and so
 // does its place on the home's own website (D-84), when that part is in: only for a page of the bot's folder or the
 // home's (isHomePage), as the server shares no other. An older Markdown page offers its words to copy or its file to
-// download.
+// download. It is Mercbot's dialog frame (docs/ui-style.md, section 6), which gives the focus back as it closes.
 const open = defineModel({ type: Boolean, default: false });
-useReturnFocus(open);
 const props = defineProps({
   botId: { type: String, required: true },
   // The chat whose folder holds it, or null (MercbotPageFrame).
@@ -57,15 +56,8 @@ async function copyText() {
 </script>
 
 <template>
-  <v-dialog v-model="open" width="420" scrim="scrim" :opacity="0.3">
-    <section class="mb-page-share" :aria-label="`Share ${title}`">
-      <div class="mb-page-share__top">
-        <h2 class="mb-page-share__title">Share “{{ title }}”</h2>
-        <button type="button" class="mb-page-share__close" aria-label="Close" @click="open = false">
-          <v-icon icon="$close" size="18" />
-        </button>
-      </div>
-
+  <MercbotDialogFrame :open="open" :title="`Share “${title}”`" scrim="scrim" :opacity="0.3" @close="open = false">
+    <section class="mb-page-share">
       <div class="mb-page-share__row">
         <span class="mb-page-share__glyph"><v-icon :icon="access.icon" size="18" /></span>
         <span class="mb-page-share__text">
@@ -82,15 +74,15 @@ async function copyText() {
       </template>
 
       <div v-else class="mb-page-share__actions mb-page-share__actions--even">
-        <button type="button" class="mb-page-share__button" @click="copyText">
+        <button type="button" class="mb-set-pill mb-page-share__button" @click="copyText">
           <v-icon icon="$contentCopy" size="16" /> Copy text
         </button>
-        <a class="mb-page-share__button" :href="fileUrl(botId, path, { chat: chatId })" :download="`${title}.md`">
+        <a class="mb-set-pill mb-page-share__button" :href="fileUrl(botId, path, { chat: chatId })" :download="`${title}.md`">
           <v-icon icon="$download" size="16" /> Download
         </a>
       </div>
     </section>
-  </v-dialog>
+  </MercbotDialogFrame>
 </template>
 
 <style scoped>
@@ -98,40 +90,6 @@ async function copyText() {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 16px 20px 20px;
-  border-radius: 16px;
-  background: rgb(var(--v-theme-surface));
-  color: rgb(var(--v-theme-on-surface));
-}
-
-.mb-page-share__top {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.mb-page-share__title {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  font-size: 15px;
-  font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.mb-page-share__close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: rgb(var(--v-theme-on-surface-variant));
-  cursor: pointer;
 }
 
 .mb-page-share__row {
@@ -164,8 +122,8 @@ async function copyText() {
 }
 
 .mb-page-share__name {
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .mb-page-share__note {
@@ -185,21 +143,9 @@ async function copyText() {
   grid-template-columns: 1fr 1fr;
 }
 
+/* The pill (.mb-set-pill, section 6), centred in its half of the row. */
 .mb-page-share__button {
-  display: inline-flex;
-  align-items: center;
   justify-content: center;
-  gap: 6px;
-  height: 34px;
-  padding: 0 14px;
-  border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 17px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 13px;
-  text-decoration: none;
-  cursor: pointer;
 }
 
 </style>

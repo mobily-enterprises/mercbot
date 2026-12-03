@@ -327,7 +327,7 @@
               "photo",
               "notes"
             ],
-            "empty": "Nothing needs water today."
+            "empty": "Nothing needs water today: add a plant with the button."
           },
           {
             "type": "supporting",
@@ -337,7 +337,8 @@
               {
                 "type": "text",
                 "value": "Coming up",
-                "size": "title"
+                "size": "title",
+                "icon": "calendar"
               },
               {
                 "type": "records",
@@ -481,7 +482,8 @@
             "title": "=row.watered_on",
             "open": false,
             "add": false,
-            "empty": "Not watered yet."
+            "empty": "Not watered yet.",
+            "icon": "clock"
           }
         ]
       }

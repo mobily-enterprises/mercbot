@@ -349,7 +349,7 @@ test("the Library shows ages and hover cards, and a page opens, shares and is de
     await expect(menuItems(page)).toHaveText(["Open", "Share…", "Pin", "Delete"]);
 
     await menuItems(page).filter({ hasText: "Share…" }).click();
-    const share = page.getByRole("region", { name: "Share Weekly plan" });
+    const share = page.getByRole("dialog", { name: "Share “Weekly plan”" });
     await expect(share.getByText("Everyone who can open this chat", { exact: true })).toBeVisible();
     await expect(share.getByRole("radio"), "no choice of who: where it's kept says it").toHaveCount(0);
     await share.getByRole("button", { name: "Copy text" }).click();

@@ -75,7 +75,7 @@ Each folder shows its newest 300 files and says how many older ones it leaves ou
 
 You can upload files (**Upload**) and make a folder (**New folder**, then a name and **Make folder**) in the folder you're in. Once the files have gone up, a message says how many and where, such as "Uploaded 2 files to Home files." To find a file in a long folder, type part of its name in **Find in** *folder* above the list. Each file you upload shows as a card above the list, with how much has gone up and **Cancel**; several go up one at a time. One that can't go up keeps its card with the reason, **Try again** and **Remove**, and a cancelled one leaves nothing in the folder. Each file and folder has a **⋮** menu with **Open**, **Download**, **Rename**, **Copy to…**, **Move to…** and **Delete**. Deleting asks first and can't be undone; a folder can only be deleted when it's empty.
 
-#### Copy or move a file to another place
+### Copy or move a file to another place
 
 1. Select **⋮** beside the file or folder, then **Copy to…** or **Move to…**.
 2. Choose the place, then open the folder you want it in.
@@ -95,22 +95,22 @@ Bots can read and copy them too, and put a file on a record when you ask, but th
 
 ### The home's own storage
 
-By default, Mercbot keeps the bots' files. A home's owners and admins can choose to keep them elsewhere, in **Settings → Files**:
+By default, Mercbot keeps the bots' files. A home's owners and admins can choose to keep them elsewhere, in **Settings** → **Files**:
 
 - **In Google Drive:** a Google Drive account connected in the home in **Connect apps**. Mercbot makes one folder there, named after the home, and keeps the bots' files in it. You can open that folder in Google Drive like any other.
 - **In the home's own storage:** Nextcloud or any storage with a WebDAV address, a NAS at home included. The bots' files live there, in a Mercbot folder. Services built on Mercbot that many people use take only an address on the internet, not one on your own network. Some services built on Mercbot don't offer this at all: then it isn't in the list, and a home that already kept its files there sees "This copy of Mercbot no longer offers it": the files stay there, and the bots keep using them, until you choose another place.
 
-Changing where the files are kept moves all of them to the new place, every time, and the new place becomes an exact copy: whatever was there before is replaced. It usually takes a few minutes, and **Settings → Files** shows how far it's got, with **Cancel** for owners and admins. Meanwhile the files can be read but not changed: the bots and the Files page say "Moving this home's files…", and changes work again once it's done. Once it's done, a Google Drive folder left behind goes to that Drive's bin (Google keeps it for 30 days), and Mercbot's own copy is deleted. A move that's cancelled or fails leaves the files where they were.
+Changing where the files are kept moves all of them to the new place, every time, and the new place becomes an exact copy: whatever was there before is replaced. It usually takes a few minutes, and **Settings** → **Files** shows how far it's got, with **Cancel** for owners and admins. Meanwhile the files can be read but not changed: the bots and the Files page say "Moving this home's files…", and changes work again once it's done. Once it's done, a Google Drive folder left behind goes to that Drive's bin (Google keeps it for 30 days), and Mercbot's own copy is deleted. A move that's cancelled or fails leaves the files where they were.
 
 Deleting a file kept in Google Drive puts it in Drive's bin, where you can still restore it.
 
-If the Google Drive account needs signing in again (for example after you removed Mercbot's access in your Google account, which Mercbot notices within seconds), the Files page and **Settings → Files** say so. The files stay safe in Drive; the bots can't use them until it's signed in again. Only the person who connected the account and the home's owners and admins can sign it in again: they see **Sign in again**, and everyone else is told to ask whoever connected it.
+If the Google Drive account needs signing in again (for example after you removed Mercbot's access in your Google account, which Mercbot notices within seconds), the Files page and **Settings** → **Files** say so. The files stay safe in Drive; the bots can't use them until it's signed in again. Only the person who connected the account and the home's owners and admins can sign it in again: they see **Sign in again**, and everyone else is told to ask whoever connected it.
 
 Choosing the same Google Drive account again, even after keeping the files somewhere else for a while, uses the same folder, as long as it's still there and not in Drive's bin.
 
-**Settings → Files** shows how much space is free in that Google Drive. When less than 1 GB is free, it warns that the Drive is nearly full, and the Files page says so too: once it's full, the bots can't save files there until you free some space in Google Drive or get more from Google.
+**Settings** → **Files** shows how much space is free in that Google Drive. When less than 1 GB is free, it warns that the Drive is nearly full, and the Files page says so too: once it's full, the bots can't save files there until you free some space in Google Drive or get more from Google.
 
-If Mercbot's folder is put in Drive's bin, what the bots save goes to the bin with it, and Google deletes what's in the bin after 30 days. **Settings → Files** and the Files page say so. Take the folder out of the bin in Google Drive, or, as an owner or admin, select **Choose again** in **Settings → Files**: Mercbot makes a new folder in the same Drive and moves the files into it. A folder deleted for good is shown the same way; choosing again then starts an empty folder.
+If Mercbot's folder is put in Drive's bin, what the bots save goes to the bin with it, and Google deletes what's in the bin after 30 days. **Settings** → **Files** and the Files page say so. Take the folder out of the bin in Google Drive, or, as an owner or admin, select **Choose again** in **Settings** → **Files**: Mercbot makes a new folder in the same Drive and moves the files into it. A folder deleted for good is shown the same way; choosing again then starts an empty folder.
 
 ## Documents, spreadsheets, presentations and PDFs
 

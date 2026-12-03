@@ -1,5 +1,6 @@
 <script setup>
-// An on/off switch for settings: blue when on, light grey when off. Disabled, for good or while its change saves, it
+// An on/off switch for settings, everywhere one is (a routine's on a bot's card and an app's tools too): blue when on,
+// light grey when off. Disabled, for good or while its change saves, it
 // reads as disabled (aria-disabled), looks it and ignores clicks, Space and Enter, but keeps the keyboard's focus: a
 // disabled button would drop it to the page as soon as the browser next draws, and Tab would start over from there.
 const props = defineProps({
@@ -52,9 +53,16 @@ function toggle() {
   outline-offset: 2px;
 }
 
+/* Disabled, as every control is (docs/ui-style.md, section 1): the track on-surface at 12% and the knob at 38%, its
+   place still saying on or off. */
 .mb-toggle[aria-disabled="true"] {
-  opacity: 0.5;
+  background: rgba(var(--v-theme-on-surface), 0.12);
   cursor: default;
+}
+
+.mb-toggle[aria-disabled="true"] .mb-toggle__knob {
+  background: rgba(var(--v-theme-on-surface), 0.38);
+  box-shadow: none;
 }
 
 .mb-toggle__knob {
@@ -71,5 +79,13 @@ function toggle() {
 
 .mb-toggle--on .mb-toggle__knob {
   transform: translateX(16px);
+}
+
+/* The switch flips without sliding for a person who asks for less motion (docs/ui-style.md, section 8). */
+@media (prefers-reduced-motion: reduce) {
+  .mb-toggle,
+  .mb-toggle__knob {
+    transition: none;
+  }
 }
 </style>

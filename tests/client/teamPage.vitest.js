@@ -38,6 +38,12 @@ const stub = vi.hoisted(() => (vue, name, props = []) => ({
     })
   })
 }));
+// The home's list of people blocked (D-227) is its own read, once a home, tested with its owner (blockedMessages.vitest.js):
+// here nobody is blocked, so a card's own reads are what's counted.
+vi.mock("../../src/components/mercbot/useBlocks.js", async () => {
+  const { computed } = await import("vue");
+  return { useBlocks: () => ({ blocked: computed(() => new Set()), isBlocked: () => false, block: async () => {}, unblock: async () => {} }) };
+});
 // Links on the open home's surface.
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => `/w/casa${path}` }) }));
 vi.mock("../../src/components/files/FileBrowser.vue", async () => stub(await import("vue"), "FileBrowser", ["botId", "chat"]));
@@ -212,10 +218,13 @@ describe("a bot's card", () => {
     expect(html).toContain("aria-label=\"Kitchen reno, Public\"");
     expect(html).toContain("aria-label=\"Chef, Public\"");
     expect(html, "a chat without Chef").not.toContain("Saturday party");
-    expect([...html.matchAll(/role="tab"[^>]*>\s*([^<]+?)\s*</gu)].map((match) => match[1])).toEqual(["Details", "Files", "Library", "Computer"]);
+    // Vuetify's tabs (v-tab), each a button whose words are its content.
+    expect([...html.replace(/<!--[\s\S]*?-->/gu, "").matchAll(/role="tab"[\s\S]*?class="v-btn__content"[^>]*>\s*([^<]+?)\s*</gu)].map((match) => match[1])).toEqual(["Details", "Files", "Library", "Computer"]);
     expect(html).toContain("Archive Chef");
     expect(html).toContain("data-stub=\"MercbotAppsSection\"");
-    for (const word of FORMER) expect(html, word).not.toContain(word);
+    // The card's words and names, not its markup's class names (Vuetify's tabs are a v-slide-group).
+    const words = html.replace(/\sclass="[^"]*"/gu, "");
+    for (const word of FORMER) expect(words, word).not.toContain(word);
   });
 
   it("reads its routines in every chat beside another chat, and this chat's from a chat", async () => {

@@ -4,7 +4,7 @@ The vault is your home's store for website logins, payment cards and contact det
 
 ## What the vault keeps
 
-Open **Settings** > **Vault**. Items come in three kinds, each with its own tab:
+Open **Settings** → **Vault**. Items come in three kinds, each with its own tab:
 
 | Kind | What you save | What's sealed |
 | --- | --- | --- |
@@ -18,13 +18,13 @@ The vault belongs to the home, like its connected accounts. Everyone in the home
 
 ## Add an item
 
-1. Open **Settings** > **Vault**.
+1. Open **Settings** → **Vault**.
 2. Select **New item** at the top, then **Login**, **Card** or **Contact info**.
 3. Fill in the form and select **Save login**, **Save card** or **Save contact info**. **Cancel** closes the form without saving.
 
 The save button only works once the required details are there:
 
-- **Login:** a website (such as example.com) and a password. Username and notes are optional.
+- **Login:** a website (such as `example.com`) and a password. Username and notes are optional.
 - **Card:** a valid card number and an expiry written as MM/YY. The security code, name, nickname and billing address are optional. Select **+ Add a billing address** to add one.
 - **Contact info:** at least a name, an address, an email or a phone number.
 
@@ -38,18 +38,18 @@ You can also save a login without opening Settings: when a bot shows you a secur
 
 The contact info form can be filled in from a photo of a business card, a letter, an envelope or another document that shows the details.
 
-1. Select **New item** > **Contact info**.
+1. Select **New item** → **Contact info**.
 2. Select **Upload a photo** and choose a picture, or select **Scan with camera**, point the camera at the document and select **Take photo**. The camera is only on while its view shows; **Cancel** turns it off.
 3. Mercbot fills in the details it could read and says **Filled in from the photo. Check each detail before saving.**
 4. Check and correct each detail, add a label if you like, and select **Save contact info**.
 
-Google's Gemini reads the photo; it's sent once, as a smaller copy, and isn't kept by Mercbot. What reading it cost counts in the spending of the home you have open, like any AI call, and shows in **Settings** > **Spending**. Only contact details are read this way, never a login or a card. If a photo can't be read, the form says so and you can type the details in. If whoever runs your copy of Mercbot hasn't set up the picture service, the form says reading photos isn't set up and you type the details in.
+Google's Gemini reads the photo; it's sent once, as a smaller copy, and isn't kept by Mercbot. What reading it cost counts in the spending of the home you have open, like any AI call, and shows in **Settings** → **Spending**. Only contact details are read this way, never a login or a card. If a photo can't be read, the form says so and you can type the details in. If whoever runs your copy of Mercbot hasn't set up the picture service, the form says reading photos isn't set up and you type the details in.
 
 ## Import from a CSV file
 
 You can add many items at once from a .csv file whose first row names its columns, such as the export of a password manager, a browser's saved passwords or an address book.
 
-1. Select **New item** > **Import from a CSV file**.
+1. Select **New item** → **Import from a CSV file**.
 2. Choose the file.
 3. Check what the rows are: **Logins**, **Cards** or **Contact info**. Mercbot guesses from the column names (a password column means logins, a card number column means cards); select another if it guessed wrong.
 4. Under **Which column fills each detail**, check the column chosen for each detail, or pick **Not used**. Common names, such as url, username, password, cvv or zip, are matched for you.
@@ -59,7 +59,7 @@ You can add many items at once from a .csv file whose first row names its column
 Good to know:
 
 - The file is read in your browser. Only the details of the items you import are sent, and they're checked and sealed exactly like items you add by hand.
-- A website address such as https://www.example.com/login is saved as example.com, and an expiry such as 7/2028 or 2028-07 as 07/28.
+- A website address such as `https://www.example.com/login` is saved as `example.com`, and an expiry such as 7/2028 or 2028-07 as 07/28.
 - A file can have up to 5,000 rows and be up to 10 MB. Items are saved 100 at a time; if a group can't be saved, the import stops there and says how many items were added. Select **Import** again to add the rest; the items already added aren't added twice.
 - Importing the same file twice adds its items twice. Delete the copies you don't want.
 - A password manager's export holds your passwords in plain text. Delete the file once the import is done.
@@ -79,13 +79,13 @@ To delete an item, select the bin button on its row and confirm. It's removed fr
 When a website needs a login, a bot tries these in order:
 
 1. **A login you gave it for this task.** If your message includes a login for the site, such as a demo shop's published test login, the bot types it in.
-2. **The vault's login for that site.** Mercbot finds the vault login whose website matches the page (a login for example.com also works on its sub-sites, such as shop.example.com) and types the username and password into the page itself. The bot learns that the login was filled in and which username was used, but never sees the password. It then presses the site's sign-in button and checks that it worked.
+2. **The vault's login for that site.** Mercbot finds the vault login whose website matches the page (a login for `example.com` also works on its sub-sites, such as `shop.example.com`) and types the username and password into the page itself. The bot learns that the login was filled in and which username was used, but never sees the password. It then presses the site's sign-in button and checks that it worked.
 3. **A secure form.** If nothing is saved, the bot asks you through a secure form in the chat.
 4. **Handing over the screen.** If that's not possible either, or the site wants something only you can do (a passkey, a phone approval, a bank check), the bot posts a **Your turn** card so you can sign in on the chat's computer yourself. See [The bots' computer and connected apps](/help/computer-and-apps).
 
 Bots never ask you to type a password, card number or code in the chat. If a bot ever reads one of the vault's passwords on a page, Mercbot blanks it out of the bot's reply, so it never appears in the chat.
 
-Each chat has one computer, used by the bot that leads the chat. Once the bot has signed in there, that browser usually stays signed in to the site, even after the computer sleeps. The sign-in belongs to the chat: everyone who can open the chat can use it, and the chat says so in one line that names the site, such as "Signed in to GitHub on this chat's computer. Everyone who can open this chat can use it." In another chat, the bot signs in again, with the vault's login if there is one. **Reset** in **Settings** > **Computer** signs the computers out of every website in the chats only you are in, and leaves the vault untouched.
+Each chat has one computer, used by the bot that leads the chat. Once the bot has signed in there, that browser usually stays signed in to the site, even after the computer sleeps. The sign-in belongs to the chat: everyone who can open the chat can use it, and the chat says so in one line that names the site, such as "Signed in to GitHub on this chat's computer. Everyone who can open this chat can use it." In another chat, the bot signs in again, with the vault's login if there is one. **Reset** in **Settings** → **Computer** signs the computers out of every website in the chats only you are in, and leaves the vault untouched.
 
 ## The secure form
 

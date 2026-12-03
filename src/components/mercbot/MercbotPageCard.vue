@@ -46,7 +46,7 @@ const html = computed(() => isHtmlPage(props.page.path));
   max-width: 100%;
   overflow: hidden;
   border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 14px;
+  border-radius: 12px;
   background: rgb(var(--v-theme-surface));
 }
 
@@ -90,16 +90,16 @@ const html = computed(() => isHtmlPage(props.page.path));
   width: 28px;
   height: 28px;
   border-radius: 8px;
-  background: rgba(var(--v-theme-link), 0.12);
-  color: rgb(var(--v-theme-link));
+  background: rgb(var(--v-theme-secondary-container));
+  color: rgb(var(--v-theme-on-secondary-container));
 }
 
 .mb-page-card__title {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -127,6 +127,6 @@ const html = computed(() => isHtmlPage(props.page.path));
 .mb-page-card__open:focus-visible {
   outline: 2px solid rgb(var(--v-theme-secondary));
   outline-offset: -2px;
-  border-radius: 14px;
+  border-radius: 12px;
 }
 </style>

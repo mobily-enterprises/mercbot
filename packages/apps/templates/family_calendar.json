@@ -74,7 +74,6 @@
             "overline": "=row.place",
             "groupBy": "=day_group(row.starts)",
             "image": "=row.title",
-            "colour": "=soon_colour(row.starts)",
             "chip": {
               "value": "=row.status",
               "tone": "=status_tone(row.status)"
@@ -124,7 +123,7 @@
               {
                 "value": "=row.status",
                 "tone": "=status_tone(row.status)",
-                "showIf": "=row.status != \"\""
+                "showIf": "=row.status != \"\" && row.status != \"Cancelled\""
               }
             ],
             "notices": [
@@ -256,12 +255,6 @@
           "starts"
         ],
         "formula": "=starts == \"\" ? \"No date\" : daysBetween(today(), starts) == 0 ? \"Today\" : daysBetween(today(), starts) == 1 ? \"Tomorrow\" : daysBetween(today(), starts) < 0 ? formatDate(starts, \"d MMM yyyy\") : \"In \" + string(daysBetween(today(), starts)) + \" days\""
-      },
-      "soon_colour": {
-        "params": [
-          "starts"
-        ],
-        "formula": "=daysBetween(today(), starts) <= 0 ? \"orange\" : daysBetween(today(), starts) == 1 ? \"amber\" : daysBetween(today(), starts) <= 7 ? \"blue\" : \"grey\""
       },
       "status_tone": {
         "params": [

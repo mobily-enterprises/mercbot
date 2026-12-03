@@ -4,7 +4,7 @@
   "category": "Productivity",
   "kind": "add",
   "description": "Look people up by name for their email address or phone number.",
-  "color": "#1A73E8",
+  "color": "#1E5BD8",
   "icon": "contacts",
   "recommended": false,
   "connectors": [

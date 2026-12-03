@@ -99,8 +99,8 @@ onMounted(load);
 
 .mb-md-page :deep(h1) {
   margin: 0 0 12px;
-  font-size: 26px;
-  line-height: 32px;
+  font-size: 22px;
+  line-height: 28px;
 }
 
 .mb-md-page :deep(h2) {
@@ -147,10 +147,10 @@ onMounted(load);
   margin: 0;
   padding: 24px;
   color: rgb(var(--v-theme-on-surface-variant));
-  font-size: 14px;
+  font-size: 13px;
 }
 
-@media (max-width: 600px) {
+@media (max-width: 599px) {
   .mb-md-page {
     padding: 20px 16px;
   }

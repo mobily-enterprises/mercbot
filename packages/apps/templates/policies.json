@@ -86,11 +86,6 @@
           "screen": "policies",
           "label": "Policies",
           "icon": "document"
-        },
-        {
-          "screen": "due",
-          "label": "Reviews due",
-          "icon": "clock"
         }
       ]
     },
@@ -98,73 +93,81 @@
       "policies": {
         "content": [
           {
-            "type": "records",
-            "kind": "list",
-            "from": "policies",
-            "where": "=status != \"Retired\"",
-            "sort": "title",
-            "name": "policy",
-            "title": "=row.title",
-            "overline": "=row.area",
-            "supporting": "=row.version != \"\" ? \"Version \" + row.version : \"\"",
-            "groupBy": "=row.area",
-            "image": "=row.title",
-            "colour": "=area_colour(row.area)",
-            "chip": {
-              "value": "=row.status",
-              "tone": "=status_tone(row.status)"
-            },
-            "open": "policy",
-            "preset": {
-              "status": "Draft"
-            },
-            "fields": [
-              "title",
-              "area",
-              "owner",
-              "version",
+            "type": "tabs",
+            "tabs": [
               {
-                "field": "approved_on",
-                "label": "Approved on"
+                "title": "By area",
+                "content": [
+                  {
+                    "type": "records",
+                    "kind": "list",
+                    "from": "policies",
+                    "where": "=status != \"Retired\"",
+                    "sort": "title",
+                    "name": "policy",
+                    "title": "=row.title",
+                    "supporting": "=row.version != \"\" ? \"Version \" + row.version : \"\"",
+                    "groupBy": "=row.area",
+                    "image": "=row.title",
+                    "chip": {
+                      "value": "=row.status",
+                      "tone": "=status_tone(row.status)"
+                    },
+                    "open": "policy",
+                    "preset": {
+                      "status": "Draft"
+                    },
+                    "fields": [
+                      "title",
+                      "area",
+                      "owner",
+                      "version",
+                      {
+                        "field": "approved_on",
+                        "label": "Approved on"
+                      },
+                      {
+                        "field": "review_every_months",
+                        "label": "Review every",
+                        "suffix": "months"
+                      },
+                      {
+                        "field": "next_review",
+                        "label": "Next review"
+                      },
+                      "document",
+                      "summary"
+                    ],
+                    "search": "Find a policy",
+                    "empty": "No policies yet: add the ones you keep."
+                  }
+                ]
               },
               {
-                "field": "review_every_months",
-                "label": "Review every",
-                "suffix": "months"
-              },
-              {
-                "field": "next_review",
-                "label": "Next review"
-              },
-              "document",
-              "summary"
-            ],
-            "search": "Find a policy",
-            "empty": "No policies yet: add the ones you keep."
-          }
-        ]
-      },
-      "due": {
-        "content": [
-          {
-            "type": "records",
-            "kind": "list",
-            "from": "policies",
-            "where": "=next_review != \"\" && next_review <= addDays(today(), 60) && status != \"Retired\"",
-            "sort": "next_review",
-            "name": "policy",
-            "title": "=row.title",
-            "supporting": "=row.owner",
-            "groupBy": "=due_group(row.next_review)",
-            "image": "=row.title",
-            "colour": "=area_colour(row.area)",
-            "chip": {
-              "value": "=due_words(row.next_review)",
-              "tone": "=due_tone(row.next_review)"
-            },
-            "open": "policy",
-            "add": false,
-            "empty": "No reviews due in the next two months."
+                "title": "Reviews due",
+                "content": [
+                  {
+                    "type": "records",
+                    "kind": "list",
+                    "from": "policies",
+                    "where": "=next_review != \"\" && next_review <= addDays(today(), 60) && status != \"Retired\"",
+                    "sort": "next_review",
+                    "name": "policy",
+                    "title": "=row.title",
+                    "supporting": "=row.owner",
+                    "groupBy": "=due_group(row.next_review)",
+                    "image": "=row.title",
+                    "chip": {
+                      "value": "=due_words(row.next_review)",
+                      "tone": "=due_tone(row.next_review)"
+                    },
+                    "open": "policy",
+                    "add": false,
+                    "empty": "No reviews due in the next two months."
+                  }
+                ]
+              }
+            ]
           }
         ]
       },
@@ -295,12 +298,6 @@
         ],
         "formula": "=d == \"\" ? \"neutral\" : daysBetween(d, today()) > 0 ? \"danger\" : daysBetween(today(), d) <= 1 ? \"warning\" : daysBetween(today(), d) <= 7 ? \"primary\" : \"neutral\""
       },
-      "area_colour": {
-        "params": [
-          "area"
-        ],
-        "formula": "=area == \"People\" ? \"blue\" : area == \"Security\" ? \"red\" : area == \"Data\" ? \"indigo\" : area == \"Finance\" ? \"green\" : area == \"Health and safety\" ? \"orange\" : area == \"Environment\" ? \"teal\" : \"grey\""
-      },
       "status_tone": {
         "params": [
           "status"
@@ -333,7 +330,6 @@
         ],
         "steps": [
           {
-            "screen": "due",
             "expect": {
               "shows": [
                 "Overdue",
@@ -343,7 +339,7 @@
             }
           },
           {
-            "press": "content/0/onOpen",
+            "press": "content/0/tabs/1/content/0/onOpen",
             "row": {
               "title": "Data protection"
             }

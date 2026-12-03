@@ -1,5 +1,10 @@
 <script setup>
 import { computed } from "vue";
+import MercbotPill from "@/components/mercbot/MercbotPill.vue";
+
+// Settings → Profile (JSKIT's account settings): the picture and the name. JSKIT heads the section (its title beside the
+// list, the app bar's alone), so it has no title of its own; Save is the form's dark pill and Replace avatar the neutral
+// one (docs/ui-style.md, section 6).
 
 const props = defineProps({
   runtime: {
@@ -19,9 +24,6 @@ const avatarWords = computed(() => {
 
 <template>
   <v-sheet rounded="lg" color="surface-container-low">
-    <header class="pa-4 pb-0">
-      <h2 class="mb-0">Profile</h2>
-    </header>
     <div class="pa-4">
       <v-form @submit.prevent="profile.submit" novalidate>
         <v-row class="mb-2">
@@ -34,21 +36,12 @@ const avatarWords = computed(() => {
           </v-col>
 
           <v-col cols="12" md="8">
-            <div class="d-flex flex-wrap ga-2 mb-2">
-              <v-btn
-                variant="tonal"
-                color="secondary"
-                size="large"
-                :disabled="busy"
-                @click="profile.openAvatarEditor"
-              >
-                Replace avatar
-              </v-btn>
+            <div class="d-flex flex-wrap align-center ga-2 mb-2">
+              <MercbotPill :disabled="busy" @click="profile.openAvatarEditor">Replace avatar</MercbotPill>
               <v-btn
                 v-if="profile.avatar.hasUploadedAvatar"
                 variant="text"
                 color="error"
-                size="large"
                 :disabled="busy"
                 @click="profile.removeAvatar"
               >
@@ -88,14 +81,9 @@ const avatarWords = computed(() => {
           </v-col>
         </v-row>
 
-        <v-btn
-          type="submit"
-          color="primary"
-          size="large"
-          :disabled="busy"
-        >
+        <MercbotPill type="submit" tone="dark" :disabled="busy">
           {{ profile.isSaving.value ? "Saving profile…" : "Save profile" }}
-        </v-btn>
+        </MercbotPill>
       </v-form>
     </div>
   </v-sheet>

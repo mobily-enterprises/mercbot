@@ -202,7 +202,11 @@ defineExpose({ end });
       </span>
       <v-menu location="bottom" :offset="8" content-class="mb-popover" :close-on-content-click="false">
         <template #activator="{ props: menuProps }">
-          <button v-bind="menuProps" type="button" class="mb-call__button" aria-label="Voice settings"><v-icon icon="$settings" size="20" /></button>
+          <MercbotTooltip text="Voice settings">
+            <template #default="{ props: tooltipProps }">
+              <button v-bind="{ ...menuProps, ...tooltipProps }" type="button" class="mb-call__button" aria-label="Voice settings"><v-icon icon="$settings" size="20" /></button>
+            </template>
+          </MercbotTooltip>
         </template>
         <div class="mb-call__settings">
           <label class="mb-call__field">Voice
@@ -298,7 +302,7 @@ defineExpose({ end });
 .mb-call__progress span {
   position: absolute;
   top: 0;
-  left: -30px;
+  left: 0;
   width: 30px;
   height: 100%;
   border-radius: 2px;
@@ -307,8 +311,8 @@ defineExpose({ end });
 }
 
 @keyframes mb-call-slide {
-  from { left: -30px; }
-  to { left: 96px; }
+  from { transform: translateX(-30px); }
+  to { transform: translateX(96px); }
 }
 
 .mb-call__level {
@@ -362,6 +366,12 @@ defineExpose({ end });
   cursor: pointer;
 }
 
+.mb-call__button:focus-visible,
+.mb-call__avatar:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
+}
+
 .mb-call__button--on {
   background: rgb(var(--v-theme-surface-container-highest));
   color: rgb(var(--v-theme-on-surface));
@@ -376,7 +386,7 @@ defineExpose({ end });
   max-width: 400px;
   margin: 0;
   padding: 8px 14px;
-  border-radius: 14px;
+  border-radius: 12px;
   background: rgb(var(--v-theme-surface));
   box-shadow: var(--mb-shadow-soft);
   font-size: 13px;
@@ -412,5 +422,17 @@ defineExpose({ end });
   font: inherit;
   font-size: 13px;
   color: rgb(var(--v-theme-on-surface));
+}
+
+.mb-call__field select:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mb-call__progress span,
+  .mb-call__level span {
+    animation: none;
+  }
 }
 </style>

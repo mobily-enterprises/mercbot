@@ -50,7 +50,7 @@ test("a record page's own action without an icon is named at that action, where 
   });
   assert.deepEqual(messages(definition), [
     "screens.item.content[0].actions[0].icon: shows as an icon button in the bar: one of search, edit, back, save, add, open, check, close, person, mail, " +
-      "phone, calendar, chart, star, cart, box, shop, tag, kitchen, hourglass, done, unlock, lock, money, clock, place, notes, document, picture, alert, idea."
+      "phone, calendar, week, chart, star, cart, box, shop, tag, kitchen, hourglass, done, unlock, lock, money, clock, place, notes, document, picture, alert, idea."
   ]);
 });
 

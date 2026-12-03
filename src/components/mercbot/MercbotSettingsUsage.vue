@@ -36,7 +36,9 @@ watch(homeChanges, load);
       This month's use couldn't be read.
       <template #append><v-btn variant="text" size="small" @click="load">Try again</v-btn></template>
     </v-alert>
-    <div v-else class="mb-spend__loading mb-usage-block" aria-hidden="true" />
+    <div v-else class="mb-set-card mb-usage-block" aria-busy="true" aria-label="Loading this month's use">
+      <v-skeleton-loader type="heading, text" class="mb-spend__loading" />
+    </div>
 
     <MercbotSpendingReport class="mb-usage-block" @failure="emit('failure', $event)" />
 
@@ -58,9 +60,7 @@ watch(homeChanges, load);
 }
 
 .mb-spend__loading {
-  height: 128px;
-  border-radius: 12px;
-  background: rgb(var(--v-theme-surface-container-high));
+  background: transparent;
 }
 
 .mb-spend__hint {

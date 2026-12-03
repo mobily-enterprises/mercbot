@@ -4,6 +4,7 @@ import { RouterLink } from "vue-router";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import TemplateAvatar from "./TemplateAvatar.vue";
 import TemplateTested from "./TemplateTested.vue";
+import MercbotPill from "../mercbot/MercbotPill.vue";
 import MercbotTemplateTag from "../mercbot/MercbotTemplateTag.vue";
 import { templatesApi } from "./templatesApi.js";
 import { galleryChips, galleryView } from "./galleryView.js";
@@ -117,17 +118,16 @@ defineExpose({ focusSearch: () => search.value?.focus(), searchWords: () => quer
       <option v-for="entry in chips" :key="entry.id" :value="entry.id">{{ entry.name }}</option>
     </select>
     <nav v-else class="mb-tbrowse__chips" aria-label="Job areas">
-      <button v-for="entry in chips" :key="entry.id" type="button" class="mb-tbrowse__chip" :aria-pressed="chip === entry.id" @click="choose(entry.id)">
+      <button v-for="entry in chips" :key="entry.id" type="button" class="mb-filter-chip" :aria-pressed="chip === entry.id" @click="choose(entry.id)">
         {{ entry.name }}
       </button>
     </nav>
 
     <div ref="list" class="mb-tbrowse__list">
-      <div v-if="failed" class="mb-tbrowse__state" role="alert">
-        <v-icon icon="$errorFilled" size="28" />
-        <p>The templates couldn't be loaded.</p>
-        <button type="button" class="mb-set-pill" @click="load">Try again</button>
-      </div>
+      <v-alert v-if="failed" type="error" variant="tonal" density="compact" role="alert">
+        The templates couldn't be loaded.
+        <template #append><v-btn variant="text" size="small" @click="load">Try again</v-btn></template>
+      </v-alert>
       <div v-else-if="!gallery" class="mb-tbrowse__loading" aria-label="Loading templates" role="status">
         <div v-if="!picking" class="mb-tbrowse__featured">
           <span v-for="index in 4" :key="index" class="mb-tbrowse__card mb-tbrowse__skeleton-card"><span class="mb-tbrowse__skeleton-face" /><span class="mb-tbrowse__skeleton-bar" /></span>
@@ -192,7 +192,7 @@ defineExpose({ focusSearch: () => search.value?.focus(), searchWords: () => quer
         <component :is="heading" v-if="view.found" class="mb-tbrowse__section-title">{{ view.found.length ? `Found ${view.found.length}` : "Nothing found" }}</component>
         <div v-if="view.found && !view.found.length" class="mb-tbrowse__none">
           <p>No bot, tag or creator has "{{ query.trim() }}".</p>
-          <button type="button" class="mb-set-pill" @click="clearSearch">Clear search</button>
+          <MercbotPill @click="clearSearch">Clear search</MercbotPill>
         </div>
         <section v-for="section in view.found ? [{ id: 'found', rows: view.found }] : view.sections" :key="section.id" class="mb-tbrowse__section" :aria-label="section.name">
           <div v-if="section.name" class="mb-tbrowse__section-head">
@@ -234,7 +234,7 @@ defineExpose({ focusSearch: () => search.value?.focus(), searchWords: () => quer
                 </span>
                 <v-icon v-if="picking" icon="$chevronRight" size="18" class="mb-tbrowse__open" />
               </component>
-              <RouterLink v-if="!picking" class="mb-tbrowse__add" :to="addLink(entry.template.slug)" :aria-label="`Add ${entry.template.name}`">Add</RouterLink>
+              <MercbotPill v-if="!picking" class="mb-tbrowse__add" :to="addLink(entry.template.slug)" :aria-label="`Add ${entry.template.name}`">Add</MercbotPill>
             </div>
           </div>
         </section>
@@ -302,25 +302,6 @@ defineExpose({ focusSearch: () => search.value?.focus(), searchWords: () => quer
   margin: 16px 0 28px;
 }
 
-.mb-tbrowse__chip {
-  height: 32px;
-  padding: 0 14px;
-  border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 16px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 13px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.mb-tbrowse__chip[aria-pressed="true"] {
-  border-color: rgb(var(--v-theme-on-surface));
-  background: rgb(var(--v-theme-on-surface));
-  color: rgb(var(--v-theme-surface));
-}
-
 /* In a picker, the search of the app's other gallery, Connect apps (MercbotAppsModal.css). */
 .mb-tbrowse--picking .mb-tbrowse__search {
   height: 32px;
@@ -369,7 +350,7 @@ defineExpose({ focusSearch: () => search.value?.focus(), searchWords: () => quer
   min-width: 0;
   padding: 28px 12px 20px;
   border: 0;
-  border-radius: 18px;
+  border-radius: 12px;
   background: rgb(var(--v-theme-surface-variant));
   color: inherit;
   font: inherit;
@@ -387,7 +368,7 @@ defineExpose({ focusSearch: () => search.value?.focus(), searchWords: () => quer
    to 2.77:1 (Rapport's blue) on the card. */
 .mb-tbrowse__card-name {
   margin-top: 10px;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 600;
 }
 
@@ -488,7 +469,6 @@ defineExpose({ focusSearch: () => search.value?.focus(), searchWords: () => quer
 .mb-tbrowse__card:focus-visible,
 .mb-tbrowse__row:focus-visible,
 .mb-tbrowse__add:focus-visible,
-.mb-tbrowse__chip:focus-visible,
 .mb-tbrowse__view-all:focus-visible {
   outline: 2px solid rgb(var(--v-theme-secondary));
   outline-offset: 2px;
@@ -501,7 +481,7 @@ defineExpose({ focusSearch: () => search.value?.focus(), searchWords: () => quer
   place-items: center;
   width: 40px;
   height: 40px;
-  border-radius: 14px;
+  border-radius: 8px;
   background: rgb(var(--v-theme-surface-container-high));
   color: rgb(var(--v-theme-on-surface-variant));
 }
@@ -534,19 +514,12 @@ defineExpose({ focusSearch: () => search.value?.focus(), searchWords: () => quer
   white-space: nowrap;
 }
 
+/* Add is the neutral pill (MercbotPill, docs/ui-style.md, section 6). */
 .mb-tbrowse__add {
   position: relative;
-  flex: none;
-  padding: 5px 14px;
-  border-radius: 14px;
-  background: rgb(var(--v-theme-surface-container-high));
-  color: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  text-decoration: none;
 }
 
-/* Add and View all look small (about 26px and 20px high) but take a 48px touch, centred on them: the row has 10px
+/* Add and View all look small (30px and about 20px high) but take a 48px touch, centred on them: the row has 10px
    above and below Add for it, and View all has the 32px between sections above it. */
 .mb-tbrowse__add::before,
 .mb-tbrowse__view-all::before {
@@ -599,21 +572,6 @@ defineExpose({ focusSearch: () => search.value?.focus(), searchWords: () => quer
   pointer-events: none;
 }
 
-.mb-tbrowse__state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  padding: 48px 16px;
-  color: rgb(var(--v-theme-on-surface-variant));
-  font-size: 14px;
-  text-align: center;
-}
-
-.mb-tbrowse__state p {
-  margin: 0;
-}
-
 /* A search that found nothing: why, and Clear search under it. */
 .mb-tbrowse__none {
   display: flex;
@@ -622,7 +580,7 @@ defineExpose({ focusSearch: () => search.value?.focus(), searchWords: () => quer
   gap: 10px;
   margin-bottom: 24px;
   color: rgb(var(--v-theme-on-surface-variant));
-  font-size: 14px;
+  font-size: 13px;
 }
 
 .mb-tbrowse__none p {

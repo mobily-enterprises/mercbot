@@ -117,7 +117,7 @@ When a bot reads a mailbox someone else in the home connected, Mercbot hides the
 
 ### An account has gone from Connect apps
 
-Someone who is no longer in the home takes the accounts they connected there with them: Mercbot signs them out and removes them, and the **Activity** tab in **BotApp Center** lists each one. Connect the account again, or ask someone who uses it to. If it was the Google Drive the home's files were kept in, an owner or admin chooses where the files go again in **Settings → Files**.
+Someone who is no longer in the home takes the accounts they connected there with them: Mercbot signs them out and removes them, and the **Activity** tab in **BotApp Center** lists each one. Connect the account again, or ask someone who uses it to. If it was the Google Drive the home's files were kept in, an owner or admin chooses where the files go again in **Settings** → **Files**.
 
 ### The app you want says "Coming soon"
 
@@ -180,11 +180,11 @@ The home keeps its files in its own storage or in Google Drive, and it didn't an
 
 ### Files say Mercbot's folder is in Google Drive's bin, or the Drive is nearly full
 
-Someone put Mercbot's folder in the bin of the Google Drive the home keeps its files in. What the bots save goes to the bin with it, and Google deletes it after 30 days. Take the folder out of the bin in Google Drive (open the bin, select the folder and **Restore**), or ask an owner or admin to select **Choose again** in **Settings → Files**, which makes a new folder. If the Drive is nearly full, free some space in Google Drive or get more from Google: once it's full, the bots' saves wait until there's room.
+Someone put Mercbot's folder in the bin of the Google Drive the home keeps its files in. What the bots save goes to the bin with it, and Google deletes it after 30 days. Take the folder out of the bin in Google Drive (open the bin, select the folder and **Restore**), or ask an owner or admin to select **Choose again** in **Settings** → **Files**, which makes a new folder. If the Drive is nearly full, free some space in Google Drive or get more from Google: once it's full, the bots' saves wait until there's room.
 
 ### Files say Google Drive needs signing in again
 
-The home keeps its files in a Google Drive account whose sign-in ran out or whose access was removed in Google. The files are safe in Drive. Select **Sign in again** on the Files page or in **Settings → Files**, and sign in to the same Google account. If you can't, ask whoever connected that account: only they and the home's owners and admins can sign it in again.
+The home keeps its files in a Google Drive account whose sign-in ran out or whose access was removed in Google. The files are safe in Drive. Select **Sign in again** on the Files page or in **Settings** → **Files**, and sign in to the same Google account. If you can't, ask whoever connected that account: only they and the home's owners and admins can sign it in again.
 
 ## Spending
 

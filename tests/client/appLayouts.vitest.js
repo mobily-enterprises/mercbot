@@ -199,6 +199,23 @@ describe("list-detail's list pane", () => {
     expect(listPaneOf(nested, "unit", { expanded: true })).toBeNull();
     expect(listPaneOf(nested, "unit", { expanded: true, from: "course" })).toBeNull();
   });
+
+  // The same address shows the same panes however it was reached (D-170: beside the screen Up returns to): a record's
+  // page without a `parent`, opened afresh (a link, a reload, no step of the app's in the trail), has the app's first
+  // screen as Up's way back, so the list there that opens it shows beside it, as when it was opened from that list.
+  it("is the first screen's list for a page opened afresh, as when it was opened from there", async () => {
+    const { listPaneOf } = await import("../../src/components/apps/appPanes.js");
+    const flat = {
+      home: "people",
+      navigation: { items: [{ screen: "people", label: "People" }, { screen: "teams", label: "Teams" }] },
+      screens: {
+        people: { data: { all: { from: "people" } }, content: [{ type: "list", rows: "=data.all", title: "=row.name", onOpen: [{ go: { screen: "person", params: { id: "=row.id" } } }] }] },
+        teams: { data: { all: { from: "teams" } }, content: [{ type: "list", rows: "=data.all", title: "=row.name" }] },
+        person: { params: { id: { type: "string" } }, content: [{ type: "text", value: "A person" }] }
+      }
+    };
+    expect([null, "people", "teams"].map((from) => listPaneOf(flat, "person", { expanded: true, from }))).toEqual(["people", "people", "people"]);
+  });
 });
 
 describe("the supporting pane", () => {
@@ -343,5 +360,20 @@ describe("the bar's overflow menu on a wide window", () => {
     const menu = bar.slice(bar.indexOf('class="v-menu"'));
     expect([...menu.matchAll(/<div class="v-list-item-title"[^>]*>([^<]*)</gu)].map(([, title]) => title.trim())).toEqual(["Star", "Remove this item"]);
     expect(menu).not.toMatch(/v-divider/u);
+  });
+});
+
+// One FAB a window (docs/ui-style.md, section 6: "at most one a screen"): beside a detail with a FAB of its own, the list
+// pane's FAB isn't drawn, so two never float side by side, the list's stuck mid-window at the pane's foot; beside a
+// detail without one, the list's stays at the pane's foot (D-170).
+describe("list-detail's FABs", () => {
+  const list = { content: [{ type: "list", rows: "=data.all" }, { type: "fab", label: "Add an item", do: [] }, { type: "supporting", narrow: "below", content: [{ type: "text", value: "Low" }] }] };
+  it("leave out the list pane's FAB beside a detail that has one, and keep it beside one that hasn't", async () => {
+    const { listPaneParts } = await import("../../src/components/apps/appPanes.js");
+    const paths = (detailFab) => listPaneParts(list, { detailFab }).map((part) => `${part.node.type}:${part.path}`);
+    expect([paths(true), paths(false)]).toEqual([
+      ["list:content/0", "text:content/2/content/0"],
+      ["list:content/0", "fab:content/1", "text:content/2/content/0"]
+    ]);
   });
 });

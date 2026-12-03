@@ -53,8 +53,12 @@ const changes = computed(() => props.manages && !props.bot.archivedAt);
   background: transparent;
   font: inherit;
   font-size: 13px;
-  font-weight: 500;
-  color: rgb(var(--v-theme-primary));
+  color: rgb(var(--v-theme-link));
   cursor: pointer;
+}
+
+.mb-bot-main__link:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 </style>

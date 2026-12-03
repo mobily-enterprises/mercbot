@@ -440,6 +440,9 @@ test("the repair links apps made from a template before links, so they offer its
   const home = await appsHome(context, { slug: "apps-tpl-link" });
   const { knex, apps: capability, userId, workspaceId, options, ctx: ctxOf } = home;
   const { apps } = capability;
+  // Pat, who presses Update, is in the home, as anyone who can press it is: To-dos' tests add a to-do as theirs (its
+  // Assignee is who adds it, D-241), and an update runs them as Pat.
+  await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: userId, role_sid: "owner", status: "active" });
   const ctx = ctxOf({ type: "person", id: String(userId), name: "Pat" });
   const builder = { type: "bot", id: "1", name: "Mercbot" };
   const { linkTemplateApps } = await import("../../migrations/20261214120000_apps_template_linked.cjs");

@@ -5,6 +5,8 @@ import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import { appsApi, errorText } from "./appsApi.js";
 import { askBuilder } from "./askInChat.js";
 import { useReturnFocus } from "../mercbot/useReturnFocus.js";
+import MercbotDialogFrame from "../mercbot/MercbotDialogFrame.vue";
+import MercbotPill from "../mercbot/MercbotPill.vue";
 
 // Has updates (D-162): an app's template has improved, and the update is the person's choice. An app that still follows
 // its template takes the new version at once, with no AI; a fork's update is merged by the Builder in two steps, first
@@ -77,45 +79,47 @@ async function explore() {
 </script>
 
 <template>
-  <v-dialog :model-value="Boolean(app)" max-width="480" @update:model-value="(open) => !open && emit('close')">
-    <v-card v-if="app" rounded="xl" class="pa-6" data-testid="app-update-dialog">
+  <MercbotDialogFrame
+    :open="Boolean(app)"
+    :title="!app ? '' : failure ? `${app.name} wasn't updated` : app.forked ? `${app.name} has updates` : `A new version of ${app.name}`"
+    :width="480"
+    :frame="{ 'data-testid': 'app-update-dialog' }"
+    @close="emit('close')"
+  >
+    <template v-if="!app" />
+    <div v-else-if="failure" class="mb-text-14" data-testid="app-update-warning">{{ failure.warning }}</div>
+    <template v-else-if="app.forked">
+      <div class="mb-text-14 mb-3">
+        You've changed this app, so its template's update has to be merged with your changes.
+      </div>
+      <ol class="app-update__steps mb-text-14">
+        <li><strong>Explore the differences.</strong> The Builder compares the two and explains what would change and how. Nothing changes yet.</li>
+        <li><strong>Apply them</strong>, if you want to, when the Builder asks. It makes a draft for you to check and publish.</li>
+      </ol>
+      <div class="mb-text-13 text-on-surface-variant">Both steps are AI work, counted in Spending, applying more than exploring.</div>
+    </template>
+    <template v-else>
+      <div class="mb-text-14 mb-3">
+        Its template has improved. Updating moves {{ app.name }} to the new version for everyone in this home: its
+        screens and how it works change, and all its records stay.
+      </div>
+      <div class="mb-text-13 text-on-surface-variant">It uses no AI: nothing is added to Spending.</div>
+    </template>
+    <template #actions>
       <template v-if="failure">
-        <div class="mb-text-22 mb-text-strong mb-3">{{ app.name }} wasn't updated</div>
-        <div class="mb-text-14 mb-5" data-testid="app-update-warning">{{ failure.warning }}</div>
-        <div class="d-flex justify-end flex-wrap ga-2">
-          <v-btn variant="text" @click="closeFailure">Close</v-btn>
-          <v-btn v-if="failure.chatId" color="primary" variant="flat" @click="openBuilderChat">Open the Builder's chat</v-btn>
-        </div>
+        <MercbotPill @click="closeFailure">Close</MercbotPill>
+        <MercbotPill v-if="failure.chatId" tone="dark" @click="openBuilderChat">Open the Builder's chat</MercbotPill>
       </template>
-      <template v-else-if="app.forked">
-        <div class="mb-text-22 mb-text-strong mb-3">{{ app.name }} has updates</div>
-        <div class="mb-text-14 mb-3">
-          You've changed this app, so its template's update has to be merged with your changes.
-        </div>
-        <ol class="app-update__steps mb-text-14">
-          <li><strong>Explore the differences.</strong> The Builder compares the two and explains what would change and how. Nothing changes yet.</li>
-          <li><strong>Apply them</strong>, if you want to, when the Builder asks. It makes a draft for you to check and publish.</li>
-        </ol>
-        <div class="mb-text-13 text-on-surface-variant mb-5">Both steps are AI work, counted in Spending, applying more than exploring.</div>
-        <div class="d-flex justify-end flex-wrap ga-2">
-          <v-btn variant="text" :disabled="busy" @click="emit('close')">Not now</v-btn>
-          <v-btn color="primary" variant="flat" :loading="busy" @click="explore">Explore the differences</v-btn>
-        </div>
+      <template v-else-if="app?.forked">
+        <MercbotPill :disabled="busy" @click="emit('close')">Not now</MercbotPill>
+        <MercbotPill v-pending="busy" tone="dark" @click="explore">Explore the differences</MercbotPill>
       </template>
       <template v-else>
-        <div class="mb-text-22 mb-text-strong mb-3">A new version of {{ app.name }}</div>
-        <div class="mb-text-14 mb-3">
-          Its template has improved. Updating moves {{ app.name }} to the new version for everyone in this home: its
-          screens and how it works change, and all its records stay.
-        </div>
-        <div class="mb-text-13 text-on-surface-variant mb-5">It uses no AI: nothing is added to Spending.</div>
-        <div class="d-flex justify-end flex-wrap ga-2">
-          <v-btn variant="text" :disabled="busy" @click="emit('close')">Not now</v-btn>
-          <v-btn color="primary" variant="flat" :loading="busy" @click="update">Update</v-btn>
-        </div>
+        <MercbotPill :disabled="busy" @click="emit('close')">Not now</MercbotPill>
+        <MercbotPill v-pending="busy" tone="dark" @click="update">Update</MercbotPill>
       </template>
-    </v-card>
-  </v-dialog>
+    </template>
+  </MercbotDialogFrame>
 </template>
 
 <style scoped>

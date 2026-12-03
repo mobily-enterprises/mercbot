@@ -76,11 +76,6 @@
           "icon": "clock"
         },
         {
-          "screen": "mine",
-          "label": "Mine",
-          "icon": "person"
-        },
-        {
           "screen": "week",
           "label": "This week",
           "icon": "chart"
@@ -93,29 +88,6 @@
       ]
     },
     "screens": {
-      "mine": {
-        "content": [
-          {
-            "type": "records",
-            "kind": "list",
-            "from": "time_entries",
-            "where": "=person == me.id",
-            "sort": "-worked_on",
-            "name": "entry",
-            "title": "=row.task",
-            "overline": "=row.client",
-            "supporting": "=row.project",
-            "groupBy": "=formatDate(row.worked_on, \"d MMM yyyy\")",
-            "chip": {
-              "value": "=hours_words(row.hours)",
-              "tone": "=row.billable ? \"green\" : \"neutral\""
-            },
-            "open": "entry",
-            "add": false,
-            "empty": "Nothing logged by you yet."
-          }
-        ]
-      },
       "week": {
         "data": {
           "byPerson": {
@@ -181,39 +153,73 @@
       "entries": {
         "content": [
           {
-            "type": "records",
-            "kind": "list",
-            "from": "time_entries",
-            "sort": "-worked_on",
-            "name": "entry",
-            "title": "=row.task",
-            "overline": "=row.client",
-            "supporting": "=row.person",
-            "groupBy": "=formatDate(row.worked_on, \"d MMM yyyy\")",
-            "chip": {
-              "value": "=hours_words(row.hours)",
-              "tone": "=row.billable ? \"green\" : \"neutral\""
-            },
-            "open": "entry",
-            "preset": {
-              "person": "=me.id",
-              "worked_on": "=today()",
-              "billable": true
-            },
-            "fields": [
+            "type": "tabs",
+            "tabs": [
               {
-                "field": "worked_on",
-                "label": "Day"
+                "title": "Everyone",
+                "content": [
+                  {
+                    "type": "records",
+                    "kind": "list",
+                    "from": "time_entries",
+                    "sort": "-worked_on",
+                    "name": "entry",
+                    "title": "=row.task",
+                    "overline": "=row.client",
+                    "supporting": "=row.person",
+                    "groupBy": "=formatDate(row.worked_on, \"d MMM yyyy\")",
+                    "chip": {
+                      "value": "=hours_words(row.hours)",
+                      "tone": "=row.billable ? \"success\" : \"neutral\""
+                    },
+                    "open": "entry",
+                    "preset": {
+                      "person": "=me.id",
+                      "worked_on": "=today()",
+                      "billable": true
+                    },
+                    "fields": [
+                      {
+                        "field": "worked_on",
+                        "label": "Day"
+                      },
+                      "client",
+                      "project",
+                      "task",
+                      "hours",
+                      "billable",
+                      "rate"
+                    ],
+                    "search": "Find a task",
+                    "empty": "Nobody has logged time yet: log today's with the button."
+                  }
+                ]
               },
-              "client",
-              "project",
-              "task",
-              "hours",
-              "billable",
-              "rate"
-            ],
-            "search": "Find a task",
-            "empty": "Nobody has logged time yet: log today's with the button."
+              {
+                "title": "Mine",
+                "content": [
+                  {
+                    "type": "records",
+                    "kind": "list",
+                    "from": "time_entries",
+                    "where": "=person == me.id",
+                    "sort": "-worked_on",
+                    "name": "entry",
+                    "title": "=row.task",
+                    "overline": "=row.client",
+                    "supporting": "=row.project",
+                    "groupBy": "=formatDate(row.worked_on, \"d MMM yyyy\")",
+                    "chip": {
+                      "value": "=hours_words(row.hours)",
+                      "tone": "=row.billable ? \"success\" : \"neutral\""
+                    },
+                    "open": "entry",
+                    "add": false,
+                    "empty": "Nothing logged by you yet: log today's with the button."
+                  }
+                ]
+              }
+            ]
           }
         ]
       },

@@ -1,4 +1,5 @@
 <script setup>
+import MercbotPill from "../mercbot/MercbotPill.vue";
 import { computed, onMounted, ref } from "vue";
 import { jobSchedule } from "@local/apps/shared";
 import SelectField from "@jskit-ai/http-web/client/components/SelectField";
@@ -169,7 +170,7 @@ onMounted(() => {
           </div>
           <div class="d-flex justify-end ga-2 mt-3">
             <v-btn v-if="canManage" size="small" variant="text" @click="toggle(script)">{{ script.enabled ? "Turn off" : "Turn on" }}</v-btn>
-            <v-btn size="small" variant="tonal" color="primary" @click="askToFix(script)">Ask Builder to fix</v-btn>
+            <MercbotPill @click="askToFix(script)">Ask Builder to fix</MercbotPill>
           </div>
         </v-expansion-panel-text>
       </v-expansion-panel>

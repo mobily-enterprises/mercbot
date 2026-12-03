@@ -554,7 +554,7 @@ describe("a picture that couldn't load", () => {
     const { default: AppTile } = await import("../../src/components/apps/AppTile.vue");
     const html = await failing(AppTile, { icon: "cart", color: "#1565C0", picture: "/files/apps/shop/tile.png", size: 40 }, [null]);
     expect(html).not.toContain("tile.png");
-    expect(html).toMatch(/<i[^>]*class="[^"]*v-icon[^"]*text-white[^"]*"/u);
+    expect(html).toMatch(/<i[^>]*class="[^"]*v-icon[^"]*"[^>]*style="[^"]*color:#FFFFFF/u);
   });
 
   it("is the home's logo in an app's bar: the app's tile in its place", async () => {

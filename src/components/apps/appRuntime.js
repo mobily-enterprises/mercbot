@@ -21,11 +21,15 @@ export const ICON_PATHS = {
   add: "$add",
   open: "$openInNew",
   check: "$check",
-  close: "$close",
+  // An app's "close" is an action (Remove, Cancel, Decline, Put it away): Material's filled cancel, a cross in a disc, so
+  // it is told apart from the plain cross of a dialog's or the app's own Close (the shell's $close).
+  close: appGlyph("close"),
   person: "$person",
   mail: "$mail",
   phone: "$call",
   calendar: "$calendar",
+  // A week (a calendar's Week beside its Month): Material's week view.
+  week: appGlyph("calendarViewWeek"),
   chart: "$barChart",
   star: "$star",
   cart: appGlyph("shoppingCart"),

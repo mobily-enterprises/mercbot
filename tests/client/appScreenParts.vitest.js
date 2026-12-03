@@ -273,6 +273,14 @@ describe("a focus part", () => {
     expect(html.indexOf("<svg")).toBeLessThan(html.indexOf("12"));
   });
 
+  // A fact a list shows in its warning tone (a chip "2 days left" in amber, with the clock) is the same tone on its page,
+  // never red there (UI pass, the templates' review: stock, memberships, okrs).
+  it("shows the clock before the value for the warning tone, in the warning container", async () => {
+    const html = await focus({ tone: "warning" });
+    expect(html).toContain('class="app-focus app-focus--warning"');
+    expect(drawings(html)).toEqual([await glyph("clock")]);
+  });
+
   it("takes its tone from a formula", async () => {
     const html = await focus({ tone: "=var.tone" });
     expect(html).toContain("app-focus--danger");
@@ -289,10 +297,28 @@ describe("a focus part", () => {
   it("is a tile in its tone's container, 16px corners, 20px in, display-small over label-large, 360px wide at most", () => {
     const css = styleOf("AppFocus.vue");
     expect(rule(css, ".app-focus")).toMatchObject({ "border-radius": "16px", padding: "20px", width: "100%", "max-width": "360px" });
-    const containers = { primary: "primary-container", danger: "error-container", neutral: "surface-container-high" };
-    const on = { primary: "on-primary-container", danger: "on-error-container", neutral: "on-surface" };
+    const containers = { primary: "primary-container", warning: "warning-container", danger: "error-container", neutral: "surface-container-high" };
+    const on = { primary: "on-primary-container", warning: "on-warning-container", danger: "on-error-container", neutral: "on-surface" };
     for (const [tone, name] of Object.entries(containers)) expect(rule(css, `.app-focus--${tone}`), tone).toEqual({ background: role(name), color: role(on[tone]) });
     expect(rule(css, ".app-focus__value")).toMatchObject({ "font-size": "36px", "line-height": "44px" });
     expect(rule(css, ".app-focus__label")).toMatchObject({ "font-size": "14px", "line-height": "20px", "font-weight": "600" });
+  });
+});
+
+// A table's row actions in a compact window (a record's lines' Edit and Remove): icon buttons named with their row, each
+// label its tooltip, as a row's swipe button is (docs/ui-style.md, section 6), so the column pinned at the table's end
+// is narrow and its other columns keep the width; wider they keep their words.
+describe("a row's action button", () => {
+  async function drawAt(width) {
+    const app = createSSRApp({ render: () => h(AppNode, { node: { type: "button", label: "Edit", icon: "edit", emphasis: "subtle", do: [] }, path: "content/0/rowActions/0", rowItem: "Milk" }) });
+    app.provide(APP_SCREEN_KEY, runtimeFor());
+    app.use(vuetify(width));
+    return renderToString(app);
+  }
+  it("is an icon button named with its row in a compact window, and keeps its words wider", async () => {
+    const compact = await drawAt(390);
+    const wide = await drawAt(1280);
+    expect([/<button[^>]*class="[^"]*v-btn--icon[^"]*"[^>]*aria-label="Edit: Milk"/u.test(compact), words(compact)]).toEqual([true, ""]);
+    expect([wide.includes("v-btn--icon"), words(wide)]).toEqual([false, "Edit"]);
   });
 });

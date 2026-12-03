@@ -29,7 +29,6 @@ describe("keyboard focus in Connect apps and its neighbours", () => {
     ["MercbotAppsModalDetail.css", ".mb-field textarea:focus-visible", RING],
     ["MercbotAppsModalDetail.css", ".mb-detail__bin:focus-visible", RING],
     ["MercbotCredentials.css", ".mb-credentials__pill:focus-visible", RING],
-    ["MercbotCredentials.css", ".mb-people__pill:focus-visible", RING],
     ["MercbotSearchPalette.vue", ".mb-palette__input:focus-visible", RING],
     ["MercbotTeamScreen.vue", ".mb-team__choice:focus-visible", RING],
     ["MercbotPageCard.vue", ".mb-page-card__open:focus-visible", RING_INSIDE],
@@ -44,9 +43,10 @@ describe("keyboard focus in Connect apps and its neighbours", () => {
 });
 
 describe("an app's tool switch for someone who asked for less motion", () => {
+  // The switch is Mercbot's own (MercbotSwitch.vue, docs/ui-style.md section 6), whose knob stands still then.
   it("moves its knob without sliding", () => {
-    const calm = reducedMotion(styles("MercbotAppsModalDetail.css")).replace(/\s+/gu, " ");
-    expect(calm).toContain(".mb-tools__knob { transition: none; }");
+    const calm = reducedMotion(styles("MercbotSwitch.vue")).replace(/\s+/gu, " ");
+    expect(calm).toContain(".mb-toggle__knob { transition: none; }");
   });
 });
 

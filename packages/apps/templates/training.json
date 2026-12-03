@@ -147,12 +147,11 @@
               "notes"
             ],
             "search": "Find someone",
-            "empty": "No training recorded yet."
+            "empty": "No training recorded yet: add it with the button."
           },
           {
             "type": "supporting",
             "label": "Expiring",
-            "narrow": "below",
             "content": [
               {
                 "type": "records",
@@ -353,7 +352,7 @@
               "certificate",
               "notes"
             ],
-            "empty": "Nobody has done it yet."
+            "empty": "Nobody has done it yet: add who has with the button."
           }
         ]
       }

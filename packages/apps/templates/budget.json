@@ -156,7 +156,6 @@
             "title": "=row.name",
             "supporting": "=row.limit > 0 ? money(row.spent) + \" of \" + money(row.limit) : \"\"",
             "image": "=row.name",
-            "colour": "=kind_colour(row.kind)",
             "chip": {
               "value": "=left_words(double(row.limit), double(row.spent))",
               "tone": "=left_tone(double(row.limit), double(row.spent))"
@@ -207,7 +206,7 @@
             "groupBy": "=formatDate(row.on, \"MMM yyyy\")",
             "chip": {
               "value": "=signed(row.direction, row.amount)",
-              "tone": "=row.direction == \"In\" ? \"green\" : \"neutral\""
+              "tone": "=row.direction == \"In\" ? \"success\" : \"neutral\""
             },
             "open": "transaction",
             "preset": {
@@ -404,7 +403,7 @@
             "supporting": "=formatDate(row.on, \"d MMM yyyy\")",
             "chip": {
               "value": "=signed(row.direction, row.amount)",
-              "tone": "=row.direction == \"In\" ? \"green\" : \"neutral\""
+              "tone": "=row.direction == \"In\" ? \"success\" : \"neutral\""
             },
             "open": "transaction",
             "preset": {
@@ -425,7 +424,7 @@
               "receipt",
               "notes"
             ],
-            "empty": "Nothing in this category yet."
+            "empty": "Nothing in this category yet: add a transaction with the button."
           }
         ]
       }

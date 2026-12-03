@@ -17,6 +17,7 @@ import { useShellNavigation, useShellNavigationRuntime } from "@jskit-ai/shell-w
 import { isUpKey } from "@/components/mercbot/shortcuts.js";
 import { setCurrentHome } from "@/components/mercbot/homeApi.js";
 import { useHomes } from "@/components/mercbot/homesApi.js";
+import MercbotPill from "@/components/mercbot/MercbotPill.vue";
 import MercbotShellLoading from "@/components/mercbot/MercbotShellLoading.vue";
 import AppOpening from "@/components/apps/AppOpening.vue";
 import { config } from "../../../config/public.js";
@@ -94,7 +95,7 @@ const invitations = config.workspaceInvitations.enabled === true;
       </template>
       <template v-else>
         <p class="mb-home-missing__title">Mercbot couldn't load your homes</p>
-        <button type="button" class="mb-set-pill mb-set-pill--dark" @click="settle(slug, true)">Try again</button>
+        <MercbotPill tone="dark" @click="settle(slug, true)">Try again</MercbotPill>
       </template>
     </section>
   </main>
@@ -118,14 +119,15 @@ const invitations = config.workspaceInvitations.enabled === true;
   max-width: 380px;
   padding: 24px;
   border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 18px;
+  border-radius: 12px;
   background: rgb(var(--v-theme-surface));
 }
 
 .mb-home-missing__title {
   margin: 0;
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 600;
+  line-height: 24px;
 }
 
 .mb-home-missing__text {
@@ -147,8 +149,8 @@ const invitations = config.workspaceInvitations.enabled === true;
   align-items: center;
   gap: 10px;
   padding: 8px 10px;
-  border-radius: 10px;
-  font-size: 14px;
+  border-radius: 8px;
+  font-size: 13px;
   color: rgb(var(--v-theme-on-surface));
   text-decoration: none;
 }

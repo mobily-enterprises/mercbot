@@ -4,6 +4,8 @@ import { useRoute, useRouter } from "vue-router";
 import ShellUpButton from "@jskit-ai/shell-web/client/components/ShellUpButton";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import MercbotConfirmDialog from "@/components/mercbot/MercbotConfirmDialog.vue";
+import MercbotDialogFrame from "@/components/mercbot/MercbotDialogFrame.vue";
+import MercbotPill from "@/components/mercbot/MercbotPill.vue";
 import { shellPreferences } from "@/components/mercbot/shellPreferences.js";
 import AppIconPicker from "./AppIconPicker.vue";
 import AppRenameDialog from "./AppRenameDialog.vue";
@@ -271,9 +273,9 @@ async function newApp() {
           <v-skeleton-loader v-for="index in 4" :key="index" type="card" height="140" />
         </div>
         <div v-if="createEntry || (canUpdateAll && showing !== 'retired')" class="d-flex justify-end flex-wrap ga-2 mb-2">
-          <v-btn v-if="canUpdateAll && showing !== 'retired'" color="primary" variant="tonal" prepend-icon="$sync" v-pending="updatingAll" data-testid="apps-update-all" @click="!updatingAll && updateAll()">{{ updatingAll ? "Updating…" : "Update all" }}</v-btn>
+          <MercbotPill v-if="canUpdateAll && showing !== 'retired'" v-pending="updatingAll" data-testid="apps-update-all" @click="!updatingAll && updateAll()"><v-icon icon="$sync" size="16" aria-hidden="true" />{{ updatingAll ? "Updating…" : "Update all" }}</MercbotPill>
           <!-- A returning person's way to start an app (D-235): straight to the Builder's chat. -->
-          <v-btn v-if="createEntry" color="primary" variant="tonal" prepend-icon="$add" data-testid="create-app-entry" @click="newApp">Create an app</v-btn>
+          <MercbotPill v-if="createEntry" data-testid="create-app-entry" @click="newApp"><v-icon icon="$add" size="16" aria-hidden="true" />Create an app</MercbotPill>
         </div>
         <v-chip-group v-if="(state.apps.length && hasViews) || state.retired.length" v-model="showing" mandatory class="mb-2" aria-label="Show">
           <v-chip value="all" size="small" filter>All</v-chip>
@@ -284,18 +286,18 @@ async function newApp() {
         <div v-if="showing === 'retired'" class="apps-home__grid">
           <v-card v-for="tile in state.retired" :key="tile.key" flat class="pa-4 apps-home__tile" :data-removed="tile.key">
             <AppTile :icon="tile.icon" :color="tile.color" :picture="tile.picture" :size="44" />
-            <div class="font-weight-medium mt-3">{{ tile.title }}</div>
+            <div class="apps-home__name mt-3">{{ tile.title }}</div>
             <div class="d-flex align-center flex-wrap ga-2 mt-1">
               <v-chip size="x-small" variant="tonal">{{ tile.label }}</v-chip>
               <v-spacer />
-              <v-btn v-if="canBringBack(tile, state.canManage)" variant="tonal" size="small" @click="bringBack(tile)">Bring back</v-btn>
+              <MercbotPill v-if="canBringBack(tile, state.canManage)" @click="bringBack(tile)">Bring back</MercbotPill>
             </div>
           </v-card>
         </div>
         <div v-else-if="!state.loading && !state.problem" class="apps-home__grid">
           <v-card v-if="createTile" flat class="pa-4 apps-home__tile apps-home__create" role="button" tabindex="0" data-testid="create-app" @click="explaining = true" @keydown.enter.self.prevent="explaining = true" @keydown.space.self.prevent="explaining = true">
             <span class="apps-home__plus"><v-icon icon="$add" size="28" /></span>
-            <div class="font-weight-medium mt-3">Create an app</div>
+            <div class="apps-home__name mt-3">Create an app</div>
             <div class="mb-text-13 text-on-surface-variant mt-1">Describe it to {{ builderName }} and it builds it for you</div>
           </v-card>
           <!-- An app never published opens its draft, where it's previewed and published. -->
@@ -324,26 +326,22 @@ async function newApp() {
                 </v-list>
               </v-menu>
             </div>
-            <div class="font-weight-medium mt-3">{{ app.name }}</div>
+            <div class="apps-home__name mt-3">{{ app.name }}</div>
             <div class="d-flex align-center flex-wrap ga-2 mt-1">
               <v-chip size="x-small" variant="tonal">{{ app.kind === "view" ? "View" : app.visibility === "public" ? "Public" : "Internal" }}</v-chip>
               <v-chip v-if="app.draftVersionId" size="x-small" variant="tonal" color="primary">Draft</v-chip>
               <v-chip v-if="app.forked" size="x-small" variant="tonal">Forked</v-chip>
               <v-chip v-if="!app.liveVersionId && app.kind !== 'view'" size="x-small" variant="tonal" color="warning">Not published</v-chip>
-              <span class="text-on-surface-variant">{{ changed(app.updatedAt) }}</span>
+              <span class="mb-text-12 text-on-surface-variant">{{ changed(app.updatedAt) }}</span>
             </div>
-            <v-btn
+            <MercbotPill
               v-if="app.templateUpdate && state.canManage"
-              color="primary"
-              variant="tonal"
-              size="small"
-              prepend-icon="$sync"
               class="mt-3"
               data-testid="app-has-updates"
               @click.prevent="updating = app"
             >
-              Has updates!
-            </v-btn>
+              <v-icon icon="$sync" size="16" aria-hidden="true" />Has updates!
+            </MercbotPill>
             <v-chip v-else-if="app.templateUpdate" size="x-small" variant="tonal" color="primary" class="mt-2">Has updates: an owner or admin can update it</v-chip>
           </v-card>
         </div>
@@ -361,7 +359,7 @@ async function newApp() {
             <tbody v-else>
               <tr v-for="table in liveTables" :key="table.id" class="apps-home__row" @click="router.push(paths.page(`/apps/data/${table.key}`))">
                 <!-- The table's name is its link, so the keyboard reaches each table; the row's click is the pointer's. -->
-                <td class="font-weight-medium"><router-link :to="paths.page(`/apps/data/${table.key}`)" class="apps-home__table-link" @click.stop>{{ table.label }}</router-link></td>
+                <td class="mb-text-strong"><router-link :to="paths.page(`/apps/data/${table.key}`)" class="apps-home__table-link" @click.stop>{{ table.label }}</router-link></td>
                 <td>{{ table.count ?? "—" }}</td>
                 <td>{{ table.fields.filter((field) => !field.obsolete).length }}</td>
                 <td>{{ table.usedBy.map((app) => app.name).join(", ") || "—" }}</td>
@@ -381,23 +379,20 @@ async function newApp() {
       <AppsActivity v-else />
     </main>
 
-    <v-dialog v-model="explaining" max-width="480">
-      <v-card rounded="xl" class="pa-6" data-testid="create-app-dialog">
-        <div class="mb-text-22 mb-text-strong mb-3">Create an app by talking to {{ builderName }}</div>
-        <div class="mb-text-14 mb-3">
-          There's nothing to set up here. Tell {{ builderName }} in a chat what you'd like, in your own words, and it builds
-          the app for you. Ask it for changes the same way, any time.
-        </div>
-        <div class="mb-text-14 text-on-surface-variant mb-2">For example:</div>
-        <ul class="apps-home__examples mb-text-14 mb-5">
-          <li v-for="example in APP_EXAMPLES" :key="example">“{{ example }}”</li>
-        </ul>
-        <div class="d-flex justify-end flex-wrap ga-2">
-          <v-btn variant="text" @click="explaining = false">Close</v-btn>
-          <v-btn color="primary" variant="flat" @click="talkToBuilder">Talk to {{ builderName }}</v-btn>
-        </div>
-      </v-card>
-    </v-dialog>
+    <MercbotDialogFrame :open="explaining" :title="`Create an app by talking to ${builderName}`" :width="480" :frame="{ 'data-testid': 'create-app-dialog' }" @close="explaining = false">
+      <div class="mb-text-14 mb-3">
+        There's nothing to set up here. Tell {{ builderName }} in a chat what you'd like, in your own words, and it builds
+        the app for you. Ask it for changes the same way, any time.
+      </div>
+      <div class="mb-text-14 text-on-surface-variant mb-2">For example:</div>
+      <ul class="apps-home__examples mb-text-14">
+        <li v-for="example in APP_EXAMPLES" :key="example">“{{ example }}”</li>
+      </ul>
+      <template #actions>
+        <MercbotPill @click="explaining = false">Close</MercbotPill>
+        <MercbotPill tone="dark" @click="talkToBuilder">Talk to {{ builderName }}</MercbotPill>
+      </template>
+    </MercbotDialogFrame>
 
     <AppRenameDialog :app="renaming" @close="renaming = null" @renamed="renamed" />
 
@@ -430,15 +425,18 @@ async function newApp() {
 </template>
 
 <style scoped>
+/* BotApp Center's own words are ordinary UI text, 13px (docs/ui-style.md, section 2), where the page's would be 16. */
 .apps-home {
   min-height: 100vh;
+  font-size: 13px;
+  line-height: 18px;
 }
 .apps-home__bar {
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 8px 16px;
-  border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-bottom: 1px solid rgb(var(--v-theme-outline-variant));
 }
 .apps-home__main {
   padding: 24px;
@@ -448,6 +446,14 @@ async function newApp() {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 16px;
+}
+/* On a phone two tiles a row, 12px apart, as a phone's home screen shows apps, rather than one tall column of them: a
+   tile's name ends in "…" and its chips wrap within it (docs/ui-style.md, sections 2 and 12). */
+@media (max-width: 599px) {
+  .apps-home__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
 }
 .apps-home__row {
   cursor: pointer;
@@ -478,9 +484,18 @@ async function newApp() {
   justify-content: center;
   width: 44px;
   height: 44px;
-  border-radius: 12px;
+  border-radius: 8px;
   background: rgb(var(--v-theme-primary-container));
   color: rgb(var(--v-theme-on-primary-container));
+}
+/* A tile's name, as a list's names are: 15px at 600, on one line. */
+.apps-home__name {
+  overflow: hidden;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .apps-home__examples {
   margin: 0;

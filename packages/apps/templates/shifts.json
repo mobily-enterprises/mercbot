@@ -284,7 +284,7 @@
         "params": [
           "status"
         ],
-        "formula": "=status == \"Confirmed\" ? \"success\" : status == \"Swapped\" ? \"purple\" : status == \"Off sick\" ? \"danger\" : \"neutral\""
+        "formula": "=status == \"Confirmed\" ? \"success\" : status == \"Swapped\" ? \"warning\" : status == \"Off sick\" ? \"danger\" : \"neutral\""
       },
       "hours": {
         "params": [

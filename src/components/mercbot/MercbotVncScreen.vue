@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { computerApi, computerKey } from "./computerApi.js";
 import { attachScreenTouch } from "./screenTouch.js";
+import MercbotPill from "./MercbotPill.vue";
 
 // A chat's computer's whole desktop over VNC (D-13, D-197), scaled to fit. View-only unless `control` is on;
 // in control, the person's mouse and keys go through it. The server lets a screen drive the computer only for the person
@@ -199,11 +200,11 @@ defineExpose({ focus: () => rfb?.focus(), fit });
     </div>
     <div v-if="failed" class="mb-vnc__waiting mb-vnc__waiting--failed" role="alert">
       <p>Couldn't reach the screen.</p>
-      <button type="button" class="mb-vnc__retry" @click.stop="retry">Try again</button>
+      <MercbotPill tone="dark" @click.stop="retry">Try again</MercbotPill>
     </div>
     <div v-else-if="problem && !awake" class="mb-vnc__waiting mb-vnc__waiting--failed" role="alert">
       <p>The computer didn't start. {{ problem }}</p>
-      <button type="button" class="mb-vnc__retry" @click.stop="emit('retry')">Try again</button>
+      <MercbotPill tone="dark" @click.stop="emit('retry')">Try again</MercbotPill>
     </div>
     <div v-else-if="!connected" class="mb-vnc__waiting">
       <span class="mb-vnc__dots" aria-hidden="true"><span /><span /><span /></span>
@@ -251,18 +252,6 @@ defineExpose({ focus: () => rfb?.focus(), fit });
   pointer-events: auto;
 }
 
-.mb-vnc__retry {
-  height: 28px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 14px;
-  background: rgb(var(--v-theme-inverse-surface));
-  font: inherit;
-  font-size: 13px;
-  color: rgb(var(--v-theme-inverse-on-surface));
-  cursor: pointer;
-}
-
 .mb-vnc__waiting p {
   margin: 0;
 }
@@ -291,5 +280,12 @@ defineExpose({ focus: () => rfb?.focus(), fit });
 @keyframes mb-vnc-dot {
   0%, 100% { opacity: 0.3; transform: translateY(0); }
   50% { opacity: 1; transform: translateY(-3px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mb-vnc__dots span {
+    animation: none;
+    opacity: 0.7;
+  }
 }
 </style>

@@ -17,14 +17,14 @@ Every other bot, and every person, works with the records inside the tables. Onl
 
 There are two ways:
 
-1. In **BotApp Center**, press **Create an app**, then **Talk to** and the Builder's name. Your home's main bot is its Builder unless an owner or admin picks another in **Settings** > **Main bot and Builder**.
-2. Open **Settings** > **Main bot and Builder** and pick a bot under **Builder**.
+1. In **BotApp Center**, press **Create an app**, then **Talk to** and the Builder's name. Your home's main bot is its Builder unless an owner or admin picks another in **Settings** → **Main bot and Builder**.
+2. Open **Settings** → **Main bot and Builder** and pick a bot under **Builder**.
 
 Choosing the Builder is for the home's owners and admins. Anyone else who presses **Talk to** before there's a Builder is asked to get an owner or admin to choose one. An archived bot can't be the Builder.
 
 ### Move the role
 
-To give the role to another bot, pick it under **Builder** in **Settings** > **Main bot and Builder**. Every app, table and record stays exactly where it is. Only the bot that makes changes is different. The Builder's card shows a **Builder** chip, with **Change in Settings →** for owners and admins. The Builder can't be archived until another bot takes the role.
+To give the role to another bot, pick it under **Builder** in **Settings** → **Main bot and Builder**. Every app, table and record stays exactly where it is. Only the bot that makes changes is different. The Builder's card shows a **Builder** chip, with **Change in Settings →** for owners and admins. The Builder can't be archived until another bot takes the role.
 
 ## Ask for a new app
 
@@ -41,7 +41,7 @@ You can also ask any other bot for an app: "Get the Builder to make a plant wate
 
 Every bot knows what apps and databases are, and that only the Builder makes them. Ask another bot for "a database of my cats" and it won't quietly make a spreadsheet instead. It says the Builder (by name) makes databases, and offers a card to start a room with you, itself and the Builder. The card shows the room's name, whether it's **Private** (the default) or **Public**, who will be in it, and a short brief the bot wrote from your conversation. Nothing happens until you select **Go ahead**. Then the room is made with exactly those people and bots, the brief is its first message, addressed to the Builder with **@**, and the Builder answers it there by itself. **Open the room** on the card takes you there to carry on with the Builder. **Don't do it** makes nothing, and only you can answer your card. Once the database exists, the bot uses its tables like any other bot.
 
-If you want a spreadsheet, say so ("put it in a spreadsheet"): the bot makes one, with no room. Your home's main bot is the Builder unless an owner or admin chooses another in **Settings** > **Main bot and Builder**.
+If you want a spreadsheet, say so ("put it in a spreadsheet"): the bot makes one, with no room. Your home's main bot is the Builder unless an owner or admin chooses another in **Settings** → **Main bot and Builder**.
 
 You don't need to know which parts an app is made of. Say what you want to see and do, and let the Builder decide. If something you want needs more than screens and formulas, such as a rule checked on every save or a nightly job, the Builder writes a script for it by itself.
 
@@ -163,7 +163,7 @@ Everyone in the home can do all of this in every app and table: apps and their d
 
 - choose the Builder
 - set an app's own colour and spacing in **Overview**, then **Save look**
-- set the look of every app in the home in **BotApp Center → Look**: colour, light or dark, font, corners, spacing and a logo. Colours that would make text hard to read are refused.
+- set the look of every app in the home in **BotApp Center** → **Look**: colour, light or dark, font, corners, spacing and a logo. Colours that would make text hard to read are refused.
 - install templates, switch scripts off and on, and choose which web addresses scripts may call
 
 ### An app's picture

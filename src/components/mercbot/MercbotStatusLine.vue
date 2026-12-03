@@ -68,6 +68,14 @@ const stopLabel = computed(() => {
   flex: none;
 }
 
+.mb-status__text {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .mb-status__text,
 .mb-status__word {
   font-size: 14px;

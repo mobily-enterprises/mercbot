@@ -12,7 +12,7 @@ import { useChatWork } from "../../src/components/mercbot/useChatWork.js";
 // server, which may find nothing left to stop or refuse a Stop that isn't theirs: either is said. Rendered as the server
 // renders a page; the chat routes are stand-ins.
 const api = vi.hoisted(() => ({ stopWork: vi.fn() }));
-vi.mock("../../src/components/mercbot/chatsApi.js", () => ({ chatsApi: { stopWork: api.stopWork } }));
+vi.mock("../../src/components/mercbot/chatsApi.js", () => ({ chatsApi: { stopWork: api.stopWork, blocked: async () => ({ blocked: [], people: [] }) } }));
 vi.mock("../../src/components/mercbot/botsApi.js", () => ({ botsApi: {} }));
 vi.mock("../../src/components/apps/MercbotViewCard.vue", () => ({ default: { render: () => null } }));
 vi.mock("../../src/components/apps/MercbotViewViewer.vue", () => ({ default: { render: () => null } }));

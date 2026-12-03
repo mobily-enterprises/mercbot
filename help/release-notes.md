@@ -38,7 +38,7 @@ What's new in Mercbot, newest first. To see which version you're using, open the
 - **Nothing hidden under an app's bottom bar:** on a phone, the end of every app screen now scrolls clear of the app's bar at the bottom.
 - **Study lists your courses first:** Study's **Learn** screen starts with your courses, with **New course** to make another. While you have none, its form is open by itself.
 - **Archive a course:** in Study, **Archive** on a course's card or page takes it off Learn, with your progress kept. **Archived courses** lists them, and **Unarchive** brings one back.
-- **Pictures in lessons:** a Study lesson can have a picture under its title. Put in your own, or ask Learner to draw one with **Add a picture** > **Draw one for me**.
+- **Pictures in lessons:** a Study lesson can have a picture under its title. Put in your own, or ask Learner to draw one with **Add a picture** → **Draw one for me**.
 - **No flicker between an app's screens:** moving from one screen of an app to another, by its menu, a button or a row, now shows the next screen once it's ready, whole, instead of a flash of placeholders and empty values first.
 - **You choose when an app updates:** an app no longer changes by itself when its template improves. Its tile and details show **Has updates!**: an app you haven't changed updates in one press, with no AI; one you've changed is merged by the Builder, which first explains what would change and asks before applying it.
 - **Filters and empty yes/no fields:** an app's list that shows records whose yes/no field is No now includes the records where it was never set, as everywhere else in the app.
@@ -56,7 +56,7 @@ See [Apps](/help/apps#ask-the-app-s-bot), [App templates](/help/apps-templates) 
 
 ## 25 November 2026
 
-- **Watches that fire too often:** a watch that fires more than 30 times in an hour pauses itself. Its runs count, and so do the times it fired that are still waiting their turn. Its chat gets one line from Mercbot instead of a message from the bot: “The watch "New orders" fired more than 30 times in an hour, so Mercbot paused it. Changes made while it's paused aren't handled, even once it's resumed.” A paused watch runs nothing, not even a run it was still waiting to start. Resume it with its switch, on the bot's card or in **Settings** > **Recurring tasks**, or ask the bot to.
+- **Watches that fire too often:** a watch that fires more than 30 times in an hour pauses itself. Its runs count, and so do the times it fired that are still waiting their turn. Its chat gets one line from Mercbot instead of a message from the bot: “The watch "New orders" fired more than 30 times in an hour, so Mercbot paused it. Changes made while it's paused aren't handled, even once it's resumed.” A paused watch runs nothing, not even a run it was still waiting to start. Resume it with its switch, on the bot's card or in **Settings** → **Recurring tasks**, or ask the bot to.
 - **Runs that only say the home is paused don't count:** **Recurring tasks** counts a routine's or a watch's run once its bot starts working. A run that only said your home's work is paused isn't counted, and isn't shown as its last run.
 - **Private skills:** saving or deleting one of your private skills in **Connect apps** works again.
 - **Connect apps keeps your change:** a private skill you delete or change while Connect apps is still loading its list stays deleted or changed.
@@ -68,7 +68,7 @@ See [Skills, routines and watches](/help/skills-and-routines), [The bots' comput
 
 ## 24 November 2026
 
-- **Recurring tasks:** **Settings** > **Recurring tasks** lists everything your home does by itself: every routine and watch in the chats you can open, and every app's job, grouped by bot. Each shows when it runs in words, its next and last run, whether it's paused or needs attention, and what it cost in the last 30 days. Pause, resume, edit or delete it from there, by the same rules as anywhere else. Owners and admins see every task's cost; members see their own. Each bot's card links to its own.
+- **Recurring tasks:** **Settings** → **Recurring tasks** lists everything your home does by itself: every routine and watch in the chats you can open, and every app's job, grouped by bot. Each shows when it runs in words, its next and last run, whether it's paused or needs attention, and what it cost in the last 30 days. Pause, resume, edit or delete it from there, by the same rules as anywhere else. Owners and admins see every task's cost; members see their own. Each bot's card links to its own.
 
 See [Settings](/help/settings#recurring-tasks).
 

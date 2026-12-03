@@ -19,9 +19,7 @@
 }
 
 .mb-knowledge__skeleton {
-  height: 58px;
-  border-radius: 12px;
-  background: rgb(var(--v-theme-surface-container-high));
+  background: transparent;
 }
 
 .mb-knowledge__link {
@@ -30,9 +28,15 @@
   background: transparent;
   font: inherit;
   font-size: 13px;
-  font-weight: 500;
-  color: rgb(var(--v-theme-primary));
+  font-weight: 600;
+  color: rgb(var(--v-theme-link));
   cursor: pointer;
+}
+
+.mb-knowledge__link:focus-visible,
+.mb-kedit__close:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 
 .mb-knowledge__list {
@@ -101,7 +105,7 @@
 .mb-knowledge__title {
   overflow: hidden;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -198,13 +202,13 @@
   margin: 0;
   overflow: hidden;
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .mb-kedit--phone .mb-kedit__title {
-  font-size: 17px;
+  font-size: 18px;
 }
 
 .mb-kedit__close {
@@ -216,10 +220,14 @@
   height: 24px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: 8px;
   background: transparent;
   color: rgb(var(--v-theme-on-surface-variant));
   cursor: pointer;
+}
+
+.mb-kedit__close:hover {
+  background: rgb(var(--v-theme-surface-container-high));
 }
 
 .mb-kedit--phone .mb-kedit__close {
@@ -258,7 +266,7 @@
   width: 100%;
   padding: 8px 10px;
   border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 10px;
+  border-radius: 8px;
   background: rgb(var(--v-theme-surface));
   color: inherit;
   font: inherit;
@@ -311,30 +319,3 @@
   color: rgb(var(--v-theme-error));
 }
 
-.mb-kedit__button {
-  height: 30px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 15px;
-  background: rgb(var(--v-theme-surface-container-high));
-  font: inherit;
-  font-size: 13px;
-  color: inherit;
-  cursor: pointer;
-}
-
-.mb-kedit__button--primary {
-  background: rgb(var(--v-theme-inverse-surface));
-  color: rgb(var(--v-theme-inverse-on-surface));
-}
-
-.mb-kedit__button:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-
-.mb-kedit__button--primary:disabled {
-  background: rgba(var(--v-theme-on-surface), 0.12);
-  color: rgba(var(--v-theme-on-surface), 0.38);
-  opacity: 1;
-}

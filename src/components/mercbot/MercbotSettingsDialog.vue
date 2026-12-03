@@ -4,6 +4,7 @@ import { computed, defineAsyncComponent, ref, watch } from "vue";
 import { useOpenApp } from "../apps/useOpenApps.js";
 import extensions from "./extensions.js";
 import MercbotSettingsGeneral from "./MercbotSettingsGeneral.vue";
+import MercbotIconButton from "./MercbotIconButton.vue";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import { SETTINGS_SECTIONS, helpFor, listedSections } from "./settingsSections.js";
 import { useReturnFocus } from "./useReturnFocus.js";
@@ -131,9 +132,7 @@ const helpLink = computed(() => {
             </v-list>
           </v-menu>
         </div>
-        <button type="button" class="mb-settings__close" aria-label="Close settings" @click="open = false">
-          <v-icon icon="$close" size="18" />
-        </button>
+        <span class="mb-settings__close"><MercbotIconButton icon="$close" label="Close settings" tone="bare" size="small" :icon-size="18" @click="open = false" /></span>
         <div class="mb-settings__content">
           <component :is="current.component" v-if="current.component" @failure="emit('failure', $event)" @notify="emit('notify', $event)" />
           <MercbotSettingsGeneral
@@ -218,9 +217,15 @@ const helpLink = computed(() => {
   background: rgb(var(--v-theme-surface-container-high));
 }
 
+.mb-settings__nav-row:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: -2px;
+}
+
 .mb-settings__nav-row--selected,
 .mb-settings__nav-row--selected:hover {
-  background: rgb(var(--v-theme-outline-variant));
+  background: rgb(var(--v-theme-secondary-container));
+  color: rgb(var(--v-theme-on-secondary-container));
 }
 
 .mb-settings__main {
@@ -243,7 +248,8 @@ const helpLink = computed(() => {
 .mb-settings__title {
   margin: 0;
   font-size: 18px;
-  font-weight: 400;
+  font-weight: 600;
+  line-height: 24px;
 }
 
 .mb-settings__menu {
@@ -257,7 +263,7 @@ const helpLink = computed(() => {
   gap: 4px;
   margin: 0 auto 0 8px;
   padding: 2px 6px;
-  border-radius: 6px;
+  border-radius: 8px;
   color: rgb(var(--v-theme-on-surface-variant));
   font-size: 13px;
   text-decoration: none;
@@ -268,28 +274,14 @@ const helpLink = computed(() => {
 }
 
 .mb-settings__help:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-primary));
-  outline-offset: 1px;
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 
 .mb-settings__close {
   position: absolute;
   top: 14px;
   right: 14px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border: 0;
-  border-radius: 16px;
-  background: transparent;
-  color: rgb(var(--v-theme-on-surface-variant));
-  cursor: pointer;
-}
-
-.mb-settings__close:hover {
-  background: rgb(var(--v-theme-surface-container-high));
 }
 
 .mb-settings__content {

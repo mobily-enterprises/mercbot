@@ -4,6 +4,7 @@ import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { useDisplay } from "vuetify";
 import { KIND_MEANS } from "./chatView.js";
 import { useReturnFocus } from "./useReturnFocus.js";
+import MercbotPill from "./MercbotPill.vue";
 
 // New room (plan 4.3, D15), from Rooms' +: Public (the default) or Private, which can't change later, and its name,
 // which it needs. Create room makes it with the person in it and no one else; what the server says of the name shows under
@@ -97,10 +98,10 @@ const continuedBot = computed(() => props.bots.find((bot) => String(bot.id) === 
           <p v-if="choice.problem" id="mb-new-chat-problem" class="mb-new-chat__problem" role="alert">{{ choice.problem }}</p>
         </div>
         <div class="mb-ctemp__foot">
-          <button type="button" class="mb-ctemp__button" :disabled="starting" @click="emit('close')">Cancel</button>
-          <button v-pending="starting" type="submit" class="mb-ctemp__button mb-ctemp__button--primary">
+          <MercbotPill :disabled="starting" @click="emit('close')">Cancel</MercbotPill>
+          <MercbotPill v-pending="starting" type="submit" tone="dark">
             {{ starting ? "Creating…" : "Create room" }}
-          </button>
+          </MercbotPill>
         </div>
       </form>
     </div>
@@ -156,8 +157,8 @@ const continuedBot = computed(() => props.bots.find((bot) => String(bot.id) === 
 }
 
 .mb-new-chat__kind:focus-within {
-  outline: 2px solid rgb(var(--v-theme-primary));
-  outline-offset: 1px;
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 
 .mb-new-chat__kind--chosen {
@@ -219,16 +220,21 @@ const continuedBot = computed(() => props.bots.find((bot) => String(bot.id) === 
   height: 44px;
   padding: 0 12px;
   border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 10px;
+  border-radius: 8px;
   background: transparent;
   color: rgb(var(--v-theme-on-surface));
   font: inherit;
   font-size: 15px;
+  outline: none;
 }
 
 .mb-new-chat__name:focus {
+  border-color: rgb(var(--v-theme-outline));
+}
+
+.mb-new-chat__name:focus-visible {
   outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: 0;
+  outline-offset: 2px;
 }
 
 .mb-new-chat__name[aria-invalid="true"] {

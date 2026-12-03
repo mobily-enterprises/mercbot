@@ -54,10 +54,10 @@ function settle(outcome) {
     <div v-if="pending" class="mb-handover__actions">
       <p v-if="!mine" class="mb-handover__waiting">Waiting for {{ message.body.for.name }}</p>
       <template v-else>
-        <button v-pending="Boolean(settling)" type="button" class="mb-handover__button" @click="settle('skipped')">{{ settling === "skipped" ? "Skipping…" : "Skip" }}</button>
-        <button v-pending="Boolean(settling)" type="button" class="mb-handover__button" @click="settle('done')">{{ settling === "done" ? "Handing back…" : "I'm done" }}</button>
+        <button v-pending="Boolean(settling)" type="button" class="mb-set-pill" @click="settle('skipped')">{{ settling === "skipped" ? "Skipping…" : "Skip" }}</button>
+        <button v-pending="Boolean(settling)" type="button" class="mb-set-pill" @click="settle('done')">{{ settling === "done" ? "Handing back…" : "I'm done" }}</button>
       </template>
-      <button type="button" class="mb-handover__button mb-handover__button--dark" @click="emit('take-over')">Take over</button>
+      <button type="button" class="mb-set-pill mb-set-pill--dark" @click="emit('take-over')">Take over</button>
     </div>
     <button v-if="!shownLive" type="button" class="mb-handover__collapse" aria-label="Collapse" @click="expanded = false">
       <v-icon icon="$collapse" size="16" />
@@ -97,13 +97,13 @@ function settle(outcome) {
 
 .mb-handover__title {
   margin: 6px 0 2px;
-  font-size: 16px;
-  font-weight: 700;
+  font-size: 15px;
+  font-weight: 600;
 }
 
 .mb-handover__task {
   margin: 0;
-  font-size: 14px;
+  font-size: 13px;
   color: rgb(var(--v-theme-on-surface-variant));
 }
 
@@ -155,23 +155,6 @@ function settle(outcome) {
   padding: 12px 16px;
 }
 
-.mb-handover__button {
-  height: 30px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 15px;
-  background: rgb(var(--v-theme-surface-container-high));
-  font: inherit;
-  font-size: 13px;
-  color: inherit;
-  cursor: pointer;
-}
-
-.mb-handover__button--dark {
-  background: rgb(var(--v-theme-inverse-surface));
-  color: rgb(var(--v-theme-inverse-on-surface));
-}
-
 .mb-handover__collapse {
   position: absolute;
   top: 10px;
@@ -198,6 +181,12 @@ function settle(outcome) {
   color: rgb(var(--v-theme-on-surface));
   text-align: left;
   cursor: pointer;
+}
+
+.mb-handover__collapse:focus-visible,
+.mb-handover-row:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 
 .mb-handover-row__label {

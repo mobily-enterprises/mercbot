@@ -24,10 +24,10 @@ const removeOpen = computed({ get: () => Boolean(removing.value), set: (value) =
     <div v-if="!loaded && !loadFailed" class="mb-set-card mb-common__loading" aria-busy="true" aria-label="Loading common knowledge">
       <v-skeleton-loader v-for="row in 2" :key="row" type="list-item-two-line" class="mb-set-row" />
     </div>
-    <p v-else-if="loadFailed" class="mb-common__note" role="alert">
+    <v-alert v-else-if="loadFailed" type="error" variant="tonal" density="compact" class="mb-common__failed">
       The home's common knowledge couldn't be loaded.
-      <button type="button" class="mb-common__link" @click="load">Try again</button>
-    </p>
+      <template #append><v-btn variant="text" size="small" @click="load">Try again</v-btn></template>
+    </v-alert>
     <template v-else>
       <ul v-if="entries.length" class="mb-set-card mb-common__list" aria-label="Common knowledge">
         <li v-for="entry in entries" :key="entry.id" class="mb-set-row" :data-entry="entry.text">
@@ -77,6 +77,11 @@ const removeOpen = computed({ get: () => Boolean(removing.value), set: (value) =
   color: rgb(var(--v-theme-on-surface-variant));
 }
 
+.mb-common__failed {
+  max-width: 636px;
+  margin-bottom: 12px;
+}
+
 .mb-common__loading :deep(.v-skeleton-loader) {
   background: transparent;
 }
@@ -87,9 +92,13 @@ const removeOpen = computed({ get: () => Boolean(removing.value), set: (value) =
   background: transparent;
   font: inherit;
   font-size: 13px;
-  font-weight: 500;
-  color: rgb(var(--v-theme-primary));
+  color: rgb(var(--v-theme-link));
   cursor: pointer;
+}
+
+.mb-common__link:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 
 .mb-common__link[aria-disabled="true"] {

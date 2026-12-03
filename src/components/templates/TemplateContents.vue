@@ -124,8 +124,8 @@ const paragraphs = (text) => String(text || "").split(/\n\s*\n/u).map((part) => 
 .mb-tcontents__panel {
   /* A long address in a skill's steps breaks rather than widening the page past a phone's edge. */
   overflow-wrap: anywhere;
-  padding: 18px 20px;
-  border-radius: 16px;
+  padding: 16px;
+  border-radius: 12px;
   background: rgb(var(--v-theme-surface-variant));
   font-size: 14px;
   line-height: 22px;
@@ -192,7 +192,7 @@ const paragraphs = (text) => String(text || "").split(/\n\s*\n/u).map((part) => 
   border-radius: 5px;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 599px) {
   .mb-tcontents {
     grid-template-columns: minmax(0, 1fr);
   }

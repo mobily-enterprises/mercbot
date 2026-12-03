@@ -14,7 +14,7 @@
 .mb-tooltip {
   min-height: 24px;
   padding: 4px 8px !important;
-  border-radius: 6px !important;
+  border-radius: 8px !important;
   background: rgb(var(--v-theme-surface)) !important;
   color: rgb(var(--v-theme-on-surface)) !important;
   box-shadow: var(--mb-shadow-popover);
@@ -32,7 +32,7 @@
 .mb-hover-card {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   max-width: 260px;
   padding: 10px 12px !important;
   border-radius: 12px !important;
@@ -51,7 +51,7 @@
 .mb-hover-card__title {
   overflow: hidden;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -81,7 +81,7 @@
 .mb-rich .mb-skill-link {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   font-weight: 600;
   color: rgb(var(--v-theme-primary));
   text-decoration: none;
@@ -107,9 +107,9 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 0 6px 0 3px;
+  padding: 0 6px 0 4px;
   border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 6px;
+  border-radius: 8px;
   background: rgb(var(--v-theme-surface));
   font-size: 13px;
   line-height: 20px;
@@ -134,7 +134,7 @@
   padding: 10px 12px;
   overflow-x: auto;
   border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 10px;
+  border-radius: 8px;
   background: rgb(var(--v-theme-surface));
   font: 12px/18px ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", monospace;
   white-space: pre;
@@ -151,7 +151,7 @@
 .mb-rich .mb-mention-chip {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   font-weight: 600;
   vertical-align: bottom;
 }
@@ -168,6 +168,13 @@
 @keyframes mb-found-ring {
   0%, 63% { box-shadow: 0 0 0 2px rgba(var(--v-theme-outline), 1); }
   100% { box-shadow: 0 0 0 2px rgba(var(--v-theme-outline), 0); }
+}
+
+/* With reduced motion the ring doesn't fade: it shows for the same moment and then is gone (docs/ui-style.md, section 8). */
+@media (prefers-reduced-motion: reduce) {
+  .mb-timeline__item--found .mb-bubble {
+    animation-timing-function: step-end;
+  }
 }
 
 /* Settings sections: a grey group label, then a white card of rows. */
@@ -261,6 +268,50 @@
   justify-content: center;
 }
 
+/* A filter chip (docs/ui-style.md, section 6): Mercbot's own filters, the template gallery's job areas and Connect apps'
+   categories. A 32px pill, outlined; chosen (aria-pressed, or `--chosen` on a chip that opens a menu), on
+   secondary-container. */
+.mb-filter-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid rgb(var(--v-theme-outline-variant));
+  border-radius: 16px;
+  background: transparent;
+  color: rgb(var(--v-theme-on-surface));
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.mb-filter-chip:hover {
+  background: rgb(var(--v-theme-surface-container-high));
+}
+
+.mb-filter-chip[aria-pressed="true"],
+.mb-filter-chip--chosen {
+  border-color: transparent;
+  background: rgb(var(--v-theme-secondary-container));
+  color: rgb(var(--v-theme-on-secondary-container));
+}
+
+.mb-filter-chip:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
+}
+
+/* Vuetify's tabs in Mercbot's own screens (chat details, a bot's card, the Vault; docs/ui-style.md, section 6): 13px
+   labels as wide as their words, so a narrow panel's four still fit. Vuetify sets the 90px least width in a layer. */
+.mb-tabs .v-tab {
+  min-width: 0;
+  padding-inline: 12px;
+  font-size: 13px;
+}
+
 /* The type scale's sizes as classes (docs/ui-style.md, section 2), for text a component doesn't size in its own CSS. */
 .mb-text-11 { font-size: 11px; line-height: 16px; }
 .mb-text-12 { font-size: 12px; line-height: 16px; }
@@ -270,6 +321,10 @@
 .mb-text-18 { font-size: 18px; line-height: 24px; }
 .mb-text-22 { font-size: 22px; line-height: 28px; }
 .mb-text-strong { font-weight: 600; }
+
+/* Emphasis is 600 (section 2): the browser draws strong and b bolder, 700 on regular text, in a help page, a bot's reply
+   and a template's row alike. :where() weighs nothing, so a component that sets its own weight still wins. */
+:where(strong, b) { font-weight: 600; }
 
 /* Links are the link role (docs/ui-style.md, section 1), never the browser's own blue or purple; a component that styles
    its links (rich text, a pill) says so with a class, which wins. A Vuetify part drawn as a link (a button, list item,

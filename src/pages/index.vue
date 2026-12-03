@@ -14,6 +14,7 @@
 <script setup>
 import { onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import MercbotPill from "@/components/mercbot/MercbotPill.vue";
 import MercbotShellLoading from "@/components/mercbot/MercbotShellLoading.vue";
 import { useHomes } from "@/components/mercbot/homesApi.js";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
@@ -72,7 +73,7 @@ onMounted(open);
       </template>
       <template v-else>
         <p class="mb-landing__title">Mercbot couldn't load your homes</p>
-        <button type="button" class="mb-set-pill mb-set-pill--dark" @click="open">Try again</button>
+        <MercbotPill tone="dark" @click="open">Try again</MercbotPill>
       </template>
     </section>
   </main>
@@ -96,14 +97,15 @@ onMounted(open);
   max-width: 380px;
   padding: 24px;
   border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 18px;
+  border-radius: 12px;
   background: rgb(var(--v-theme-surface));
 }
 
 .mb-landing__title {
   margin: 0;
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 600;
+  line-height: 24px;
 }
 
 .mb-landing__text {

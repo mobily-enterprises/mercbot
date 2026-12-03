@@ -3,11 +3,12 @@ import { computed, onMounted, ref, watch } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { vaultProblem } from "@local/account/shared/vault";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
+import MercbotDialogFrame from "./MercbotDialogFrame.vue";
+import MercbotIconButton from "./MercbotIconButton.vue";
 import MercbotVaultImport from "./MercbotVaultImport.vue";
 import MercbotVaultPhoto from "./MercbotVaultPhoto.vue";
 import { accountApi, saidByServer, vaultName as vaultNameOf } from "./accountApi.js";
 import { useVaultList } from "./vaultList.js";
-import { useReturnFocus } from "./useReturnFocus.js";
 
 // Settings → Vault (D-17): the home's vault, logins its bots can sign in with, and cards and contact info kept there. The
 // server encrypts passwords, card numbers and codes; the list only shows what identifies an item. Items are added one at a
@@ -72,9 +73,13 @@ async function remove(item) {
   }
 }
 
-// The three item dialogs. Each saves only when its required fields are filled in.
+// The three item dialogs, in Mercbot's dialog frame (MercbotDialogFrame, which gives the focus back as it closes). Each
+// saves only when its required fields are filled in. `shownKind` keeps the form shown while the dialog closes.
 const dialog = ref("");
-useReturnFocus(() => Boolean(dialog.value));
+const shownKind = ref("");
+watch(dialog, (kind) => {
+  if (kind) shownKind.value = kind;
+}, { flush: "sync" });
 const error = ref("");
 const saving = ref(false);
 const login = ref({});
@@ -139,20 +144,11 @@ const SAVE_WORDS = { login: "Save login", card: "Save card", contact: "Save cont
 <template>
   <section>
     <div class="mb-vault__bar">
-      <div class="mb-vault__tabs" role="tablist" aria-label="Vault items">
-        <button
-          v-for="entry in TABS"
-          :key="entry.value"
-          type="button"
-          role="tab"
-          class="mb-vault__tab"
-          :class="{ 'mb-vault__tab--selected': tab === entry.value }"
-          :aria-selected="tab === entry.value"
-          @click="tab = entry.value"
-        >
-          {{ entry.title }} <span class="mb-vault__count">{{ counts[entry.value] }}</span>
-        </button>
-      </div>
+      <v-tabs v-model="tab" density="compact" class="mb-tabs mb-vault__tabs" aria-label="Vault items">
+        <v-tab v-for="entry in TABS" :key="entry.value" :value="entry.value">
+          {{ entry.title }}&nbsp;<span class="mb-vault__count">{{ counts[entry.value] }}</span>
+        </v-tab>
+      </v-tabs>
       <label class="mb-vault__search">
         <v-icon icon="$search" size="14" />
         <input v-model="query" aria-label="Search the vault" placeholder="Search">
@@ -172,9 +168,7 @@ const SAVE_WORDS = { login: "Save login", card: "Save card", contact: "Save cont
           <span class="mb-set-row__label">{{ item.label }}</span>
           <span class="mb-set-row__description">{{ summary(item) }}</span>
         </span>
-        <button v-if="canDelete(item)" type="button" class="mb-vault__delete" :aria-label="`Delete ${item.label}`" @click="pendingDelete = item">
-          <v-icon icon="$delete" size="16" />
-        </button>
+        <MercbotIconButton v-if="canDelete(item)" icon="$delete" :label="`Delete ${item.label}`" tone="bare" size="small" @click="pendingDelete = item" />
       </li>
     </ul>
     <div v-if="!problem && hasMore" class="mb-vault__more">
@@ -197,14 +191,18 @@ const SAVE_WORDS = { login: "Save login", card: "Save card", contact: "Save cont
 
     <MercbotVaultImport v-model="importing" @imported="load" />
 
-    <v-dialog :model-value="Boolean(dialog)" :width="dialog === 'contact' ? 520 : 420" scrim="scrim" :opacity="0.5" @update:model-value="dialog = ''">
-      <form v-if="dialog" class="mb-item" @submit.prevent="save">
-        <div class="mb-item__head">
-          <p class="mb-item__title">{{ TITLES[dialog] }}</p>
-          <button type="button" class="mb-item__close" aria-label="Close" @click="dialog = ''"><v-icon icon="$close" size="16" /></button>
-        </div>
-
-        <template v-if="dialog === 'login'">
+    <MercbotDialogFrame
+      :open="Boolean(dialog)"
+      :title="TITLES[shownKind] || ''"
+      :width="shownKind === 'contact' ? 520 : 420"
+      form="mb-item"
+      scrim="scrim"
+      :opacity="0.5"
+      @close="dialog = ''"
+      @submit="save"
+    >
+      <div class="mb-item__fields">
+        <template v-if="shownKind === 'login'">
           <label class="mb-item__field"><span class="mb-item__name">Website</span>
             <span class="mb-item__input"><v-icon icon="$key" size="14" /><input v-model="login.website" placeholder="example.com" required></span>
           </label>
@@ -214,7 +212,7 @@ const SAVE_WORDS = { login: "Save login", card: "Save card", contact: "Save cont
           <p class="mb-item__note">Your bots can use this login to sign in for you.</p>
         </template>
 
-        <template v-else-if="dialog === 'card'">
+        <template v-else-if="shownKind === 'card'">
           <p class="mb-item__note">Type the card's details: cards aren't read from photos, so a card's number never goes to an AI.</p>
           <label class="mb-item__field"><span class="mb-item__name">Card number</span><input v-model="card.number" class="mb-item__plain" inputmode="numeric" autocomplete="cc-number"></label>
           <div class="mb-item__pair">
@@ -265,12 +263,14 @@ const SAVE_WORDS = { login: "Save login", card: "Save card", contact: "Save cont
         </template>
 
         <p v-if="error" class="mb-item__error" role="alert">{{ error }}</p>
+      </div>
+      <template #actions>
         <div class="mb-item__actions">
           <button type="button" class="mb-set-pill" @click="dialog = ''">Cancel</button>
-          <button v-pending="saving" type="submit" class="mb-set-pill mb-set-pill--dark" :disabled="!valid">{{ saving ? "Saving…" : SAVE_WORDS[dialog] }}</button>
+          <button v-pending="saving" type="submit" class="mb-set-pill mb-set-pill--dark" :disabled="!valid">{{ saving ? "Saving…" : SAVE_WORDS[shownKind] }}</button>
         </div>
-      </form>
-    </v-dialog>
+      </template>
+    </MercbotDialogFrame>
   </section>
 </template>
 
@@ -285,26 +285,11 @@ const SAVE_WORDS = { login: "Save login", card: "Save card", contact: "Save cont
   margin-bottom: 16px;
 }
 
+/* Vuetify's tabs (docs/ui-style.md, section 6): on a phone they scroll in their own row, the search wrapping under. */
 .mb-vault__tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.mb-vault__tab {
-  height: 28px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 14px;
-  background: transparent;
-  font: inherit;
-  font-size: 13px;
-  color: inherit;
-  cursor: pointer;
-}
-
-.mb-vault__tab--selected {
-  background: rgb(var(--v-theme-surface-container-high));
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .mb-vault__count {
@@ -350,16 +335,6 @@ const SAVE_WORDS = { login: "Save login", card: "Save card", contact: "Save cont
   list-style: none;
 }
 
-.mb-vault__delete {
-  display: inline-flex;
-  padding: 6px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: rgb(var(--v-theme-on-surface-variant));
-  cursor: pointer;
-}
-
 .mb-vault__more {
   display: flex;
   justify-content: center;
@@ -375,7 +350,7 @@ const SAVE_WORDS = { login: "Save login", card: "Save card", contact: "Save cont
   justify-content: center;
   max-width: 636px;
   min-height: 160px;
-  font-size: 14px;
+  font-size: 13px;
   color: rgb(var(--v-theme-on-surface-variant));
   text-align: center;
 }
@@ -387,29 +362,13 @@ const SAVE_WORDS = { login: "Save login", card: "Save card", contact: "Save cont
   text-align: center;
 }
 
-.mb-item {
+/* A New item form's fields, in the dialog frame's body (docs/ui-style.md, section 6). */
+.mb-item__fields {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 18px 20px 20px;
-  border-radius: 16px;
-  background: rgb(var(--v-theme-surface));
-  color: rgb(var(--v-theme-on-surface));
 }
 
-.mb-item__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.mb-item__title {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.mb-item__close,
 .mb-item__eye {
   display: inline-flex;
   border: 0;
@@ -532,5 +491,17 @@ textarea.mb-item__plain {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.mb-item__eye:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
+}
+
+/* Two fields side by side, one under the other on a phone. */
+@media (max-width: 599px) {
+  .mb-item__pair {
+    flex-direction: column;
+  }
 }
 </style>

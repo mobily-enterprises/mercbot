@@ -110,7 +110,7 @@
   max-width: calc(100% - 32px);
   padding: 4px 12px;
   border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 16px;
+  border-radius: 12px;
   background: rgb(var(--v-theme-surface-container-highest));
   box-shadow: var(--mb-shadow-popover);
   color: rgb(var(--v-theme-on-surface));

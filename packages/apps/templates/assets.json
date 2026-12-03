@@ -124,7 +124,6 @@
             "overline": "=row.asset_tag",
             "supporting": "=row.assigned_to",
             "image": "=row.photo",
-            "colour": "=kind_colour(row.kind)",
             "chip": {
               "value": "=row.status",
               "tone": "=status_tone(row.status)"
@@ -178,7 +177,6 @@
                 "title": "=row.name",
                 "supporting": "=row.assigned_to",
                 "image": "=row.photo",
-                "colour": "=kind_colour(row.kind)",
                 "chip": {
                   "value": "=due_words(row.warranty_until)",
                   "tone": "warning"
@@ -200,7 +198,6 @@
                 "overline": "=row.asset_tag",
                 "supporting": "=row.assigned_to",
                 "image": "=row.photo",
-                "colour": "=kind_colour(row.kind)",
                 "open": "asset",
                 "add": false,
                 "empty": "Nothing retired: an asset you retire waits here, in case it comes back."

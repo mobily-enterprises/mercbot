@@ -412,7 +412,7 @@ function checkRecordPiece(at, node, { screen, tableNamed, refuse }) {
     refuse(`${at}.fields`, 'lists what the page shows, each a field\'s name, { "field", "label"?, "icon"? }, or { "value": "=row.…", "label", "icon"? }.');
   }
   if (node.focus !== undefined && !(isObject(node.focus) && node.focus.value !== undefined && typeof node.focus.label === "string")) {
-    refuse(`${at}.focus`, 'is the page\'s one focal value: { "value": "=row.left", "label": "Left", "tone": "primary" | "danger" | "neutral" or a formula }.');
+    refuse(`${at}.focus`, 'is the page\'s one focal value: { "value": "=row.left", "label": "Left", "tone": "primary" | "warning" | "danger" | "neutral" or a formula }.');
   }
   for (const [key, words] of [["chips", '{ "value", "tone"?, "showIf"? }'], ["notices", '{ "text", "title"?, "tone"?, "showIf"? }']]) {
     const needed = key === "chips" ? "value" : "text";

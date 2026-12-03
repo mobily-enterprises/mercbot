@@ -276,7 +276,11 @@ watch(() => props.slug, () => {
       {{ problem }}
       <template #append><v-btn variant="text" size="small" @click="start">Try again</v-btn></template>
     </v-alert>
-    <div v-else-if="!chat" class="app-bot-chat__loading"><v-progress-circular indeterminate size="28" color="primary" /></div>
+    <!-- On its way, in the chat's shape (docs/ui-style.md, section 9): a few messages, then the message box. -->
+    <div v-else-if="!chat" class="app-bot-chat__loading" aria-busy="true" :aria-label="`Opening the chat with ${bot.name}`">
+      <v-skeleton-loader v-for="index in 3" :key="index" type="list-item-avatar-two-line" class="app-bot-chat__loading-message" />
+      <div class="app-bot-chat__loading-composer" />
+    </div>
     <div v-else class="app-bot-chat__body">
       <MercbotChatPanel
         v-model:draft="draft"
@@ -325,7 +329,7 @@ watch(() => props.slug, () => {
   box-sizing: border-box;
   height: 64px;
   padding: 0 8px 0 16px;
-  border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-bottom: 1px solid rgb(var(--v-theme-outline-variant));
 }
 .app-bot-chat__title {
   display: flex;
@@ -351,8 +355,21 @@ watch(() => props.slug, () => {
 }
 .app-bot-chat__loading {
   display: flex;
-  justify-content: center;
-  padding: 48px 0;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 8px 0 12px;
+}
+.app-bot-chat__loading-message {
+  background: transparent;
+}
+/* The message box's place: the composer's pill (section 6), empty. */
+.app-bot-chat__loading-composer {
+  height: 44px;
+  margin: auto 16px 0;
+  border: 1px solid rgb(var(--v-theme-outline-variant));
+  border-radius: 22px;
+  background: rgb(var(--v-theme-surface));
 }
 .app-bot-chat__older {
   flex: 0 0 auto;

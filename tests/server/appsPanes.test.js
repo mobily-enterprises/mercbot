@@ -66,7 +66,7 @@ test("a bar action is a button with an icon and a name in words, without emphasi
   const actions = [{ type: "text", value: "Hi" }, { type: "button", label: "Share", do: [{ notify: "Shared" }] }, { type: "button", label: "=data.item.name", icon: "star", emphasis: "primary", do: [{ notify: "Starred" }] }];
   assert.deepEqual(messages(app({ item: [{ type: "actions", content: actions }] })), [
     "screens.item.content[2].content[0]: the bar's actions are buttons only.",
-    "screens.item.content[2].content[1].icon: shows as an icon button in the bar: one of search, edit, back, save, add, open, check, close, person, mail, phone, calendar, chart, star, cart, box, shop, tag, kitchen, hourglass, done, unlock, lock, money, clock, place, notes, document, picture, alert, idea.",
+    "screens.item.content[2].content[1].icon: shows as an icon button in the bar: one of search, edit, back, save, add, open, check, close, person, mail, phone, calendar, week, chart, star, cart, box, shop, tag, kitchen, hourglass, done, unlock, lock, money, clock, place, notes, document, picture, alert, idea.",
     "screens.item.content[2].content[2].label: is the action's name in plain words, 1 to 40 characters, such as \"Edit\": its icon's name and tooltip.",
     "screens.item.content[2].content[2].emphasis: the bar's actions are icon buttons: leave emphasis out (the screen's one main action is its FAB)."
   ]);

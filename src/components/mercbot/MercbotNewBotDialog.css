@@ -47,7 +47,7 @@
   min-height: 132px;
   padding: 16px;
   border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 16px;
+  border-radius: 12px;
   background: transparent;
   font: inherit;
   font-size: 13px;
@@ -92,7 +92,7 @@
   margin-bottom: 16px;
   padding: 10px 12px;
   border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 14px;
+  border-radius: 12px;
   background: transparent;
   font: inherit;
   color: inherit;
@@ -128,7 +128,7 @@
   align-items: center;
   gap: 8px;
   margin: 12px 0;
-  font-size: 14px;
+  font-size: 13px;
 }
 
 .mb-newbot__look {
@@ -151,7 +151,7 @@
 .mb-newbot__preview {
   display: flex;
   justify-content: center;
-  margin-top: 17px;
+  margin-top: 16px;
   line-height: 0;
 }
 
@@ -159,10 +159,10 @@
   align-self: center;
   width: min(405px, 100%);
   height: 36px;
-  margin-top: 11px;
+  margin-top: 12px;
   padding: 0 12px;
   border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 10px;
+  border-radius: 8px;
   background: rgb(var(--v-theme-surface));
   font: inherit;
   font-size: 14px;
@@ -188,7 +188,7 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  margin-top: 27px;
+  margin-top: 28px;
 }
 
 .mb-newbot__row {
@@ -255,13 +255,6 @@
 .mb-newbot__load-problem,
 .mb-newbot__loading {
   margin-top: 12px;
-}
-
-/* A button whose action runs keeps its focus, looking as it does when it can't be pressed. */
-.mb-ctemp__button--primary[aria-disabled="true"] {
-  background: rgba(var(--v-theme-on-surface), 0.12);
-  color: rgba(var(--v-theme-on-surface), 0.38);
-  cursor: default;
 }
 
 /* Steps change in place, without sliding, for a person who asks for less motion. */

@@ -7,7 +7,7 @@ const richHtml = new WeakMap();
 </script>
 
 <script setup>
-import { computed, defineAsyncComponent, nextTick, ref, useId, watch } from "vue";
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, ref, useId, watch } from "vue";
 import { useTheme } from "vuetify";
 import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotPluginLogo from "./MercbotPluginLogo.vue";
@@ -29,6 +29,7 @@ import MercbotContextMenu from "./MercbotContextMenu.vue";
 import MercbotStatusLine from "./MercbotStatusLine.vue";
 import MercbotWorkingScreen from "./MercbotWorkingScreen.vue";
 import MercbotTinyCloud from "./MercbotTinyCloud.vue";
+import MercbotPill from "./MercbotPill.vue";
 import extensions from "./extensions.js";
 import { ONBOARDING_BLACK, PAPER } from "@/theme/palettes.js";
 import { choiceColor, isBlack, mixColor, onChoiceColor } from "./accent.js";
@@ -41,7 +42,7 @@ import { screenshotUrl } from "./computerApi.js";
 import { fileKind, fileUrl, formatSize } from "./filesApi.js";
 import { renderRichText } from "./richText.js";
 import { tinyCloudMarkup } from "./tinyCloud.js";
-import { closestElement } from "@/browser.js";
+import { closestElement, pageMatchesMedia } from "@/browser.js";
 import { MENU_REACTIONS, MORE_REACTIONS, QUICK_REACTIONS, messageMenuItems, offersRequestId, pictureMenuItems, plainText, savePictureAsFile } from "./messageMenus.js";
 import { addedItems } from "./addedActions.js";
 import { useBlocks } from "./useBlocks.js";
@@ -209,6 +210,30 @@ watch(() => actionMenu.value.open, (open) => {
     if (!focused || focused === document.body || closestElement(focused, ".v-overlay__content")) button.focus();
   });
 });
+
+// A message's React, Reply and More are named by one tooltip for the whole timeline, moved to the button hovered (after
+// MercbotTooltip.vue's 330 ms) or reached by keyboard, rather than a tooltip made with every message, as their menus
+// aren't either (speed pass). None on a device without hover, as MercbotTooltip.vue: a tap counted as hovering would
+// leave it over the screen; the buttons' own names still say what they are.
+const noHover = pageMatchesMedia("(hover: none)");
+const actionTip = ref({ open: false, target: null, text: "" });
+let tipTimer = null;
+function showActionTip(event) {
+  const button = closestElement(event.target, ".mb-action");
+  if (!button || noHover || actionMenu.value.open) return;
+  clearTimeout(tipTimer);
+  const show = () => { actionTip.value = { open: true, target: button, text: button.getAttribute("aria-label") || "" }; };
+  if (event.type !== "focusin") tipTimer = setTimeout(show, 330);
+  else if (button.matches(":focus-visible")) show();
+}
+function hideActionTip(event) {
+  const button = closestElement(event.target, ".mb-action");
+  if (event.relatedTarget && button?.contains(event.relatedTarget)) return;
+  clearTimeout(tipTimer);
+  if (actionTip.value.open) actionTip.value = { ...actionTip.value, open: false };
+}
+watch(() => actionMenu.value.open, (open) => open && hideActionTip({}));
+onBeforeUnmount(() => clearTimeout(tipTimer));
 
 // Picking the reaction already chosen takes it off.
 function reactFromMenu(emoji) {
@@ -537,11 +562,19 @@ const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
         </div>
 
         <!-- React and More open the timeline's one menu of each (actionMenu), at the button pressed. -->
-        <div v-if="!message.pending && !message.failed" class="mb-actions">
+        <div
+          v-if="!message.pending && !message.failed"
+          class="mb-actions"
+          @pointerover="showActionTip"
+          @pointerout="hideActionTip"
+          @pointerdown="hideActionTip"
+          @focusin="showActionTip"
+          @focusout="hideActionTip"
+        >
           <v-btn
             v-if="mayReact(message, me)"
             icon="$mood"
-            size="22"
+            size="x-small"
             variant="text"
             density="comfortable"
             class="mb-action"
@@ -553,10 +586,10 @@ const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
             @click="openAction($event, 'react', message)"
             @keydown.down.prevent="openAction($event, 'react', message)"
           />
-          <v-btn icon="$reply" size="22" variant="text" density="comfortable" class="mb-action" aria-label="Reply" @click="emit('reply', message)" />
+          <v-btn icon="$reply" size="x-small" variant="text" density="comfortable" class="mb-action" aria-label="Reply" @click="emit('reply', message)" />
           <v-btn
             icon="$moreHoriz"
-            size="22"
+            size="x-small"
             variant="text"
             density="comfortable"
             class="mb-action"
@@ -620,14 +653,13 @@ const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
           </button>
         </div>
         <div v-if="message.body.multi && isOpen(message)" class="mb-choice__done">
-          <button
-            type="button"
-            class="mb-choice__done-button"
+          <MercbotPill
+            tone="dark"
             :disabled="!(picks[message.id] || []).length"
             @click="emit('answer', { message, selected: picks[message.id] })"
           >
             Done
-          </button>
+          </MercbotPill>
         </div>
       </section>
 
@@ -805,7 +837,7 @@ const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
           </span>
           <!-- Connected from this card: the bot carries on with the task by itself. -->
           <span v-if="message.body.status === 'connected'" class="mb-connect__done"><v-icon icon="$check" size="16" />Connected</span>
-          <button v-else type="button" class="mb-connect__button" :class="{ 'mb-connect__button--dark': message.body.button }" @click="emit('connect', message)">{{ message.body.button || "Connect" }}</button>
+          <MercbotPill v-else tone="dark" @click="emit('connect', message)">{{ message.body.button || "Connect" }}</MercbotPill>
         </section>
         <p class="mb-connect__footnote">{{ message.body.footnote }}</p>
       </template>
@@ -819,6 +851,17 @@ const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
       :chosen-reaction="contextMenu.message ? myReaction(contextMenu.message, me) : null"
       @react="reactFromMenu"
     />
+    <v-tooltip
+      :model-value="actionTip.open"
+      :target="actionTip.target"
+      location="bottom"
+      :offset="8"
+      :open-on-hover="false"
+      :open-on-focus="false"
+      content-class="mb-tooltip"
+    >
+      <span class="mb-tooltip__text">{{ actionTip.text }}</span>
+    </v-tooltip>
     <v-menu
       v-model="actionMenu.open"
       :target="actionMenu.target"

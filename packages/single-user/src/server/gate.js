@@ -1,4 +1,5 @@
 import http from "node:http";
+import { serverPage } from "@local/account/server-page";
 import { isLoopbackHost } from "@local/account/this-copy";
 import { keyMatcher } from "./key.js";
 
@@ -106,10 +107,10 @@ function decoded(url) {
   }
 }
 
-/** A refusal as a plain page, never cached. */
+/** A refusal as a plain page, its words alone in Mercbot's look (serverPage.js), never cached. */
 function page({ text }) {
   const escaped = text.replace(/&/gu, "&amp;").replace(/</gu, "&lt;").replace(/mercbot open/u, "<code>mercbot open</code>");
-  return `<!doctype html><html lang="en"><meta charset="utf-8"><title>Mercbot</title><p>${escaped}</p></html>\n`;
+  return serverPage({ title: "Mercbot", body: `<p>${escaped}</p>` });
 }
 
 const HEADERS = Object.freeze({

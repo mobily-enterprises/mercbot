@@ -207,6 +207,12 @@ defineExpose({ load });
   color-scheme: light dark;
 }
 
+.mb-report__day input:focus-visible,
+.mb-report__step:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
+}
+
 .mb-report__spacer {
   flex: 1;
 }
@@ -257,7 +263,7 @@ defineExpose({ load });
 }
 
 /* On a phone the name gives room to the figures beside it, so "30 AI calls" isn't cut short. */
-@media (max-width: 600px) {
+@media (max-width: 599px) {
   .mb-report__name {
     flex-basis: 112px;
   }

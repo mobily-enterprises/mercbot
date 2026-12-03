@@ -132,10 +132,10 @@ const access = (repository) => `${repository.private ? "Private" : "Public"} · 
   padding: 0;
   border: 0;
   background: none;
-  color: rgb(var(--v-theme-primary));
+  color: rgb(var(--v-theme-link));
   font: inherit;
   font-size: 13px;
-  font-weight: 400;
+  font-weight: 600;
   cursor: pointer;
 }
 .mb-github-pick__link:disabled {
@@ -170,7 +170,7 @@ const access = (repository) => `${repository.private ? "Private" : "Public"} · 
   width: 100%;
   padding: 6px 4px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 8px;
   background: none;
   color: inherit;
   font: inherit;
@@ -181,6 +181,13 @@ const access = (repository) => `${repository.private ? "Private" : "Public"} · 
 .mb-github-pick__choice:focus-visible {
   background: rgb(var(--v-theme-surface-container-high));
 }
+.mb-github-pick__link:focus-visible,
+.mb-github-pick__choice:focus-visible,
+.mb-github-pick__input:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
+}
+
 .mb-github-pick__note {
   margin: 6px 0 0;
   font-size: 13px;

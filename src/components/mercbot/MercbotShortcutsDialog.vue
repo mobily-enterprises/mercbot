@@ -100,7 +100,7 @@ const phone = computed(() => display.width.value < 600);
   min-width: 22px;
   padding: 1px 6px;
   border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 6px;
+  border-radius: 4px;
   background: rgb(var(--v-theme-surface-container-high));
   font: 12px/18px var(--v-font-body);
   text-align: center;

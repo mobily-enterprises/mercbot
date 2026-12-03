@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
+import MercbotPill from "./MercbotPill.vue";
 
 // Add bots' "Describe what you need" (D-109): a sentence or two, and Suggest bots asks Mercbot for a plan, which the
 // review shows before anything is added. A home with bots besides its main one is asked what's missing. A question
@@ -45,7 +46,7 @@ defineExpose({ focus: () => box.value?.focus() });
     />
     <div class="mb-describe__foot">
       <span class="mb-describe__hint">Mercbot picks bots from its library and writes new ones where nothing fits. You check them before any is added.</span>
-      <button v-pending="busy" type="submit" class="mb-describe__go" :disabled="!worded">{{ busy ? "Suggesting…" : "Suggest bots" }}</button>
+      <MercbotPill v-pending="busy" type="submit" tone="dark" class="mb-describe__suggest" :disabled="!worded">{{ busy ? "Suggesting…" : "Suggest bots" }}</MercbotPill>
     </div>
     <p v-if="failure" class="mb-describe__failure" role="alert">{{ failure }}</p>
   </form>
@@ -76,7 +77,7 @@ defineExpose({ focus: () => box.value?.focus() });
   width: 100%;
   padding: 10px 12px;
   border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 12px;
+  border-radius: 8px;
   background: transparent;
   font: inherit;
   font-size: 14px;
@@ -86,7 +87,7 @@ defineExpose({ focus: () => box.value?.focus() });
 }
 
 .mb-describe__box:focus-visible {
-  border-color: rgb(var(--v-theme-primary));
+  border-color: rgb(var(--v-theme-outline));
   outline: 2px solid rgb(var(--v-theme-secondary));
   outline-offset: 2px;
 }
@@ -105,22 +106,8 @@ defineExpose({ focus: () => box.value?.focus() });
   color: rgb(var(--v-theme-on-surface-variant));
 }
 
-.mb-describe__go {
+.mb-describe__suggest {
   margin-left: auto;
-  padding: 8px 16px;
-  border: 0;
-  border-radius: 18px;
-  background: rgb(var(--v-theme-primary));
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  color: rgb(var(--v-theme-on-primary));
-  cursor: pointer;
-}
-
-.mb-describe__go:disabled {
-  opacity: 0.5;
-  cursor: default;
 }
 
 .mb-describe__failure {

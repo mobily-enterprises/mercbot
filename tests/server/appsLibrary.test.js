@@ -296,7 +296,7 @@ test("a section title, and a records piece's label, may carry an icon on a tonal
   const shown = expandApp(app([piece({ label: "Plants", icon: "check" })]), tables).screens.list.content[0];
   assert.deepEqual(shown, { type: "text", value: "Plants", size: "title", icon: "check" });
   assert.deepEqual(messages(app([piece(), { type: "text", value: "Coming up", size: "title", icon: "rocket" }])), [
-    "screens.list.content[1].icon: must be one of: search, edit, back, save, add, open, check, close, person, mail, phone, calendar, chart, star, cart, box, shop, tag, kitchen, hourglass, done, unlock, lock, money, clock, place, notes, document, picture, alert, idea."
+    "screens.list.content[1].icon: must be one of: search, edit, back, save, add, open, check, close, person, mail, phone, calendar, week, chart, star, cart, box, shop, tag, kitchen, hourglass, done, unlock, lock, money, clock, place, notes, document, picture, alert, idea."
   ]);
 });
 

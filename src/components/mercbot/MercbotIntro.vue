@@ -1,10 +1,12 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import MercbotPill from "./MercbotPill.vue";
 import MercbotTinyCloud from "./MercbotTinyCloud.vue";
 import { BOT_COLOURS, INTRO_SCENE, ONBOARDING_BLACK } from "@/theme/palettes.js";
 
 // First-run intro slides: Enter or → goes on, ← goes back. Its bots are tiny clouds with big manga eyes (D-229). Each slide is said as it comes ("Slide 2 of 3: …"); Previous,
-// pressed back to the first slide (which has none), gives its focus to Next instead of dropping it on the page.
+// pressed back to the first slide (which has none), gives its focus to Next instead of dropping it on the page. It is a
+// Front page (docs/ui-style.md): display-size titles, the phone's 599px, and its buttons the 48px pill.
 const emit = defineEmits(["finish"]);
 const slide = ref(0);
 // Each slide's name for screen readers and its title, in one line or three: the page's one h1.
@@ -75,9 +77,9 @@ function next() {
 
 function previous() {
   if (slide.value === 0) return;
-  const hadFocus = Boolean(previousButton.value) && document.activeElement === previousButton.value;
+  const hadFocus = Boolean(previousButton.value) && document.activeElement === previousButton.value.$el;
   slide.value -= 1;
-  if (hadFocus && slide.value === 0) nextTick(() => nextButton.value?.focus());
+  if (hadFocus && slide.value === 0) nextTick(() => nextButton.value?.$el.focus());
 }
 
 function onKeydown(event) {
@@ -144,8 +146,8 @@ onBeforeUnmount(() => {
         </template>
       </section>
 
-      <button ref="nextButton" type="button" class="mb-intro__button mb-intro__button--next" @click="next">{{ nextLabel }}</button>
-      <button v-if="slide > 0" ref="previousButton" type="button" class="mb-intro__button mb-intro__button--previous" @click="previous">Previous</button>
+      <MercbotPill ref="nextButton" tone="dark" class="mb-intro__button mb-intro__button--next" @click="next">{{ nextLabel }}</MercbotPill>
+      <MercbotPill v-if="slide > 0" ref="previousButton" class="mb-intro__button mb-intro__button--previous" @click="previous">Previous</MercbotPill>
     </div>
     <p class="d-sr-only" aria-live="polite">{{ announced }}</p>
   </div>
@@ -247,7 +249,7 @@ onBeforeUnmount(() => {
   overflow: hidden;
   border-radius: 16px;
   background: linear-gradient(135deg, var(--mb-scene-sky-from), var(--mb-scene-sky-to));
-  box-shadow: 0 12px 32px rgba(var(--v-theme-shadow), 0.12);
+  box-shadow: var(--mb-shadow-popover);
   transform: translateX(-50%);
 }
 
@@ -276,9 +278,9 @@ onBeforeUnmount(() => {
   width: 240px;
   height: 160px;
   padding: 0 14px;
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--mb-scene-window);
-  box-shadow: 0 6px 18px rgba(var(--v-theme-shadow), 0.12);
+  box-shadow: var(--mb-shadow-soft);
   opacity: 0;
 }
 
@@ -297,7 +299,7 @@ onBeforeUnmount(() => {
 .mb-intro__window-bar {
   height: 22px;
   margin: 0 -14px 14px;
-  border-radius: 10px 10px 0 0;
+  border-radius: 8px 8px 0 0;
   background: var(--mb-scene-window-bar);
 }
 
@@ -344,43 +346,31 @@ onBeforeUnmount(() => {
   padding: 4px 14px;
   border-radius: 999px;
   background: rgb(var(--v-theme-surface-container-high));
-  font-size: 20px;
-  line-height: 28px;
+  font-size: 18px;
+  line-height: 24px;
   white-space: nowrap;
 }
 
+/* The Front page's pill (docs/ui-style.md, "Front page"): 48px high, half that round, 15px/600; its tone and focus ring
+   are the pill's own (MercbotPill). */
 .mb-intro__button {
   position: absolute;
   left: 50%;
+  justify-content: center;
   width: 288px;
-  height: 36px;
-  border: 0;
-  border-radius: 18px;
-  font: inherit;
-  font-size: 14px;
-  cursor: pointer;
+  height: 48px;
+  border-radius: 24px;
+  font-size: 15px;
+  font-weight: 600;
   transform: translateX(-50%);
-}
-
-.mb-intro__button:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: 2px;
 }
 
 .mb-intro__button--next {
   top: 572px;
-  background: rgb(var(--v-theme-primary));
-  color: rgb(var(--v-theme-on-primary));
-}
-
-.mb-intro__button--next:hover {
-  background: rgb(var(--v-theme-primary));
 }
 
 .mb-intro__button--previous {
-  top: 620px;
-  background: rgb(var(--v-theme-surface-container-high));
-  color: rgb(var(--v-theme-on-surface));
+  top: 628px;
 }
 
 .mb-fade-enter-active,
@@ -412,9 +402,9 @@ onBeforeUnmount(() => {
   100% { transform: translate(70px, 80px); }
 }
 
-/* A phone under 480px: the pictures shrink to fit (the scene is drawn at 440px), the boxes and buttons keep 16px from
-   the screen's edges, and the jobs' labels wrap under their faces. */
-@media (max-width: 479px) {
+/* A phone (the Front page's 599px): the pictures shrink to fit (the scene is drawn at 440px), the boxes and buttons keep
+   16px from the screen's edges, and the jobs' labels wrap under their faces. */
+@media (max-width: 599px) {
   .mb-intro__title {
     padding: 0 16px;
     font-size: 24px;
@@ -434,8 +424,6 @@ onBeforeUnmount(() => {
 
   .mb-intro__job {
     max-width: 128px;
-    font-size: 18px;
-    line-height: 24px;
     white-space: normal;
     text-align: center;
   }

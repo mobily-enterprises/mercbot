@@ -147,7 +147,7 @@
           {
             "type": "supporting",
             "label": "Closed",
-            "narrow": "hidden",
+            "narrow": "below",
             "content": [
               {
                 "type": "records",
@@ -333,7 +333,7 @@
         "params": [
           "severity"
         ],
-        "formula": "=severity == \"Low\" ? \"success\" : severity == \"Medium\" ? \"warning\" : severity == \"High\" ? \"orange\" : severity == \"Critical\" ? \"danger\" : \"neutral\""
+        "formula": "=severity == \"Low\" ? \"success\" : severity == \"Medium\" ? \"warning\" : severity == \"High\" ? \"danger\" : severity == \"Critical\" ? \"danger\" : \"neutral\""
       },
       "status_of": {
         "params": [

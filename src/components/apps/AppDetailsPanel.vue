@@ -14,6 +14,8 @@ import { dataPlace, otherApps } from "./appDataPlace.js";
 import { toYaml } from "./yaml.js";
 import extensions from "../mercbot/extensions.js";
 import MercbotConfirmDialog from "../mercbot/MercbotConfirmDialog.vue";
+import MercbotDialogFrame from "../mercbot/MercbotDialogFrame.vue";
+import MercbotPill from "../mercbot/MercbotPill.vue";
 import { removeQuestion } from "./appRemoval.js";
 import { useReturnFocus } from "../mercbot/useReturnFocus.js";
 
@@ -210,61 +212,63 @@ async function restore() {
 
     <div class="pa-4">
       <template v-if="tab === 'overview'">
-        <div class="text-on-surface-variant">Name</div>
+        <div class="mb-text-12 text-on-surface-variant">Name</div>
         <div class="d-flex align-center flex-wrap ga-2 mb-3">
           <span>{{ app.name }}</span>
           <v-btn v-if="loaded.canManage && app.kind !== 'view'" size="small" variant="text" data-testid="app-rename" @click="renaming = true">Rename</v-btn>
         </div>
         <AppRenameDialog :app="renaming ? app : null" @close="renaming = false" @renamed="() => { renaming = false; emit('themed'); }" />
         <template v-if="pins">
-          <div class="text-on-surface-variant">Sidebar</div>
+          <div class="mb-text-12 text-on-surface-variant">Sidebar</div>
           <div class="d-flex align-center flex-wrap ga-2 mb-3">
             <span>{{ pinnedHere ? "Pinned" : "Not pinned" }}</span>
             <v-btn size="small" variant="text" :prepend-icon="pinnedHere ? '$keepOffFilled' : '$keepFilled'" v-pending="pinning" data-testid="app-pin" @click="togglePin">{{ pinnedHere ? "Unpin from sidebar" : "Pin to sidebar" }}</v-btn>
           </div>
         </template>
-        <div class="text-on-surface-variant">Address</div>
+        <div class="mb-text-12 text-on-surface-variant">Address</div>
         <div class="mb-3 app-details__address" data-testid="app-address">{{ paths.page(`/apps/${app.slug}`) }}</div>
-        <div class="text-on-surface-variant">Live version</div>
+        <div class="mb-text-12 text-on-surface-variant">Live version</div>
         <div class="mb-3">{{ loaded.version && !loaded.version.draft ? `Version ${loaded.version.number}${loaded.version.summary ? ` · ${loaded.version.summary}` : ""}` : "Not published yet" }}</div>
         <template v-if="app.draftVersionId">
-          <div class="text-on-surface-variant">Draft</div>
+          <div class="mb-text-12 text-on-surface-variant">Draft</div>
           <div class="mb-3"><router-link :to="paths.page(`/apps/${app.slug}?version=draft`)" replace>Preview the draft</router-link></div>
         </template>
-        <div class="text-on-surface-variant">Screens</div>
+        <div class="mb-text-12 text-on-surface-variant">Screens</div>
         <div class="mb-4">{{ screens.length }}</div>
         <template v-if="app.templateKey">
-          <div class="text-on-surface-variant">Template</div>
+          <div class="mb-text-12 text-on-surface-variant">Template</div>
           <div class="mb-3" data-testid="app-template-state">
             {{ app.forked ? "Forked: it keeps your changes; the Builder can merge its template's updates when you choose." : "As its template made it: when the template improves, you choose when to update." }}
           </div>
           <template v-if="app.templateUpdate">
-            <v-btn v-if="loaded.canManage" color="primary" variant="tonal" size="small" prepend-icon="$sync" class="mb-4" data-testid="app-has-updates" @click="updating = true">
-              Has updates!
-            </v-btn>
+            <MercbotPill v-if="loaded.canManage" class="mb-4" data-testid="app-has-updates" @click="updating = true">
+              <v-icon icon="$sync" size="16" aria-hidden="true" />Has updates!
+            </MercbotPill>
             <div v-else class="mb-4 text-on-surface-variant">Its template has updates: an owner or admin can update it.</div>
           </template>
           <AppUpdateDialog :app="updating ? app : null" @close="updating = false" @updated="(message) => { updating = false; emit('updated', message); }" @failed="(message) => { updating = false; emit('failed', message); }" />
         </template>
 
         <v-divider class="mb-3" />
-        <div class="text-on-surface-variant mb-2">Picture</div>
+        <div class="mb-text-12 text-on-surface-variant mb-2">Picture</div>
         <div class="d-flex align-center ga-3 mb-4">
           <AppTile :icon="app.icon" :color="app.color" :picture="app.picture" :size="48" />
           <v-btn size="small" variant="text" @click="picking = true">Change</v-btn>
         </div>
         <AppIconPicker v-model:open="picking" :name="app.name" :slug="app.slug" :icon="app.icon" :color="app.color" :picture="app.picture" :saving="savingIcon" @save="saveIcon" @failed="(message) => emit('failed', message)" />
         <v-divider class="mb-3" />
-        <div class="text-on-surface-variant">Look</div>
+        <div class="mb-text-12 text-on-surface-variant">Look</div>
         <div class="mb-2">The home's look (BotApp Center → Look), with this app's own colour and spacing if you set them.</div>
         <div v-if="!loaded.canManage" class="mb-4 text-on-surface-variant">An owner or admin of the home can change its look.</div>
         <template v-else>
-          <div class="d-flex flex-wrap ga-2 mb-2">
-            <v-text-field v-model="look.color" label="Colour (e.g. #1E5BD8; empty: the home's, or the app's own)" variant="outlined" density="compact" hide-details class="flex-grow-1" :disabled="savingLook" />
+          <!-- The colour's label is one word, and what to write in it the field's helper text, so neither is cut in the
+               panel's width (docs/ui-style.md, section 12: nothing cut). -->
+          <div class="d-flex flex-wrap align-start ga-2 mb-2">
+            <v-text-field v-model="look.color" label="Colour" hint="e.g. #1E5BD8; empty: the home's, or the app's own" persistent-hint variant="outlined" density="compact" class="w-100 app-details__colour" :disabled="savingLook" />
             <v-select v-model="look.density" :items="[{ value: '', title: 'The home’s spacing' }, { value: 'comfortable', title: 'Comfortable' }, { value: 'compact', title: 'Compact' }]" label="Spacing" variant="outlined" density="compact" hide-details :disabled="savingLook" />
           </div>
           <div class="d-flex justify-end mb-4">
-            <v-btn v-pending="savingLook" size="small" variant="flat" color="primary" @click="saveLook">Save look</v-btn>
+            <MercbotPill v-pending="savingLook" tone="dark" @click="saveLook">Save look</MercbotPill>
           </div>
         </template>
         <template v-for="(part, at) in parts" :key="at">
@@ -273,7 +277,7 @@ async function restore() {
         </template>
         <template v-if="loaded.canManage">
           <v-divider class="mb-3" />
-          <div class="text-on-surface-variant">Remove</div>
+          <div class="mb-text-12 text-on-surface-variant">Remove</div>
           <div class="mb-2">It leaves BotApp Center and the sidebar; its records stay, and it comes back as it was from Removed, in BotApp Center.</div>
           <v-btn size="small" variant="text" color="error" prepend-icon="$archive" class="ml-n2" @click="removing = true">Remove app</v-btn>
           <MercbotConfirmDialog v-model="removing" v-bind="removeQuestion(app)" @confirm="removeApp" />
@@ -304,7 +308,7 @@ async function restore() {
 
       <template v-else-if="tab === 'logic'">
         <div v-if="formulas.length" class="mb-4" data-testid="app-named-formulas">
-          <div class="mb-1">Formulas</div>
+          <div class="mb-text-12 text-on-surface-variant mb-1">Formulas</div>
           <v-list density="compact" class="pa-0">
             <v-list-item v-for="[name, entry] in formulas" :key="name" :title="`${name}(${(entry.params || []).join(', ')})`" :subtitle="entry.formula" />
           </v-list>
@@ -327,38 +331,50 @@ async function restore() {
       <AppsActivity v-else :app="app.id" compact />
     </div>
 
-    <v-dialog :model-value="Boolean(source)" max-width="760" @update:model-value="source = null">
-      <v-card v-if="source" rounded="lg" class="pa-4">
-        <div class="mb-2">{{ source.key }}</div>
-        <pre class="app-details__source">{{ toYaml(source.screen) }}</pre>
-        <div class="d-flex justify-end"><v-btn variant="text" @click="source = null">Close</v-btn></div>
-      </v-card>
-    </v-dialog>
+    <MercbotDialogFrame :open="Boolean(source)" :title="source?.key || ''" :width="760" @close="source = null">
+      <pre v-if="source" class="app-details__source">{{ toYaml(source.screen) }}</pre>
+    </MercbotDialogFrame>
 
-    <v-dialog :model-value="Boolean(confirm)" max-width="440" @update:model-value="confirm = null">
-      <v-card v-if="confirm" rounded="lg" class="pa-4">
-        <div class="mb-4">Restore version {{ confirm.number }}? It becomes a new live version; nothing is lost.</div>
-        <div class="d-flex justify-end ga-2">
-          <v-btn variant="text" @click="confirm = null">Cancel</v-btn>
-          <v-btn v-pending="restoring" color="primary" variant="flat" @click="restore">Restore</v-btn>
-        </div>
-      </v-card>
-    </v-dialog>
+    <MercbotDialogFrame :open="Boolean(confirm)" :title="`Restore version ${confirm?.number ?? ''}?`" :width="440" @close="confirm = restoring ? confirm : null">
+      <p class="app-details__confirm">It becomes a new live version; nothing is lost.</p>
+      <template #actions>
+        <MercbotPill @click="confirm = null">Cancel</MercbotPill>
+        <MercbotPill v-pending="restoring" tone="dark" @click="restore">Restore</MercbotPill>
+      </template>
+    </MercbotDialogFrame>
   </div>
 </template>
 
 <style scoped>
+/* The colour's helper text wraps and is never cut off (Vuetify's message box hides what overflows it). */
+.app-details__colour :deep(.v-input__details) {
+  overflow: visible;
+}
+.app-details__colour :deep(.v-messages__message) {
+  line-height: 16px;
+}
 /* A table's name reads as the row's title, never as a browser-blue link. */
+/* App details' own words are ordinary UI text, 13px, and each fact's name a 12px caption over it (docs/ui-style.md,
+   section 2), where the drawer's would be 16. */
+.app-details {
+  font-size: 13px;
+  line-height: 18px;
+}
 .app-details__address {
   overflow-wrap: anywhere;
 }
 .app-details__table :deep(.v-list-item-title) {
   color: rgb(var(--v-theme-on-surface));
-  font-weight: 500;
+  font-weight: 600;
 }
 .app-details__source {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
   white-space: pre-wrap;
-  max-height: 60vh;
-  overflow: auto;
+}
+.app-details__confirm {
+  margin: 0;
+  color: rgb(var(--v-theme-on-surface-variant));
 }
 </style>

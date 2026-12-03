@@ -38,7 +38,7 @@ In Chrome or Edge, open the account menu and choose **Install app**, or use the 
 
 Notifications tell you when a routine or a watch has results, when a bot is waiting for you (a question, an approval, a draft to check or an account to connect), and about messages and mentions. Each one opens its chat. A notification waits about 15 seconds and goes only if you haven't read the chat in Mercbot by then, and a chat's notifications show as one.
 
-Mercbot asks to turn them on as soon as you open it on a device where they're off, and while they stay off a bar at the top of Mercbot reminds you; closing it puts it away for an hour. You can also turn them on in **Settings → Notifications**, on each device you want them on. See [Settings and notifications](/help/settings#notifications) for the switches, quiet hours and devices.
+Mercbot asks to turn them on as soon as you open it on a device where they're off, and while they stay off a bar at the top of Mercbot reminds you; closing it puts it away for an hour. You can also turn them on in **Settings** → **Notifications**, on each device you want them on. See [Settings and notifications](/help/settings#notifications) for the switches, quiet hours and devices.
 
 ## Sharing into Mercbot
 
@@ -66,7 +66,7 @@ As you'd remove any app: press and hold its icon and choose to remove it, or on 
 
 ### I installed Mercbot. Why don't I get notifications?
 
-Notifications are turned on per device: open **Settings → Notifications** on that device. If it says they're blocked, **Show me how** gives the steps for your browser or phone: once blocked, a website can't ask again, so only those settings can allow them. A muted chat never notifies, and nothing comes during your quiet hours.
+Notifications are turned on per device: open **Settings** → **Notifications** on that device. If it says they're blocked, **Show me how** gives the steps for your browser or phone: once blocked, a website can't ask again, so only those settings can allow them. A muted chat never notifies, and nothing comes during your quiet hours.
 
 ### Does the installed app update itself?
 

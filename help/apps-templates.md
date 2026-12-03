@@ -203,7 +203,7 @@ Study keeps its books in the same **Books** table as **Reading list**, so a book
 The **Calendar** app shows your home's events on **Today**, **Week**, **Month** and **Agenda**. Its events are the home's shared events, so other apps see them too.
 
 - **Your own events.** Add them with the button. They live in the app.
-- **A Google calendar.** Under **Settings → Calendars**, add a calendar, give it your Google account and the calendar's id, then press **Link to Google**. Its events come in, and when something changes in Google it comes in as it happens (and at least every 15 minutes). Your Google Calendar must be connected in **Connect apps**, and the app allowed to use it.
+- **A Google calendar.** Under **Settings** → **Calendars**, add a calendar, give it your Google account and the calendar's id, then press **Link to Google**. Its events come in, and when something changes in Google it comes in as it happens (and at least every 15 minutes). Your Google Calendar must be connected in **Connect apps**, and the app allowed to use it.
 - **Changing a linked event.** Use **Change** or **Remove** on its page: Google changes first, and only then does the app. If Google refuses, nothing changes and you're told why. Other ways of editing a linked event are refused, so the two never disagree.
 - **Your own details.** Each event can carry what only your home needs: whom it's for, tags and what to get ready.
 - **Unlinking.** **Unlink from Google** stops the changes coming in. The events stay, as your own.

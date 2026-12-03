@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from "vue";
 import MercbotConfirmDialog from "../mercbot/MercbotConfirmDialog.vue";
+import MercbotSwitch from "../mercbot/MercbotSwitch.vue";
 import { appsApi } from "./appsApi.js";
 
 // The Apps section of a bot's Details (D-35): the bot's watches, which anyone who can open their chat can pause or
@@ -62,14 +63,10 @@ async function remove(watch) {
         <div class="text-on-surface-variant">{{ WHEN[watch.on] }} in {{ watch.table }}{{ watch.condition ? ` when ${watch.condition.slice(1)}` : "" }}</div>
         <div v-if="!watch.enabled && watch.pausedWhy" class="mb-watch__why" data-paused-why>{{ watch.pausedWhy }}</div>
       </div>
-      <v-switch
+      <MercbotSwitch
         :model-value="watch.enabled"
         :disabled="!watch.enabled && !watch.canResume"
-        color="primary"
-        density="compact"
-        inset
-        hide-details
-        :aria-label="`${watch.enabled ? 'Pause' : 'Resume'} ${watch.name}`"
+        :label="`${watch.enabled ? 'Pause' : 'Resume'} ${watch.name}`"
         @update:model-value="toggle(watch)"
       />
       <v-btn variant="text" size="small" color="error" :aria-label="`Remove ${watch.name}`" @click="askRemove(watch)">Remove</v-btn>

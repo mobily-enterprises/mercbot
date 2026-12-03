@@ -149,11 +149,6 @@
             "supporting": "=row.opening",
             "groupBy": "=stage_of(row.stage)",
             "image": "=row.name",
-            "colour": "=stage_colour(stage_of(row.stage))",
-            "chip": {
-              "value": "=stage_of(row.stage)",
-              "tone": "=stage_tone(stage_of(row.stage))"
-            },
             "open": "candidate",
             "preset": {
               "stage": "Applied",
@@ -175,7 +170,7 @@
           {
             "type": "supporting",
             "label": "Decided",
-            "narrow": "hidden",
+            "narrow": "below",
             "content": [
               {
                 "type": "records",
@@ -491,9 +486,7 @@
             "label": "Candidates",
             "icon": "person",
             "title": "=row.name",
-            "supporting": "=stage_of(row.stage)",
             "image": "=row.name",
-            "colour": "=stage_colour(stage_of(row.stage))",
             "chip": {
               "value": "=stage_of(row.stage)",
               "tone": "=stage_tone(stage_of(row.stage))"
@@ -513,7 +506,7 @@
               },
               "notes"
             ],
-            "empty": "Nobody has applied for this role yet."
+            "empty": "Nobody has applied for this role yet: add each candidate with the button."
           }
         ]
       }
@@ -540,7 +533,7 @@
         "params": [
           "stage"
         ],
-        "formula": "=stage == \"Interview\" ? \"primary\" : stage == \"Offer\" ? \"purple\" : stage == \"Hired\" ? \"success\" : stage == \"Rejected\" ? \"danger\" : \"neutral\""
+        "formula": "=stage == \"Interview\" ? \"primary\" : stage == \"Offer\" ? \"warning\" : stage == \"Hired\" ? \"success\" : stage == \"Rejected\" ? \"danger\" : \"neutral\""
       },
       "stage_of": {
         "params": [

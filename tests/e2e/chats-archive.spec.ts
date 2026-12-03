@@ -57,7 +57,7 @@ test("an archived chat is read-only for everyone in it, sits in Archived chats, 
     await shell.chatRow(page, title).click({ button: "right" });
     await shell.menuItems(page).filter({ hasText: /^Archive$/u }).click();
     const question = shell.question(page);
-    await expect(question.locator(".mb-confirm__title")).toHaveText(`Archive “${title}”?`);
+    await expect(question.locator(".mb-ctemp__title")).toHaveText(`Archive “${title}”?`);
     await expect(question.locator(".mb-confirm__text")).toHaveText("It stays readable for everyone in it, and no one can write in it until it's unarchived.");
     const archived = answered(page, "POST", `${path}/archive`);
     await question.getByRole("button", { name: "Archive", exact: true }).click();

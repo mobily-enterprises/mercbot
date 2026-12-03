@@ -5,6 +5,7 @@ import { useRouter } from "vue-router";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import { saidByServer } from "./accountApi.js";
 import { HOME_NAME_MAX, useHomes } from "./homesApi.js";
+import MercbotPill from "./MercbotPill.vue";
 import { useReturnFocus } from "./useReturnFocus.js";
 
 // New home (D-36), from the home switcher: only the home's name (D-109). Create home makes the home and goes there,
@@ -58,9 +59,12 @@ async function createHome() {
   <v-dialog :model-value="open" width="auto" :fullscreen="phone" :persistent="busy" @update:model-value="close" @after-enter="nameInput?.focus()">
     <div class="mb-ctemp mb-newhome" :class="{ 'mb-ctemp--phone': phone }" role="dialog" aria-label="New home">
       <div class="mb-ctemp__head">
+        <button v-if="phone" type="button" class="mb-ctemp__close" aria-label="Close" :disabled="busy" @click="close">
+          <v-icon icon="$close" size="18" />
+        </button>
         <h2 class="mb-ctemp__title">New home</h2>
-        <button type="button" class="mb-ctemp__close" aria-label="Close" :disabled="busy" @click="close">
-          <v-icon icon="$close" :size="phone ? 18 : 14" />
+        <button v-if="!phone" type="button" class="mb-ctemp__close" aria-label="Close" :disabled="busy" @click="close">
+          <v-icon icon="$close" size="14" />
         </button>
       </div>
 
@@ -81,15 +85,10 @@ async function createHome() {
         </div>
         <p v-if="problem" class="mb-ctemp__error" role="alert">{{ problem }}</p>
         <div class="mb-ctemp__foot">
-          <button type="button" class="mb-ctemp__button" :disabled="busy" @click="close">Cancel</button>
-          <button
-            type="submit"
-            class="mb-ctemp__button mb-ctemp__button--primary"
-            :disabled="!name.trim()"
-            :aria-disabled="busy ? 'true' : undefined"
-          >
+          <MercbotPill :disabled="busy" @click="close">Cancel</MercbotPill>
+          <MercbotPill type="submit" tone="dark" :disabled="!name.trim()" :aria-disabled="busy ? 'true' : undefined">
             {{ busy ? "Creating…" : "Create home" }}
-          </button>
+          </MercbotPill>
         </div>
       </form>
     </div>
@@ -133,7 +132,7 @@ async function createHome() {
   height: 44px;
   padding: 0 12px;
   border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 10px;
+  border-radius: 8px;
   background: transparent;
   color: rgb(var(--v-theme-on-surface));
   font: inherit;
@@ -143,11 +142,5 @@ async function createHome() {
 .mb-newhome__input:focus-visible {
   outline: 2px solid rgb(var(--v-theme-secondary));
   outline-offset: 2px;
-}
-
-.mb-ctemp__button--primary[aria-disabled="true"] {
-  background: rgba(var(--v-theme-on-surface), 0.12);
-  color: rgba(var(--v-theme-on-surface), 0.38);
-  cursor: default;
 }
 </style>

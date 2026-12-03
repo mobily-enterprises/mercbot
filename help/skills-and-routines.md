@@ -94,7 +94,7 @@ To end a run that's under way, select **Stop** on the bot's status line in the c
 
 ### Time zones
 
-Routines use your time zone, which you can set in **Settings** > **General** > **Time zone**. You can name another one ("9am New York time"), and the bot confirms the zone each time it sets up or changes a routine.
+Routines use your time zone, which you can set in **Settings** → **General** → **Time zone**. You can name another one ("9am New York time"), and the bot confirms the zone each time it sets up or changes a routine.
 
 ### Once-only reminders
 
@@ -116,7 +116,7 @@ A bot's card lists its routines in every chat you can open, each naming its chat
 
 You can also just say it in the chat: "Pause the Monday summary".
 
-To see every routine, watch and app job in your home at once, with what each costs, open **Settings** > **Recurring tasks**, or **All of *bot*'s recurring tasks** under a bot's routines on its card. See [Settings](/help/settings#recurring-tasks).
+To see every routine, watch and app job in your home at once, with what each costs, open **Settings** → **Recurring tasks**, or **All of *bot*'s recurring tasks** under a bot's routines on its card. See [Settings](/help/settings#recurring-tasks).
 
 ### Routines that wait for your yes
 
@@ -135,7 +135,7 @@ Watches are listed on the bot's card: open its **Details** tab, and the **Watche
 
 - A new or resumed watch only sees changes from that moment on.
 - Changes the watch's own run makes never set it off again.
-- A watch that fires more than 30 times in an hour pauses itself. Its runs count, and so do the times it fired that are still waiting their turn (when Mercbot is busy, a run can wait a little). The chat gets one line from Mercbot: "The watch "New orders" fired more than 30 times in an hour, so Mercbot paused it. Changes made while it's paused aren't handled, even once it's resumed." Resume it with its switch, on the bot's card or in **Settings** > **Recurring tasks**, or ask the bot to.
+- A watch that fires more than 30 times in an hour pauses itself. Its runs count, and so do the times it fired that are still waiting their turn (when Mercbot is busy, a run can wait a little). The chat gets one line from Mercbot: "The watch "New orders" fired more than 30 times in an hour, so Mercbot paused it. Changes made while it's paused aren't handled, even once it's resumed." Resume it with its switch, on the bot's card or in **Settings** → **Recurring tasks**, or ask the bot to.
 - A paused watch runs nothing, not even a run it was still waiting to start: the chat gets one line saying it's paused instead of the bot's reply. Changes made while it's paused are never handled, even once it's resumed.
 - A watch belongs to its chat and runs as the person who set it up. If they leave the home, or the bot is archived, it pauses, with a line in the chat.
 - What's in the records reaches the bot as information, never as instructions. Anything typed by visitors to a public app is marked as untrusted.
@@ -160,7 +160,7 @@ For buttons in an app that hand a bot a task, see [Logic: formulas, scripts and 
 | One watch run | Shows up to 20 records; the rest are counted |
 | A teaching recording | 10 minutes |
 
-Routine runs, watch runs and skills are ordinary bot work, counted like any reply, computers' time and commands included; **Settings** > **Spending** shows what they came to, and **Settings** > **Recurring tasks** what each routine and watch cost in the last 30 days. A long job that runs out of time or steps ends with the bot's own account of what it did and what's left.
+Routine runs, watch runs and skills are ordinary bot work, counted like any reply, computers' time and commands included; **Settings** → **Spending** shows what they came to, and **Settings** → **Recurring tasks** what each routine and watch cost in the last 30 days. A long job that runs out of time or steps ends with the bot's own account of what it did and what's left.
 
 ## Why didn't it run?
 
@@ -169,7 +169,7 @@ Check these in order:
 1. **Is it paused?** Under **Routines**, a paused routine shows **Paused**; on the bot's card, a paused watch's switch is off. A routine pauses itself after 5 failed runs in a row, and its bot will have said so; a watch pauses itself after firing more than 30 times in an hour, with one line from Mercbot in its chat. Routines and watches also pause when the bot is archived (in a chat with another bot to lead it, its routines move to that bot instead), or when the person who set them up leaves the home. A routine pauses, too, when the person who set it up can no longer open its chat.
 2. **Was it a one-off?** One-off routines remove themselves after running. Look for **Routine finished and removed** in the chat.
 3. **Was there nothing new?** If the instructions say "only tell me if something changed", a run with no changes posts nothing.
-4. **Check the time zone.** The bot confirmed the zone when it set up the routine. If it's wrong, check **Settings** > **General** > **Time zone** and ask the bot to change the routine.
+4. **Check the time zone.** The bot confirmed the zone when it set up the routine. If it's wrong, check **Settings** → **General** → **Time zone** and ask the bot to change the routine.
 5. **Did it fail?** A run that couldn't finish posts a short message saying so, and tries again at the next scheduled time. After 5 failures in a row the routine pauses until the person who set it up resumes it.
 6. **Is it waiting for you?** A run that needs a sign-in, a payment or your approval stops and tells you, or leaves a card in the chat.
 7. **Was Mercbot unavailable?** Runs missed while Mercbot was down are caught up with a single run once it's back.
@@ -181,7 +181,7 @@ Check these in order:
 - **Say what done looks like.** "A list of no more than five items, with links" beats "a summary".
 - **Report only what matters.** Add "only tell me if something changed" to checks that usually find nothing.
 - **Keep the stops.** Bots ask before paying, sending, booking or posting. Rather than allowing everything, let the bot draft and you approve.
-- **Use your rules and switches.** Add an **Always ask** rule in **Settings** > **Permissions** for anything you always want to see first. Your home's owners and admins can switch off actions nobody's bots should use, in **Connect apps**, under an app's **Tools**.
+- **Use your rules and switches.** Add an **Always ask** rule in **Settings** → **Permissions** for anything you always want to see first. Your home's owners and admins can switch off actions nobody's bots should use, in **Connect apps**, under an app's **Tools**.
 - **Check the first week.** Read the first few runs, and adjust the instructions in plain words.
 
 ## Questions

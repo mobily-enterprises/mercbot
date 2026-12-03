@@ -235,13 +235,12 @@
             "icon": "money",
             "name": "money move",
             "title": "=row.note != \"\" ? row.note : row.kind",
-            "overline": "=row.kind",
+            "overline": "=row.note != \"\" ? row.kind : \"\"",
             "supporting": "=formatDate(row.on, \"d MMM yyyy\")",
             "image": "=row.kind",
-            "colour": "=kind_colour(row.kind)",
             "chip": {
               "value": "=signed(row.kind, row.amount)",
-              "tone": "=row.kind == \"Spent\" ? \"orange\" : \"green\""
+              "tone": "=row.kind == \"Spent\" ? \"neutral\" : \"success\""
             },
             "preset": {
               "kid": "=params.id",
@@ -253,7 +252,7 @@
               "amount",
               "note"
             ],
-            "empty": "Nothing in or out yet."
+            "empty": "Nothing in or out yet: add money in or out with the button."
           }
         ]
       },
@@ -269,10 +268,9 @@
             "overline": "=row.kind",
             "supporting": "=row.note",
             "image": "=row.kind",
-            "colour": "=kind_colour(row.kind)",
             "chip": {
               "value": "=signed(row.kind, row.amount)",
-              "tone": "=row.kind == \"Spent\" ? \"orange\" : \"green\""
+              "tone": "=row.kind == \"Spent\" ? \"neutral\" : \"success\""
             },
             "preset": {
               "on": "=today()"
@@ -284,7 +282,7 @@
               "amount",
               "note"
             ],
-            "empty": "Nothing in or out yet."
+            "empty": "Nothing in or out yet: add money in or out with the button."
           }
         ]
       }
@@ -302,12 +300,6 @@
           "cents"
         ],
         "formula": "=formatMoney(double(cents))"
-      },
-      "kind_colour": {
-        "params": [
-          "kind"
-        ],
-        "formula": "=kind == \"Allowance\" ? \"blue\" : kind == \"Earned\" ? \"green\" : kind == \"Gift\" ? \"purple\" : kind == \"Spent\" ? \"orange\" : \"grey\""
       },
       "signed": {
         "params": [

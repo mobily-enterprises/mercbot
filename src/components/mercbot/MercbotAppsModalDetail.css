@@ -14,7 +14,8 @@
 .mb-detail__title h2 {
   margin: 0;
   font-size: 18px;
-  font-weight: 400;
+  font-weight: 600;
+  line-height: 24px;
 }
 
 .mb-detail__glyph,
@@ -27,62 +28,17 @@
   text-decoration: none;
 }
 
+/* The page's buttons are the pill (.mb-set-pill, docs/ui-style.md section 6), on one line however long their words
+   ("Remove from this home"). */
 .mb-detail__pill {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
   justify-content: center;
-  gap: 6px;
-  /* One line, however long its words ("Remove from this home"). */
-  min-width: 132px;
-  height: 36px;
-  padding: 0 18px;
-  border: 0;
-  border-radius: 18px;
-  background: rgb(var(--v-theme-surface-container-high));
   white-space: nowrap;
-  font: inherit;
-  font-size: 14px;
-  color: inherit;
-  cursor: pointer;
-}
-
-.mb-detail__pill--primary {
-  background: rgb(var(--v-theme-inverse-surface));
-  color: rgb(var(--v-theme-inverse-on-surface));
-}
-
-.mb-detail__pill--primary:disabled {
-  background: rgba(var(--v-theme-on-surface), 0.12);
-  color: rgba(var(--v-theme-on-surface), 0.38);
-}
-
-.mb-detail__pill--busy {
-  background: rgb(var(--v-theme-surface-container-high));
-  color: rgb(var(--v-theme-on-surface-variant));
-}
-
-.mb-detail__pill--outline {
-  border: 1px solid rgb(var(--v-theme-outline-variant));
-  background: transparent;
-}
-
-.mb-detail__pill--danger {
-  background: rgb(var(--v-theme-error-container));
-  color: rgb(var(--v-theme-on-error-container));
-}
-
-.mb-detail__pill--soon {
-  display: inline-flex;
-  align-items: center;
-  color: rgb(var(--v-theme-on-surface-variant));
-  cursor: default;
 }
 
 .mb-detail__soon {
   margin: 0 0 16px;
   padding: 10px 14px;
-  border-radius: 10px;
+  border-radius: 12px;
   background: rgb(var(--v-theme-surface-container-high));
   font-size: 13px;
   line-height: 18px;
@@ -91,7 +47,8 @@
 
 .mb-detail__description {
   margin: 12px 0 0;
-  font-size: 14px;
+  font-size: 13px;
+  line-height: 18px;
   color: rgb(var(--v-theme-on-surface-variant));
 }
 
@@ -126,7 +83,7 @@
   border: 0;
   background: none;
   font: inherit;
-  font-size: 14px;
+  font-size: 13px;
   color: inherit;
   text-align: left;
   cursor: pointer;
@@ -138,9 +95,17 @@
   border: 0;
   background: none;
   font: inherit;
-  font-size: 14px;
+  font-size: 13px;
   color: inherit;
   cursor: pointer;
+}
+
+.mb-tools__head:focus-visible,
+.mb-detail__account:focus-visible,
+.mb-detail__add-account:focus-visible,
+.mb-apps-modal__show-all:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: -2px;
 }
 
 .mb-tools__list {
@@ -157,58 +122,10 @@
   color: rgb(var(--v-theme-on-surface-variant));
 }
 
-.mb-tools__switch {
-  position: relative;
-  flex: none;
-  width: 32px;
-  height: 18px;
-  padding: 0;
-  border: 0;
-  border-radius: 9px;
-  background: rgb(var(--v-theme-outline-variant));
-  cursor: pointer;
-  transition: background 120ms ease;
-}
-
-.mb-tools__switch--on {
-  background: rgb(var(--v-theme-link));
-}
-
-.mb-tools__knob {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: rgb(var(--v-theme-surface-container-lowest));
-  transition: transform 120ms ease;
-}
-
-.mb-tools__switch--on .mb-tools__knob {
-  transform: translateX(14px);
-}
-
-/* Less motion asked for: the knob and the track change at once (docs/ui-style.md, section 8). */
-@media (prefers-reduced-motion: reduce) {
-  .mb-tools__switch,
-  .mb-tools__knob { transition: none; }
-}
-
-.mb-tools__switch:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-
 .mb-tools__note {
   margin: 4px 0;
   font-size: 13px;
   color: rgb(var(--v-theme-on-surface-variant));
-}
-
-.mb-tools__switch:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: 2px;
 }
 
 .mb-apps-modal__show-all {
@@ -324,7 +241,7 @@
   border-radius: 8px;
   background: rgb(var(--v-theme-surface));
   font: inherit;
-  font-size: 14px;
+  font-size: 13px;
   color: inherit;
   outline: none;
 }
@@ -344,18 +261,6 @@
   color: rgb(var(--v-theme-success));
 }
 
-.mb-detail__small-pill {
-  height: 26px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 13px;
-  background: rgb(var(--v-theme-surface-container-high));
-  font: inherit;
-  font-size: 13px;
-  color: inherit;
-  cursor: pointer;
-}
-
 .mb-detail__paste {
   display: flex;
   flex-direction: column;
@@ -363,6 +268,11 @@
   margin-top: 10px;
   font-size: 13px;
   color: rgb(var(--v-theme-on-surface-variant));
+}
+
+.mb-detail__paste-row input:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 
 .mb-detail__paste-problem {
@@ -387,11 +297,6 @@
   color: rgb(var(--v-theme-on-surface));
 }
 
-.mb-detail__small-pill--danger {
-  background: rgb(var(--v-theme-error));
-  color: rgb(var(--v-theme-on-error));
-}
-
 .mb-detail__add-account {
   width: 100%;
   padding: 10px 14px;
@@ -405,13 +310,18 @@
   cursor: pointer;
 }
 
+/* An app with no account yet: Add account alone in its box draws no second line under the box's own edge. */
+.mb-detail__box > .mb-detail__add-account:first-child {
+  border-top: 0;
+}
+
 .mb-detail__item-name,
 .mb-detail__item-sub {
   display: block;
 }
 
 .mb-detail__item-name {
-  font-size: 14px;
+  font-size: 13px;
 }
 
 .mb-detail__item-name--mono {
@@ -446,7 +356,7 @@
   width: 40px;
   height: 40px;
   border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 10px;
+  border-radius: 8px;
   color: rgb(var(--v-theme-on-surface-variant));
 }
 
@@ -468,10 +378,10 @@
 .mb-field textarea {
   padding: 8px 12px;
   border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 10px;
+  border-radius: 8px;
   background: rgb(var(--v-theme-surface));
   font: inherit;
-  font-size: 14px;
+  font-size: 13px;
   color: rgb(var(--v-theme-on-surface));
   outline: none;
   resize: vertical;
@@ -492,11 +402,6 @@
   display: flex;
   justify-content: flex-end;
   margin-top: 16px;
-}
-
-.mb-skill-foot .mb-detail__pill {
-  width: auto;
-  padding: 0 20px;
 }
 
 .mb-apps-toast {

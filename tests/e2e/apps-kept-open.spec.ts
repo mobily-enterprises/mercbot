@@ -249,8 +249,8 @@ test("an app open in the bar and removed in BotApp Center is gone from the bar w
     await page.goto(`${HOME}/apps`);
     await page.getByTestId("app-tile-second-report").getByRole("button", { name: "App menu" }).click();
     await page.locator(".v-overlay--active .mb-popover .v-list-item", { hasText: "Remove app" }).click();
-    await expect(shell.question(page).locator(".mb-confirm__title")).toHaveText("Remove Second report?");
-    await shell.question(page).getByRole("button", { name: "Remove", exact: true }).click();
+    await expect(shell.question(page).locator(".mb-ctemp__title")).toHaveText("Remove Second report?");
+    await shell.question(page).getByRole("button", { name: "Remove app", exact: true }).click();
     await expect(page.locator(".v-snackbar__content")).toHaveText("Second report is removed. Bring it back any time from Removed.");
     removed = true;
 

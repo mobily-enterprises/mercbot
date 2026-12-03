@@ -9,6 +9,7 @@ import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotCredentialsForm from "./MercbotCredentialsForm.vue";
 import MercbotPluginLogo from "./MercbotPluginLogo.vue";
 import MercbotRequestPace from "./MercbotRequestPace.vue";
+import MercbotSwitch from "./MercbotSwitch.vue";
 import { saidByServer } from "./accountApi.js";
 import { openSignIn, pluginsApi } from "./pluginsApi.js";
 import { useHomes } from "./homesApi.js";
@@ -277,463 +278,470 @@ const dialogName = computed(() => ({
   skill: skill.value?.name
 })[page.value] || "Connect apps");
 
+// Where the head's way back goes from a page inside the window: the catalogue, or Your apps and skills. The catalogue
+// heads the window with its name instead.
+const back = computed(() => ({
+  detail: { page: "catalogue", name: "Connect apps" },
+  manage: { page: "catalogue", name: "Connect apps" },
+  skill: { page: "manage", name: "Your apps and skills" }
+})[page.value] || null);
+
 function openTemplates() {
   window.open(paths.page("/", { surface: "templates" }), "_blank", "noopener");
 }
 </script>
 
 <template>
-  <v-dialog v-model="open" width="800" scrollable :fullscreen="phone">
-    <div class="mb-apps-modal" :class="{ 'mb-apps-modal--phone': phone }" role="dialog" :aria-label="dialogName">
-      <button type="button" class="mb-apps-modal__close" aria-label="Close" @click="open = false">
-        <v-icon icon="$close" size="18" />
-      </button>
+  <v-dialog v-model="open" width="auto" scrollable :fullscreen="phone">
+    <!-- Mercbot's dialog frame (docs/ui-style.md, section 6): a head with the catalogue's name, or the way back from a page
+         inside it, and the close, first on a phone, which it fills. -->
+    <div class="mb-apps-modal mb-ctemp" :class="{ 'mb-apps-modal--phone': phone, 'mb-ctemp--phone': phone }" role="dialog" :aria-label="dialogName">
+      <div class="mb-ctemp__head">
+        <button v-if="phone" type="button" class="mb-ctemp__close" aria-label="Close" @click="open = false">
+          <v-icon icon="$close" size="18" />
+        </button>
+        <button v-if="back" type="button" class="mb-ctemp__step-link mb-apps-modal__step" @click="page = back.page">
+          <v-icon icon="$chevronLeft" size="16" /> {{ back.name }}
+        </button>
+        <h2 v-else class="mb-ctemp__title">Connect apps</h2>
+        <span v-if="back" class="mb-apps-modal__spacer" />
+        <button v-if="!phone" type="button" class="mb-ctemp__close" aria-label="Close" @click="open = false">
+          <v-icon icon="$close" size="14" />
+        </button>
+      </div>
 
-      <!-- Catalogue -->
-      <div v-if="page === 'catalogue'" class="mb-apps-modal__page">
-        <div class="mb-apps-modal__head">
-          <h2 class="mb-apps-modal__title">Connect apps</h2>
-          <button type="button" class="mb-apps-modal__summary" @click="page = 'manage'">
-            <span class="mb-apps-modal__cluster">
-              <MercbotPluginLogo v-for="plugin in installed.slice(0, 3)" :key="plugin.id" :plugin="plugin" :size="20" />
-            </span>
-            <span v-if="loaded && !loadProblem">{{ installed.length }} connected</span>
-            <v-icon icon="$chevronRight" size="16" />
-          </button>
-        </div>
+      <div class="mb-ctemp__body">
+        <!-- Catalogue -->
+        <div v-if="page === 'catalogue'" class="mb-apps-modal__page">
+          <div class="mb-apps-modal__head">
+            <button type="button" class="mb-apps-modal__summary" @click="page = 'manage'">
+              <span class="mb-apps-modal__cluster">
+                <MercbotPluginLogo v-for="plugin in installed.slice(0, 3)" :key="plugin.id" :plugin="plugin" :size="20" />
+              </span>
+              <span v-if="loaded && !loadProblem">{{ installed.length }} connected</span>
+              <v-icon icon="$chevronRight" size="16" />
+            </button>
+          </div>
 
-        <div class="mb-apps-modal__search-row">
-          <div class="mb-apps-modal__search">
-            <v-icon icon="$search" size="16" class="mb-apps-modal__search-icon" />
-            <input v-model="query" aria-label="Search apps and skills" placeholder="Search apps and skills">
-            <button v-if="query" type="button" class="mb-apps-modal__clear" @click="query = ''">Clear</button>
-            <div v-if="query.trim()" class="mb-apps-modal__results" role="listbox">
-              <template v-if="results.length || categoryResults.length">
-                <p v-if="results.length" class="mb-apps-modal__results-label">Apps</p>
+          <div class="mb-apps-modal__search-row">
+            <div class="mb-apps-modal__search">
+              <v-icon icon="$search" size="16" class="mb-apps-modal__search-icon" />
+              <input v-model="query" aria-label="Search apps and skills" placeholder="Search apps and skills">
+              <button v-if="query" type="button" class="mb-apps-modal__clear" @click="query = ''">Clear</button>
+              <div v-if="query.trim()" class="mb-apps-modal__results" role="listbox">
+                <template v-if="results.length || categoryResults.length">
+                  <p v-if="results.length" class="mb-apps-modal__results-label">Apps</p>
+                  <button
+                    v-for="plugin in results"
+                    :key="plugin.id"
+                    type="button"
+                    class="mb-apps-modal__result"
+                    @click="openPlugin(plugin)"
+                  >
+                    <MercbotPluginLogo :plugin="plugin" :size="22" />
+                    <span class="mb-apps-modal__result-name">{{ plugin.name }}</span>
+                    <v-icon icon="$chevronRight" size="16" />
+                  </button>
+                  <p v-if="categoryResults.length" class="mb-apps-modal__results-label">Categories</p>
+                  <button
+                    v-for="name in categoryResults"
+                    :key="name"
+                    type="button"
+                    class="mb-apps-modal__result"
+                    @click="category = name; query = ''"
+                  >
+                    <span>{{ name }}</span>
+                    <v-icon icon="$chevronRight" size="16" />
+                  </button>
+                </template>
+                <p v-else class="mb-apps-modal__no-results">Nothing matches “{{ query.trim() }}”.</p>
+              </div>
+            </div>
+            <button type="button" class="mb-set-pill mb-apps-modal__templates" @click="openTemplates">
+              <MercbotAvatar v-if="mainBot" :bot="mainBot" :size="18" still />
+              <span>Bot templates</span>
+              <v-icon icon="$openInNew" size="14" />
+            </button>
+          </div>
+
+          <div class="mb-apps-modal__chips">
+            <button
+              v-for="name in ['All', ...MAIN_CATEGORIES]"
+              :key="name"
+              type="button"
+              class="mb-filter-chip"
+              :aria-pressed="category === name"
+              @click="category = name"
+            >
+              {{ name }}
+            </button>
+            <v-menu location="bottom start" :offset="4" content-class="mb-popover">
+              <template #activator="{ props: moreProps }">
                 <button
-                  v-for="plugin in results"
-                  :key="plugin.id"
+                  v-bind="moreProps"
                   type="button"
-                  class="mb-apps-modal__result"
-                  @click="openPlugin(plugin)"
+                  class="mb-filter-chip"
+                  :class="{ 'mb-filter-chip--chosen': MORE_CATEGORIES.includes(category) }"
                 >
-                  <MercbotPluginLogo :plugin="plugin" :size="22" />
-                  <span class="mb-apps-modal__result-name">{{ plugin.name }}</span>
-                  <v-icon icon="$chevronRight" size="16" />
-                </button>
-                <p v-if="categoryResults.length" class="mb-apps-modal__results-label">Categories</p>
-                <button
-                  v-for="name in categoryResults"
-                  :key="name"
-                  type="button"
-                  class="mb-apps-modal__result"
-                  @click="category = name; query = ''"
-                >
-                  <span>{{ name }}</span>
-                  <v-icon icon="$chevronRight" size="16" />
+                  {{ MORE_CATEGORIES.includes(category) ? category : "More" }}
+                  <v-icon icon="$expand" size="14" />
                 </button>
               </template>
-              <p v-else class="mb-apps-modal__no-results">Nothing matches “{{ query.trim() }}”.</p>
-            </div>
+              <v-list density="compact" class="py-1" width="180">
+                <v-list-item v-for="name in MORE_CATEGORIES" :key="name" min-height="32" class="px-3" @click="category = name">
+                  <span class="mb-apps-modal__menu-text">{{ name }}</span>
+                </v-list-item>
+              </v-list>
+            </v-menu>
           </div>
-          <button type="button" class="mb-apps-modal__templates" @click="openTemplates">
-            <MercbotAvatar v-if="mainBot" :bot="mainBot" :size="18" still />
-            <span>Bot templates</span>
-            <v-icon icon="$openInNew" size="14" />
-          </button>
+
+          <div class="mb-apps-modal__scroll">
+            <!-- Until the list answers, its loading state; an empty section says so only once the answer is in. -->
+            <v-skeleton-loader v-if="!loaded" type="list-item-avatar-two-line@4" class="mb-apps-modal__skeleton" aria-hidden="true" />
+            <v-alert v-else-if="loadProblem" type="error" variant="tonal" density="compact" class="mb-apps-modal__problem">
+              {{ loadProblem }}
+              <template #append><v-btn variant="text" size="small" @click="retryLoad">Try again</v-btn></template>
+            </v-alert>
+            <section v-for="section in loaded && !loadProblem ? sections : []" :key="section.title" class="mb-apps-modal__section">
+              <div class="mb-apps-modal__section-head">
+                <h3>{{ section.title }}</h3>
+                <button v-if="section.viewAll" type="button" class="mb-apps-modal__view-all" @click="category = section.title">View all</button>
+              </div>
+              <p v-if="!section.plugins.length" class="mb-apps-modal__empty">Nothing here yet.</p>
+              <div class="mb-apps-modal__grid">
+                <div v-for="plugin in section.plugins" :key="plugin.id" class="mb-app-row">
+                  <button type="button" class="mb-app-row__main" @click="openPlugin(plugin)">
+                    <MercbotPluginLogo :plugin="plugin" />
+                    <span class="mb-app-row__text">
+                      <span class="mb-app-row__name">{{ plugin.name }} <span v-if="rowBadge(plugin)" class="mb-badge" role="img" :aria-label="BADGES[plugin.badge]" :title="BADGES[plugin.badge]">{{ rowBadge(plugin) }}</span></span>
+                    </span>
+                  </button>
+                  <button
+                    v-pending="busyId === plugin.id"
+                    type="button"
+                    class="mb-set-pill mb-app-row__action"
+                    :class="{ 'mb-app-row__action--added': plugin.installed, 'mb-app-row__action--soon': plugin.soon }"
+                    :disabled="plugin.installed || plugin.wanted"
+                    :title="plugin.soon ? 'Coming soon: Ask for it tells Mercbot\'s team this home wants it' : ''"
+                    @click="install(plugin)"
+                  >
+                    <v-icon v-if="plugin.installed" icon="$check" size="14" />
+                    {{ busyId === plugin.id ? busyLabel : actionLabel(plugin) }}
+                  </button>
+                </div>
+              </div>
+            </section>
+          </div>
         </div>
 
-        <div class="mb-apps-modal__chips">
-          <button
-            v-for="name in ['All', ...MAIN_CATEGORIES]"
-            :key="name"
-            type="button"
-            class="mb-chip-filter"
-            :class="{ 'mb-chip-filter--selected': category === name }"
-            @click="category = name"
-          >
-            {{ name }}
-          </button>
-          <v-menu location="bottom start" :offset="4" content-class="mb-popover">
-            <template #activator="{ props: moreProps }">
+        <!-- App detail -->
+        <div v-else-if="page === 'detail' && current" class="mb-apps-modal__page mb-apps-modal__page--scroll">
+          <div class="mb-detail__head">
+            <MercbotPluginLogo :plugin="current" :size="56" />
+            <div class="mb-detail__title">
+              <h2>{{ current.name }} <span class="mb-badge" role="img" :aria-label="BADGES[current.badge]" :title="BADGES[current.badge]">{{ BADGE_WORDS[current.badge] || current.badge }}</span> <v-icon icon="$link" size="16" class="mb-detail__glyph" /></h2>
+              <a class="mb-detail__source" :href="`/api/plugins/${current.id}/source`" target="_blank" rel="noopener">
+                View source <v-icon icon="$openInNew" size="12" />
+              </a>
+            </div>
+            <button type="button" class="mb-set-pill mb-detail__pill" @click="copyShareLink(current)">
+              <v-icon icon="$link" size="16" /> Share
+            </button>
+            <button
+              v-if="current.soon"
+              v-pending="busyId === current.id"
+              type="button"
+              class="mb-set-pill mb-detail__pill"
+              :class="{ 'mb-set-pill--dark': !current.wanted }"
+              :disabled="current.wanted"
+              @click="install(current)"
+            >
+              {{ current.wanted ? "Asked for" : "Ask for it" }}
+            </button>
+            <button
+              v-else-if="current.installed ? current.canRemove : !(current.credentials?.home && !managesHome)"
+              type="button"
+              class="mb-set-pill mb-detail__pill"
+              v-pending="busyId === current.id"
+              :class="{ 'mb-set-pill--dark': !current.installed }"
+              @click="current.installed ? (confirmingUninstall = true) : install(current)"
+            >
+              {{ busyId === current.id ? busyLabel : current.installed ? "Remove from this home" : "Add to this home" }}
+            </button>
+          </div>
+          <div v-if="confirmingUninstall" class="mb-detail__confirm" role="group" aria-label="Remove from this home">
+            <span>{{ uninstallQuestion }}</span>
+            <button type="button" class="mb-set-pill" @click="confirmingUninstall = false">Keep</button>
+            <button type="button" class="mb-set-pill mb-set-pill--danger" @click="uninstall(current)">Remove</button>
+          </div>
+          <p class="mb-detail__description">{{ current.description }}</p>
+          <p v-if="current.soon" class="mb-detail__soon">
+            <strong>Coming soon.</strong> Mercbot's connection to {{ current.name }} is being prepared<template v-if="current.wanted">, and we've noted that you want it</template>. Meanwhile your bots can still use {{ current.name }}'s website in their browser: just ask them.
+          </p>
+
+          <p v-if="current.credentials?.home && !managesHome && !homeConnected" class="mb-detail__soon">
+            An owner or admin of {{ homeName }} connects {{ current.name }} with its API credentials, for everyone in the home.
+          </p>
+
+          <!-- A coming-soon app has no sign-in yet, so no accounts to show or sign in to. Every account's line reads the same
+             way, for every app (D-110): its name and address, who can use it, how it stands, and the bin. -->
+          <section v-if="!current.soon && (signsIn(current) || current.accounts.length)" class="mb-detail__group">
+            <h3>Accounts</h3>
+            <div class="mb-detail__box">
+              <div v-for="account in current.accounts" :key="account.id" class="mb-detail__row mb-detail__row--account" data-testid="account-line">
+                <div class="mb-detail__account-main">
+                  <input
+                    v-if="renamingAccountId === account.id"
+                    v-model="accountName"
+                    class="mb-detail__account-input"
+                    aria-label="Account label"
+                    maxlength="80"
+                    autofocus
+                    @keydown.enter.prevent="commitAccountRename(account)"
+                    @keydown.esc.stop.prevent="renamingAccountId = ''"
+                    @blur="commitAccountRename(account)"
+                  >
+                  <button
+                    v-else
+                    type="button"
+                    class="mb-detail__account"
+                    :aria-label="`Rename ${accountTitle(account)}`"
+                    :disabled="!lineOf(account).canChange"
+                    @click="startAccountRename(account)"
+                  >
+                    <span class="mb-detail__account-text">{{ accountTitle(account) }}</span>
+                    <v-icon v-if="lineOf(account).canChange" icon="$edit" size="12" />
+                  </button>
+                  <span class="mb-detail__home">
+                    <v-icon icon="$home" size="12" />{{ lineOf(account).who }}<template v-if="lineOf(account).addedBy"> Added by {{ lineOf(account).addedBy }}.</template>
+                  </span>
+                  <!-- Signed in through the copy's GitHub App (D-128): where it's installed, and where to choose its repositories. -->
+                  <span v-if="account.github" class="mb-detail__home">
+                    {{ account.github.reaches.length ? `Mercbot's GitHub App is on ${account.github.reaches.map((entry) => entry.account).join(", ")}.` : "Mercbot's GitHub App isn't installed on GitHub yet." }}
+                    <a :href="account.github.chooseUrl" target="_blank" rel="noopener">{{ account.github.reaches.length ? "Choose repositories" : "Install on GitHub" }}</a>
+                  </span>
+                </div>
+                <div class="mb-detail__account-actions">
+                  <template v-if="removingAccount === account.id">
+                    <span class="mb-detail__needs-auth">{{ lineOf(account).removeQuestion }}</span>
+                    <button type="button" class="mb-set-pill" @click="removingAccount = ''">Keep</button>
+                    <button type="button" class="mb-set-pill mb-set-pill--danger" @click="removeAccount(account)">Remove</button>
+                  </template>
+                  <template v-else>
+                    <span
+                      :class="account.status === 'connected' ? 'mb-detail__connected' : 'mb-detail__needs-auth'"
+                      :title="account.status === 'more-access' ? 'Signed in before this app asked for more access; it works with what it has until signed in again' : undefined"
+                    >{{ lineOf(account).status }}</span>
+                    <template v-if="lineOf(account).canChange">
+                      <button v-if="current.credentials && account.status === 'connected'" type="button" class="mb-set-pill" @click="signIn(current, account)">Change credentials</button>
+                      <button
+                        v-else-if="lineOf(account).signIn && !addingAccount"
+                        type="button"
+                        class="mb-set-pill"
+                        @click="signIn(current, account)"
+                      >
+                        {{ lineOf(account).signIn }}
+                      </button>
+                      <button
+                        type="button"
+                        class="mb-detail__bin"
+                        :aria-label="`Remove ${accountTitle(account)}`"
+                        title="Remove"
+                        @click="removingAccount = account.id"
+                      >
+                        <v-icon icon="$delete" size="16" />
+                      </button>
+                    </template>
+                  </template>
+                </div>
+              </div>
+              <MercbotCredentialsForm
+                v-if="current.credentials && enteringCredentials && current.accounts.some((account) => account.id === enteringCredentials)"
+                :key="enteringCredentials"
+                :plugin="current"
+                :account="current.accounts.find((account) => account.id === enteringCredentials)"
+                @saved="credentialsSaved"
+                @cancel="enteringCredentials = ''"
+              />
+              <MercbotAddAccount
+                v-if="addingAccount"
+                :key="current.id"
+                class="mb-detail__new-account"
+                :plugin="current"
+                :home-name="homeName"
+                :busy="adding"
+                @add="addAccount(current, $event)"
+                @cancel="addingAccount = false"
+              />
               <button
-                v-bind="moreProps"
+                v-else-if="signsIn(current) && !(current.credentials?.home && !managesHome)"
                 type="button"
-                class="mb-chip-filter"
-                :class="{ 'mb-chip-filter--selected': MORE_CATEGORIES.includes(category) }"
+                class="mb-detail__add-account"
+                @click="addingAccount = true"
               >
-                {{ MORE_CATEGORIES.includes(category) ? category : "More" }}
-                <v-icon icon="$expand" size="14" />
+                + Add account
               </button>
-            </template>
-            <v-list density="compact" class="py-1" width="180">
-              <v-list-item v-for="name in MORE_CATEGORIES" :key="name" min-height="32" class="px-3" @click="category = name">
-                <span class="mb-apps-modal__menu-text">{{ name }}</span>
-              </v-list-item>
-            </v-list>
-          </v-menu>
+            </div>
+            <form v-if="pasteSignIn && !current.soon && current.accounts.some((account) => account.status !== 'connected')" class="mb-detail__paste" @submit.prevent="finishSignIn">
+              <label for="mb-paste-address">Signing in didn't come back here? Paste the whole address the sign-in tab ended on.</label>
+              <div class="mb-detail__paste-row">
+                <input id="mb-paste-address" v-model="pastedAddress" placeholder="http://…/api/connections/callback?…" autocomplete="off" spellcheck="false">
+                <button v-pending="finishing" type="submit" class="mb-set-pill" :disabled="!pastedAddress.trim()">{{ finishing ? "Finishing…" : "Finish" }}</button>
+              </div>
+              <span v-if="pasteProblem" class="mb-detail__paste-problem" role="alert">{{ pasteProblem }}</span>
+            </form>
+          </section>
+
+          <MercbotAppPeople v-if="homeConnected" :key="homeConnected.id" :plugin="current" :account="homeConnected" :manages-home="managesHome" />
+
+          <MercbotRequestPace
+            v-if="current.limits && current.accounts.some(working)"
+            :plugin="current"
+            :accounts="current.accounts.filter(working)"
+            @changed="showPlugins"
+          />
+
+          <section v-if="current.actions?.length && current.accounts.some(working)" class="mb-detail__group">
+            <h3>Tools</h3>
+            <div class="mb-detail__box">
+              <button type="button" class="mb-detail__row mb-tools__head" :aria-expanded="toolsOpen" @click="toolsOpen = !toolsOpen">
+                <span>{{ enabledCount(current) }} of {{ current.actions.length }} enabled</span>
+                <v-icon :icon="toolsOpen ? '$collapse' : '$expand'" size="18" />
+              </button>
+              <div v-if="toolsOpen" class="mb-tools__list">
+                <p v-if="!managesHome" class="mb-tools__note">An owner or admin of the home switches its tools.</p>
+                <div v-for="action in current.actions" :key="action.id" class="mb-tools__row">
+                  <span>{{ action.name }}</span>
+                  <MercbotSwitch :model-value="action.enabled" :label="action.name" :disabled="!managesHome" @update:model-value="setAction(current, action)" />
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- What the app teaches the bots, in words; its connectors' and skills' code names are its source's (View source). -->
+          <section v-if="current.skills.length" class="mb-detail__group">
+            <h3>What your bots learn</h3>
+            <div class="mb-detail__box">
+              <div v-for="entry in current.skills" :key="entry.name" class="mb-detail__row mb-detail__row--item">
+                <v-icon icon="$check" size="16" />
+                <span class="mb-detail__item-name">{{ entry.description }}</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="mb-detail__group">
+            <h3>Information</h3>
+            <div class="mb-detail__box">
+              <div class="mb-detail__info"><span>Capabilities</span><span>{{ current.info.capabilities }}</span></div>
+              <div class="mb-detail__info"><span>Developer</span><span>{{ current.info.developer }}</span></div>
+              <div class="mb-detail__info"><span>Category</span><span>{{ current.category }}</span></div>
+              <div class="mb-detail__info"><span>Website</span><span>{{ current.info.website || "—" }}</span></div>
+              <div class="mb-detail__info"><span>Availability</span><span>{{ availability(current) }}</span></div>
+            </div>
+          </section>
         </div>
 
-        <div class="mb-apps-modal__scroll">
-          <!-- Until the list answers, its loading state; an empty section says so only once the answer is in. -->
+        <!-- Manage -->
+        <div v-else-if="page === 'manage'" class="mb-apps-modal__page mb-apps-modal__page--scroll">
+          <h2 class="mb-apps-modal__title">Your apps and skills</h2>
+          <!-- Until the list answers, its loading state, not the sentences of an empty list. -->
           <v-skeleton-loader v-if="!loaded" type="list-item-avatar-two-line@4" class="mb-apps-modal__skeleton" aria-hidden="true" />
           <v-alert v-else-if="loadProblem" type="error" variant="tonal" density="compact" class="mb-apps-modal__problem">
             {{ loadProblem }}
             <template #append><v-btn variant="text" size="small" @click="retryLoad">Try again</v-btn></template>
           </v-alert>
-          <section v-for="section in loaded && !loadProblem ? sections : []" :key="section.title" class="mb-apps-modal__section">
-            <div class="mb-apps-modal__section-head">
-              <h3>{{ section.title }}</h3>
-              <button v-if="section.viewAll" type="button" class="mb-apps-modal__view-all" @click="category = section.title">View all</button>
-            </div>
-            <p v-if="!section.plugins.length" class="mb-apps-modal__empty">Nothing here yet.</p>
+          <section v-if="loaded && !loadProblem" class="mb-detail__group">
+            <h3>Installed</h3>
+            <p v-if="!installed.length" class="mb-apps-modal__empty">No apps added yet.</p>
             <div class="mb-apps-modal__grid">
-              <div v-for="plugin in section.plugins" :key="plugin.id" class="mb-app-row">
+              <div v-for="plugin in shownInstalled" :key="plugin.id" class="mb-app-row">
                 <button type="button" class="mb-app-row__main" @click="openPlugin(plugin)">
                   <MercbotPluginLogo :plugin="plugin" />
                   <span class="mb-app-row__text">
-                    <span class="mb-app-row__name">{{ plugin.name }} <span v-if="rowBadge(plugin)" class="mb-badge" role="img" :aria-label="BADGES[plugin.badge]" :title="BADGES[plugin.badge]">{{ rowBadge(plugin) }}</span></span>
+                    <span class="mb-app-row__name">{{ plugin.name }}</span>
+                    <span class="mb-app-row__description">{{ parts(plugin) }}</span>
                   </span>
                 </button>
-                <button
-                  v-pending="busyId === plugin.id"
-                  type="button"
-                  class="mb-app-row__action"
-                  :class="{ 'mb-app-row__action--added': plugin.installed, 'mb-app-row__action--soon': plugin.soon }"
-                  :disabled="plugin.installed || plugin.wanted"
-                  :title="plugin.soon ? 'Coming soon: Ask for it tells Mercbot\'s team this home wants it' : ''"
-                  @click="install(plugin)"
-                >
-                  <v-icon v-if="plugin.installed" icon="$check" size="14" />
-                  {{ busyId === plugin.id ? busyLabel : actionLabel(plugin) }}
-                </button>
+                <!-- Only a status: the app's page, which the row opens, has the one control that signs in (D-110). -->
+                <span v-if="worstState(plugin) === 'connected'" class="mb-detail__connected">Connected</span>
+                <span v-else-if="signsIn(plugin)" class="mb-detail__needs-auth">{{ needsAccount(plugin) ? "No account yet" : "Needs sign-in" }}</span>
               </div>
+            </div>
+            <button v-if="installed.length > OVERVIEW_LIMIT && !showAllInstalled" type="button" class="mb-apps-modal__show-all" @click="showAllInstalled = true">
+              Show all {{ installed.length }} apps
+            </button>
+          </section>
+          <section v-if="loaded && !loadProblem" class="mb-detail__group">
+            <h3 ref="skillsHeading">Private skills</h3>
+            <p v-if="!skills.length" class="mb-apps-modal__empty">Skills your bots learn will show up here.</p>
+            <p v-else class="mb-apps-modal__hint">Open a skill to change its name, description or instructions.</p>
+            <div class="mb-apps-modal__grid">
+              <button v-for="entry in skills" :key="entry.id" type="button" class="mb-app-row mb-app-row__main" @click="openSkill(entry)">
+                <span class="mb-skill-icon"><v-icon icon="$description" size="20" /></span>
+                <span class="mb-app-row__text">
+                  <span class="mb-app-row__name">{{ entry.name }}</span>
+                  <span class="mb-app-row__description">Made by your bots · {{ entry.description }}</span>
+                </span>
+              </button>
             </div>
           </section>
         </div>
-      </div>
 
-      <!-- App detail -->
-      <div v-else-if="page === 'detail' && current" class="mb-apps-modal__page mb-apps-modal__page--scroll">
-        <button type="button" class="mb-apps-modal__step" @click="page = 'catalogue'">Connect apps</button>
-        <div class="mb-detail__head">
-          <MercbotPluginLogo :plugin="current" :size="56" />
-          <div class="mb-detail__title">
-            <h2>{{ current.name }} <span class="mb-badge" role="img" :aria-label="BADGES[current.badge]" :title="BADGES[current.badge]">{{ BADGE_WORDS[current.badge] || current.badge }}</span> <v-icon icon="$link" size="16" class="mb-detail__glyph" /></h2>
-            <a class="mb-detail__source" :href="`/api/plugins/${current.id}/source`" target="_blank" rel="noopener">
-              View source <v-icon icon="$openInNew" size="12" />
-            </a>
-          </div>
-          <button type="button" class="mb-detail__pill" @click="copyShareLink(current)">
-            <v-icon icon="$link" size="16" /> Share
-          </button>
-          <button
-            v-if="current.soon"
-            v-pending="busyId === current.id"
-            type="button"
-            class="mb-detail__pill"
-            :class="{ 'mb-detail__pill--primary': !current.wanted, 'mb-detail__pill--soon': current.wanted }"
-            :disabled="current.wanted"
-            @click="install(current)"
-          >
-            {{ current.wanted ? "Asked for" : "Ask for it" }}
-          </button>
-          <button
-            v-else-if="current.installed ? current.canRemove : !(current.credentials?.home && !managesHome)"
-            type="button"
-            class="mb-detail__pill"
-            v-pending="busyId === current.id"
-            :class="{ 'mb-detail__pill--primary': !current.installed, 'mb-detail__pill--busy': busyId === current.id }"
-            @click="current.installed ? (confirmingUninstall = true) : install(current)"
-          >
-            {{ busyId === current.id ? busyLabel : current.installed ? "Remove from this home" : "Add to this home" }}
-          </button>
-        </div>
-        <div v-if="confirmingUninstall" class="mb-detail__confirm" role="group" aria-label="Remove from this home">
-          <span>{{ uninstallQuestion }}</span>
-          <button type="button" class="mb-detail__small-pill" @click="confirmingUninstall = false">Keep</button>
-          <button type="button" class="mb-detail__small-pill mb-detail__small-pill--danger" @click="uninstall(current)">Remove</button>
-        </div>
-        <p class="mb-detail__description">{{ current.description }}</p>
-        <p v-if="current.soon" class="mb-detail__soon">
-          <strong>Coming soon.</strong> Mercbot's connection to {{ current.name }} is being prepared<template v-if="current.wanted">, and we've noted that you want it</template>. Meanwhile your bots can still use {{ current.name }}'s website in their browser: just ask them.
-        </p>
-
-        <p v-if="current.credentials?.home && !managesHome && !homeConnected" class="mb-detail__soon">
-          An owner or admin of {{ homeName }} connects {{ current.name }} with its API credentials, for everyone in the home.
-        </p>
-
-        <!-- A coming-soon app has no sign-in yet, so no accounts to show or sign in to. Every account's line reads the same
-             way, for every app (D-110): its name and address, who can use it, how it stands, and the bin. -->
-        <section v-if="!current.soon && (signsIn(current) || current.accounts.length)" class="mb-detail__group">
-          <h3>Accounts</h3>
-          <div class="mb-detail__box">
-            <div v-for="account in current.accounts" :key="account.id" class="mb-detail__row mb-detail__row--account" data-testid="account-line">
-              <div class="mb-detail__account-main">
-                <input
-                  v-if="renamingAccountId === account.id"
-                  v-model="accountName"
-                  class="mb-detail__account-input"
-                  aria-label="Account label"
-                  maxlength="80"
-                  autofocus
-                  @keydown.enter.prevent="commitAccountRename(account)"
-                  @keydown.esc.stop.prevent="renamingAccountId = ''"
-                  @blur="commitAccountRename(account)"
-                >
-                <button
-                  v-else
-                  type="button"
-                  class="mb-detail__account"
-                  :aria-label="`Rename ${accountTitle(account)}`"
-                  :disabled="!lineOf(account).canChange"
-                  @click="startAccountRename(account)"
-                >
-                  <span class="mb-detail__account-text">{{ accountTitle(account) }}</span>
-                  <v-icon v-if="lineOf(account).canChange" icon="$edit" size="12" />
+        <!-- Private skill -->
+        <div v-else-if="page === 'skill' && skill" class="mb-apps-modal__page mb-apps-modal__page--scroll">
+          <div class="mb-detail__head">
+            <span class="mb-skill-icon mb-skill-icon--large"><v-icon icon="$description" size="28" /></span>
+            <div class="mb-detail__title">
+              <h2>{{ skill.name }}</h2>
+              <span class="mb-detail__source">Private skill</span>
+            </div>
+            <v-menu location="bottom end" :offset="4" content-class="mb-popover">
+              <template #activator="{ props: publishProps }">
+                <button v-bind="publishProps" type="button" class="mb-set-pill mb-detail__pill">
+                  Publish <v-icon icon="$expand" size="14" />
                 </button>
-                <span class="mb-detail__home">
-                  <v-icon icon="$home" size="12" />{{ lineOf(account).who }}<template v-if="lineOf(account).addedBy"> Added by {{ lineOf(account).addedBy }}.</template>
-                </span>
-                <!-- Signed in through the copy's GitHub App (D-128): where it's installed, and where to choose its repositories. -->
-                <span v-if="account.github" class="mb-detail__home">
-                  {{ account.github.reaches.length ? `Mercbot's GitHub App is on ${account.github.reaches.map((entry) => entry.account).join(", ")}.` : "Mercbot's GitHub App isn't installed on GitHub yet." }}
-                  <a :href="account.github.chooseUrl" target="_blank" rel="noopener">{{ account.github.reaches.length ? "Choose repositories" : "Install on GitHub" }}</a>
-                </span>
-              </div>
-              <div class="mb-detail__account-actions">
-                <template v-if="removingAccount === account.id">
-                  <span class="mb-detail__needs-auth">{{ lineOf(account).removeQuestion }}</span>
-                  <button type="button" class="mb-detail__small-pill" @click="removingAccount = ''">Keep</button>
-                  <button type="button" class="mb-detail__small-pill mb-detail__small-pill--danger" @click="removeAccount(account)">Remove</button>
-                </template>
-                <template v-else>
-                  <span
-                    :class="account.status === 'connected' ? 'mb-detail__connected' : 'mb-detail__needs-auth'"
-                    :title="account.status === 'more-access' ? 'Signed in before this app asked for more access; it works with what it has until signed in again' : undefined"
-                  >{{ lineOf(account).status }}</span>
-                  <template v-if="lineOf(account).canChange">
-                    <button v-if="current.credentials && account.status === 'connected'" type="button" class="mb-detail__small-pill" @click="signIn(current, account)">Change credentials</button>
-                    <button
-                      v-else-if="lineOf(account).signIn && !addingAccount"
-                      type="button"
-                      class="mb-detail__small-pill"
-                      @click="signIn(current, account)"
-                    >
-                      {{ lineOf(account).signIn }}
-                    </button>
-                    <button
-                      type="button"
-                      class="mb-detail__bin"
-                      :aria-label="`Remove ${accountTitle(account)}`"
-                      title="Remove"
-                      @click="removingAccount = account.id"
-                    >
-                      <v-icon icon="$delete" size="16" />
-                    </button>
-                  </template>
-                </template>
-              </div>
-            </div>
-            <MercbotCredentialsForm
-              v-if="current.credentials && enteringCredentials && current.accounts.some((account) => account.id === enteringCredentials)"
-              :key="enteringCredentials"
-              :plugin="current"
-              :account="current.accounts.find((account) => account.id === enteringCredentials)"
-              @saved="credentialsSaved"
-              @cancel="enteringCredentials = ''"
-            />
-            <MercbotAddAccount
-              v-if="addingAccount"
-              :key="current.id"
-              class="mb-detail__new-account"
-              :plugin="current"
-              :home-name="homeName"
-              :busy="adding"
-              @add="addAccount(current, $event)"
-              @cancel="addingAccount = false"
-            />
-            <button
-              v-else-if="signsIn(current) && !(current.credentials?.home && !managesHome)"
-              type="button"
-              class="mb-detail__add-account"
-              @click="addingAccount = true"
-            >
-              + Add account
+              </template>
+              <v-list density="compact" class="py-1" width="220">
+                <v-list-item min-height="32" class="px-3" disabled>
+                  <span class="mb-apps-modal__menu-text">Sharing skills is coming later</span>
+                </v-list-item>
+              </v-list>
+            </v-menu>
+            <button type="button" class="mb-set-pill mb-set-pill--danger mb-detail__pill" @click="deleteSkill">
+              {{ confirmingDelete ? "Delete for good?" : "Delete skill" }}
             </button>
           </div>
-          <form v-if="pasteSignIn && !current.soon && current.accounts.some((account) => account.status !== 'connected')" class="mb-detail__paste" @submit.prevent="finishSignIn">
-            <label for="mb-paste-address">Signing in didn't come back here? Paste the whole address the sign-in tab ended on.</label>
-            <div class="mb-detail__paste-row">
-              <input id="mb-paste-address" v-model="pastedAddress" placeholder="http://…/api/connections/callback?…" autocomplete="off" spellcheck="false">
-              <button v-pending="finishing" type="submit" class="mb-detail__small-pill" :disabled="!pastedAddress.trim()">{{ finishing ? "Finishing…" : "Finish" }}</button>
-            </div>
-            <span v-if="pasteProblem" class="mb-detail__paste-problem" role="alert">{{ pasteProblem }}</span>
-          </form>
-        </section>
-
-        <MercbotAppPeople v-if="homeConnected" :key="homeConnected.id" :plugin="current" :account="homeConnected" :manages-home="managesHome" />
-
-        <MercbotRequestPace
-          v-if="current.limits && current.accounts.some(working)"
-          :plugin="current"
-          :accounts="current.accounts.filter(working)"
-          @changed="showPlugins"
-        />
-
-        <section v-if="current.actions?.length && current.accounts.some(working)" class="mb-detail__group">
-          <h3>Tools</h3>
-          <div class="mb-detail__box">
-            <button type="button" class="mb-detail__row mb-tools__head" :aria-expanded="toolsOpen" @click="toolsOpen = !toolsOpen">
-              <span>{{ enabledCount(current) }} of {{ current.actions.length }} enabled</span>
-              <v-icon :icon="toolsOpen ? '$collapse' : '$expand'" size="18" />
-            </button>
-            <div v-if="toolsOpen" class="mb-tools__list">
-              <p v-if="!managesHome" class="mb-tools__note">An owner or admin of the home switches its tools.</p>
-              <div v-for="action in current.actions" :key="action.id" class="mb-tools__row">
-                <span>{{ action.name }}</span>
-                <button
-                  type="button"
-                  role="switch"
-                  class="mb-tools__switch"
-                  :class="{ 'mb-tools__switch--on': action.enabled }"
-                  :aria-checked="action.enabled"
-                  :aria-label="action.name"
-                  :aria-disabled="managesHome ? undefined : 'true'"
-                  :disabled="!managesHome"
-                  @click="setAction(current, action)"
-                >
-                  <span class="mb-tools__knob" />
-                </button>
-              </div>
-            </div>
+          <label class="mb-field">
+            <span>Name</span>
+            <input v-model="skillDraft.name" maxlength="80">
+          </label>
+          <label class="mb-field">
+            <span>Description</span>
+            <input v-model="skillDraft.description" maxlength="240">
+          </label>
+          <label class="mb-field">
+            <span>Instructions</span>
+            <textarea v-model="skillDraft.instructions" rows="10" />
+          </label>
+          <div class="mb-skill-foot">
+            <button type="button" class="mb-set-pill mb-set-pill--dark mb-detail__pill" :disabled="!skillChanged" @click="saveSkill">Save</button>
           </div>
-        </section>
+        </div>
 
-        <!-- What the app teaches the bots, in words; its connectors' and skills' code names are its source's (View source). -->
-        <section v-if="current.skills.length" class="mb-detail__group">
-          <h3>What your bots learn</h3>
-          <div class="mb-detail__box">
-            <div v-for="entry in current.skills" :key="entry.name" class="mb-detail__row mb-detail__row--item">
-              <v-icon icon="$check" size="16" />
-              <span class="mb-detail__item-name">{{ entry.description }}</span>
-            </div>
-          </div>
-        </section>
-
-        <section class="mb-detail__group">
-          <h3>Information</h3>
-          <div class="mb-detail__box">
-            <div class="mb-detail__info"><span>Capabilities</span><span>{{ current.info.capabilities }}</span></div>
-            <div class="mb-detail__info"><span>Developer</span><span>{{ current.info.developer }}</span></div>
-            <div class="mb-detail__info"><span>Category</span><span>{{ current.category }}</span></div>
-            <div class="mb-detail__info"><span>Website</span><span>{{ current.info.website || "—" }}</span></div>
-            <div class="mb-detail__info"><span>Availability</span><span>{{ availability(current) }}</span></div>
-          </div>
-        </section>
-      </div>
-
-      <!-- Manage -->
-      <div v-else-if="page === 'manage'" class="mb-apps-modal__page mb-apps-modal__page--scroll">
-        <button type="button" class="mb-apps-modal__step" @click="page = 'catalogue'">Connect apps</button>
-        <h2 class="mb-apps-modal__title mb-apps-modal__title--manage">Your apps and skills</h2>
-        <!-- Until the list answers, its loading state, not the sentences of an empty list. -->
-        <v-skeleton-loader v-if="!loaded" type="list-item-avatar-two-line@4" class="mb-apps-modal__skeleton" aria-hidden="true" />
-        <v-alert v-else-if="loadProblem" type="error" variant="tonal" density="compact" class="mb-apps-modal__problem">
-          {{ loadProblem }}
-          <template #append><v-btn variant="text" size="small" @click="retryLoad">Try again</v-btn></template>
-        </v-alert>
-        <section v-if="loaded && !loadProblem" class="mb-detail__group">
-          <h3>Installed</h3>
-          <p v-if="!installed.length" class="mb-apps-modal__empty">No apps added yet.</p>
-          <div class="mb-apps-modal__grid">
-            <div v-for="plugin in shownInstalled" :key="plugin.id" class="mb-app-row">
-              <button type="button" class="mb-app-row__main" @click="openPlugin(plugin)">
-                <MercbotPluginLogo :plugin="plugin" />
-                <span class="mb-app-row__text">
-                  <span class="mb-app-row__name">{{ plugin.name }}</span>
-                  <span class="mb-app-row__description">{{ parts(plugin) }}</span>
-                </span>
-              </button>
-              <!-- Only a status: the app's page, which the row opens, has the one control that signs in (D-110). -->
-              <span v-if="worstState(plugin) === 'connected'" class="mb-detail__connected">Connected</span>
-              <span v-else-if="signsIn(plugin)" class="mb-detail__needs-auth">{{ needsAccount(plugin) ? "No account yet" : "Needs sign-in" }}</span>
-            </div>
-          </div>
-          <button v-if="installed.length > OVERVIEW_LIMIT && !showAllInstalled" type="button" class="mb-apps-modal__show-all" @click="showAllInstalled = true">
-            Show all {{ installed.length }} apps
-          </button>
-        </section>
-        <section v-if="loaded && !loadProblem" class="mb-detail__group">
-          <h3 ref="skillsHeading">Private skills</h3>
-          <p v-if="!skills.length" class="mb-apps-modal__empty">Skills your bots learn will show up here.</p>
-          <p v-else class="mb-apps-modal__hint">Open a skill to change its name, description or instructions.</p>
-          <div class="mb-apps-modal__grid">
-            <button v-for="entry in skills" :key="entry.id" type="button" class="mb-app-row mb-app-row__main" @click="openSkill(entry)">
-              <span class="mb-skill-icon"><v-icon icon="$description" size="20" /></span>
-              <span class="mb-app-row__text">
-                <span class="mb-app-row__name">{{ entry.name }}</span>
-                <span class="mb-app-row__description">Made by your bots · {{ entry.description }}</span>
-              </span>
+        <Transition name="mb-toast">
+          <div v-if="toast" class="mb-apps-toast" role="status">
+            <v-icon icon="$checkCircleFilled" size="16" class="mb-apps-toast__icon" />
+            <span class="mb-apps-toast__text">{{ toast }}</span>
+            <button type="button" class="mb-apps-toast__close" aria-label="Dismiss" @click="toast = ''">
+              <v-icon icon="$close" size="14" />
             </button>
           </div>
-        </section>
+        </Transition>
       </div>
-
-      <!-- Private skill -->
-      <div v-else-if="page === 'skill' && skill" class="mb-apps-modal__page mb-apps-modal__page--scroll">
-        <button type="button" class="mb-apps-modal__step" @click="page = 'manage'">Your apps and skills</button>
-        <div class="mb-detail__head">
-          <span class="mb-skill-icon mb-skill-icon--large"><v-icon icon="$description" size="28" /></span>
-          <div class="mb-detail__title">
-            <h2>{{ skill.name }}</h2>
-            <span class="mb-detail__source">Private skill</span>
-          </div>
-          <v-menu location="bottom end" :offset="4" content-class="mb-popover">
-            <template #activator="{ props: publishProps }">
-              <button v-bind="publishProps" type="button" class="mb-detail__pill mb-detail__pill--outline">
-                Publish <v-icon icon="$expand" size="14" />
-              </button>
-            </template>
-            <v-list density="compact" class="py-1" width="220">
-              <v-list-item min-height="32" class="px-3" disabled>
-                <span class="mb-apps-modal__menu-text">Sharing skills is coming later</span>
-              </v-list-item>
-            </v-list>
-          </v-menu>
-          <button type="button" class="mb-detail__pill mb-detail__pill--danger" @click="deleteSkill">
-            {{ confirmingDelete ? "Delete for good?" : "Delete skill" }}
-          </button>
-        </div>
-        <label class="mb-field">
-          <span>Name</span>
-          <input v-model="skillDraft.name" maxlength="80">
-        </label>
-        <label class="mb-field">
-          <span>Description</span>
-          <input v-model="skillDraft.description" maxlength="240">
-        </label>
-        <label class="mb-field">
-          <span>Instructions</span>
-          <textarea v-model="skillDraft.instructions" rows="10" />
-        </label>
-        <div class="mb-skill-foot">
-          <button type="button" class="mb-detail__pill mb-detail__pill--primary" :disabled="!skillChanged" @click="saveSkill">Save</button>
-        </div>
-      </div>
-
-      <Transition name="mb-toast">
-        <div v-if="toast" class="mb-apps-toast" role="status">
-          <v-icon icon="$checkCircleFilled" size="16" class="mb-apps-toast__icon" />
-          <span class="mb-apps-toast__text">{{ toast }}</span>
-          <button type="button" class="mb-apps-toast__close" aria-label="Dismiss" @click="toast = ''">
-            <v-icon icon="$close" size="14" />
-          </button>
-        </div>
-      </Transition>
     </div>
   </v-dialog>
 </template>
 
+<style scoped src="./MercbotChangeTemplateDialog.css"></style>
 <style scoped src="./MercbotAppsModal.css"></style>
 <style scoped src="./MercbotAppsModalDetail.css"></style>

@@ -374,3 +374,22 @@ test("a page's checklist switches don't move for a person who asks for reduced m
   const reduced = /@media \(prefers-reduced-motion: reduce\) \{([^@]*)\}\s*$/u.exec(css)?.[1] ?? "";
   assert.match(reduced, /:where\(\.mb-switch\),\s*:where\(\.mb-switch\)::after \{\s*transition: none;\s*\}/u);
 });
+
+// docs/ui-style.md on every page's shell: a sealed page has no theme, so the light scheme's roles are written once at
+// its top (§1) and every rule takes one; type on the scale at 400 and 600 (§2); the secondary focus ring (§10); the
+// switch Mercbot's (§6); the one phone breakpoint (§7).
+test("a page's shell takes Mercbot's roles, type scale, focus ring, switch and phone breakpoint", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const css = await readFile(new URL("../../packages/files/src/server/page-shell/shell.css", import.meta.url), "utf8");
+  const rules = css.replace(/\/\*[\s\S]*?\*\//gu, "");
+  const roles = /:where\(:root\) \{([^}]*)\}/u.exec(rules)?.[1] ?? "";
+  assert.match(roles, /--mb-link: #005db7;/u);
+  assert.match(roles, /--mb-secondary: #565f71;/u);
+  const rest = rules.replace(/:where\(:root\) \{[^}]*\}/u, "").replace(/url\("data:[^"]*"\)/gu, "");
+  assert.doesNotMatch(rest, /#[0-9a-f]{3,8}\b|rgb\((?!var)/iu, "no colour outside the roles");
+  for (const [, size] of rest.matchAll(/font-size: ([^;]+);/gu)) assert.match(size, /^(11|12|13|14|15|18|22)px$/u);
+  for (const [, weight] of rest.matchAll(/font-weight: ([^;]+);/gu)) assert.match(weight, /^(400|600)$/u);
+  assert.match(rest, /:where\(:focus-visible\) \{\s*outline: 2px solid var\(--mb-secondary\);\s*outline-offset: 2px;\s*\}/u);
+  assert.match(rest, /:where\(\.mb-switch\) \{[^}]*width: 36px;\s*height: 20px;/u);
+  assert.deepEqual([...rest.matchAll(/@media \(max-width: (\d+)px\)/gu)].map((match) => match[1]), ["599"]);
+});

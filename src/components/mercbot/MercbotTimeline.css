@@ -89,15 +89,16 @@
   font-weight: 600;
   line-height: 16px;
   text-transform: uppercase;
-  color: rgb(var(--v-theme-link));
+  color: rgb(var(--v-theme-on-surface-variant));
 }
 
+/* Secondary text between two rules, as a separator is drawn (docs/ui-style.md, section 1: the link role is for links). */
 .mb-timeline__new::before,
 .mb-timeline__new::after {
   content: "";
   flex: 1;
   height: 1px;
-  background: rgba(var(--v-theme-link), 0.35);
+  background: rgb(var(--v-theme-outline-variant));
 }
 
 .mb-timeline__error,
@@ -122,6 +123,12 @@
   color: rgb(var(--v-theme-on-surface));
   text-decoration: underline;
   cursor: pointer;
+}
+
+.mb-timeline__retry:focus-visible,
+.mb-timeline__event-link:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 
 .mb-message {
@@ -180,7 +187,7 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-weight: 500;
+  font-weight: 600;
   vertical-align: bottom;
 }
 
@@ -232,6 +239,11 @@
   color: rgb(var(--v-theme-on-surface-variant));
 }
 
+/* Vuetify's x-small button, with its icon at the size icons take in buttons (docs/ui-style.md, section 6: 16 to 18px). */
+.mb-action :deep(.v-icon) {
+  font-size: 18px;
+}
+
 .mb-bubble {
   position: relative;
   width: fit-content;
@@ -259,7 +271,7 @@
   gap: 4px;
   margin: 2px 0 4px;
   padding: 2px 8px;
-  border-radius: 10px;
+  border-radius: 8px;
   background: rgba(var(--v-theme-on-primary), 0.18);
   font-size: 12px;
   line-height: 18px;
@@ -321,7 +333,7 @@
   max-width: 100%;
   max-height: 240px;
   margin: 2px 0 6px;
-  border-radius: 10px;
+  border-radius: 8px;
 }
 
 /* An attached image that couldn't load: a tile the frame's width, which says so (.mb-picture-failed). */
@@ -420,7 +432,7 @@
   border: 0;
   border-radius: 50%;
   background: transparent;
-  font-size: 17px;
+  font-size: 18px;
   color: rgb(var(--v-theme-on-surface-variant));
   cursor: pointer;
 }
@@ -438,9 +450,8 @@
   max-width: 560px;
   padding: 16px;
   border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 16px;
+  border-radius: 12px;
   background: rgb(var(--v-theme-surface));
-  box-shadow: var(--mb-shadow-soft);
   color: rgb(var(--v-theme-on-surface));
 }
 
@@ -465,6 +476,12 @@
   font-size: 13px;
   color: rgb(var(--v-theme-on-surface));
   cursor: pointer;
+}
+
+.mb-bubble__team-member:focus-visible,
+.mb-react__emoji:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 
 .mb-bubble__team-member:hover {

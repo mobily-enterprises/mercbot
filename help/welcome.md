@@ -66,7 +66,7 @@ Yes. The bot can use a login you've saved in your vault, ask you to fill in a se
 
 There are no plans. What your bots' work costs is what the AI providers bill for it; **Settings** → **Spending** shows what each bot cost this month. See [General questions and answers](/help/faq).
 
-## Where next
+## Related pages
 
 - [Quick start: your first finished job](/help/quick-start) walks you through your first session.
 - [Example jobs for a bot](/help/example-jobs) has ideas for families, small businesses and companies.

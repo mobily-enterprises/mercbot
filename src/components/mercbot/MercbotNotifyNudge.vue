@@ -1,11 +1,13 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
+import MercbotDialogFrame from "./MercbotDialogFrame.vue";
+import MercbotIconButton from "./MercbotIconButton.vue";
 import { accountApi } from "./accountApi.js";
 import { notificationsOutcome, useAppInstall } from "./appInstall.js";
 import {
   askedThisVisit, dismissedAt, notificationsChanged, notifyNudge, nudgeFor, rememberAsked, rememberDismissed
 } from "./notifyNudge.js";
-import { useReturnFocus } from "./useReturnFocus.js";
 
 // While notifications are off on this device (notifyNudge.js): the question as soon as the signed-in person opens
 // Mercbot, then the bar at the top of the shell, back an hour after it's put away, until they're on here or the person
@@ -47,11 +49,8 @@ const nudge = computed(() => nudgeFor({
   framed: app.state.framed
 }));
 
-const asking = computed({
-  get: () => nudge.value.ask,
-  set: (open) => !open && notNow()
-});
-useReturnFocus(asking);
+// The question, in Mercbot's dialog frame (docs/ui-style.md, section 6), which gives the focus back as it closes.
+const asking = computed(() => nudge.value.ask);
 
 /** Not now: the question goes for this visit, and the bar for an hour. */
 function notNow() {
@@ -117,32 +116,34 @@ onBeforeUnmount(() => {
 
 <template>
   <div v-if="nudge.bar" class="mb-notify-bar bg-error-container" role="status" data-testid="notify-bar">
-    <p class="mb-notify-bar__words mb-text-14">{{ words }}</p>
+    <p class="mb-notify-bar__words mb-text-13">{{ words }}</p>
     <div class="mb-notify-bar__actions">
-      <v-btn v-if="nudge.what === 'turnOn'" variant="flat" color="error" size="small" :loading="busy" @click="turnOn">Turn on</v-btn>
-      <v-btn v-else-if="nudge.what === 'install'" variant="flat" color="error" size="small" @click="showHow">Show me how</v-btn>
-      <v-btn v-else-if="nudge.what === 'blocked'" variant="flat" color="error" size="small" data-testid="notify-unblock" @click="app.openUnblockGuide()">Show me how</v-btn>
-      <v-btn icon="$close" variant="text" size="small" aria-label="Remind me in an hour" @click="putAway" />
+      <button v-if="nudge.what === 'turnOn'" v-pending="busy" type="button" class="mb-set-pill mb-set-pill--dark" @click="turnOn">{{ busy ? "Turning on…" : "Turn on" }}</button>
+      <button v-else-if="nudge.what === 'install'" type="button" class="mb-set-pill mb-set-pill--dark" @click="showHow">Show me how</button>
+      <button v-else-if="nudge.what === 'blocked'" type="button" class="mb-set-pill mb-set-pill--dark" data-testid="notify-unblock" @click="app.openUnblockGuide()">Show me how</button>
+      <MercbotIconButton icon="$close" label="Remind me in an hour" tone="bare" size="small" @click="putAway" />
     </div>
   </div>
 
-  <v-dialog v-model="asking" width="400" scrim="scrim" :opacity="0.5" aria-label="Turn on notifications">
-    <div class="mb-notify-ask" data-testid="notify-ask">
-      <p class="mb-notify-ask__title">
-        {{ nudge.what === "install" ? "Get notifications on this device" : "Turn on notifications" }}
-      </p>
-      <p class="mb-notify-ask__line">
-        Mercbot tells you on this device when someone messages you, a bot has news or needs you.
-        <template v-if="nudge.what === 'install'">On an iPhone or iPad, that works once Mercbot is on your Home Screen.</template>
-        Without notifications, you won't know until you open Mercbot.
-      </p>
-      <div class="mb-notify-ask__actions">
-        <v-btn variant="text" @click="notNow">Not now</v-btn>
-        <v-btn v-if="nudge.what === 'install'" variant="flat" color="primary" @click="showHow">Show me how</v-btn>
-        <v-btn v-else variant="flat" color="primary" :loading="busy" @click="turnOn">Turn on</v-btn>
-      </div>
-    </div>
-  </v-dialog>
+  <MercbotDialogFrame
+    :open="asking"
+    :title="nudge.what === 'install' ? 'Get notifications on this device' : 'Turn on notifications'"
+    :frame="{ 'data-testid': 'notify-ask' }"
+    scrim="scrim"
+    :opacity="0.5"
+    @close="notNow"
+  >
+    <p class="mb-notify-ask__line">
+      Mercbot tells you on this device when someone messages you, a bot has news or needs you.
+      <template v-if="nudge.what === 'install'">On an iPhone or iPad, that works once Mercbot is on your Home Screen.</template>
+      Without notifications, you won't know until you open Mercbot.
+    </p>
+    <template #actions>
+      <button type="button" class="mb-set-pill" @click="notNow">Not now</button>
+      <button v-if="nudge.what === 'install'" type="button" class="mb-set-pill mb-set-pill--dark" @click="showHow">Show me how</button>
+      <button v-else v-pending="busy" type="button" class="mb-set-pill mb-set-pill--dark" @click="turnOn">{{ busy ? "Turning on…" : "Turn on" }}</button>
+    </template>
+  </MercbotDialogFrame>
 </template>
 
 <style scoped>
@@ -170,28 +171,10 @@ onBeforeUnmount(() => {
   margin-left: auto;
 }
 
-.mb-notify-ask {
-  padding: 24px;
-  border-radius: 28px;
-  background: rgb(var(--v-theme-surface-container-high));
-  color: rgb(var(--v-theme-on-surface));
-}
-
-.mb-notify-ask__title {
-  margin: 0 0 12px;
-  font-size: 22px;
-  line-height: 28px;
-}
-
 .mb-notify-ask__line {
-  margin: 0 0 20px;
-  font-size: 14px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
   color: rgb(var(--v-theme-on-surface-variant));
-}
-
-.mb-notify-ask__actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
 }
 </style>

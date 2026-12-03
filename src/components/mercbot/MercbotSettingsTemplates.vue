@@ -156,9 +156,10 @@ async function remove() {
     <v-dialog :model-value="Boolean(editing)" width="auto" :fullscreen="phone" persistent>
       <div v-if="editing" class="mb-ctemp" :class="{ 'mb-ctemp--phone': phone }" role="dialog" :aria-label="`Edit ${editing.tag}`" @keydown.esc="closeEditor">
         <div class="mb-ctemp__head">
+          <button v-if="phone" type="button" class="mb-ctemp__close" aria-label="Close" :disabled="saving" @click="closeEditor"><v-icon icon="$close" size="18" /></button>
           <h2 class="mb-ctemp__title">Edit {{ editing.tag }}</h2>
           <span class="mb-stemp__used">{{ usedText(editing.usedBy) }}</span>
-          <button type="button" class="mb-ctemp__close" aria-label="Close" :disabled="saving" @click="closeEditor"><v-icon icon="$close" :size="phone ? 18 : 14" /></button>
+          <button v-if="!phone" type="button" class="mb-ctemp__close" aria-label="Close" :disabled="saving" @click="closeEditor"><v-icon icon="$close" size="14" /></button>
         </div>
         <div class="mb-ctemp__body">
           <MercbotTemplateDraft

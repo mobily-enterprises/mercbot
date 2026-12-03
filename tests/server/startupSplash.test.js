@@ -74,3 +74,9 @@ test("in the app's look, a screen reader hears the splash's status, the failure 
   // Ten seconds in: the reload over the shape, on the background so it reads.
   assert.equal(rule('#startup-shell[data-look="app"] .startup-stalled'), "position: relative; padding: 0 4px 0 16px; border-radius: 24px; background: var(--startup-background);");
 });
+
+test("the splash's words are at 400 and 600, the type scale's two weights, its name a page title at 22px/600", () => {
+  const weights = [...style.matchAll(/font-weight:\s*(\d+)/gu)].map(([, weight]) => weight);
+  assert.deepEqual(weights.filter((weight) => !["400", "600"].includes(weight)), [], "no 500 (docs/ui-style.md, section 2)");
+  assert.match(rule("#startup-shell .startup-name"), /font-size: 22px; font-weight: 600; line-height: 28px;/u);
+});

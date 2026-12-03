@@ -6098,6 +6098,8 @@ and `tests/client/appIcons.vitest.js` (every icon the save check takes is drawn)
 
 ## D-168 — An app's navigation is the platform's, chosen by the window; Settings is a page of its own (2026-11-29)
 
+*Amended by D-244 (2026-12-03): a second view of the same records is a tab or a pane of one destination.*
+
 The owner, on 29 Nov, looking at the Shopping app: "Shouldn't "List" and "Shop run" be at the bottom on phones, and on
 the left as a menu in larger screens? Isn't that what Material 3 masterclass apps do? What should actually happen with
 "Settings"? Neither is selected right? And isn't their selection supposed to be more evident? I keep on asking for these
@@ -6148,6 +6150,12 @@ main screens, the Settings page's list, the More menu's Settings, the dialog not
 `tests/client/appFrameBar.vitest.js` (the close on main screens, Up on Settings and its screens, Up from a Settings
 screen with no trail to the Settings page) and `tests/server/appsCheck.test.js` (a `settings` screen refused, `style`
 accepted and ignored), each seen to fail with its behaviour broken or reverted; and in Preview at 390, 800 and 1400px.
+
+*Amended (2026-12-03, the deep UI pass):* "a phone (`smAndDown`)" above is Material 3's compact window, under 600 px
+(JSKIT's `useShellWindowSizeClass` `isCompact`), as `AppNavigation.vue` and `navigationKind` have drawn it: the bottom
+bar there, and a medium window (600 to 839 px, a tablet held upright) has the rail, as Material 3's window size classes
+give it, the classes this decision names. Vuetify's `smAndDown` reaches 959 px and would put a phone's bar on a tablet.
+docs/ui-style.md section 7 says the same ("App area (UI pass)").
 
 ## D-169 — An app's records move with its template's new versions; the Builder takes over an update that fails (2026-11-30)
 
@@ -6688,6 +6696,8 @@ Proved by `tests/server/appsRails.test.js` (the refusal and what it leaves alone
 `tests/server/appsTemplates.test.js` (the templates pass it), each seen to fail with its rule taken out.
 
 ## D-177 — A library of ready-made pieces; the first shows a table's records in one of nine kinds (2026-11-30)
+
+*Amended by D-243 (2026-12-03): a ready-made app's status is a tone; a named colour only for a category its row names.*
 
 **Context.** The owner, after AppSheet's view types: an app's screens stay free to compose, as they are ("I want to leave
 people freedom"), "but in terms of 'showing data', have several 'types of list'", and "the unified ui would be just a
@@ -8697,3 +8707,33 @@ own, a block holds in its own home alone, a home of one person has no one to blo
 one), `tests/client/blockedMessages.vitest.js` (hidden behind Show, one at a
 time), `tests/client/memberCardPersonActions.vitest.js` (Block or Unblock on another person's card only) and
 `tests/client/blockedPeople.vitest.js` (Settings' list only where there is someone to block).
+
+## D-243 — A ready-made app's status is a tone; a named colour is only for a category its row names (2026-12-03)
+
+Amends D-177. The deep UI pass's templates reviewers found chips, avatars and tiles coloured two ways for the same
+meaning: a status in a named colour in one app and a tone in the next, and avatars in a category's colour on rows that
+never named the category, so the colour said something the row didn't. Taken as the reviewers' recommended answer, by
+the person's standing rule ("yes to your recommended answer"):
+
+- **A status is a tone** (success, warning, danger, primary, neutral), as building-apps.md already says: a formula named
+  `*_tone` gives tones only. An order paid but not packed is warning; an incident's High is danger.
+- **A named colour is a category's,** and only where the row names the category (Journal's mood, Workouts' effort, a
+  language): elsewhere the avatar or chip is neutral.
+- **Each fact is said once on a row or a page:** a group's heading isn't repeated by its rows' chips, and a record's
+  state is in its notice or its focal tile, not both.
+- **An empty list that adds says how to add,** or what fills it.
+
+Proved by `tests/server/appsTemplates.test.js` (each rule a test, seen failing on the old templates first).
+
+## D-244 — An app's second view of the same records is a tab or a pane of one destination (2026-12-03)
+
+Amends D-168. Nine ready-made apps had a second view of the same records (All mail, All invoices, Reviews due, Mine…)
+as a second destination in the app's navigation, which building-apps.md forbids and D-168 didn't settle. Taken as the
+reviewers' recommended answer, by the person's standing rule: a second view is a tab of its destination (Canary, Quotes
+and invoices, Job applications, Policies, Purchase requests, Timesheets, Visitor sign-in, Watchlist, Jobs and work
+orders), or a pane below it on a phone (School's Done, as ten other apps' closed records are). A destination is a
+different kind of thing, never the same records seen another way. Calendar's Day, Week and Month stay destinations for
+now (a calendar's spans in one destination's view switcher is the recommended next step).
+
+Proved by `tests/server/appsTemplates.test.js` ("a ready-made app's second view of the same records is a tab or a pane
+of their one destination", seen failing first) and each template's integration test, its paths into the tabs.

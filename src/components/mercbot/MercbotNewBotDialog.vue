@@ -9,6 +9,7 @@ import { templatesApi } from "../templates/templatesApi.js";
 import { appsApi } from "../apps/appsApi.js";
 import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotDescribeBox from "./MercbotDescribeBox.vue";
+import MercbotPill from "./MercbotPill.vue";
 import MercbotPlanReview from "./MercbotPlanReview.vue";
 import MercbotTeamScreen from "./MercbotTeamScreen.vue";
 import MercbotTemplateTag from "./MercbotTemplateTag.vue";
@@ -266,9 +267,12 @@ function onKeydown(event) {
   <v-dialog :model-value="open" width="auto" :fullscreen="phone" :persistent="holding || step === 'plan'" @update:model-value="close">
     <div class="mb-ctemp" :class="{ 'mb-ctemp--phone': phone }" role="dialog" aria-label="Add bots" @keydown="onKeydown">
       <div class="mb-ctemp__head">
+        <button v-if="phone" type="button" class="mb-ctemp__close" aria-label="Close" :disabled="holding" @click="close">
+          <v-icon icon="$close" size="18" />
+        </button>
         <h2 class="mb-ctemp__title">{{ title }}</h2>
-        <button type="button" class="mb-ctemp__close" aria-label="Close" :disabled="holding" @click="close">
-          <v-icon icon="$close" :size="phone ? 18 : 14" />
+        <button v-if="!phone" type="button" class="mb-ctemp__close" aria-label="Close" :disabled="holding" @click="close">
+          <v-icon icon="$close" size="14" />
         </button>
       </div>
 
@@ -323,7 +327,7 @@ function onKeydown(event) {
           </TemplateBrowser>
           <div class="mb-ctemp__foot mb-ctemp__picker-foot">
             <span class="mb-ctemp__hint">Nothing fits?</span>
-            <button type="button" class="mb-ctemp__button" @click="toDescribe"><v-icon icon="$editSquare" size="15" /> Describe the bot you need</button>
+            <MercbotPill @click="toDescribe"><v-icon icon="$editSquare" size="16" /> Describe the bot you need</MercbotPill>
           </div>
         </div>
 
@@ -387,11 +391,11 @@ function onKeydown(event) {
             </div>
             <p v-if="error && shared" class="mb-ctemp__error" role="alert">{{ error }}</p>
             <div class="mb-ctemp__foot">
-              <button type="button" class="mb-ctemp__button" :disabled="busy" @click="back">Back</button>
-              <button v-if="shared" type="button" class="mb-ctemp__button mb-ctemp__button--primary" :aria-disabled="busy ? 'true' : undefined" @click="create">
+              <MercbotPill :disabled="busy" @click="back">Back</MercbotPill>
+              <MercbotPill v-if="shared" tone="dark" :aria-disabled="busy ? 'true' : undefined" @click="create">
                 {{ busy ? "Adding…" : "Add bot" }}
-              </button>
-              <button v-else type="button" class="mb-ctemp__button mb-ctemp__button--primary" :disabled="!detail" @click="toLook">Next</button>
+              </MercbotPill>
+              <MercbotPill v-else tone="dark" :disabled="!detail" @click="toLook">Next</MercbotPill>
             </div>
           </div>
         </Transition>
@@ -461,16 +465,10 @@ function onKeydown(event) {
             </div>
             <p v-if="error" class="mb-ctemp__error" role="alert">{{ error }}</p>
             <div class="mb-ctemp__foot">
-              <button type="button" class="mb-ctemp__button" :disabled="busy" @click="back">Back</button>
-              <button
-                type="button"
-                class="mb-ctemp__button mb-ctemp__button--primary"
-                :disabled="!name.trim()"
-                :aria-disabled="busy ? 'true' : undefined"
-                @click="create"
-              >
+              <MercbotPill :disabled="busy" @click="back">Back</MercbotPill>
+              <MercbotPill tone="dark" :disabled="!name.trim()" :aria-disabled="busy ? 'true' : undefined" @click="create">
                 {{ busy ? "Creating…" : "Create bot" }}
-              </button>
+              </MercbotPill>
             </div>
           </div>
         </Transition>

@@ -8,6 +8,8 @@ import { chatsApi } from "./chatsApi.js";
 import { homeChanges } from "./homesApi.js";
 import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
+import MercbotIconButton from "./MercbotIconButton.vue";
+import MercbotSwitch from "./MercbotSwitch.vue";
 import { FILTERS, KIND_LABELS, costWords, groupsOf, kept, summaryParts, whenWords } from "./recurringTasksView.js";
 
 // Settings → Recurring tasks (D-132): every routine and watch in the chats the person can open and every app's job,
@@ -142,7 +144,7 @@ function menuOf(task) {
 <template>
   <section class="mb-tasks">
     <div v-if="list === null && !failed" class="mb-set-card" aria-busy="true" aria-label="Loading recurring tasks">
-      <div v-for="row in 3" :key="row" class="mb-set-row"><span class="mb-tasks__skeleton" /></div>
+      <v-skeleton-loader type="list-item-two-line@3" class="mb-tasks__skeleton" aria-hidden="true" />
     </div>
 
     <div v-else-if="failed && list === null" class="mb-set-card">
@@ -233,15 +235,11 @@ function menuOf(task) {
               <v-tooltip :text="switchNote(task)" :disabled="!switchNote(task)" location="top">
                 <template #activator="{ props: tipProps }">
                   <span v-bind="tipProps">
-                    <v-switch
+                    <MercbotSwitch
                       v-pending="busy.has(keyOf(task))"
                       :model-value="task.state === 'running'"
                       :disabled="!switchable(task)"
-                      color="primary"
-                      density="compact"
-                      hide-details
-                      inset
-                      :aria-label="task.state === 'running' ? `Pause ${task.name}` : `Resume ${task.name}`"
+                      :label="task.state === 'running' ? `Pause ${task.name}` : `Resume ${task.name}`"
                       @update:model-value="toggle(task)"
                     />
                   </span>
@@ -249,7 +247,7 @@ function menuOf(task) {
               </v-tooltip>
               <v-menu location="bottom end" :offset="4" content-class="mb-popover">
                 <template #activator="{ props: menuProps }">
-                  <v-btn v-bind="menuProps" icon="$moreHoriz" size="28" variant="text" :aria-label="`More for ${task.name}`" />
+                  <MercbotIconButton v-bind="menuProps" icon="$moreHoriz" :label="`More for ${task.name}`" tone="bare" size="small" />
                 </template>
                 <v-list density="compact" class="py-1" width="180">
                   <v-list-item v-for="item in menuOf(task)" :key="item.title" min-height="32" class="px-3" @click="item.run()">
@@ -364,7 +362,7 @@ function menuOf(task) {
 }
 
 .mb-tasks__kind {
-  padding: 0 7px;
+  padding: 0 6px;
   border-radius: 9px;
   background: rgb(var(--v-theme-surface-container-high));
   font-size: 11px;
@@ -388,12 +386,17 @@ function menuOf(task) {
   border: 0;
   background: transparent;
   font: inherit;
-  color: rgb(var(--v-theme-primary));
+  color: rgb(var(--v-theme-link));
   cursor: pointer;
 }
 
 .mb-tasks__where:hover {
   text-decoration: underline;
+}
+
+.mb-tasks__where:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 
 .mb-tasks__why {
@@ -446,11 +449,9 @@ function menuOf(task) {
   margin-top: 0;
 }
 
+/* The list on its way: rows in their shape, on the card's own surface (docs/ui-style.md, section 9). */
 .mb-tasks__skeleton {
-  width: 60%;
-  height: 14px;
-  border-radius: 7px;
-  background: rgb(var(--v-theme-surface-container-high));
+  background: transparent;
 }
 
 /* On a phone, each row's cost and controls go under its words. */

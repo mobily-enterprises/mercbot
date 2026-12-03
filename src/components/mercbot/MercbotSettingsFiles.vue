@@ -321,6 +321,11 @@ async function cancelMove() {
   color: rgb(var(--v-theme-on-surface));
 }
 
+.mb-files-set__field input:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
+}
+
 .mb-files-set__drive {
   display: flex;
   align-items: center;
@@ -348,7 +353,7 @@ async function cancelMove() {
   gap: 10px;
   margin-top: 12px;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: 12px;
   background: rgba(var(--v-theme-error), 0.08);
   font-size: 13px;
 }
@@ -377,8 +382,9 @@ async function cancelMove() {
   gap: 12px;
   margin-bottom: 12px;
   padding: 12px;
-  border-radius: 10px;
-  background: rgba(var(--v-theme-link), 0.08);
+  border-radius: 12px;
+  background: rgb(var(--v-theme-secondary-container));
+  color: rgb(var(--v-theme-on-secondary-container));
 }
 
 .mb-files-set__actions {

@@ -45,7 +45,7 @@ Mercbot is a web application. People use it in a browser on a computer or phone.
 - **Local-only ports.** The browser's debugging port and the screen-sharing server listen only on the machine itself.
 - **Live view.** People watch a chat's computer through the Mercbot servers with a one-time ticket that's valid for 30 seconds. Watching is view-only until the person presses **Take over**; while they have control, no bot acts on that computer, and the chat gets a line when someone takes over and hands back. People can open the live view only for a computer in a chat they can open.
 - **No model key on the computer.** All model calls happen on the servers. The computer only receives concrete actions, such as a click or typing into a field, so a web page can't reach the model key.
-- **Saved browsers.** When a computer sleeps or its server stops, its browser profile is archived without caches, sealed with the vault key and kept with the bots' files, outside everyone's folders; the database records only which file is current and its checksum. **Settings**, **Computer**, **Reset** clears it for the computers of the chats whose only person is the one resetting.
+- **Saved browsers.** When a computer sleeps or its server stops, its browser profile is archived without caches, sealed with the vault key and kept with the bots' files, outside everyone's folders; the database records only which file is current and its checksum. **Settings** → **Computer** → **Reset** clears it for the computers of the chats whose only person is the one resetting.
 - **Screenshots** of the pages bots work on are files on the same volume, readable only by those who can open their chat, and deleted with it.
 
 The browser reaches the web only through the gateway described above.

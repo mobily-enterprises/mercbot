@@ -57,8 +57,8 @@ function loaded({ app, version }) {
   width: 100%;
   max-width: 480px;
   padding: 12px 16px;
-  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-  border-radius: 16px;
+  border: 1px solid rgb(var(--v-theme-outline-variant));
+  border-radius: 12px;
   background: transparent;
   color: inherit;
   text-align: left;
@@ -74,7 +74,7 @@ function loaded({ app, version }) {
 .mb-view-card__title {
   overflow: hidden;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

@@ -3,7 +3,7 @@
   "name": "Calendar",
   "icon": "calendar",
   "glyph": "eventAvailable",
-  "color": "#8F59F9",
+  "color": "#7E3FB2",
   "audiences": [
     "business",
     "family",
@@ -2304,7 +2304,7 @@
         {
           "screen": "week",
           "label": "Week",
-          "icon": "calendar"
+          "icon": "week"
         },
         {
           "screen": "month",

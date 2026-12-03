@@ -86,11 +86,6 @@
           "screen": "applications",
           "label": "Applications",
           "icon": "document"
-        },
-        {
-          "screen": "next",
-          "label": "Next steps",
-          "icon": "calendar"
         }
       ]
     },
@@ -98,45 +93,80 @@
       "applications": {
         "content": [
           {
-            "type": "records",
-            "kind": "list",
-            "from": "job_applications",
-            "where": "=status != \"Rejected\" && status != \"Withdrawn\"",
-            "sort": "status",
-            "name": "application",
-            "title": "=row.role",
-            "overline": "=row.company",
-            "supporting": "=row.next_step != \"\" ? row.next_step + (row.next_date != \"\" ? \" · \" + formatDate(row.next_date, \"d MMM\") : \"\") : \"\"",
-            "groupBy": "=row.status == \"\" ? \"Saved\" : row.status",
-            "image": "=row.company",
-            "colour": "=status_colour(row.status)",
-            "open": "application",
-            "preset": {
-              "status": "Saved"
-            },
-            "fields": [
-              "role",
-              "company",
-              "link",
+            "type": "tabs",
+            "tabs": [
               {
-                "field": "applied_on",
-                "label": "Applied on"
+                "title": "By stage",
+                "content": [
+                  {
+                    "type": "records",
+                    "kind": "list",
+                    "from": "job_applications",
+                    "where": "=status != \"Rejected\" && status != \"Withdrawn\"",
+                    "sort": "status",
+                    "name": "application",
+                    "title": "=row.role",
+                    "overline": "=row.company",
+                    "supporting": "=row.next_step != \"\" ? row.next_step + (row.next_date != \"\" ? \" · \" + formatDate(row.next_date, \"d MMM\") : \"\") : \"\"",
+                    "groupBy": "=row.status == \"\" ? \"Saved\" : row.status",
+                    "image": "=row.company",
+                    "colour": "=status_colour(row.status)",
+                    "open": "application",
+                    "preset": {
+                      "status": "Saved"
+                    },
+                    "fields": [
+                      "role",
+                      "company",
+                      "link",
+                      {
+                        "field": "applied_on",
+                        "label": "Applied on"
+                      },
+                      "salary",
+                      "contact",
+                      {
+                        "field": "next_step",
+                        "label": "Next step"
+                      },
+                      {
+                        "field": "next_date",
+                        "label": "When"
+                      },
+                      "cv",
+                      "notes"
+                    ],
+                    "search": "Find a role",
+                    "empty": "No applications yet: save the first job you like."
+                  }
+                ]
               },
-              "salary",
-              "contact",
               {
-                "field": "next_step",
-                "label": "Next step"
-              },
-              {
-                "field": "next_date",
-                "label": "When"
-              },
-              "cv",
-              "notes"
-            ],
-            "search": "Find a role",
-            "empty": "No applications yet: save the first job you like."
+                "title": "Next steps",
+                "content": [
+                  {
+                    "type": "records",
+                    "kind": "list",
+                    "from": "job_applications",
+                    "where": "=next_date >= today()",
+                    "sort": "next_date",
+                    "name": "application",
+                    "title": "=row.next_step != \"\" ? row.next_step : row.role",
+                    "overline": "=row.company",
+                    "supporting": "=row.next_step != \"\" ? row.role : \"\"",
+                    "groupBy": "=due_group(row.next_date)",
+                    "image": "=row.company",
+                    "chip": {
+                      "value": "=due_words(row.next_date)",
+                      "tone": "=due_tone(row.next_date)"
+                    },
+                    "open": "application",
+                    "add": false,
+                    "empty": "Nothing coming up: give an application its next step and when."
+                  }
+                ]
+              }
+            ]
           },
           {
             "type": "supporting",
@@ -165,31 +195,6 @@
                 "empty": "Nothing closed."
               }
             ]
-          }
-        ]
-      },
-      "next": {
-        "content": [
-          {
-            "type": "records",
-            "kind": "list",
-            "from": "job_applications",
-            "where": "=next_date >= today()",
-            "sort": "next_date",
-            "name": "application",
-            "title": "=row.next_step != \"\" ? row.next_step : row.role",
-            "overline": "=row.company",
-            "supporting": "=row.next_step != \"\" ? row.role : \"\"",
-            "groupBy": "=due_group(row.next_date)",
-            "image": "=row.company",
-            "colour": "=status_colour(row.status)",
-            "chip": {
-              "value": "=due_words(row.next_date)",
-              "tone": "=due_tone(row.next_date)"
-            },
-            "open": "application",
-            "add": false,
-            "empty": "Nothing coming up: give an application its next step and when."
           }
         ]
       },
@@ -366,7 +371,7 @@
         "params": [
           "status"
         ],
-        "formula": "=status == \"Applied\" ? \"primary\" : status == \"Interview\" ? \"purple\" : status == \"Offer\" ? \"success\" : status == \"Rejected\" ? \"danger\" : \"neutral\""
+        "formula": "=status == \"Applied\" ? \"primary\" : status == \"Interview\" ? \"warning\" : status == \"Offer\" ? \"success\" : status == \"Rejected\" ? \"danger\" : \"neutral\""
       }
     },
     "tests": [
@@ -395,7 +400,6 @@
             }
           },
           {
-            "screen": "next",
             "expect": {
               "shows": [
                 "This week",
@@ -420,7 +424,6 @@
         ],
         "steps": [
           {
-            "screen": "next",
             "expect": {
               "shows": [
                 "Designer",
@@ -438,7 +441,6 @@
         "today": "2026-06-08",
         "steps": [
           {
-            "screen": "next",
             "expect": {
               "shows": [
                 "Nothing coming up: give an application its next step and when."

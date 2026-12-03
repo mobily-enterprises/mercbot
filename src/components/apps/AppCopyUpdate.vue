@@ -1,10 +1,13 @@
 <script setup>
 import { computed, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
+import MercbotPill from "../mercbot/MercbotPill.vue";
 import { appsApi } from "./appsApi.js";
 
 // A copy of a view whose original has moved on (D-55): the live app asks, once per new version, whether to update it;
-// Update makes the change in the draft and opens it there, Not now asks again only for a newer version.
+// Update makes the change in the draft and opens it there, Not now asks again only for a newer version. The platform's
+// notice over the app, so its main action is Mercbot's dark pill (docs/ui-style.md, section 6).
 const props = defineProps({
   slug: { type: String, required: true },
   // The app as it was read: its `copyUpdates`.
@@ -53,7 +56,7 @@ async function updateCopy() {
       <span>"{{ update.title }}" has changed since this app copied it. Update it? You'll preview the change before anyone else sees it.</span>
       <v-spacer />
       <v-btn variant="text" size="small" @click="skip">Not now</v-btn>
-      <v-btn color="primary" variant="flat" size="small" :disabled="updating" @click="updateCopy">Update</v-btn>
+      <MercbotPill v-pending="updating" tone="dark" @click="updateCopy">Update</MercbotPill>
     </div>
   </v-alert>
 </template>

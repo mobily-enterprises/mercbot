@@ -34,6 +34,24 @@ describe("the search palette's BotApps", () => {
     expect(found("").filter((entry) => entry.kind === "botApp")).toEqual([]);
   });
 
+  // A view is an apps row too (D-55, `kind: "view"`), and the home's list of apps holds it: it is found once, as the view
+  // the server's search finds, which opens in its viewer over what's showing, never as a BotApp in the bar (D-237: said
+  // once; D-207: BotApps are the apps).
+  it("finds a view once, as a view that opens in its viewer, never as a BotApp", async () => {
+    const view = { ...app("a_stages", "Contacts by stage"), kind: "view" };
+    const entries = paletteEntries({
+      needle: "stage", me: "1", chats: [], bots: [], people: [], apps: [], routines: [], messages: [],
+      commands: paletteCommands({ settingsSections: [], theme: "system" }),
+      botApps: [...BOT_APPS, view],
+      files: [{ kind: "view", name: "Contacts by stage", path: "contacts-by-stage", chatId: null, botId: null }]
+    }).filter((entry) => entry.title === "Contacts by stage");
+    expect(entries.map((entry) => [entry.kind, entry.secondary])).toEqual([["file", "View"]]);
+    const opened = [];
+    const { foundFile, runPaletteEntry } = usePaletteRunner({ openBotApp: (chosen) => opened.push(chosen.slug), selectChat: () => {} });
+    await runPaletteEntry(entries[0]);
+    expect([opened, foundFile.value?.path]).toEqual([[], "contacts-by-stage"]);
+  });
+
   it("opens the app chosen", async () => {
     const opened = [];
     const { runPaletteEntry } = usePaletteRunner({ openBotApp: (chosen) => opened.push(chosen.slug) });

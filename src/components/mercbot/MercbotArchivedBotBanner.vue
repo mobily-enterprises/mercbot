@@ -39,7 +39,7 @@ const hint = computed(() => (props.bot.canArchive
   align-items: center;
   gap: 12px;
   padding: 12px 16px;
-  border-radius: 24px;
+  border-radius: 16px;
   background: rgb(var(--v-theme-surface-container));
   color: rgb(var(--v-theme-on-surface));
 }

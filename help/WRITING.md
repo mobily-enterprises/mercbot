@@ -30,6 +30,11 @@ Brief for the writers of `help/*.md`. The page set, order and target lengths are
   apps, Settings, the vault, BotApp Center with its tabs My BotApps and Get BotApps, the sidebar's Apps section, Home
   files, the Builder, homes). Bold a button or menu item the first time it's mentioned, and quote its words exactly as
   the app has them.
+- A way through the menus is each item bold, joined by arrows: **Settings** → **Files** (written
+  `**Settings** → **Files**`), never `>`, a comma, or the arrow inside one bold run (`**Settings → Files**`).
+- An example address (`ana@example.com`, `shop.example.com`, `https://www.example.com/login`) is code, in backticks,
+  even inside a quoted sentence: the help centre turns a bare address into a live link.
+- The list of other pages a page ends with is headed `## Related pages`.
 - Mercbot is a person's own copy: no sign-in or sign-out, and its AI runs on the provider keys whoever runs the copy
   sets. Don't describe "Mercbot's own AI service", accounts to create, or a computer "in the cloud": the chats'
   computers run where Mercbot runs.

@@ -191,7 +191,6 @@
                 "title": "=row.title",
                 "supporting": "=row.organisation",
                 "image": "=row.title",
-                "colour": "=kind_colour(row.kind)",
                 "chip": {
                   "value": "=row.renewal == \"Renews by itself\" && row.notice_by != \"\" ? \"Notice by \" + formatDate(row.notice_by, \"d MMM\") : \"Ends \" + formatDate(row.ends, \"d MMM\")",
                   "tone": "warning"

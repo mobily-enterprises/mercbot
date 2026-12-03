@@ -121,7 +121,7 @@ defineExpose({ dirty: state.dirty });
         <p class="mb-tdraft__hint">One sentence is enough. Mercbot writes the whole template, and you can change any of it before you save.</p>
         <button
           type="submit"
-          class="mb-tdraft__button mb-tdraft__button--primary"
+          class="mb-set-pill mb-set-pill--dark mb-tdraft__button"
           :disabled="!describe.trim()"
           :aria-disabled="asking ? 'true' : undefined"
         >
@@ -141,7 +141,7 @@ defineExpose({ dirty: state.dirty });
       <template v-else-if="draft">
         <div class="mb-tdraft__bar">
           <span class="mb-tdraft__count" role="status">{{ earlier.length ? changeCount : "" }}</span>
-          <button v-if="earlier.length" type="button" class="mb-tdraft__button" :aria-disabled="asking ? 'true' : undefined" @click="state.undo()">Undo</button>
+          <button v-if="earlier.length" type="button" class="mb-set-pill mb-tdraft__button" :aria-disabled="asking ? 'true' : undefined" @click="state.undo()">Undo</button>
         </div>
         <div v-if="purpose === 'from-bot' && additions" class="mb-tdraft__fold">
           <label><input v-model="fold" type="checkbox" :aria-disabled="asking ? 'true' : undefined" @click="asking && $event.preventDefault()" @change="foldChanged"> Fold in {{ bot.name }}'s additions</label>
@@ -204,7 +204,7 @@ defineExpose({ dirty: state.dirty });
               </p>
             </div>
           </template>
-          <button v-else type="button" class="mb-tdraft__button" :aria-disabled="asking ? 'true' : undefined" @click="asking || state.addSkill({ setup: true })">
+          <button v-else type="button" class="mb-set-pill mb-tdraft__button" :aria-disabled="asking ? 'true' : undefined" @click="asking || state.addSkill({ setup: true })">
             Add Getting started
           </button>
         </section>
@@ -237,7 +237,7 @@ defineExpose({ dirty: state.dirty });
           <button
             v-if="draft.skills.length < TEMPLATE_LIMITS.skills"
             type="button"
-            class="mb-tdraft__button"
+            class="mb-set-pill mb-tdraft__button"
             :aria-disabled="asking ? 'true' : undefined"
             @click="asking || state.addSkill()"
           >
@@ -256,7 +256,7 @@ defineExpose({ dirty: state.dirty });
             placeholder="For example: also plan lunches, and keep the shopping list by aisle"
             :readonly="asking"
           />
-          <button type="submit" class="mb-tdraft__button" :disabled="!request.trim()" :aria-disabled="asking ? 'true' : undefined">
+          <button type="submit" class="mb-set-pill mb-tdraft__button" :disabled="!request.trim()" :aria-disabled="asking ? 'true' : undefined">
             {{ asking ? "Changing…" : "Ask for changes" }}
           </button>
         </form>
@@ -267,7 +267,7 @@ defineExpose({ dirty: state.dirty });
       <p v-if="saveError" class="mb-tdraft__problem" role="alert">{{ saveError }}</p>
       <button
         type="button"
-        class="mb-tdraft__button mb-tdraft__button--primary"
+        class="mb-set-pill mb-set-pill--dark mb-tdraft__button"
         :disabled="!canSave && !saving"
         :aria-disabled="saving ? 'true' : undefined"
         @click="save"

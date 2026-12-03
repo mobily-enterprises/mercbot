@@ -4,6 +4,7 @@ import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { useDisplay } from "vuetify";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
 import MercbotIconButton from "./MercbotIconButton.vue";
+import MercbotPill from "./MercbotPill.vue";
 import { pieceLine, pieceProgress, useBotKnowledge } from "./useBotKnowledge.js";
 import { useReturnFocus } from "./useReturnFocus.js";
 
@@ -76,7 +77,7 @@ function chooseFiles(event) {
 <template>
   <section class="mb-knowledge" aria-labelledby="mb-knowledge-title">
     <p id="mb-knowledge-title" class="mb-knowledge__label">Knowledge</p>
-    <div v-if="!known && !loadFailed" class="mb-knowledge__skeleton" aria-label="Loading knowledge" />
+    <v-skeleton-loader v-if="!known && !loadFailed" type="list-item-two-line" class="mb-knowledge__skeleton" aria-busy="true" aria-label="Loading knowledge" />
     <p v-else-if="loadFailed" class="mb-knowledge__sentence" role="alert">
       What {{ bot.name }} knows couldn't be loaded.
       <button type="button" class="mb-knowledge__link" @click="load">Try again</button>
@@ -157,7 +158,7 @@ function chooseFiles(event) {
             :disabled="!canChange || editor.saving"
           >
           <label for="mb-kedit-text" class="mb-kedit__label mb-kedit__label--text">{{ editor.kind === "file" ? "Its text, read from the file" : "Text" }}</label>
-          <div v-if="editor.loading" class="mb-knowledge__skeleton mb-kedit__loading" aria-label="Loading the text" />
+          <v-skeleton-loader v-if="editor.loading" type="paragraph" class="mb-knowledge__skeleton mb-kedit__loading" aria-busy="true" aria-label="Loading the text" />
           <textarea
             v-else
             id="mb-kedit-text"
@@ -177,17 +178,16 @@ function chooseFiles(event) {
         </div>
         <div class="mb-kedit__foot">
           <p v-if="editor.problem" class="mb-kedit__problem" role="alert">{{ editor.problem }}</p>
-          <button type="button" class="mb-kedit__button" :disabled="editor.saving" @click="editorOpen = false">{{ canChange ? "Cancel" : "Close" }}</button>
-          <button
+          <MercbotPill :disabled="editor.saving" @click="editorOpen = false">{{ canChange ? "Cancel" : "Close" }}</MercbotPill>
+          <MercbotPill
             v-if="canChange"
-            type="button"
-            class="mb-kedit__button mb-kedit__button--primary"
             v-pending="editor.saving"
+            tone="dark"
             :disabled="editor.loading || !editorChanged || (editor.kind === 'text' && !editor.text.trim())"
             @click="saveEditor"
           >
             {{ editor.saving ? "Saving…" : editor.id ? "Save" : "Add" }}
-          </button>
+          </MercbotPill>
         </div>
       </div>
     </v-dialog>

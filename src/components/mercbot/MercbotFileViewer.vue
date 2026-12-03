@@ -7,6 +7,8 @@ import { useEscapeToClose } from "./useEscapeToClose.js";
 import { useViewerFocus } from "./useViewerFocus.js";
 import { renderRichText } from "./richText.js";
 import { saidByServer } from "./accountApi.js";
+import MercbotIconButton from "./MercbotIconButton.vue";
+import MercbotPill from "./MercbotPill.vue";
 
 // A file the bot saved, shown large (D-20): an .xlsx or .csv as a table per sheet, with its sheets as tabs; Markdown
 // formatted, tables included, with Source to read it as written; documents, other spreadsheets, slides and PDFs as
@@ -105,17 +107,17 @@ watch(() => [props.botId, props.chatId, props.file.path], load);
         <button type="button" :aria-pressed="source" @click="source = true">Source</button>
       </div>
       <span v-if="editProblem" class="mb-viewer__edit-problem" role="alert">{{ editProblem }}</span>
-      <button v-if="editable" type="button" class="mb-viewer__edit" v-pending="opening" @click="edit">
+      <MercbotPill v-if="editable" v-pending="opening" tone="dark" @click="edit">
         <v-icon icon="$screenshotMonitor" size="16" />{{ opening ? "Opening…" : "Edit on computer" }}
-      </button>
-      <a class="mb-viewer__button" :href="fileUrl(botId, file.path, { chat: chatId })" :download="file.name" aria-label="Download"><v-icon icon="$download" size="18" /></a>
-      <button type="button" class="mb-viewer__button" aria-label="Close" @click="emit('close')"><v-icon icon="$close" size="18" /></button>
+      </MercbotPill>
+      <MercbotIconButton icon="$download" label="Download" tone="secondary" size="small" :icon-size="18" :href="fileUrl(botId, file.path, { chat: chatId })" :download="file.name" />
+      <MercbotIconButton icon="$close" label="Close" tone="secondary" size="small" :icon-size="18" @click="emit('close')" />
     </div>
     <div class="mb-viewer__body" @click.self="emit('close')">
-      <v-progress-circular v-if="loading" indeterminate color="white" size="32" width="3" />
+      <v-progress-circular v-if="loading" indeterminate size="32" width="3" />
       <div v-else-if="problem" class="mb-viewer__problem">
         <p>{{ problem }}</p>
-        <a class="mb-viewer__download" :href="fileUrl(botId, file.path, { chat: chatId })" :download="file.name">Download {{ file.name }}</a>
+        <MercbotPill tone="dark" :href="fileUrl(botId, file.path, { chat: chatId })" :download="file.name">Download {{ file.name }}</MercbotPill>
       </div>
       <img v-else-if="preview.kind === 'image'" class="mb-viewer__picture" :src="fileUrl(botId, file.path, { download: false, chat: chatId })" :alt="file.name">
       <div v-else-if="preview.kind === 'sheet'" class="mb-viewer__sheet">
@@ -186,37 +188,9 @@ watch(() => [props.botId, props.chatId, props.file.path], load);
   flex: 1;
   overflow: hidden;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.mb-viewer__button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border: 0;
-  border-radius: 50%;
-  background: rgba(var(--v-theme-on-surface), 0.16);
-  color: rgb(var(--v-theme-on-surface));
-  cursor: pointer;
-}
-
-.mb-viewer__edit {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 16px;
-  background: rgb(var(--v-theme-inverse-surface));
-  color: rgb(var(--v-theme-inverse-on-surface));
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
 }
 
 .mb-viewer__edit-problem {
@@ -224,11 +198,6 @@ watch(() => [props.botId, props.chatId, props.file.path], load);
   color: rgb(var(--v-theme-error));
   font-size: 12px;
   line-height: 16px;
-}
-
-.mb-viewer__edit:disabled {
-  opacity: 0.6;
-  cursor: default;
 }
 
 .mb-viewer__body {
@@ -255,14 +224,19 @@ watch(() => [props.botId, props.chatId, props.file.path], load);
   background: transparent;
   color: rgb(var(--v-theme-on-surface-variant));
   font-size: 13px;
-  font-weight: 500;
   cursor: pointer;
 }
 
 .mb-viewer__switch button[aria-pressed="true"] {
   background: rgb(var(--v-theme-surface));
   color: rgb(var(--v-theme-on-surface));
-  box-shadow: 0 1px 2px rgba(var(--v-theme-shadow), 0.2);
+  font-weight: 600;
+}
+
+.mb-viewer__switch button:focus-visible,
+.mb-viewer__tabs button:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 
 .mb-viewer__sheet {
@@ -296,7 +270,7 @@ watch(() => [props.botId, props.chatId, props.file.path], load);
 .mb-viewer__tabs button[aria-selected="true"] {
   background: rgb(var(--v-theme-inverse-surface));
   color: rgb(var(--v-theme-inverse-on-surface));
-  font-weight: 500;
+  font-weight: 600;
 }
 
 /* As big as the sheet, scrolling once it's bigger than the screen. */
@@ -306,7 +280,7 @@ watch(() => [props.botId, props.chatId, props.file.path], load);
   max-width: 100%;
   min-height: 0;
   overflow: auto;
-  border-radius: 6px;
+  border-radius: 12px;
 }
 
 .mb-viewer__grid table {
@@ -339,7 +313,7 @@ watch(() => [props.botId, props.chatId, props.file.path], load);
   z-index: 1;
   background: rgb(var(--v-theme-surface-container));
   color: rgb(var(--v-theme-on-surface-variant));
-  font-weight: 500;
+  font-weight: 600;
   text-align: center;
 }
 
@@ -379,7 +353,7 @@ watch(() => [props.botId, props.chatId, props.file.path], load);
   height: 100%;
   overflow-y: auto;
   padding: 40px 48px;
-  border-radius: 6px;
+  border-radius: 12px;
   color: rgb(var(--v-theme-on-surface));
   font-size: 15px;
   line-height: 24px;
@@ -387,20 +361,24 @@ watch(() => [props.botId, props.chatId, props.file.path], load);
 
 .mb-viewer__doc :deep(h1) {
   margin: 0 0 16px;
-  font-size: 28px;
-  line-height: 36px;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 28px;
 }
 
 .mb-viewer__doc :deep(h2) {
   margin: 28px 0 10px;
-  font-size: 20px;
-  line-height: 28px;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 24px;
 }
 
-.mb-viewer__doc :deep(h3) {
+.mb-viewer__doc :deep(h3),
+.mb-viewer__doc :deep(h4) {
   margin: 20px 0 8px;
-  font-size: 16px;
-  line-height: 24px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 22px;
 }
 
 .mb-viewer__doc :deep(p),
@@ -476,7 +454,7 @@ watch(() => [props.botId, props.chatId, props.file.path], load);
 
 .mb-viewer__page {
   width: 100%;
-  border-radius: 4px;
+  border-radius: 8px;
 }
 
 .mb-viewer__more {
@@ -487,7 +465,7 @@ watch(() => [props.botId, props.chatId, props.file.path], load);
 .mb-viewer__text {
   margin: 0;
   padding: 24px;
-  border-radius: 6px;
+  border-radius: 12px;
   background: rgb(var(--v-theme-surface-container-lowest));
   color: rgb(var(--v-theme-on-surface));
   font-size: 13px;
@@ -498,10 +476,10 @@ watch(() => [props.botId, props.chatId, props.file.path], load);
 .mb-viewer__picture {
   max-width: 100%;
   max-height: 100%;
-  border-radius: 6px;
+  border-radius: 8px;
 }
 
-@media (max-width: 600px) {
+@media (max-width: 599px) {
   .mb-viewer__body {
     padding: 0 8px 12px;
   }
@@ -520,12 +498,4 @@ watch(() => [props.botId, props.chatId, props.file.path], load);
   font-size: 14px;
 }
 
-.mb-viewer__download {
-  padding: 8px 16px;
-  border-radius: 18px;
-  background: rgb(var(--v-theme-inverse-surface));
-  color: rgb(var(--v-theme-inverse-on-surface));
-  font-weight: 500;
-  text-decoration: none;
-}
 </style>

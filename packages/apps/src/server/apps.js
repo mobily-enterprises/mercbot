@@ -6,7 +6,7 @@ import { checkAppWithIds, viewBody, withCopies } from "../shared/check.js";
 import { expandApp } from "../shared/library.js";
 import { isAppIcon } from "../shared/appIcons.js";
 import { scriptWrites } from "../shared/listParts.js";
-import { checkTheme, appLook, effectiveTheme } from "../shared/theme/index.js";
+import { DEFAULT_THEME, checkTheme, appLook, effectiveTheme } from "../shared/theme/index.js";
 import { checkStyle } from "./appStyle.js";
 import { mapBots, mapViews, toNames, viewsIn } from "../shared/definitions.js";
 import { removeFieldFromApp, screenNames } from "../shared/removal.js";
@@ -315,7 +315,8 @@ export function createApps({ resources, records, registry, anyapi, practices, no
     if (!name) throw new RegistryError(400, "An app needs a name.", { code: "apps_app_name_missing" });
     // A picture from the app icons (APP_ICON_NAMES); one it doesn't know draws as "apps".
     const icon = isAppIcon(input.icon) ? input.icon : "apps";
-    const color = COLOR.test(String(input.color || "")) ? input.color : "#1f1f1f";
+    // Without a colour, the first of the app colours (Ink, src/theme/palettes.js), as the apps' look starts.
+    const color = COLOR.test(String(input.color || "")) ? input.color : DEFAULT_THEME.color;
     const base = ROUTE_NAMES.includes(slugFrom(name)) ? `${slugFrom(name)}-app` : slugFrom(name);
     const made = input.kind === "view"
       ? { kind: "view", madeByUserId: input.madeByUserId ?? null, madeByBotId: input.madeByBotId ?? null }

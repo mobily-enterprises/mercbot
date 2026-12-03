@@ -6,6 +6,7 @@ import TemplateBrowser from "../templates/TemplateBrowser.vue";
 import TemplateTested from "../templates/TemplateTested.vue";
 import { templatesApi } from "../templates/templatesApi.js";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
+import MercbotPill from "./MercbotPill.vue";
 import MercbotTemplateDraft from "./MercbotTemplateDraft.vue";
 import MercbotTemplateTag from "./MercbotTemplateTag.vue";
 import { botsApi } from "./botsApi.js";
@@ -177,15 +178,14 @@ function onKeydown(event) {
           <v-icon icon="$close" size="18" />
         </button>
         <h2 id="mb-ctemp-title" class="mb-ctemp__title">Change {{ bot.name }}'s template</h2>
-        <button
+        <MercbotPill
           v-if="phone && chosen"
-          type="button"
-          class="mb-ctemp__button mb-ctemp__button--primary mb-ctemp__action"
+          tone="dark"
           :disabled="!canChange"
           @click="change"
         >
           {{ busy ? "Changing…" : "Change" }}
-        </button>
+        </MercbotPill>
         <button v-if="!phone" type="button" class="mb-ctemp__close" aria-label="Close" :disabled="busy" @click="close">
           <v-icon icon="$close" size="14" />
         </button>
@@ -200,8 +200,8 @@ function onKeydown(event) {
           <TemplateBrowser ref="browser" class="mb-ctemp__browser" picking :home="home || []" @pick="pick" />
           <div class="mb-ctemp__foot mb-ctemp__picker-foot">
             <span class="mb-ctemp__hint">Nothing that fits?</span>
-            <button type="button" class="mb-ctemp__button" @click="startDraft('from-bot')"><v-icon icon="$forkRight" size="15" /> Start from this bot</button>
-            <button type="button" class="mb-ctemp__button" @click="startDraft('new')"><v-icon icon="$editSquare" size="15" /> Make a new template</button>
+            <MercbotPill @click="startDraft('from-bot')"><v-icon icon="$forkRight" size="16" /> Start from this bot</MercbotPill>
+            <MercbotPill @click="startDraft('new')"><v-icon icon="$editSquare" size="16" /> Make a new template</MercbotPill>
           </div>
         </div>
         <Transition name="mb-ctemp-step">
@@ -232,7 +232,7 @@ function onKeydown(event) {
               </button>
               <div v-if="loadFailed" class="mb-ctemp__state" role="alert">
                 <p>That template couldn't be loaded.</p>
-                <button type="button" class="mb-set-pill" @click="pick(chosen)">Try again</button>
+                <MercbotPill @click="pick(chosen)">Try again</MercbotPill>
               </div>
               <div v-else-if="!detail" class="mb-ctemp__loading" aria-busy="true" aria-label="Loading the template">
                 <v-skeleton-loader type="list-item-avatar-two-line, paragraph" />
@@ -274,10 +274,10 @@ function onKeydown(event) {
             </div>
             <p v-if="problem" class="mb-ctemp__error" role="alert">{{ problem }}</p>
             <div v-if="!phone" class="mb-ctemp__foot">
-              <button type="button" class="mb-ctemp__button" :disabled="busy" @click="toPicker">Back</button>
-              <button type="button" class="mb-ctemp__button mb-ctemp__button--primary" :disabled="!canChange" @click="change">
+              <MercbotPill :disabled="busy" @click="toPicker">Back</MercbotPill>
+              <MercbotPill tone="dark" :disabled="!canChange" @click="change">
                 {{ busy ? "Changing…" : "Change template" }}
-              </button>
+              </MercbotPill>
             </div>
           </div>
         </Transition>

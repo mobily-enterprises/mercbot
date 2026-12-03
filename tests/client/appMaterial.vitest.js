@@ -263,6 +263,13 @@ describe("a dialog holding a form", () => {
     }
   });
 
+  // A long form in a basic dialog keeps its actions in sight (UI pass, the templates' review: at 1280 by 800 Cancel and
+  // Add ran below the window): its title and actions stay and its content scrolls between them, on a phone and wider.
+  it("keeps its title and actions in sight on a wider screen, its content scrolling between them", async () => {
+    const html = await render(AppNode, { node: withFields(["name", "aisle", "note", "photo"]), path: "content/2" }, { runtime: runtime(), width: 1280 });
+    expect([/<div class="v-card[^"]*app-dialog__card[^"]*app-dialog__card--scrolls/u.test(html), html.includes("app-dialog__card--keyboard")]).toEqual([true, false]);
+  });
+
   it("never fills a wider screen, however long its form", async () => {
     expect(await render(AppNode, { node: withFields(["name", "aisle", "note", "photo"]), path: "content/2" }, { runtime: runtime(), width: 800 })).not.toContain("v-dialog--fullscreen");
   });

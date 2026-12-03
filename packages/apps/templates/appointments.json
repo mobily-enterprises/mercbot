@@ -198,7 +198,6 @@
           {
             "type": "supporting",
             "label": "To confirm",
-            "narrow": "below",
             "content": [
               {
                 "type": "records",

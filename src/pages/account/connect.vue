@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { leaveApp } from "@jskit-ai/shell-web/client/navigation/documentNavigation";
+import MercbotPill from "@/components/mercbot/MercbotPill.vue";
 import MercbotPluginLogo from "@/components/mercbot/MercbotPluginLogo.vue";
 import { pluginsApi } from "@/components/mercbot/pluginsApi.js";
 import { saidByServer } from "@/components/mercbot/accountApi.js";
@@ -91,7 +92,7 @@ onMounted(async () => {
       <template v-if="problem">
         <p class="mb-connect-page__text">{{ problem }}</p>
         <p v-if="closeRefused" class="mb-connect-page__text">You can close this tab now.</p>
-        <button v-else type="button" class="mb-connect-page__close" @click="close">Close</button>
+        <MercbotPill v-else tone="dark" class="mb-connect-page__close" @click="close">Close</MercbotPill>
       </template>
       <p v-else class="mb-connect-page__text">Taking you to {{ plugin.name }} to approve the link…</p>
     </div>
@@ -103,7 +104,7 @@ onMounted(async () => {
       <h1 class="mb-connect-page__title">Signing in</h1>
       <p class="mb-connect-page__text">{{ problem }}</p>
       <p v-if="closeRefused" class="mb-connect-page__text">You can close this tab now.</p>
-      <button v-else type="button" class="mb-connect-page__close" @click="close">Close</button>
+      <MercbotPill v-else tone="dark" class="mb-connect-page__close" @click="close">Close</MercbotPill>
     </div>
     <!-- While the apps are read: the page says what it's doing, never stands blank. -->
     <div v-else class="mb-connect-page__card">
@@ -133,22 +134,17 @@ onMounted(async () => {
   text-align: center;
 }
 
+/* A page's title (docs/ui-style.md, section 2): 22px at 600. */
 .mb-connect-page__title {
   margin: 16px 0 8px;
-  font-size: 20px;
-  font-weight: 400;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 28px;
 }
 
+/* Close is the dark pill (MercbotPill, docs/ui-style.md, section 6). */
 .mb-connect-page__close {
   margin-top: 8px;
-  padding: 8px 20px;
-  border: 0;
-  border-radius: 18px;
-  background: rgb(var(--v-theme-primary));
-  color: rgb(var(--v-theme-on-primary));
-  font: inherit;
-  font-size: 14px;
-  cursor: pointer;
 }
 
 .mb-connect-page__text {

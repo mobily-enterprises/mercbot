@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
 import iconUrl from "../../../favicon.svg";
 import MercbotAvatar from "@/components/mercbot/MercbotAvatar.vue";
+import MercbotPill from "@/components/mercbot/MercbotPill.vue";
 import { templatesApi } from "./templatesApi.js";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 
@@ -53,7 +54,7 @@ onMounted(load);
           <template v-else>Made by {{ template.creator }}, not by Mercbot.</template>
           Once added, it may act on your behalf with the apps you connect, and it always asks before sending anything. You'll see everything it's told to do before you add it.
         </p>
-        <router-link class="mb-share__add" :to="{ path: paths.page('/', { surface: 'start' }), query: { template: template.slug } }">Add to Mercbot</router-link>
+        <MercbotPill tone="dark" class="mb-set-pill--block" :to="{ path: paths.page('/', { surface: 'start' }), query: { template: template.slug } }">Add to Mercbot</MercbotPill>
       </div>
     </section>
   </div>
@@ -82,14 +83,14 @@ onMounted(load);
 }
 
 .mb-share__brand img {
-  border-radius: 10px;
+  border-radius: 8px;
 }
 
 .mb-share__card {
   width: min(420px, 100%);
   overflow: hidden;
   border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 20px;
+  border-radius: 12px;
   background: rgb(var(--v-theme-surface));
 }
 
@@ -104,19 +105,20 @@ onMounted(load);
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 20px 24px 24px;
+  padding: 16px;
   text-align: center;
 }
 
 .mb-share__name {
   margin: 0;
   font-size: 22px;
-  font-weight: 700;
+  font-weight: 600;
+  line-height: 28px;
 }
 
 .mb-share__description {
   margin: 8px 0 14px;
-  font-size: 15px;
+  font-size: 14px;
   line-height: 22px;
 }
 
@@ -125,17 +127,6 @@ onMounted(load);
   font-size: 12px;
   line-height: 18px;
   color: rgb(var(--v-theme-on-surface-variant));
-}
-
-.mb-share__add {
-  width: 100%;
-  padding: 12px 0;
-  border-radius: 22px;
-  background: rgb(var(--v-theme-on-surface));
-  color: rgb(var(--v-theme-surface));
-  font-size: 15px;
-  font-weight: 500;
-  text-decoration: none;
 }
 
 .mb-share__problem {

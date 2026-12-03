@@ -1,7 +1,7 @@
 .mb-choice__question {
   margin: 0;
-  font-size: 16px;
-  font-weight: 700;
+  font-size: 15px;
+  font-weight: 600;
   line-height: 22px;
 }
 
@@ -45,7 +45,7 @@
 .mb-choice__option:focus-visible {
   outline: 2px solid rgb(var(--v-theme-secondary));
   outline-offset: 2px;
-  border-radius: 6px;
+  border-radius: 8px;
 }
 
 .mb-choice__badge {
@@ -56,7 +56,7 @@
   width: 24px;
   height: 24px;
   border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 6px;
+  border-radius: 8px;
   font-size: 12px;
   color: rgb(var(--v-theme-on-surface-variant));
 }
@@ -124,24 +124,6 @@
   margin-top: 24px;
 }
 
-.mb-choice__done-button {
-  height: 34px;
-  padding: 0 20px;
-  border: 0;
-  border-radius: 17px;
-  background: rgb(var(--v-theme-inverse-surface));
-  color: rgb(var(--v-theme-inverse-on-surface));
-  font: inherit;
-  font-size: 14px;
-  cursor: pointer;
-}
-
-.mb-choice__done-button:disabled {
-  background: rgba(var(--v-theme-on-surface), 0.12);
-  color: rgba(var(--v-theme-on-surface), 0.38);
-  cursor: default;
-}
-
 .mb-secure-card {
   display: flex;
   align-items: center;
@@ -149,7 +131,7 @@
   max-width: 400px;
   padding: 12px 14px;
   border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 14px;
+  border-radius: 12px;
   background: rgb(var(--v-theme-surface));
 }
 
@@ -173,7 +155,7 @@
 
 .mb-secure-card__title {
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .mb-secure-card__status {
@@ -198,7 +180,7 @@
   padding: 0;
   overflow: hidden;
   border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 10px;
+  border-radius: 12px;
   background: rgb(var(--v-theme-surface-container-high));
   cursor: zoom-in;
 }
@@ -216,7 +198,7 @@
   padding: 0;
   overflow: hidden;
   border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 14px;
+  border-radius: 12px;
   cursor: zoom-in;
 }
 
@@ -301,7 +283,7 @@
   gap: 12px;
   padding: 10px 14px 10px 10px;
   border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 14px;
+  border-radius: 12px;
   background: rgb(var(--v-theme-surface));
   color: inherit;
   text-align: left;
@@ -312,6 +294,14 @@
   background: rgb(var(--v-theme-surface-container-high));
 }
 
+.mb-files__card:focus-visible,
+.mb-shot:focus-visible,
+.mb-pictures__open:focus-visible,
+.mb-chart__open:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
+}
+
 .mb-files__icon {
   display: inline-flex;
   flex: none;
@@ -319,7 +309,7 @@
   justify-content: center;
   width: 40px;
   height: 40px;
-  border-radius: 10px;
+  border-radius: 8px;
   background: rgb(var(--v-theme-surface-container-high));
   color: rgb(var(--v-theme-on-surface-variant));
 }
@@ -333,7 +323,7 @@
 .mb-files__name {
   overflow: hidden;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -414,7 +404,7 @@
   width: 44px;
   height: 44px;
   border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 10px;
+  border-radius: 8px;
   background: rgb(var(--v-theme-surface-container-lowest));
   color: rgb(var(--v-theme-on-surface));
 }
@@ -437,30 +427,6 @@
   color: rgb(var(--v-theme-on-surface-variant));
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.mb-connect__button {
-  flex: none;
-  width: 91px;
-  height: 30px;
-  border: 0;
-  border-radius: 15px;
-  background: rgb(var(--v-theme-primary));
-  color: rgb(var(--v-theme-on-primary));
-  font: inherit;
-  font-size: 14px;
-  cursor: pointer;
-}
-
-/* A connect card the bot shows for a task: a black Authorize pill. */
-.mb-connect__button--dark {
-  background: rgb(var(--v-theme-inverse-surface));
-  color: rgb(var(--v-theme-inverse-on-surface));
-}
-
-.mb-connect__button:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: 2px;
 }
 
 /* The card's app is connected now: no button, a quiet done mark in its place. */

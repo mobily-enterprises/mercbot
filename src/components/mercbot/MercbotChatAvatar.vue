@@ -87,7 +87,7 @@ const places = computed(() => {
   border-radius: 50%;
   background: rgb(var(--v-theme-surface-container-highest));
   color: rgb(var(--v-theme-on-surface-variant));
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1;
 }
 </style>

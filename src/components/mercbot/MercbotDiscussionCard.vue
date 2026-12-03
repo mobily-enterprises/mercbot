@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import MercbotAvatar from "./MercbotAvatar.vue";
+import MercbotPill from "./MercbotPill.vue";
 import { nanoMoney, saidByServer } from "./accountApi.js";
 import { botFace, discussionState } from "./chatView.js";
 import { chatsApi } from "./chatsApi.js";
@@ -131,15 +132,15 @@ async function press(verb, input = {}) {
 
     <div v-if="state !== 'ended'" class="mb-discussion__actions">
       <template v-if="state === 'proposed' && mine">
-        <button type="button" class="mb-discussion__button" v-pending="Boolean(busy)" @click="press('cancel')">Cancel</button>
-        <button type="button" class="mb-discussion__button mb-discussion__button--go" v-pending="Boolean(busy)" @click="press('start', { rounds })">Start</button>
+        <MercbotPill v-pending="Boolean(busy)" @click="press('cancel')">Cancel</MercbotPill>
+        <MercbotPill v-pending="Boolean(busy)" tone="dark" @click="press('start', { rounds })">Start</MercbotPill>
       </template>
       <template v-else-if="awaitsPress && mine">
-        <button type="button" class="mb-discussion__button" v-pending="Boolean(busy)" @click="press('stop')">Stop</button>
-        <button v-if="body.round < body.rounds && !body.wrapping" type="button" class="mb-discussion__button" v-pending="Boolean(busy)" @click="press('round')">One more round</button>
-        <button type="button" class="mb-discussion__button mb-discussion__button--go" v-pending="Boolean(busy)" @click="press('wrap')">Wrap up</button>
+        <MercbotPill v-pending="Boolean(busy)" @click="press('stop')">Stop</MercbotPill>
+        <MercbotPill v-if="body.round < body.rounds && !body.wrapping" v-pending="Boolean(busy)" @click="press('round')">One more round</MercbotPill>
+        <MercbotPill v-pending="Boolean(busy)" tone="dark" @click="press('wrap')">Wrap up</MercbotPill>
       </template>
-      <button v-else-if="state !== 'proposed' && mayStop" type="button" class="mb-discussion__button" v-pending="Boolean(busy)" @click="press('stop')">Stop</button>
+      <MercbotPill v-else-if="state !== 'proposed' && mayStop" v-pending="Boolean(busy)" @click="press('stop')">Stop</MercbotPill>
     </div>
   </section>
 </template>
@@ -147,9 +148,9 @@ async function press(verb, input = {}) {
 <style scoped>
 .mb-discussion {
   max-width: 486px;
-  padding: 12px 14px;
+  padding: 16px;
   border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 16px;
+  border-radius: 12px;
   background: rgb(var(--v-theme-surface));
   color: rgb(var(--v-theme-on-surface));
 }
@@ -253,29 +254,6 @@ async function press(verb, input = {}) {
   margin-top: 12px;
 }
 
-.mb-discussion__button {
-  height: 30px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 15px;
-  background: rgb(var(--v-theme-surface-container-high));
-  color: inherit;
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.mb-discussion__button--go {
-  background: rgb(var(--v-theme-secondary));
-  color: rgb(var(--v-theme-on-secondary));
-}
-
-.mb-discussion__button:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-
-.mb-discussion__button:focus-visible,
 .mb-discussion__round:focus-visible {
   outline: 2px solid rgb(var(--v-theme-secondary));
   outline-offset: 2px;

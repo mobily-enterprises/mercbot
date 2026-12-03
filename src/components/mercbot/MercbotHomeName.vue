@@ -90,8 +90,13 @@ function putBack(event) {
 }
 
 .mb-home-name__input:focus {
+  border-color: rgb(var(--v-theme-outline));
+  outline: none;
+}
+
+.mb-home-name__input:focus-visible {
   outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: 0;
+  outline-offset: 2px;
 }
 
 .mb-home-name__value {
@@ -108,7 +113,7 @@ function putBack(event) {
   color: rgb(var(--v-theme-error));
 }
 
-@media (max-width: 600px) {
+@media (max-width: 599px) {
   .mb-home-name__input {
     width: 160px;
   }

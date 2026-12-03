@@ -81,7 +81,7 @@ A question card lists options, each with a letter. Select one to answer. Some ca
 
 ### Approval cards
 
-Before a bot does something that can't easily be undone, such as sending, buying, booking, posting or deleting, it may ask first with **Go ahead** and **Don't do it**. Which actions ask first follows your rules in **Settings → Permissions**. See [Approvals, safety and privacy](/help/approvals-and-privacy).
+Before a bot does something that can't easily be undone, such as sending, buying, booking, posting or deleting, it may ask first with **Go ahead** and **Don't do it**. Which actions ask first follows your rules in **Settings** → **Permissions**. See [Approvals, safety and privacy](/help/approvals-and-privacy).
 
 ### Email and message drafts
 

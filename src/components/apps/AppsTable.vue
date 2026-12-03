@@ -16,6 +16,9 @@ import { FIELD_TYPE_WORDS, actorName, showValue, whenText as when } from "./appR
 import { exportTable, importRows, matchColumns, readSheetFile } from "./sheets.js";
 import { useSnackbar } from "./useSnackbar.js";
 import { useReturnFocus } from "../mercbot/useReturnFocus.js";
+import MercbotDialogFrame from "../mercbot/MercbotDialogFrame.vue";
+import MercbotPill from "../mercbot/MercbotPill.vue";
+import MercbotSwitch from "../mercbot/MercbotSwitch.vue";
 
 // One table as a spreadsheet (D-35): search, sort, pages, add and edit records, mark obsolete
 // (never delete) and restore, each record's history, and CSV/Excel import and export. Every write
@@ -268,7 +271,7 @@ const titleOf = (record) => (record ? String(record[table.value?.titleFieldId] ?
   <div class="apps-table">
     <header class="apps-table__bar">
       <ShellUpButton />
-      <span class="font-weight-medium">{{ table?.label }}</span>
+      <h1 class="apps-table__title">{{ table?.label }}</h1>
       <v-chip v-if="isPrivate(tableEntry)" size="x-small" variant="tonal" prepend-icon="$lock" class="ml-2" data-testid="apps-table-private">Private</v-chip>
       <!-- Each person's own (D-145): everyone here sees only the records that are theirs. -->
       <v-chip v-if="isPersonal(tableEntry)" size="x-small" variant="tonal" prepend-icon="$person" class="ml-2" data-testid="apps-table-personal">Each person's own</v-chip>
@@ -285,7 +288,7 @@ const titleOf = (record) => (record ? String(record[table.value?.titleFieldId] ?
           <v-list-item title="Excel (.xlsx)" @click="download('xlsx')" />
         </v-list>
       </v-menu>
-      <v-btn color="primary" variant="flat" prepend-icon="$add" :disabled="!table" @click="edit()">New record</v-btn>
+      <MercbotPill tone="dark" :disabled="!table" @click="edit()"><v-icon icon="$add" size="16" aria-hidden="true" />New record</MercbotPill>
     </header>
 
     <main class="apps-table__main">
@@ -295,11 +298,11 @@ const titleOf = (record) => (record ? String(record[table.value?.titleFieldId] ?
       </v-alert>
       <div class="d-flex align-center flex-wrap ga-4 mb-4">
         <v-text-field v-model="search" label="Search" density="comfortable" variant="outlined" hide-details clearable class="apps-table__search" />
-        <v-switch v-model="showObsolete" label="Show obsolete" color="primary" inset hide-details />
+        <label class="apps-table__switch"><MercbotSwitch v-model="showObsolete" label="Show obsolete" />Show obsolete</label>
       </div>
       <div v-if="links.length" class="d-flex flex-wrap align-center ga-4 mb-3" data-testid="apps-table-links">
         <span v-for="[label, list] in links" :key="label" class="d-inline-flex flex-wrap align-center ga-1">
-          <span class="text-on-surface-variant">{{ label }}</span>
+          <span class="mb-text-12 text-on-surface-variant">{{ label }}</span>
           <v-chip v-for="linked in list" :key="linked.id" :to="paths.page(`/apps/data/${linked.key}`)" size="small" variant="tonal">{{ linked.label }}</v-chip>
         </span>
       </div>
@@ -325,7 +328,7 @@ const titleOf = (record) => (record ? String(record[table.value?.titleFieldId] ?
             <!-- A record's picture as a thumbnail, its file as a link (D-130); the click opens the file, not the record. -->
             <a v-if="item[field.id]?.path" :href="fileUrl(null, item[field.id].path, { download: field.type !== 'image', chat: null })" target="_blank" rel="noopener" class="d-inline-flex align-center ga-2" @click.stop>
               <AppPictureFailed v-if="field.type === 'image' && failedPictures.has(item[field.id].path)" :name="item[field.id].name" :size="32" />
-              <v-img v-else-if="field.type === 'image'" :src="fileUrl(null, item[field.id].path, { download: false, chat: null })" :alt="item[field.id].name" width="32" height="32" cover rounded="sm" class="flex-grow-0" @error="pictureFailed(item[field.id].path)" />
+              <v-img v-else-if="field.type === 'image'" :src="fileUrl(null, item[field.id].path, { download: false, chat: null })" :alt="item[field.id].name" width="32" height="32" cover rounded="lg" class="flex-grow-0" @error="pictureFailed(item[field.id].path)" />
               <span v-else>{{ item[field.id].name }}</span>
             </a>
             <span v-else :class="{ 'text-disabled': item.obsolete }">{{ showValue(field, item[field.id]) }}</span>
@@ -358,90 +361,83 @@ const titleOf = (record) => (record ? String(record[table.value?.titleFieldId] ?
 
     <RecordDialog v-model:open="editor.open" :table="table" :tables="tables" :people="people" :record="editor.record" @saved="() => { notify('Saved.'); load(); }" @changed="load" />
 
-    <v-dialog v-model="fieldsDialog.open" max-width="560">
-      <v-card rounded="lg" class="pa-4">
-        <FieldRemoval v-if="fieldsDialog.removing" :key="fieldsDialog.removing" :field-id="fieldsDialog.removing" @cancel="fieldsDialog.removing = null" @done="() => { notify('Field removed.'); load(); }" />
-        <template v-else>
-          <div class="mb-2">Fields of {{ table?.label }}</div>
-          <div class="text-on-surface-variant mb-3">Ask the Builder to add or rename fields. Removing one keeps its data.</div>
-          <v-list density="compact" class="pa-0">
-            <v-list-item v-for="field in fields" :key="field.id" :title="field.label" :subtitle="fieldWords(field)">
-              <template #append><v-btn size="small" variant="text" color="error" @click="fieldsDialog.removing = field.id">Remove…</v-btn></template>
-            </v-list-item>
-          </v-list>
-          <div v-if="calculated.length" class="text-on-surface-variant mt-2" data-testid="apps-fields-calculated-note">
-            Calculated fields aren't stored, so lists can't group by them, and filter or sort by one only when it's a number worked out by adding, subtracting, multiplying or dividing number fields. If you need more, ask the Builder for a stored field instead.
-          </div>
-          <div class="d-flex justify-end"><v-btn variant="text" @click="fieldsDialog.open = false">Close</v-btn></div>
-        </template>
-      </v-card>
-    </v-dialog>
+    <MercbotDialogFrame :open="fieldsDialog.open" :title="`Fields of ${table?.label || ''}`" :width="560" @close="fieldsDialog.open = false">
+      <FieldRemoval v-if="fieldsDialog.removing" :key="fieldsDialog.removing" :field-id="fieldsDialog.removing" @cancel="fieldsDialog.removing = null" @done="() => { notify('Field removed.'); load(); }" />
+      <template v-else>
+        <div class="text-on-surface-variant mb-3">Ask the Builder to add or rename fields. Removing one keeps its data.</div>
+        <v-list density="compact" class="pa-0">
+          <v-list-item v-for="field in fields" :key="field.id" :title="field.label" :subtitle="fieldWords(field)">
+            <template #append><v-btn size="small" variant="text" color="error" @click="fieldsDialog.removing = field.id">Remove…</v-btn></template>
+          </v-list-item>
+        </v-list>
+        <div v-if="calculated.length" class="text-on-surface-variant mt-2" data-testid="apps-fields-calculated-note">
+          Calculated fields aren't stored, so lists can't group by them, and filter or sort by one only when it's a number worked out by adding, subtracting, multiplying or dividing number fields. If you need more, ask the Builder for a stored field instead.
+        </div>
+      </template>
+      <template v-if="!fieldsDialog.removing" #actions>
+        <MercbotPill @click="fieldsDialog.open = false">Close</MercbotPill>
+      </template>
+    </MercbotDialogFrame>
 
-    <v-dialog v-model="access.open" max-width="520" :persistent="access.busy">
-      <v-card rounded="lg" class="pa-4">
-        <div class="mb-2">Who can see {{ table?.label }}</div>
-        <div class="text-on-surface-variant mb-4">
-          Anyone not chosen here can't open its records anywhere: in apps, here, through bots, searches, exports or scripts. Owners and admins always can.
-        </div>
-        <v-select v-model="access.read" :items="LEVELS" label="Who can see its records" variant="outlined" density="comfortable" class="mb-2" :disabled="access.busy" />
-        <v-select v-model="access.change" :items="LEVELS" label="Who can change them" variant="outlined" density="comfortable" class="mb-2" :disabled="access.busy" />
-        <SelectField
-          v-if="access.read === 'people' || access.change === 'people'"
-          v-model="access.people"
-          :items="personItems"
-          :loading="!people.length"
-          multiple
-          chips
-          label="People"
-          variant="outlined"
-          density="comfortable"
-          :disabled="access.busy"
-        />
-        <div v-if="access.problem" class="text-error mt-2" role="alert">{{ access.problem }}</div>
-        <div class="d-flex justify-end ga-2 mt-2">
-          <v-btn variant="text" :disabled="access.busy" @click="access.open = false">Cancel</v-btn>
-          <v-btn color="primary" variant="flat" :loading="access.busy" @click="saveAccess">Save</v-btn>
-        </div>
-      </v-card>
-    </v-dialog>
+    <MercbotDialogFrame :open="access.open" :title="`Who can see ${table?.label || ''}`" :width="520" @close="access.open = access.busy">
+      <div class="text-on-surface-variant mb-4">
+        Anyone not chosen here can't open its records anywhere: in apps, here, through bots, searches, exports or scripts. Owners and admins always can.
+      </div>
+      <v-select v-model="access.read" :items="LEVELS" label="Who can see its records" variant="outlined" density="comfortable" class="mb-2" :disabled="access.busy" />
+      <v-select v-model="access.change" :items="LEVELS" label="Who can change them" variant="outlined" density="comfortable" class="mb-2" :disabled="access.busy" />
+      <SelectField
+        v-if="access.read === 'people' || access.change === 'people'"
+        v-model="access.people"
+        :items="personItems"
+        :loading="!people.length"
+        multiple
+        chips
+        label="People"
+        variant="outlined"
+        density="comfortable"
+        :disabled="access.busy"
+      />
+      <div v-if="access.problem" class="text-error mt-2" role="alert">{{ access.problem }}</div>
+      <template #actions>
+        <MercbotPill :disabled="access.busy" @click="access.open = false">Cancel</MercbotPill>
+        <MercbotPill v-pending="access.busy" tone="dark" @click="saveAccess">Save</MercbotPill>
+      </template>
+    </MercbotDialogFrame>
 
-    <v-dialog v-model="importing.open" max-width="560" :persistent="importing.busy">
-      <v-card rounded="lg" class="pa-4">
-        <div class="mb-2">Import into {{ table?.label }}</div>
-        <div class="text-on-surface-variant mb-4">
-          A .csv or .xlsx file whose first row names the fields. Each row becomes a new record. If any row has a problem, nothing is added.
-        </div>
-        <v-file-input :model-value="importing.file" accept=".csv,.xlsx" label="File" density="comfortable" variant="outlined" prepend-icon="" prepend-inner-icon="$uploadArrow" hide-details :disabled="importing.busy" @update:model-value="readFile" />
-        <template v-if="importing.match && !importing.problem">
-          <div class="mt-4">{{ importing.rows.length }} row{{ importing.rows.length === 1 ? "" : "s" }}. Filling: {{ usedColumns.join(", ") }}.</div>
-          <div v-if="importing.match.ignored.length" class="text-on-surface-variant mt-1">Not used (no field with that name): {{ importing.match.ignored.join(", ") }}.</div>
-          <div v-if="importing.match.calculated.length" class="text-on-surface-variant mt-1">Not used (calculated, worked out again): {{ importing.match.calculated.join(", ") }}.</div>
-          <v-alert v-if="importing.match.missing.length" type="warning" variant="tonal" density="compact" class="mt-3">
-            Required, but no column: {{ importing.match.missing.map((field) => field.label).join(", ") }}.
-          </v-alert>
-        </template>
-        <v-alert v-if="importing.problem" type="error" variant="tonal" density="compact" class="mt-3">{{ importing.problem }}</v-alert>
-        <v-alert v-if="importing.errors.length" type="error" variant="tonal" density="compact" class="mt-3">
-          <div class="mb-1">{{ importing.problem ? "" : "Nothing was imported. " }}Fix these rows and try again:</div>
-          <div v-for="error in importing.errors" :key="`${error.row}-${error.message}`">Row {{ error.row }}: {{ error.message }}</div>
+    <MercbotDialogFrame :open="importing.open" :title="`Import into ${table?.label || ''}`" :width="560" :frame="{ 'data-testid': 'apps-table-import' }" @close="importing.open = importing.busy">
+      <div class="text-on-surface-variant mb-4">
+        A .csv or .xlsx file whose first row names the fields. Each row becomes a new record. If any row has a problem, nothing is added.
+      </div>
+      <v-file-input :model-value="importing.file" accept=".csv,.xlsx" label="File" density="comfortable" variant="outlined" prepend-icon="" prepend-inner-icon="$uploadArrow" hide-details :disabled="importing.busy" @update:model-value="readFile" />
+      <template v-if="importing.match && !importing.problem">
+        <div class="mt-4">{{ importing.rows.length }} row{{ importing.rows.length === 1 ? "" : "s" }}. Filling: {{ usedColumns.join(", ") }}.</div>
+        <div v-if="importing.match.ignored.length" class="text-on-surface-variant mt-1">Not used (no field with that name): {{ importing.match.ignored.join(", ") }}.</div>
+        <div v-if="importing.match.calculated.length" class="text-on-surface-variant mt-1">Not used (calculated, worked out again): {{ importing.match.calculated.join(", ") }}.</div>
+        <v-alert v-if="importing.match.missing.length" type="warning" variant="tonal" density="compact" class="mt-3">
+          Required, but no column: {{ importing.match.missing.map((field) => field.label).join(", ") }}.
         </v-alert>
-        <div class="d-flex justify-end ga-2 mt-4">
-          <v-btn variant="text" :disabled="importing.busy" @click="importing.open = false">Cancel</v-btn>
-          <v-btn v-pending="importing.busy" color="primary" variant="flat" :disabled="!importing.rows.length || !usedColumns.length || Boolean(importing.problem)" @click="runImport">
-            {{ `Import ${importing.rows.length || ""} record${importing.rows.length === 1 ? "" : "s"}` }}
-          </v-btn>
-        </div>
-      </v-card>
-    </v-dialog>
+      </template>
+      <v-alert v-if="importing.problem" type="error" variant="tonal" density="compact" class="mt-3">{{ importing.problem }}</v-alert>
+      <v-alert v-if="importing.errors.length" type="error" variant="tonal" density="compact" class="mt-3">
+        <div class="mb-1">{{ importing.problem ? "" : "Nothing was imported. " }}Fix these rows and try again:</div>
+        <div v-for="error in importing.errors" :key="`${error.row}-${error.message}`">Row {{ error.row }}: {{ error.message }}</div>
+      </v-alert>
+      <template #actions>
+        <MercbotPill :disabled="importing.busy" @click="importing.open = false">Cancel</MercbotPill>
+        <MercbotPill v-pending="importing.busy" tone="dark" :disabled="!importing.rows.length || !usedColumns.length || Boolean(importing.problem)" @click="runImport">
+          {{ `Import ${importing.rows.length || ""} record${importing.rows.length === 1 ? "" : "s"}` }}
+        </MercbotPill>
+      </template>
+    </MercbotDialogFrame>
 
     <v-navigation-drawer v-model="history.open" location="right" temporary width="420">
       <div class="pa-4">
-        <div class="mb-3">History of {{ titleOf(history.record) }}</div>
+        <h2 class="apps-table__history-title mb-3">History of {{ titleOf(history.record) }}</h2>
         <v-skeleton-loader v-if="history.loading && !history.events.length" type="list-item-two-line@3" />
         <div v-else-if="!history.events.length && !history.problem" class="text-on-surface-variant">No changes recorded.</div>
         <v-card v-for="event in history.events" :key="event.id" flat class="pa-3 mb-2">
           <div><strong>{{ actorName(event.actor) }}</strong> {{ what[event.action] || event.action }}</div>
-          <div class="text-on-surface-variant">{{ when(event.at) }}</div>
+          <div class="mb-text-12 text-on-surface-variant">{{ when(event.at) }}</div>
           <div v-for="(pair, fieldId) in event.changes" :key="fieldId">
             {{ fieldById(fieldId)?.label || "A removed field" }}:
             <span v-if="event.action === 'update'" class="text-on-surface-variant">{{ showValue(fieldById(fieldId), pair[0]) }} → </span>{{ showValue(fieldById(fieldId), pair[1]) }}
@@ -465,13 +461,40 @@ const titleOf = (record) => (record ? String(record[table.value?.titleFieldId] ?
 </template>
 
 <style scoped>
+/* My data's own words are ordinary UI text, 13px (docs/ui-style.md, section 2), where the page's would be 16. */
+.apps-table {
+  font-size: 13px;
+  line-height: 18px;
+}
 .apps-table__bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 12px;
   padding: 8px 16px;
-  border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-bottom: 1px solid rgb(var(--v-theme-outline-variant));
+}
+/* The table's name heads the page: 15px at 600, one line (section 2). */
+.apps-table__title {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.apps-table__history-title {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.apps-table__switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
 }
 .apps-table__main {
   padding: 24px;

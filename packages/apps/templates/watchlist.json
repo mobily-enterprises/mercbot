@@ -77,11 +77,6 @@
           "screen": "board",
           "label": "To watch",
           "icon": "star"
-        },
-        {
-          "screen": "titles",
-          "label": "All",
-          "icon": "notes"
         }
       ]
     },
@@ -89,84 +84,95 @@
       "board": {
         "content": [
           {
-            "type": "records",
-            "kind": "list",
-            "from": "watchlist",
-            "where": "=status == \"Watching\"",
-            "sort": "title",
-            "name": "title",
-            "title": "=row.title",
-            "overline": "=row.kind",
-            "supporting": "=line(row.where_to_watch, row.suggested_by)",
-            "image": "=row.title",
-            "colour": "=kind_colour(row.kind)",
-            "chip": {
-              "value": "Watching",
-              "tone": "primary"
-            },
-            "open": "title",
-            "add": false,
-            "search": "Find a title",
-            "empty": "Nothing on the go: start something from Want to watch below."
-          },
-          {
-            "type": "records",
-            "kind": "list",
-            "from": "watchlist",
-            "where": "=status == \"\" || status == \"Want to watch\"",
-            "sort": "title",
-            "label": "Want to watch",
-            "icon": "star",
-            "name": "title",
-            "title": "=row.title",
-            "overline": "=row.kind",
-            "supporting": "=line(row.where_to_watch, row.suggested_by)",
-            "image": "=row.title",
-            "colour": "=kind_colour(row.kind)",
-            "open": "title",
-            "preset": {
-              "status": "Want to watch"
-            },
-            "fields": [
-              "title",
-              "kind",
+            "type": "tabs",
+            "tabs": [
               {
-                "field": "where_to_watch",
-                "label": "Where to watch"
+                "title": "To watch",
+                "content": [
+                  {
+                    "type": "records",
+                    "kind": "list",
+                    "from": "watchlist",
+                    "where": "=status == \"Watching\"",
+                    "sort": "title",
+                    "name": "title",
+                    "title": "=row.title",
+                    "overline": "=row.kind",
+                    "supporting": "=line(row.where_to_watch, row.suggested_by)",
+                    "image": "=row.title",
+                    "colour": "=kind_colour(row.kind)",
+                    "chip": {
+                      "value": "Watching",
+                      "tone": "primary"
+                    },
+                    "open": "title",
+                    "add": false,
+                    "search": "Find a title",
+                    "empty": "Nothing on the go: start something from Want to watch below."
+                  },
+                  {
+                    "type": "records",
+                    "kind": "list",
+                    "from": "watchlist",
+                    "where": "=status == \"\" || status == \"Want to watch\"",
+                    "sort": "title",
+                    "label": "Want to watch",
+                    "icon": "star",
+                    "name": "title",
+                    "title": "=row.title",
+                    "overline": "=row.kind",
+                    "supporting": "=line(row.where_to_watch, row.suggested_by)",
+                    "image": "=row.title",
+                    "colour": "=kind_colour(row.kind)",
+                    "open": "title",
+                    "preset": {
+                      "status": "Want to watch"
+                    },
+                    "fields": [
+                      "title",
+                      "kind",
+                      {
+                        "field": "where_to_watch",
+                        "label": "Where to watch"
+                      },
+                      {
+                        "field": "suggested_by",
+                        "label": "Suggested by"
+                      },
+                      "year",
+                      "tags",
+                      "notes"
+                    ],
+                    "empty": "Nothing waiting: add what people suggest."
+                  }
+                ]
               },
               {
-                "field": "suggested_by",
-                "label": "Suggested by"
-              },
-              "year",
-              "tags",
-              "notes"
-            ],
-            "empty": "Nothing waiting: add what people suggest."
-          }
-        ]
-      },
-      "titles": {
-        "content": [
-          {
-            "type": "records",
-            "kind": "list",
-            "from": "watchlist",
-            "sort": "title",
-            "name": "title",
-            "title": "=row.title",
-            "overline": "=row.kind",
-            "supporting": "=line(row.where_to_watch, row.suggested_by)",
-            "image": "=row.title",
-            "colour": "=kind_colour(row.kind)",
-            "chip": {
-              "value": "=row.status == \"Watched\" && row.rating > 0.0 ? string(int(row.rating)) + \" of 5\" : (row.status == \"\" ? \"Want to watch\" : row.status)",
-              "tone": "=status_tone(row.status)"
-            },
-            "open": "title",
-            "add": false,
-            "search": "Find a title",
-            "empty": "Nothing on the list yet: add films and shows under To watch."
+                "title": "All",
+                "content": [
+                  {
+                    "type": "records",
+                    "kind": "list",
+                    "from": "watchlist",
+                    "sort": "title",
+                    "name": "title",
+                    "title": "=row.title",
+                    "overline": "=row.kind",
+                    "supporting": "=line(row.where_to_watch, row.suggested_by)",
+                    "image": "=row.title",
+                    "colour": "=kind_colour(row.kind)",
+                    "chip": {
+                      "value": "=row.status == \"Watched\" && row.rating > 0.0 ? string(int(row.rating)) + \" of 5\" : (row.status == \"\" ? \"Want to watch\" : row.status)",
+                      "tone": "=status_tone(row.status)"
+                    },
+                    "open": "title",
+                    "add": false,
+                    "search": "Find a title",
+                    "empty": "Nothing on the list yet: add films and shows under To watch."
+                  }
+                ]
+              }
+            ]
           }
         ]
       },
@@ -323,7 +329,7 @@
         "params": [
           "status"
         ],
-        "formula": "=status == \"Watching\" ? \"primary\" : status == \"Watched\" ? \"success\" : status == \"Gave up\" ? \"neutral\" : \"purple\""
+        "formula": "=status == \"Watching\" ? \"primary\" : status == \"Watched\" ? \"success\" : status == \"Gave up\" ? \"neutral\" : \"neutral\""
       },
       "line": {
         "params": [
@@ -387,7 +393,7 @@
         ],
         "steps": [
           {
-            "press": "content/3/onOpen",
+            "press": "content/0/tabs/0/content/3/onOpen",
             "row": {
               "title": "Spirited Away"
             },
@@ -420,7 +426,6 @@
         "today": "2026-06-08",
         "steps": [
           {
-            "screen": "titles",
             "expect": {
               "shows": [
                 "Nothing on the list yet: add films and shows under To watch."

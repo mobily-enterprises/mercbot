@@ -3,6 +3,7 @@ import { onMounted, ref, watch } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { pluginsApi } from "./pluginsApi.js";
 import { saidByServer } from "./accountApi.js";
+import MercbotPill from "./MercbotPill.vue";
 
 // Who each of the home's people is at an app connected with the home's API credentials (D-93): the person's own (by
 // their email address, or the user they pick, which an owner or admin confirms), and for owners and admins everyone's,
@@ -86,7 +87,7 @@ function state(person) {
     <div class="mb-people__box">
       <p v-if="!me && loadProblem" class="mb-people__line" role="alert">
         {{ loadProblem }}
-        <button type="button" class="mb-people__pill" @click="load">Try again</button>
+        <MercbotPill @click="load">Try again</MercbotPill>
       </p>
       <v-skeleton-loader v-else-if="!me" type="text" class="mb-people__loading" aria-label="Checking who you are" />
       <template v-else-if="me.person">
@@ -94,11 +95,11 @@ function state(person) {
           <strong>{{ me.person.name }}</strong><template v-if="me.via === 'email'">, by your email address</template><template v-else>, picked and confirmed</template>.
           Your bots read only your {{ plugin.name }} teams: {{ me.person.teams.map((team) => team.name).join(", ") || "none yet" }}.
         </p>
-        <button v-if="me.via === 'picked'" type="button" class="mb-people__pill" v-pending="busy" @click="forget('me')">That's not me</button>
+        <MercbotPill v-if="me.via === 'picked'" v-pending="busy" @click="forget('me')">That's not me</MercbotPill>
       </template>
       <template v-else-if="me.asked">
         <p class="mb-people__line">You picked <strong>{{ me.asked.name }}</strong>. An owner or admin of the home confirms it before your bots read {{ plugin.name }}.</p>
-        <button type="button" class="mb-people__pill" v-pending="busy" @click="forget('me')">Cancel</button>
+        <MercbotPill v-pending="busy" @click="forget('me')">Cancel</MercbotPill>
       </template>
       <template v-else>
         <p class="mb-people__line">
@@ -108,13 +109,13 @@ function state(person) {
         </p>
         <form v-if="!me.taken" class="mb-people__search" @submit.prevent="search">
           <input v-model="words" :aria-label="`Find yourself in ${plugin.name}`" placeholder="Your name or email" maxlength="100">
-          <button v-pending="busy" type="submit" class="mb-people__pill" :disabled="words.trim().length < 2">Find</button>
+          <MercbotPill v-pending="busy" type="submit" :disabled="words.trim().length < 2">Find</MercbotPill>
         </form>
         <ul v-if="found" class="mb-people__list">
           <li v-if="!found.length" class="mb-people__line">No one found.</li>
           <li v-for="user in found" :key="user.id" class="mb-people__row">
             <span>{{ user.name }}<span class="mb-people__sub">{{ user.email }}</span></span>
-            <button type="button" class="mb-people__pill" v-pending="busy" @click="pick(user)">This is me</button>
+            <MercbotPill v-pending="busy" @click="pick(user)">This is me</MercbotPill>
           </li>
         </ul>
       </template>
@@ -127,10 +128,10 @@ function state(person) {
         <li v-for="person in people" :key="person.id" class="mb-people__row">
           <span>{{ person.name }}<span class="mb-people__sub">{{ state(person) }}</span></span>
           <template v-if="person.asked">
-            <button type="button" class="mb-people__pill mb-people__pill--primary" v-pending="busy" @click="confirm(person)">Confirm</button>
-            <button type="button" class="mb-people__pill" v-pending="busy" @click="forget(person.id)">Refuse</button>
+            <MercbotPill v-pending="busy" tone="dark" @click="confirm(person)">Confirm</MercbotPill>
+            <MercbotPill v-pending="busy" @click="forget(person.id)">Refuse</MercbotPill>
           </template>
-          <button v-else-if="person.via === 'picked'" type="button" class="mb-people__pill" v-pending="busy" @click="forget(person.id)">Undo</button>
+          <MercbotPill v-else-if="person.via === 'picked'" v-pending="busy" @click="forget(person.id)">Undo</MercbotPill>
         </li>
       </ul>
     </template>

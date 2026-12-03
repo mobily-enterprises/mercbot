@@ -292,8 +292,8 @@ function onKeydown(event) {
   align-items: center;
   gap: 6px;
   height: 48px;
-  padding: 0 17px;
-  border-bottom: 1px solid rgb(var(--v-theme-surface-variant));
+  padding: 0 16px;
+  border-bottom: 1px solid rgb(var(--v-theme-outline-variant));
   color: rgb(var(--v-theme-on-surface-variant));
 }
 
@@ -317,7 +317,7 @@ function onKeydown(event) {
 .mb-palette__list {
   flex: 1;
   margin: 0;
-  padding: 8px 9px;
+  padding: 8px;
   overflow-y: auto;
   list-style: none;
   scrollbar-width: thin;
@@ -327,10 +327,10 @@ function onKeydown(event) {
   display: flex;
   align-items: center;
   gap: 12px;
-  height: 45px;
+  height: 44px;
   margin-bottom: 6px;
   padding: 0 8px;
-  border-radius: 10px;
+  border-radius: 8px;
   cursor: pointer;
 }
 
@@ -355,21 +355,24 @@ function onKeydown(event) {
   justify-content: center;
   width: 20px;
   height: 20px;
-  border-radius: 6px;
+  border-radius: 8px;
   background: rgb(var(--v-theme-surface-container-high));
   color: rgb(var(--v-theme-on-surface-variant));
 }
 
+/* A routine: its clock in a circle, on the secondary container (the link role is for links, docs/ui-style.md section 1). */
 .mb-palette__clock {
   border-radius: 50%;
-  background: rgba(var(--v-theme-link), 0.12);
-  color: rgb(var(--v-theme-link));
+  background: rgb(var(--v-theme-secondary-container));
+  color: rgb(var(--v-theme-on-secondary-container));
 }
 
+/* Initials at the type scale's smallest size, 11px/600 (section 2), in a 20px circle. */
 .mb-palette__person {
   border-radius: 50%;
-  font-size: 8px;
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
 .mb-palette__text {
@@ -395,7 +398,7 @@ function onKeydown(event) {
 }
 
 .mb-palette__title b {
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .mb-palette__secondary {
@@ -407,14 +410,10 @@ function onKeydown(event) {
   white-space: nowrap;
 }
 
-.v-theme--dark .mb-palette__secondary {
-  color: rgb(var(--v-theme-on-surface-variant));
-}
-
 .mb-palette__tag {
   flex: none;
   padding: 0 6px;
-  border-radius: 6px;
+  border-radius: 8px;
   background: rgb(var(--v-theme-surface-container-high));
   font-size: 11px;
   line-height: 16px;
@@ -429,7 +428,7 @@ function onKeydown(event) {
   flex: none;
   width: 20px;
   height: 20px;
-  border-radius: 6px;
+  border-radius: 8px;
   background: rgb(var(--v-theme-surface-container-high));
 }
 
@@ -460,7 +459,7 @@ function onKeydown(event) {
 .mb-palette__nothing {
   flex: none;
   margin: 0;
-  padding: 12px 17px 4px;
+  padding: 12px 16px 4px;
   font-size: 12px;
   color: rgb(var(--v-theme-on-surface-variant));
 }

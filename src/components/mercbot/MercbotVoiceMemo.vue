@@ -74,7 +74,7 @@ onBeforeUnmount(() => audio.pause());
 .mb-memo {
   max-width: 400px;
   padding: 8px 10px;
-  border-radius: 18px;
+  border-radius: 16px;
   background: rgb(var(--v-theme-surface-container-high));
 }
 
@@ -143,6 +143,13 @@ onBeforeUnmount(() => audio.pause());
   background: transparent;
   color: rgb(var(--v-theme-on-surface-variant));
   cursor: pointer;
+}
+
+.mb-memo__play:focus-visible,
+.mb-memo__speed:focus-visible,
+.mb-memo__expand:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 
 .mb-memo__problem {

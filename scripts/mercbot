@@ -149,7 +149,7 @@ mercbot_open() {
     mercbot_fail "Mercbot isn't running. Start it with: mercbot start"
   fi
   page="$(mktemp "$MERCBOT_DATA_DIR/open.XXXXXX")"
-  printf '<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=%s/open?key=%s"><title>Mercbot</title></html>\n' \
+  printf '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="color-scheme" content="light dark"><meta http-equiv="refresh" content="0;url=%s/open?key=%s"><title>Mercbot</title></html>\n' \
     "$(mercbot_address)" "$key" >"$page"
   mv -f "$page" "$MERCBOT_DATA_DIR/open.html"
   if xdg-open "$MERCBOT_DATA_DIR/open.html" >/dev/null 2>&1; then

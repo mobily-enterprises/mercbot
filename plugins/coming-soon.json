@@ -285,7 +285,7 @@
       "Sales"
     ],
     "description": "Prepare proposals and contracts and track when they get signed.",
-    "color": "#248567",
+    "color": "#0B7A5B",
     "icon": "notes",
     "logo": null,
     "tier": 2,
@@ -417,7 +417,7 @@
       "Marketing"
     ],
     "description": "Write broadcasts to your subscribers and grow your email list.",
-    "color": "#FB6970",
+    "color": "#B3261E",
     "icon": "email",
     "logo": null,
     "tier": 2,
@@ -945,7 +945,7 @@
       "Design"
     ],
     "description": "Create presentations, documents and simple web pages from an outline.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "slides",
     "logo": null,
     "tier": 2,
@@ -1221,7 +1221,7 @@
       "Productivity"
     ],
     "description": "Keep track of team check-ins, reviews and people updates.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "contacts",
     "logo": null,
     "tier": 2,
@@ -1393,7 +1393,7 @@
       "Sales"
     ],
     "description": "Find emails and phone numbers for a list of contacts.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "contacts",
     "logo": null,
     "tier": 3,
@@ -1955,7 +1955,7 @@
       "Research"
     ],
     "description": "Run usability studies and review what testers said.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "data",
     "logo": null,
     "tier": 3,
@@ -2169,7 +2169,7 @@
       "Sales"
     ],
     "description": "Look up company details and how businesses are linked.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "data",
     "logo": null,
     "tier": 3,
@@ -2183,7 +2183,7 @@
       "Finance"
     ],
     "description": "Check the financial and supplier risk of companies you work with.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "data",
     "logo": null,
     "tier": 3,
@@ -2830,7 +2830,7 @@
       "Code"
     ],
     "description": "Manage resources and services in your Azure subscriptions.",
-    "color": "#0078D4",
+    "color": "#0A6FB8",
     "icon": "code",
     "logo": null,
     "tier": 5,
@@ -2843,7 +2843,7 @@
       "Code"
     ],
     "description": "Look at resources, costs and settings in your AWS account.",
-    "color": "#FF9900",
+    "color": "#A15C00",
     "icon": "code",
     "logo": null,
     "tier": 5,
@@ -3042,7 +3042,7 @@
       "Code"
     ],
     "description": "Deploy and manage cloud infrastructure from a description.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "code",
     "logo": null,
     "tier": 5,
@@ -3414,7 +3414,7 @@
       "Data"
     ],
     "description": "Explore data in notebooks and share the results.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "data",
     "logo": null,
     "tier": 5,
@@ -3479,7 +3479,7 @@
       "Code"
     ],
     "description": "Query and manage documents in Cosmos DB.",
-    "color": "#0078D4",
+    "color": "#0A6FB8",
     "icon": "data",
     "logo": null,
     "tier": 5,
@@ -3651,7 +3651,7 @@
       "Code"
     ],
     "description": "Spot problems in production from logs and traces.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "code",
     "logo": null,
     "tier": 5,
@@ -3820,7 +3820,7 @@
       "Code"
     ],
     "description": "Run security tests against your web apps and APIs.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "code",
     "logo": null,
     "tier": 5,
@@ -3846,7 +3846,7 @@
       "Code"
     ],
     "description": "Review security findings and alerts.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "code",
     "logo": null,
     "tier": 5,
@@ -3872,7 +3872,7 @@
       "Code"
     ],
     "description": "Review code changes for security issues.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "code",
     "logo": null,
     "tier": 5,
@@ -4255,7 +4255,7 @@
       "Code"
     ],
     "description": "Manage notification workflows across email, push and chat.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "inbox",
     "logo": null,
     "tier": 5,
@@ -4520,7 +4520,7 @@
       "Code"
     ],
     "description": "Find problems in React apps and suggest fixes.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "code",
     "logo": null,
     "tier": 5,
@@ -4546,7 +4546,7 @@
       "Code"
     ],
     "description": "Follow current web platform guidance when building sites.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "code",
     "logo": null,
     "tier": 5,
@@ -4586,7 +4586,7 @@
       "Design"
     ],
     "description": "Search for icons and illustrations to use in your projects.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "slides",
     "logo": null,
     "tier": 5,
@@ -4651,7 +4651,7 @@
       "Design"
     ],
     "description": "Draft interface designs from a description.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "slides",
     "logo": null,
     "tier": 5,
@@ -4835,7 +4835,7 @@
       "Code"
     ],
     "description": "Find ready-made UI components and add them to your project.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "code",
     "logo": null,
     "tier": 5,
@@ -4848,7 +4848,7 @@
       "Code"
     ],
     "description": "Use Adapter's developer tools in your projects.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "code",
     "logo": null,
     "tier": 5,
@@ -4875,7 +4875,7 @@
       "Code"
     ],
     "description": "Use Forge's developer tools in your projects.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "code",
     "logo": null,
     "tier": 5,
@@ -4901,7 +4901,7 @@
       "Code"
     ],
     "description": "Use Liquid's developer tools in your projects.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "code",
     "logo": null,
     "tier": 5,
@@ -4914,7 +4914,7 @@
       "Code"
     ],
     "description": "Use Mainframe's developer tools in your projects.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "code",
     "logo": null,
     "tier": 5,
@@ -4940,7 +4940,7 @@
       "Code"
     ],
     "description": "Use Modem's developer tools in your projects.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "code",
     "logo": null,
     "tier": 5,
@@ -4953,7 +4953,7 @@
       "Code"
     ],
     "description": "Use pstack's developer tools in your projects.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "code",
     "logo": null,
     "tier": 5,
@@ -4966,7 +4966,7 @@
       "Code"
     ],
     "description": "Use Subtext's developer tools in your projects.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "code",
     "logo": null,
     "tier": 5,
@@ -4979,7 +4979,7 @@
       "Code"
     ],
     "description": "Use Thermos's developer tools in your projects.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "code",
     "logo": null,
     "tier": 5,
@@ -4992,7 +4992,7 @@
       "Code"
     ],
     "description": "Use Volcano's developer tools in your projects.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "code",
     "logo": null,
     "tier": 5,
@@ -5018,7 +5018,7 @@
       "Code"
     ],
     "description": "Use Rewvyl's developer tools in your projects.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "code",
     "logo": null,
     "tier": 5,
@@ -5071,7 +5071,7 @@
       "Data"
     ],
     "description": "Track how people use your mobile app.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "data",
     "logo": null,
     "tier": 5,
@@ -5097,7 +5097,7 @@
       "Code"
     ],
     "description": "Use Orchestrate's developer tools in your projects.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "code",
     "logo": null,
     "tier": 5,
@@ -5215,7 +5215,7 @@
       "Code"
     ],
     "description": "Use Senselab's developer tools in your projects.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "code",
     "logo": null,
     "tier": 5,
@@ -5321,7 +5321,7 @@
       "Code"
     ],
     "description": "Use SCX AI's developer tools in your projects.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "code",
     "logo": null,
     "tier": 5,
@@ -5453,7 +5453,7 @@
       "Code"
     ],
     "description": "Help your bot learn from past work and improve over time.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "code",
     "logo": null,
     "tier": 5,
@@ -5480,7 +5480,7 @@
       "Code"
     ],
     "description": "Give your bot memory that lasts across conversations.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "data",
     "logo": null,
     "tier": 5,
@@ -5493,7 +5493,7 @@
       "Code"
     ],
     "description": "Keep a lasting memory your bot can draw on.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "data",
     "logo": null,
     "tier": 5,
@@ -5600,7 +5600,7 @@
       "Research"
     ],
     "description": "Pull context from the web for your bot's research.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "search",
     "logo": null,
     "tier": 5,
@@ -5613,7 +5613,7 @@
       "Research"
     ],
     "description": "Search the web and get answers with sources.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "search",
     "logo": null,
     "tier": 5,
@@ -5626,7 +5626,7 @@
       "Research"
     ],
     "description": "Use Treg's data tools in your bot's research.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "search",
     "logo": null,
     "tier": 5,
@@ -5693,7 +5693,7 @@
       "Research"
     ],
     "description": "Use Monid's data tools in your bot's research.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "search",
     "logo": null,
     "tier": 5,
@@ -5798,7 +5798,7 @@
       "Research"
     ],
     "description": "Use Blackbird Concierge's tools in your bot's work.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "search",
     "logo": null,
     "tier": 5,
@@ -5811,7 +5811,7 @@
       "Sales"
     ],
     "description": "Work with partner programmes and shared deals.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "crm",
     "logo": null,
     "tier": 5,
@@ -5824,7 +5824,7 @@
       "Sales"
     ],
     "description": "Track partner accounts, deals and performance.",
-    "color": "#6B7280",
+    "color": "#4A5B68",
     "icon": "crm",
     "logo": null,
     "tier": 5,

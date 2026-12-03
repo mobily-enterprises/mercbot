@@ -3,7 +3,7 @@
   "name": "Study",
   "icon": "star",
   "glyph": "school",
-  "color": "#6D28D9",
+  "color": "#7E3FB2",
   "audiences": [
     "family",
     "personal"
@@ -3324,12 +3324,6 @@
                 "text": "Add the book's file with Edit, and I'll read it."
               }
             ],
-            "chips": [
-              {
-                "value": "=book_state(row.contents_status, row.parts, row.parts_read, row.file)",
-                "tone": "=row.contents_status == \"Problem\" ? \"danger\" : row.contents_status == \"Reading\" && row.parts > 0.0 && row.parts_read >= row.parts ? \"success\" : \"primary\""
-              }
-            ],
             "fields": [
               {
                 "field": "author",
@@ -4181,7 +4175,8 @@
             "chips": [
               {
                 "value": "=lesson_state(row.status, data.mine, row.id)",
-                "tone": "=row.status == \"Writing\" ? \"warning\" : my_done(data.mine, row.id) ? \"success\" : \"primary\""
+                "tone": "=row.status == \"Writing\" ? \"warning\" : my_done(data.mine, row.id) ? \"success\" : \"primary\"",
+                "showIf": "=row.status != \"Writing\""
               },
               {
                 "value": "=stars_words(stars_in(data.mine))",
@@ -4631,7 +4626,7 @@
         ]
       }
     },
-    "style": ":root { font-family: ui-rounded, \"SF Pro Rounded\", \"Nunito\", \"Quicksand\", \"Segoe UI\", system-ui, sans-serif; }\n.x-lesson-text > span {\n  display: block;\n  max-width: 68ch;\n  white-space: pre-line;\n  font-size: 1.1rem;\n  line-height: 1.7;\n  padding: 20px 24px;\n  border-radius: 24px;\n  background: rgba(var(--v-theme-tertiary-container), 0.5);\n  color: rgb(var(--v-theme-on-surface));\n}\n.x-question > span {\n  display: block;\n  max-width: 32ch;\n  margin: 8px auto;\n  padding: 18px 22px;\n  border-radius: 24px;\n  text-align: center;\n  font-weight: 700;\n  line-height: 1.3;\n  background: rgba(var(--v-theme-secondary-container), 0.6);\n  color: rgb(var(--v-theme-on-secondary-container));\n}\n@media (max-width: 600px) {\n  .x-lesson-text > span { padding: 16px 18px; font-size: 1.05rem; }\n}\n",
+    "style": ".x-lesson-text > span {\n  display: block;\n  max-width: 68ch;\n  white-space: pre-line;\n  padding: 16px;\n  border-radius: 12px;\n  background: rgba(var(--v-theme-tertiary-container), 0.5);\n  color: rgb(var(--v-theme-on-surface));\n}\n.x-question > span {\n  display: block;\n  max-width: 32ch;\n  margin: 8px auto;\n  padding: 16px;\n  border-radius: 12px;\n  text-align: center;\n  font-weight: 600;\n  background: rgba(var(--v-theme-secondary-container), 0.6);\n  color: rgb(var(--v-theme-on-secondary-container));\n}\n",
     "tests": [
       {
         "name": "A first visit says how to start a course, and the form to make one opens",

@@ -3,6 +3,7 @@ import os from "node:os";
 import { hashPassword, verifyPassword } from "@jskit-ai/auth-provider-local-core/server/lib/index";
 import { defineFeature } from "@jskit-ai/kernel/server/features";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
+import { serverPage } from "@local/account/server-page";
 import { SINGLE_USER_EMAIL } from "@local/account/this-copy";
 import { KEY_COOKIE, cookieOf } from "./gate.js";
 import { keyMatcher, loadKey, passwordOf } from "./key.js";
@@ -10,9 +11,9 @@ import { keyMatcher, loadKey, passwordOf } from "./key.js";
 // The browser keeps the key's cookie as long as browsers allow (400 days); `mercbot new-key` ends it sooner.
 const KEY_COOKIE_OPTIONS = Object.freeze({ path: "/", httpOnly: true, sameSite: "strict", maxAge: 400 * 24 * 60 * 60 });
 // Leaves /open?key=… for Mercbot itself, from its own page, so the key's SameSite=Strict cookie goes with it (a redirect
-// from a page opened elsewhere, such as the file `mercbot open` opens, would go without it).
-const OPENED = '<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/">'
-  + "<title>Mercbot</title><p><a href=\"/\">Open Mercbot</a></p></html>\n";
+// from a page opened elsewhere, such as the file `mercbot open` opens, would go without it). In Mercbot's look
+// (serverPage.js), so the moment it shows is the device's light or dark, never a white flash.
+const OPENED = serverPage({ title: "Mercbot", head: '<meta http-equiv="refresh" content="0;url=/">', body: '<p><a href="/">Open Mercbot</a></p>' });
 
 /**
  * Who runs this copy (`mercbot.copy-runners`): its one person, and nobody else.

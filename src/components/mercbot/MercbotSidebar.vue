@@ -321,7 +321,7 @@ const paths = usePaths();
   margin-bottom: 4px;
   padding: 0;
   border: 0;
-  border-radius: 10px;
+  border-radius: 8px;
   background: transparent;
   font: inherit;
   color: rgb(var(--v-theme-on-surface));
@@ -343,7 +343,7 @@ const paths = usePaths();
   background: rgb(var(--v-theme-surface-container-highest));
   color: rgb(var(--v-theme-on-surface-variant));
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .mb-bot--switching {
@@ -386,7 +386,7 @@ const paths = usePaths();
   border-radius: 4px;
   background: rgb(var(--v-theme-surface));
   box-shadow: 0 0 0 1px rgb(var(--v-theme-outline-variant));
-  font: 600 10px/16px var(--v-font-body);
+  font: 600 11px/16px var(--v-font-body);
   color: rgb(var(--v-theme-on-surface-variant));
 }
 
@@ -424,7 +424,7 @@ const paths = usePaths();
   width: 34px;
   margin-left: auto;
   padding: 0;
-  border-radius: 9px;
+  border-radius: 8px;
   color: rgb(var(--v-theme-on-surface-variant));
 }
 
@@ -439,7 +439,7 @@ const paths = usePaths();
 
 .mb-apps__label {
   flex: none;
-  font-size: 15px;
+  font-size: 13px;
   white-space: nowrap;
 }
 

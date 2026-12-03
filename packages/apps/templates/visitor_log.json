@@ -95,11 +95,6 @@
           "icon": "person"
         },
         {
-          "screen": "visits",
-          "label": "All visits",
-          "icon": "search"
-        },
-        {
           "screen": "sign_in",
           "label": "Sign-in page",
           "icon": "open"
@@ -110,77 +105,87 @@
       "here": {
         "content": [
           {
-            "type": "records",
-            "kind": "list",
-            "from": "office_visits",
-            "where": "=status == \"Here\"",
-            "name": "visit",
-            "title": "=row.name",
-            "overline": "=row.company",
-            "image": "=row.name",
-            "colour": "=purpose_colour(row.purpose)",
-            "open": "visit",
-            "add": false,
-            "sort": "-arrived",
-            "supporting": "=\"Visiting \" + row.visiting + (row.arrived != \"\" ? \" · since \" + formatDate(row.arrived, \"HH:mm\") : \"\")",
-            "chip": {
-              "value": "=row.purpose",
-              "tone": "=purpose_colour(row.purpose)"
-            },
-            "tick": {
-              "checked": "=row.status == \"Left\"",
-              "do": [
-                {
-                  "update": {
-                    "record": "=row",
-                    "set": {
-                      "status": "Left",
-                      "left_at": "=now()"
-                    }
+            "type": "tabs",
+            "tabs": [
+              {
+                "title": "Here now",
+                "content": [
+                  {
+                    "type": "records",
+                    "kind": "list",
+                    "from": "office_visits",
+                    "where": "=status == \"Here\"",
+                    "name": "visit",
+                    "title": "=row.name",
+                    "overline": "=row.company",
+                    "image": "=row.name",
+                    "colour": "=purpose_colour(row.purpose)",
+                    "open": "visit",
+                    "add": false,
+                    "sort": "-arrived",
+                    "supporting": "=\"Visiting \" + row.visiting + (row.arrived != \"\" ? \" · since \" + formatDate(row.arrived, \"HH:mm\") : \"\")",
+                    "chip": {
+                      "value": "=row.purpose",
+                      "tone": "=purpose_colour(row.purpose)"
+                    },
+                    "tick": {
+                      "checked": "=row.status == \"Left\"",
+                      "do": [
+                        {
+                          "update": {
+                            "record": "=row",
+                            "set": {
+                              "status": "Left",
+                              "left_at": "=now()"
+                            }
+                          }
+                        },
+                        {
+                          "notify": "=row.name + \" has left\""
+                        }
+                      ],
+                      "undo": [
+                        {
+                          "update": {
+                            "record": "=row",
+                            "set": {
+                              "status": "Here",
+                              "left_at": null
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    "empty": "Nobody's signed in right now: visitors sign in on the Sign-in page."
                   }
-                },
-                {
-                  "notify": "=row.name + \" has left\""
-                }
-              ],
-              "undo": [
-                {
-                  "update": {
-                    "record": "=row",
-                    "set": {
-                      "status": "Here",
-                      "left_at": null
-                    }
+                ]
+              },
+              {
+                "title": "All visits",
+                "content": [
+                  {
+                    "type": "records",
+                    "kind": "list",
+                    "from": "office_visits",
+                    "name": "visit",
+                    "title": "=row.name",
+                    "overline": "=row.company",
+                    "image": "=row.name",
+                    "open": "visit",
+                    "add": false,
+                    "sort": "-arrived",
+                    "supporting": "=\"Visiting \" + row.visiting",
+                    "groupBy": "=formatDate(row.arrived, \"d MMM yyyy\")",
+                    "chip": {
+                      "value": "=row.status",
+                      "tone": "=row.status == \"Here\" ? \"success\" : \"neutral\""
+                    },
+                    "search": "Find a visitor",
+                    "empty": "No visits yet: visitors sign in on the Sign-in page."
                   }
-                }
-              ]
-            },
-            "empty": "Nobody's signed in right now."
-          }
-        ]
-      },
-      "visits": {
-        "content": [
-          {
-            "type": "records",
-            "kind": "list",
-            "from": "office_visits",
-            "name": "visit",
-            "title": "=row.name",
-            "overline": "=row.company",
-            "image": "=row.name",
-            "colour": "=purpose_colour(row.purpose)",
-            "open": "visit",
-            "add": false,
-            "sort": "-arrived",
-            "supporting": "=\"Visiting \" + row.visiting",
-            "groupBy": "=formatDate(row.arrived, \"d MMM yyyy\")",
-            "chip": {
-              "value": "=row.status",
-              "tone": "=row.status == \"Here\" ? \"success\" : \"neutral\""
-            },
-            "search": "Find a visitor",
-            "empty": "No visits yet: visitors sign in on the Sign-in page."
+                ]
+              }
+            ]
           }
         ]
       },
@@ -403,7 +408,7 @@
             }
           },
           {
-            "press": "content/0/leading/checkbox/do",
+            "press": "content/0/tabs/0/content/0/leading/checkbox/do",
             "row": {
               "name": "Dan Lee"
             },
@@ -418,7 +423,7 @@
                 }
               ],
               "hides": [
-                "Dan Lee"
+                "Visiting Ana · since 09:15"
               ]
             }
           }
@@ -456,7 +461,6 @@
         "today": "2026-06-08",
         "steps": [
           {
-            "screen": "visits",
             "expect": {
               "shows": [
                 "No visits yet: visitors sign in on the Sign-in page."

@@ -4,13 +4,13 @@ import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { errorText } from "@/components/apps/appsApi.js";
 import { whenText } from "@/components/apps/appRuntime.js";
 import { pagesApi } from "./filesApi.js";
-import { useReturnFocus } from "./useReturnFocus.js";
+import MercbotDialogFrame from "./MercbotDialogFrame.vue";
 
 // A page's versions (D-63, D-74), as views have them: every save, change and restore is kept, newest
 // first, and Restore brings an earlier one back as the newest. Its link, if it has one, stays the same. A Restore is sent
-// once: its button says Restoring… and is pending (v-pending) until the answer, and the others wait for it.
+// once: its button says Restoring… and is pending (v-pending) until the answer, and the others wait for it. Mercbot's
+// dialog frame (docs/ui-style.md, section 6) holds them, the list's shape showing while it's read (section 9).
 const open = defineModel({ type: Boolean, default: false });
-useReturnFocus(open);
 const props = defineProps({
   botId: { type: String, required: true },
   // The chat whose folder holds it, or null (MercbotPageFrame).
@@ -62,27 +62,48 @@ async function restore(version) {
 </script>
 
 <template>
-  <v-dialog v-model="open" max-width="480">
-    <v-card class="pa-4">
-      <div class="mb-2">Versions of {{ title }}</div>
-      <v-progress-linear v-if="!versions" indeterminate />
-      <p v-else-if="!versions.length && !problem">This page has no saved versions yet.</p>
-      <v-list v-else density="compact">
-        <v-list-item
-          v-for="version in versions"
-          :key="version.id"
-          :title="`${label(version)}${version.current ? ' (showing)' : ''}`"
-          :subtitle="whenText(version.at)"
-        >
-          <template #append>
-            <v-btn v-if="!version.current" v-pending="Boolean(restoring)" variant="text" size="small" @click="restore(version)">{{ restoreLabel(version) }}</v-btn>
-          </template>
-        </v-list-item>
-      </v-list>
-      <p v-if="problem" class="text-error mt-2" role="alert">{{ problem }}</p>
-      <div class="d-flex justify-end mt-2">
-        <v-btn variant="text" size="small" @click="open = false">Close</v-btn>
-      </div>
-    </v-card>
-  </v-dialog>
+  <MercbotDialogFrame :open="open" :title="`Versions of ${title}`" :width="480" @close="open = false">
+    <div v-if="!versions" aria-busy="true"><v-skeleton-loader type="list-item-two-line@3" class="mb-versions__loading" aria-hidden="true" /></div>
+    <p v-else-if="!versions.length && !problem" class="mb-versions__empty">This page has no saved versions yet.</p>
+    <v-list v-else density="compact" class="mb-versions__list">
+      <v-list-item
+        v-for="version in versions"
+        :key="version.id"
+        :title="`${label(version)}${version.current ? ' (showing)' : ''}`"
+        :subtitle="whenText(version.at)"
+      >
+        <template #append>
+          <v-btn v-if="!version.current" v-pending="Boolean(restoring)" variant="text" size="small" @click="restore(version)">{{ restoreLabel(version) }}</v-btn>
+        </template>
+      </v-list-item>
+    </v-list>
+    <p v-if="problem" class="mb-versions__problem" role="alert">{{ problem }}</p>
+    <template #actions>
+      <button type="button" class="mb-set-pill" @click="open = false">Close</button>
+    </template>
+  </MercbotDialogFrame>
 </template>
+
+<style scoped>
+.mb-versions__loading,
+.mb-versions__list {
+  background: transparent;
+}
+
+.mb-versions__list {
+  margin: 0 -8px;
+  padding: 0;
+}
+
+.mb-versions__empty {
+  margin: 0;
+  font-size: 13px;
+  color: rgb(var(--v-theme-on-surface-variant));
+}
+
+.mb-versions__problem {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: rgb(var(--v-theme-error));
+}
+</style>

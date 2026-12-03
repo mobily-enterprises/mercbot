@@ -110,7 +110,7 @@ function startNewHome() {
   height: 30px;
   padding: 0 4px 0 2px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 8px;
   background: transparent;
   color: rgb(var(--v-theme-on-surface));
   font: inherit;
@@ -140,7 +140,7 @@ function startNewHome() {
   justify-content: center;
   width: 22px;
   height: 22px;
-  border-radius: 6px;
+  border-radius: 8px;
   font-size: 11px;
   font-weight: 600;
 }
@@ -148,15 +148,14 @@ function startNewHome() {
 .mb-home__tile--small {
   width: 24px;
   height: 24px;
-  border-radius: 7px;
+  border-radius: 8px;
   font-size: 12px;
 }
 
 .mb-home__name {
   overflow: hidden;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
-  letter-spacing: -0.01em;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

@@ -15,6 +15,7 @@ import AppBotChat from "@/components/apps/AppBotChat.vue";
 import { screenSnapshot } from "@/components/apps/appSnapshot.js";
 import { followChatNews, offersChat } from "@/components/apps/appBotChat.js";
 import MercbotConfirmDialog from "@/components/mercbot/MercbotConfirmDialog.vue";
+import MercbotPill from "@/components/mercbot/MercbotPill.vue";
 import { appsApi, errorText } from "@/components/apps/appsApi.js";
 import { createScreenRuntime, previewNotice, recordTrouble as troubleOf, removalUndo, screenLocation as addressOf, screenParams, shownField } from "@/components/apps/appRuntime.js";
 import { expandApp, expandLines, suggestionsFor, useTimeZoneSource, withNamedFormulas } from "@local/apps/shared";
@@ -605,7 +606,8 @@ async function publish() {
               </div>
               <v-spacer />
               <v-btn v-pending="resetting" variant="text" size="small" :disabled="publishing" @click="resetPractice">Reset practice data</v-btn>
-              <v-btn v-pending="publishing" color="primary" variant="flat" size="small" :disabled="resetting" @click="publish">Publish</v-btn>
+              <!-- The platform's banner over the app: its main action is Mercbot's dark pill (docs/ui-style.md, section 6). -->
+              <MercbotPill v-pending="publishing" tone="dark" :disabled="resetting" @click="publish">Publish</MercbotPill>
             </div>
           </v-alert>
 
@@ -630,19 +632,21 @@ async function publish() {
             <main ref="mainArea" class="app-frame__main" :class="{ 'app-frame__main--pointing': pointing, 'app-frame__main--above-bar': navKind === 'bar', 'app-frame__main--fab': hasFab, 'app-frame__main--beside': supportingBeside }" @click.capture="onPointClick" @mousemove="onPointMove">
               <v-alert v-if="pointing" type="info" variant="tonal" density="compact" class="mb-4">Click the part of the screen you want to ask the Builder about, or press Esc to stop.</v-alert>
 
-              <v-card v-if="problem" flat class="pa-6" data-testid="app-frame-problem">
+              <!-- Why it couldn't open, in place (docs/ui-style.md, section 9): a failed read in error with Try again, an app or
+                   screen that isn't there in info. -->
+              <v-alert v-if="problem" :type="retryable ? 'error' : 'info'" variant="tonal" density="compact" class="app-frame__problem" data-testid="app-frame-problem">
                 {{ problem }}
                 <!-- Opened live (a pin, a link) with only a draft: the draft is one step away, and it's published from there. -->
                 <template v-if="version === 'live' && !loaded?.definition && loaded?.app?.draftVersionId">
-                  <div class="text-on-surface-variant mt-2">Its draft is ready: open it to try it, then publish it from there.</div>
-                  <v-btn color="primary" variant="flat" class="mt-4" :to="{ path: route.path, query: { version: 'draft' } }" replace>Open the draft</v-btn>
+                  <div class="mt-1">Its draft is ready: open it to try it, then publish it from there.</div>
+                  <MercbotPill tone="dark" class="mt-3" :to="{ path: route.path, query: { version: 'draft' } }" replace>Open the draft</MercbotPill>
                 </template>
-                <div v-if="retryable"><v-btn variant="text" class="mt-2 ml-n4" data-testid="app-frame-retry" @click="reopenApp">Try again</v-btn></div>
-              </v-card>
+                <template v-if="retryable" #append><v-btn variant="text" size="small" data-testid="app-frame-retry" @click="reopenApp">Try again</v-btn></template>
+              </v-alert>
               <AppSettingsPage v-else-if="settingsShown" :items="navigation.settings" :location-of="screenLocation" />
               <!-- The same bones as the page's first paint (AppOpening.vue, index.html): one loading shape (D-224). -->
               <AppOpening v-else-if="!loaded || (screen && !runtime)" in-frame label="Opening the app…" />
-              <v-card v-else-if="!screen" flat class="pa-6">That screen doesn't exist in this app.</v-card>
+              <v-alert v-else-if="!screen" type="info" variant="tonal" density="compact" class="app-frame__problem">That screen doesn't exist in this app.</v-alert>
               <div v-else :key="runs" class="app-frame__parts d-flex flex-column ga-4" :class="{ 'app-frame__parts--reading': reading }">
                 <v-alert v-for="trouble in recordTrouble" :key="trouble.text" type="error" variant="tonal" density="compact" data-testid="app-record-trouble">
                   {{ trouble.text }}
@@ -816,7 +820,7 @@ async function publish() {
   flex: 1;
   min-height: 0;
 }
-@media (max-width: 600px) {
+@media (max-width: 599px) {
   .app-frame__bar > .view-actions {
     flex-basis: 100%;
   }
@@ -834,7 +838,8 @@ async function publish() {
     --app-margin: 16px;
   }
 }
-.app-frame__parts--reading {
+.app-frame__parts--reading,
+.app-frame__problem {
   max-width: 720px;
 }
 /* With its supporting pane beside it (D-170), the screen is as wide as its widest list (840px, AppList) and its margins,

@@ -120,9 +120,9 @@ function discard() {
   flex-direction: column;
   gap: 8px;
   max-width: 460px;
-  padding: 12px 14px;
+  padding: 16px;
   border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 14px;
+  border-radius: 12px;
   background: rgb(var(--v-theme-surface));
 }
 
@@ -255,6 +255,16 @@ function discard() {
 .mb-draft__discard[aria-disabled="true"] {
   cursor: default;
   opacity: 0.38;
+}
+
+.mb-draft__fold:focus-visible,
+.mb-draft__approval:focus-visible,
+.mb-draft__discard:focus-visible,
+.mb-draft__subject:focus-visible,
+.mb-draft__field:focus-visible,
+.mb-draft__text:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 
 .mb-draft__note {

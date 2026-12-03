@@ -163,3 +163,33 @@ test("Learn to program's rewrite says which lessons it writes again", () => {
   assert.ok(!words.includes("Write them again"));
   assert.ok(buttonOf("learn_to_program", "course", "Write problem lessons again"), "the course page's button names the lessons");
 });
+
+// formatDate draws "d", "MMM", "yyyy" and "HH:mm" (formulas.js): any other letters are written out as they are, so Event
+// sign-ups' public page said "EEEE 15 DecM, 18:00" and its confirmation email "See you on 15 DecM." (UI pass, 3 Dec).
+test("every date a ready-made app writes uses the parts formatDate draws", () => {
+  const patterns = TEMPLATES.flatMap((template) => [...JSON.stringify(template.definition).matchAll(/formatDate\([^"]*?\\"([^\\]*)\\"\)/gu)].map(([, pattern]) => [template.key, pattern]));
+  assert.ok(patterns.length > 100, "the templates' dates are all read");
+  assert.deepEqual(patterns.filter(([, pattern]) => /[A-Za-z]/u.test(pattern.replace(/\bd\b|MMM|yyyy|HH:mm|Today|Tomorrow/gu, ""))).map(([key, pattern]) => `${key}: ${pattern}`), []);
+  const event = { starts: "2026-12-15T18:00:00.000Z" };
+  assert.equal(said("event_signups", partOf("event_signups", "join", (part) => String(part.value).includes("formatDate")).value, { data: { event } }), "15 Dec, 18:00");
+});
+
+// A link field in a formula is the linked record's id, so Room bookings' calendar said "56 · 09:00" (UI pass, 3 Dec): it
+// names a booking by its own title and time, as its list does.
+test("Room bookings' calendar names each booking by its title and time, never the room's id", () => {
+  const calendar = partOf("room_bookings", "week", (part) => part.kind === "calendar");
+  const titled = (row) => said("room_bookings", calendar.title, { row });
+  assert.equal(titled({ room: "56", title: "Team stand-up", starts: "2026-12-03T09:00:00.000Z" }), "Team stand-up · 09:00");
+  assert.equal(titled({ room: "56", title: "", starts: "2026-12-03T09:00:00.000Z" }), "Booking · 09:00");
+});
+
+// A meeting's page lists its actions, done ones too: a done action said "1 day late" in red beside its tick (UI pass,
+// 3 Dec), the heaviest mark on the page for something finished. A status colour and its words come from the same fact.
+test("Meeting notes: a done action on its meeting's page says Done, never late", (context) => {
+  onDay(context, "2026-06-08");
+  const chip = partOf("meetings", "meeting", (part) => part.from === "meeting_actions").chip;
+  const shown = (row) => [said("meetings", chip.value, { row }), said("meetings", chip.tone, { row })];
+  assert.deepEqual(shown({ status: "Done", due: "2026-06-05" }), ["Done", "success"]);
+  assert.deepEqual(shown({ status: "Open", due: "2026-06-05" }), ["3 days late", "danger"]);
+  assert.deepEqual(shown({ status: "Dropped", due: "2026-06-05" }), ["Dropped", "neutral"]);
+});

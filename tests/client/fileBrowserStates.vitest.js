@@ -54,6 +54,17 @@ async function browserText(props = {}, { ready = (setup) => Boolean(setup.curren
   return (await renderToString(app)).replaceAll("&#39;", "'").replace(/ data-v-[0-9a-f]+/gu, "");
 }
 const words = (html) => html.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim();
+/** The words of the problem's alert (a tonal error v-alert, docs/ui-style.md section 9), its Try again included. */
+function problem(html) {
+  const start = html.lastIndexOf("<div", html.indexOf("mb-files__problem"));
+  if (start < 0 || html.indexOf("mb-files__problem") < 0) return "";
+  let depth = 0;
+  for (const tag of html.slice(start).matchAll(/<\/?div\b[^>]*>/gu)) {
+    depth += tag[0].startsWith("</") ? -1 : 1;
+    if (!depth) return words(html.slice(start, start + tag.index + tag[0].length));
+  }
+  return "";
+}
 
 describe("a folder or the places that couldn't load", () => {
   it("says the files couldn't load when the connection dropped or the server failed out of sight, never their words", async () => {
@@ -63,7 +74,7 @@ describe("a folder or the places that couldn't load", () => {
         throw failure();
       };
       const html = await browserText();
-      shown.push(words(/<p class="mb-files__problem"[\s\S]*?<\/p>/u.exec(html)?.[0] || ""));
+      shown.push(problem(html));
     }
     expect(shown).toEqual(["The files couldn't load. Try again", "The files couldn't load. Try again"]);
   });
@@ -73,7 +84,7 @@ describe("a folder or the places that couldn't load", () => {
       throw Object.assign(new Error("You can't open this chat's files."), { status: 403 });
     };
     const html = await browserText();
-    expect(words(/<p class="mb-files__problem"[\s\S]*?<\/p>/u.exec(html)?.[0] || "")).toBe("You can't open this chat's files. Try again");
+    expect(problem(html)).toBe("You can't open this chat's files. Try again");
   });
 
   it("says the places couldn't load when the server failed out of sight, never its bare failure", async () => {
@@ -81,7 +92,7 @@ describe("a folder or the places that couldn't load", () => {
       throw hidden();
     };
     const html = await browserText({}, { ready: (setup) => Boolean(setup.placesProblem) });
-    expect(words(/<p class="mb-files__problem"[\s\S]*?<\/p>/u.exec(html)?.[0] || "")).toBe("The places couldn't load. Try again");
+    expect(problem(html)).toBe("The places couldn't load. Try again");
   });
 });
 

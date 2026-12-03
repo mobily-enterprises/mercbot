@@ -1,8 +1,10 @@
 <script setup>
 import { computed } from "vue";
+import MercbotPill from "@/components/mercbot/MercbotPill.vue";
 
 // The preferences Settings doesn't have. The theme and the accent colour are Settings → General → Appearance's, so they
-// aren't here twice (UX pass, SR-Q1); the form keeps the theme it read, so saving here never changes it.
+// aren't here twice (UX pass, SR-Q1); the form keeps the theme it read, so saving here never changes it. JSKIT heads the
+// section, so it has no title of its own; Save is the form's dark pill (docs/ui-style.md, section 6).
 
 const props = defineProps({
   runtime: {
@@ -17,9 +19,6 @@ const busy = computed(() => preferences.isSaving.value || preferences.isRefreshi
 
 <template>
   <v-sheet rounded="lg" color="surface-container-low">
-    <header class="pa-4 pb-0">
-      <h2 class="mb-0">Preferences</h2>
-    </header>
     <div class="pa-4">
       <v-form @submit.prevent="preferences.submit" novalidate>
         <v-row>
@@ -108,14 +107,9 @@ const busy = computed(() => preferences.isSaving.value || preferences.isRefreshi
           </v-col>
         </v-row>
 
-        <v-btn
-          type="submit"
-          color="primary"
-          size="large"
-          :disabled="busy"
-        >
+        <MercbotPill type="submit" tone="dark" :disabled="busy">
           {{ preferences.isSaving.value ? "Saving preferences…" : "Save preferences" }}
-        </v-btn>
+        </MercbotPill>
       </v-form>
     </div>
   </v-sheet>

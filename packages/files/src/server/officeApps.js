@@ -103,6 +103,38 @@ function resultText(result) {
   return text.length > RESULT_LIMIT ? `${text.slice(0, RESULT_LIMIT)}\n… (cut short)` : text;
 }
 
+// Mercbot's chart colours (ui-style.md §1: charts' colours come only from src/theme/palettes.js), the light series, as a
+// chart picture sits on white paper in both themes. The client's copy is CHART_SERIES.light; tests/server/chartColours.test.js
+// keeps the two equal.
+export const CHART_SERIES_LIGHT = Object.freeze(["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"]);
+
+/**
+ * The slides app's commands that draw a chart picture: the deck's six accent colours set to Mercbot's chart colours
+ * first, so its series take them in order, then a blank slide and the chart. One series of columns: the highest stands
+ * out in the second colour, as its own stacked series.
+ */
+export function chartCommands({ title, type = "column", categories, series }) {
+  let drawn = { type, series };
+  if (type === "column" && series.length === 1) {
+    const values = series[0].values;
+    const peak = values.indexOf(Math.max(...values));
+    drawn = {
+      type: "stackedColumn",
+      series: [
+        { name: series[0].name, values: values.map((value, index) => (index === peak ? 0 : value)) },
+        { name: "Highest", values: values.map((value, index) => (index === peak ? value : 0)) }
+      ]
+    };
+  }
+  const colors = Object.fromEntries(CHART_SERIES_LIGHT.slice(0, 6).map((colour, index) => [`accent${index + 1}`, colour]));
+  return [
+    `design.colors=${JSON.stringify({ colors })}`,
+    `slide.layout=${JSON.stringify({ layout: "blank" })}`,
+    `insert.chart=${JSON.stringify({ type: drawn.type, rect: [40, 30, 880, 480], categories, series: drawn.series })}`,
+    `chart.options=${JSON.stringify({ title, dataLabels: drawn.type !== "stackedColumn", legend: series.length > 1 ? "b" : null })}`
+  ];
+}
+
 /**
  * The office apps' work for a place's files: app sessions, page pictures for the viewer, a file's
  * text, chart images and voice memos.
@@ -230,32 +262,15 @@ export function createOfficeApps({ store, env }) {
    * A chart as a picture: drawn on a blank slide by the slides app, in the sandbox,
    * and saved as a PNG at `virtualPath` in the bot's folders.
    */
-  async function chartImage(place, { title, type = "column", categories, series }, virtualPath) {
+  async function chartImage(place, chart, virtualPath) {
     if (!await available()) throw new Error("The office apps aren't available on this server.");
     const dirs = await store.prepare(place);
     const target = await store.resolve(place, virtualPath);
     if (!target) throw new Error("Charts go in /files/chat, /files/bot or /files/shared.");
     await fs.mkdir(path.dirname(target), { recursive: true });
-    // One series of columns: the highest stands out in a second colour, as its own stacked series.
-    let drawn = { type, series };
-    if (type === "column" && series.length === 1) {
-      const values = series[0].values;
-      const peak = values.indexOf(Math.max(...values));
-      drawn = {
-        type: "stackedColumn",
-        series: [
-          { name: series[0].name, values: values.map((value, index) => (index === peak ? 0 : value)) },
-          { name: "Highest", values: values.map((value, index) => (index === peak ? value : 0)) }
-        ]
-      };
-    }
-    const commands = [
-      `slide.layout=${JSON.stringify({ layout: "blank" })}`,
-      `insert.chart=${JSON.stringify({ type: drawn.type, rect: [40, 30, 880, 480], categories, series: drawn.series })}`,
-      `chart.options=${JSON.stringify({ title, dataLabels: drawn.type !== "stackedColumn", legend: series.length > 1 ? "b" : null })}`
-    ];
+    const commands = chartCommands(chart);
     const deck = cli("slides");
-    const script = `${deck} run --cmd "$2" --cmd "$3" --cmd "$4" --save /out/chart.deckcraft >/dev/null` +
+    const script = `${deck} run --cmd "$2" --cmd "$3" --cmd "$4" --cmd "$5" --save /out/chart.deckcraft >/dev/null` +
       ` && ${deck} render /out/chart.deckcraft --scale 1.5 "$1" >/dev/null`;
     await inScratch("mercbot-chart-", (out) =>
       runSandboxed(env, dirs, ["/usr/bin/sh", "-c", script, "chart", virtualPath, ...commands], { out, timeout: 90000 }));

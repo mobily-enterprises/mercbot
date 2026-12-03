@@ -6,6 +6,8 @@ import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotChatAvatar from "./MercbotChatAvatar.vue";
 import MercbotChatComputers from "./MercbotChatComputers.vue";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
+import MercbotIconButton from "./MercbotIconButton.vue";
+import MercbotSwitch from "./MercbotSwitch.vue";
 import { chatQuestion, chatRights, chatWord, leaveLabel } from "./chatMenus.js";
 import { botFace, chatTitle, kindIcon, kindLabel, kindMeaning, leaderOf } from "./chatView.js";
 import { chatsApi } from "./chatsApi.js";
@@ -173,7 +175,7 @@ function confirmAsked() {
     </div>
     <p class="mb-chat-details__means">{{ kindMeaning(chat, homeName) }}</p>
 
-    <v-tabs v-model="tab" density="compact" class="mb-chat-details__tabs">
+    <v-tabs v-model="tab" density="compact" class="mb-tabs mb-chat-details__tabs">
       <v-tab v-for="entry in TABS" :key="entry.value" :value="entry.value">{{ entry.title }}</v-tab>
     </v-tabs>
 
@@ -234,14 +236,10 @@ function confirmAsked() {
             <span class="mb-chat-details__routine-name">Bots join in when useful</span>
             <span class="mb-chat-details__routine-when">{{ joinInNote }}</span>
           </span>
-          <v-switch
+          <MercbotSwitch
             :model-value="Boolean(chat.botsJoinIn)"
             :disabled="!may.joinIn"
-            color="primary"
-            density="compact"
-            hide-details
-            inset
-            aria-label="Bots join in when useful"
+            label="Bots join in when useful"
             @update:model-value="command('setJoinIn', { chatId: chat.id, on: Boolean($event) })"
           />
         </div>
@@ -263,24 +261,14 @@ function confirmAsked() {
               <span class="mb-chat-details__routine-name">{{ routine.name }}</span>
               <span class="mb-chat-details__routine-when">{{ routine.enabled ? routine.schedule : "Paused" }} · {{ routine.waitingForBot ? "Waiting for a bot to join" : botName(routine.botId) }}</span>
             </span>
-            <v-switch
+            <MercbotSwitch
               :model-value="routine.enabled"
               :disabled="!routine.enabled && !routine.canResume"
-              color="primary"
-              density="compact"
-              hide-details
-              inset
-              :aria-label="routine.enabled ? `Pause ${routine.name}` : `Resume ${routine.name}`"
+              :label="routine.enabled ? `Pause ${routine.name}` : `Resume ${routine.name}`"
               @update:model-value="switchRoutine(routine)"
             />
-            <v-btn v-if="routine.canResume" icon="$edit" size="28" variant="text" :aria-label="`Edit ${routine.name}`" @click="emit('edit-routine', routine)" />
-            <v-btn
-              icon="$delete"
-              size="28"
-              variant="text"
-              :aria-label="`Delete ${routine.name}`"
-              @click="deletingRoutine = routine"
-            />
+            <MercbotIconButton v-if="routine.canResume" icon="$edit" :label="`Edit ${routine.name}`" tone="bare" size="small" @click="emit('edit-routine', routine)" />
+            <MercbotIconButton icon="$delete" :label="`Delete ${routine.name}`" tone="bare" size="small" @click="deletingRoutine = routine" />
           </li>
         </ul>
       </section>
@@ -360,8 +348,9 @@ function confirmAsked() {
   align-items: center;
   gap: 4px;
   margin: 0;
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 600;
+  line-height: 24px;
   overflow-wrap: anywhere;
 }
 
@@ -387,11 +376,17 @@ function confirmAsked() {
   outline-offset: 2px;
 }
 
+.mb-chat-details__edit:focus-visible,
+.mb-chat-details__rename:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
+}
+
 .mb-chat-details__rename {
   width: 100%;
   padding: 2px 6px;
-  border: 1px solid rgb(var(--v-theme-primary));
-  border-radius: 6px;
+  border: 1px solid rgb(var(--v-theme-outline));
+  border-radius: 8px;
   font: inherit;
   font-size: 15px;
   color: rgb(var(--v-theme-on-surface));
@@ -430,10 +425,9 @@ function confirmAsked() {
 
 .mb-chat-details__group h3 {
   margin: 6px 0 2px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  line-height: 16px;
   color: rgb(var(--v-theme-on-surface-variant));
 }
 
@@ -454,18 +448,6 @@ function confirmAsked() {
 
 .mb-chat-details__setting {
   margin-top: 6px;
-}
-
-/* Material 3's switch when off: an outlined track and an outline-coloured thumb, so it reads as a switch on any surface. */
-.mb-chat-details :deep(.v-switch .v-selection-control:not(.v-selection-control--dirty) .v-switch__track) {
-  background: rgb(var(--v-theme-surface-container-highest));
-  border: 2px solid rgb(var(--v-theme-outline));
-  opacity: 1;
-}
-
-.mb-chat-details :deep(.v-switch .v-selection-control:not(.v-selection-control--dirty) .v-switch__thumb) {
-  background: rgb(var(--v-theme-outline));
-  color: rgb(var(--v-theme-outline));
 }
 
 .mb-chat-details__member {
@@ -505,8 +487,8 @@ function confirmAsked() {
   height: 24px;
   border-radius: 50%;
   background: rgb(var(--v-theme-surface-container-highest));
-  font-size: 9px;
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 600;
   color: rgb(var(--v-theme-on-surface-variant));
 }
 
@@ -545,6 +527,12 @@ function confirmAsked() {
   color: rgb(var(--v-theme-on-surface));
   text-align: left;
   cursor: pointer;
+}
+
+.mb-chat-details__member:focus-visible,
+.mb-chat-details__action:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: -2px;
 }
 
 .mb-chat-details__action:hover {

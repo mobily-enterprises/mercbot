@@ -3,16 +3,18 @@ import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, reactive, r
 import { useRoute, useRouter } from "vue-router";
 import { useDisplay } from "vuetify";
 import { useShellWebErrorRuntime } from "@jskit-ai/shell-web/client/error";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import MercbotAvatar from "@/components/mercbot/MercbotAvatar.vue";
 import MercbotConfirmDialog from "@/components/mercbot/MercbotConfirmDialog.vue";
+import MercbotDialogFrame from "@/components/mercbot/MercbotDialogFrame.vue";
+import MercbotPill from "@/components/mercbot/MercbotPill.vue";
 import { fileKind, fileUrl, filesApi, formatSize, sendToFolder, storageApi } from "@/components/mercbot/filesApi.js";
 import { saidByServer } from "@/components/mercbot/accountApi.js";
 import UploadCard from "@/components/apps/UploadCard.vue";
 import MercbotPlacePicker from "./MercbotPlacePicker.vue";
 import { ARCHIVED_NOTE, LOCKED_NOTE, dropLabel, dropMode, nameOf, onMac, parentOf, pickerLabel, startFolder, useFilePlaces, useFolderListing, usePlaceSearch } from "./filePlaces.js";
 import { useFileTransfer } from "./useFileTransfer.js";
-import { useReturnFocus } from "../mercbot/useReturnFocus.js";
 
 // A file opened loads its viewer as it first opens, not with the folder (Speed pass).
 const MercbotFileViewer = defineAsyncComponent(() => import("@/components/mercbot/MercbotFileViewer.vue"));
@@ -143,7 +145,6 @@ const deleteOpen = ref(false);
 const dialog = reactive({ open: false, mode: "", entry: null, name: "", error: "" });
 // The dialog's button says what it does.
 const dialogAction = computed(() => (dialog.mode === "folder" ? "Make folder" : "Rename"));
-useReturnFocus(() => dialog.open);
 const picker = reactive({ open: false, mode: "copy", from: null, path: "" });
 const uploadInput = ref(null);
 const entries = computed(() => current.value?.entries || []);
@@ -343,10 +344,10 @@ function endDrag() {
 
 <template>
   <div ref="root" class="mb-files" :class="{ 'mb-files--narrow': narrow }">
-    <p v-if="placesProblem" class="mb-files__problem" role="alert">
-      <v-icon icon="$error" size="16" /> {{ placesProblem }}
-      <v-btn size="small" variant="text" @click="openStart">Try again</v-btn>
-    </p>
+    <v-alert v-if="placesProblem" class="mb-files__problem" type="error" variant="tonal" density="compact" role="alert">
+      {{ placesProblem }}
+      <template #append><v-btn size="small" variant="text" @click="openStart">Try again</v-btn></template>
+    </v-alert>
     <v-skeleton-loader v-else-if="!places" type="list-item@3" class="mb-files__skeleton" />
     <template v-else>
       <v-text-field
@@ -433,12 +434,14 @@ function endDrag() {
         </ul>
         <p v-if="place.archived" class="mb-files__empty">{{ ARCHIVED_NOTE }}</p>
         <p v-if="place.locked" class="mb-files__empty" data-testid="files-locked-note">{{ LOCKED_NOTE }}</p>
-        <p v-if="failure" class="mb-files__problem" role="alert">
+        <v-alert v-if="failure" class="mb-files__problem" type="error" variant="tonal" density="compact" role="alert">
           {{ failureText }}
-          <router-link v-if="signIn === 'can'" :to="signInLink" class="mb-files__sign-in">Sign in again</router-link>
-          <template v-else-if="signIn === 'ask'">Ask whoever connected it to sign in again in Connect apps.</template>
-          <v-btn v-else size="small" variant="text" @click="reload">Try again</v-btn>
-        </p>
+          <template v-if="signIn === 'ask'">Ask whoever connected it to sign in again in Connect apps.</template>
+          <template v-if="signIn !== 'ask'" #append>
+            <v-btn v-if="signIn === 'can'" size="small" variant="text" class="mb-files__sign-in" :to="signInLink">Sign in again</v-btn>
+            <v-btn v-else size="small" variant="text" @click="reload">Try again</v-btn>
+          </template>
+        </v-alert>
         <v-skeleton-loader v-else-if="!current" type="list-item@3" class="mb-files__skeleton" />
         <p v-else-if="!entries.length" class="mb-files__empty">
           {{ at.folder === place.root ? "Nothing here yet." : "This folder is empty." }}
@@ -475,18 +478,13 @@ function endDrag() {
     </template>
     <input ref="uploadInput" type="file" multiple hidden @change="uploadChosen">
 
-    <v-dialog v-model="dialog.open" max-width="420">
-      <v-card :title="dialog.mode === 'folder' ? 'New folder' : 'Rename'">
-        <v-card-text>
-          <v-text-field v-model="dialog.name" label="Name" variant="outlined" density="comfortable" autofocus :error-messages="dialog.error" @keydown.enter="saveDialog" />
-        </v-card-text>
-        <v-card-actions>
-          <v-spacer />
-          <v-btn variant="text" @click="dialog.open = false">Cancel</v-btn>
-          <v-btn color="primary" variant="flat" :loading="busy" @click="saveDialog">{{ dialogAction }}</v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
+    <MercbotDialogFrame :open="dialog.open" :title="dialog.mode === 'folder' ? 'New folder' : 'Rename'" @close="dialog.open = false">
+      <v-text-field v-model="dialog.name" label="Name" variant="outlined" density="comfortable" autofocus :error-messages="dialog.error" @keydown.enter="saveDialog" />
+      <template #actions>
+        <MercbotPill @click="dialog.open = false">Cancel</MercbotPill>
+        <MercbotPill v-pending="busy" tone="dark" @click="saveDialog">{{ dialogAction }}</MercbotPill>
+      </template>
+    </MercbotDialogFrame>
     <MercbotPlacePicker v-model="picker.open" :mode="picker.mode" :places="places" :more="searchable" @search="searchPlaces" :start="picker.from?.key || ''" :from="picker.from?.key || ''" :path="picker.path" @choose="picked" />
     <MercbotConfirmDialog v-model="asking" title="Let more people see it?" :text="question" :confirm-label="confirmLabel" :danger="false" @confirm="confirm" />
     <MercbotConfirmDialog

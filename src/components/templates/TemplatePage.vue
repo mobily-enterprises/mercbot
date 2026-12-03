@@ -7,6 +7,7 @@ import { useShellAppBar } from "@jskit-ai/shell-web/client/composables/useShellA
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import iconUrl from "../../../favicon.svg";
 import extensions from "../mercbot/extensions.js";
+import MercbotPill from "../mercbot/MercbotPill.vue";
 import TemplateAvatar from "./TemplateAvatar.vue";
 import TemplateContents from "./TemplateContents.vue";
 import TemplateTested from "./TemplateTested.vue";
@@ -74,7 +75,7 @@ onMounted(load);
           </p>
           <p class="mb-tpage__description">{{ template.description }}</p>
           <!-- Straight into Mercbot with it chosen, where Add bots shows all of it before anything is added (D-43). -->
-          <router-link class="mb-tpage__add" :to="{ path: paths.page('/', { surface: 'start' }), query: { template: template.slug } }">Add to Mercbot</router-link>
+          <MercbotPill tone="dark" class="mb-tpage__add" :to="{ path: paths.page('/', { surface: 'start' }), query: { template: template.slug } }">Add to Mercbot</MercbotPill>
           <!-- Only the Mercbot team's templates are checked end to end (D-43, D-79). -->
           <p v-if="template.team" class="mb-tpage__tested"><TemplateTested :template="template" /></p>
           <component :is="part.component" v-for="(part, at) in parts" :key="at" :template="template" />
@@ -128,10 +129,12 @@ onMounted(load);
   text-align: center;
 }
 
+/* A page's title (docs/ui-style.md, section 2): 22px at 600. */
 .mb-tpage__name {
   margin: 16px 0 2px;
-  font-size: 28px;
-  font-weight: 700;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 28px;
 }
 
 .mb-tpage__by {
@@ -139,7 +142,7 @@ onMounted(load);
   align-items: center;
   gap: 4px;
   margin: 0;
-  font-size: 14px;
+  font-size: 13px;
   color: rgb(var(--v-theme-on-surface-variant));
 }
 
@@ -150,18 +153,8 @@ onMounted(load);
 .mb-tpage__description {
   max-width: 520px;
   margin: 12px 0 20px;
-  font-size: 15px;
-  line-height: 23px;
-}
-
-.mb-tpage__add {
-  padding: 11px 24px;
-  border-radius: 22px;
-  background: rgb(var(--v-theme-on-surface));
-  color: rgb(var(--v-theme-surface));
-  font-size: 15px;
-  font-weight: 500;
-  text-decoration: none;
+  font-size: 14px;
+  line-height: 22px;
 }
 
 .mb-tpage__tested {

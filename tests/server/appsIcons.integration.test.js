@@ -17,6 +17,7 @@ test("anyone in the home sets an app's picture and colour; anything else is refu
   const { knex, apps: capability, options, userId, workspace, workspaceId } = home;
   const made = await capability.apps.createApp({ type: "person", id: userId, name: "Pat" }, { name: "Pet care", icon: "no-such-picture" }, options);
   assert.equal(made.icon, "apps", "a picture it doesn't know draws as apps");
+  assert.equal(made.color, "#1C1C1C", "without a colour it wears the first of the app colours, Ink (ui-style.md §1: content colours from palettes.js)");
   const member = home.browser({ member: { userId, workspace, role: "member", permissions: [] } });
   const put = (body) => member("PUT", `/api/w/${workspace.slug}/apps/${made.slug}/icon`, body);
 

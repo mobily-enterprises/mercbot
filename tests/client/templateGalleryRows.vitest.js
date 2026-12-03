@@ -46,11 +46,19 @@ describe("the template gallery's rows", () => {
     const html = await galleryPage();
     const rows = html.slice(html.indexOf('aria-label="Home"'));
     const links = [...rows.matchAll(/<a\b[^>]*class="([^"]*)"[^>]*href="([^"]*)"[^>]*>|<a\b[^>]*href="([^"]*)"[^>]*class="([^"]*)"[^>]*>|<\/a>/gu)]
-      .map((match) => (match[0] === "</a>" ? "end" : `${(match[1] || match[4]).split(" ")[0]} ${match[2] || match[3]}`));
+      .map((match) => (match[0] === "</a>" ? "end" : `${(match[1] || match[4]).split(" ").find((name) => name.startsWith("mb-tbrowse__"))} ${match[2] || match[3]}`));
     expect(links).toEqual([
       "mb-tbrowse__row /templates/weekly-meal-planner", "end", "mb-tbrowse__add /start/?template=weekly-meal-planner", "end",
       "mb-tbrowse__row /templates/bill-tracker", "end", "mb-tbrowse__add /start/?template=bill-tracker", "end"
     ]);
+  });
+});
+
+describe("a row's Add", () => {
+  it("is the neutral pill every filled button is (docs/ui-style.md, section 6)", async () => {
+    const html = await galleryPage();
+    const adds = [...html.matchAll(/<a\b[^>]*class="([^"]*\bmb-tbrowse__add\b[^"]*)"/gu)].map((match) => match[1].split(" ").sort().join(" "));
+    expect(adds).toEqual(["mb-set-pill mb-tbrowse__add", "mb-set-pill mb-tbrowse__add"]);
   });
 });
 
@@ -83,7 +91,8 @@ describe("a row's Add and a section's View all", () => {
     const hitArea = { content: '""', position: "absolute", top: "50%", left: "50%", width: "max(100%, 48px)", height: "48px", transform: "translate(-50%, -50%)" };
     expect([rule(".mb-tbrowse__add::before"), rule(".mb-tbrowse__view-all::before")]).toEqual([hitArea, hitArea]);
     expect([rule(".mb-tbrowse__add"), rule(".mb-tbrowse__view-all")].map(({ position, padding, "font-size": size }) => ({ position, padding, size }))).toEqual([
-      { position: "relative", padding: "5px 14px", size: "13px" },
+      // Add is the neutral pill (MercbotPill, docs/ui-style.md section 6), which gives it its look: only its touch is its own.
+      { position: "relative", padding: undefined, size: undefined },
       { position: "relative", padding: undefined, size: "13px" }
     ]);
   });

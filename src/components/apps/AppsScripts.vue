@@ -1,4 +1,5 @@
 <script setup>
+import MercbotPill from "../mercbot/MercbotPill.vue";
 import { computed, onMounted, ref } from "vue";
 import AppTile from "./AppTile.vue";
 import { appsApi, errorText } from "./appsApi.js";
@@ -90,7 +91,7 @@ onMounted(load);
       </section>
       <div v-if="!scripts.length" class="text-on-surface-variant mb-6">No scripts yet. Ask the Builder for logic that formulas can't express: it writes scripts with tests, and you'll find them here and in each app's Logic tab.</div>
 
-      <div class="mb-1">Web addresses scripts may call</div>
+      <h2 class="apps-scripts__heading mb-1">Web addresses scripts may call</h2>
       <div class="text-on-surface-variant mb-3">Only https addresses on this list, never private networks. A secret header, such as an API key, is added by Mercbot when a script calls; scripts never see it, and it isn't shown again here.</div>
       <v-card v-for="(entry, index) in entries" :key="index" flat class="pa-3 mb-3">
         <div class="d-flex ga-2 align-center">
@@ -111,7 +112,7 @@ onMounted(load);
       <div v-if="!entries.length" class="text-on-surface-variant mb-3">None yet: scripts can't call outside services.</div>
       <div v-if="canManage" class="d-flex ga-2">
         <v-btn variant="text" @click="entries.push({ origin: '', headers: [] })">Add an address</v-btn>
-        <v-btn color="primary" variant="flat" :disabled="saving" @click="save">{{ saving ? "Saving…" : "Save" }}</v-btn>
+        <MercbotPill tone="dark" :disabled="saving" @click="save">{{ saving ? "Saving…" : "Save" }}</MercbotPill>
       </div>
       <div v-else class="text-on-surface-variant">Only the home's owners and admins can change this list.</div>
     </template>
@@ -135,7 +136,7 @@ onMounted(load);
   min-height: 48px;
   padding: 4px 8px;
   border: 0;
-  border-radius: 20px;
+  border-radius: 24px;
   background: none;
   color: rgb(var(--v-theme-on-surface));
   font: inherit;
@@ -151,10 +152,18 @@ onMounted(load);
   outline-offset: 2px;
 }
 
+/* An app's name heads its scripts, as a list's names are: 15px at 600 (docs/ui-style.md, section 2). */
 .apps-scripts__app-name {
-  font-size: 16px;
-  font-weight: 500;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+/* The page's section title, 18px at 600. */
+.apps-scripts__heading {
+  font-size: 18px;
   line-height: 24px;
+  font-weight: 600;
 }
 
 .apps-scripts__rows {

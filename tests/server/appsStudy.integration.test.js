@@ -320,7 +320,7 @@ test("Study, as a person uses it once it's published with AI allowed", async (co
 
   await context.test("a book put away leaves the shelf at once, and its contents go with it", async () => {
     // ---- The book is put away from its page: it leaves the shelf at once, and its contents go with it ----
-    await press("book", "content/13/content/1/do", { params: { id: book.id } });
+    await press("book", "content/12/content/1/do", { params: { id: book.id } });
     assert.deepEqual(await rows("books", "books_shown"), [], "off the shelf at once");
     await work();
     assert.deepEqual(await rows("book", "parts", { id: book.id }), [], "its contents go with it");

@@ -261,7 +261,6 @@
                 "title": "=row.name",
                 "supporting": "=money(row.cost) + \" \" + every_words(row.every)",
                 "image": "=row.name",
-                "colour": "=category_colour(row.category)",
                 "chip": {
                   "value": "=renew_short(row.renews)",
                   "tone": "=renew_tone(row.renews)"
@@ -441,7 +440,7 @@
           {
             "type": "supporting",
             "label": "Cancelled",
-            "narrow": "hidden",
+            "narrow": "below",
             "content": [
               {
                 "type": "records",
@@ -455,7 +454,6 @@
                 "title": "=row.name",
                 "supporting": "=money(row.cost) + \" \" + every_words(row.every)",
                 "image": "=row.name",
-                "colour": "=category_colour(row.category)",
                 "open": "subscription",
                 "add": false,
                 "empty": "Subscriptions you cancel show here."

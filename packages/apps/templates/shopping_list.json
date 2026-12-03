@@ -9041,7 +9041,6 @@
         "content": [
           {
             "type": "input",
-            "class": "quick-add",
             "label": "Add to the list",
             "icon": "add",
             "onEnter": [
@@ -9189,7 +9188,8 @@
                   {
                     "type": "text",
                     "value": "Running low",
-                    "size": "title"
+                    "size": "title",
+                    "icon": "hourglass"
                   },
                   {
                     "type": "spacer"
@@ -9256,7 +9256,8 @@
                 "type": "text",
                 "value": "Got today",
                 "size": "title",
-                "showIf": "=size(data.got) > 0"
+                "showIf": "=size(data.got) > 0",
+                "icon": "check"
               },
               {
                 "type": "list",
@@ -9366,7 +9367,7 @@
             "groupBy": "=row.heading",
             "title": "=row.item",
             "supporting": "=[row.amount == null ? \"\" : how_many(row.amount, row.unit), row.note, row.area].filter(s, s != \"\").join(\" · \")",
-            "empty": "Nothing on the list to get there."
+            "empty": "Nothing on the list to get there: add it to your List."
           },
           {
             "type": "text",
@@ -9491,7 +9492,8 @@
               {
                 "type": "text",
                 "value": "Use first",
-                "size": "title"
+                "size": "title",
+                "icon": "alert"
               },
               {
                 "type": "list",
@@ -9577,7 +9579,7 @@
                 ]
               }
             },
-            "empty": "Nothing to get here."
+            "empty": "Nothing to get here: add it to your List."
           }
         ],
         "title": "=data.shop.name",
@@ -9705,7 +9707,8 @@
           {
             "type": "text",
             "value": "In the kitchen",
-            "size": "title"
+            "size": "title",
+            "icon": "kitchen"
           },
           {
             "type": "list",
@@ -9723,7 +9726,8 @@
           {
             "type": "text",
             "value": "Where to buy it",
-            "size": "title"
+            "size": "title",
+            "icon": "shop"
           },
           {
             "type": "list",
@@ -9897,7 +9901,8 @@
           {
             "type": "text",
             "value": "Bought",
-            "size": "title"
+            "size": "title",
+            "icon": "calendar"
           },
           {
             "type": "list",
@@ -9994,7 +9999,8 @@
           {
             "type": "text",
             "value": "Sold here",
-            "size": "title"
+            "size": "title",
+            "icon": "box"
           },
           {
             "type": "list",
@@ -10194,7 +10200,7 @@
         ]
       }
     },
-    "style": "/* Shopping: the platform lays out its screens. The quick-add box stays at the top as the list scrolls; hints are the\n   supporting text's colour. A part's own box is its first child (the part's wrapper only names it). */\n.x-quick-add {\n  position: sticky;\n  top: 0;\n  z-index: 2;\n  background: rgb(var(--v-theme-surface));\n}\n.x-hint > span {\n  color: rgb(var(--v-theme-on-surface-variant));\n}\n",
+    "style": "/* Shopping: the platform lays out its screens. Hints are the supporting text's\n   colour. A part's own box is its first child (the part's wrapper only names it). */\n.x-hint > span {\n  color: rgb(var(--v-theme-on-surface-variant));\n}\n",
     "tests": [
       {
         "name": "Typing 2 milk adds it to the list",

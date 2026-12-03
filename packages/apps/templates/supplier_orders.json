@@ -164,7 +164,6 @@
           {
             "type": "supporting",
             "label": "Arriving soon",
-            "narrow": "below",
             "content": [
               {
                 "type": "records",
@@ -434,7 +433,8 @@
           {
             "type": "text",
             "value": "Orders",
-            "size": "title"
+            "size": "title",
+            "icon": "box"
           },
           {
             "type": "table",

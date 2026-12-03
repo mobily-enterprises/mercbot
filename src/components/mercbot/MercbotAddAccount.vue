@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { addAccountStep, sharedWith } from "./appsCatalogue.js";
 import { signInInThisTab } from "./signInReturn.js";
+import MercbotPill from "./MercbotPill.vue";
 
 // The Add account step (D-110), the same on an app's page in Connect apps and from a bot's connect card: a label, which
 // may stay empty (the account is then shown by its address), that everyone in the home and their bots will use it
@@ -41,8 +42,8 @@ function submit() {
     <p class="mb-add-account__shared">{{ shared }}</p>
     <p class="mb-add-account__note">{{ step.note }}</p>
     <div class="mb-add-account__actions">
-      <button type="button" class="mb-add-account__pill" @click="emit('cancel')">Cancel</button>
-      <button v-pending="busy" type="submit" class="mb-add-account__pill mb-add-account__pill--primary">{{ step.submit }}</button>
+      <MercbotPill @click="emit('cancel')">Cancel</MercbotPill>
+      <MercbotPill v-pending="busy" type="submit" tone="dark">{{ step.submit }}</MercbotPill>
     </div>
   </form>
 </template>
@@ -74,12 +75,17 @@ function submit() {
   min-width: 160px;
   height: 32px;
   padding: 0 10px;
-  border: 1px solid rgb(var(--v-theme-outline));
+  border: 1px solid rgb(var(--v-theme-outline-variant));
   border-radius: 8px;
   background: rgb(var(--v-theme-surface));
   color: rgb(var(--v-theme-on-surface));
   font: inherit;
   font-size: 14px;
+}
+
+.mb-add-account__input:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 
 .mb-add-account__shared {
@@ -101,25 +107,4 @@ function submit() {
   gap: 8px;
 }
 
-.mb-add-account__pill {
-  height: 30px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 15px;
-  background: rgb(var(--v-theme-surface-container-high));
-  color: rgb(var(--v-theme-on-surface));
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.mb-add-account__pill--primary {
-  background: rgb(var(--v-theme-primary));
-  color: rgb(var(--v-theme-on-primary));
-}
-
-.mb-add-account__pill:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
 </style>

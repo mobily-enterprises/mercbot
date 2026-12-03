@@ -103,7 +103,7 @@
             "colour": "teal",
             "chip": {
               "value": "Reading",
-              "tone": "teal"
+              "tone": "primary"
             },
             "open": "book",
             "add": false,
@@ -361,7 +361,7 @@
         "params": [
           "status"
         ],
-        "formula": "=status == \"Reading\" ? \"teal\" : status == \"Finished\" ? \"success\" : status == \"Gave up\" ? \"neutral\" : \"purple\""
+        "formula": "=status == \"Reading\" ? \"primary\" : status == \"Finished\" ? \"success\" : status == \"Gave up\" ? \"neutral\" : \"neutral\""
       },
       "stars": {
         "params": [

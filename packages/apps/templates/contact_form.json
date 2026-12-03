@@ -102,7 +102,7 @@
           {
             "type": "supporting",
             "label": "Answered",
-            "narrow": "hidden",
+            "narrow": "below",
             "content": [
               {
                 "type": "records",
@@ -252,8 +252,24 @@
         "content": [
           {
             "type": "text",
-            "value": "Thanks, we'll get back to you soon.",
+            "value": "Thanks, your message is in.",
             "size": "title"
+          },
+          {
+            "type": "text",
+            "value": "We'll reply to the email address you gave.",
+            "size": "body"
+          },
+          {
+            "type": "button",
+            "label": "Send another message",
+            "do": [
+              {
+                "go": {
+                  "screen": "contact"
+                }
+              }
+            ]
           }
         ],
         "title": "Thanks",

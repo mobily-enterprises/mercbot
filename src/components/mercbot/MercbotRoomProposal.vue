@@ -44,9 +44,9 @@ const people = computed(() => (props.room.people || []).map((person) => ({ id: S
       </li>
     </ul>
     <p class="mb-room-card__brief mb-text-14" tabindex="0" role="region" aria-label="The room's brief">{{ room.brief }}</p>
-    <v-btn v-if="done?.chatId" class="mb-room-card__open" color="primary" variant="flat" prepend-icon="$openInNew" @click="emit('open-chat', String(done.chatId))">
-      Open the room
-    </v-btn>
+    <button v-if="done?.chatId" type="button" class="mb-set-pill mb-set-pill--dark mb-room-card__open" @click="emit('open-chat', String(done.chatId))">
+      <v-icon icon="$openInNew" size="16" /> Open the room
+    </button>
   </div>
 </template>
 
@@ -111,7 +111,7 @@ const people = computed(() => (props.room.people || []).map((person) => ({ id: S
   border-radius: 50%;
   background: rgb(var(--v-theme-tertiary-container));
   color: rgb(var(--v-theme-on-tertiary-container));
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
 }
 

@@ -662,7 +662,6 @@
           {
             "type": "supporting",
             "label": "To approve",
-            "narrow": "below",
             "content": [
               {
                 "type": "records",

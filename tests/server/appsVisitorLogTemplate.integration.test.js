@@ -21,7 +21,7 @@ test("an app on the old Visitor sign-in takes the new template and keeps every r
   const query = async (screen, name, params = {}) => (await home.apps.runtime.query(ctx, { slug: app.slug, screen, query: name, params })).records;
   const shown = async (screen, name, field, params = {}) => (await query(screen, name, params)).map((row) => row[field]);
   assert.deepEqual(await shown("here", "office_visits_shown", "name"), ["Dan"]);
-  assert.deepEqual(await shown("visits", "office_visits_shown", "name"), ["Dan", "Eve"]);
+  assert.deepEqual(await shown("here", "office_visits_shown_2", "name"), ["Dan", "Eve"]);
 });
 
 // Its form's fixed presets are the app's to write, past the visitor fence (D-66, amended 2026-12-02): an app made before

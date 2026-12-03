@@ -86,11 +86,6 @@
           "screen": "requests",
           "label": "Requests",
           "icon": "cart"
-        },
-        {
-          "screen": "big",
-          "label": "Over 1,000",
-          "icon": "money"
         }
       ]
     },
@@ -98,48 +93,106 @@
       "requests": {
         "content": [
           {
-            "type": "records",
-            "kind": "list",
-            "from": "purchase_requests",
-            "where": "=status != \"Declined\"",
-            "sort": "-total",
-            "name": "request",
-            "title": "=row.item",
-            "overline": "=row.supplier",
-            "supporting": "=string(int(row.quantity)) + \" × \" + money(row.unit_price) + \" = \" + money(row.total)",
-            "image": "=row.item",
-            "colour": "=status_colour(req_status(row.status))",
-            "chip": {
-              "value": "=req_status(row.status)",
-              "tone": "=status_tone(req_status(row.status))"
-            },
-            "open": "request",
-            "preset": {
-              "status": "Requested",
-              "requested_by": "=me.id"
-            },
-            "fields": [
-              "item",
-              "supplier",
-              "quantity",
+            "type": "tabs",
+            "tabs": [
               {
-                "field": "unit_price",
-                "label": "Price each"
+                "title": "Requests",
+                "content": [
+                  {
+                    "type": "records",
+                    "kind": "list",
+                    "from": "purchase_requests",
+                    "where": "=status != \"Declined\"",
+                    "sort": "-total",
+                    "name": "request",
+                    "title": "=row.item",
+                    "overline": "=row.supplier",
+                    "supporting": "=string(int(row.quantity)) + \" × \" + money(row.unit_price) + \" = \" + money(row.total)",
+                    "image": "=row.item",
+                    "colour": "=status_colour(req_status(row.status))",
+                    "chip": {
+                      "value": "=req_status(row.status)",
+                      "tone": "=status_tone(req_status(row.status))"
+                    },
+                    "open": "request",
+                    "preset": {
+                      "status": "Requested",
+                      "requested_by": "=me.id"
+                    },
+                    "fields": [
+                      "item",
+                      "supplier",
+                      "quantity",
+                      {
+                        "field": "unit_price",
+                        "label": "Price each"
+                      },
+                      {
+                        "field": "needed_by",
+                        "label": "Needed by"
+                      },
+                      "reason",
+                      "quote"
+                    ],
+                    "search": "Find a request",
+                    "empty": "Nothing asked for yet: ask to buy something with the button."
+                  }
+                ]
               },
               {
-                "field": "needed_by",
-                "label": "Needed by"
-              },
-              "reason",
-              "quote"
-            ],
-            "search": "Find a request",
-            "empty": "Nothing asked for yet: ask to buy something with the button."
+                "title": "Over 1,000",
+                "content": [
+                  {
+                    "type": "text",
+                    "value": "Requests over 1,000, biggest first.",
+                    "size": "body"
+                  },
+                  {
+                    "type": "table",
+                    "rows": "=data.big",
+                    "columns": [
+                      {
+                        "label": "What",
+                        "value": "=row.item"
+                      },
+                      {
+                        "label": "Total",
+                        "value": "=row.total"
+                      },
+                      {
+                        "label": "Asked by",
+                        "value": "=row.requested_by"
+                      },
+                      {
+                        "label": "Status",
+                        "value": "=row.status",
+                        "display": "chip"
+                      }
+                    ],
+                    "onRowClick": [
+                      {
+                        "go": {
+                          "screen": "request",
+                          "params": {
+                            "id": "=row.id"
+                          }
+                        }
+                      }
+                    ],
+                    "empty": "No request is over 1,000."
+                  },
+                  {
+                    "type": "totals",
+                    "label": "Spend by status",
+                    "rows": "=data.byStatus"
+                  }
+                ]
+              }
+            ]
           },
           {
             "type": "supporting",
             "label": "To approve",
-            "narrow": "below",
             "content": [
               {
                 "type": "records",
@@ -160,9 +213,7 @@
               }
             ]
           }
-        ]
-      },
-      "big": {
+        ],
         "data": {
           "big": {
             "from": "purchase_requests",
@@ -175,53 +226,7 @@
             "sum": "total",
             "grandTotal": true
           }
-        },
-        "content": [
-          {
-            "type": "text",
-            "value": "Requests over 1,000, biggest first.",
-            "size": "body"
-          },
-          {
-            "type": "table",
-            "rows": "=data.big",
-            "columns": [
-              {
-                "label": "What",
-                "value": "=row.item"
-              },
-              {
-                "label": "Total",
-                "value": "=row.total"
-              },
-              {
-                "label": "Asked by",
-                "value": "=row.requested_by"
-              },
-              {
-                "label": "Status",
-                "value": "=row.status",
-                "display": "chip"
-              }
-            ],
-            "onRowClick": [
-              {
-                "go": {
-                  "screen": "request",
-                  "params": {
-                    "id": "=row.id"
-                  }
-                }
-              }
-            ],
-            "empty": "No request is over 1,000."
-          },
-          {
-            "type": "totals",
-            "label": "Spend by status",
-            "rows": "=data.byStatus"
-          }
-        ]
+        }
       },
       "request": {
         "params": {
@@ -415,7 +420,7 @@
         "params": [
           "status"
         ],
-        "formula": "=status == \"Requested\" ? \"warning\" : status == \"Approved\" ? \"primary\" : status == \"Ordered\" ? \"purple\" : status == \"Received\" ? \"success\" : status == \"Declined\" ? \"danger\" : \"neutral\""
+        "formula": "=status == \"Requested\" ? \"warning\" : status == \"Approved\" ? \"primary\" : status == \"Ordered\" ? \"primary\" : status == \"Received\" ? \"success\" : status == \"Declined\" ? \"danger\" : \"neutral\""
       },
       "req_status": {
         "params": [
@@ -468,7 +473,7 @@
         ],
         "steps": [
           {
-            "press": "content/1/onOpen",
+            "press": "content/0/tabs/0/content/1/onOpen",
             "row": {
               "item": "Label printer"
             },

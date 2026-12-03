@@ -110,8 +110,6 @@ const DIALOGS = {
   MercbotNewHomeDialog: { open: true },
   MercbotInviteDialog: { modelValue: true },
   MercbotShortcutsDialog: { modelValue: true },
-  MercbotAboutDialog: { modelValue: true },
-  MercbotConfirmDialog: { modelValue: true, title: "Archive Chef?", action: "Archive" },
   MercbotDialogFrame: { open: true, title: "New record" }
 };
 
@@ -154,6 +152,8 @@ describe("every dialog in the app", () => {
         if (at < 0) missing.push(`${file}: ${model}`);
         else calls.splice(at, 1);
       }
+      // A dialog in the shared frame (MercbotDialogFrame.vue, itself one of the v-dialogs above) has the frame give focus back.
+      dialogs += [...(descriptor.template?.content ?? "").matchAll(/<MercbotDialogFrame\b/gu)].length;
     }
     expect([dialogs > 30, missing]).toEqual([true, []]);
   });

@@ -16,6 +16,7 @@ import MercbotGithubReposSection from "./MercbotGithubReposSection.vue";
 import MercbotKnowledgeSection from "./MercbotKnowledgeSection.vue";
 import MercbotPageShare from "./MercbotPageShare.vue";
 import MercbotRoomsMemorySection from "./MercbotRoomsMemorySection.vue";
+import MercbotSwitch from "./MercbotSwitch.vue";
 import MercbotTemplateTag from "./MercbotTemplateTag.vue";
 import { leftLine } from "./archiveBot.js";
 import { chatTitle, detailsNews, isDirect, kindIcon, kindLabel, libraryNews } from "./chatView.js";
@@ -400,19 +401,16 @@ async function openInstructions() {
     </section>
 
     <template v-if="bot">
-      <div class="mb-card__tabs" role="tablist" :aria-label="`${bot.name}'s sections`">
-        <button
-          v-for="entry in TABS"
-          :key="entry.value"
-          type="button"
-          role="tab"
-          class="mb-card__tab"
-          :class="{ 'mb-card__tab--selected': tab === entry.value }"
-          :aria-selected="tab === entry.value"
-          @click="shellPreferences.detailsTab = entry.value"
+      <div class="mb-card__tabs">
+        <v-tabs
+          :model-value="tab"
+          density="compact"
+          class="mb-tabs"
+          :aria-label="`${bot.name}'s sections`"
+          @update:model-value="(value) => { shellPreferences.detailsTab = value; }"
         >
-          {{ entry.title }}
-        </button>
+          <v-tab v-for="entry in TABS" :key="entry.value" :value="entry.value">{{ entry.title }}</v-tab>
+        </v-tabs>
       </div>
 
       <div class="mb-card__content" role="tabpanel">
@@ -542,19 +540,14 @@ async function openInstructions() {
                   <span class="mb-routine__name">{{ routine.name }}</span>
                   <span class="mb-routine__schedule">{{ routineLine(routine) }}</span>
                 </span>
-                <button
-                  type="button"
-                  role="switch"
-                  class="mb-switch"
-                  :class="{ 'mb-switch--on': routine.enabled }"
-                  :aria-checked="routine.enabled"
-                  :aria-label="`${routine.name} on or off`"
+                <MercbotSwitch
+                  :model-value="routine.enabled"
+                  :label="`${routine.name} on or off`"
                   :disabled="!canSwitchRoutine(routine)"
                   :title="canSwitchRoutine(routine) ? undefined : 'Only the person who set it up can resume it.'"
-                  @click.stop="toggleRoutine(routine)"
-                >
-                  <span class="mb-switch__knob" />
-                </button>
+                  @click.stop
+                  @update:model-value="toggleRoutine(routine)"
+                />
                 <!-- Its menu (Pause or Resume, Edit, Delete) by touch and keyboard too, as a Library entry's is. -->
                 <button
                   type="button"

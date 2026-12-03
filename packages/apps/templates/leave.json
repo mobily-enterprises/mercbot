@@ -61,12 +61,12 @@
         {
           "screen": "requests",
           "label": "Requests",
-          "icon": "calendar"
+          "icon": "document"
         },
         {
           "screen": "calendar",
           "label": "Calendar",
-          "icon": "clock"
+          "icon": "calendar"
         },
         {
           "screen": "summary",

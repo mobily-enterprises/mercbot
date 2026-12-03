@@ -8,3 +8,18 @@ describe("the parts' icons", () => {
     expect(ICONS.filter((name) => !ICON_PATHS[name])).toEqual([]);
   });
 });
+
+// A week has its own icon (UI pass, the templates' review): Calendar's Week and Month destinations both drew the month's
+// calendar, so its rail and bar showed two of the same.
+describe("the week icon", () => {
+  it("is a name a part may give, drawn as Material's week view", async () => {
+    const { appGlyph } = await import("../../src/components/apps/appGlyph.js");
+    expect([ICONS.includes("week"), ICON_PATHS.week]).toEqual([true, appGlyph("calendarViewWeek")]);
+  });
+
+  it("is Calendar's Week destination's, apart from its Month's", async () => {
+    const { default: calendar } = await import("../../packages/apps/templates/calendar.json");
+    const icon = (screen) => calendar.definition.navigation.items.find((item) => item.screen === screen)?.icon;
+    expect([icon("week"), icon("month")]).toEqual(["week", "calendar"]);
+  });
+});

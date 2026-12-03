@@ -144,11 +144,6 @@
             "supporting": "=row.department",
             "groupBy": "=row.status == \"\" ? \"On track\" : row.status",
             "image": "=row.title",
-            "colour": "=status_colour(row.status == \"\" ? \"On track\" : row.status)",
-            "chip": {
-              "value": "=row.status == \"\" ? \"On track\" : row.status",
-              "tone": "=status_tone(row.status == \"\" ? \"On track\" : row.status)"
-            },
             "open": "objective",
             "preset": {
               "status": "On track"
@@ -352,18 +347,6 @@
       ]
     },
     "formulas": {
-      "status_colour": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"On track\" ? \"green\" : status == \"At risk\" ? \"amber\" : status == \"Off track\" ? \"red\" : status == \"Done\" ? \"blue\" : \"grey\""
-      },
-      "status_tone": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"On track\" ? \"success\" : status == \"At risk\" ? \"warning\" : status == \"Off track\" ? \"danger\" : status == \"Done\" ? \"primary\" : \"neutral\""
-      },
       "pct": {
         "params": [
           "p"

@@ -105,6 +105,19 @@ const replace = MOVES.navigation === "replace";
 .app-nav-rail :deep(.app-nav-destination) {
   min-height: 56px;
 }
+/* A label may be twelve characters (screenShape.js DESTINATION_LABEL_MAX), more than the rail's 80px holds on one line:
+   in the rail it takes a second line, hyphenated where a word must break, before an ellipsis. */
+.app-nav-rail :deep(.app-nav-destination__label) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  padding-inline: 4px;
+  white-space: normal;
+  hyphens: auto;
+  overflow-wrap: break-word;
+  text-align: center;
+}
 .app-nav-rail__foot {
   margin-top: auto;
 }

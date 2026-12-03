@@ -445,6 +445,7 @@ provide(APP_FORM_KEY, {
             />
             <RecordFileField
               v-else-if="isFileField(entry.def) && creating"
+              in-app
               :field="entry.def"
               :chosen="pending[entry.field] || null"
               :problem="attaching.failed === entry.field ? attaching.problem : ''"
@@ -457,6 +458,7 @@ provide(APP_FORM_KEY, {
             />
             <RecordFileField
               v-else-if="isFileField(entry.def)"
+              in-app
               :field="entry.def"
               :current="record?.[entry.field] || null"
               :chosen="attaching.field === entry.field || attaching.failed === entry.field ? attaching.file : null"

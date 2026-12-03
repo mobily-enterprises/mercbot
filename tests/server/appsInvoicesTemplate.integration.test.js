@@ -29,8 +29,8 @@ test("an app on the old Invoices takes Quotes and invoices, keeps its invoices, 
   assert.deepEqual(await read(), before, "every invoice and line exactly as it was");
   const shown = async (screen, query, params = {}) => (await home.apps.runtime.query(ctx, { slug: app.slug, screen, query, params })).records.map((row) => row.number);
   assert.deepEqual(await shown("invoices", "invoices_shown"), ["INV-2001", "INV-2002"]);
-  assert.deepEqual(await shown("invoices", "invoices_shown_2"), ["INV-2003"]);
-  assert.deepEqual(await shown("all", "invoices_shown"), ["INV-2003", "INV-2002", "INV-2001", "INV-2000"]);
+  assert.deepEqual(await shown("invoices", "invoices_shown_3"), ["INV-2003"]);
+  assert.deepEqual(await shown("invoices", "invoices_shown_2"), ["INV-2003", "INV-2002", "INV-2001", "INV-2000"]);
   const page = (await home.apps.runtime.query(ctx, { slug: app.slug, screen: "invoice", query: "item", params: { id: String(late.id) } })).record;
   assert.deepEqual([page.number, page.status, page.overdue, page.total], ["INV-2001", "Sent", true, 50000]);
   // Quotes, new to the app: an accepted one becomes a draft invoice with its lines and the next number.

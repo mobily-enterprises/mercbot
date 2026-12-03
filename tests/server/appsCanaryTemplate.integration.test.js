@@ -21,5 +21,5 @@ test("an app on the old Canary takes the new template and keeps every record whe
   const query = async (screen, name, params = {}) => (await home.apps.runtime.query(ctx, { slug: app.slug, screen, query: name, params })).records;
   const shown = async (screen, name, field, params = {}) => (await query(screen, name, params)).map((row) => row[field]);
   assert.deepEqual(await shown("urgent", "emails_shown", "subject"), ["Blocked"]);
-  assert.deepEqual(await shown("all", "emails_shown", "subject"), ["Blocked", "Sale"]);
+  assert.deepEqual(await shown("urgent", "emails_shown_2", "subject"), ["Blocked", "Sale"]);
 });

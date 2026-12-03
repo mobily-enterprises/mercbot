@@ -1,3 +1,7 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { serverPage } from "@local/account/server-page";
+
 /**
  * The page's one script, served at /api/connections/sign-in-page.js (registerRoutes.js) rather than written into the
  * page, so it runs under a Content Security Policy without inline scripts (D-110).
@@ -65,10 +69,50 @@ function escape(text) {
 }
 
 /**
- * The small page a provider's sign-in ends on, in Mercbot's look, light or dark (D-110): a title and a sentence, the
- * approval link for an IT department when there is one, then one main button, Close (or Try again, when it didn't
- * connect and there is a sign-in to start again), and under it a small Back to Mercbot. Its script does what they do
- * (SIGN_IN_PAGE_SCRIPT). `next` is a step still to take elsewhere, its link the main button, before Close.
+ * Mercbot's cloud (favicon.svg, D-44), written into the page: the page comes from a provider's redirect, and its own
+ * address may be the only one the server answers before Mercbot opens. Read once, from the app's folder as the catalogue
+ * is; without it the page has no picture.
+ */
+function readLogo() {
+  try {
+    const svg = readFileSync(path.resolve(process.cwd(), "favicon.svg"), "utf8").replace(/<!--[\s\S]*?-->/gu, "").replace(/>\s+</gu, "><").trim();
+    return svg.replace(/^<svg /u, '<svg class="logo" width="56" height="56" aria-hidden="true" focusable="false" ');
+  } catch {
+    return "";
+  }
+}
+const LOGO = readLogo();
+
+// The sign-in page's own parts, beside the server page's look (serverPage.js): Mercbot's cloud over the title (22px at
+// 600, a page's title on the type scale), the approval link in an outlined field (8px corners), its main button the
+// `dark` pill and Copy the `neutral` one (30px, 15px corners, 13px), Close beside a next step a text button in
+// `primary`, and the small Back to Mercbot a link (docs/ui-style.md, sections 1, 2, 4 and 6). The field grows to its
+// whole link where the browser can size a field by its content, so a phone shows all of it.
+const SIGN_IN_STYLE = "<style>main{width:100%;max-width:440px}.logo{display:block;margin:0 auto 12px}" +
+  "h1{margin:0 0 8px;color:var(--on-surface);font-size:22px;line-height:28px;font-weight:600}" +
+  ".approval{margin-top:16px;text-align:left}" +
+  ".approval label{display:block;margin-bottom:4px;font-size:12px;line-height:16px}" +
+  ".approval textarea{display:block;width:100%;box-sizing:border-box;padding:8px 12px;" +
+  "border:1px solid var(--outline-variant);border-radius:8px;background:transparent;color:var(--on-surface);" +
+  "font:12px/16px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;resize:none;field-sizing:content}" +
+  ".approval button,.main,.plain{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;" +
+  "height:30px;padding:0 14px;border:0;border-radius:15px;font:inherit;font-size:13px;line-height:18px;" +
+  "text-decoration:none;cursor:pointer}" +
+  ".approval button{margin-top:8px;background:var(--surface-container-high);color:var(--on-surface)}" +
+  ".approval button:hover{background:var(--surface-container-highest)}" +
+  ".main{background:var(--inverse-surface);color:var(--inverse-on-surface)}" +
+  ".plain{padding:0 12px;background:transparent;color:var(--primary)}" +
+  ".plain:hover{background:color-mix(in srgb,var(--primary) 8%,transparent)}" +
+  ".actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;max-width:none;margin-top:24px}" +
+  ".closing{color:var(--on-surface)}.back{max-width:none;margin-top:16px;font-size:13px;line-height:18px}" +
+  "[hidden]{display:none}</style>";
+
+/**
+ * The small page a provider's sign-in ends on, in Mercbot's look, light or dark (D-110, serverPage.js): Mercbot's cloud,
+ * a title and a sentence, the approval link for an IT department when there is one, then one main button, Close (or Try
+ * again, when it didn't connect and there is a sign-in to start again), and under it a small Back to Mercbot. Its script
+ * does what they do (SIGN_IN_PAGE_SCRIPT). `next` is a step still to take elsewhere, its link the main button, before
+ * Close.
  * @param {string} title
  * @param {string} text
  * @param {{ approval?: string, connected?: boolean, next?: { href: string, label: string } | null }} [details]
@@ -85,22 +129,11 @@ export function signInPage(title, text, { approval = "", connected = false, next
     `<span class="closing" data-close-yourself hidden>You can close this tab now.</span></p>` +
     `<p class="back"><a data-back href="/">Back to Mercbot</a></p>` +
     `<script src="/api/connections/sign-in-page.js" defer></script>`;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8">` +
-    `<meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(title)}</title>
-<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;` +
-  `font:14px/20px system-ui,sans-serif;background:#fafafa;color:#111}
-main{max-width:440px;padding:24px;text-align:center}h1{font-size:20px;font-weight:400;margin:0 0 8px}p{color:#555;margin:0}
-[hidden]{display:none!important}
-.approval{margin-top:18px;text-align:left}.approval label{display:block;font-size:12px;margin-bottom:4px}` +
-  `.approval textarea{width:100%;box-sizing:border-box;font:12px/16px ui-monospace,monospace;` +
-  `padding:8px;border:1px solid #ccc;border-radius:8px;resize:none}
-.approval button,.main{display:inline-block;margin-top:10px;padding:8px 20px;border:0;border-radius:18px;` +
-  `background:#121212;color:#fff;font:inherit;text-decoration:none;cursor:pointer}.actions{margin-top:18px}
-.plain{margin-top:10px;padding:8px 16px;border:0;background:none;color:#555;font:inherit;cursor:pointer}
-.closing{display:inline-block;margin-top:10px;color:#111}.back{margin-top:12px;font-size:13px}.back a{color:#555}
-@media (prefers-color-scheme:dark){body{background:#121212;color:#eee}p{color:#aaa}.closing{color:#eee}` +
-  `.approval button,.main{background:#f5f5f5;color:#121212}.back a,.plain{color:#aaa}` +
-  `.approval textarea{background:#1f1f1f;color:#eee;border-color:#444}}</style></head>
-<body><main data-result="${connected ? "connected" : "failed"}"${next ? ` data-next="1"` : ""}><h1>${escape(title)}</h1><p>${escape(text)}</p>` +
-  `${approvalBlock}${actions}</main></body></html>`;
+  return serverPage({
+    title: escape(title),
+    head: SIGN_IN_STYLE,
+    body: `<main data-result="${connected ? "connected" : "failed"}"${next ? ` data-next="1"` : ""}>` +
+      `${LOGO}<h1>${escape(title)}</h1><p>${escape(text)}</p>` +
+      `${approvalBlock}${actions}</main>`
+  });
 }

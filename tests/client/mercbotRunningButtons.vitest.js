@@ -13,7 +13,7 @@ function tags(file, marker) {
   const source = template(file);
   const found = [];
   for (let at = source.indexOf(marker); at !== -1; at = source.indexOf(marker, at + 1)) {
-    const start = Math.max(source.lastIndexOf("<button", at), source.lastIndexOf("<v-btn", at));
+    const start = Math.max(source.lastIndexOf("<button", at), source.lastIndexOf("<v-btn", at), source.lastIndexOf("<MercbotPill", at));
     const end = /"\s*>|\n\s*>/u.exec(source.slice(start));
     found.push(source.slice(start, start + end.index + end[0].length));
   }
@@ -23,14 +23,14 @@ const attribute = (tag, name) => new RegExp(`\\s${name}="([^"]*)"`, "u").exec(ta
 const mentions = (expression, flag) => expression !== null && new RegExp(`(^|[^\\w.])${flag.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}($|[^\\w])`, "u").test(expression);
 
 const RUNNING = [
-  ["MercbotAddAccount.vue", 'class="mb-add-account__pill mb-add-account__pill--primary"', "busy"],
+  ["MercbotAddAccount.vue", 'type="submit"', "busy"],
   ["MercbotAppPeople.vue", "@click=\"forget('me')\">That's not me", "busy"],
-  ["MercbotAppPeople.vue", 'type="submit" class="mb-people__pill"', "busy"],
+  ["MercbotAppPeople.vue", 'type="submit"', "busy"],
   ["MercbotAppPeople.vue", '@click="pick(user)"', "busy"],
   ["MercbotAppPeople.vue", '@click="confirm(person)"', "busy"],
   ["MercbotAppPeople.vue", '@click="forget(person.id)">Refuse', "busy"],
   ["MercbotAppPeople.vue", '@click="forget(person.id)">Undo', "busy"],
-  ["MercbotDescribeBox.vue", 'class="mb-describe__go"', "busy"],
+  ["MercbotDescribeBox.vue", 'type="submit"', "busy"],
   ["MercbotDiscussionCard.vue", "@click=\"press(", "busy"],
   ["MercbotFileViewer.vue", '@click="edit"', "opening"],
   ["MercbotGithubRepoPick.vue", '@click="look({ more: true })"', "loading"],
@@ -39,7 +39,7 @@ const RUNNING = [
   ["MercbotKnowledgeSection.vue", '@click="saveEditor"', "editor.saving"],
   ["MercbotLiveView.vue", '@click="startRecording"', "teachState === 'starting'"],
   ["MercbotNewChat.vue", 'type="submit"', "starting"],
-  ["MercbotPlanReview.vue", 'type="submit" class="mb-ctemp__button"', "asking"],
+  ["MercbotPlanReview.vue", 'type="submit"', "asking"],
   ["MercbotPlanReview.vue", '@click="add"', "busy"],
   ["MercbotSettingsLink.vue", '@click="unlink"', "busy"],
   ["MercbotSettingsLink.vue", '@click="link"', "busy"],

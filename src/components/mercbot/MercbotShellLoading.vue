@@ -15,7 +15,7 @@ const emit = defineEmits(["retry"]);
     <div class="mb-shell-loading__sidebar" />
     <div v-if="problem" class="mb-shell-loading__problem" role="alert">
       <p>{{ problem }}</p>
-      <v-btn variant="tonal" @click="emit('retry')">Try again</v-btn>
+      <button type="button" class="mb-set-pill" @click="emit('retry')">Try again</button>
     </div>
     <span v-else class="d-sr-only">{{ label }}</span>
   </div>
@@ -43,6 +43,13 @@ const emit = defineEmits(["retry"]);
   align-items: center;
   justify-content: center;
   gap: 12px;
-  font-size: 14px;
+  font-size: 13px;
+}
+
+/* A phone has no sidebar beside the chat (docs/ui-style.md, section 7): the loading look is the page alone. */
+@media (max-width: 599px) {
+  .mb-shell-loading__sidebar {
+    display: none;
+  }
 }
 </style>

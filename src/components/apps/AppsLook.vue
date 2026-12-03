@@ -1,4 +1,5 @@
 <script setup>
+import MercbotPill from "../mercbot/MercbotPill.vue";
 import { computed, onMounted, reactive, ref } from "vue";
 import { DEFAULT_THEME, THEME_CHOICES, checkTheme } from "@local/apps/shared";
 import { APP_SWATCHES } from "@/theme/palettes.js";
@@ -92,9 +93,10 @@ async function save() {
   <div v-else class="apps-look">
     <div class="apps-look__form">
       <div class="text-on-surface-variant mb-3">How this home's apps look, inside Mercbot and on public pages. {{ canManage ? "" : "Only the home's owners and admins can change it." }}</div>
-      <div class="mb-1">Colour</div>
+      <div class="mb-text-12 text-on-surface-variant mb-1">Colour</div>
       <div class="d-flex flex-wrap align-center ga-2 mb-2">
-        <v-btn v-for="swatch in APP_SWATCHES" :key="swatch" :color="swatch" icon size="small" :disabled="!canManage" :aria-label="`Use ${swatch}`" :variant="draft.color === swatch ? 'elevated' : 'flat'" @click="draft.color = swatch" />
+        <!-- The colour chosen is ringed, as a tile's colour is (AppIconPicker.vue); no Material elevation (section 5). -->
+        <button v-for="swatch in APP_SWATCHES" :key="swatch" type="button" :disabled="!canManage" :aria-label="`Use ${swatch}`" :aria-pressed="draft.color === swatch" class="apps-look__swatch" :class="{ 'apps-look__swatch--on': draft.color === swatch }" :style="{ background: swatch }" @click="draft.color = swatch" />
         <v-text-field v-model="draft.color" label="Or a colour code" variant="outlined" density="compact" hide-details :disabled="!canManage" class="apps-look__code" />
       </div>
       <!-- readable-check: allow selection-field - data: THEME_CHOICES (@local/apps/shared) and LABELS above are fixed lists -->
@@ -124,12 +126,12 @@ async function save() {
       </div>
       <div v-for="problem in problems" :key="problem" class="text-error mb-1">{{ problem }}</div>
       <div v-if="canManage" class="d-flex justify-end mt-2">
-        <v-btn color="primary" variant="flat" :disabled="saving || !changed || problems.length > 0" @click="save">{{ saving ? "Saving…" : "Save" }}</v-btn>
+        <MercbotPill tone="dark" :disabled="saving || !changed || problems.length > 0" @click="save">{{ saving ? "Saving…" : "Save" }}</MercbotPill>
       </div>
     </div>
 
     <div class="apps-look__preview">
-      <div class="text-on-surface-variant mb-2">Preview</div>
+      <div class="mb-text-12 text-on-surface-variant mb-2">Preview</div>
       <AppTheme :theme="{ ...draft }">
         <v-sheet color="surface-container-low" rounded="lg" class="pa-4">
           <div class="d-flex align-center ga-3 mb-4">
@@ -158,10 +160,30 @@ async function save() {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 24px;
 }
-@media (max-width: 760px) {
+@media (max-width: 599px) {
   .apps-look {
     grid-template-columns: 1fr;
   }
+}
+/* A colour to choose: a 28px circle of it, as a tile's colours are (AppIconPicker.vue). */
+.apps-look__swatch {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.apps-look__swatch:disabled {
+  cursor: default;
+}
+.apps-look__swatch--on {
+  outline: 2px solid rgb(var(--v-theme-on-surface));
+  outline-offset: 2px;
+}
+.apps-look__swatch:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 .apps-look__code {
   max-width: 180px;

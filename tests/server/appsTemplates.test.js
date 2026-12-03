@@ -600,8 +600,10 @@ test("Quotes and invoices start with their 30 days, say what each button does, a
   const { screens } = invoices.definition;
   const labels = valuesOf(invoices.definition, "label");
   assert.ok(labels.includes("Mark as accepted") && !labels.includes("Accepted"));
-  assert.equal(invoices.definition.navigation.items.find((item) => item.screen === "all").label, "All invoices");
-  assert.equal(screens.invoices.content[0].preset.due, "=addDays(today(), 30)");
+  // All invoices is a tab of Invoices (UF-C: a second view of the same records is a tab of their one destination).
+  const [toBePaid, all] = screens.invoices.content[0].tabs;
+  assert.equal(all.title, "All invoices");
+  assert.equal(toBePaid.content[0].preset.due, "=addDays(today(), 30)");
   assert.equal(partOf(screens.quotes, (part) => part.type === "records" && part.from === "quotes").preset.valid_until, "=addDays(today(), 30)");
   assert.equal(screens.invoices.content[1].content[0].empty, "No drafts: a new invoice waits here until you mark it as sent.");
   assert.match(invoices.scripts.find((script) => script.key === "invoice_from_quote").code, /notify: "Made " \+ invoice\.number \+ " from this quote, as a draft: check it, then mark it as sent\."/u);
@@ -703,7 +705,7 @@ test("ready-made apps' words say what's there, and their defaults are what the s
   assert.ok(valuesOf(templateNamed("supplier_orders").definition, "label").includes("Items") && !valuesOf(templateNamed("supplier_orders").definition, "label").includes("Lines"));
   const jobs = templateNamed("work_orders");
   assert.doesNotMatch(jobs.description, /board/u);
-  assert.equal(jobs.definition.navigation.items.find((item) => item.label.startsWith("All")).label, "All jobs");
+  assert.equal(jobs.definition.screens.jobs.content[0].tabs.find((tab) => tab.title.startsWith("All")).title, "All jobs");
   const presets = JSON.stringify(jobs.definition.screens).match(/"preset":\{[^}]*\}/gu);
   assert.equal(presets.length, 2);
   for (const preset of presets) assert.match(preset, /"starts":"=today\(\)","finishes":"=today\(\)"/u);
@@ -733,4 +735,242 @@ test("Home maintenance's card names the button that plans the next job as the ap
   const maintenance = templateNamed("home_maintenance");
   assert.ok(actionsIn(maintenance.definition).some((action) => action.label === "Done today"));
   assert.equal(maintenance.description, "Boiler service, gutters, smoke alarms: what's due when, who does it, what it cost. Press Done today and the next one is planned.");
+});
+
+// An app's tile is its picture drawn white on its colour (AppTile.vue), so a ready-made app wears one of the tile colours
+// (src/theme/palettes.js APP_COLOURS, each 4.9:1 or more under white; docs/ui-style.md section 1, content colours).
+test("each ready-made app wears one of the app tile colours", async () => {
+  const { APP_COLOURS } = await import("../../src/theme/palettes.js");
+  const colours = new Set(APP_COLOURS.map((colour) => colour.value));
+  assert.deepEqual(TEMPLATES.filter((template) => !colours.has(template.color)).map((template) => `${template.key} ${template.color}`), []);
+});
+
+// A ready-made app's own style keeps to docs/ui-style.md (section 6, an app's screens are "inside this guide's roles, type
+// scale and radii"): sizes on the scale in px (section 2), weights 400 and 600, radii of 8, 12 or 16px (section 4), the
+// phone breakpoint at 599px (section 7), and no font of its own (section 2's one font; code in Mercbot's code font).
+test("a ready-made app's own style keeps to the guide's type scale, weights, radii, font and breakpoint", () => {
+  const SIZES = new Set(["11px", "12px", "13px", "14px", "15px", "18px", "22px"]);
+  const problems = [];
+  for (const template of TEMPLATES.filter((entry) => entry.definition.style)) {
+    const css = template.definition.style;
+    const say = (what) => problems.push(`${template.key}: ${what}`);
+    for (const [, size] of css.matchAll(/font-size:\s*([^;}]+)/gu)) if (!SIZES.has(size.trim())) say(`font-size ${size.trim()}`);
+    for (const [, font] of css.matchAll(/\bfont:\s*([^;}]+)/gu)) if (!/^(?:11|12|13|14|15|18|22)px\/\d+px ui-monospace/u.test(font.trim())) say(`font ${font.trim()}`);
+    for (const [, weight] of css.matchAll(/font-weight:\s*([^;}]+)/gu)) if (!["400", "600"].includes(weight.trim())) say(`font-weight ${weight.trim()}`);
+    for (const [, radius] of css.matchAll(/border-radius:\s*([^;}]+)/gu)) if (!["8px", "12px", "16px", "50%"].includes(radius.trim())) say(`border-radius ${radius.trim()}`);
+    for (const [, width] of css.matchAll(/@media[^{]*max-width:\s*(\d+)px/gu)) if (width !== "599") say(`breakpoint ${width}px`);
+    for (const [, family] of css.matchAll(/font-family:\s*([^;}]+)/gu)) if (!family.trim().startsWith("ui-monospace")) say(`font-family ${family.trim()}`);
+  }
+  assert.deepEqual(problems, []);
+});
+
+// A section's title on a ready-made app's own screen has its icon on a tonal tile (D-177, amended), as a records piece's
+// label does: Material's coloured section header, never a grey line of words. A public page's heading is the page's own.
+test("each section title of a ready-made app's own screens carries its icon", () => {
+  const bare = [];
+  for (const template of TEMPLATES) {
+    for (const [key, screen] of Object.entries(template.definition.screens)) {
+      if (screen.public) continue;
+      const walk = (node) => {
+        if (Array.isArray(node)) return node.forEach(walk);
+        if (!node || typeof node !== "object") return;
+        if (node.type === "text" && node.size === "title" && !node.icon) bare.push(`${template.key}.${key}: "${node.value}"`);
+        if (node.type === "records" && node.label && !node.icon) bare.push(`${template.key}.${key}: records "${node.label}"`);
+        Object.values(node).forEach(walk);
+      };
+      walk(screen.content);
+    }
+  }
+  assert.deepEqual(bare, []);
+});
+
+// A supporting pane on a compact or medium window (D-170 amended, screenShape.js SUPPORTING_NARROW): one holding what its
+// screen doesn't (closed, past or put-away records) goes below the screen, so a phone reaches it; one repeating some of the
+// screen's own list stays beside it on a wide window and hidden on a narrow one, where it would only add length.
+test("a ready-made app's pane of what its screen doesn't hold goes below it on a phone, and one repeating its list doesn't", () => {
+  const narrowOf = (key, screen) => templateNamed(key).definition.screens[screen].content.find((part) => part.type === "supporting").narrow ?? "hidden";
+  const below = [["contact_form", "inbox"], ["event_signups", "events"], ["gift_ideas", "gifts"], ["gift_ideas", "wishes"], ["hiring", "candidates"],
+    ["incidents", "incidents"], ["projects", "projects"], ["staff", "directory"], ["subscriptions", "subscriptions"], ["todos", "lists"]];
+  const beside = [["appointments", "upcoming"], ["contacts", "people"], ["expenses", "claims"], ["feedback", "inbox"], ["helpdesk", "tickets"],
+    ["memberships", "members"], ["orders", "orders"], ["purchase_requests", "requests"], ["recipes", "recipes"], ["stock", "items"],
+    ["supplier_orders", "orders"], ["training", "records"]];
+  assert.deepEqual(below.map(([key, screen]) => `${key}.${screen} ${narrowOf(key, screen)}`), below.map(([key, screen]) => `${key}.${screen} below`));
+  assert.deepEqual(beside.map(([key, screen]) => `${key}.${screen} ${narrowOf(key, screen)}`), beside.map(([key, screen]) => `${key}.${screen} hidden`));
+});
+
+// The UI pass's follow-ups on the ready-made apps' screens (UF-C, the templates reviewers' questions, each recommended
+// answer taken). Every part of a screen, those in tabs and panes included.
+const everyPart = (nodes) => (Array.isArray(nodes) ? nodes : []).flatMap((node) => (node && typeof node === "object"
+  ? [node, ...everyPart(node.type === "dialog" ? [] : node.content), ...(node.tabs || []).flatMap((tab) => everyPart(tab.content))]
+  : []));
+const TONES = new Set(["success", "warning", "danger", "neutral", "primary"]);
+/**
+ * The words a tone can come out as: a plain tone as it is, a formula's quoted words after its ? and : (not its tests,
+ * nor what it hands a *_tone formula, whose own words are checked as a formula).
+ */
+const toneResults = (tone) => (tone.startsWith("=")
+  ? [...tone.replace(/\b\w+_tone\((?:[^()]|\([^()]*\))*\)/gu, "_").matchAll(/[?:]\s*\(?\s*"([^"]*)"/gu)].map(([, word]) => word)
+  : [tone]);
+/** The fields of its row a formula reads. */
+const rowFields = (formula) => [...new Set([...String(formula ?? "").matchAll(/\brow\.([a-z_]\w*)/gu)].map(([, key]) => key))];
+
+// A status is a chip with its tone (building-apps: "success, warning, danger"), so the same kind of state looks the same
+// in every app: a named colour (purple, teal, orange) is for what a record or its category names, never a state. A
+// formula named *_tone gives tones only; one giving a category's colour is named *_colour.
+test("a ready-made app's status chips, tiles and notices speak in tones, never a named colour", () => {
+  const off = [];
+  for (const template of TEMPLATES) {
+    const { formulas = {}, screens } = template.definition;
+    for (const [name, { formula }] of Object.entries(formulas)) {
+      if (name.endsWith("_tone")) off.push(...toneResults(formula).filter((word) => !TONES.has(word)).map((word) => `${template.key} ${name}: ${word}`));
+    }
+    for (const tone of valuesOf(screens, "tone")) {
+      if (/_colour\(|\.colour\b/u.test(tone)) continue;
+      off.push(...toneResults(tone).filter((word) => !TONES.has(word)).map((word) => `${template.key}: ${word} in ${tone}`));
+    }
+  }
+  assert.deepEqual(off, []);
+});
+
+// A colour that stands for a category (a kind, an area, a crew) means something only where the row names that category:
+// an avatar or chip coloured by one the row doesn't say is a code nobody was given, so it takes the neutral colour.
+test("a ready-made app colours an avatar or a chip by a category only where its row names the category", () => {
+  const unnamed = [];
+  for (const template of TEMPLATES) {
+    for (const [key, screen] of Object.entries(template.definition.screens)) {
+      for (const part of everyPart(screen.content)) {
+        if (typeof part.colour === "string" && part.colour.startsWith("=") && !/\brow\.colour\b/u.test(part.colour)) {
+          const named = [part.title, part.overline, part.supporting, part.chip?.value, part.groupBy].flatMap(rowFields);
+          if (rowFields(part.colour).some((field) => !named.includes(field))) unnamed.push(`${template.key}.${key}: ${part.colour}`);
+        }
+        for (const chip of [...(part.chips || []), ...(part.chip ? [part.chip] : [])]) {
+          if (/_colour\(/u.test(chip.tone ?? "") && rowFields(chip.tone).some((field) => !rowFields(chip.value).includes(field))) unnamed.push(`${template.key}.${key}: chip ${chip.value} in ${chip.tone}`);
+        }
+      }
+    }
+  }
+  assert.deepEqual(unnamed, []);
+});
+
+// A second view of the same records (what's due, what's done, everything, mine) is part of the one destination, never a
+// destination of its own (building-apps: "never a second main screen in the navigation"; D-168's destinations are an
+// app's places): two views of one list are tabs of its screen, and what a screen's list leaves out is its pane below.
+test("a ready-made app's second view of the same records is a tab or a pane of their one destination", () => {
+  const destinations = (key) => templateNamed(key).definition.navigation.items.filter((item) => !item.settings).map((item) => item.screen);
+  const tabsOf = (key, screen) => everyPart(templateNamed(key).definition.screens[screen].content).find((part) => part.type === "tabs")?.tabs.map((tab) => tab.title);
+  const tabs = {
+    canary: ["urgent", ["urgent"], ["Urgent", "All mail"]],
+    invoices: ["invoices", ["invoices", "quotes", "summary"], ["To be paid", "All invoices"]],
+    job_applications: ["applications", ["applications"], ["By stage", "Next steps"]],
+    policies: ["policies", ["policies"], ["By area", "Reviews due"]],
+    purchase_requests: ["requests", ["requests"], ["Requests", "Over 1,000"]],
+    timesheets: ["entries", ["entries", "week", "clients"], ["Everyone", "Mine"]],
+    visitor_log: ["here", ["here", "sign_in"], ["Here now", "All visits"]],
+    watchlist: ["board", ["board"], ["To watch", "All"]],
+    work_orders: ["jobs", ["jobs", "schedule"], ["Open", "All jobs"]]
+  };
+  for (const [key, [screen, places, titles]] of Object.entries(tabs)) {
+    assert.deepEqual([destinations(key), tabsOf(key, screen)], [places, titles], key);
+  }
+  const school = templateNamed("school").definition;
+  assert.deepEqual(destinations("school"), ["todo", "calendar"]);
+  const done = school.screens.todo.content.find((part) => part.type === "supporting");
+  assert.deepEqual([done.label, done.narrow, done.content[0].where], ["Done", "below", "=done == true"]);
+  for (const [key, screen] of [["canary", "all"], ["invoices", "all"], ["job_applications", "next"], ["policies", "due"], ["purchase_requests", "big"],
+    ["school", "done"], ["timesheets", "mine"], ["visitor_log", "visits"], ["watchlist", "titles"], ["work_orders", "all"]]) {
+    assert.equal(templateNamed(key).definition.screens[screen], undefined, `${key}.${screen}`);
+  }
+});
+
+// Say each fact once (building-apps: "in the focal value, a notice or a chip, never all three"): a list row never says one
+// of its fields in three of its overline, line, chip, avatar colour and group heading, and a grouped list's chip and
+// avatar don't repeat its heading.
+test("a ready-made app's list row says each of its facts at most twice, and a group's heading isn't repeated by its rows' chips", () => {
+  const thrice = [];
+  for (const template of TEMPLATES) {
+    for (const [key, screen] of Object.entries(template.definition.screens)) {
+      for (const part of everyPart(screen.content).filter((node) => (node.type === "records" || node.type === "list") && node.title)) {
+        const slots = [part.overline, part.supporting, part.chip?.value, part.colour, part.groupBy].map(rowFields);
+        for (const field of new Set(slots.flat())) if (slots.filter((fields) => fields.includes(field)).length >= 3) thrice.push(`${template.key}.${key}: ${field}`);
+      }
+    }
+  }
+  assert.deepEqual(thrice, []);
+  const list = (key, screen) => everyPart(templateNamed(key).definition.screens[screen].content).find((part) => part.type === "records");
+  for (const [key, screen] of [["okrs", "objectives"], ["hiring", "candidates"]]) {
+    const { groupBy, chip, colour } = list(key, screen);
+    assert.deepEqual([Boolean(groupBy), chip, colour], [true, undefined, undefined], `${key}.${screen}`);
+  }
+  // Overdue is To be paid's heading and its chip says how late: the avatar isn't red as well.
+  const toBePaid = list("invoices", "invoices");
+  assert.deepEqual([toBePaid.groupBy, toBePaid.chip.value, toBePaid.colour], ['=row.overdue ? "Overdue" : "Waiting to be paid"', "=due_words(row.due)", undefined]);
+});
+
+// A record's page says its state once: overdue in its notice (not a late chip and a red total as well), a red project
+// in its notice, a post that didn't go out in its notice, a cancelled plan in its notice, a book's state on its focal
+// tile, a lesson being written in its notice; and a chip never repeats the focal value.
+test("a ready-made app's record page says each state once, in its notice or its focal tile", (context) => {
+  useDaySource(() => "2026-06-08");
+  context.after(() => useDaySource(() => null));
+  const page = (key, screen, row, data = {}) => {
+    const { definition } = templateNamed(key);
+    const functions = withNamedFormulas(definition.formulas, null);
+    const record = definition.screens[screen].content.find((part) => part.type === "record");
+    const scope = { row, data, params: {} };
+    const types = { row: "map", data: "map", params: "map" };
+    const shows = (node) => !node.showIf || evaluateFormula(types, node.showIf, scope, functions) === true;
+    const said = (value) => (typeof value === "string" && value.startsWith("=") ? evaluateFormula(types, value, scope, functions) : value);
+    return {
+      focus: record.focus ? said(record.focus.tone) : null,
+      chips: (record.chips || []).filter(shows).map((chip) => said(chip.value)),
+      notices: (record.notices || []).filter(shows).length
+    };
+  };
+  assert.deepEqual(page("invoices", "invoice", { number: "INV-1", status: "Sent", due: "2026-06-01", overdue: true, total: 1000 }), { focus: "primary", chips: ["Sent"], notices: 1 });
+  assert.deepEqual(page("invoices", "invoice", { number: "INV-1", status: "Sent", due: "2026-06-20", overdue: false, total: 1000 }), { focus: "primary", chips: ["Sent", "Due in 12 days"], notices: 0 });
+  assert.deepEqual(page("projects", "project", { name: "Site", status: "Active", health: "Red", starts: "", ends: "" }), { focus: "primary", chips: [], notices: 1 });
+  assert.deepEqual(page("projects", "project", { name: "Site", status: "Active", health: "Amber", starts: "", ends: "" }), { focus: "primary", chips: ["Amber"], notices: 0 });
+  const failed = page("content_calendar", "post", { title: "Hi", status: "Failed", ideal_at: "2026-06-01T09:00:00Z", problem: "", over: false, limit: 0, characters: 2, kind: "" });
+  assert.deepEqual(failed, { focus: "primary", chips: [], notices: 1 });
+  assert.deepEqual(page("family_calendar", "event", { title: "Picnic", status: "Cancelled", starts: "2026-06-10" }).chips, []);
+  assert.deepEqual(page("study", "lesson", { status: "Writing", questions: 0, id: "1" }, { mine: [] }).chips.filter((chip) => chip === "Being written"), []);
+  const repeats = [];
+  for (const template of TEMPLATES) {
+    for (const [key, screen] of Object.entries(template.definition.screens)) {
+      for (const record of everyPart(screen.content).filter((part) => part.type === "record" && part.focus)) {
+        if ((record.chips || []).some((chip) => chip.value === record.focus.value)) repeats.push(`${template.key}.${key}`);
+      }
+    }
+  }
+  assert.deepEqual(repeats, []);
+});
+
+// An empty list a person can add to says how (building-apps: "a sentence saying what would be there and how to add it"),
+// and one that fills by itself says what fills it.
+test("a ready-made app's empty list that adds says how to add, or what fills it", () => {
+  const SAYS_HOW = /\badd\b|\bwith the button\b|\babove\b|\bshare\b|\bwrite\b|\blog\b|\bbook\b|\bask\b|\bsave\b|\bnote\b|\breport\b|\bcash up\b|\bshows? here\b|\bsign in on\b/iu;
+  const silent = [];
+  for (const template of TEMPLATES) {
+    for (const [key, screen] of Object.entries(template.definition.screens)) {
+      for (const part of everyPart(screen.content)) {
+        if (part.type === "records" && part.add !== false && !["board", "calendar", "timeline"].includes(part.kind) && !SAYS_HOW.test(part.empty)) silent.push(`${template.key}.${key}: ${part.empty}`);
+      }
+    }
+  }
+  assert.deepEqual(silent, []);
+  const empty = (key, screen, found) => everyPart(templateNamed(key).definition.screens[screen].content).find(found).empty;
+  assert.equal(empty("shopping_list", "shop", (part) => part.class === "route"), "Nothing to get here: add it to your List.");
+  assert.equal(empty("shopping_list", "run", (part) => part.class === "run"), "Nothing on the list to get there: add it to your List.");
+  assert.equal(empty("staff", "person", (part) => part.type === "table"), "No private details yet: add them with Add private details.");
+  assert.equal(empty("visitor_log", "here", (part) => part.type === "records" && part.from === "office_visits"), "Nobody's signed in right now: visitors sign in on the Sign-in page.");
+});
+
+// A public page that thanks a visitor says what happens next, as Event sign-ups' and Visitor sign-in's do.
+test("Contact form's thanks says what happens next and offers another message", () => {
+  const thanks = templateNamed("contact_form").definition.screens.thanks;
+  assert.deepEqual(thanks.content.map((part) => [part.type, part.value ?? part.label]), [
+    ["text", "Thanks, your message is in."],
+    ["text", "We'll reply to the email address you gave."],
+    ["button", "Send another message"]
+  ]);
 });

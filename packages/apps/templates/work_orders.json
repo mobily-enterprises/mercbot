@@ -145,11 +145,6 @@
           "screen": "schedule",
           "label": "Schedule",
           "icon": "calendar"
-        },
-        {
-          "screen": "all",
-          "label": "All jobs",
-          "icon": "notes"
         }
       ]
     },
@@ -157,46 +152,80 @@
       "jobs": {
         "content": [
           {
-            "type": "records",
-            "kind": "list",
-            "from": "work_orders",
-            "where": "=status != \"Done\" && status != \"Invoiced\"",
-            "sort": "starts",
-            "name": "job",
-            "title": "=row.title",
-            "overline": "=row.priority == \"Urgent\" ? \"Urgent · \" + row.crew : row.crew",
-            "supporting": "=job_dates(row.starts, row.finishes)",
-            "groupBy": "=job_group(row.starts, row.finishes)",
-            "image": "=row.crew",
-            "colour": "=crew_colour(row.crew)",
-            "chip": {
-              "value": "=row.status == \"\" ? \"Booked\" : row.status",
-              "tone": "=status_tone(row.status)"
-            },
-            "open": "job",
-            "preset": {
-              "status": "Booked",
-              "priority": "Normal",
-              "starts": "=today()",
-              "finishes": "=today()"
-            },
-            "fields": [
-              "title",
-              "customer",
-              "address",
-              "starts",
-              "finishes",
-              "crew",
-              "priority",
-              "price",
+            "type": "tabs",
+            "tabs": [
               {
-                "field": "before_photo",
-                "label": "Before"
+                "title": "Open",
+                "content": [
+                  {
+                    "type": "records",
+                    "kind": "list",
+                    "from": "work_orders",
+                    "where": "=status != \"Done\" && status != \"Invoiced\"",
+                    "sort": "starts",
+                    "name": "job",
+                    "title": "=row.title",
+                    "overline": "=row.priority == \"Urgent\" ? \"Urgent · \" + row.crew : row.crew",
+                    "supporting": "=job_dates(row.starts, row.finishes)",
+                    "groupBy": "=job_group(row.starts, row.finishes)",
+                    "image": "=row.crew",
+                    "colour": "=crew_colour(row.crew)",
+                    "chip": {
+                      "value": "=row.status == \"\" ? \"Booked\" : row.status",
+                      "tone": "=status_tone(row.status)"
+                    },
+                    "open": "job",
+                    "preset": {
+                      "status": "Booked",
+                      "priority": "Normal",
+                      "starts": "=today()",
+                      "finishes": "=today()"
+                    },
+                    "fields": [
+                      "title",
+                      "customer",
+                      "address",
+                      "starts",
+                      "finishes",
+                      "crew",
+                      "priority",
+                      "price",
+                      {
+                        "field": "before_photo",
+                        "label": "Before"
+                      },
+                      "notes"
+                    ],
+                    "search": "Find a job",
+                    "empty": "No jobs on: add the next one with the button."
+                  }
+                ]
               },
-              "notes"
-            ],
-            "search": "Find a job",
-            "empty": "No jobs on: add the next one with the button."
+              {
+                "title": "All jobs",
+                "content": [
+                  {
+                    "type": "records",
+                    "kind": "list",
+                    "from": "work_orders",
+                    "sort": "-starts",
+                    "name": "job",
+                    "title": "=row.title",
+                    "overline": "=row.customer",
+                    "supporting": "=job_dates(row.starts, row.finishes)",
+                    "image": "=row.crew",
+                    "chip": {
+                      "value": "=row.status == \"\" ? \"Booked\" : row.status",
+                      "tone": "=status_tone(row.status)"
+                    },
+                    "open": "job",
+                    "add": false,
+                    "search": "Find a job",
+                    "empty": "No jobs yet: add one with the button."
+                  }
+                ]
+              }
+            ]
           },
           {
             "type": "supporting",
@@ -259,30 +288,6 @@
               },
               "notes"
             ]
-          }
-        ]
-      },
-      "all": {
-        "content": [
-          {
-            "type": "records",
-            "kind": "list",
-            "from": "work_orders",
-            "sort": "-starts",
-            "name": "job",
-            "title": "=row.title",
-            "overline": "=row.customer",
-            "supporting": "=job_dates(row.starts, row.finishes)",
-            "image": "=row.crew",
-            "colour": "=crew_colour(row.crew)",
-            "chip": {
-              "value": "=row.status == \"\" ? \"Booked\" : row.status",
-              "tone": "=status_tone(row.status)"
-            },
-            "open": "job",
-            "add": false,
-            "search": "Find a job",
-            "empty": "No jobs yet: add one on Jobs."
           }
         ]
       },
@@ -484,7 +489,7 @@
         "params": [
           "status"
         ],
-        "formula": "=status == \"Booked\" ? \"primary\" : status == \"In progress\" ? \"orange\" : status == \"Waiting for parts\" ? \"warning\" : status == \"Done\" ? \"success\" : status == \"Invoiced\" ? \"neutral\" : \"neutral\""
+        "formula": "=status == \"Booked\" ? \"neutral\" : status == \"In progress\" ? \"primary\" : status == \"Waiting for parts\" ? \"warning\" : status == \"Done\" ? \"success\" : status == \"Invoiced\" ? \"neutral\" : \"neutral\""
       },
       "job_group": {
         "params": [
@@ -560,7 +565,7 @@
         ],
         "steps": [
           {
-            "press": "content/1/onOpen",
+            "press": "content/0/tabs/0/content/1/onOpen",
             "row": {
               "title": "Boiler swap"
             },
@@ -589,14 +594,13 @@
         ]
       },
       {
-        "name": "With no jobs yet, All says where to add one",
+        "name": "With no jobs yet, All jobs says how to add one",
         "today": "2026-06-08",
         "steps": [
           {
-            "screen": "all",
             "expect": {
               "shows": [
-                "No jobs yet: add one on Jobs."
+                "No jobs yet: add one with the button."
               ]
             }
           }

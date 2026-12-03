@@ -2,6 +2,7 @@
 import { computed, ref } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import MercbotAvatar from "./MercbotAvatar.vue";
+import MercbotPill from "./MercbotPill.vue";
 import { renderRichText } from "./richText.js";
 
 // A request between bots (D-46, O22), in the chat that asked: who was asked and how it stands, with the answer once
@@ -65,7 +66,7 @@ function cancel() {
       {{ answerOpen ? "Show less" : "Show the whole answer" }}
     </button>
     <div v-if="open && !waitingFor" class="mb-request__actions">
-      <button v-pending="cancelling" type="button" class="mb-request__button" @click="cancel">{{ cancelLabel }}</button>
+      <MercbotPill v-pending="cancelling" @click="cancel">{{ cancelLabel }}</MercbotPill>
     </div>
   </section>
 </template>
@@ -73,9 +74,9 @@ function cancel() {
 <style scoped>
 .mb-request {
   max-width: 486px;
-  padding: 12px 14px;
+  padding: 16px;
   border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 16px;
+  border-radius: 12px;
   background: rgb(var(--v-theme-surface));
   color: rgb(var(--v-theme-on-surface));
 }
@@ -187,22 +188,7 @@ function cancel() {
   margin-top: 12px;
 }
 
-.mb-request__button {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 30px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 15px;
-  background: rgb(var(--v-theme-surface-container-high));
-  color: inherit;
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.mb-request__button:focus-visible,
+.mb-request__more:focus-visible,
 .mb-request__brief:focus-visible {
   outline: 2px solid rgb(var(--v-theme-secondary));
   outline-offset: 2px;

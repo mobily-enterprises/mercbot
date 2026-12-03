@@ -1,7 +1,8 @@
 <script setup>
-import { computed, ref } from "vue";
+import { computed, ref, useId } from "vue";
 import { vaultName } from "./accountApi.js";
-import { useReturnFocus } from "./useReturnFocus.js";
+import MercbotDialogFrame from "./MercbotDialogFrame.vue";
+import MercbotPill from "./MercbotPill.vue";
 
 // The secure form: what the person types here goes straight into the bot's page on
 // that site, and optionally into their vault; the bot never sees it. Closing it means no.
@@ -12,8 +13,9 @@ const props = defineProps({
   homeName: { type: String, default: "" }
 });
 const emit = defineEmits(["submit", "close"]);
+// In the shared dialog frame (docs/ui-style.md, section 6), which gives the focus back to what opened it as it closes.
 const open = defineModel({ type: Boolean, default: false });
-useReturnFocus(open);
+const formId = `mb-secure-${useId()}`;
 
 const username = ref("");
 const password = ref("");
@@ -38,9 +40,8 @@ function close() {
 </script>
 
 <template>
-  <v-dialog :model-value="open" max-width="420" @update:model-value="(value) => !value && close()">
-    <form class="mb-secure" @submit.prevent="submit">
-      <p class="mb-secure__title"><v-icon icon="$key" size="18" />{{ form === "code" ? `Code for ${site}` : `Sign in to ${site}` }}</p>
+  <MercbotDialogFrame :open="open" :title="form === 'code' ? `Code for ${site}` : `Sign in to ${site}`" @close="close">
+    <form :id="formId" class="mb-secure" @submit.prevent="submit">
       <template v-if="form === 'code'">
         <label class="mb-secure__field">Code<input v-model="code" autocomplete="one-time-code" inputmode="numeric" autofocus></label>
       </template>
@@ -56,13 +57,13 @@ function close() {
         </label>
         <label class="mb-secure__check"><input v-model="save" type="checkbox"> Save securely to {{ vaultName(homeName) }}</label>
       </template>
-      <p class="mb-secure__note">Your bot never sees this. It's only filled in on {{ site }}.</p>
-      <div class="mb-secure__actions">
-        <button type="button" class="mb-set-pill" @click="close">Close</button>
-        <button type="submit" class="mb-set-pill mb-set-pill--dark" :disabled="!ready">{{ form === "code" ? "Send code" : "Sign in" }}</button>
-      </div>
+      <p class="mb-secure__note"><v-icon icon="$key" size="16" />Your bot never sees this. It's only filled in on {{ site }}.</p>
     </form>
-  </v-dialog>
+    <template #actions>
+      <MercbotPill @click="close">Close</MercbotPill>
+      <MercbotPill type="submit" :form="formId" tone="dark" :disabled="!ready">{{ form === "code" ? "Send code" : "Sign in" }}</MercbotPill>
+    </template>
+  </MercbotDialogFrame>
 </template>
 
 <style scoped>
@@ -70,18 +71,6 @@ function close() {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 20px;
-  border-radius: 16px;
-  background: rgb(var(--v-theme-surface));
-}
-
-.mb-secure__title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
 }
 
 .mb-secure__field {
@@ -101,6 +90,17 @@ function close() {
   font: inherit;
   font-size: 14px;
   color: rgb(var(--v-theme-on-surface));
+  outline: none;
+}
+
+.mb-secure__field input:focus {
+  border-color: rgb(var(--v-theme-outline));
+}
+
+.mb-secure__field input:focus-visible,
+.mb-secure__eye:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }
 
 .mb-secure__password {
@@ -122,6 +122,7 @@ function close() {
   width: 24px;
   height: 24px;
   border: 0;
+  border-radius: 50%;
   background: transparent;
   color: rgb(var(--v-theme-on-surface-variant));
   cursor: pointer;
@@ -134,15 +135,17 @@ function close() {
   font-size: 13px;
 }
 
-.mb-secure__note {
-  margin: 0;
-  font-size: 12px;
-  color: rgb(var(--v-theme-on-surface-variant));
+.mb-secure__check input {
+  accent-color: rgb(var(--v-theme-link));
 }
 
-.mb-secure__actions {
+.mb-secure__note {
   display: flex;
-  justify-content: flex-end;
-  gap: 8px;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: rgb(var(--v-theme-on-surface-variant));
 }
 </style>

@@ -3,7 +3,7 @@
   "name": "Learn to program",
   "icon": "star",
   "glyph": "code",
-  "color": "#1D4ED8",
+  "color": "#1E5BD8",
   "audiences": [
     "business",
     "family",
@@ -3410,7 +3410,7 @@
               {
                 "type": "chip",
                 "value": "=data.work.language == \"Python\" ? \"Python\" : \"JavaScript\"",
-                "tone": "=data.work.language == \"JavaScript\" ? \"amber\" : \"blue\""
+                "tone": "=language_colour(data.work.language)"
               }
             ]
           },
@@ -3509,7 +3509,6 @@
               {
                 "type": "button",
                 "label": "Next: Text, and counting with a dictionary",
-                "emphasis": "primary",
                 "do": [
                   {
                     "runScript": {
@@ -3556,7 +3555,7 @@
               {
                 "type": "chip",
                 "value": "=data.work.language == \"Python\" ? \"Python\" : \"JavaScript\"",
-                "tone": "=data.work.language == \"JavaScript\" ? \"amber\" : \"blue\""
+                "tone": "=language_colour(data.work.language)"
               }
             ]
           },
@@ -3655,7 +3654,6 @@
               {
                 "type": "button",
                 "label": "Next: Averages and spread",
-                "emphasis": "primary",
                 "do": [
                   {
                     "runScript": {
@@ -3702,7 +3700,7 @@
               {
                 "type": "chip",
                 "value": "=data.work.language == \"Python\" ? \"Python\" : \"JavaScript\"",
-                "tone": "=data.work.language == \"JavaScript\" ? \"amber\" : \"blue\""
+                "tone": "=language_colour(data.work.language)"
               }
             ]
           },
@@ -3801,7 +3799,6 @@
               {
                 "type": "button",
                 "label": "Next: From counts to probabilities",
-                "emphasis": "primary",
                 "do": [
                   {
                     "runScript": {
@@ -3848,7 +3845,7 @@
               {
                 "type": "chip",
                 "value": "=data.work.language == \"Python\" ? \"Python\" : \"JavaScript\"",
-                "tone": "=data.work.language == \"JavaScript\" ? \"amber\" : \"blue\""
+                "tone": "=language_colour(data.work.language)"
               }
             ]
           },
@@ -3947,7 +3944,6 @@
               {
                 "type": "button",
                 "label": "Next: Rolling the dice: sampling",
-                "emphasis": "primary",
                 "do": [
                   {
                     "runScript": {
@@ -3994,7 +3990,7 @@
               {
                 "type": "chip",
                 "value": "=data.work.language == \"Python\" ? \"Python\" : \"JavaScript\"",
-                "tone": "=data.work.language == \"JavaScript\" ? \"amber\" : \"blue\""
+                "tone": "=language_colour(data.work.language)"
               }
             ]
           },
@@ -4093,7 +4089,6 @@
               {
                 "type": "button",
                 "label": "Next: Vectors and the dot product",
-                "emphasis": "primary",
                 "do": [
                   {
                     "runScript": {
@@ -4140,7 +4135,7 @@
               {
                 "type": "chip",
                 "value": "=data.work.language == \"Python\" ? \"Python\" : \"JavaScript\"",
-                "tone": "=data.work.language == \"JavaScript\" ? \"amber\" : \"blue\""
+                "tone": "=language_colour(data.work.language)"
               }
             ]
           },
@@ -4239,7 +4234,6 @@
               {
                 "type": "button",
                 "label": "Next: Matrices",
-                "emphasis": "primary",
                 "do": [
                   {
                     "runScript": {
@@ -4286,7 +4280,7 @@
               {
                 "type": "chip",
                 "value": "=data.work.language == \"Python\" ? \"Python\" : \"JavaScript\"",
-                "tone": "=data.work.language == \"JavaScript\" ? \"amber\" : \"blue\""
+                "tone": "=language_colour(data.work.language)"
               }
             ]
           },
@@ -4385,7 +4379,6 @@
               {
                 "type": "button",
                 "label": "Next: Softmax: scores into probabilities",
-                "emphasis": "primary",
                 "do": [
                   {
                     "runScript": {
@@ -4432,7 +4425,7 @@
               {
                 "type": "chip",
                 "value": "=data.work.language == \"Python\" ? \"Python\" : \"JavaScript\"",
-                "tone": "=data.work.language == \"JavaScript\" ? \"amber\" : \"blue\""
+                "tone": "=language_colour(data.work.language)"
               }
             ]
           },
@@ -4531,7 +4524,6 @@
               {
                 "type": "button",
                 "label": "Next: Loss and a step downhill",
-                "emphasis": "primary",
                 "do": [
                   {
                     "runScript": {
@@ -4578,7 +4570,7 @@
               {
                 "type": "chip",
                 "value": "=data.work.language == \"Python\" ? \"Python\" : \"JavaScript\"",
-                "tone": "=data.work.language == \"JavaScript\" ? \"amber\" : \"blue\""
+                "tone": "=language_colour(data.work.language)"
               }
             ]
           },
@@ -4677,7 +4669,6 @@
               {
                 "type": "button",
                 "label": "Next: Text into tokens",
-                "emphasis": "primary",
                 "do": [
                   {
                     "runScript": {
@@ -4724,7 +4715,7 @@
               {
                 "type": "chip",
                 "value": "=data.work.language == \"Python\" ? \"Python\" : \"JavaScript\"",
-                "tone": "=data.work.language == \"JavaScript\" ? \"amber\" : \"blue\""
+                "tone": "=language_colour(data.work.language)"
               }
             ]
           },
@@ -4823,7 +4814,6 @@
               {
                 "type": "button",
                 "label": "Next: A bigram model",
-                "emphasis": "primary",
                 "do": [
                   {
                     "runScript": {
@@ -4870,7 +4860,7 @@
               {
                 "type": "chip",
                 "value": "=data.work.language == \"Python\" ? \"Python\" : \"JavaScript\"",
-                "tone": "=data.work.language == \"JavaScript\" ? \"amber\" : \"blue\""
+                "tone": "=language_colour(data.work.language)"
               }
             ]
           },
@@ -4969,7 +4959,6 @@
               {
                 "type": "button",
                 "label": "Next: Writing text by sampling",
-                "emphasis": "primary",
                 "do": [
                   {
                     "runScript": {
@@ -5016,7 +5005,7 @@
               {
                 "type": "chip",
                 "value": "=data.work.language == \"Python\" ? \"Python\" : \"JavaScript\"",
-                "tone": "=data.work.language == \"JavaScript\" ? \"amber\" : \"blue\""
+                "tone": "=language_colour(data.work.language)"
               }
             ]
           },
@@ -5115,7 +5104,6 @@
               {
                 "type": "button",
                 "label": "Next: A tiny neural model",
-                "emphasis": "primary",
                 "do": [
                   {
                     "runScript": {
@@ -5162,7 +5150,7 @@
               {
                 "type": "chip",
                 "value": "=data.work.language == \"Python\" ? \"Python\" : \"JavaScript\"",
-                "tone": "=data.work.language == \"JavaScript\" ? \"amber\" : \"blue\""
+                "tone": "=language_colour(data.work.language)"
               }
             ]
           },
@@ -5261,7 +5249,6 @@
               {
                 "type": "button",
                 "label": "Next: Attention, with a tiny context",
-                "emphasis": "primary",
                 "do": [
                   {
                     "runScript": {
@@ -5308,7 +5295,7 @@
               {
                 "type": "chip",
                 "value": "=data.work.language == \"Python\" ? \"Python\" : \"JavaScript\"",
-                "tone": "=data.work.language == \"JavaScript\" ? \"amber\" : \"blue\""
+                "tone": "=language_colour(data.work.language)"
               }
             ]
           },
@@ -5407,7 +5394,6 @@
               {
                 "type": "button",
                 "label": "Give your model a book",
-                "emphasis": "primary",
                 "do": [
                   {
                     "runScript": {
@@ -5460,7 +5446,8 @@
           {
             "type": "text",
             "value": "1. Give it a book",
-            "size": "title"
+            "size": "title",
+            "icon": "document"
           },
           {
             "type": "text",
@@ -5504,7 +5491,8 @@
           {
             "type": "text",
             "value": "2. Train it",
-            "size": "title"
+            "size": "title",
+            "icon": "hourglass"
           },
           {
             "type": "text",
@@ -5553,7 +5541,8 @@
           {
             "type": "text",
             "value": "3. Talk to it",
-            "size": "title"
+            "size": "title",
+            "icon": "mail"
           },
           {
             "type": "text",
@@ -5652,7 +5641,6 @@
               {
                 "type": "button",
                 "label": "Python",
-                "emphasis": "primary",
                 "do": [
                   {
                     "runScript": {
@@ -5662,12 +5650,12 @@
                       }
                     }
                   }
-                ]
+                ],
+                "emphasis": "primary"
               },
               {
                 "type": "button",
                 "label": "JavaScript",
-                "emphasis": "primary",
                 "do": [
                   {
                     "runScript": {
@@ -5677,7 +5665,8 @@
                       }
                     }
                   }
-                ]
+                ],
+                "emphasis": "primary"
               }
             ]
           },
@@ -5735,7 +5724,7 @@
               {
                 "type": "button",
                 "label": "My model",
-                "icon": "star",
+                "icon": "box",
                 "do": [
                   {
                     "runScript": {
@@ -5793,7 +5782,6 @@
                   {
                     "type": "button",
                     "label": "Python",
-                    "emphasis": "primary",
                     "do": [
                       {
                         "runScript": {
@@ -5806,12 +5794,12 @@
                       {
                         "closeDialog": "language"
                       }
-                    ]
+                    ],
+                    "emphasis": "primary"
                   },
                   {
                     "type": "button",
                     "label": "JavaScript",
-                    "emphasis": "primary",
                     "do": [
                       {
                         "runScript": {
@@ -5824,7 +5812,8 @@
                       {
                         "closeDialog": "language"
                       }
-                    ]
+                    ],
+                    "emphasis": "primary"
                   }
                 ]
               }
@@ -5833,7 +5822,7 @@
         ]
       }
     },
-    "style": ":root { font-family: ui-rounded, \"SF Pro Rounded\", \"Nunito\", \"Quicksand\", \"Segoe UI\", system-ui, sans-serif; }\n.x-lesson-text > span {\n  display: block;\n  max-width: 70ch;\n  white-space: pre-wrap;\n  font-size: 1.08rem;\n  line-height: 1.7;\n  padding: 20px 24px;\n  border-radius: 24px;\n  background: rgba(var(--v-theme-tertiary-container), 0.5);\n  color: rgb(var(--v-theme-on-surface));\n}\n.x-example > span, .x-output > span {\n  display: block;\n  overflow-x: auto;\n  white-space: pre;\n  font-family: ui-monospace, \"SFMono-Regular\", \"JetBrains Mono\", Menlo, Consolas, monospace;\n  font-size: 0.92rem;\n  line-height: 1.55;\n  padding: 16px 18px;\n  border-radius: 16px;\n  background: rgb(var(--v-theme-surface-variant));\n  color: rgb(var(--v-theme-on-surface-variant));\n}\n.x-output > span { white-space: pre-wrap; }\n.x-task > span {\n  display: block;\n  max-width: 70ch;\n  font-weight: 700;\n  font-size: 1.05rem;\n  line-height: 1.6;\n  padding: 14px 18px;\n  border-radius: 16px;\n  border-left: 6px solid rgb(var(--v-theme-secondary));\n  background: rgba(var(--v-theme-secondary-container), 0.6);\n  color: rgb(var(--v-theme-on-secondary-container));\n}\n.x-code textarea {\n  font-family: ui-monospace, \"SFMono-Regular\", \"JetBrains Mono\", Menlo, Consolas, monospace;\n  font-size: 0.95rem;\n  line-height: 1.5;\n  min-height: 14em;\n  tab-size: 4;\n}\n.x-question > span {\n  display: block;\n  max-width: 32ch;\n  margin: 8px auto;\n  padding: 18px 22px;\n  border-radius: 24px;\n  text-align: center;\n  font-weight: 700;\n  line-height: 1.3;\n  background: rgba(var(--v-theme-secondary-container), 0.6);\n  color: rgb(var(--v-theme-on-secondary-container));\n}\n@media (max-width: 600px) {\n  .x-lesson-text > span { padding: 16px 18px; font-size: 1.02rem; }\n}\n",
+    "style": ".x-lesson-text > span {\n  display: block;\n  max-width: 70ch;\n  white-space: pre-wrap;\n  padding: 16px;\n  border-radius: 12px;\n  background: rgba(var(--v-theme-tertiary-container), 0.5);\n  color: rgb(var(--v-theme-on-surface));\n}\n.x-example > span, .x-output > span {\n  display: block;\n  overflow-x: auto;\n  white-space: pre;\n  font: 13px/18px ui-monospace, SFMono-Regular, Menlo, Consolas, \"DejaVu Sans Mono\", monospace;\n  padding: 16px;\n  border-radius: 12px;\n  background: rgb(var(--v-theme-surface-variant));\n  color: rgb(var(--v-theme-on-surface-variant));\n}\n.x-output > span { white-space: pre-wrap; }\n.x-task > span {\n  display: block;\n  max-width: 70ch;\n  font-weight: 600;\n  padding: 16px;\n  border-radius: 12px;\n  background: rgba(var(--v-theme-secondary-container), 0.6);\n  color: rgb(var(--v-theme-on-secondary-container));\n}\n.x-code textarea {\n  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, \"DejaVu Sans Mono\", monospace;\n  min-height: 14em;\n  tab-size: 4;\n}\n.x-question > span {\n  display: block;\n  max-width: 32ch;\n  margin: 8px auto;\n  padding: 16px;\n  border-radius: 12px;\n  text-align: center;\n  font-weight: 600;\n  background: rgba(var(--v-theme-secondary-container), 0.6);\n  color: rgb(var(--v-theme-on-secondary-container));\n}\n",
     "computer": {
       "internet": false,
       "files": {

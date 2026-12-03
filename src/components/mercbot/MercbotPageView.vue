@@ -9,6 +9,7 @@ import MercbotIconButton from "./MercbotIconButton.vue";
 import MercbotMarkdownPage from "./MercbotMarkdownPage.vue";
 import MercbotPageFrame from "./MercbotPageFrame.vue";
 import MercbotPageShare from "./MercbotPageShare.vue";
+import MercbotPill from "./MercbotPill.vue";
 import extensions from "./extensions.js";
 import { addedItems } from "./addedActions.js";
 
@@ -27,7 +28,8 @@ const props = defineProps({
   stamp: { type: String, default: "" },
   botName: { type: String, default: "The bot" },
   me: { type: String, default: "" },
-  // Room at the bottom for the composer floating over the page.
+  // The composer's height under the page (the chat's dock): the page ends above it, so nothing of the page scrolls under
+  // the composer or the notices over it, and its end is always in reach.
   bottom: { type: Number, default: 0 }
 });
 const emit = defineEmits(["close", "toast", "failure"]);
@@ -72,16 +74,16 @@ function restored() {
 </script>
 
 <template>
-  <section class="mb-page-view" :aria-label="`Page: ${title}`">
+  <section class="mb-page-view" :aria-label="`Page: ${title}`" :style="{ bottom: `${bottom + 20}px` }">
     <header class="mb-page-view__bar">
       <MercbotIconButton icon="$close" label="Close page" @click="emit('close')" />
       <span class="mb-page-view__chip">
         <v-icon icon="$book2" size="16" />
         <span class="mb-page-view__title">{{ title }}</span>
       </span>
-      <button v-if="html" type="button" class="mb-page-view__share" @click="shareOpen = true">
+      <MercbotPill v-if="html" tone="dark" @click="shareOpen = true">
         <v-icon icon="$iosShare" size="16" /> Share
-      </button>
+      </MercbotPill>
       <v-menu location="bottom end" :offset="6" content-class="mb-popover">
         <template #activator="{ props: menuProps }">
           <MercbotIconButton v-bind="menuProps" icon="$moreHoriz" label="More" />
@@ -93,7 +95,7 @@ function restored() {
         </v-list>
       </v-menu>
     </header>
-    <div class="mb-page-view__body" :style="{ paddingBottom: `${bottom + 24}px` }">
+    <div class="mb-page-view__body">
       <div class="mb-page-view__sheet" :style="{ background: PAPER }">
         <MercbotPageFrame v-if="html" ref="frame" :bot-id="botId" :chat-id="chatId" :path="path" @open-app="openApp" @failure="emit('failure', $event)" />
         <MercbotMarkdownPage v-else :key="stamp" :bot-id="botId" :chat-id="chatId" :path="path" />
@@ -130,7 +132,7 @@ function restored() {
   gap: 8px;
   min-width: 0;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .mb-page-view__title {
@@ -139,26 +141,10 @@ function restored() {
   white-space: nowrap;
 }
 
-.mb-page-view__share {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 16px;
-  background: rgb(var(--v-theme-primary));
-  color: rgb(var(--v-theme-on-primary));
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
 .mb-page-view__body {
   flex: 1;
   min-height: 0;
-  padding: 0 16px;
+  padding: 0 16px 16px;
   overflow-y: auto;
 }
 
@@ -170,7 +156,7 @@ function restored() {
   border-radius: 12px;
 }
 
-@media (max-width: 600px) {
+@media (max-width: 599px) {
   .mb-page-view__body {
     padding: 0;
   }

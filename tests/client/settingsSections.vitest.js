@@ -23,6 +23,9 @@ describe("Settings' sections", () => {
       botActions: [],
       messageCards: [],
       peopleActions: [],
+      messageActions: [],
+      personActions: [],
+      pageActions: [],
       introSlides: true
     });
     expect(listedSections(extensions.settingsSections, new Set()).map((entry) => entry.title)).toEqual([

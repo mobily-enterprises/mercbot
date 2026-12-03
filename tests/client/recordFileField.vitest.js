@@ -25,6 +25,13 @@ describe("a file field", () => {
     expect(text(html)).toBe("Book file Choose a file");
   });
 
+  // Its Choose is a filled button: Mercbot's pill in My data's record dialog, around the apps, and Material 3's tonal
+  // button in an app's own form (docs/ui-style.md, section 6, "App area (UI pass)").
+  it("offers Choose as the shared pill outside an app and as Material 3's tonal button inside one", async () => {
+    const choose = (html) => /<(button|a)[^>]*class="([^"]*)"[^>]*>(?:(?!<\/\1>)[\s\S])*Choose a file/u.exec(html)?.[2] || "";
+    expect([choose(await render({})).includes("mb-set-pill"), choose(await render({ inApp: true })).includes("v-btn--variant-tonal")]).toEqual([true, true]);
+  });
+
   it("shows a chosen file waiting for its record as a card with its name and size", async () => {
     const html = await render({ chosen: book });
     expect(text(html)).toBe("Book file vet-nursing.pdf 2 KB Remove");

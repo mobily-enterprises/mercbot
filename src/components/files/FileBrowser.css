@@ -103,7 +103,7 @@
   padding: 2px 4px;
   text-align: left;
   border: 0;
-  border-radius: 6px;
+  border-radius: 8px;
   background: none;
   color: rgb(var(--v-theme-on-surface-variant));
   font: inherit;
@@ -188,22 +188,11 @@
   color: rgb(var(--v-theme-on-surface-variant));
 }
 
-.mb-files__empty,
-.mb-files__problem {
+.mb-files__empty {
   margin: 0;
   padding: 4px 8px;
   font-size: 13px;
   color: rgb(var(--v-theme-on-surface-variant));
-}
-
-.mb-files__problem {
-  color: rgb(var(--v-theme-error));
-}
-
-.mb-files__sign-in {
-  margin-left: 8px;
-  font-weight: 600;
-  color: rgb(var(--v-theme-link));
 }
 
 /* Loading: three rows in a row's geometry (its 32px More button beside the name, 8px in), so nothing jumps when they come. */
@@ -246,6 +235,6 @@
 }
 
 .mb-files__filter:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-primary));
-  outline-offset: 1px;
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
 }

@@ -64,13 +64,18 @@ const section = (html, label) => {
 const membersIn = (html, label) => [...section(html, label).matchAll(/mb-chat-details__member-name">([\s\S]*?)<\/span>/gu)].map(([, name]) => text(name));
 const takeOuts = (html) => buttons(html).map((entry) => entry.label).filter((label) => label?.startsWith("Take "));
 const makeLeaders = (html) => buttons(html).map((entry) => entry.label).filter((label) => label?.startsWith("Make "));
+/** A switch (MercbotSwitch, role="switch") in some HTML: its label, whether it's on and whether it's held. */
+const switchIn = (html, label = "[^\"]*") => {
+  const element = new RegExp(`<button[^>]*role="switch"[^>]*aria-label="${label}"[^>]*>`, "u").exec(html)?.[0] ?? "";
+  return { label: /aria-label="([^"]*)"/u.exec(element)?.[1], on: /aria-checked="true"/u.test(element), held: /aria-disabled="true"/u.test(element) };
+};
 /** Each routine's row: its words, its switch (its label, and ", held" while it can't be switched) and its buttons. */
 const routineRows = (html) => [...section(html, "Routines").matchAll(/<li class="mb-chat-details__routine">([\s\S]*?)<\/li>/gu)].map(([, row]) => {
-  const input = /<input[^>]*>/u.exec(row)?.[0] ?? "";
+  const toggle = switchIn(row);
   return {
     words: text(/mb-chat-details__routine-text">([\s\S]*?)<\/span><\/span>/u.exec(row)?.[1] ?? ""),
-    toggle: `${/aria-label="([^"]*)"/u.exec(input)?.[1]}${/\sdisabled(?=[\s>=]|$)/u.test(input) ? ", held" : ""}`,
-    buttons: buttons(row).map((entry) => entry.label)
+    toggle: `${toggle.label}${toggle.held ? ", held" : ""}`,
+    buttons: buttons(row).filter((entry) => entry.role !== "switch").map((entry) => entry.label)
   };
 });
 /** What can be done to the chat itself: Leave room, Archive, Unarchive, Delete room (Delete chat for a direct chat). */
@@ -277,8 +282,8 @@ describe("Chat details", () => {
     const joinIn = (html) => {
       const bots = section(html, "Bots");
       const row = bots.includes('class="mb-chat-details__setting"') ? bots.slice(bots.indexOf('class="mb-chat-details__setting"')) : "";
-      const input = /<input[^>]*aria-label="Bots join in when useful"[^>]*>/u.exec(row)?.[0] ?? "";
-      return row ? { words: text(/mb-chat-details__routine-text">([\s\S]*?)<\/span><\/span>/u.exec(row)?.[1] ?? ""), on: /\schecked(?=[\s>=]|$)/u.test(input), held: /\sdisabled(?=[\s>=]|$)/u.test(input) } : null;
+      const { on, held } = switchIn(row, "Bots join in when useful");
+      return row ? { words: text(/mb-chat-details__routine-text">([\s\S]*?)<\/span><\/span>/u.exec(row)?.[1] ?? ""), on, held } : null;
     };
     expect(joinIn(await details({ chat: KITCHEN, me: "1" }))).toEqual({
       words: "Bots join in when useful On: a bot may reply without being called. Off: only when called, then it listens for 30 minutes.",

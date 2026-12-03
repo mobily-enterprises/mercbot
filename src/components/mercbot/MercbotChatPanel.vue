@@ -24,6 +24,7 @@ import { useComposerClearance } from "./composerClearance.js";
 import { useSelectionPill } from "./useSelectionPill.js";
 import { shellPreferences } from "./shellPreferences.js";
 import MercbotIconButton from "./MercbotIconButton.vue";
+import MercbotPill from "./MercbotPill.vue";
 import MercbotTimeline from "./MercbotTimeline.vue";
 import MercbotTypingDots from "./MercbotTypingDots.vue";
 import { typingLine, typingNames, useTypingSignal } from "./useChatTyping.js";
@@ -414,7 +415,7 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
         <p class="mb-chat__start-text">Start a room in {{ homeName }}, or open a person or a bot in the sidebar to talk with them.</p>
       </template>
       <div class="mb-chat__start-actions">
-        <v-btn color="primary" variant="flat" prepend-icon="$chat" @click="emit('new-chat')">New room</v-btn>
+        <MercbotPill tone="dark" @click="emit('new-chat')"><v-icon icon="$chat" size="16" /> New room</MercbotPill>
         <v-btn variant="text" prepend-icon="$smartToy" @click="emit('new-bot')">Add bots</v-btn>
       </div>
     </div>
@@ -485,6 +486,7 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
     />
 
     <div v-if="!page && writing" class="mb-chat__fade" aria-hidden="true" />
+    <div v-if="!page && writing" class="mb-chat__fade mb-chat__fade--bottom" aria-hidden="true" />
 
     <!-- The chat's header (plan 4.4): who's in it, Public or Private, a room's Invite, and its details. -->
     <div v-if="chat && !page && !phone && !bare" class="mb-chat__head">
@@ -532,7 +534,7 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
       <div class="mb-mic-error__text">
         <p class="mb-mic-error__title">Mercbot can't hear you: {{ micError }}</p>
         <p class="mb-mic-error__hint">Make sure a mic is plugged in and that this site is allowed to use it.</p>
-        <button type="button" class="mb-mic-error__dismiss" @click="micError = null">Dismiss</button>
+        <MercbotPill @click="micError = null">Dismiss</MercbotPill>
       </div>
     </div>
 
@@ -561,9 +563,9 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
         {{ findTotal ? `${findPosition + 1}/${findTotal}` : findQuery ? "0/0" : "" }}
       </span>
       <span class="mb-find__divider" />
-      <v-btn icon="$collapse" size="24" variant="text" density="comfortable" aria-label="Previous match" :disabled="!findTotal" @click="stepFind(-1)" />
-      <v-btn icon="$expand" size="24" variant="text" density="comfortable" aria-label="Next match" :disabled="!findTotal" @click="stepFind(1)" />
-      <v-btn icon="$close" size="24" variant="text" density="comfortable" aria-label="Close find" @click="emit('close-find')" />
+      <MercbotIconButton icon="$collapse" label="Previous match" tone="bare" size="x-small" density="compact" :disabled="!findTotal" @click="stepFind(-1)" />
+      <MercbotIconButton icon="$expand" label="Next match" tone="bare" size="x-small" density="compact" :disabled="!findTotal" @click="stepFind(1)" />
+      <MercbotIconButton icon="$close" label="Close find" tone="bare" size="x-small" density="compact" @click="emit('close-find')" />
     </div>
 
     <Transition name="mb-toast">
@@ -692,26 +694,26 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
             </template>
             <v-list density="compact" class="py-1" width="200">
               <v-list-item min-height="32" class="px-3" @click="chooseFiles">
-                <template #prepend><v-icon icon="$attachFile" size="14" /></template>
+                <template #prepend><v-icon icon="$attachFile" size="16" /></template>
                 <span class="mb-composer__menu-text">Attach files</span>
               </v-list-item>
               <v-list-item v-if="touch" min-height="32" class="px-3" @click="takePhoto">
-                <template #prepend><v-icon icon="$photoCameraFilled" size="14" /></template>
+                <template #prepend><v-icon icon="$photoCameraFilled" size="16" /></template>
                 <span class="mb-composer__menu-text">Take a photo</span>
               </v-list-item>
               <!-- Files already in Mercbot, from any place the person can open, copied into this chat. -->
               <v-list-item min-height="32" class="px-3" @click="startAddFromFiles">
-                <template #prepend><v-icon icon="$folder" size="14" /></template>
+                <template #prepend><v-icon icon="$folder" size="16" /></template>
                 <span class="mb-composer__menu-text">Add from files…</span>
               </v-list-item>
               <!-- Teaching is for one bot: a chat with one. -->
               <v-list-item v-if="soleBot" min-height="32" class="px-3" @click="emit('teach', { botId: String(soleBot.botId) })">
-                <template #prepend><v-icon icon="$radioOn" size="14" color="error" /></template>
+                <template #prepend><v-icon icon="$radioOn" size="16" color="error" /></template>
                 <span class="mb-composer__menu-text">Teach {{ soleBot.name }} a task</span>
               </v-list-item>
               <!-- Discuss (D-115): in a chat with two or more bots, what's written becomes the question they talk over. -->
               <v-list-item v-if="liveBots >= 2" min-height="32" class="px-3" @click="discuss">
-                <template #prepend><v-icon icon="$sms" size="14" /></template>
+                <template #prepend><v-icon icon="$sms" size="16" /></template>
                 <span class="mb-composer__menu-text">Discuss with the bots</span>
               </v-list-item>
             </v-list>

@@ -93,7 +93,7 @@
             "colour": "=mood_colour(row.mood)",
             "chip": {
               "value": "=row.mood",
-              "tone": "=mood_tone(row.mood)"
+              "tone": "=mood_colour(row.mood)"
             },
             "open": "entry",
             "preset": {
@@ -179,7 +179,7 @@
             "chips": [
               {
                 "value": "=row.mood",
-                "tone": "=mood_tone(row.mood)",
+                "tone": "=mood_colour(row.mood)",
                 "showIf": "=row.mood != \"\""
               }
             ],
@@ -228,12 +228,6 @@
           "mood"
         ],
         "formula": "=mood == \"Great\" ? \"green\" : mood == \"Good\" ? \"teal\" : mood == \"Okay\" ? \"blue\" : mood == \"Low\" ? \"orange\" : mood == \"Bad\" ? \"red\" : \"grey\""
-      },
-      "mood_tone": {
-        "params": [
-          "mood"
-        ],
-        "formula": "=mood == \"Great\" ? \"green\" : mood == \"Good\" ? \"teal\" : mood == \"Okay\" ? \"blue\" : mood == \"Low\" ? \"orange\" : mood == \"Bad\" ? \"red\" : \"neutral\""
       },
       "entry_title": {
         "params": [

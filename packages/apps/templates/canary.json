@@ -1209,22 +1209,12 @@
           "screen": "urgent",
           "label": "Urgent",
           "icon": "alert"
-        },
-        {
-          "screen": "all",
-          "label": "All mail",
-          "icon": "mail"
         }
       ]
     },
     "screens": {
       "urgent": {
         "content": [
-          {
-            "type": "notice",
-            "tone": "primary",
-            "text": "Unread mail from the last day, judged by the home's main bot: only the urgent ones show here."
-          },
           {
             "type": "row",
             "content": [
@@ -1244,48 +1234,64 @@
             ]
           },
           {
-            "type": "records",
-            "kind": "list",
-            "from": "emails",
-            "where": "=verdict.startsWith(\"URGENT\")",
-            "sort": "-received",
-            "name": "email",
-            "title": "=row.subject",
-            "overline": "=row.sender",
-            "supporting": "=formatDate(row.received, \"d MMM, HH:mm\")",
-            "image": "=row.sender",
-            "open": "email",
-            "add": false,
-            "colour": "red",
-            "chip": {
-              "value": "Urgent",
-              "tone": "danger"
-            },
-            "empty": "Nothing urgent right now: urgent mail shows here within the hour."
-          }
-        ]
-      },
-      "all": {
-        "content": [
-          {
-            "type": "records",
-            "kind": "list",
-            "from": "emails",
-            "sort": "-received",
-            "name": "email",
-            "title": "=row.subject",
-            "overline": "=row.sender",
-            "supporting": "=formatDate(row.received, \"d MMM, HH:mm\")",
-            "image": "=row.sender",
-            "open": "email",
-            "add": false,
-            "colour": "=urgent(row.verdict) ? \"red\" : \"grey\"",
-            "chip": {
-              "value": "=urgent(row.verdict) ? \"Urgent\" : \"\"",
-              "tone": "danger"
-            },
-            "search": "Find an email",
-            "empty": "No mail yet: Canary reads your unread Gmail every hour and lists it here."
+            "type": "tabs",
+            "tabs": [
+              {
+                "title": "Urgent",
+                "content": [
+                  {
+                    "type": "notice",
+                    "tone": "primary",
+                    "text": "Unread mail from the last day, judged by the home's main bot: only the urgent ones show here."
+                  },
+                  {
+                    "type": "records",
+                    "kind": "list",
+                    "from": "emails",
+                    "where": "=verdict.startsWith(\"URGENT\")",
+                    "sort": "-received",
+                    "name": "email",
+                    "title": "=row.subject",
+                    "overline": "=row.sender",
+                    "supporting": "=formatDate(row.received, \"d MMM, HH:mm\")",
+                    "image": "=row.sender",
+                    "open": "email",
+                    "add": false,
+                    "colour": "red",
+                    "chip": {
+                      "value": "Urgent",
+                      "tone": "danger"
+                    },
+                    "empty": "Nothing urgent right now: urgent mail shows here within the hour."
+                  }
+                ]
+              },
+              {
+                "title": "All mail",
+                "content": [
+                  {
+                    "type": "records",
+                    "kind": "list",
+                    "from": "emails",
+                    "sort": "-received",
+                    "name": "email",
+                    "title": "=row.subject",
+                    "overline": "=row.sender",
+                    "supporting": "=formatDate(row.received, \"d MMM, HH:mm\")",
+                    "image": "=row.sender",
+                    "open": "email",
+                    "add": false,
+                    "colour": "=urgent(row.verdict) ? \"red\" : \"grey\"",
+                    "chip": {
+                      "value": "=urgent(row.verdict) ? \"Urgent\" : \"\"",
+                      "tone": "danger"
+                    },
+                    "search": "Find an email",
+                    "empty": "No mail yet: Canary reads your unread Gmail every hour and lists it here."
+                  }
+                ]
+              }
+            ]
           }
         ]
       },
@@ -1367,7 +1373,7 @@
     },
     "tests": [
       {
-        "name": "Urgent mail is listed in red",
+        "name": "Urgent mail is listed in red, and all mail beside it",
         "today": "2026-06-08",
         "given": [
           {
@@ -1397,9 +1403,7 @@
               "shows": [
                 "Card blocked",
                 "Bank",
-                "Urgent"
-              ],
-              "hides": [
+                "Urgent",
                 "Sale"
               ]
             }

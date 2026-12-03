@@ -1,5 +1,5 @@
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from "vue";
-import { PANES, WIDTHS, listPaneOf, paneParams, partsIn, screenParts, snackbarBottom, textOnly } from "./appPanes.js";
+import { PANES, WIDTHS, listPaneOf, listPaneParts, paneParams, partsIn, screenParts, snackbarBottom, textOnly } from "./appPanes.js";
 
 const sameParams = (one, other) => JSON.stringify(one || {}) === JSON.stringify(other || {});
 
@@ -69,12 +69,8 @@ export function useAppPanes({ definition, runtime, shownParams, areaWidth, displ
   const reading = computed(() => textOnly(shownParts.value.main));
   const hasFab = computed(() => shownParts.value.main.some((part) => part.node?.type === "fab"));
 
-  // The list pane's parts: its screen's content, then its supporting content under it when that goes below on a narrow
-  // window (the pane is one); its bar actions are its own page's.
-  const paneParts = computed(() => {
-    const parts = screenParts(paneRuntime.value?.screen);
-    return [...parts.main, ...(goesBelow(parts.supporting) ? partsIn(parts.supporting) : [])];
-  });
+  // The list pane's parts (listPaneParts): its FAB only while the detail beside it has none.
+  const paneParts = computed(() => listPaneParts(paneRuntime.value?.screen, { detailFab: hasFab.value }));
   const paneTitle = computed(() => (definition.value?.navigation?.items || []).find((item) => item.screen === paneRuntime.value?.screenKey)?.label || "List");
   const paneHasFab = computed(() => Boolean(paneRuntime.value) && paneParts.value.some((part) => part.node?.type === "fab"));
   // Its FAB floats at the pane's own foot, on its right (Material 3): this far from the window's right edge.

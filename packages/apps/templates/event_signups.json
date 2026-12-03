@@ -151,7 +151,7 @@
           {
             "type": "supporting",
             "label": "Past",
-            "narrow": "hidden",
+            "narrow": "below",
             "content": [
               {
                 "type": "records",
@@ -329,7 +329,7 @@
               "guests",
               "note"
             ],
-            "empty": "Nobody has signed up yet."
+            "empty": "Nobody has signed up yet: share the event's page, or add someone with the button."
           }
         ]
       },
@@ -482,7 +482,7 @@
         "content": [
           {
             "type": "text",
-            "value": "=formatDate(data.event.starts, \"EEEE d MMMM, HH:mm\")",
+            "value": "=formatDate(data.event.starts, \"d MMM, HH:mm\")",
             "size": "body"
           },
           {
@@ -541,7 +541,7 @@
                 "email": {
                   "to": "=record.email",
                   "subject": "=\"You're signed up: \" + data.event.title",
-                  "text": "=\"Thanks, \" + record.name + \". See you on \" + formatDate(data.event.starts, \"d MMMM\") + \".\""
+                  "text": "=\"Thanks, \" + record.name + \". See you on \" + formatDate(data.event.starts, \"d MMM\") + \".\""
                 }
               }
             ]

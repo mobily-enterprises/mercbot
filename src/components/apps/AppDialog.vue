@@ -42,6 +42,9 @@ const tableOf = (form) => (form.table ? runtime.tableNamed(form.table) : runtime
 const fullscreen = computed(() => xs.value && holdsForm.value && longForm(props.node.content, tableOf));
 // A short form's dialog on a phone: as tall as the visible window at most, which the keyboard shortens.
 const keyboardSafe = computed(() => xs.value && holdsForm.value && !fullscreen.value);
+// A form in the basic dialog, at any width: its title and actions stay in sight and its content scrolls between them, so
+// a long form's Cancel and main action never run below the window.
+const scrolls = computed(() => holdsForm.value && !fullscreen.value);
 const visible = ref(null);
 const measure = () => {
   visible.value = window.visualViewport ? Math.round(window.visualViewport.height) : null;
@@ -84,10 +87,10 @@ provide(APP_DIALOG_KEY, {
 </script>
 
 <template>
-  <v-dialog v-model="open" :fullscreen="fullscreen" :max-width="fullscreen ? undefined : 560" :scrollable="keyboardSafe" :content-class="keyboardSafe ? 'app-dialog__content--keyboard' : undefined" class="app-dialog" :aria-labelledby="node.title ? titleId : undefined">
+  <v-dialog v-model="open" :fullscreen="fullscreen" :max-width="fullscreen ? undefined : 560" :scrollable="scrolls" :content-class="keyboardSafe ? 'app-dialog__content--keyboard' : undefined" class="app-dialog" :aria-labelledby="node.title ? titleId : undefined">
     <!-- One card either way, its content one element throughout: as the window crosses a phone's width (a tablet turned)
          the dialog changes its shape around the same form, which keeps what was typed. -->
-    <v-card :rounded="fullscreen ? 0 : undefined" :class="fullscreen ? 'app-dialog__full' : ['app-dialog__card', { 'app-dialog__card--keyboard': keyboardSafe }]" :style="keyboardSafe && visible ? { maxHeight: `${visible - 32}px` } : undefined">
+    <v-card :rounded="fullscreen ? 0 : undefined" :class="fullscreen ? 'app-dialog__full' : ['app-dialog__card', { 'app-dialog__card--scrolls': scrolls, 'app-dialog__card--keyboard': keyboardSafe }]" :style="keyboardSafe && visible ? { maxHeight: `${visible - 32}px` } : undefined">
       <header v-if="fullscreen" class="app-dialog__bar">
         <v-btn icon="$close" variant="text" aria-label="Close" @click="open = false" />
         <span class="app-dialog__title mb-text-18 mb-text-strong" :id="titleId">{{ title }}</span>
@@ -147,18 +150,23 @@ provide(APP_DIALOG_KEY, {
   gap: 8px;
   margin-top: 24px;
 }
-/* A short form's dialog on a phone: its headline and actions stay put and its content scrolls between them, within what
-   the keyboard leaves of the window (its height set from the visual viewport while open; the dynamic viewport before). */
-.app-dialog__card--keyboard {
+/* A form's basic dialog: its headline and actions stay put and its content scrolls between them, within the window
+   (Vuetify's dialog keeps 24px clear above and below it). */
+.app-dialog__card--scrolls {
   display: flex;
   flex-direction: column;
+  max-height: calc(100dvh - 48px);
+}
+/* On a phone, within what the keyboard leaves of the window (its height set from the visual viewport while open; the
+   dynamic viewport before). */
+.app-dialog__card--keyboard {
   max-height: calc(100dvh - 32px);
 }
-.app-dialog__card--keyboard > .app-dialog__headline,
-.app-dialog__card--keyboard > .app-dialog__actions {
+.app-dialog__card--scrolls > .app-dialog__headline,
+.app-dialog__card--scrolls > .app-dialog__actions {
   flex: 0 0 auto;
 }
-.app-dialog__card--keyboard > .app-dialog__content {
+.app-dialog__card--scrolls > .app-dialog__content {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;

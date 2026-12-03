@@ -37,7 +37,7 @@
   height: 58px;
   border-radius: 50%;
   background: rgb(var(--v-theme-surface-container-highest));
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 600;
   line-height: 58px;
   color: rgb(var(--v-theme-on-surface));
@@ -112,12 +112,14 @@
 }
 
 .mb-card__name--edit:focus-visible,
-.mb-card__tab:focus-visible,
 .mb-card__chat:focus-visible,
 .mb-card__more:focus-visible,
 .mb-card__message:focus-visible,
 .mb-routine__more:focus-visible,
-.mb-switch:focus-visible {
+.mb-routines__all:focus-visible,
+.mb-library__open:focus-visible,
+.mb-library__more:focus-visible,
+.mb-library__show-more:focus-visible {
   outline: 2px solid rgb(var(--v-theme-secondary));
   outline-offset: 2px;
 }
@@ -185,37 +187,20 @@
   border: 0;
   background: transparent;
   font-size: 12px;
+  font-weight: 600;
   color: rgb(var(--v-theme-link));
   cursor: pointer;
 }
 
 /* A bot's sections, kept at the card's top while they scroll. */
+/* Vuetify's tabs (docs/ui-style.md, section 6), as chat details' are, kept at the card's top while it scrolls. */
 .mb-card__tabs {
   position: sticky;
   top: 0;
   z-index: 1;
-  display: flex;
-  justify-content: center;
-  gap: 4px;
   margin-top: 18px;
-  padding: 6px 0;
+  padding: 0 16px;
   background: rgb(var(--v-theme-background));
-}
-
-.mb-card__tab {
-  height: 24px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 12px;
-  background: transparent;
-  font: inherit;
-  font-size: 13px;
-  color: inherit;
-  cursor: pointer;
-}
-
-.mb-card__tab--selected {
-  background: rgb(var(--v-theme-surface-container-high));
 }
 
 .mb-card__content {
@@ -238,8 +223,8 @@
 
 .mb-card__plain {
   margin: 0 0 18px;
-  font-size: 14px;
-  line-height: 22px;
+  font-size: 13px;
+  line-height: 18px;
 }
 
 /* Its Instructions while they're read, or when they didn't load. */
@@ -285,7 +270,7 @@
 .mb-library__row {
   display: flex;
   align-items: center;
-  border-radius: 10px;
+  border-radius: 8px;
 }
 
 .mb-library__row:hover {
@@ -338,7 +323,7 @@
 
 .mb-library__name {
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .mb-library__meta {
@@ -380,6 +365,7 @@
   border: 0;
   background: transparent;
   font-size: 12px;
+  font-weight: 600;
   color: rgb(var(--v-theme-link));
   cursor: pointer;
 }
@@ -390,9 +376,9 @@
   border: 0;
   background: transparent;
   font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  color: rgb(var(--v-theme-primary));
+  font-size: 12px;
+  font-weight: 600;
+  color: rgb(var(--v-theme-link));
   text-align: left;
   cursor: pointer;
 }
@@ -434,58 +420,13 @@
 }
 
 .mb-routine__name {
-  font-size: 14px;
+  font-size: 13px;
   line-height: 18px;
 }
 
 .mb-routine__schedule {
-  font-size: 13px;
-  line-height: 17px;
+  font-size: 12px;
+  line-height: 16px;
   color: rgb(var(--v-theme-on-surface-variant));
 }
 
-.mb-switch {
-  position: relative;
-  flex: none;
-  width: 36px;
-  height: 20px;
-  padding: 0;
-  border: 0;
-  border-radius: 10px;
-  background: rgb(var(--v-theme-surface-container-high));
-  cursor: pointer;
-  transition: background-color 0.15s ease;
-}
-
-.mb-switch:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.mb-switch--on {
-  background: rgb(var(--v-theme-link));
-}
-
-.mb-switch__knob {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: rgb(var(--v-theme-surface-container-lowest));
-  box-shadow: 0 1px 2px rgba(var(--v-theme-shadow), 0.2);
-  transition: transform 0.15s ease;
-}
-
-.mb-switch--on .mb-switch__knob {
-  transform: translateX(16px);
-}
-
-/* The switch flips without sliding for a person who asks for less motion. */
-@media (prefers-reduced-motion: reduce) {
-  .mb-switch,
-  .mb-switch__knob {
-    transition: none;
-  }
-}

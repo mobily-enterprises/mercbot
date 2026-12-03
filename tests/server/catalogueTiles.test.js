@@ -1,0 +1,41 @@
+import assert from "node:assert/strict";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { APP_COLOURS, ON_IDENTITY } from "../../src/theme/palettes.js";
+
+// Connect apps' catalogue tiles (plugins/*/plugin.json and plugins/coming-soon.json, drawn by MercbotPluginLogo.vue):
+// a tile with its maker's mark keeps the maker's own colour (docs/ui-style.md, section 1: a catalogue tile's brand
+// colour is the app's, not one of palettes.js's), and a tile with no mark of the maker's draws a white glyph on its
+// colour, which reads at 4.9:1 or more, the bar APP_COLOURS keeps (UI pass).
+
+const PLUGINS = path.join(path.dirname(fileURLToPath(import.meta.url)), "../../plugins");
+const logos = new Set(readdirSync(path.join(PLUGINS, "logos")).map((file) => file.replace(/\.\w+$/u, "")));
+const own = readdirSync(PLUGINS, { withFileTypes: true })
+  .filter((entry) => entry.isDirectory() && existsSync(path.join(PLUGINS, entry.name, "plugin.json")))
+  .map((entry) => ({ id: entry.name, ...JSON.parse(readFileSync(path.join(PLUGINS, entry.name, "plugin.json"), "utf8")) }));
+const comingSoon = JSON.parse(readFileSync(path.join(PLUGINS, "coming-soon.json"), "utf8"));
+const tiles = [...own, ...(Array.isArray(comingSoon) ? comingSoon : Object.values(comingSoon).find(Array.isArray))];
+
+/** WCAG's contrast ratio of two #RRGGBB colours. */
+function contrast(one, two) {
+  const luminance = (hex) => {
+    const [red, green, blue] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255)
+      .map((value) => (value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  };
+  const [light, dark] = [luminance(one), luminance(two)].sort((a, b) => b - a);
+  return (light + 0.05) / (dark + 0.05);
+}
+
+test("a catalogue tile with no mark of its maker's draws its white glyph at 4.9:1 or more", () => {
+  const glyphTiles = tiles.filter((tile) => !tile.logo && !logos.has(tile.id));
+  assert.ok(glyphTiles.length > 10, "the catalogue has glyph tiles");
+  const faint = glyphTiles.filter((tile) => contrast(tile.color, ON_IDENTITY) < 4.9).map((tile) => `${tile.id} ${tile.color}`);
+  assert.deepEqual(faint, []);
+});
+
+test("APP_COLOURS, the colours a darker glyph tile takes, each read at 4.9:1 under white", () => {
+  assert.deepEqual(APP_COLOURS.filter(({ value }) => contrast(value, ON_IDENTITY) < 4.9), []);
+});

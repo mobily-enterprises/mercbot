@@ -30,7 +30,8 @@
   align-items: center;
   gap: 8px;
   height: 55px;
-  padding: 0 14px 0 17px;
+  /* The title starts on the body's gutter (24px), as the foot's actions end on it. */
+  padding: 0 14px 0 var(--mb-tbrowse-gutter);
   border-bottom: 1px solid rgb(var(--v-theme-outline-variant));
 }
 
@@ -65,10 +66,14 @@
   height: 24px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: 8px;
   background: transparent;
   color: rgb(var(--v-theme-on-surface-variant));
   cursor: pointer;
+}
+
+.mb-ctemp__close:hover {
+  background: rgb(var(--v-theme-surface-container-high));
 }
 
 .mb-ctemp--phone .mb-ctemp__close {
@@ -112,12 +117,6 @@
 .mb-ctemp__picker-foot {
   align-items: center;
   justify-content: space-between;
-}
-
-.mb-ctemp__picker-foot .mb-ctemp__button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
 }
 
 .mb-ctemp__hint {
@@ -220,7 +219,7 @@
   place-items: center;
   width: 56px;
   height: 56px;
-  border-radius: 18px;
+  border-radius: 12px;
   background: rgb(var(--v-theme-surface-container-high));
   color: rgb(var(--v-theme-on-surface-variant));
 }
@@ -235,9 +234,9 @@
   align-items: center;
   gap: 4px 8px;
   margin: 0;
-  font-size: 20px;
-  font-weight: 700;
-  line-height: 28px;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 24px;
 }
 
 .mb-ctemp__by {
@@ -317,39 +316,13 @@
   flex: none;
   justify-content: flex-end;
   gap: 8px;
-  padding: 12px 13px;
+  /* Its actions end on the body's own gutter (24px, 16px on a phone), as the body's words start on it. */
+  padding: 12px var(--mb-tbrowse-gutter);
   border-top: 1px solid rgb(var(--v-theme-outline-variant));
 }
 
-.mb-ctemp__button {
-  height: 30px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 15px;
-  background: rgb(var(--v-theme-surface-container-high));
-  font: inherit;
-  font-size: 13px;
-  color: inherit;
-  cursor: pointer;
-}
-
-.mb-ctemp__button--primary {
-  background: rgb(var(--v-theme-inverse-surface));
-  color: rgb(var(--v-theme-inverse-on-surface));
-}
-
-.mb-ctemp__button:disabled {
-  cursor: default;
-}
-
-.mb-ctemp__button--primary:disabled {
-  background: rgba(var(--v-theme-on-surface), 0.12);
-  color: rgba(var(--v-theme-on-surface), 0.38);
-}
-
 .mb-ctemp__close:focus-visible,
-.mb-ctemp__step-link:focus-visible,
-.mb-ctemp__button:focus-visible {
+.mb-ctemp__step-link:focus-visible {
   outline: 2px solid rgb(var(--v-theme-secondary));
   outline-offset: 2px;
 }

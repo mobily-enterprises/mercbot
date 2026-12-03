@@ -317,7 +317,7 @@ test("the Library's Share… is the page's Share, and Delete ends its versions a
   const readers = String(await readersLine.textContent()).trim();
   await row.getByRole("button", { name: "More for Probe page" }).click();
   await menu.filter({ hasText: "Share…" }).click();
-  const share = page.getByRole("region", { name: "Share Probe page" });
+  const share = page.getByRole("dialog", { name: "Share “Probe page”" });
   await expect(share.getByText(readers, { exact: true }), "Share names the same people as the hover card").toBeVisible();
   await expect(share.getByRole("radio"), "no choice of who: where it's kept says it").toHaveCount(0);
   await share.getByRole("button", { name: "Close" }).click();

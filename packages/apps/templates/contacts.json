@@ -3,7 +3,7 @@
   "name": "Contacts",
   "icon": "person",
   "glyph": "contacts",
-  "color": "#1E86FC",
+  "color": "#1E5BD8",
   "audiences": [
     "corporate",
     "business",
@@ -125,7 +125,6 @@
           {
             "type": "supporting",
             "label": "Catch up",
-            "narrow": "below",
             "content": [
               {
                 "type": "records",

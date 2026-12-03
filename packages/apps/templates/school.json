@@ -3,7 +3,7 @@
   "name": "School and activities",
   "icon": "calendar",
   "glyph": "backpack",
-  "color": "#E37400",
+  "color": "#A15C00",
   "audiences": [
     "family"
   ],
@@ -77,11 +77,6 @@
           "screen": "calendar",
           "label": "Calendar",
           "icon": "calendar"
-        },
-        {
-          "screen": "done",
-          "label": "Done",
-          "icon": "box"
         }
       ]
     },
@@ -147,6 +142,55 @@
             ],
             "search": "Find something",
             "empty": "Nothing to do: add homework, trips, forms and payments as they come home."
+          },
+          {
+            "type": "supporting",
+            "label": "Done",
+            "narrow": "below",
+            "content": [
+              {
+                "type": "records",
+                "kind": "list",
+                "from": "school_items",
+                "where": "=done == true",
+                "sort": "-due",
+                "name": "item",
+                "title": "=row.title",
+                "supporting": "=item_line(row.child, row.kind, row.amount)",
+                "tick": {
+                  "checked": "=row.done == true",
+                  "do": [
+                    {
+                      "update": {
+                        "record": "=row",
+                        "set": {
+                          "done": true
+                        }
+                      }
+                    },
+                    {
+                      "notify": "=\"Done: \" + row.title"
+                    }
+                  ],
+                  "undo": [
+                    {
+                      "update": {
+                        "record": "=row",
+                        "set": {
+                          "done": false
+                        }
+                      }
+                    }
+                  ]
+                },
+                "open": "item",
+                "add": false,
+                "search": "Find something done",
+                "empty": "What you tick off shows here.",
+                "label": "Done",
+                "icon": "box"
+              }
+            ]
           }
         ]
       },
@@ -177,50 +221,6 @@
               "notes",
               "attachment"
             ]
-          }
-        ]
-      },
-      "done": {
-        "content": [
-          {
-            "type": "records",
-            "kind": "list",
-            "from": "school_items",
-            "where": "=done == true",
-            "sort": "-due",
-            "name": "item",
-            "title": "=row.title",
-            "supporting": "=item_line(row.child, row.kind, row.amount)",
-            "tick": {
-              "checked": "=row.done == true",
-              "do": [
-                {
-                  "update": {
-                    "record": "=row",
-                    "set": {
-                      "done": true
-                    }
-                  }
-                },
-                {
-                  "notify": "=\"Done: \" + row.title"
-                }
-              ],
-              "undo": [
-                {
-                  "update": {
-                    "record": "=row",
-                    "set": {
-                      "done": false
-                    }
-                  }
-                }
-              ]
-            },
-            "open": "item",
-            "add": false,
-            "search": "Find something done",
-            "empty": "What you tick off shows here."
           }
         ]
       },
@@ -465,12 +465,11 @@
                 }
               ],
               "hides": [
-                "Spelling test"
+                "In 2 days"
               ]
             }
           },
           {
-            "screen": "done",
             "expect": {
               "shows": [
                 "Spelling test"

@@ -78,7 +78,7 @@ const TEMPLATE_WRITER = "You write bot templates for Mercbot.";
 const PLANNER = "You plan which bots a Mercbot home should have.";
 // packages/bots/src/server/handOverNotes.js's NOTE_WRITER: Continue with others' hand-over note (D-114).
 const NOTE_WRITER = "You write a short hand-over note that carries a chat on into a new chat with more people.";
-const DIGEST_WRITER = "You keep a bot's memory of the public chats it is in";
+const DIGEST_WRITER = "You keep a bot's memory of the public rooms it is in";
 // packages/bots/src/server/joiningIn.js's DECIDING: whether a bot replies to a message it isn't called in (D-129).
 const DECIDING = "You decide whether you reply to a message in a chat that several people share.";
 // A discussion's turns and its wrap-up (packages/bots/src/server/discussions.js), known by the words they're asked with.

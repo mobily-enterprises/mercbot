@@ -182,7 +182,8 @@ test.describe("notifications", () => {
       await on.click();
       // While it saves, the switch reads and looks busy, keeps the keyboard's focus, and ignores Space and Enter.
       await expect(on).toBeDisabled();
-      await expect(on).toHaveCSS("opacity", "0.5");
+      // Disabled as every control is (docs/ui-style.md, section 1): its track on-surface at 12%.
+      await expect(on).toHaveCSS("background-color", /, 0\.12\)$/u);
       await expect(on).toBeFocused();
       await page.keyboard.press("Space");
       await page.keyboard.press("Enter");

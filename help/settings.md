@@ -177,7 +177,7 @@ The version, with a button to copy it. Mercbot on your own computer is updated w
 
 ## Account details
 
-**Settings** > **General** > **Account details** opens your account page. It has:
+**Settings** → **General** → **Account details** opens your account page. It has:
 
 - **Profile:** your picture (upload or **Remove avatar**) and **Display name**. Your email is shown but can't be changed here. Your picture also shows on the account button at the bottom of the sidebar; without one, the button shows your initials.
 - **Preferences:** your language, time zone, date and number formats, currency and avatar size, saved with **Save preferences**.
@@ -199,7 +199,7 @@ A bot's own options are on its card: select the bot under **Bots** in the sideba
   - **Rooms memory:** what the bot remembers of the Public rooms it's in, and a link to the home's **Bots' common knowledge** in Settings. See [What bots remember](/help/memory).
   - **Watches:** the bot's watches on the home's apps, when it has some.
   - **Routines:** the bot's routines, each with its schedule, its chat and a switch, when it has some.
-  - A **Main bot** or **Builder** chip when the bot is one, and for owners and admins a link to **Settings** > **Main bot and Builder**.
+  - A **Main bot** or **Builder** chip when the bot is one, and for owners and admins a link to **Settings** → **Main bot and Builder**.
   - **Archive**, for the bot's maker and the home's owners and admins.
 - **Files** (the file browser, open at the bot's own files, with every other place you can open beside them), **Library** and **Computer** (the chat's computer in your chat with the bot, else the chats you share and those it leads) tabs.
 
@@ -242,7 +242,7 @@ For fixes, see [Fixing common problems](/help/troubleshooting).
 
 ### My language or time zone changed on another device. Why?
 
-Language and time zone are kept per device. Set them in **Settings** > **General** on each device you use.
+Language and time zone are kept per device. Set them in **Settings** → **General** on each device you use.
 
 ### Who can change where the home's files are kept?
 

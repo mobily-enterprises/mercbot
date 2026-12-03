@@ -8,9 +8,9 @@
     <!-- What the installed app shows when there's no connection (D-133, sw.js): drawn like index.html's splash, in its
          colours, with nothing it would have to load. -->
     <style>
-      :root { --background: #f9f9ff; --on-surface: #191c20; --on-surface-variant: #44474e; --primary: #a23f00; }
+      :root { --background: #f9f9ff; --on-surface: #191c20; --on-surface-variant: #44474e; --primary: #a23f00; --secondary: #565f71; }
       @media (prefers-color-scheme: dark) {
-        :root { --background: #111318; --on-surface: #e2e2e9; --on-surface-variant: #c4c6d0; --primary: #ffb596; }
+        :root { --background: #111318; --on-surface: #e2e2e9; --on-surface-variant: #c4c6d0; --primary: #ffb596; --secondary: #bec7dc; }
       }
       html, body { height: 100%; margin: 0; }
       body {
@@ -20,16 +20,17 @@
         font: 14px/20px system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, "DejaVu Sans", sans-serif;
       }
       img { width: 72px; height: 72px; }
-      h1 { margin: 4px 0 0; font-size: 22px; line-height: 28px; font-weight: 400; color: var(--on-surface); }
+      h1 { margin: 4px 0 0; font-size: 22px; line-height: 28px; font-weight: 600; color: var(--on-surface); }
       p { max-width: 320px; margin: 0; }
       button {
         margin-top: 8px; min-width: 120px; min-height: 40px; padding: 0 24px; border: 0; border-radius: 20px; cursor: pointer;
-        background: transparent; color: var(--primary); font: inherit; font-weight: 500;
+        background: transparent; color: var(--primary); font: inherit; font-weight: 400;
       }
       button[aria-disabled="true"] { cursor: progress; }
       /* The status line keeps its height while empty, so its words never push the page. */
       #status { min-height: 20px; }
-      button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+      /* The focus ring is secondary's, as index.html's splash and the app's (docs/ui-style.md, section 10). */
+      button:focus-visible { outline: 2px solid var(--secondary); outline-offset: 2px; }
     </style>
   </head>
   <body>

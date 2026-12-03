@@ -20,7 +20,7 @@ A bot works as the person it's helping: in a chat, whoever asked; for a watch, t
 Just ask. For example:
 
 - "Who are our customers in Leeds?"
-- "Add Maria Rossi as a new lead, maria@example.com."
+- "Add Maria Rossi as a new lead, `maria@example.com`."
 - "Mark the blue chairs as out of stock."
 - "How many leave requests are still pending?"
 

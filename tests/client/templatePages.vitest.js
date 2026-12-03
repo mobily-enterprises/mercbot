@@ -60,7 +60,7 @@ describe("a template's page", () => {
   // pass).
   it("adds to Mercbot in one press: its Add opens Mercbot with the template chosen", async () => {
     const html = await render(TemplatePage, { template: PANTRY });
-    expect(/<a[^>]*href="([^"]*)"[^>]*class="mb-tpage__add"|<a[^>]*class="mb-tpage__add"[^>]*href="([^"]*)"/u.exec(html)?.slice(1).find(Boolean))
+    expect(/<a[^>]*href="([^"]*)"[^>]*class="[^"]*\bmb-tpage__add\b[^"]*"|<a[^>]*class="[^"]*\bmb-tpage__add\b[^"]*"[^>]*href="([^"]*)"/u.exec(html)?.slice(1).find(Boolean))
       .toBe("/start?template=weekly-meal-planner");
   });
 

@@ -4,7 +4,7 @@
   "category": "Data",
   "kind": "add",
   "description": "Pull tables and text out of web pages.",
-  "color": "#13B7A2",
+  "color": "#00796B",
   "icon": "data",
   "recommended": false,
   "connectors": [

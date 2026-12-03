@@ -131,7 +131,6 @@
           {
             "type": "supporting",
             "label": "Renewing soon",
-            "narrow": "below",
             "content": [
               {
                 "type": "records",

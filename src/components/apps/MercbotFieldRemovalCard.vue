@@ -20,7 +20,7 @@ const state = ref("asking");
 .mb-field-removal {
   max-width: 480px;
   padding: 12px 16px;
-  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-  border-radius: 16px;
+  border: 1px solid rgb(var(--v-theme-outline-variant));
+  border-radius: 12px;
 }
 </style>

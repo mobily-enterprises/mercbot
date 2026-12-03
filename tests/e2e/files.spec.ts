@@ -57,7 +57,7 @@ test("a file moves from a chat's folder to Home files, is renamed, copied, dragg
   expectRefusal(`409 POST /api${HOME}/files/transfer`);
   await chooseFromMenu(page, name, "Move to…");
   await pick(page, "Home files", "Move here");
-  await expect(shell.question(page).locator(".mb-confirm__title")).toHaveText("Let more people see it?");
+  await expect(shell.question(page).locator(".mb-ctemp__title")).toHaveText("Let more people see it?");
   await expect(shell.question(page).locator(".mb-confirm__text")).toHaveText("Everyone who can open Home files will see this file.");
   await shell.question(page).getByRole("button", { name: "Move", exact: true }).click();
   await expect(row(page, name)).toHaveCount(0);

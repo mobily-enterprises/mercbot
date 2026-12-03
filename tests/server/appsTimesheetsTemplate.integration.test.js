@@ -22,6 +22,6 @@ test("an app on the old Timesheets takes the new template and keeps every record
   assert.deepEqual(await read(), before, "every record exactly as it was");
   const query = async (screen, name, params = {}) => (await home.apps.runtime.query(ctx, { slug: app.slug, screen, query: name, params })).records;
   const shown = async (screen, name, field, params = {}) => (await query(screen, name, params)).map((row) => row[field]);
-  assert.deepEqual(await shown("mine", "time_entries_shown", "task"), ["Review"]);
+  assert.deepEqual(await shown("entries", "time_entries_shown_2", "task"), ["Review"]);
   assert.deepEqual(await shown("entries", "time_entries_shown", "task"), ["Review", "Someone else's"]);
 });

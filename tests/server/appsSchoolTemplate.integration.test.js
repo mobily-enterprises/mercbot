@@ -24,7 +24,7 @@ test("an app on the old School takes the new one and keeps every item where it b
   assert.deepEqual((await gate.read(ctx, "school_items")).records, before, "every item exactly as it was");
   const shown = async (screen, query, params = {}) => (await home.apps.runtime.query(ctx, { slug: app.slug, screen, query, params })).records.map((row) => row.title);
   assert.deepEqual(await shown("todo", "school_items_shown"), ["Maths sheet", "Museum trip", "Read a chapter"]);
-  assert.deepEqual(await shown("done", "school_items_shown"), ["Swimming form"]);
+  assert.deepEqual(await shown("todo", "school_items_shown_2"), ["Swimming form"]);
   assert.deepEqual((await shown("calendar", "school_items_shown")).sort(), ["Maths sheet", "Museum trip", "Read a chapter", "Swimming form"]);
   const page = (await home.apps.runtime.query(ctx, { slug: app.slug, screen: "item", query: "school_items_record", params: { id: String(trip.id) } })).record;
   assert.deepEqual([page.title, page.child, page.kind, page.amount, page.notes], ["Museum trip", "Maya", "Trip", 1200, "Packed lunch"]);

@@ -26,6 +26,11 @@ in a UI pass.
   `#A9C7FF` in dark.
 - **Content colours are content.** Bots', homes', apps', charts' and avatar art's colours come only from
   `src/theme/palettes.js`, used as they are in light and dark, and never for chrome (buttons, borders, backgrounds).
+- **Catalogue tiles are the makers' colours.** Connect apps' tiles (`plugins/*/plugin.json`, `plugins/coming-soon.json`,
+  drawn by `MercbotPluginLogo.vue`) are the one content colour from outside `palettes.js`: a tile with its maker's mark
+  keeps the maker's brand colour. A tile without one draws a white glyph, which reads at 4.9:1 or more on its colour,
+  the bar `APP_COLOURS` keeps; a colour lighter than that takes the `APP_COLOURS` entry nearest it
+  (`tests/server/catalogueTiles.test.js`).
 - **Surfaces.** The page is `background` (`#F9F9FF` light); the sidebar sits on `surface-container-low` (`#F3F3FA`)
   with a 1px `outline-variant` right border; panels, the bot side of bubbles and fields sit on `surface` or
   `surface-variant`, which draws a neutral grey (`#F0F0F0` light, `#1F1F1F` dark); neutral buttons and hover fills
@@ -35,7 +40,8 @@ in a UI pass.
   or stronger edge [6] (`MercbotChatPanel.css` `.mb-composer--focused`).
 - **Filled buttons** are the pill (section 6): `neutral` on `surface-container-high`, `dark` for the main action on
   `inverse-surface` with `inverse-on-surface` text, `danger` on `error` with `on-error` text.
-- **Disabled**, in every tone: the fill is `on-surface` at 12% and the text `on-surface` at 38%.
+- **Disabled**, in every tone: the fill is `on-surface` at 12% and the text `on-surface` at 38% (a switch: its track at
+  12% and its knob at 38%), never the control faded by its opacity.
 - **Secondary text** is `on-surface-variant` (hints, captions, timestamps, section titles).
 
 ## 2. Type
@@ -55,7 +61,8 @@ in a UI pass.
   - 12px: secondary text, captions, tooltips, hints, section titles [122]; 16 to 18px line height.
   - 13px: ordinary UI text, buttons, rows [213]; with 18px line height.
   - 14px: message and reply text, 22px line height (`.mb-rich`, `src/styles/mercbot.css`) [96].
-  - 15px: a chat's name in its header chip (`.mb-chip__name`, `MercbotChatPanel.css`) and list names [26].
+  - 15px: a chat's name in its header chip (`.mb-chip__name`, `MercbotChatPanel.css`) and list names [26], the
+    sidebar's rows (`.mb-row__name`, `MercbotSidebarRow.vue`) and their rename field included.
   - 16 to 22px: page and section titles [23 in all]: 18px for a section's title, 22px for a page's. A dialog's
     title is the frame's own (section 6).
 - **Weights:** 400 regular and 600 for emphasis. 700 only for headings inside a bot's reply (`.mb-rich h1..h4`,
@@ -78,9 +85,12 @@ in a UI pass.
   menus, hover cards, cards, panels), 16px large (dialogs, message bubbles). A rectangle takes the radius of what it
   is, from that list; one written 10 or 14px today moves to the one its kind names.
 - **Pills are half their height:** 30px pill buttons have 15px corners, the 36px account button 18px, the 40px header
-  chip 20px, a 22px badge 11px, the composer half of its drawn height (`.mb-set-pill`, `.mb-account`, `.mb-chip`,
-  `.mb-composer`). The person's own message bubble is a pill while it is one line (18px corners on 36px).
+  chip 20px, a 22px badge 11px, the composer half of its drawn height while it is one line (`.mb-set-pill`,
+  `.mb-account`, `.mb-chip`, `.mb-composer`; grown past one line it is a 16px rectangle, section 6). The person's own
+  message bubble is a pill while it is one line (18px corners on 36px).
 - **Circles** (`50%`) for avatars, badges and dots [51].
+- **Keycaps keep 4px corners**, a named exception to the three radii: a key drawn as a key (`kbd`: the keyboard
+  shortcuts sheet, a sidebar row's number hint, the selection pill's, a tooltip's keys) is never a chip or a pill.
 - Fixed points: the shared dialog 16px, square when full-screen on a phone (`MercbotChangeTemplateDialog.css`
   `.mb-ctemp`); popovers, menus and hover cards 12px (`src/styles/mercbot.css` `.mb-popover`, `.mb-hover-card`);
   tooltips and Vuetify chips 8px.
@@ -113,13 +123,23 @@ in a UI pass.
   corners.
 - **Composer** (`MercbotChatPanel.css` `.mb-composer`): a pill on `surface`, at least 44px high, 1px `outline-variant`
   border (`outline` when focused), `--mb-shadow-soft`; **+** at the start, the send button at the end as a filled
-  circle.
+  circle. Once its text grows past one line, the text above the buttons (`.mb-composer--stacked`), it keeps 16px
+  corners, the large radius, rather than staying half its height.
 - **Rich text** (`src/styles/mercbot.css` `.mb-rich`): 14px/22px, paragraphs 10px apart, quotes with a 2px
   `outline-variant` left rule, links in `on-surface` underlined in `outline-variant`.
 - **Switch** (`MercbotSwitch.vue`), everywhere a setting turns on and off: a 36 by 20px track, `link` when on and
-  `surface-container-highest` off, a 16px knob; focus ring as in section 10. Never Vuetify's `v-switch`.
+  `surface-container-highest` off, a 16px knob; focus ring as in section 10. Never Vuetify's `v-switch`, and no copy of
+  its own: a routine's switch on a bot's card and an app's tools in Connect apps are this one. Disabled (for good, or
+  while its change saves), its track is `on-surface` at 12% and its knob at 38% (section 1); it moves in 150ms, and
+  flips at once with reduced motion.
 - **Tooltip** (`MercbotTooltip.vue`, `.mb-tooltip`): 24px minimum height, 4px 8px padding, 8px corners, `surface` with
-  `--mb-shadow-popover`, 12px/16px text, 50ms transition.
+  `--mb-shadow-popover`, 12px/16px text, 50ms transition. Controls repeated down a long list share one: the timeline
+  names every message's React, Reply and More with a single tooltip that moves to the one hovered or focused
+  (`MercbotTimeline.vue`, `actionTip`), never a tooltip made with each message.
+- **Filter chip** (`.mb-filter-chip`, `src/styles/mercbot.css`), Mercbot's own filters (the template gallery's job
+  areas, Connect apps' categories): a 32px pill (16px corners), 0 14px, 13px text, a 1px `outline-variant` border on
+  nothing; chosen (`aria-pressed="true"`), `secondary-container` with `on-secondary-container` text. An app's filters are
+  `AppChips.vue`'s `v-chip`s (below).
 - **Hover card** (`.mb-hover-card`): up to 260px, 10px 12px padding, 12px corners, `surface-container`, popover shadow,
   12px text with a 13px/600 title.
 - **Dialog:** the shared frame of `MercbotChangeTemplateDialog.css` (`.mb-ctemp`): a 55px head with the title (15px/600,
@@ -231,10 +251,12 @@ in a UI pass.
     Material 3's emphasized easing and their colours in 200ms, not with reduced motion.
   - **A long list** ends with "N of M" (12px, `on-surface-variant`, tabular figures, a polite live region) and a Show
     more text button (`$expand`) on one 48px line, adding the next page at the end.
-  - **Empty state** (`AppEmpty.vue`): a 32px icon (`$inbox`; `$lock`, `$warning`, `$searchOff` for why) over one 13px
+  - **Empty state** (`AppEmpty.vue`): a 40px icon on a 72px `primary-container` disc (`$inbox`; `$lock`, `$warning`, `$searchOff` for why) over one 13px
     line in `on-surface-variant`, centred, for lists and tables, in the part's own `empty` words.
 - **Lists, chips, fields, tabs, menus:** Vuetify's `v-list-item`, `v-chip` (8px corners), `v-text-field` /
-  `SelectField` (outlined, `comfortable` density where set, 8px corners), `v-tabs`, `v-menu` with the `mb-popover`
+  `SelectField` (outlined, `comfortable` density where set, 8px corners), `v-tabs` (in Mercbot's own screens
+  `density="compact"` with the `mb-tabs` class, 13px labels as wide as their words: chat details, a bot's card, the
+  Vault), `v-menu` with the `mb-popover`
   content class (lint refuses a `v-menu` without it: `vue/no-restricted-syntax` in `eslint.config.mjs`).
 - **Icons:** `$`-named aliases (Material Symbols through JSKIT, plus `src/theme/icons.js`); 16 to 18px in buttons and
   rows, 11px for the Public or Private mark beside a name.
@@ -245,6 +267,50 @@ in a UI pass.
   round face with two dot eyes.
 - **Pinned chats** are left out of this guide until the change to the home's everyone chat lands; then they are
   row-height chips.
+
+#### App area (UI pass)
+
+Settled in the deep UI pass (2026-12-03) for `src/components/apps`; where a line above says otherwise for these parts,
+this holds.
+
+- **Buttons inside an app's area are Material 3's.** An app's own parts, in its theme, keep Material 3's buttons in the
+  look's corners: a part's `emphasis: primary` button and a board card's Move a `flat` `primary` button, a tonal one
+  where Material 3 has it (Choose a file in an app's form), text buttons for the rest. "No `flat` or `tonal` `v-btn`"
+  holds around the apps (BotApp Center, My data, App details and their dialogs), where a filled button is the pill.
+- **The platform's own words over an app are Mercbot's:** the draft's banner, a copy's update and Switch on AI are
+  `v-alert`s (`tonal`, `compact`) whose main action is the `dark` pill (`AppFrame.vue`, `AppCopyUpdate.vue`,
+  `AppNeedsAi.vue`).
+- **A screen that couldn't open** says so in place (section 9): a `v-alert`, `error` with Try again for a failed read,
+  `info` for an app, screen or view that isn't there, at most 720px wide, with Open the draft as the `dark` pill when a
+  draft is all there is (`AppFrame.vue`, `AppViewPart.vue`).
+- **Focal value** (`AppFocus.vue`): a screen's one headline figure, the only size off section 2's scale: Material 3's
+  display-small, 36px/44px at 400, its label 14px/20px at 600, 20px in, 16px corners, at most 360px wide, on
+  `primary-container`, `surface-container-high`, or `error-container` with a 32px alert icon before the figure.
+- **Empty state** (`AppEmpty.vue`): Material 3's, its icon at 40px in `on-primary-container` centred on a 72px
+  `primary-container` disc, over its one 13px `on-surface-variant` line, 8px apart, 24px 16px around, centred; a Clear
+  filters text button under it when filters emptied it. Around the apps an empty list is section 9's one line.
+- **The app's chat loads as a chat** (`AppBotChat.vue`): three `list-item-avatar-two-line` skeletons and the
+  composer's empty pill, never a spinner.
+- **Tiles** (`AppTile.vue`): an app's colour with its picture white on it; a black (Ink) tile is drawn as a black bot is
+  (section 11, `resolveBotColor`): `inverse-surface` with its picture in `inverse-on-surface`. BotApp Center's tiles sit
+  in columns of at least 220px, 16px apart, and two to a row, 12px apart, on a phone.
+- **Which navigation:** section 7's compact window is Material 3's, under 600px
+  (`useShellWindowSizeClass` `isCompact`, D-168 amended): the bottom bar there, the rail from 600px. In the rail a
+  label takes a second line, hyphenated, before an ellipsis (labels may be 12 characters); the bar's stays one line.
+- **List-detail:** a page shows its list beside it however it was reached: its `parent`, else the screen Up returns to,
+  else the app's first screen (`listPaneOf`). One FAB a window: beside a detail with a FAB of its own the list pane's
+  isn't drawn (`listPaneParts`).
+- **A form's basic dialog** keeps its title and actions in sight at every width, its content scrolling between them,
+  within the window less 24px above and below (`AppDialog.vue`).
+- **Focal value tones:** `primary`, `warning` (`warning-container`, the clock before the figure, as a warning chip has
+  it), `danger` and `neutral`.
+- **Calendar and timeline in a compact window:** a calendar's month is the month's days that hold something, and today,
+  each with its cards (a grid of weeks from 600px); a week is its week at every width. A timeline is one week, its days
+  filling the width (four weeks, scrolling sideways if they must, from 600px).
+- **A table in a compact window** keeps each cell on one line, scrolls sideways in its own box, and pins its row
+  actions at its end on `surface`.
+- **Charts** sit in their own box (`min-width: 0`, clipped), a skeleton in their place while their code loads; a pie of
+  one slice has no border.
 
 ## 7. Shell and navigation
 
@@ -259,6 +325,10 @@ in a UI pass.
   choosing a chat (`MercbotDrawer.vue`, `drawerSwipe.js`).
 - **Breakpoints:** one phone breakpoint, written `@media (max-width: 599px)` everywhere in CSS. Any other width comes
   only from `shellGeometry.js`'s named sizes, never a number of its own.
+- **Pages outside the shell** (the help centre, the template gallery and a template's pages, the sign-in pages, the
+  Front page below) lay out columns of their own, so they may name widths of their own in their CSS: the help centre's
+  page list (250px) and outline (210px) beside the page, the outline folding away under 1100px. The phone's 599px holds
+  for them too.
 
 ### An app's navigation (D-168)
 
@@ -267,7 +337,7 @@ the window and never by the app (a definition's `navigation.style` changes nothi
 colours are theme roles (section 1), weights this guide's (section 2: Material 3's medium label is 400 here, the
 current destination's 600).
 
-- **Which, where.** On a phone (Vuetify's `smAndDown`) a navigation bar at the bottom, on the main screens only (the
+- **Which, where.** In a compact window (under 600px) a navigation bar at the bottom, on the main screens only (the
   app's first and its everyday navigation's), with two to five destinations; wider a navigation rail on the left on
   every screen, with two destinations or Settings. Fewer: none. Settings and every screen below the main ones show the
   bar's Up and no bottom bar (`AppNavigation.vue`, `appNavigation.js`).
@@ -346,6 +416,10 @@ before signing in) are a page design of their own, and may differ from the app i
 The invitation to install Mercbot on a phone (`MercbotInstallSection.vue`, D-157), at the top of the home page and of
 the shell, is drawn as such a page's section wherever it shows: its one action is the pill at 48px high, half that
 round, 15px/600, across the section (at most 420px).
+
+The first-run intro (`MercbotIntro.vue`), the slides before a person's first home opens, is such a page too: its titles
+are display sizes (30px, 24px on a phone), its pictures shrink to fit under 600px, and its buttons are the 48px pill,
+24px corners, 15px/600, 288px wide: Next (Get started on the last slide) the `dark` one and Previous the `neutral`.
 
 Everything else holds as in the app: roles only, 400 and 600 weights, the two shadows, the radii of section 4, the
 pill for filled buttons and the `secondary` focus ring.

@@ -36,6 +36,6 @@ defineProps({
 .app-ask-bot--phone {
   flex-shrink: 0;
   padding-inline: 12px;
-  border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-bottom: 1px solid rgb(var(--v-theme-outline-variant));
 }
 </style>

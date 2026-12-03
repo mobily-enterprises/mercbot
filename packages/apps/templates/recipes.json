@@ -122,7 +122,7 @@
             "colour": "=course_colour(row.course)",
             "chip": {
               "value": "=row.favourite ? \"Favourite\" : \"\"",
-              "tone": "pink"
+              "tone": "primary"
             },
             "open": "recipe",
             "fields": [
@@ -146,7 +146,6 @@
           {
             "type": "supporting",
             "label": "Favourites",
-            "narrow": "below",
             "content": [
               {
                 "type": "records",
@@ -160,7 +159,6 @@
                 "title": "=row.name",
                 "supporting": "=time_words(row.minutes, row.serves)",
                 "image": "=row.photo",
-                "colour": "=course_colour(row.course)",
                 "open": "recipe",
                 "add": false,
                 "empty": "Mark a recipe a favourite and it shows here."
@@ -213,7 +211,7 @@
               },
               {
                 "value": "Favourite",
-                "tone": "pink",
+                "tone": "primary",
                 "showIf": "=row.favourite == true"
               }
             ],

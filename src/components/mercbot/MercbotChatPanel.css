@@ -33,6 +33,16 @@
   pointer-events: none;
 }
 
+/* The same band behind the composer (the person, 3 Dec 2026): solid from the panel's foot to the one-line composer's
+   middle (12px under it and half its 56px), fading out above, so the box still floats but nothing shows under or beside
+   its lower half. The column's bottom padding still lets the last message scroll clear above the box. */
+.mb-chat__fade--bottom {
+  top: auto;
+  bottom: 0;
+  height: 68px;
+  background: linear-gradient(to top, rgb(var(--v-theme-background)) 40px, rgba(var(--v-theme-background), 0));
+}
+
 /* The chat's header (plan 4.4): its chip, centred, with + Add beside it. */
 .mb-chat__head {
   position: absolute;
@@ -135,7 +145,8 @@
 
 .mb-chat__start-title {
   margin: 0 0 8px;
-  font-size: 20px;
+  font-size: 18px;
+  line-height: 24px;
   font-weight: 600;
 }
 
@@ -179,7 +190,7 @@
 
 .mb-chat__loading-composer {
   position: absolute;
-  bottom: 16px;
+  bottom: 12px;
   left: 50%;
   max-width: calc(100% - 32px);
   height: 44px;
@@ -214,6 +225,18 @@
   line-height: 18px;
 }
 
+.mb-public-notice__dismiss:focus-visible,
+.mb-chat-banner__action:focus-visible,
+.mb-toast__close:focus-visible,
+.mb-new-pill__jump:focus-visible,
+.mb-new-pill__close:focus-visible,
+.mb-composer__remove:focus-visible,
+.mb-selection-pill button:focus-visible,
+.mb-chat__phone-title:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
+}
+
 .mb-public-notice__dismiss,
 .mb-chat-banner__action {
   flex: none;
@@ -235,7 +258,7 @@
   min-height: 52px;
   padding: 8px 14px;
   border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 16px;
+  border-radius: 12px;
   background: rgb(var(--v-theme-surface));
   color: rgb(var(--v-theme-on-surface-variant));
 }
@@ -328,7 +351,7 @@
   gap: 12px;
   width: 320px;
   padding: 16px;
-  border-radius: 16px;
+  border-radius: 12px;
   background: rgb(var(--v-theme-surface));
   box-shadow: var(--mb-shadow-popover);
   color: rgb(var(--v-theme-on-surface));
@@ -343,7 +366,7 @@
 .mb-mic-error__title {
   margin: 0;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 18px;
 }
 
@@ -352,18 +375,6 @@
   font-size: 12px;
   line-height: 16px;
   color: rgb(var(--v-theme-on-surface-variant));
-}
-
-.mb-mic-error__dismiss {
-  height: 26px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 13px;
-  background: rgb(var(--v-theme-surface-container-high));
-  color: rgb(var(--v-theme-on-surface-variant));
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
 }
 
 .mb-selection-pill {
@@ -407,7 +418,7 @@
   height: 32px;
   padding: 0 4px 0 10px;
   border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 10px;
+  border-radius: 8px;
   background: rgb(var(--v-theme-surface));
   box-shadow: var(--mb-shadow-popover);
 }
@@ -505,9 +516,11 @@
   opacity: 0;
 }
 
+/* 12px above the panel's foot (the person, 3 Dec 2026); the shell already keeps the panel clear of a phone's home bar
+   (.mb-shell's safe-area padding). */
 .mb-chat__dock {
   position: absolute;
-  bottom: 16px;
+  bottom: 12px;
   left: 50%;
   transform: translateX(-50%);
 }
@@ -589,7 +602,7 @@
   gap: 6px;
   padding: 0 6px 0 12px;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .mb-new-pill__close {
@@ -629,9 +642,10 @@
 }
 
 /* Two or more lines: text on top at full width, buttons in a row underneath. */
+/* Grown past one line it is no longer a pill: the large radius (docs/ui-style.md, section 6, Composer). */
 .mb-composer--stacked {
   padding: 11px 7px 7px;
-  border-radius: 18px;
+  border-radius: 16px;
 }
 
 .mb-composer--stacked .mb-composer__main {
@@ -782,7 +796,7 @@
 
 /* A person's initials, as New chat's To: line draws them (D-114). */
 .mb-mention-menu__initials {
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.02em;
 }
@@ -918,7 +932,7 @@
   height: 48px;
   padding: 0 28px 0 8px;
   border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 14px;
+  border-radius: 12px;
   background: rgb(var(--v-theme-surface));
   box-shadow: var(--mb-shadow-soft);
 }

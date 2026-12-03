@@ -22,5 +22,5 @@ test("an app on the old Jobs and work orders takes the new template and keeps ev
   const query = async (screen, name, params = {}) => (await home.apps.runtime.query(ctx, { slug: app.slug, screen, query: name, params })).records;
   const shown = async (screen, name, field, params = {}) => (await query(screen, name, params)).map((row) => row[field]);
   assert.deepEqual(await shown("jobs", "work_orders_shown", "title"), ["Refit", "Swap"]);
-  assert.deepEqual(await shown("jobs", "work_orders_shown_2", "title"), ["Fence"]);
+  assert.deepEqual(await shown("jobs", "work_orders_shown_3", "title"), ["Fence"]);
 });

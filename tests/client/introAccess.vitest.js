@@ -20,8 +20,9 @@ function mountIntro() {
   vi.stubGlobal("document", document);
   const intro = bareMount(MercbotIntro);
   const buttons = { next: { focus: vi.fn() }, previous: { focus: vi.fn() } };
-  intro.setup.nextButton = buttons.next;
-  intro.setup.previousButton = buttons.previous;
+  // The buttons are pills (MercbotPill), whose element is their $el.
+  intro.setup.nextButton = { $el: buttons.next };
+  intro.setup.previousButton = { $el: buttons.previous };
   const press = (key) => page.dispatchEvent(Object.assign(new Event("keydown", { cancelable: true }), { key }));
   return { intro, press, buttons, document };
 }

@@ -443,7 +443,7 @@
         "params": [
           "status"
         ],
-        "formula": "=status == \"Preparing\" ? \"warning\" : status == \"First week\" ? \"primary\" : status == \"First month\" ? \"teal\" : status == \"Done\" ? \"success\" : \"neutral\""
+        "formula": "=status == \"Preparing\" ? \"warning\" : status == \"First week\" ? \"primary\" : status == \"First month\" ? \"primary\" : status == \"Done\" ? \"success\" : \"neutral\""
       },
       "stage_colour": {
         "params": [

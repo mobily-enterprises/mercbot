@@ -41,7 +41,7 @@ onMounted(() => {
   align-items: center;
   gap: 4px;
   padding: 8px 16px;
-  border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-bottom: 1px solid rgb(var(--v-theme-outline-variant));
 }
 .home-files__main {
   display: flex;

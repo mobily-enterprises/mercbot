@@ -63,7 +63,7 @@ test("a password manager's CSV file is previewed with its secrets hidden, then i
   ].join("\n");
   await openVault(page);
   await newItem(page, "Import from a CSV file");
-  const dialog = page.locator('.v-overlay--active .v-card[aria-label="Import from a CSV file"]');
+  const dialog = page.locator('.v-overlay--active .mb-import[aria-label="Import from a CSV file"]');
   await dialog.locator("input[type=file]").setInputFiles({ name: "Passwords.csv", mimeType: "text/csv", buffer: Buffer.from(file) });
 
   await expect(dialog.getByRole("button", { name: "Logins" })).toHaveClass(/v-btn--active/u);
@@ -101,7 +101,7 @@ test("an import that stops part way adds only the rest when it's run again", asy
   });
   await openVault(page);
   await newItem(page, "Import from a CSV file");
-  const dialog = page.locator('.v-overlay--active .v-card[aria-label="Import from a CSV file"]');
+  const dialog = page.locator('.v-overlay--active .mb-import[aria-label="Import from a CSV file"]');
   await dialog.locator("input[type=file]").setInputFiles({ name: "contacts.csv", mimeType: "text/csv", buffer: Buffer.from(file) });
   await dialog.getByRole("button", { name: "Import 150 items" }).click();
   await expect(dialog.getByRole("alert")).toHaveText("Added 100 items before the import stopped. Mercbot is busy. Select Import to add the others.");

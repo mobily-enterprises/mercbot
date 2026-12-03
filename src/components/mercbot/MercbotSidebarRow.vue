@@ -113,8 +113,8 @@ const named = computed(() => {
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
-  font-size: 14px;
-  line-height: 18px;
+  font-size: 15px;
+  line-height: 20px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -175,8 +175,8 @@ const named = computed(() => {
   border-radius: 50%;
   background: rgb(var(--v-theme-link));
   color: rgb(var(--v-theme-surface));
-  font-size: 10px;
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 600;
   line-height: 1;
 }
 
@@ -187,7 +187,7 @@ const named = computed(() => {
   border-radius: 4px;
   background: rgb(var(--v-theme-surface-container-high));
   box-shadow: 0 0 0 1px rgb(var(--v-theme-outline-variant));
-  font: 600 10px/16px var(--v-font-body);
+  font: 600 11px/16px var(--v-font-body);
   color: rgb(var(--v-theme-on-surface-variant));
   text-align: center;
 }

@@ -147,8 +147,8 @@ onBeforeUnmount(() => window.removeEventListener("keydown", escapeDrag));
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 15px;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

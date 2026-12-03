@@ -22,5 +22,5 @@ test("an app on the old watchlist takes the new template and keeps every record 
   const shown = async (screen, name, field, params = {}) => (await query(screen, name, params)).map((row) => row[field]);
   assert.deepEqual(await shown("board", "watchlist_shown", "title"), ["The Bear"]);
   assert.deepEqual(await shown("board", "watchlist_shown_2", "title"), ["Arrival"]);
-  assert.deepEqual(await shown("titles", "watchlist_shown", "title"), ["Arrival", "Heat", "The Bear"]);
+  assert.deepEqual(await shown("board", "watchlist_shown_3", "title"), ["Arrival", "Heat", "The Bear"]);
 });

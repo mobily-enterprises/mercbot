@@ -74,8 +74,8 @@ async function reset() {
   margin-top: 10px;
   padding: 4px 10px;
   border-radius: 8px;
-  background: rgba(var(--v-theme-link), 0.1);
+  background: rgb(var(--v-theme-secondary-container));
   font-size: 13px;
-  color: rgb(var(--v-theme-link));
+  color: rgb(var(--v-theme-on-secondary-container));
 }
 </style>

@@ -26,7 +26,7 @@ const pieces = Array.from({ length: PIECES }, (_, index) => ({
     <div class="app-confetti" aria-hidden="true">
       <span v-for="(piece, index) in pieces" :key="index" :class="`app-confetti__piece app-confetti__piece--${piece.tone}`" :style="piece.style" />
     </div>
-    <div class="app-celebration__words mb-text-22 elevation-3">{{ message }}</div>
+    <div class="app-celebration__words mb-text-22">{{ message }}</div>
   </div>
 </template>
 
@@ -46,7 +46,8 @@ const pieces = Array.from({ length: PIECES }, (_, index) => ({
   padding: 16px 28px;
   border-radius: 28px;
   text-align: center;
-  font-weight: 700;
+  font-weight: 600;
+  box-shadow: var(--mb-shadow-popover);
   background: rgb(var(--v-theme-surface-container-highest));
   color: rgb(var(--v-theme-on-surface));
   animation: app-celebration-pop 420ms cubic-bezier(0.2, 0.9, 0.3, 1.3) both;

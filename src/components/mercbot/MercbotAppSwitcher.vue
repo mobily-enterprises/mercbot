@@ -306,7 +306,7 @@ function appLabel(app) {
   align-items: center;
   justify-content: center;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
   color: rgb(var(--v-theme-on-primary-container));
   pointer-events: none;
 }
@@ -410,11 +410,11 @@ function appLabel(app) {
   justify-content: center;
   width: 40%;
   border: 2px dashed rgb(var(--v-theme-primary));
-  border-radius: 16px;
+  border-radius: 12px;
   background: rgba(var(--v-theme-primary-container), 0.85);
   color: rgb(var(--v-theme-on-primary-container));
   font-size: 15px;
-  font-weight: 500;
+  font-weight: 600;
   pointer-events: none;
 }
 
@@ -428,7 +428,7 @@ function appLabel(app) {
   z-index: 40;
   pointer-events: none;
   transform: translate(-50%, -50%);
-  filter: drop-shadow(0 4px 8px rgba(var(--v-theme-shadow), 0.3));
+  filter: drop-shadow(0 4px 12px rgba(var(--v-theme-shadow), 0.12));
 }
 
 @media (prefers-reduced-motion: reduce) {

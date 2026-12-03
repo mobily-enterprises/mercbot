@@ -3,7 +3,7 @@ import { HOME, deleteBot, expect, homeApi, makeBot, openShell, test, type MadeBo
 // A page's tabs and checklist switches (page-shell/helper.js, shell.css, D-74) as a keyboard and a finger reach them, in
 // the page's sealed frame on the Test Preview target. Tab lands on the tab shown and leaves the tab row on the next
 // Tab; Left and Right move between the tabs, round the ends, Home and End to the first and last; each tab names its
-// panel. A checklist switch looks 30 by 18 px and is pressed anywhere in the 48 px square around it. Run with:
+// panel. A checklist switch is Mercbot's, 36 by 20 px (ui-style §6), and is pressed anywhere in the 48 px square around it. Run with:
 // vibe64-helper playwright --target test-app test tests/e2e/page-tabs.spec.ts
 const PAGE = "/files/bot/Pages/week.html";
 const WEEK = `<!DOCTYPE html><html><head><title>Week page</title></head><body>
@@ -89,12 +89,12 @@ test("a checklist switch looks the same and is pressed anywhere in the 48 px squ
   const middle = frame.getByRole("switch", { name: "Fill the bottle" });
   const last = frame.getByRole("switch", { name: "Charge the watch" });
   const box = (await middle.boundingBox())!;
-  expect([box.width, box.height], "the switch itself is 30 by 18 px, as before").toEqual([30, 18]);
+  expect([box.width, box.height], "the switch itself is Mercbot's, 36 by 20 px").toEqual([36, 20]);
   const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   const ticks = (count: number) => expect(frame.getByText(`${count} of 3 done`)).toBeVisible();
   await ticks(0);
 
-  // 22 px left and right of its centre (7 px beyond its edges) and 13 px above it (into the row before, whose own
+  // 22 px left and right of its centre (4 px beyond its edges) and 13 px above it (into the row before, whose own
   // square ends there): each press flips it.
   const presses = [
     { x: centre.x - 22, y: centre.y, checked: true },

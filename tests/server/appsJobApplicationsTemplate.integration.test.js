@@ -41,6 +41,6 @@ test("an app on the old Job applications takes the new template, keeps every rec
   const query = async (screen, name, params = {}) => (await home.apps.runtime.query(ctx, { slug: app.slug, screen, query: name, params })).records;
   const shown = async (screen, name, field, params = {}) => (await query(screen, name, params)).map((row) => row[field]);
   assert.deepEqual(await shown("applications", "job_applications_shown", "role"), ["Designer"]);
-  assert.deepEqual(await shown("applications", "job_applications_shown_2", "role"), ["Old"]);
-  assert.deepEqual(await shown("next", "job_applications_shown", "role"), ["Designer"]);
+  assert.deepEqual(await shown("applications", "job_applications_shown_3", "role"), ["Old"]);
+  assert.deepEqual(await shown("applications", "job_applications_shown_2", "role"), ["Designer"]);
 });

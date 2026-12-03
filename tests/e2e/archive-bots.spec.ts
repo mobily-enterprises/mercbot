@@ -90,7 +90,7 @@ test("a bot archived from its card leaves Bots for Archived bots on another page
       await section.scrollIntoViewIfNeeded();
       await shot(page, testInfo, `archive-section-${colorScheme}.png`);
       await section.getByRole("button", { name: `Archive ${bot.name}` }).click();
-      await expect(shell.question(page).locator(".mb-confirm__title")).toHaveText(`Archive ${bot.name}?`);
+      await expect(shell.question(page).locator(".mb-ctemp__title")).toHaveText(`Archive ${bot.name}?`);
       await expect(shell.question(page).locator(".mb-confirm__text")).toHaveText(
         "Removes it for everyone. Its chats stay."
       );

@@ -183,7 +183,7 @@
           {
             "type": "supporting",
             "label": "Left",
-            "narrow": "hidden",
+            "narrow": "below",
             "content": [
               {
                 "type": "records",
@@ -344,7 +344,7 @@
                 }
               }
             ],
-            "empty": "No private details yet."
+            "empty": "No private details yet: add them with Add private details."
           }
         ]
       },
@@ -392,7 +392,7 @@
                 }
               }
             ],
-            "empty": "No private details yet."
+            "empty": "No private details yet: add them on a person's page."
           }
         ]
       },

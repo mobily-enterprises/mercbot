@@ -1,4 +1,5 @@
 <script setup>
+import MercbotPill from "../mercbot/MercbotPill.vue";
 import { onMounted, ref } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { appsApi, errorText } from "./appsApi.js";
@@ -65,8 +66,8 @@ async function remove() {
         </template>
         <div class="text-on-surface-variant mb-3">The data is kept, and every changed app gets a new version you can restore.</div>
         <div class="d-flex justify-end ga-2">
-          <v-btn variant="text" @click="emit('cancel')">Keep it</v-btn>
-          <v-btn v-pending="removing" color="error" variant="flat" @click="remove">Remove everywhere</v-btn>
+          <MercbotPill @click="emit('cancel')">Keep it</MercbotPill>
+          <MercbotPill v-pending="removing" tone="danger" @click="remove">Remove everywhere</MercbotPill>
         </div>
       </template>
     </template>

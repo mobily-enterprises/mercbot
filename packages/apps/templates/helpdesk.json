@@ -134,12 +134,11 @@
               "screenshot"
             ],
             "search": "Find a ticket",
-            "empty": "Nothing open: everything's working."
+            "empty": "Nothing open: add a ticket with the button when something needs fixing."
           },
           {
             "type": "supporting",
             "label": "Mine",
-            "narrow": "below",
             "content": [
               {
                 "type": "records",

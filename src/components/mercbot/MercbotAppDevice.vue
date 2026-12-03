@@ -1,10 +1,11 @@
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import MercbotDialogFrame from "./MercbotDialogFrame.vue";
 import MercbotNotifyNudge from "./MercbotNotifyNudge.vue";
+import MercbotPill from "./MercbotPill.vue";
 import { chatTitle } from "./chatView.js";
 import { readShare, waitForChat } from "./sharedIn.js";
-import { useReturnFocus } from "./useReturnFocus.js";
 
 // Mercbot as an app on this device (D-133): the installed app's shortcuts (?go=new-chat), what another app shares into
 // Mercbot (?go=share, kept by the service worker until a chat is chosen) and the unread count on the app's icon. Asking
@@ -29,8 +30,8 @@ const router = useRouter();
 const said = (words) => Object.assign(new Error(words), { said: words });
 
 // The shortcuts and sharing arrive as ?go=…; each is done once, then the address is left as it was.
+// The chat picker is in the shared dialog frame (docs/ui-style.md, section 6), which gives the focus back as it closes.
 const shared = ref(null);
-useReturnFocus(() => Boolean(shared.value));
 const sharedFilter = ref("");
 function dropGo() {
   const { go: _go, key: _key, ...rest } = route.query;
@@ -132,48 +133,28 @@ watch(unreadChats, (count) => {
   <!-- While notifications are off on this device: the question as Mercbot opens, then a bar at the top (notifyNudge.js). -->
   <MercbotNotifyNudge @failure="emit('failure', $event)" />
 
-  <v-dialog :model-value="Boolean(shared)" width="420" scrim="scrim" :opacity="0.5" @update:model-value="(value) => !value && (shared = null)">
-    <div class="mb-app-share">
-      <p class="mb-app-share__title">Send to a chat</p>
-      <p class="mb-app-share__what">{{ sharedSummary }}</p>
-      <v-text-field v-model="sharedFilter" density="compact" variant="outlined" hide-details placeholder="Find a chat" autofocus />
-      <v-list density="compact" class="mb-app-share__list">
-        <v-list-item v-for="chat in choices" :key="chat.id" min-height="40" @click="sendTo(chat.id)">
-          <span class="mb-app-share__chat">{{ chat.title }}</span>
-        </v-list-item>
-        <p v-if="emptyWords" class="mb-app-share__empty">{{ emptyWords }}</p>
-      </v-list>
-      <div class="mb-app-share__actions">
-        <v-btn variant="text" @click="shared = null">Cancel</v-btn>
-      </div>
-    </div>
-  </v-dialog>
+  <MercbotDialogFrame :open="Boolean(shared)" title="Send to a chat" @close="shared = null">
+    <p class="mb-app-share__what">{{ sharedSummary }}</p>
+    <v-text-field v-model="sharedFilter" density="compact" variant="outlined" hide-details placeholder="Find a chat" autofocus />
+    <v-list density="compact" class="mb-app-share__list">
+      <v-list-item v-for="chat in choices" :key="chat.id" min-height="40" @click="sendTo(chat.id)">
+        <span class="mb-app-share__chat">{{ chat.title }}</span>
+      </v-list-item>
+      <p v-if="emptyWords" class="mb-app-share__empty">{{ emptyWords }}</p>
+    </v-list>
+    <template #actions>
+      <MercbotPill @click="shared = null">Cancel</MercbotPill>
+    </template>
+  </MercbotDialogFrame>
 </template>
 
 <style scoped>
-.mb-app-share__title {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 500;
-}
-
-.mb-app-share {
-  position: relative;
-  padding: 24px;
-  border-radius: 16px;
-  background: rgb(var(--v-theme-surface-container-high));
-  color: rgb(var(--v-theme-on-surface));
-}
-
 .mb-app-share__what,
 .mb-app-share__empty {
-  margin: 0 0 16px;
+  margin: 0 0 12px;
   font-size: 13px;
+  line-height: 18px;
   color: rgb(var(--v-theme-on-surface-variant));
-}
-
-.mb-app-share__what {
-  margin: 4px 0 12px;
   overflow-wrap: anywhere;
 }
 
@@ -190,11 +171,5 @@ watch(unreadChats, (count) => {
 
 .mb-app-share__empty {
   margin: 12px 16px;
-}
-
-.mb-app-share__actions {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 8px;
 }
 </style>

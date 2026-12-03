@@ -102,7 +102,7 @@ To fix it, press **Ask Builder** and ask it to tidy the app. The Builder removes
 
 | What happened | How to undo it |
 |---|---|
-| An app change you don't like was published | **Versions → Restore** the version before it |
+| An app change you don't like was published | **Versions** → **Restore** the version before it |
 | A record was marked obsolete | **My data**, **Show obsolete**, then **Restore** from the record's menu |
 | A record was changed by mistake | Open its **History**, see the old values, and edit them back |
 | A spreadsheet import added the wrong rows | Find them in **Activity**, listed as an import of your file, and mark them obsolete |
