@@ -235,14 +235,16 @@ describe("a header part", () => {
     expect(rule(css, ".app-header__subtitle")).toMatchObject({ "font-size": "14px", "line-height": "20px", color: role("on-surface-variant") });
   });
 
-  it("shows a 56px picture when its image gives one", async () => {
-    const withPicture = await draw(AppNode, { node: { type: "header", title: "Fern", image: "=data.one.photo" }, path: "content/0" }, {
+  it("shows the record's stored picture at 56px, which formulas see only by its name", async () => {
+    const stored = { path: "/files/db/tables/items/7/photo/fern.png", name: "fern.png", size: 70, type: "image/png" };
+    const html = await draw(AppNode, { node: { type: "header", title: "Fern", image: "=data.one.photo" }, path: "content/0" }, {
       ...runtimeFor(),
-      evaluate: (setting) => (setting === "=data.one.photo" ? { path: "plants/fern.jpg", name: "fern.jpg" } : setting)
+      data: { one: { ...RECORD, photo: stored } },
+      evaluate: (setting) => (setting === "=data.one.photo" ? stored.name : setting)
     });
-    expect(withPicture).toContain(`src="${fileUrl(null, "plants/fern.jpg", { download: false, chat: null }).replaceAll("&", "&amp;")}"`);
-    expect(withPicture).not.toContain("app-header__initials");
-    expect(withPicture).toMatch(/class="[^"]*\bapp-header__picture\b/u);
+    expect(html).toContain(`src="${fileUrl(null, stored.path, { download: false, chat: null }).replaceAll("&", "&amp;")}"`);
+    expect(html).not.toContain("app-header__initials");
+    expect(html).toMatch(/class="[^"]*\bapp-header__picture\b/u);
     expect(rule(styleOf("AppHeader.vue"), ".app-header__picture")).toMatchObject({ width: "56px", height: "56px" });
   });
 

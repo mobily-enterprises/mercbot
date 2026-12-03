@@ -26,10 +26,16 @@ const title = computed(() => said(props.node.title));
 const subtitle = computed(() => said(props.node.subtitle));
 // The first letters of the title's first two words.
 const initials = computed(() => initialsOf(title.value));
-// The picture a record gives; one that can't be read gives way to the initials.
+// The picture a record gives; one that can't be read gives way to the initials. A picture field the image names
+// ("=data.<query>.<field>") is read from the record, since formulas see a file only by its name.
 const failed = ref(false);
+function storedPicture(setting) {
+  const match = /^=data\.(\w+)\.(\w+)$/u.exec(String(setting));
+  const field = match && runtime.queryTable(match[1])?.fields.find((entry) => entry.key === match[2]);
+  return field ? runtime.data?.[match[1]]?.[field.key] : runtime.evaluate(setting, props.scope);
+}
 const picture = computed(() => {
-  const stored = props.node.image !== undefined && runtime.showsPictures ? runtime.evaluate(props.node.image, props.scope) : null;
+  const stored = props.node.image !== undefined && runtime.showsPictures ? storedPicture(props.node.image) : null;
   return stored?.path && !failed.value ? { src: fileUrl(null, stored.path, { download: false, chat: null }), name: stored.name || title.value } : null;
 });
 </script>
