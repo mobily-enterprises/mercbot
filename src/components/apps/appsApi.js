@@ -86,6 +86,9 @@ export const appsApi = {
   // Update all (D-221), a round of about 20 seconds leaving out the slugs `tried`:
   // { results: [{ slug, name, updated, failed?, problem? }], remaining }.
   updateAll: (tried = []) => post("/template-update-all", { tried }),
+  // Check for updates (D-248): the BotApps repository read again now for the home's apps made from templates:
+  // { checked: false } with no repository, else { checked: true, finished, updates: [{ slug, name }] }.
+  checkUpdates: () => post("/template-check"),
   retiredViews: () => request("/retired"),
   bringBack: (slug) => post(`/retired/${encodeURIComponent(slug)}/bring-back`),
   updateCopy: (slug, screen) => post(`${app(slug)}/copies/${encodeURIComponent(screen)}/update`),

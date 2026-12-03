@@ -155,6 +155,11 @@ async function textUpTo(response, most) {
 
 /** How long a server keeps what it read of an app, or of the repository's list, before reading it again. */
 const KEPT_MS = 5 * 60_000;
+/**
+ * How old the repository's list must be before Check for updates reads it again (D-248): it comes from GitHub's API,
+ * which answers an address 60 times an hour without a key.
+ */
+const LIST_CHECKED_MS = 60_000;
 
 /**
  * The ready-made apps checked on demand (D-216, amended by the owner, 3 Dec 2026: "the server … asks the github server
@@ -216,11 +221,14 @@ export function createAppCatalogue({
     useTemplate(template);
   }
 
-  /** Reads each of `keys` not read within the last few minutes. Never throws: what fails stays as it was. */
-  async function freshen(keys) {
+  /**
+   * Reads each of `keys` not read within the last few minutes, or each of them with `again` (Check for updates, D-248);
+   * one being read already is waited for. Never throws: what fails stays as it was.
+   */
+  async function freshen(keys, { again = false } = {}) {
     const repository = named();
     if (!repository) return;
-    const due = [...new Set(keys)].filter((key) => KEY.test(String(key || "")) && !(now() - (readAt.get(key) ?? -Infinity) < KEPT_MS));
+    const due = [...new Set(keys)].filter((key) => KEY.test(String(key || "")) && (again || !(now() - (readAt.get(key) ?? -Infinity) < KEPT_MS)));
     await Promise.all(due.map((key) => {
       if (!reading.has(key)) {
         readAt.set(key, now());
@@ -235,10 +243,13 @@ export function createAppCatalogue({
     }));
   }
 
-  /** The repository's list of apps, for the gallery: each app new there, or not read lately, freshened. */
-  async function freshenGallery() {
+  /**
+   * The repository's list of apps, for the gallery: each app new there, or not read lately, freshened. With `again`
+   * (Check for updates) the list is read once it is a minute old, not five.
+   */
+  async function freshenGallery({ again = false } = {}) {
     const repository = named();
-    if (!repository || now() - (readAt.get("") ?? -Infinity) < KEPT_MS) return;
+    if (!repository || now() - (readAt.get("") ?? -Infinity) < (again ? LIST_CHECKED_MS : KEPT_MS)) return;
     readAt.set("", now());
     try {
       const listed = await read(`https://api.github.com/repos/${repository.owner}/${repository.name}/contents/templates?ref=${encodeURIComponent(repository.ref)}`);
@@ -250,6 +261,20 @@ export function createAppCatalogue({
     } catch (error) {
       warn("The ready-made apps' list couldn't be read", { error: String(error.message || error) });
     }
+  }
+
+  /** Whether there is a repository to check: none is named, or this is a test copy, which never reads one. */
+  const checks = () => Boolean(named());
+
+  /**
+   * Check for updates (D-248): reads each of `keys` again now, however recently it was read, and waits for them; the
+   * repository's list is read again too, for apps new there, without waiting. Never throws.
+   * @param {ReadonlyArray<string>} keys the templates of a home's apps
+   */
+  async function check(keys) {
+    if (!checks()) return;
+    void freshenGallery({ again: true });
+    await freshen(keys, { again: true });
   }
 
   /** Stops the pool its checks ran on, as the server closes. */
@@ -268,6 +293,8 @@ export function createAppCatalogue({
     freshen,
     freshenGallery,
     known,
+    checks,
+    check,
     close
   });
 }

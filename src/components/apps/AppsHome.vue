@@ -199,6 +199,34 @@ async function updateAll() {
   await load();
 }
 
+// Check for updates (D-248): anyone in the home asks the BotApps repository again now, where the copy names one and the
+// home has an app made from a template. The list is read again without its skeletons, so each app's Has updates shows
+// at once, and the snackbar says what came of it.
+const canCheckUpdates = computed(() => Boolean(state.checksUpdates) && state.apps.some((app) => app.templateKey));
+const checkingUpdates = ref(false);
+const checkLabel = computed(() => (checkingUpdates.value ? "Checking…" : "Check for updates"));
+function checkedText({ checked, finished, updates = [] }) {
+  if (!checked) return "There's nothing to check: these BotApps come with Mercbot and update with it.";
+  const names = updates.map((app) => app.name).join(", ");
+  const still = "Some apps are still being checked";
+  if (!updates.length) return finished ? "Everything is up to date." : `No updates yet. ${still}: check again in a minute.`;
+  const found = updates.length === 1 ? `1 app has an update: ${names}.` : `${updates.length} apps have updates: ${names}.`;
+  return finished ? found : `${found} ${still}.`;
+}
+async function checkUpdates() {
+  if (checkingUpdates.value) return;
+  checkingUpdates.value = true;
+  try {
+    const answer = await appsApi.checkUpdates();
+    if (answer.checked) await appsApi.list().then((listed) => Object.assign(state, listed), () => {});
+    notify(checkedText(answer));
+  } catch (error) {
+    notify(errorText(error, "The check couldn't run. Try again."), "error");
+  } finally {
+    checkingUpdates.value = false;
+  }
+}
+
 // An app's name, changed from its tile's menu by owners and admins; its address stays.
 const renaming = ref(null);
 async function renamed(name) {
@@ -272,7 +300,8 @@ async function newApp() {
         <div v-if="state.loading" class="apps-home__grid">
           <v-skeleton-loader v-for="index in 4" :key="index" type="card" height="140" />
         </div>
-        <div v-if="createEntry || (canUpdateAll && showing !== 'retired')" class="d-flex justify-end flex-wrap ga-2 mb-2">
+        <div v-if="createEntry || ((canUpdateAll || canCheckUpdates) && showing !== 'retired')" class="d-flex justify-end flex-wrap ga-2 mb-2">
+          <MercbotPill v-if="canCheckUpdates && showing !== 'retired'" v-pending="checkingUpdates" data-testid="apps-check-updates" @click="checkUpdates"><v-icon icon="$refresh" size="16" aria-hidden="true" />{{ checkLabel }}</MercbotPill>
           <MercbotPill v-if="canUpdateAll && showing !== 'retired'" v-pending="updatingAll" data-testid="apps-update-all" @click="!updatingAll && updateAll()"><v-icon icon="$sync" size="16" aria-hidden="true" />{{ updatingAll ? "Updating…" : "Update all" }}</MercbotPill>
           <!-- A returning person's way to start an app (D-235): straight to the Builder's chat. -->
           <MercbotPill v-if="createEntry" data-testid="create-app-entry" @click="newApp"><v-icon icon="$add" size="16" aria-hidden="true" />Create an app</MercbotPill>

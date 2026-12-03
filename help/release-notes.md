@@ -2,6 +2,11 @@
 
 What's new in Mercbot, newest first. To see which version you're using, open the account menu, choose **Help and support**, then **About Mercbot**. You can also ask any bot "What's new in Mercbot?"
 
+## 3 December 2026
+
+- **Several pictures in a lesson:** a Study lesson can have up to six pictures, each with a caption, after its text. Draw them from **Change this lesson** → **Pictures**, add your own, or ask Learner to add them.
+- **Check for updates:** **My BotApps** has **Check for updates**, which looks for new versions of your BotApps now, where your Mercbot takes them from their own repository.
+
 ## 2 December 2026
 
 - **BotApps:** App Center is now **BotApp Center**, and its first two tabs are **My BotApps** and **Get BotApps**. The **+** beside the sidebar's **Apps** heading opens **Get BotApps**.

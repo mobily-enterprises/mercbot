@@ -24,6 +24,14 @@ const NAME = /^[a-z][a-z0-9_]{0,39}$/u;
 // What a call reads of its address, the home it is in included.
 const WEBHOOK_FIELDS = Object.freeze(["id", "workspaceId", "appId", "name", "tableId", "generation", "closedAt"]);
 
+/**
+ * The addresses whose service checks them first by sending a code to send back (Microsoft Graph's validationToken): the
+ * calendar layer's for Outlook (D-246, scriptCalendars.js). Only those answer it.
+ */
+const ECHOES_CHECK = /^calendar_outlook$/u;
+/** The longest code such a check is answered with. */
+const CHECK_MOST = 1024;
+
 /** Where another service calls an app's webhook. */
 export const WEBHOOK_PATH = "/api/hooks/:token";
 // What a call's body may be (the owner, 2 Dec 2026): JSON, or none, as Google's notices are.
@@ -90,6 +98,12 @@ export function createAppWebhooks({ resources, systemContext, gate, env, now = (
     return createHmac("sha256", secret).update("mercbot app webhooks").digest();
   }
   const sealOf = (row) => createHmac("sha256", key()).update(`${row.id}:${row.generation}`).digest("base64url");
+  /**
+   * A token another service echoes with each call, sealed by the server from what it names (a home's calendar, D-246),
+   * so it is never kept where a person or a script reads it, and checked by sealing again.
+   * @param {string} text
+   */
+  const seal = (text) => createHmac("sha256", key()).update(`token ${text}`).digest("base64url");
   const base = () => String(env.APP_PUBLIC_URL || `http://localhost:${env.PORT}`).replace(/\/+$/u, "");
   const addressOf = (row) => `${base()}/api/hooks/${row.id}.${sealOf(row)}`;
 
@@ -163,6 +177,21 @@ export function createAppWebhooks({ resources, systemContext, gate, env, now = (
   }
 
   /**
+   * A service's check of an address before it sends anything (Microsoft Graph's `validationToken`, D-246): the code sent
+   * back as it came, as plain text, only by an open address of a kind that is checked so; nothing is recorded.
+   * @param {string} token the address's own, from its path
+   * @param {unknown} code the code the service sent
+   * @returns {Promise<string>}
+   */
+  async function echoCheck(token, code) {
+    const row = await addressed(token, { context: systemContext("a service checks an app's webhook address") });
+    if (!row || !ECHOES_CHECK.test(row.name)) throw new WebhookError(404, "There is no webhook at this address.", "apps_webhook_missing");
+    const text = String(code ?? "");
+    if (!text || text.length > CHECK_MOST) throw new WebhookError(400, "That check's code isn't one a webhook answers.", "apps_webhook_check");
+    return text;
+  }
+
+  /**
    * One call to an address (POST /api/hooks/:token): its record made in the address's table, or why not.
    * @param {{ token: string, headers: Record<string, any>, body: unknown }} call
    * @returns {Promise<{ statusCode: number, answer: object }>}
@@ -212,6 +241,8 @@ export function createAppWebhooks({ resources, systemContext, gate, env, now = (
 
   return Object.freeze({
     forRun,
+    seal,
+    echoCheck,
     receive,
     prune
   });

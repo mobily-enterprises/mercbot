@@ -350,6 +350,55 @@
             "link": "lesson",
             "measure": "count"
           }
+        },
+        {
+          "key": "pictures",
+          "type": "number",
+          "label": "Pictures",
+          "rollup": {
+            "from": "study_pictures",
+            "link": "lesson",
+            "measure": "count"
+          }
+        },
+        {
+          "key": "last_picture",
+          "type": "number",
+          "label": "Last picture's order",
+          "rollup": {
+            "from": "study_pictures",
+            "link": "lesson",
+            "measure": "max",
+            "field": "position"
+          }
+        }
+      ]
+    },
+    {
+      "key": "study_pictures",
+      "fields": [
+        {
+          "key": "lesson",
+          "type": "link",
+          "target": "study_lessons",
+          "required": true,
+          "label": "Lesson"
+        },
+        {
+          "key": "position",
+          "type": "number",
+          "label": "Order"
+        },
+        {
+          "key": "caption",
+          "type": "text",
+          "required": true,
+          "label": "What it shows"
+        },
+        {
+          "key": "picture",
+          "type": "image",
+          "label": "Picture"
         }
       ]
     },
@@ -1883,22 +1932,61 @@
     {
       "key": "draw_picture",
       "kind": "action",
-      "summary": "Has the home's picture model draw a picture for the lesson, into its picture field.",
+      "summary": "Has the home's picture model draw a picture of one idea of the lesson, with its caption, into a new picture of the lesson's.",
       "settings": {
         "tool": {
-          "description": "Draws the one picture a lesson has, straight into its picture field (shown beside the lesson's title), with the home's picture model: only when the person asks for a picture, as each one costs. A lesson holds one picture; drawing again replaces it.",
+          "description": "Draws one picture that teaches an idea of a lesson (shows: what it shows; caption: the words under it) into the lesson's pictures, after its text. Several a lesson, 6 at most; only when asked, as each costs.",
           "input": {
-            "lesson": "string"
+            "lesson": "string",
+            "shows": "string",
+            "caption": "string"
           },
           "writes": true
         }
       },
-      "code": "// A picture for the lesson, drawn by the home's picture model into its picture field: it shows under the lesson's title\n// once it's drawn. Only when the person asks for one, as each picture costs.\nasync function main(input) {\n  const id = String(input.lesson);\n  const lesson = await records.get(\"study_lessons\", id);\n  if (!lesson) return { notify: \"That lesson is no longer there.\" };\n  const about = [lesson.title, lesson.goal, String(lesson.text || \"\").slice(0, 600)].filter(Boolean).join(\". \");\n  try {\n    await ai.picture({\n      prompt: \"A bright, cheerful flat illustration for a lesson, bold simple shapes and happy colours, no words or letters. It shows what the lesson teaches: \" + about,\n      into: { table: \"study_lessons\", id, field: \"picture\" }\n    });\n  } catch (error) {\n    return { notify: \"I couldn't draw it: \" + String((error && error.message) || error).slice(0, 200) };\n  }\n  return { notify: \"Drawing a picture: it shows here in a moment.\" };\n}",
+      "code": "// A picture that teaches one idea of the lesson (what it shows), drawn by the home's picture model into a new picture of\n// the lesson's, with its caption: a lesson's pictures show after its text, in order, at a size to learn from (D-247).\n// Only when the person asks for one, as each picture costs; a lesson holds at most 6.\nconst MOST = 6;\n\nasync function main(input) {\n  const id = String((input && input.lesson) || \"\");\n  const lesson = id ? await records.get(\"study_lessons\", id) : null;\n  if (!lesson || lesson.status === \"Put away\") return { notify: \"That lesson is no longer there.\" };\n  const shows = String((input && input.shows) || \"\").trim().slice(0, 600);\n  const caption = String((input && input.caption) || \"\").trim() || shows || lesson.goal || lesson.title;\n  const pictures = await records.list(\"study_pictures\", { where: \"=lesson == params.lesson\", params: { lesson: id }, sort: \"-position\", limit: MOST });\n  if (pictures.length >= MOST) return { notify: \"This lesson has \" + MOST + \" pictures, as many as it holds: remove one to draw another.\" };\n  const position = (pictures.length ? Number(pictures[0].position) || 0 : 0) + 1;\n  const picture = await records.create(\"study_pictures\", { lesson: id, position, caption: caption.slice(0, 200) });\n  const about = shows || caption;\n  try {\n    await ai.picture({\n      prompt: \"A clear, friendly flat illustration that teaches one idea of a lesson, bold simple shapes and bright colours, no words or letters, wide, with what it shows in the middle. It shows: \" + about + \". The lesson: \" + [lesson.title, lesson.goal].filter(Boolean).join(\" - \"),\n      into: { table: \"study_pictures\", id: picture.id, field: \"picture\" }\n    });\n  } catch (error) {\n    // Nothing drawn, nothing kept: the picture's place goes with it.\n    await records.markObsolete(\"study_pictures\", picture.id);\n    return { notify: \"I couldn't draw it: \" + String((error && error.message) || error).slice(0, 200) };\n  }\n  return { picture: picture.id, position, notify: \"Drawing \\\"\" + caption.slice(0, 80) + \"\\\": it shows in the lesson in a moment.\" };\n}\n",
       "tests": [
         {
-          "name": "asks for a picture of the lesson",
+          "name": "draws what the person asks into a new picture of the lesson, after its others",
           "input": {
-            "lesson": "1"
+            "lesson": "1",
+            "shows": "A bean on a wet paper towel, its root poking out",
+            "caption": "A bean wakes up on a wet towel"
+          },
+          "records": {
+            "study_lessons": [
+              {
+                "course": "1",
+                "unit": "1",
+                "title": "Water",
+                "goal": "Why seeds need water",
+                "status": "New",
+                "text": "Seeds drink water to wake up."
+              }
+            ],
+            "study_pictures": [
+              {
+                "lesson": "1",
+                "position": 1,
+                "caption": "Rain soaks into the soil"
+              }
+            ]
+          },
+          "ai": {
+            "picture": {}
+          },
+          "expect": {
+            "picture": "1001",
+            "position": 2,
+            "notify": "Drawing \"A bean wakes up on a wet towel\": it shows in the lesson in a moment."
+          }
+        },
+        {
+          "name": "a picture asked for without a caption is captioned with what it shows",
+          "input": {
+            "lesson": "1",
+            "shows": "Roots drinking from the soil",
+            "caption": ""
           },
           "records": {
             "study_lessons": [
@@ -1916,13 +2004,95 @@
             "picture": {}
           },
           "expect": {
-            "notify": "Drawing a picture: it shows here in a moment."
+            "picture": "1001",
+            "position": 1,
+            "notify": "Drawing \"Roots drinking from the soil\": it shows in the lesson in a moment."
+          }
+        },
+        {
+          "name": "a lesson with 6 pictures draws no more",
+          "input": {
+            "lesson": "1",
+            "shows": "A seed",
+            "caption": "A seed"
+          },
+          "records": {
+            "study_lessons": [
+              {
+                "course": "1",
+                "unit": "1",
+                "title": "Water",
+                "goal": "Why seeds need water",
+                "status": "New",
+                "text": "Seeds drink water to wake up."
+              }
+            ],
+            "study_pictures": [
+              {
+                "lesson": "1",
+                "position": 1,
+                "caption": "Picture 1"
+              },
+              {
+                "lesson": "1",
+                "position": 2,
+                "caption": "Picture 2"
+              },
+              {
+                "lesson": "1",
+                "position": 3,
+                "caption": "Picture 3"
+              },
+              {
+                "lesson": "1",
+                "position": 4,
+                "caption": "Picture 4"
+              },
+              {
+                "lesson": "1",
+                "position": 5,
+                "caption": "Picture 5"
+              },
+              {
+                "lesson": "1",
+                "position": 6,
+                "caption": "Picture 6"
+              }
+            ]
+          },
+          "expect": {
+            "notify": "This lesson has 6 pictures, as many as it holds: remove one to draw another."
+          }
+        },
+        {
+          "name": "a picture that can't be drawn says why",
+          "input": {
+            "lesson": "1",
+            "shows": "A seed",
+            "caption": "A seed"
+          },
+          "records": {
+            "study_lessons": [
+              {
+                "course": "1",
+                "unit": "1",
+                "title": "Water",
+                "goal": "Why seeds need water",
+                "status": "New",
+                "text": "Seeds drink water to wake up."
+              }
+            ]
+          },
+          "expect": {
+            "notify": "I couldn't draw it: no ai answer for ai.picture in this test"
           }
         },
         {
           "name": "a lesson no longer there",
           "input": {
-            "lesson": "9"
+            "lesson": "9",
+            "shows": "A seed",
+            "caption": "A seed"
           },
           "records": {},
           "expect": {
@@ -4220,6 +4390,27 @@
             "class": "lesson-text"
           },
           {
+            "type": "records",
+            "kind": "cards",
+            "from": "study_pictures",
+            "name": "picture",
+            "where": "=lesson == params.id",
+            "sort": "position",
+            "title": "=row.caption",
+            "image": "=row.picture",
+            "add": false,
+            "fields": [
+              {
+                "field": "caption",
+                "label": "What it shows"
+              },
+              "picture"
+            ],
+            "remove": true,
+            "empty": "No pictures in this lesson yet.",
+            "showIf": "=data.lesson.status != \"Writing\" && data.lesson.pictures > 0.0"
+          },
+          {
             "type": "row",
             "content": [
               {
@@ -4362,7 +4553,7 @@
                 "content": [
                   {
                     "type": "button",
-                    "label": "=data.lesson.picture != \"\" ? \"Change the picture\" : \"Add a picture\"",
+                    "label": "Pictures",
                     "do": [
                       {
                         "closeDialog": "change_lesson"
@@ -4370,7 +4561,8 @@
                       {
                         "openDialog": "lesson_picture"
                       }
-                    ]
+                    ],
+                    "icon": "picture"
                   }
                 ]
               }
@@ -4379,27 +4571,33 @@
           {
             "type": "dialog",
             "key": "lesson_picture",
-            "title": "A picture for this lesson",
+            "title": "Pictures for this lesson",
             "content": [
               {
                 "type": "text",
-                "value": "Put in a picture of your own, or I'll draw one for this lesson. It shows under the lesson's title, for everyone taking the course.",
+                "value": "Each picture shows one idea of the lesson, with a caption saying what it shows. They show after its text, for everyone taking the course. Say what it shows and I'll draw it, or put in a picture of your own.",
                 "size": "body"
               },
               {
                 "type": "form",
-                "record": "=data.lesson",
+                "table": "study_pictures",
                 "fields": [
                   {
+                    "field": "caption",
+                    "label": "What it shows"
+                  },
+                  {
                     "field": "picture",
-                    "label": "Picture"
+                    "label": "Your own picture (optional)"
                   }
                 ],
                 "buttons": [
                   {
                     "type": "button",
-                    "label": "Draw one for me",
+                    "label": "Draw it for me",
+                    "icon": "picture",
                     "emphasis": "primary",
+                    "disabled": "=!form.valid",
                     "do": [
                       {
                         "closeDialog": "lesson_picture"
@@ -4408,13 +4606,54 @@
                         "runScript": {
                           "script": "draw_picture",
                           "input": {
-                            "lesson": "=params.id"
+                            "lesson": "=params.id",
+                            "shows": "=form.caption",
+                            "caption": "=form.caption"
                           }
                         }
                       }
-                    ],
-                    "icon": "picture"
+                    ]
                   },
+                  {
+                    "type": "button",
+                    "label": "Add my picture",
+                    "icon": "add",
+                    "disabled": "=!form.valid",
+                    "do": [
+                      {
+                        "create": {
+                          "table": "study_pictures",
+                          "values": "=form.values",
+                          "preset": {
+                            "lesson": "=params.id",
+                            "position": "=data.lesson.pictures > 0.0 ? data.lesson.last_picture + 1.0 : 1.0"
+                          }
+                        }
+                      },
+                      {
+                        "closeDialog": "lesson_picture"
+                      },
+                      {
+                        "notify": "Added: it shows after the lesson's text."
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "form",
+                "record": "=data.lesson",
+                "showIf": "=data.lesson.picture != \"\"",
+                "fields": [
+                  {
+                    "field": "picture",
+                    "label": "Picture beside its title"
+                  }
+                ]
+              },
+              {
+                "type": "row",
+                "content": [
                   {
                     "type": "button",
                     "label": "Done",
@@ -5105,6 +5344,143 @@
             "Plants for Beginners"
           ]
         }
+      },
+      {
+        "name": "A lesson's pictures show after its text, each with its caption",
+        "given": [
+          {
+            "table": "study_courses",
+            "values": {
+              "goal": "How plants grow",
+              "title": "Plants 101",
+              "started": "2026-11-20",
+              "status": "Ready",
+              "archived": false
+            }
+          },
+          {
+            "table": "study_units",
+            "values": {
+              "course": "Plants 101",
+              "position": 1,
+              "title": "Seeds",
+              "about": "How seeds start"
+            }
+          },
+          {
+            "table": "study_lessons",
+            "values": {
+              "course": "Plants 101",
+              "unit": "Seeds",
+              "position": 101,
+              "title": "Water",
+              "goal": "Why seeds drink",
+              "status": "New",
+              "text": "Seeds drink."
+            }
+          },
+          {
+            "table": "study_pictures",
+            "values": {
+              "lesson": "Water",
+              "position": 1,
+              "caption": "A seed drinking rain"
+            }
+          },
+          {
+            "table": "study_pictures",
+            "values": {
+              "lesson": "Water",
+              "position": 2,
+              "caption": "A bean wakes up on a wet towel"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "Carry on",
+            "expect": {
+              "screen": "lesson",
+              "shows": [
+                "Seeds drink.",
+                "A seed drinking rain",
+                "A bean wakes up on a wet towel"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A picture of your own goes on a lesson from its Pictures, first in its order",
+        "given": [
+          {
+            "table": "study_courses",
+            "values": {
+              "goal": "How plants grow",
+              "title": "Plants 101",
+              "started": "2026-11-20",
+              "status": "Ready",
+              "archived": false
+            }
+          },
+          {
+            "table": "study_units",
+            "values": {
+              "course": "Plants 101",
+              "position": 1,
+              "title": "Seeds",
+              "about": "How seeds start"
+            }
+          },
+          {
+            "table": "study_lessons",
+            "values": {
+              "course": "Plants 101",
+              "unit": "Seeds",
+              "position": 101,
+              "title": "Water",
+              "goal": "Why seeds drink",
+              "status": "New",
+              "text": "Seeds drink."
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "Carry on"
+          },
+          {
+            "press": "Change this lesson"
+          },
+          {
+            "press": "Pictures",
+            "expect": {
+              "shows": [
+                "Pictures for this lesson",
+                "Draw it for me",
+                "Add my picture"
+              ]
+            }
+          },
+          {
+            "press": "Add my picture",
+            "values": {
+              "caption": "My bean sprout"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "study_pictures",
+                  "action": "create",
+                  "values": {
+                    "caption": "My bean sprout",
+                    "position": 1
+                  }
+                }
+              ]
+            }
+          }
+        ]
       }
     ]
   },

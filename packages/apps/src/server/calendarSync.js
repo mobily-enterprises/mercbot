@@ -17,6 +17,15 @@ const dayBefore = (day) => new Date(Date.parse(`${day}T00:00:00Z`) - DAY_MS).toI
 /** A moment as providers take it: whole and in UTC, so no time zone moves it (D-215). */
 const utc = (value) => new Date(value).toISOString().replace(/\.\d{3}Z$/u, "Z");
 const why = (answer) => String(answer?.error || "no answer").replace(/[.\s]+$/u, "");
+/** A record's JSON text, read; anything else is nothing. */
+const parsed = (text) => {
+  try {
+    const value = JSON.parse(String(text || "{}"));
+    return value && typeof value === "object" ? value : {};
+  } catch {
+    return {};
+  }
+};
 
 /** Where an event sits here: a timed one at its moments, an all-day one on its day (its last day, not the day after). */
 export function placed(event) {
@@ -34,11 +43,13 @@ export function placed(event) {
  *   the home's records, as a script's `records` reads and writes them
  * @param {(calendar: { provider: string, account: string }, action: string, input: object) => Promise<any>} dependencies.ask
  *   the calendar's provider, through the connected app of its account; a refusal comes as `{ error }`
- * @param {{ address: (provider: string) => Promise<string>, token: (channelId: string) => string }} dependencies.notices
- *   the webhook address a provider's notices go to, and the token each notice on a channel must carry
+ * @param {{ address: (provider: string) => Promise<string>, token: (calendarId: string) => string }} dependencies.notices
+ *   the webhook address a provider's notices go to, and the token each notice about a calendar must carry: sealed by the
+ *   server from the calendar's id, never kept anywhere a person or a script reads it
+ * @param {{ pages: number, pageSize: number }} [dependencies.budget] how much one sync of a notice or a catch-up reads
  * @param {() => Date} [dependencies.now]
  */
-export function createCalendarSync({ rec, ask, notices, now = () => new Date() }) {
+export function createCalendarSync({ rec, ask, notices, budget = { pages: 4, pageSize: 50 }, now = () => new Date() }) {
   const providerName = (calendar) => (calendar.provider === "Outlook" ? "Outlook" : "Google");
 
   /** One page of a calendar's events applied here: each made, changed or cancelled by its id. Answers how many changed. */
@@ -116,7 +127,8 @@ export function createCalendarSync({ rec, ask, notices, now = () => new Date() }
     await stopListening(calendar);
     const address = await notices.address(calendar.provider);
     const channelId = `cal-${calendar.id}-${now().getTime()}`;
-    const watch = await ask(calendar, "calendar_info", { action: "watch", calendarId: calendar.external_id, address, channelId, channelToken: notices.token(channelId) });
+    const channelToken = notices.token(calendar.id);
+    const watch = await ask(calendar, "calendar_info", { action: "watch", calendarId: calendar.external_id, address, channelId, channelToken });
     if (!watch || watch.error) {
       const problem = `${providerName(calendar)} won't send changes, so they come in every 15 minutes, and it's asked again within the hour: ${why(watch)}.`;
       await rec("update", "calendars", calendar.id, { channel_id: "", channel_resource: "", channel_ends: null, live_problem: problem });
@@ -234,7 +246,91 @@ export function createCalendarSync({ rec, ask, notices, now = () => new Date() }
     return { notify: "Removed.", removed: true };
   }
 
+  /**
+   * Notices a provider sent the home's webhook (D-213), as their records keep them (`body` and `headers`, JSON text):
+   * each calendar named syncs once, however many notices name it, and only when the notice carries the calendar's own
+   * sealed token (Google's `x-goog-channel-token`, Graph's `clientState`); Google's first "sync" notice says nothing
+   * changed. Answers `{ synced, refused }`, the calendars synced and the notices that proved nothing.
+   * @param {Array<{ body?: string, headers?: string }>} rows
+   */
+  async function takeNotices(rows) {
+    const named = new Map();
+    let refused = 0;
+    for (const row of rows) {
+      const headers = parsed(row.headers);
+      const body = parsed(row.body);
+      if (headers["x-goog-channel-id"] && headers["x-goog-resource-state"] !== "sync") {
+        named.set(`${headers["x-goog-channel-id"]}\n${headers["x-goog-channel-token"] || ""}`, headers["x-goog-channel-id"]);
+      }
+      for (const notice of Array.isArray(body.value) ? body.value : []) {
+        named.set(`${notice.subscriptionId}\n${notice.clientState || ""}`, notice.subscriptionId);
+      }
+    }
+    const synced = new Set();
+    for (const [key, channelId] of named) {
+      const [calendar] = await rec("list", "calendars", { where: "=channel_id == params.id", params: { id: String(channelId) }, limit: 1 });
+      if (!calendar || !LINKED.includes(calendar.provider) || key.split("\n")[1] !== notices.token(calendar.id)) {
+        refused += 1;
+        continue;
+      }
+      if (synced.has(calendar.id)) continue;
+      synced.add(calendar.id);
+      await sync(calendar.id, budget);
+    }
+    return { synced: [...synced], refused };
+  }
+
+  /**
+   * Every linked calendar kept current (each 15 minutes): the ones synced longest ago first, at most `most` a run, each
+   * asked for its notices again when they end within a day or were refused, then synced, for what no notice told.
+   */
+  async function catchUp({ most = 3 } = {}) {
+    const linked = await rec("list", "calendars", { where: "=provider == params.google || provider == params.outlook", params: { google: "Google", outlook: "Outlook" }, sort: "synced", limit: most });
+    const soon = now().getTime() + DAY_MS;
+    for (const calendar of linked) {
+      if (!calendar.channel_id || !calendar.channel_ends || Date.parse(calendar.channel_ends) < soon) await listen(calendar);
+      await sync(calendar.id, budget);
+    }
+    return { synced: linked.map((calendar) => calendar.id) };
+  }
+
+  /**
+   * The calendars of the home's connected Google and Outlook accounts the app may use, each with its colour and, when it
+   * is linked here, the home's calendar for it; a provider the app can't reach is named with why, never left out quietly.
+   */
+  async function available() {
+    const linked = await rec("list", "calendars", { where: "=provider == params.google || provider == params.outlook", params: { google: "Google", outlook: "Outlook" }, limit: 200 });
+    const here = new Map(linked.map((calendar) => [`${calendar.provider}\n${calendar.account}\n${calendar.external_id}`, calendar.id]));
+    const calendars = [];
+    const problems = [];
+    for (const provider of LINKED) {
+      const answer = await ask({ provider, account: "" }, "calendar_info", { action: "calendars" });
+      if (!answer || answer.error) {
+        problems.push({ provider, problem: why(answer) });
+        continue;
+      }
+      for (const { account, calendars: found = [] } of answer.accounts || []) {
+        for (const entry of found) {
+          calendars.push({
+            provider,
+            account,
+            id: entry.id,
+            name: entry.name || entry.id,
+            colour: entry.colour || "",
+            primary: Boolean(entry.primary),
+            writable: ["owner", "writer"].includes(entry.access),
+            linked: here.get(`${provider}\n${account}\n${entry.id}`) || null
+          });
+        }
+      }
+    }
+    return { calendars, problems };
+  }
+
   return Object.freeze({
+    available,
+    takeNotices,
+    catchUp,
     sync,
     listen,
     stopListening,

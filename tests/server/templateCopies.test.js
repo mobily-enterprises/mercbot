@@ -31,8 +31,8 @@ test("a fresh copy's scripts name its own tables in their code, settings and tes
   assert.doesNotMatch(code, /records\.\w+\("study_courses"/u);
   const tests = copy.scripts.flatMap((script) => script.tests || []);
   assert.deepEqual([...new Set(tests.flatMap((entry) => Object.keys(entry.records || {})))].sort(), [
-    "book_parts_copy_3", "books_copy_3", "study_answers_copy_3", "study_courses_copy_3", "study_lessons_copy_3", "study_progress_copy_3",
-    "study_questions_copy_3", "study_units_copy_3"
+    "book_parts_copy_3", "books_copy_3", "study_answers_copy_3", "study_courses_copy_3", "study_lessons_copy_3", "study_pictures_copy_3",
+    "study_progress_copy_3", "study_questions_copy_3", "study_units_copy_3"
   ], "a test's records, by table");
   const canary = ownCopy(named("canary"), 2);
   assert.match(JSON.stringify(canary.scripts[0].tests), /"emails":\[/u, "a test's own data named like a table keeps its name");

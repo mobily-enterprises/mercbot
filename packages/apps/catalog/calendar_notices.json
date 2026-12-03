@@ -1,0 +1,30 @@
+{
+  "key": "calendar_notices",
+  "label": "Calendar notices",
+  "description": "What Google and Outlook send when a linked calendar changes, kept a while for the sync that reads them.",
+  "aliases": [
+    "calendar pushes"
+  ],
+  "fields": [
+    {
+      "key": "body",
+      "type": "longtext",
+      "label": "Body"
+    },
+    {
+      "key": "headers",
+      "type": "longtext",
+      "label": "Headers"
+    },
+    {
+      "key": "received",
+      "type": "datetime",
+      "label": "Received"
+    },
+    {
+      "key": "summary",
+      "type": "text",
+      "label": "Summary"
+    }
+  ]
+}

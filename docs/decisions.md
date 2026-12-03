@@ -8739,6 +8739,7 @@ Proved by `tests/server/appsTemplates.test.js` ("a ready-made app's second view 
 of their one destination", seen failing first) and each template's integration test, its paths into the tabs.
 
 ## D-245 — Study's bot draws a lesson's picture straight onto the lesson (2026-12-03)
+*Amended by D-247 (2026-12-03): a lesson holds several pictures, and `draw_picture` adds one with what it shows and its caption.*
 *The owner, 3 Dec 2026, after asking Learner for "more text and pictures": the pictures appeared in the chat, then a card
 asked to copy them to Home files, and still no lesson showed one.*
 
@@ -8754,3 +8755,98 @@ aren't the whole home's), and asked to copy them to `/files/shared` before attac
 
 Proved by `appsStudy.integration.test.js` (Learner's call to `draw_picture` queues the lesson's drawing; seen failing
 first with the refusal Learner got).
+
+## D-246 — A calendar layer every app uses: Google and Outlook, picked, both ways, live (2026-12-03)
+*The owner, 3 Dec 2026, of the Calendar app asking for a typed Google account and calendar id: "The calendar thing needs
+to be done RIGHT... it needs a layer coming from mercbot that ALL apps can use, and it needs an EASY way to set it up
+using the apis. It needs to LOOK AMAZING." And: Outlook too, "two-way sync with live changes, like Google".*
+
+- **Both providers, one shape.** Outlook gains what an app needs to keep a calendar in sync, answering as Google's do
+  (`microsoftApps.js`): `calendarChanges` (Graph's calendarView delta over a month back to two years ahead, a page at a
+  time, `@odata.deltaLink` as the sync token, removals as cancelled, 410 as `expired`), `watchCalendar` /
+  `stopWatching` (Graph subscriptions, `clientState` the notice's token, 4200 minutes). Both providers' `listCalendars`
+  give each calendar's `colour`. `calendar_info`'s `changes`, `watch` and `stop` reach an Outlook account as a Google
+  one (`calendarTools.js` `syncCall` over `CALENDARS`); Outlook's plugin lists the three.
+- **The home's calendars are shared tables** (`packages/apps/catalog`): `calendars` (each calendar, kept in the app or
+  linked to Google or Outlook, with its account, id, colour, sync position, live notices, problems and who linked it),
+  `calendar_events`, which extends `events` one to one (its calendar, id there, version, all-day day), and
+  `calendar_notices`, where providers' notices land (D-213). Every app using them sees the same calendars and events.
+- **One sync for every app** (`calendarSync.js`), the Calendar app's rules (D-214, D-215) made provider-neutral: link
+  (the home's calendar for it, live notices asked for, the first share read), sync a page at a time from its place
+  (everything again when the provider forgot it), take notices (each calendar once, only with its token), catch up
+  every 15 minutes (the calendars synced longest ago first, notices renewed a day before they end or after a refusal),
+  unlink (events stay), and change or remove an event in its provider first and here only once it took it.
+- **Apps' scripts use it as `calendars`** (`scriptCalendars.js`, buttons and jobs): `available()` (the calendars of the
+  home's Google and Outlook accounts the app may use, each with its colour and whether it's linked, a provider it can't
+  reach named with why), `link`, `unlink`, `sync`, `change`, `remove`, `takeNotices` and `catchUp`, as the run's person
+  through the app's connected apps (its access, the person's approval rules and confirmations), their record calls the
+  run's own and counted, their connected calls a count of their own (20 a run).
+- **No secret is kept.** A calendar's notice token is sealed by the server from the calendar's record id
+  (`appWebhooks.js` `seal`, with the copy's session secret) and checked by sealing again.
+- **Microsoft's address check** (`validationToken`) is answered with its code as plain text by an open
+  `calendar_outlook` address alone, recording nothing; the body-type guard lets only that check's text/plain through.
+
+Proved by `googleApps.test.js` and `calendarInfo.test.js` (Outlook's sync calls, colours), `calendarSync.test.js` (the
+sync on an in-memory home, its token check and renewal each seen failing when switched off),
+`appsCalendarLayer.integration.test.js` (an app's scripts list, link and sync a calendar on the test database; a guessed
+token syncs nothing; only an open Outlook address echoes Microsoft's check) and `appsMemberRoutes.test.js` (the route
+answers the check as text/plain). The ready-made Calendars picker and the Calendar app on the layer follow.
+
+## D-247 — A Study lesson holds several pictures, each about one idea, shown after its text with its caption (2026-12-03)
+*Amends D-245 and D-163. The owner, 3 Dec 2026: "you can have MULTIPLE images in the lessons, and they can be part of the
+lesson to show things and learn." A lesson held one picture, a 56px circle beside its title.*
+
+- **A lesson's pictures are their own records** (`study_pictures`: lesson, order, caption "What it shows", picture), so a
+  lesson has as many as it needs, each with its own caption, in order. The lesson counts them (`pictures`) and knows the
+  last one's order (`last_picture`), as a unit does its lessons.
+- **They are part of the lesson:** cards right after its text (the library's cards piece, `image` and `title` its
+  picture and caption), each picture at the card's full width, shown only once the lesson has one, so a lesson without
+  pictures reads as before. A screen can't yet set a picture between two paragraphs of one text; cards after it are the
+  closest the existing parts come. Tapping one opens its caption and picture, with Remove (and Undo).
+- **Added while changing the lesson** (D-163): Change this lesson → Pictures says what it shows and **Draw it for me**,
+  or **Add my picture** with a picture of the person's own, after the lesson's others.
+- **`draw_picture` draws one picture of the lesson's** (Study's tool, D-245): `lesson`, `shows` (the idea it shows, the
+  drawing's subject) and `caption` (the words under it; what it shows, when left empty). It makes the picture's record
+  after the lesson's others and has the home's picture model draw into it, asked for a wide picture with its subject in
+  the middle, since a card shows it 16:9. A drawing that can't start (AI not switched on) takes its record away again,
+  saying why, so no caption shows over no picture. A lesson holds at most 6: each one costs.
+- **Learner draws several when asked** (its instructions and newest change): read each lesson, one call a picture, each
+  about a different idea with its caption, two a lesson when the person doesn't say, never in the chat.
+- **The picture beside the title stays** for the lessons that have one, changed or cleared in Pictures; nothing draws a
+  new one. An upgrade can't move it into the new table (D-169: a copy can't carry files), so it isn't moved.
+
+Proved by `appsStudy.integration.test.js` (the person's drawing and Learner's tool call each make a picture with its
+caption, in order; one of the person's own comes after them; one that can't be drawn says why and leaves none; Learner's
+instructions name every input the tool takes), Study's script tests (after the lesson's others, captioned by what it
+shows when no caption is given, at most 6) and its screen tests (the pictures show after the text with their captions; a
+picture of one's own goes first on a lesson without any), each seen failing first.
+
+## D-248 — Check for updates asks the BotApps repository again now (2026-12-03)
+*Amends D-221. The owner, 3 Dec 2026: "Add a button to the botapp centre, where you can check for updates manually."
+A new version was put in the repository a second after the server had read the app, and the server kept that read for 5
+minutes: the home showed no update, and the person had no way to ask again.*
+
+- **Check for updates** (`POST /api/w/:home/apps/template-check`) reads each of the home's apps made from a template
+  from the repository again now, however recently this server read it (`appCatalogue.js` `check`, `freshen`'s
+  `again`), waits for the reads, and answers `{ checked: true, finished, updates: [{ slug, name }] }`: the apps that
+  now have an update, forks too, as Has updates shows them. A read already under way is waited for, not repeated. It
+  also reads the repository's list again for the gallery, without waiting, but only once that list is a minute old: it
+  comes from GitHub's API, which answers an address 60 times an hour without a key.
+- **Anyone in the home may check:** it only reads, and taking an update stays the owners' and admins' (D-162).
+- **Bounded as Update all's round:** after 20 seconds it answers what this server knows (`finished: false`), so a slow
+  GitHub, or a server checking many apps' scripts after the repository changed them, never holds the request past what
+  a proxy waits; the reads go on, and the list shows their updates when next read.
+- **One check each 30 seconds from an address** (the route's `rateLimit`, `{ max: 1, timeWindow: "30 seconds" }`, each
+  server counting its own, D-15): the button can't keep GitHub busy. A second press is refused with JSKIT's "Too many
+  requests. Try again in N seconds.", which the page shows.
+- **No repository, nothing to check:** a copy that names none (or a test copy, which never reads one) answers
+  `{ checked: false }`, and the apps list says so (`checksUpdates: false`), so BotApp Center doesn't show the button.
+- **The button** (`AppsHome.vue`) is a neutral pill at the top of My BotApps, before Update all, shown where there is a
+  repository and the home has an app made from a template. It says "Checking…" while it runs (`v-pending`, a second
+  press ignored), then reads the list again without its skeletons, so each app's Has updates shows at once, and the
+  snackbar says what came of it: "2 apps have updates: Study, Shop.", "Everything is up to date.", that some apps are
+  still being checked, or why the check couldn't run.
+
+Proved by `appsCatalogue.test.js` (the bypass, the list's minute, no repository), `appsMemberRoutes.test.js` (any
+member checks and is answered which apps have updates; the 20 seconds on a clock the test moves; the rate limit; no
+repository; the list's `checksUpdates`) and `tests/client/appsHomeCheckUpdates.vitest.js`, each seen failing first.

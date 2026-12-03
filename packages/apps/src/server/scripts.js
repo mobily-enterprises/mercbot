@@ -20,6 +20,7 @@ import { nextSlot } from "./scriptSchedule.js";
 import { GateError } from "./validate.js";
 import { createWebAccess } from "./webAccess.js";
 import { createAppWebhooks } from "./appWebhooks.js";
+import { createScriptCalendars } from "./scriptCalendars.js";
 
 // Scripts (D-35, owner 2026-10-29: "make it powerful"). The Builder writes them with tests; people
 // read them. Five kinds: `action` (a button runs it), `source` (data for a screen), `rule` (runs
@@ -187,6 +188,22 @@ const listed = (row, { slug, name, icon, color, picture }, run, tables) => ({
   lastRun: run ? { at: run.startedAt, ok: run.ok, error: run.error } : null
 });
 
+/**
+ * One run's web calls (`web.fetch`), at most `limits.web` of them: a run on a draft's practice copy only pretends to send
+ * what could change something, and notes it for the call (D-71).
+ */
+function webCallsFor(web, ctx, limits) {
+  let calls = 0;
+  return async (args) => {
+    if ((calls += 1) > limits.web) throw new Error(`at most ${limits.web} web calls per run`);
+    const answer = await web.fetch(args[0], args[1] || {}, ctx.options, { simulate: Boolean(ctx.practice) });
+    if (ctx.practice && answer.simulated) {
+      ctx.practice.simulated.push({ web: { method: String(args[1]?.method || "GET").toUpperCase(), url: String(args[0]) }, script: ctx.via.script });
+    }
+    return answer;
+  };
+}
+
 // A script's call making or putting away many records (manyRecords.js) counts each of them, as that many calls would.
 const callCost = (name, args) => (MANY_CALLS.has(name) && Array.isArray(args[1]) ? Math.max(args[1].length, 1) : 1);
 /**
@@ -236,6 +253,7 @@ export function createScripts({
 }) {
   const { apps: appRows, appScripts, appScriptRuns, appScriptRounds, auditEvents } = resources;
   const connectedApps = createScriptConnected({ resources, systemContext, connected });
+  const calendars = createScriptCalendars({ connectedApps, webhooks });
   const { whoActed, personOfRun } = createScriptPeople({ roleOf });
   const aiWork = createScriptAi({ resources, systemContext, registry, homeBots });
   const documents = createScriptDocs({ gate, homeZone });
@@ -442,14 +460,17 @@ export function createScripts({
    */
   function realHost(ctx, limits, row) {
     let data = 0;
-    let webCalls = 0;
+    const webCall = webCallsFor(web, ctx, limits);
     const connectedCall = connectedApps.forRun(ctx, limits, row);
     const aiCall = aiWork.forRun(ctx, row);
     const docsCall = documents.forRun(ctx);
     const computerCall = programs.forRun(ctx, row);
     const tableFor = async (key) => (await gate.tableFor(String(key), ctx.options)).table;
     const groupedQuery = groupedQueryFor(ctx, row, tableFor);
-    return async (group, name, args) => {
+    const webhookCall = webhooks.forRun(ctx, row, tableFor);
+    // The calendar layer (D-246): its record calls are the run's own, counted as the script's are.
+    const calendarsCall = calendars.forRun({ ctx, limits, row, call: (...args) => call(...args), webhookCall, personOfRun });
+    const call = async (group, name, args) => {
       if (ctx.readOnly && readOnlyRefusal(group, name, args)) throw new Error(readOnlyRefusal(group, name, args));
       if (group === "route") return orderStops(args[0]);
       if (group === "connected") return connectedCall(name, args);
@@ -458,15 +479,9 @@ export function createScripts({
       if (group === "computer") return computerCall(name, args);
       if (group === "notify" || group === "chat") return group === "chat" ? sending.tellFromRun(ctx, row.appId, args) : sending.fromRun(ctx, row.appId, name, args[0]);
       if (group === "people") return personOfRun(ctx, row);
-      if (group === "webhooks") return webhooks.forRun(ctx, row, tableFor)(name, args);
-      if (group === "web") {
-        if ((webCalls += 1) > limits.web) throw new Error(`at most ${limits.web} web calls per run`);
-        const answer = await web.fetch(args[0], args[1] || {}, ctx.options, { simulate: Boolean(ctx.practice) });
-        if (ctx.practice && answer.simulated) {
-          ctx.practice.simulated.push({ web: { method: String(args[1]?.method || "GET").toUpperCase(), url: String(args[0]) }, script: ctx.via.script });
-        }
-        return answer;
-      }
+      if (group === "webhooks") return webhookCall(name, args);
+      if (group === "calendars") return calendarsCall(name, args);
+      if (group === "web") return webCall(args);
       if ((data += callCost(name, args)) > limits.data) throw new Error(`at most ${limits.data} record calls per run`);
       if (name === "query") return groupedQuery(args[0]);
       const [key, ...rest] = args;
@@ -510,6 +525,7 @@ export function createScripts({
       if (MANY_CALLS.has(name)) return manyCall(gate, ctx, table, name, rest[0]);
       throw new Error(`records.${name} isn't available here`);
     };
+    return call;
   }
 
   /**

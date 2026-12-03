@@ -239,6 +239,46 @@ test("with no repository, or on a test copy, nothing is ever read", async () => 
   assert.deepEqual([none.reads, testCopy.reads], [[], []]);
 });
 
+// Check for updates (D-248): the person asks again now, so an app this server read moments before the repository changed
+// it is read again, however recently, and its new version taken.
+test("Check for updates reads again an app this server read moments ago, and takes its new version", async () => {
+  restore();
+  const state = { files: { todos: bundled("todos") } };
+  const { catalogue, reads, later } = catalogueOf(state);
+  await catalogue.freshen(["todos"]);
+  const todos = { ...bundled("todos"), name: "To-dos, checked again" };
+  todos.definition = { ...todos.definition, brief: "The home's to-dos, checked again." };
+  state.files.todos = todos;
+  later(1000);
+  await catalogue.check(["todos"]);
+  assert.deepEqual(reads.filter((url) => url.startsWith("https://raw.")), [RAW("todos"), RAW("todos")]);
+  assert.equal(templateVersionNow("todos"), templateVersionOf(todos));
+});
+
+// The list comes from GitHub's API, which answers an address 60 times an hour without a key: a check reads it again only
+// once it is a minute old, whoever checks.
+test("Check for updates reads the repository's list again only once it is a minute old", async () => {
+  restore();
+  const { catalogue, reads, later } = catalogueOf({ list: [], files: {} });
+  const listReads = () => reads.filter((url) => url.includes("/contents/")).length;
+  await catalogue.freshenGallery();
+  later(59_000);
+  await catalogue.check([]);
+  const early = listReads();
+  later(1000);
+  await catalogue.check([]);
+  assert.deepEqual([early, listReads()], [1, 2]);
+});
+
+test("with no repository, or on a test copy, there is nothing to check, and a check reads nothing", async () => {
+  restore();
+  const none = catalogueOf({ files: {} }, { config: {} });
+  const testCopy = catalogueOf({ files: {} }, { env: { APP_ENV: "test" } });
+  const named = catalogueOf({ files: {} });
+  for (const { catalogue } of [none, testCopy]) await catalogue.check(["todos"]);
+  assert.deepEqual([none.catalogue.checks(), testCopy.catalogue.checks(), named.catalogue.checks(), none.reads, testCopy.reads], [false, false, true, [], []]);
+});
+
 test("a repository is named by its GitHub address, and nothing else", () => {
   assert.equal(repositoryOf({}), null);
   assert.deepEqual(repositoryOf({ appsCatalogue: { repository: "https://github.com/example/botapps.git" } }), { owner: "example", name: "botapps", address: REPOSITORY, ref: "main" });

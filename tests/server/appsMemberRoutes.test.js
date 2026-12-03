@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { registerRoutes } from "../../packages/apps/src/server/registerRoutes.js";
+import { refuseBodyType, registerRoutes } from "../../packages/apps/src/server/registerRoutes.js";
 import { WEBHOOK_BODY_LIMIT, WebhookError } from "../../packages/apps/src/server/appWebhooks.js";
 import { BUNDLED_TEMPLATES, __testables, templateVersionOf, useTemplate } from "../../packages/apps/src/server/templates.js";
 import { QUIET_CATALOGUE } from "../support/quietCatalogue.mjs";
@@ -56,6 +56,47 @@ test("every apps route needs sign-in, and the live stream of table changes too, 
   assert.deepEqual([...members].filter(([, options]) => options?.auth !== "required"), [["POST /api/hooks/:token", hook]], "every member route needs sign-in");
   assert.deepEqual([...members.keys()].filter((route) => route.includes("/hooks")), ["POST /api/hooks/:token"]);
   assert.deepEqual(members.get("GET /api/w/:workspaceSlug/apps-events"), { auth: "required", contextPolicy: "required", visibility: "workspace_user" });
+});
+
+// Microsoft Graph checks an Outlook calendar's address before it sends notices (D-246): a POST with `validationToken`
+// and an empty text/plain body, answered with the code as plain text. Only the address's own check answers it, and no
+// call is recorded; any other text/plain call is still refused before its body is read.
+test("Microsoft's check of a webhook address is answered with its code as plain text, and nothing else of its kind gets through", async () => {
+  const handlers = new Map();
+  const checked = [];
+  const webhooks = {
+    receive: async () => assert.fail("a check is no call"),
+    echoCheck: async (token, code) => {
+      checked.push([token, code]);
+      if (code === "refused") throw new WebhookError(404, "There is no webhook at this address.", "apps_webhook_missing");
+      return code;
+    }
+  };
+  registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { appsRuntime: { webhooks }, notices: {}, streams: new Set(), catalogue: QUIET_CATALOGUE });
+  const answered = {};
+  const reply = {
+    code(status) { answered.status = status; return reply; },
+    header(name, value) { (answered.headers ||= {})[name] = value; return reply; },
+    send(sent) { answered.body = sent; return reply; }
+  };
+  await handlers.get("POST /api/hooks/:token")({ params: { token: "4.seal" }, query: { validationToken: "Validation: Token 1" }, headers: { "content-type": "text/plain; charset=utf-8" }, body: "" }, reply);
+  assert.deepEqual(answered, { status: 200, headers: { "content-type": "text/plain; charset=utf-8", "x-content-type-options": "nosniff" }, body: "Validation: Token 1" });
+  assert.deepEqual(checked, [["4.seal", "Validation: Token 1"]]);
+  const refusal = {};
+  const refusing = { code(status) { refusal.status = status; return refusing; }, header() { return refusing; }, send(sent) { refusal.body = sent; return refusing; } };
+  await handlers.get("POST /api/hooks/:token")({ params: { token: "4.seal" }, query: { validationToken: "refused" }, headers: {}, body: "" }, refusing);
+  assert.deepEqual(refusal, { status: 404, body: { error: "There is no webhook at this address.", code: "apps_webhook_missing" } });
+
+  // The body-type guard lets the check's text/plain through, and still refuses any other text/plain call.
+  let guard = null;
+  refuseBodyType({ addHook: (_name, hook) => { guard = hook; } });
+  const sent = {};
+  const guardReply = { code(status) { sent.status = status; return guardReply; }, send(body) { sent.body = body; return guardReply; } };
+  const plain = { method: "POST", routeOptions: { url: "/api/hooks/:token" }, headers: { "content-type": "text/plain; charset=utf-8" } };
+  await guard({ ...plain, query: { validationToken: "x" } }, guardReply);
+  assert.deepEqual(sent, {}, "the check goes on to the route");
+  await guard({ ...plain, query: {} }, guardReply);
+  assert.equal(sent.status, 415);
 });
 
 test("a webhook call is answered with its status, a refusal with its words, and a failure without its cause", async () => {
@@ -183,9 +224,11 @@ test("a screen's query, button, move and link choices never take an app the brow
 // Update all (D-221): every app in the home whose template has a newer version takes it, one after another, as
 // Has updates does for one. Only owners and admins; a fork is left out, and an update that fails says why while the
 // others go on. Opening the apps list asks the BotApps repository about each app made from a template, never waiting;
-// updating waits for it (`read`, the repository's answer, a stand-in).
-function updateAllRoutes(listed, take, read = () => {}, known = () => true) {
+// updating waits for it (`read`, the repository's answer, a stand-in). Check for updates reads it again (`check`, D-248);
+// `catalogue` replaces any of the stand-in's parts.
+function updateAllRoutes(listed, take, read = () => {}, known = () => true, catalogueParts = {}) {
   const taken = [];
+  const checked = [];
   const asked = [];
   const freshened = [];
   const listedWith = [];
@@ -209,7 +252,14 @@ function updateAllRoutes(listed, take, read = () => {}, known = () => true) {
     appBots: { botFor: async () => null, chatNews: async () => null },
     registry: { loadTables: async () => [] }
   };
-  const catalogue = { freshen: async (keys) => { freshened.push(...keys); read(keys); }, freshenGallery: async () => freshened.push("the gallery's list"), known };
+  const catalogue = {
+    freshen: async (keys) => { freshened.push(...keys); read(keys); },
+    freshenGallery: async () => freshened.push("the gallery's list"),
+    known,
+    checks: () => true,
+    check: async (keys) => { checked.push(...keys); await read(keys); },
+    ...catalogueParts
+  };
   const handlers = new Map();
   registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { appsRuntime, notices: {}, streams: new Set(), catalogue });
   async function call(key, permissions, params = {}, sent = undefined) {
@@ -219,7 +269,7 @@ function updateAllRoutes(listed, take, read = () => {}, known = () => true) {
     await handlers.get(key)(request, reply);
     return answered;
   }
-  return { call, taken, freshened, asked, listedWith };
+  return { call, taken, freshened, asked, listedWith, checked };
 }
 // Two apps whose templates have no version here (a key no template has) show no update; study and learn_to_program
 // carry an old version, so each has one.
@@ -342,6 +392,50 @@ test("updating waits for the repository's version of each app first, so an app a
   const one = updateAllRoutes([onIt], () => (order.push("update"), { updated: false }), (keys) => order.push(`read ${keys}`));
   await one.call("POST /api/w/:workspaceSlug/apps/:slug/template-update", ["workspace.settings.update"], { slug: "study" });
   assert.deepEqual(order, ["read study", "update"]);
+});
+
+const CHECK = "POST /api/w/:workspaceSlug/apps/template-check";
+
+// Check for updates (D-248): it changes nothing, so anyone in the home may ask.
+test("any member can check for updates: each app made from a template is read again, and the answer names those with one", async () => {
+  const listed = [APP("study", "study"), APP("learn", "learn_to_program"), APP("again", "study"), APP("own", null), APP("gone", "no_such_template")];
+  const { call, checked, taken } = updateAllRoutes(listed, () => ({ updated: true }));
+  const member = await call(CHECK, []);
+  assert.deepEqual(member, {
+    status: 200,
+    body: { checked: true, finished: true, updates: [{ slug: "study", name: "study" }, { slug: "learn", name: "learn" }, { slug: "again", name: "again" }] }
+  });
+  assert.deepEqual([checked, taken], [["study", "learn_to_program", "no_such_template"], []]);
+});
+
+// A slow repository never holds the request past what a proxy waits: after 20 seconds, as Update all's round, the answer
+// is what this server knows, and the reads go on.
+test("Check for updates answers after 20 seconds with what it knows, while the repository is still being read", async (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const slow = new Promise(() => {});
+  const { call } = updateAllRoutes([APP("study", "study")], () => ({ updated: true }), () => slow);
+  const answered = call(CHECK, []);
+  await new Promise((resolve) => setImmediate(resolve));
+  context.mock.timers.tick(20_000);
+  assert.deepEqual(await answered, { status: 200, body: { checked: true, finished: false, updates: [{ slug: "study", name: "study" }] } });
+});
+
+test("Check for updates takes one request each 30 seconds from an address", () => {
+  const routes = registeredWith();
+  assert.deepEqual(routes.get(CHECK), { auth: "required", contextPolicy: "required", visibility: "workspace_user", rateLimit: { max: 1, timeWindow: "30 seconds" } });
+});
+
+test("a copy with no BotApps repository answers there is nothing to check, and reads nothing", async () => {
+  const { call, checked, listedWith } = updateAllRoutes([APP("study", "study")], () => ({ updated: true }), () => {}, () => true, { checks: () => false });
+  assert.deepEqual([await call(CHECK, []), checked, listedWith], [{ status: 200, body: { checked: false } }, [], []]);
+});
+
+// The page offers Check for updates only where there is a repository to check.
+test("the apps list says whether there is a BotApps repository to check", async () => {
+  const named = updateAllRoutes([], () => ({ updated: true }));
+  const none = updateAllRoutes([], () => ({ updated: true }), () => {}, () => true, { checks: () => false });
+  const lists = [await named.call("GET /api/w/:workspaceSlug/apps", []), await none.call("GET /api/w/:workspaceSlug/apps", [])];
+  assert.deepEqual(lists.map((list) => list.body.checksUpdates), [true, false]);
 });
 
 test("the apps catalogue's timer routes are gone: each app is read when it is opened", () => {

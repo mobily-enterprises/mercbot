@@ -35,7 +35,9 @@ const WRITES = { create: true, createMany: true, update: true, updateMany: true,
 // The writes that make, change or put away many records in one call (manyRecords.js): each record counts as a call.
 export const MANY_CALLS = new Set(["createMany", "updateMany", "markObsoleteMany"]);
 // The host groups a test answers by operation, from its own `ai`, `notify`, `docs`, `computer` and `chat`.
-const ANSWERED = new Set(["ai", "notify", "docs", "computer", "chat", "webhooks"]);
+const ANSWERED = new Set(["ai", "notify", "docs", "computer", "chat", "webhooks", "calendars"]);
+// The calendar layer's calls (D-246, scriptCalendars.js), for a button or a job.
+const CALENDAR_CALLS = Object.freeze(Object.fromEntries(["available", "link", "unlink", "sync", "change", "remove", "takeNotices", "catchUp"].map((name) => [name, true])));
 // A test's own day for the script's today() (D-166, amended): without one, the day in UTC as it runs.
 const DAY = /^\d{4}-\d{2}-\d{2}$/u;
 
@@ -218,6 +220,8 @@ export const hostFor = (kind) =>
           ...(kind === "source" ? {} : { ai: { bots: true, work: true, picture: true }, docs: { pdf: true, text: true }, computer: { run: true }, chat: { tell: true } }),
           // An address another service calls (D-213), opened by a button or a job.
           ...(kind === "source" ? {} : { webhooks: { address: true, renew: true, close: true, token: true } }),
+          // The calendar layer (D-246): the home's Google and Outlook calendars kept in sync, by a button or a job.
+          ...(kind === "source" ? {} : { calendars: CALENDAR_CALLS }),
           // Sending without a button press (D-137): a job's, when the app's owners and admins switched it on.
           ...(kind === "job" ? { notify: { member: true, email: true } } : {})
         };

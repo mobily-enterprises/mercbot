@@ -73,6 +73,12 @@ const screenTables = (tables) =>
  */
 const answerWebhook = (webhooks) => async (request, reply) => {
   try {
+    // Microsoft Graph's check of an Outlook calendar's address (D-246): its code back as plain text, nothing recorded.
+    if (request.query?.validationToken !== undefined) {
+      const code = await webhooks.echoCheck(request.params.token, request.query.validationToken);
+      reply.code(200).header("content-type", "text/plain; charset=utf-8").header("x-content-type-options", "nosniff").send(code);
+      return;
+    }
     const call = { token: request.params.token, headers: request.headers, body: request.body };
     const { statusCode, answer } = await webhooks.receive(call);
     reply.code(statusCode).send(answer);
@@ -147,6 +153,50 @@ async function updateEveryApp({ apps, takeTemplateUpdate, catalogue }, ctx, trie
   return { results, remaining: due.length - results.length };
 }
 
+/** How long Check for updates waits for the repository before answering what it knows: as Update all's round. */
+const CHECK_MS = 20_000;
+
+/**
+ * Check for updates (D-248): each app in the home made from a template is read from the BotApps repository again now,
+ * however recently this server read it, and the answer names those with an update. It changes nothing. After CHECK_MS
+ * it answers what this server knows (`finished: false`) and the reads go on; a copy with no repository has nothing to
+ * check (`checked: false`).
+ */
+async function checkEveryApp({ apps, catalogue }, ctx) {
+  if (!catalogue.checks()) return { checked: false };
+  const { apps: listed } = await apps.list({ withPins: false }, ctx.options);
+  let bound;
+  const waited = new Promise((resolve) => (bound = setTimeout(resolve, CHECK_MS, false)));
+  const keys = [...new Set(listed.map((app) => app.templateKey).filter(Boolean))];
+  const finished = await Promise.race([catalogue.check(keys).then(() => true), waited]);
+  clearTimeout(bound);
+  const updates = listed.map((app) => withTemplateState(app, { known: catalogue.known })).filter((app) => app.templateUpdate);
+  return { checked: true, finished, updates: updates.map(({ slug, name }) => ({ slug, name })) };
+}
+
+/**
+ * The routes that bring a home's apps up to their templates: Has updates for one (D-162), Update all (D-221) and Check
+ * for updates (D-248).
+ */
+function registerTemplateUpdates(router, { home, testsFirst, base }, { apps, takeTemplateUpdate, catalogue }) {
+  // Has updates: an app that follows its template takes its latest version, the repository's read first (as in
+  // updateEveryApp), with no AI. Owners and admins; a fork is refused (409 apps_template_forked), the Builder's to merge.
+  router.register("POST", `${base}/:slug/template-update`, testsFirst, handle(async (request, ctx) => {
+    if (!ctx.canManage) throw forbidden("Only the home's owners and admins can update an app.", "apps_template_update_forbidden");
+    await catalogue.freshen([(await apps.find(request.params.slug, ctx.options)).templateKey].filter(Boolean));
+    return takeTemplateUpdate(request.params.slug, ctx.actor, ctx.options);
+  }));
+  // Update all: owners and admins.
+  router.register("POST", `${base}/template-update-all`, testsFirst, handle(async (request, ctx) => {
+    if (!ctx.canManage) throw forbidden("Only the home's owners and admins can update apps.", "apps_template_update_forbidden");
+    return updateEveryApp({ apps, takeTemplateUpdate, catalogue }, ctx, request.body?.tried);
+  }));
+  // Check for updates: anyone in the home, as it changes nothing; one request each 30 seconds from an address, each
+  // server counting its own (D-15), so a press can't keep GitHub busy.
+  const checking = { ...home, rateLimit: { max: 1, timeWindow: "30 seconds" } };
+  router.register("POST", `${base}/template-check`, checking, handle((_request, ctx) => checkEveryApp({ apps, catalogue }, ctx)));
+}
+
 export function registerRoutes(http, { appsRuntime, notices, streams, uploads, catalogue }) {
   const { registry, gate, apps, icons, practices, views, runtime, scripts, watches, homePeople, recordUploads } = appsRuntime;
   const { starterApps, takeTemplateUpdate, appBots, appRemoval, webhooks } = appsRuntime;
@@ -194,27 +244,13 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
     // Each app made from a template is read from the BotApps repository (D-221): an update shows once read.
     void catalogue.freshen(listed.apps.map((app) => app.templateKey).filter(Boolean));
     const builder = await apps.builder(ctx.options, seen);
-    return { ...listed, apps: listed.apps.map(templateState), builder, canManage: ctx.canManage };
+    // Whether there is a repository for Check for updates to read (D-248).
+    return { ...listed, apps: listed.apps.map(templateState), builder, canManage: ctx.canManage, checksUpdates: catalogue.checks() };
   }));
   const builderNow = async (_request, ctx) => ({ builder: await apps.builder(ctx.options), canManage: ctx.canManage });
   router.register("GET", `${base}/builder`, home, handle(builderNow));
-  // Has updates (D-162): an app that follows its template takes its latest version, the repository's read first (as in
-  // updateEveryApp), with no AI. Owners and admins; a fork is refused (409 apps_template_forked), the Builder's to merge.
-  router.register(
-    "POST",
-    `${base}/:slug/template-update`,
-    testsFirst,
-    handle(async (request, ctx) => {
-      if (!ctx.canManage) throw forbidden("Only the home's owners and admins can update an app.", "apps_template_update_forbidden");
-      await catalogue.freshen([(await apps.find(request.params.slug, ctx.options)).templateKey].filter(Boolean));
-      return takeTemplateUpdate(request.params.slug, ctx.actor, ctx.options);
-    })
-  );
-  // Update all (D-221): owners and admins.
-  router.register("POST", `${base}/template-update-all`, testsFirst, handle(async (request, ctx) => {
-    if (!ctx.canManage) throw forbidden("Only the home's owners and admins can update apps.", "apps_template_update_forbidden");
-    return updateEveryApp({ apps, takeTemplateUpdate, catalogue }, ctx, body(request).tried);
-  }));
+  // Has updates, Update all and Check for updates (D-162, D-221, D-248).
+  registerTemplateUpdates(router, { home, testsFirst, base }, { apps, takeTemplateUpdate, catalogue });
   // Ask Builder: the app's chat with the Builder, made the first time (D-41). Any member, as every app is everyone's.
   router.register("POST", `${base}/:slug/chat`, home, handle(async (request, ctx) => ({ chat: await apps.appChat(request.params.slug, ctx.options) })));
   // The app's chat button: the person's own chat with the app's bot, made the first time (D-147). Any member.
@@ -756,6 +792,8 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
 export function refuseBodyType(fastify) {
   fastify.addHook("onRequest", async (request, reply) => {
     if (request.method !== "POST" || request.routeOptions?.url !== WEBHOOK_PATH) return;
+    // Microsoft's address check comes as text/plain with nothing in it (D-246); the route answers it, and no other.
+    if (request.query?.validationToken !== undefined) return;
     const refusal = bodyTypeRefusal(request.headers["content-type"]);
     if (refusal) return reply.code(refusal.statusCode).send({ error: refusal.message, code: refusal.code });
   });

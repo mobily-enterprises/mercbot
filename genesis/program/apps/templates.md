@@ -96,6 +96,11 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   app back to the version it shipped with. One request starts updates for about 20 seconds and answers `{ results,
   remaining }`; the client asks again with the slugs it has `tried` (body `{ tried }`), which are left out.
   An app whose update fails there is named, not handed to the Builder (`takeTemplateUpdate`'s `{ handOff: false }`).
+- **Check for updates (D-248):** `POST /api/w/:home/apps/template-check`, any member, one request each 30 seconds from an
+  address: each of the home's apps made from a template is read from the repository again now (`catalogue.check`,
+  past the 5-minute keep; the gallery's list too once it is a minute old), waited for up to 20 seconds; the answer is
+  `{ checked, finished, updates }`. With no repository it is `{ checked: false }`, and the apps list's `checksUpdates`
+  is false, so BotApp Center hides the button.
 - **Calendar (D-214, D-215):** events on the shared `events`, with `cal_calendars`, the one-to-one extensions
   `cal_event_links` and `cal_event_details`, and `cal_pushes` for Google's notices. `change_event` and `remove_event`
   change a linked event in Google first; the rule `linked_change_here` refuses any other change to it;
@@ -218,8 +223,10 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   Make a course button opening a dialog (I want to learn…, From my book (optional), offering only books whose contents
   are written, a link's `choices`, D-144, and How much I know already) whose Make my course creates the course in
   Planning. A course is archived (`study_courses.archived`, a yes/no) from its page, off Learn, into the `archived`
-  screen with Unarchive (and Undo); a lesson's `picture` shows under its title, put in by the person or drawn on request by `draw_picture` (`ai.picture`),
-  never for every lesson (D-159).
+  screen with Unarchive (and Undo); a lesson's pictures (`study_pictures`: its lesson, order, caption and picture, at most
+  six) show as cards after its text, each put in by the person or drawn on request by `draw_picture` (`ai.picture`),
+  Study's bot tool too (D-245, D-247), never for every lesson (D-159); a lesson's older single `picture` still shows
+  under its title.
 - **Shopping (D-166)** keeps the template key `shopping_list` (apps from the old list take it through Has updates,
   D-162) on six shared tables: `shopping_shops`, `shopping_units`, `shopping_items`, `shopping_item_shops` (an item at
   a shop: preference, note, aisle or area, metres to the tills), `shopping_wants` (the list: name, item, amount, unit,

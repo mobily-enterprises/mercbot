@@ -24,11 +24,15 @@ function home() {
       Object.assign(row, args[1]);
       return { ...row };
     }
-    const { params, limit } = args[0];
-    const found = [...rows.values()].filter((row) => Object.entries(params).every(([name, value]) => {
-      const field = { calendar: "calendar", ids: "external_id", id: table === "calendars" ? "external_id" : "event", provider: "provider", account: "account" }[name];
-      return Array.isArray(value) ? value.includes(row[field]) : String(row[field]) === String(value);
-    }));
+    // The where formulas the layer asks: "field == params.x" or "field in params.x", joined by && and ||.
+    const { where, params, limit, sort } = args[0];
+    const holds = (row, condition) => {
+      const [, field, operator, name] = /(\w+) (==|in) params\.(\w+)/u.exec(condition);
+      return operator === "in" ? params[name].includes(row[field]) : String(row[field]) === String(params[name]);
+    };
+    const matches = (row) => where.slice(1).split("||").some((either) => either.split("&&").every((condition) => holds(row, condition)));
+    const found = [...rows.values()].filter(matches);
+    if (sort) found.sort((x, y) => String(x[sort] ?? "").localeCompare(String(y[sort] ?? "")));
     return found.slice(0, limit).map((row) => ({ ...row }));
   };
   return { tables, rec, calls };
@@ -66,7 +70,7 @@ test("linking a calendar makes it here, asks for its notices with a sealed token
   const kept = tables.calendars.get(calendar.id);
   assert.deepEqual([kept.provider, kept.cursor, kept.channel_id, kept.channel_resource, kept.events_in, kept.colour, kept.linked_by], ["Outlook", "s1", "sub-9", "/me/calendars/c1/events", 2, "#e74856", "7"]);
   const watch = asked.find((entry) => entry.via === "calendar_info" && entry.channelId);
-  assert.deepEqual([watch.address, watch.channelToken], ["https://copy.test/api/hooks/Outlook", `sealed:${watch.channelId}`]);
+  assert.deepEqual([watch.address, watch.channelToken], ["https://copy.test/api/hooks/Outlook", `sealed:${calendar.id}`]);
   assert.deepEqual([...tables.events.values()].map((row) => [row.title, row.starts, row.status]), [
     ["Event e1", "2030-03-04T15:00:00.000Z", "Confirmed"],
     ["Event e2", "2030-03-05T12:00:00.000Z", "Confirmed"]
@@ -174,4 +178,56 @@ test("an event of an unlinked calendar, or of none, changes here alone; unlinkin
   assert.deepEqual(await layer.changeEvent(id, { title: "Ours now" }), { notify: "Changed.", changed: true });
   assert.equal(asked.length, count, "nothing asked of Google");
   assert.equal(tables.events.size, 1);
+});
+
+test("a notice syncs the calendar it names once, only with that calendar's own sealed token", async () => {
+  const { tables, rec } = home();
+  let changes = { expired: false, events: [], nextPageToken: "", syncToken: "s1" };
+  const { asked, ask } = provider({ watch: (input) => ({ channelId: input.channelId.startsWith("cal-1") ? "goog-ch" : "sub-9" }), changes: () => changes });
+  const layer = createCalendarSync({ rec, ask, notices, now: NOW });
+  const google = (await layer.link({ provider: "Google", account: "pat@example.com", externalId: "fam@group", name: "Family" })).calendar;
+  const outlook = (await layer.link({ provider: "Outlook", account: "pat@work.example", externalId: "c1", name: "Work" })).calendar;
+  changes = { expired: false, events: [event("e9", "v1")], nextPageToken: "", syncToken: "s2" };
+  const reads = () => asked.filter((entry) => entry.action === "changes").length;
+  const before = reads();
+  const googleNotice = (token, state = "exists") => ({ headers: JSON.stringify({ "x-goog-channel-id": "goog-ch", "x-goog-channel-token": token, "x-goog-resource-state": state }), body: "" });
+  const graphNotice = (state) => ({ headers: "{}", body: JSON.stringify({ value: [{ subscriptionId: "sub-9", clientState: state, changeType: "updated" }] }) });
+  const taken = await layer.takeNotices([
+    googleNotice(`sealed:${google.id}`), googleNotice(`sealed:${google.id}`), googleNotice("guessed"), googleNotice(`sealed:${google.id}`, "sync"),
+    graphNotice(`sealed:${outlook.id}`), graphNotice(`sealed:${google.id}`)
+  ]);
+  assert.deepEqual(taken, { synced: [google.id, outlook.id], refused: 2 }, "each calendar once; a guessed token and another calendar's token prove nothing");
+  assert.equal(reads() - before, 2);
+  assert.equal(tables.events.size, 2, "the new event, read once into each calendar");
+});
+
+test("the catch-up asks again for notices that end within a day or were refused, then syncs the calendars synced longest ago", async () => {
+  const { tables, rec } = home();
+  const { asked, ask } = provider({ watch: { channelId: "renewed", ends: "2030-03-08T00:00:00.000Z" }, changes: { expired: false, events: [], nextPageToken: "", syncToken: "s1" } });
+  const layer = createCalendarSync({ rec, ask, notices, now: NOW });
+  const make = (values) => rec("create", "calendars", { name: "C", provider: "Google", account: "pat@example.com", external_id: values.external_id, cursor: "s0", ...values });
+  const ending = await make({ external_id: "a", channel_id: "old", channel_ends: "2030-03-01T20:00:00.000Z", synced: "2030-02-01T00:00:00.000Z" });
+  const fine = await make({ external_id: "b", channel_id: "ok", channel_ends: "2030-03-06T00:00:00.000Z", synced: "2030-02-02T00:00:00.000Z" });
+  const refused = await make({ external_id: "c", channel_id: "", synced: "2030-02-03T00:00:00.000Z" });
+  await make({ external_id: "d", channel_id: "ok", channel_ends: "2030-03-06T00:00:00.000Z", synced: "2030-02-28T00:00:00.000Z" });
+  await rec("create", "calendars", { name: "Ours", provider: "This app" });
+  assert.deepEqual(await layer.catchUp({ most: 3 }), { synced: [ending.id, fine.id, refused.id] });
+  assert.deepEqual(asked.filter((entry) => entry.action === "watch").map((entry) => entry.calendarId), ["a", "c"]);
+  assert.equal(tables.calendars.get(ending.id).channel_id, "renewed");
+});
+
+test("the calendars a home's accounts have come with their colour, whether each is linked here, and a provider it can't reach named", async () => {
+  const { rec } = home();
+  const ask = async (calendar) => (calendar.provider === "Google"
+    ? { accounts: [{ account: "pat@example.com", calendars: [{ id: "pat@example.com", name: "Pat", primary: true, access: "owner", colour: "#9fe1e7" }, { id: "hol@group", name: "Holidays", access: "reader" }] }] }
+    : { error: "This app may not use Outlook: the home's owners allow it in the app's Logic tab." });
+  const layer = createCalendarSync({ rec, ask, notices, now: NOW });
+  const mine = await rec("create", "calendars", { name: "Pat", provider: "Google", account: "pat@example.com", external_id: "pat@example.com" });
+  assert.deepEqual(await layer.available(), {
+    calendars: [
+      { provider: "Google", account: "pat@example.com", id: "pat@example.com", name: "Pat", colour: "#9fe1e7", primary: true, writable: true, linked: mine.id },
+      { provider: "Google", account: "pat@example.com", id: "hol@group", name: "Holidays", colour: "", primary: false, writable: false, linked: null }
+    ],
+    problems: [{ provider: "Outlook", problem: "This app may not use Outlook: the home's owners allow it in the app's Logic tab" }]
+  });
 });

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -16,13 +16,15 @@ import { __testables } from "../../packages/apps/src/server/templates.js";
 import { templateTables } from "../../packages/apps/src/server/appCatalogue.js";
 import { expandApp } from "../../packages/apps/src/shared/library.js";
 import { buildAppTools } from "../../packages/bots/src/server/appTools.js";
+import { dataOnly } from "../../packages/apps/src/shared/index.js";
 
 // The Study template (D-143), end to end on the test database, as a person uses it once it's published with AI allowed:
 // a book's text file is read in parts the home's main bot summarises, each heading kept by the template's rule; a course
 // asked for on the Learn screen is planned from the book, made into units and lessons, each written with its quiz; a
 // quiz is taken (a right answer and the finished lesson celebrate); planned again, a lesson that keeps its title keeps
 // its progress, a new one is written as New and one left out is put away; a rewritten lesson starts fresh; a lesson gets
-// the picture the person asks for; and a course is archived and brought back from its card or its page. Stand-ins:
+// the pictures the person and Learner ask for, each with its caption; and a course is archived and brought back from its
+// card or its page. Stand-ins:
 // the model, the meter, the picture service (globalThis.fetch) and its checks; everything else is the real thing.
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
@@ -222,33 +224,46 @@ test("Study, as a person uses it once it's published with AI allowed", async (co
     assert.match(waterPrompt.item, /From the book, part 1:\\nChapter 1\. Seeds wake up\./u, "a lesson is written from the book's parts it uses");
   });
 
-  await context.test("a lesson's picture is drawn when the person asks, then shown under its title", async () => {
-    // ---- A lesson's picture: drawn when the person asks, then shown under its title ----
-    assert.equal(water.picture, null, "no picture until one is asked for");
-    // It's put in while changing the lesson, never offered beside reading it (the person, 29 Nov, D-163): the lesson's own
-    // buttons end with Change this lesson, whose dialog offers the picture.
+  await context.test("a lesson's pictures are drawn when the person asks, each about one idea with its caption, in order after its text", async () => {
+    // ---- A lesson's pictures (D-247): drawn when the person asks, each into a picture of the lesson's with its caption ----
+    const pictures = async () => (await rows("lesson", "study_pictures_shown", { id: water.id })).map((row) => [row.position, row.caption, row.picture?.type ?? null]);
+    assert.deepEqual(await pictures(), [], "no pictures until they're asked for");
+    // They're put in while changing the lesson, never offered beside reading it (the person, 29 Nov, D-163): the lesson's
+    // own buttons end with Change this lesson, whose dialog offers its Pictures.
     assert.deepEqual(await press("lesson", "content/5/content/0/do", { params: { id: water.id } }), [{ openDialog: "change_lesson" }]);
-    assert.deepEqual(await press("lesson", "content/8/content/2/content/0/do", { params: { id: water.id } }), [{ closeDialog: "change_lesson" }, { openDialog: "lesson_picture" }]);
-    const drawn = await press("lesson", "content/9/content/1/buttons/0/do", { params: { id: water.id } });
-    assert.deepEqual(drawn, [{ closeDialog: "lesson_picture" }, { notify: "Drawing a picture: it shows here in a moment." }]);
+    assert.deepEqual(await press("lesson", "content/9/content/2/content/0/do", { params: { id: water.id } }), [{ closeDialog: "change_lesson" }, { openDialog: "lesson_picture" }]);
+    const drawn = await press("lesson", "content/10/content/1/buttons/0/do", { params: { id: water.id }, values: { caption: "A seed drinking rain" } });
+    assert.deepEqual(drawn, [{ closeDialog: "lesson_picture" }, { notify: "Drawing \"A seed drinking rain\": it shows in the lesson in a moment." }]);
     await work();
-    const pictured = await record("lesson", "lesson", { id: water.id });
-    assert.equal(pictured.picture?.type, "image/png", "the picture is the lesson's");
+    assert.deepEqual(await pictures(), [[1, "A seed drinking rain", "image/png"]]);
     const drawing = await knex("app_jobs").where({ app_id: app.id, kind: "ai_picture" }).orderBy("id", "desc").first();
-    assert.match(drawing.prompt, /^A bright, cheerful flat illustration for a lesson, .+ It shows what the lesson teaches: 💧 Water\. Why seeds need water\. All about 💧 Water\./u);
-    // Learner draws it too, through Study's own tool (D-245), straight into the lesson: never a picture in its chat.
+    assert.equal(drawing.prompt, "A clear, friendly flat illustration that teaches one idea of a lesson, bold simple shapes and bright colours, no words or letters, wide, with what it shows in the middle. It shows: A seed drinking rain. The lesson: 💧 Water - Why seeds need water");
+  });
+
+  await context.test("Learner draws a lesson's next picture with Study's tool, about what it's asked to show, straight into the lesson", async () => {
+    // Learner draws them through Study's own tool (D-245, D-247), straight into the lesson: never a picture in its chat.
     const learnerTools = buildAppTools({ apps: home.apps, directory: { findBot: async () => ({ name: "Learner" }) }, call: options, botId: String(learner), chatBotId: null, userId, isBuilder: false, appSlug: app.slug, after: [], attempted: [], via: null });
-    const asked = await learnerTools.appCall.execute({ tool: "draw_picture", input: { lesson: water.id } }, {});
+    const asked = await learnerTools.appCall.execute({ tool: "draw_picture", input: { lesson: water.id, shows: "A bean on a wet paper towel in a jar, its root poking out", caption: "A bean wakes up on a wet towel" } }, {});
     assert.equal(asked.error, undefined, asked.error);
-    assert.match(asked.result, /Drawing a picture: it shows here in a moment\./u);
-    const again = await knex("app_jobs").where({ app_id: app.id, kind: "ai_picture" }).orderBy("id", "desc").first();
-    assert.ok(Number(again.id) > Number(drawing.id), "a second drawing is queued for the lesson");
+    await work();
+    const shown = await rows("lesson", "study_pictures_shown", { id: water.id });
+    assert.deepEqual(shown.map((row) => [row.position, row.caption, row.picture?.type ?? null]), [[1, "A seed drinking rain", "image/png"], [2, "A bean wakes up on a wet towel", "image/png"]]);
+    assert.equal(asked.result, dataOnly({ picture: shown[1].id, position: 2, notify: "Drawing \"A bean wakes up on a wet towel\": it shows in the lesson in a moment." }), "it tells Learner the picture it made");
+    const drawing = await knex("app_jobs").where({ app_id: app.id, kind: "ai_picture" }).orderBy("id", "desc").first();
+    assert.equal(drawing.prompt, "A clear, friendly flat illustration that teaches one idea of a lesson, bold simple shapes and bright colours, no words or letters, wide, with what it shows in the middle. It shows: A bean on a wet paper towel in a jar, its root poking out. The lesson: 💧 Water - Why seeds need water", "drawn from what it shows, its caption only the words under it");
+  });
+
+  await context.test("a picture of the person's own is added after the lesson's others, with its caption", async () => {
+    const added = await press("lesson", "content/10/content/1/buttons/1/do", { params: { id: water.id }, values: { caption: "My bean sprout" } });
+    assert.deepEqual(added, [{ closeDialog: "lesson_picture" }, { notify: "Added: it shows after the lesson's text." }]);
+    const shown = await rows("lesson", "study_pictures_shown", { id: water.id });
+    assert.deepEqual(shown.map((row) => [row.position, row.caption]), [[1, "A seed drinking rain"], [2, "A bean wakes up on a wet towel"], [3, "My bean sprout"]]);
   });
 
   await context.test("a quiz's right answer celebrates, a wrong one doesn't, and finishing the lesson celebrates its score", async () => {
     // ---- The quiz: a right answer celebrates, a wrong one doesn't, finishing the lesson celebrates its score ----
     assert.deepEqual(await press("course", "content/8/content/0/do", { params: { id: course.id } }), [{ go: { screen: "lesson", params: { id: water.id } } }], "Continue opens the first lesson");
-    const [start] = await press("lesson", "content/7/content/0/do", { params: { id: water.id } });
+    const [start] = await press("lesson", "content/8/content/0/do", { params: { id: water.id } });
     const quiz = start.go.params;
     assert.deepEqual([start.go.screen, quiz.lesson, (await record("quiz", "q", quiz)).question], ["quiz", water.id, "First question on 💧 Water?"]);
     const choice = (letter, question) => ({ letter, text: question[`choice_${letter.toLowerCase()}`] });
@@ -276,11 +291,14 @@ test("Study, as a person uses it once it's published with AI allowed", async (co
       { progress: "Writing lessons: 3 of 3", percent: 100, hidden: true },
       { progress: "Your progress", percent: 33 }
     ]);
-    // A lesson's picture is its page's head image, and only the lesson that was drawn one has it.
-    const head = (await apps.get(app.slug, { version: "live", running: true }, options)).definition.screens.lesson.content[0];
-    assert.deepEqual([head.type, head.image], ["header", "=data.lesson.picture"]);
-    const pictureOf = async (id) => (await record("lesson", "lesson", { id })).picture?.type ?? null;
-    assert.deepEqual([await pictureOf(water.id), await pictureOf(seedLessons[1].id)], ["image/png", null]);
+    // A lesson's pictures are cards right after its text, each its picture over its caption, shown once it has some
+    // (D-247); its head keeps the one picture beside its title a lesson had before.
+    const page = (await apps.get(app.slug, { version: "live", running: true }, options)).definition.screens.lesson.content;
+    assert.deepEqual([page[0].image, page[6].value, page[7].type, page[7].image, page[7].title, page[7].showIf], [
+      "=data.lesson.picture", "=data.lesson.text", "cards", "=row.picture", "=row.caption", "=data.lesson.status != \"Writing\" && data.lesson.pictures > 0.0"
+    ]);
+    const counted = async (id) => (await record("lesson", "lesson", { id })).pictures;
+    assert.deepEqual([await counted(water.id), await counted(seedLessons[1].id)], [3, null], "a lesson without pictures counts none");
   });
 
   await context.test("planned again, a lesson that keeps its title keeps its progress, a new one is written and one left out is put away", async () => {
@@ -302,7 +320,7 @@ test("Study, as a person uses it once it's published with AI allowed", async (co
 
   await context.test("a lesson written again starts fresh as New, with a new quiz", async () => {
     // ---- A lesson rewritten starts fresh as New, with a new quiz; the others keep theirs ----
-    await press("lesson", "content/8/content/1/buttons/0/do", { params: { id: water.id }, values: { title: "💧 Water", goal: "Why seeds drink", request: "Shorter, please" } });
+    await press("lesson", "content/9/content/1/buttons/0/do", { params: { id: water.id }, values: { title: "💧 Water", goal: "Why seeds drink", request: "Shorter, please" } });
     await work();
     const rewritten = await record("lesson", "lesson", { id: water.id });
     assert.deepEqual([rewritten.status, rewritten.goal, rewritten.questions, rewritten.request], ["New", "Why seeds drink", 2, null]);
@@ -342,7 +360,7 @@ test("Study, as a person uses it once it's published with AI allowed", async (co
   });
   await context.test("its tables are the template's", async () => {
     const tables = (await registry.loadTables(options)).map((table) => table.key).sort();
-    assert.deepEqual(tables, ["book_parts", "books", "study_answers", "study_courses", "study_lessons", "study_progress", "study_questions", "study_units"]);
+    assert.deepEqual(tables, ["book_parts", "books", "study_answers", "study_courses", "study_lessons", "study_pictures", "study_progress", "study_questions", "study_units"]);
   });
 });
 
@@ -553,7 +571,7 @@ test("Study: two people on one course each see only their own answers and progre
   assert.deepEqual([await next(P), await next(S)], [lessons[1].id, water.id], "Continue is each person's next lesson");
 
   // Pat takes the quiz again: only Pat's answers go.
-  await P.press("lesson", "content/7/content/1/do", { id: water.id });
+  await P.press("lesson", "content/8/content/1/do", { id: water.id });
   assert.deepEqual([await answerTo(P, first), await answerTo(S, first)], [[], [false]]);
 
   // The lesson is written again: it starts fresh for both.
@@ -739,4 +757,43 @@ test("Study: a lesson added to a unit moved first comes after the unit's last le
   await runtime.action(ctx, { slug: app.slug, screen: "unit", path: `content/${dialog}/content/0/buttons/0/do`, params, values: { title: "Roots", goal: "What roots do" } });
   const lessons = (await runtime.query(ctx, { slug: app.slug, screen: "unit", query: "lessons", params })).records;
   assert.deepEqual(lessons.map((lesson) => [lesson.title, lesson.position]), [["Making food", 201], ["Sunlight", 202], ["Roots", 203]]);
+});
+
+// A lesson's picture that can't be drawn (D-247: AI isn't switched on for the app) says why, and takes the picture it
+// had made for the drawing away again, so the lesson never shows a caption over no picture.
+test("Study: a lesson's picture that can't be drawn says why and leaves no empty picture behind", async (context) => {
+  const knex = await connectTestDatabase();
+  const cleanup = cleanupStack(context);
+  cleanup.after(() => knex.destroy());
+  const home = await homeWithBot(cleanup, knex, "apps-study-no-picture");
+  const { userId, options } = home;
+  const { gate, apps, runtime } = home.apps;
+  const actor = { type: "person", id: userId, name: "Pat" };
+  const ctx = home.ctx(actor);
+  const { app, errors } = await home.apps.installTemplate(ctx, "study", {});
+  assert.deepEqual(errors, []);
+  await earlierTransactionsEnded(knex);
+  await apps.publish(actor, app.slug, {}, options);
+  const course = await gate.create(ctx, "study_courses", { goal: "Plants", title: "Plants 101", status: "Ready" });
+  const unit = await gate.create(ctx, "study_units", { course: course.id, title: "Seeds", position: 1 });
+  const lesson = await gate.create(ctx, "study_lessons", { course: course.id, unit: unit.id, title: "Water", position: 101, status: "New", text: "Seeds drink." });
+  const template = __testables.TEMPLATES.find((entry) => entry.key === "study");
+  const page = expandApp(template.definition, templateTables(template)).screens.lesson;
+  const dialog = page.content.findIndex((part) => part.type === "dialog" && part.key === "lesson_picture");
+  const params = { id: lesson.id };
+  const { effects } = await runtime.action(ctx, { slug: app.slug, screen: "lesson", path: `content/${dialog}/content/1/buttons/0/do`, params, values: { caption: "A seed drinking rain" } });
+  assert.deepEqual(effects, [
+    { closeDialog: "lesson_picture" },
+    { notify: "I couldn't draw it: this app may not use bots and pictures: the home's owners and admins allow them in the app's Logic tab" }
+  ]);
+  assert.deepEqual((await runtime.query(ctx, { slug: app.slug, screen: "lesson", query: "study_pictures_shown", params })).records, []);
+});
+
+// Learner draws a lesson's pictures as its instructions say (D-247): with Study's draw_picture, naming each input the tool
+// takes, so a call it makes fits the tool (D-245: a call that didn't fit was refused, and Learner drew in its chat).
+test("Learner's instructions draw a lesson's pictures with every input Study's draw_picture tool takes", async () => {
+  const learner = JSON.parse(await readFile(new URL("../../bot-templates/learner.json", import.meta.url), "utf8"));
+  const tool = __testables.TEMPLATES.find((entry) => entry.key === "study").scripts.find((script) => script.key === "draw_picture").settings.tool;
+  const [said] = /[^.]*draw_picture tool[^.]*\./u.exec(learner.instructions) || [""];
+  assert.deepEqual(Object.keys(tool.input).filter((name) => !said.includes(`${name}, `)), [], said);
 });
