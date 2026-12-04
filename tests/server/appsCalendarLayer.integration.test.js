@@ -8,6 +8,7 @@ import { testServerEnv } from "../support/testEnv.mjs";
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
 import { createWatches } from "../../packages/apps/src/server/watches.js";
 import { createAppWebhooks } from "../../packages/apps/src/server/appWebhooks.js";
+import { createCalendarPart } from "../../packages/apps/src/server/calendarPart.js";
 
 // The calendar layer (D-246) as an app's scripts use it, on the test database: `calendars.available()` lists the home's
 // Google and Outlook calendars the app may use, `calendars.link` links one into the home's shared calendars with its
@@ -149,4 +150,25 @@ test("an app's scripts list, link and keep a calendar in sync through the calend
   await assert.rejects(webhooks.echoCheck(`${tokenOf(outlook)}x`, "Validation: 1"), missing, "nor a forged address");
   await assert.rejects(webhooks.echoCheck(tokenOf(outlook), "x".repeat(1025)), { statusCode: 400, code: "apps_webhook_check" });
   assert.equal(await knex("app_webhook_calls").count("* as n").then(([row]) => Number(row.n)), 0, "a check is no call");
+
+  // The ready-made Calendars part asks the same layer as the member using the app, only where its screen has the part.
+  const first = "calendars";
+  const definition = { home: first, screens: { [first]: { title: "Calendars", content: [{ type: "text", value: "Pick the calendars to bring in." }, { type: "calendars", title: "Your calendars" }] } } };
+  const path = "content/1";
+  assert.deepEqual((await apps.saveDraft(owner, "calendar", definition, "The calendars part", options)).errors, []);
+  await earlierTransactionsEnded(knex);
+  await apps.publish(owner, "calendar", {}, options);
+  const part = createCalendarPart({ apps, scripts });
+  const ask = (op, extra = {}) => part.ask(options, { slug: "calendar", screen: first, path, op, ...extra });
+  const shown = await ask("available");
+  assert.deepEqual(shown.calendars.map((entry) => [entry.provider, entry.id, Boolean(entry.linked), entry.status?.live ?? null]), [
+    ["Google", "family@group", true, true],
+    ["Outlook", "cal-1", true, true]
+  ]);
+  const work = shown.calendars[1].linked;
+  assert.deepEqual(await ask("unlink", { input: { id: work } }), true);
+  assert.equal((await ask("available")).calendars[1].linked, null, "unlinked, the picker offers it to link again");
+  assert.equal(byKey("calendars", (await read("calendars")).find((record) => String(record.id) === work)).provider, "This app");
+  await assert.rejects(ask("available", { path: "content/0" }), { statusCode: 404, code: "apps_calendars_not_found" }, "only where the screen has the part");
+  await assert.rejects(ask("delete"), { statusCode: 400, code: "apps_calendars_ask" });
 });

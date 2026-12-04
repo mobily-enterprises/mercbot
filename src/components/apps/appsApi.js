@@ -72,6 +72,8 @@ export const appsApi = {
   action: (slug, body) => post(`${app(slug)}/action`, body),
   linkChoices: (slug, body) => post(`${app(slug)}/link-choices`, body),
   move: (slug, body) => post(`${app(slug)}/move`, body),
+  // A Calendars part's ask (D-246): { screen, path, op: "available" | "link" | "unlink" | "sync", input }.
+  calendars: (slug, body) => post(`${app(slug)}/calendars`, body),
   publish: (slug) => post(`${app(slug)}/publish`),
   // A draft preview's practice data starts again from the live records (D-71).
   resetPractice: (slug) => post(`${app(slug)}/practice/reset`),

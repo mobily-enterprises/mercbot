@@ -17,6 +17,17 @@ const dayBefore = (day) => new Date(Date.parse(`${day}T00:00:00Z`) - DAY_MS).toI
 /** A moment as providers take it: whole and in UTC, so no time zone moves it (D-215). */
 const utc = (value) => new Date(value).toISOString().replace(/\.\d{3}Z$/u, "Z");
 const why = (answer) => String(answer?.error || "no answer").replace(/[.\s]+$/u, "");
+/**
+ * A calendar of an account as the picker shows it: its calendar here when it is linked, with how its sync stands (last
+ * synced, whether its provider's notices come, its problems), or none.
+ */
+const linkedState = (calendar) => ({
+  linked: calendar ? calendar.id : null,
+  status: calendar
+    ? { synced: calendar.synced || null, live: Boolean(calendar.channel_id), problem: calendar.problem || "", liveProblem: calendar.live_problem || "", eventsIn: Number(calendar.events_in || 0) }
+    : null
+});
+
 /** A record's JSON text, read; anything else is nothing. */
 const parsed = (text) => {
   try {
@@ -300,7 +311,7 @@ export function createCalendarSync({ rec, ask, notices, budget = { pages: 4, pag
    */
   async function available() {
     const linked = await rec("list", "calendars", { where: "=provider == params.google || provider == params.outlook", params: { google: "Google", outlook: "Outlook" }, limit: 200 });
-    const here = new Map(linked.map((calendar) => [`${calendar.provider}\n${calendar.account}\n${calendar.external_id}`, calendar.id]));
+    const here = new Map(linked.map((calendar) => [`${calendar.provider}\n${calendar.account}\n${calendar.external_id}`, calendar]));
     const calendars = [];
     const problems = [];
     for (const provider of LINKED) {
@@ -319,7 +330,7 @@ export function createCalendarSync({ rec, ask, notices, budget = { pages: 4, pag
             colour: entry.colour || "",
             primary: Boolean(entry.primary),
             writable: ["owner", "writer"].includes(entry.access),
-            linked: here.get(`${provider}\n${account}\n${entry.id}`) || null
+            ...linkedState(here.get(`${provider}\n${account}\n${entry.id}`))
           });
         }
       }

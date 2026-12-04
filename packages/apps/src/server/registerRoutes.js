@@ -13,6 +13,7 @@ import { GateError, isRefusal } from "./validate.js";
 import { filesUnavailable } from "./recordFiles.js";
 import { sendingOf } from "./appSending.js";
 import { WEBHOOK_BODY_LIMIT, WEBHOOK_PATH, bodyTypeRefusal } from "./appWebhooks.js";
+import { createCalendarPart } from "./calendarPart.js";
 
 /**
  * A request's answer: the work's result, or the error it raised as a 4xx with its message, code
@@ -168,6 +169,15 @@ async function checkEveryApp({ apps, catalogue }, ctx) {
  * The routes that bring a home's apps up to their templates: Has updates for one (D-162), Update all (D-221) and Check
  * for updates (D-248).
  */
+/**
+ * The ready-made Calendars part's asks (D-246, calendarPart.js): the calendars to link, and one linked, unlinked or
+ * synced, as the member using the app.
+ */
+function registerCalendarPart(router, { home, base }, { apps, scripts }) {
+  const part = createCalendarPart({ apps, scripts });
+  router.register("POST", `${base}/:slug/calendars`, home, handle((request, ctx) => part.ask(ctx.options, { ...(request.body || {}), slug: request.params.slug })));
+}
+
 function registerTemplateUpdates(router, { home, testsFirst, base }, { apps, takeTemplateUpdate, catalogue }) {
   // Has updates: an app that follows its template takes its latest version, the repository's read first (as in
   // updateEveryApp), with no AI. Owners and admins; a fork is refused (409 apps_template_forked), the Builder's to merge.
@@ -253,6 +263,7 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
   router.register("GET", `${base}/builder`, home, handle(builderNow));
   // Has updates, Update all and Check for updates (D-162, D-221, D-248).
   registerTemplateUpdates(router, { home, testsFirst, base }, { apps, takeTemplateUpdate, catalogue });
+  registerCalendarPart(router, { home, base }, { apps, scripts });
   // Ask Builder: the app's chat with the Builder, made the first time (D-41). Any member, as every app is everyone's.
   router.register("POST", `${base}/:slug/chat`, home, handle(async (request, ctx) => ({ chat: await apps.appChat(request.params.slug, ctx.options) })));
   // The app's chat button: the person's own chat with the app's bot, made the first time (D-147). Any member.

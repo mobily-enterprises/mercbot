@@ -505,6 +505,19 @@ export function createScreenRuntime({
   }
 
   /**
+   * A Calendars part's ask of the calendar layer (D-246, `path` the part): what it answers, or null when it was refused,
+   * which the frame's snackbar says.
+   */
+  async function calendars(path, op, input = {}) {
+    try {
+      return await api.calendars(slug, { screen: screenKey, path, op, input });
+    } catch (error) {
+      onError(error);
+      return null;
+    }
+  }
+
+  /**
    * A card moved on a board, calendar or timeline (`path`: the part): to a board's choice, or by `to` days. The screen
    * reads its lists again either way, so a refused move goes back where it was; answers whether it moved.
    */
@@ -614,7 +627,7 @@ export function createScreenRuntime({
   const moves = Boolean(api.move) && !readOnly;
   return {
     slug, state, data, grandTotals, attention, loading, busy, dialogs, forms, tables, people, screen, screenKey, screens, tableNamed, queryTable, referenced, evaluate,
-    rowScope, load, loadAll, reloadChanged, run, move, moves, linkChoices, lists, browse, showMore, showDays, followState, stop, signal: reading.signal, version,
+    rowScope, load, loadAll, reloadChanged, run, move, moves, linkChoices, calendars, lists, browse, showMore, showDays, followState, stop, signal: reading.signal, version,
     filtering, clearFilters,
     attachesFiles, filesOnNew, attachNew, showsPictures
   };

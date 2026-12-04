@@ -222,11 +222,14 @@ test("the calendars a home's accounts have come with their colour, whether each 
     ? { accounts: [{ account: "pat@example.com", calendars: [{ id: "pat@example.com", name: "Pat", primary: true, access: "owner", colour: "#9fe1e7" }, { id: "hol@group", name: "Holidays", access: "reader" }] }] }
     : { error: "This app may not use Outlook: the home's owners allow it in the app's Logic tab." });
   const layer = createCalendarSync({ rec, ask, notices, now: NOW });
-  const mine = await rec("create", "calendars", { name: "Pat", provider: "Google", account: "pat@example.com", external_id: "pat@example.com" });
+  const mine = await rec("create", "calendars", {
+    name: "Pat", provider: "Google", account: "pat@example.com", external_id: "pat@example.com", channel_id: "ch-1", synced: "2030-03-01T08:58:00.000Z", events_in: 12, live_problem: "Google won't send changes."
+  });
+  const status = { synced: "2030-03-01T08:58:00.000Z", live: true, problem: "", liveProblem: "Google won't send changes.", eventsIn: 12 };
   assert.deepEqual(await layer.available(), {
     calendars: [
-      { provider: "Google", account: "pat@example.com", id: "pat@example.com", name: "Pat", colour: "#9fe1e7", primary: true, writable: true, linked: mine.id },
-      { provider: "Google", account: "pat@example.com", id: "hol@group", name: "Holidays", colour: "", primary: false, writable: false, linked: null }
+      { provider: "Google", account: "pat@example.com", id: "pat@example.com", name: "Pat", colour: "#9fe1e7", primary: true, writable: true, linked: mine.id, status },
+      { provider: "Google", account: "pat@example.com", id: "hol@group", name: "Holidays", colour: "", primary: false, writable: false, linked: null, status: null }
     ],
     problems: [{ provider: "Outlook", problem: "This app may not use Outlook: the home's owners allow it in the app's Logic tab" }]
   });

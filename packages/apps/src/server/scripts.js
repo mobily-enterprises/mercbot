@@ -203,6 +203,12 @@ function webCallsFor(web, ctx, limits) {
   };
 }
 
+/** QuickJS, made once, the first time a script is checked or run. */
+function quickjsOnce() {
+  let quickjs = null;
+  return async () => (quickjs ||= await newQuickJSWASMModuleFromVariant(variant));
+}
+
 // A script's call making or putting away many records (manyRecords.js) counts each of them, as that many calls would.
 const callCost = (name, args) => (MANY_CALLS.has(name) && Array.isArray(args[1]) ? Math.max(args[1].length, 1) : 1);
 /**
@@ -260,14 +266,11 @@ export function createScripts({
   const sending = createAppSending({ resources, connected, homeBots, homeZone });
   // The person a job saved or switched on runs as for connected apps (D-136): the call's, never anything sent.
   const personOf = (options) => resolveAuditActorId(options?.context) ?? null;
-  let quickjs = null;
-  const ready = async () => (quickjs ||= await newQuickJSWASMModuleFromVariant(variant));
-
+  const ready = quickjsOnce();
   const { checkScript, runTests } = createScriptChecks({ pool, ready });
   // An app's functions as its bot's tools, and scripts' grouped query, how often included (D-164, scriptTools.js).
   const groupedQueryFor = createGroupedQuery({ apps, appScripts, registry, gate });
   const runTool = createRunTool({ apps, appScripts, runRow });
-
   const audit = (entry, txOptions) => auditEvents.create(entry, { ...txOptions, returning: "none" });
 
   /** An app's script by key, or the 404 a person sees. */
@@ -525,6 +528,8 @@ export function createScripts({
     };
     return call;
   }
+  // The calendar layer's host as a screen's Calendars part asks it, as its member (calendarPart.js, D-246).
+  const calendarsFor = (ctx, row) => (name, args) => realHost(ctx, LIMITS.run, row)("calendars", name, args);
 
   /**
    * One real run, recorded in the script's runs. `via` says what started it. A run for a visitor's
@@ -817,6 +822,7 @@ export function createScripts({
     overview,
     runNamed,
     runTool,
+    calendarsFor,
     beforeSave,
     beforeSaveEach,
     functionsFor,

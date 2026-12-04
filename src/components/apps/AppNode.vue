@@ -39,6 +39,7 @@ const AppGallery = defineAsyncComponent(() => import("./AppGallery.vue"));
 const AppFeed = defineAsyncComponent(() => import("./AppFeed.vue"));
 // The notice, header and focus parts (a finished screen's banner, record head and one focal tile) load only where used.
 const AppNotice = defineAsyncComponent(() => import("./AppNotice.vue"));
+const AppCalendars = defineAsyncComponent(() => import("./AppCalendars.vue"));
 const AppHeader = defineAsyncComponent(() => import("./AppHeader.vue"));
 const AppFocus = defineAsyncComponent(() => import("./AppFocus.vue"));
 
@@ -509,6 +510,7 @@ function undoSwipe() {
     <AppFeed v-else-if="node.type === 'feed'" :node="node" :path="path" />
     <AppChips v-else-if="node.type === 'chips'" :node="node" :path="path" />
     <AppNotice v-else-if="node.type === 'notice'" :node="node" :scope="scope" />
+    <AppCalendars v-else-if="node.type === 'calendars'" :node="node" :path="path" />
     <AppHeader v-else-if="node.type === 'header'" :node="node" :scope="scope" />
     <AppFocus v-else-if="node.type === 'focus'" :node="node" :scope="scope" />
 
