@@ -2,8 +2,14 @@ import { HOME, directChat, expect, homeApi, openShell, optInNotifyNudge, shell, 
 
 // Mercbot as an app people install from the website (D-133): the manifest and the service worker, the offline page,
 // Install app and the iPhone guide, Settings → General → Notifications on a device whose push service is a stand-in,
-// the question as Mercbot opens and the bar while they're off, a notification opening its chat, and sharing into a
-// chat. The invitation to install on a phone is install-section.spec.ts (D-157).
+// through push-core's routes (D-262), the question as Mercbot opens and the bar while they're off, a pushed
+// notification shown by JSKIT's worker and opening its chat, and sharing into a chat. The invitation to install on a
+// phone is install-section.spec.ts (D-157).
+
+/** push-core's routes, the signed-in person's own in no home (/api/push…). */
+const pushApi = (page: Page) => homeApi(page, "");
+/** Everything on, text shown, no quiet hours: a person's settings as push-core saves them whole. */
+const DEFAULT_PUSH_SETTINGS = { kindsOff: [], showText: true, quietFrom: null, quietTo: null, timeZone: null };
 
 /**
  * A device whose browser can have notifications: the permission is the browser's question, answered yes, and the push
@@ -171,7 +177,7 @@ test.describe("notifications", () => {
   test("turned on in Settings: this device is kept, a test shows, each setting saves, and the device can be removed", async ({ page }) => {
     await standInPush(page);
     const settings = await openNotifications(page);
-    const api = await homeApi(page);
+    const api = await pushApi(page);
     try {
       const on = settings.getByRole("switch", { name: "Notifications on this device" });
       await expect(on).toHaveAttribute("aria-checked", "false");
@@ -204,7 +210,7 @@ test.describe("notifications", () => {
       await expect(on).toBeFocused();
       await expect(on).toHaveCSS("outline-style", "solid");
       await expect(on).toHaveCSS("outline-width", "2px");
-      expect((await api.get("/push")).devices.map((device: { endpoint: string }) => device.endpoint)).toEqual(["https://fcm.googleapis.com/fcm/send/e2e-device"]);
+      expect((await api.get("/push")).devices.map((device: { kind: string }) => device.kind)).toEqual(["webpush"]);
 
       await settings.getByRole("button", { name: "Send a test notification" }).click();
       await expect.poll(() => page.evaluate(() => (window as unknown as { shown: Array<{ title: string, body: string }> }).shown.map((note) => [note.title, note.body])))
@@ -213,14 +219,14 @@ test.describe("notifications", () => {
       await settings.getByRole("switch", { name: "Messages and mentions" }).click();
       await settings.getByRole("switch", { name: "Show message text" }).click();
       await settings.getByRole("switch", { name: "Quiet hours" }).click();
-      await expect.poll(async () => (await api.get("/push")).settings).toMatchObject({ messages: false, showText: false, quietFrom: "22:00", quietTo: "07:00" });
+      await expect.poll(async () => (await api.get("/push")).settings).toMatchObject({ kindsOff: ["messages"], showText: false, quietFrom: "22:00", quietTo: "07:00" });
 
       await settings.getByRole("button", { name: /^Remove / }).click();
       await expect(on).toHaveAttribute("aria-checked", "false");
       expect((await api.get("/push")).devices).toEqual([]);
     } finally {
       // The fixture home's settings as the other tests find them, whatever failed here.
-      await api.put("/push/settings", { messages: true, showText: true, quietFrom: null, quietTo: null });
+      await api.put("/push/settings", DEFAULT_PUSH_SETTINGS);
     }
   });
 
@@ -228,7 +234,7 @@ test.describe("notifications", () => {
   test("asked about as Mercbot opens, and Turn on keeps this device", async ({ page }) => {
     await standInPush(page);
     await optInNotifyNudge(page);
-    const api = await homeApi(page);
+    const api = await pushApi(page);
     try {
       await openShell(page);
       const ask = page.getByTestId("notify-ask");
@@ -274,16 +280,30 @@ test.describe("notifications", () => {
   });
 });
 
-test("a notification opens its chat, in the window already open", async ({ page, context }) => {
+test("a pushed notification shows with Mercbot's icon, and opening it goes to its chat in the window already open", async ({ page, context }) => {
   const chat = await directChat(page, String((await (await homeApi(page)).get("/bots")).bots[0].id));
   await shellUnderWorker(page);
   const worker = context.serviceWorkers()[0] ?? await context.waitForEvent("serviceworker");
-  // The worker's notificationclick, as the device calls it when the person opens the notification.
-  await worker.evaluate((url) => {
-    const notification = { data: { url }, close: () => {} };
-    const event = Object.assign(new Event("notificationclick"), { notification, waitUntil: (work: Promise<unknown>) => work });
+  const url = `${HOME}?chat=${chat.id}`;
+  // A push as push-core sends it, at the worker as the push service delivers it: JSKIT's worker shows it.
+  const shown = await worker.evaluate(async (message) => {
+    const kept: unknown[] = [];
+    self.registration.showNotification = async (title: string, options?: NotificationOptions) => {
+      kept.push({ title, body: options?.body, tag: options?.tag, icon: options?.icon, badge: options?.badge });
+    };
+    const work: Promise<unknown>[] = [];
+    const event = Object.assign(new Event("push"), { data: { json: () => message }, waitUntil: (done: Promise<unknown>) => work.push(done) });
     self.dispatchEvent(event);
-  }, `${HOME}?chat=${chat.id}`);
+    await Promise.all(work);
+    return kept;
+  }, { kind: "messages", title: "Chef", body: "Dinner at 7?", url, group: `chat-${chat.id}`, badge: 1 });
+  expect(shown).toEqual([{ title: "Chef", body: "Dinner at 7?", tag: `chat-${chat.id}`, icon: "/app-icons/icon-192.png", badge: "/app-icons/badge-96.png" }]);
+  // The worker's notificationclick, as the device calls it when the person opens the notification.
+  await worker.evaluate((page) => {
+    const notification = { data: { url: page, data: {} }, close: () => {} };
+    const event = Object.assign(new Event("notificationclick"), { notification, action: "", waitUntil: (work: Promise<unknown>) => work });
+    self.dispatchEvent(event);
+  }, url);
   await expect(page).toHaveURL(new RegExp(`chat=${chat.id}`, "u"));
   await expect(shell.chat(page)).toBeVisible();
 });
