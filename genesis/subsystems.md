@@ -441,6 +441,7 @@ subsystem write them to the home's Database files.
 - `genesis/program/apps/practice.md`
 - `genesis/program/apps/connected.md`
 - `genesis/program/apps/sending.md`
+- `genesis/program/apps/layers.md`
 
 ### Data owned
 
@@ -465,6 +466,7 @@ subsystem write them to the home's Database files.
 - Table `database` `default` `app_webhook_calls`
 - Table `database` `default` `app_catalogues`
 - Table `database` `default` `app_catalogue_claims`
+- Table `database` `default` `layer_links`
 - Table `database` `default` `any_records`
 - Table `database` `default` `any_links`
 - Table `database` `default` `any_resource_configs`

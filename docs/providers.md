@@ -1,0 +1,84 @@
+# Providers of the calendar and contacts layers
+
+The calendar and contacts layers (D-246 to D-255) keep a home's linked calendars and address books in its shared
+`events` and `contacts` tables, both ways. They never call Google or Microsoft themselves: each provider is one module
+in `packages/bots/src/server` (`googleApps.js`, `microsoftApps.js`) behind a Connect app (`plugins/<id>/plugin.json`),
+and the layers reach it through the bots' connected apps, as the person who linked the calendar or book
+(`layerAccess.js` `layerAsk` → `appConnected.js` `run`). This page is the interface a provider answers, so a new one
+(CalDAV, CardDAV) is one module, its Connect app, a few names and its tests.
+
+## How a call reaches a provider
+
+`layerAsk(owner, action, input)` sends `{ app, action, input, account }` to `connected().run`, where `app` is the
+Connect app the layer's map names for the calendar's or book's provider (`CALENDAR_PROVIDERS` in `calendarSync.js`,
+`CONTACT_PROVIDERS` in `contactsSync.js`) and `account` its account's address ("" for every account). The bots' tools
+pick the account's key and call the module named for that Connect app (`CALENDARS` in `botActions.js`, `CONTACTS` in
+`accountTools.js`, `CONTACT_APPS` in `contactTools.js`). Every module function takes the key first.
+
+What comes back to the layer:
+
+- A read (`calendar_info`, `contacts_info`) answers the function's value as it is.
+- A change (`add_calendar_event`, `change_calendar_event`, `delete_calendar_event`, `contact_change.*`) goes through
+  the person's approvals: `{ status: "done", result }` with the function's value as `result`, or
+  `{ status: "waiting_for_approval" }`, and the layer changes nothing here until it is done.
+- A refusal is `{ error }`. One whose app may not use the Connect app has `code: "apps_connected_not_allowed"`
+  (`scriptConnected.js` `NOT_ALLOWED`), which the parts show as a switch to turn on, not a failure.
+
+## Calendars
+
+| Action | Module function | Takes | Answers |
+| --- | --- | --- | --- |
+| `calendar_info` `calendars` | `listCalendars(key)` | | `[{ id, name, primary?, access, colour?, timeZone }]`, one entry per calendar the account sees; `access` `owner` or `writer` means events can be changed |
+| `calendar_info` `changes` | `calendarChanges(key, …)` | `calendarId`, `syncToken`, `pageToken`, `pageSize` | `{ expired, events, nextPageToken, syncToken }` |
+| `calendar_info` `watch` | `watchCalendar(key, …)` | `calendarId`, `address`, `channelId`, `channelToken` | `{ channelId, resourceId, ends }` |
+| `calendar_info` `stop` | `stopWatching(key, …)` | `channelId`, `resourceId` | `{ stopped: true }` |
+| `add_calendar_event` | `addCalendarEvent(key, …)` | `calendarId`, `title`, `start`, `end` (UTC), `description` | the event, with `id` and `etag` |
+| `change_calendar_event` | `changeCalendarEvent(key, …)` | `eventId`, `calendarId`, `title`, `start?`, `end?`, `description` | the event, with `etag` (or `updated`) |
+| `delete_calendar_event` | `deleteCalendarEvent(key, …)` | `eventId`, `calendarId` | anything; done means gone |
+
+**Changes.** With no `syncToken`, every event from 30 days back; with one, what changed since. One page holds at most
+`pageSize` events and ends with either `nextPageToken` (more to read) or the `syncToken` to ask from next time, never
+both. `expired: true` when the provider forgot the token: the layer reads everything again. Each event is
+`{ id, etag, cancelled, title, start, end, location, description }`: `start` and `end` are ISO times, or dates
+(`2030-03-04`) for an all-day event, `end` the day after its last; `etag` changes whenever the event changes, since the
+layer skips an event whose `etag` it already holds (so its own change coming back changes nothing). A repeating event
+comes one occurrence at a time.
+
+**Notices.** `watch` asks the provider to POST to `address` (the platform's, `/api/hooks/layers/<home>.<calendar>.<seal>`,
+`layerSchedule.js`) when the calendar changes, carrying `channelToken` where the provider can. The address is the proof:
+the route only brings that calendar's sync forward, so a provider's notice body is never read. A provider that checks the
+address first by sending `validationToken` gets it back as plain text (Microsoft's check). `ends` is when the channel
+stops by itself; the layer asks again a day before. A provider with no notices refuses `watch` with `{ error }`: the
+calendar then syncs every 15 minutes, and its row says so.
+
+## Contacts
+
+| Action | Module function | Takes | Answers |
+| --- | --- | --- | --- |
+| `contacts_info` `books` | `addressBooks(key)` | | `[{ id, name, count, primary }]`: the account's whole contacts (`primary`) and its groups or folders |
+| `contacts_info` `changes` | `contactChanges(key, …)` | `bookId`, `syncToken`, `pageToken`, `pageSize` | `{ expired, contacts, nextPageToken, syncToken }` |
+| `contact_change.change` | `updateContact(key, …)` | `contactId`, `bookId`, `changes` | the contact, with `etag` |
+| `contact_change.add` | `createContact(key, …)` | `bookId`, `changes` | the contact, with `id` and `etag` |
+| `contact_change.remove` | `deleteContact(key, …)` | `contactId` | anything; done means gone |
+
+**Changes** page as a calendar's do. Each contact is `{ id, etag, removed?, name, firstName, lastName, emails, phones,
+organisation, role, address, birthday }`, `emails` and `phones` lists (the layer keeps the first of each), `organisation`
+a name (the layer finds or adds the home's organisation), `birthday` `YYYY-MM-DD` or "". A contact deleted, or no longer
+in the book, comes `removed: true`.
+
+**Writing.** `changes` holds only the fields being changed, by these names: `name`, `firstName`, `lastName`, `email`,
+`phone`, `organisation` (a name), `role`, `address`, `birthday` ("" clears one). A provider changes exactly those and
+keeps what the person has there that the home doesn't: other emails and phones stay, the new one first.
+
+## Adding a provider
+
+1. Its module in `packages/bots/src/server`, answering the functions above for the layer it serves, with its tests
+   against a stand-in for the service (as `googleApps.test.js`).
+2. Its Connect app (`plugins/<id>/plugin.json`): the actions above as switches, and the access each needs.
+3. Its name in the maps: the layer's (`CALENDAR_PROVIDERS` / `CONTACT_PROVIDERS`) and the bots' (`CALENDARS`,
+   `CONTACTS`, `CONTACT_APPS`); as a choice of the catalog's `provider` field (`calendars.json`, `address_books.json`);
+   and in the reads of linked rows, which name the providers (`calendarSync.js` `catchUp` and `available`,
+   `contactsSync.js` and `homeLayers.js` `LINKED_WHERE`).
+4. A layer test with its stand-in answering as above (as `calendarSync.test.js`, `contactsSync.test.js`).
+
+The parts show each provider with its Connect app's logo (`layerPart.js` `providerLogo`), so they need nothing more.
