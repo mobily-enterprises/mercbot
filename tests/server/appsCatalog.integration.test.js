@@ -52,7 +52,7 @@ test("a home's own table of a shared table's key is reused: it keeps its fields 
   assert.deepEqual(made, ["organisations"]);
   const fieldKeys = table.fields.filter((field) => !field.obsolete).map((field) => field.key);
   assert.deepEqual(fieldKeys, [
-    "name", "company", "stage", "first_name", "last_name", "photo", "organisation", "role", "email", "phone", "mobile", "address", "website", "birthday", "tags", "owner", "last_contacted", "notes"
+    "name", "company", "stage", "first_name", "last_name", "photo", "organisation", "role", "email", "phone", "mobile", "address", "website", "birthday", "tags", "owner", "last_contacted", "notes", "comes_from"
   ], "nothing removed or renamed, the catalog's other fields added after");
   const kept = await gate.get(ctx, "contacts", ann.id);
   assert.equal(kept[table.fields.find((field) => field.key === "company").id], "Acme");

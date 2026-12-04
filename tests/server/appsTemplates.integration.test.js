@@ -33,7 +33,7 @@ test("installing ready-made apps", async (context) => {
     // shared deals, and each contact's pipeline is a one-to-one extension of them.
     const contactKeys = (await tables()).contacts;
     assert.deepEqual(contactKeys.slice(0, 3), ["name", "birthday", "stage"], "kept its fields");
-    assert.deepEqual(contactKeys.slice(3), ["first_name", "last_name", "photo", "organisation", "role", "email", "phone", "mobile", "address", "website", "tags", "owner", "last_contacted", "notes"], "gained the shared table's");
+    assert.deepEqual(contactKeys.slice(3), ["first_name", "last_name", "photo", "organisation", "role", "email", "phone", "mobile", "address", "website", "tags", "owner", "last_contacted", "notes", "comes_from"], "gained the shared table's");
     assert.deepEqual((await tables()).deals, ["title", "contact", "organisation", "amount", "stage", "closes", "owner"]);
     assert.deepEqual((await tables()).crm_contacts, ["contact", "stage", "source", "value", "next_step", "next_step_date"]);
   });
@@ -137,7 +137,7 @@ test("Contacts and To-dos install on the shared tables, and their screens find w
   const contacts = (await registry.loadTables(options)).find((table) => table.key === "contacts");
   const keys = contacts.fields.filter((field) => !field.obsolete).map((field) => field.key);
   assert.deepEqual(keys.slice(0, 3), ["name", "company", "stage"], "kept as they were");
-  assert.deepEqual(keys.slice(3), ["first_name", "last_name", "photo", "organisation", "role", "email", "phone", "mobile", "address", "website", "birthday", "tags", "owner", "last_contacted", "notes"], "and gained the shared table's");
+  assert.deepEqual(keys.slice(3), ["first_name", "last_name", "photo", "organisation", "role", "email", "phone", "mobile", "address", "website", "birthday", "tags", "owner", "last_contacted", "notes", "comes_from"], "and gained the shared table's");
   const general = (await gate.read(ctx, "todo_lists")).records[0];
 
   await gate.update(ctx, "contacts", ann.id, { tags: ["vip"], owner: String(userId) });
@@ -198,7 +198,7 @@ test("the CRM keeps each contact's pipeline in its extension, one row per contac
   assert.equal(kept[contacts.fields.find((field) => field.key === "stage").id], "Customer", "nothing removed");
 
   // "Add a lead" on Ana's page, twice: the second is refused.
-  const add = { slug: installed.app.slug, screen: "contact", path: "content/10/content/0/buttons/0/do", params: { id: ana.id }, values: { stage: "Lead" } };
+  const add = { slug: installed.app.slug, screen: "contact", path: "content/11/content/0/buttons/0/do", params: { id: ana.id }, values: { stage: "Lead" } };
   await runtime.action(ctx, add);
   await assert.rejects(runtime.action(ctx, add), { code: "apps_link_unique_taken" });
   const leads = (await runtime.query(ctx, { slug: installed.app.slug, screen: "pipeline", query: "crm_contacts_shown" })).records;

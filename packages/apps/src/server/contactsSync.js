@@ -29,8 +29,14 @@ const FIELD_NAMES = Object.freeze({
 });
 const LINKED_WHERE = { where: "=provider == params.google || provider == params.outlook", params: { google: "Google", outlook: "Outlook" } };
 
+/**
+ * Where a contact comes from, in the person's words (D-249's source, shown by every app using the home's contacts):
+ * its account and address book, "Google Contacts: pat@example.com · Work".
+ */
+export const sourceWords = (book) => `${book.account} · ${book.name}`;
+
 /** A provider's contact as the home's contact's fields, its organisation the home's record of that name. */
-function contactValues(contact, organisations) {
+function contactValues(contact, organisations, book) {
   const name = contact.name || [contact.firstName, contact.lastName].filter(Boolean).join(" ") || contact.emails?.[0] || contact.phones?.[0] || "(no name)";
   return {
     name,
@@ -41,7 +47,8 @@ function contactValues(contact, organisations) {
     organisation: contact.organisation ? organisations.get(contact.organisation) || null : null,
     role: contact.role || "",
     address: contact.address || "",
-    birthday: contact.birthday || null
+    birthday: contact.birthday || null,
+    comes_from: sourceWords(book)
   };
 }
 
@@ -96,7 +103,7 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
     const sourceChanges = [];
     const toMake = [];
     for (const contact of kept) {
-      const values = contactValues(contact, organisations);
+      const values = contactValues(contact, organisations, book);
       const source = sources.get(String(contact.id));
       if (source) {
         contactChanges.push({ id: source.contact, values });

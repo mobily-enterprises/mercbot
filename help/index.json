@@ -49,7 +49,8 @@
         { "slug": "apps-logic", "title": "Logic: formulas, scripts and automations", "words": 1300 },
         { "slug": "apps-versions", "title": "Versions, activity and undoing changes", "words": 1200 },
         { "slug": "apps-templates", "title": "App templates", "words": 900 },
-        { "slug": "apps-calendars", "title": "Calendars in your apps", "words": 500 }
+        { "slug": "apps-calendars", "title": "Calendars in your apps", "words": 500 },
+        { "slug": "apps-contacts", "title": "Contacts in your apps", "words": 550 }
       ]
     },
     {

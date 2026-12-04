@@ -206,7 +206,11 @@
               "notes"
             ],
             "search": "Find a contact",
-            "empty": "No contacts yet: add one with the button."
+            "empty": "No contacts yet: add one with the button.",
+            "chip": {
+              "value": "=row.comes_from.startsWith(\"Google\") ? \"Google\" : (row.comes_from.startsWith(\"Outlook\") ? \"Outlook\" : \"\")",
+              "tone": "neutral"
+            }
           }
         ]
       },
@@ -254,7 +258,13 @@
               "phone",
               "notes"
             ],
-            "remove": true
+            "remove": true,
+            "chips": [
+              {
+                "value": "=row.comes_from != \"\" ? row.comes_from : \"Added here\"",
+                "tone": "neutral"
+              }
+            ]
           },
           {
             "type": "records",
@@ -678,6 +688,61 @@
                     "stage": "Won"
                   }
                 }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Each contact says where it comes from, or that it was added here",
+        "given": [
+          {
+            "table": "contacts",
+            "values": {
+              "name": "Ana Ruiz",
+              "comes_from": "Google Contacts: pat@example.com · Work"
+            }
+          },
+          {
+            "table": "contacts",
+            "values": {
+              "name": "Bo Lind"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "contacts",
+            "expect": {
+              "shows": [
+                "Ana Ruiz",
+                "Google",
+                "Bo Lind"
+              ]
+            }
+          },
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Ana Ruiz"
+            },
+            "expect": {
+              "shows": [
+                "Google Contacts: pat@example.com · Work"
+              ]
+            }
+          },
+          {
+            "screen": "contacts"
+          },
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Bo Lind"
+            },
+            "expect": {
+              "shows": [
+                "Added here"
               ]
             }
           }

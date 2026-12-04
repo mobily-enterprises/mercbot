@@ -1,5 +1,5 @@
 import { CALENDAR_PROVIDERS, LINKED, createCalendarSync } from "./calendarSync.js";
-import { CONTACT_PROVIDERS, LINKED_BOOKS, createContactsSync } from "./contactsSync.js";
+import { CONTACT_PROVIDERS, LINKED_BOOKS, createContactsSync, sourceWords } from "./contactsSync.js";
 import { homeIdOf } from "./callOptions.js";
 import { layerAsk, layerRecords } from "./layerAccess.js";
 import { layerTableOf } from "./tableCatalog.js";
@@ -243,8 +243,11 @@ export function withLayerWrites(gate, { registry, connected, systemContext, sche
     if (there?.notify) stopped(there);
     const record = await gate.create(ctx, tableIdOrKey, input, options);
     const source = there && { contact: record.id, address_book: there.book.id, external_id: there.externalId, version: there.version };
-    if (source) await recordsOf(ctx, tables)("create", "contact_sources", source);
-    return record;
+    if (!source) return record;
+    const rec = recordsOf(ctx, tables);
+    await rec("create", "contact_sources", source);
+    await rec("update", "contacts", String(record.id), { comes_from: sourceWords(there.book) });
+    return gate.get(ctx, tableIdOrKey, String(record.id));
   }
 
   async function markObsolete(ctx, tableIdOrKey, id, options) {

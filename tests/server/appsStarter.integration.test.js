@@ -27,7 +27,7 @@ test("a home's first open", async (context) => {
   await context.test("it adds the shared tables they use and List items, with no records", async () => {
     const tables = (await capability.registry.loadTables(options)).filter((table) => !table.obsolete).map((table) => table.key).sort();
     // List items (D-141), the shared table every simple list uses, is there from the start, empty, so the Data tab shows it.
-    assert.deepEqual(tables, ["contacts", "departments", "list_items", "organisations", "todo_lists", "todos"]);
+    assert.deepEqual(tables, ["address_books", "contact_sources", "contacts", "departments", "list_items", "organisations", "todo_lists", "todos"]);
     for (const key of ["contacts", "list_items"]) assert.equal((await capability.gate.read({ options, actor: { type: "person", id: userId } }, key)).total, 0, `${key} empty`);
   });
 

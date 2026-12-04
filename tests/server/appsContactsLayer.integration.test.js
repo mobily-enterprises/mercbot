@@ -16,7 +16,7 @@ import { withLayerWrites } from "../../packages/apps/src/server/layerWrites.js";
 // appConnected.js's `run` does.
 
 const catalog = (key) => JSON.parse(readFileSync(new URL(`../../packages/apps/catalog/${key}.json`, import.meta.url), "utf8"));
-const CONTACT_FIELDS = ["name", "first_name", "last_name", "email", "phone", "organisation", "role", "address", "birthday", "notes"];
+const CONTACT_FIELDS = ["name", "first_name", "last_name", "email", "phone", "organisation", "role", "address", "birthday", "notes", "comes_from"];
 const BOOK_SIZE = 200;
 const person = (index) => ({
   id: `people/c${index}`,
@@ -130,7 +130,10 @@ test("the Address books part reads a whole address book into the home's contacts
   assert.deepEqual(await ask("sync", { id: linked.id }), { changed: 50, done: true, total: BOOK_SIZE });
   const contacts = await all("contacts");
   assert.equal(contacts.length, BOOK_SIZE + 1, "one contact each, and the home's own beside them, never merged");
-  assert.deepEqual(contacts.filter((contact) => contact.email === "p7@example.com").map((contact) => contact.name).sort(), ["Person 7", "Person Seven (from the fair)"]);
+  assert.deepEqual(contacts.filter((contact) => contact.email === "p7@example.com").map((contact) => [contact.name, contact.comes_from ?? ""]).sort(), [
+    ["Person 7", "Google Contacts: pat@example.com · My Contacts"],
+    ["Person Seven (from the fair)", ""]
+  ], "each says where it comes from; the home's own, nowhere");
   assert.deepEqual((await all("organisations")).map((organisation) => organisation.name).sort(), ["Org 0", "Org 1", "Org 2", "Org 3"]);
   const sources = await all("contact_sources");
   assert.equal(sources.length, BOOK_SIZE);
@@ -191,6 +194,7 @@ test("the Address books part reads a whole address book into the home's contacts
   const bo = await through.create(ctx, "contacts", { name: "Bo", email: "bo@example.com" });
   assert.deepEqual(google.writes.at(-1), ["contact_change.add", undefined, { name: "Bo", email: "bo@example.com" }]);
   assert.equal((await all("contact_sources")).filter((source) => String(source.contact?.id) === String(bo.id)).length, 1);
+  assert.equal((await all("contacts")).find((contact) => contact.id === String(bo.id)).comes_from, "Google Contacts: pat@example.com · My Contacts");
   assert.deepEqual(await ask("newContacts", { id: "" }), { newContacts: null });
   const cy = await through.create(ctx, "contacts", { name: "Cy" });
   assert.equal((await all("contact_sources")).some((source) => String(source.contact?.id) === String(cy.id)), false);

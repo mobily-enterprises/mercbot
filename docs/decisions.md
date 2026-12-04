@@ -8885,6 +8885,10 @@ linking limited to one contact group when wanted.*
 - **In from its book** (`contactsSync.js`): a provider's change comes in to its contact; one the book no longer has is put
   away with its source. Changes made here go back to the book too (D-253). An organisation is the home's record of that name, made once. A page of 50 is a few calls (createMany, updateMany),
   never one a contact, and the layer's record calls have their own allowance (1,000 a run), since a book holds thousands.
+- **Where each comes from** (`contacts.comes_from`, "Comes from", a field the layer keeps): its account and address book
+  ("Google Contacts: pat@example.com · Work"), empty for the home's own. Contacts and CRM show Google or Outlook beside
+  each contact in their lists and the whole words on its page ("Added here" for the home's own), and the Contacts app has
+  the Address books screen, its part. A list reads it with the contact, so it costs nothing more.
 - **Apps use it as `addressBooks`** (`scriptAddressBooks.js`, buttons and jobs: `available`, `link`, `unlink`, `sync`,
   `catchUp`), and both layers sit behind `scriptLayers.js`. **The ready-made Address books part** (`address_books`,
   `AppAddressBooks.vue`, `POST …/apps/:slug/address-books`, `layerParts.js` with the Calendars part's): each account a

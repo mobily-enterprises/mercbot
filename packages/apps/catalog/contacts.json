@@ -21,7 +21,8 @@
     "organisation",
     "role",
     "address",
-    "birthday"
+    "birthday",
+    "comes_from"
   ],
   "fields": [
     {
@@ -105,6 +106,11 @@
       "key": "notes",
       "type": "longtext",
       "label": "Notes"
+    },
+    {
+      "key": "comes_from",
+      "type": "text",
+      "label": "Comes from"
     }
   ]
 }

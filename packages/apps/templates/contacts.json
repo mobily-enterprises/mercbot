@@ -13,7 +13,9 @@
   "description": "The home's people and organisations in one place: find anyone, see who you haven't spoken to for a while, and keep each person's to-dos and organisation together.",
   "uses": [
     "contacts",
-    "todos"
+    "todos",
+    "address_books",
+    "contact_sources"
   ],
   "tables": [],
   "definition": {
@@ -41,6 +43,12 @@
           "screen": "organisations",
           "label": "Orgs",
           "icon": "shop"
+        },
+        {
+          "screen": "books",
+          "label": "Address books",
+          "icon": "person",
+          "settings": true
         }
       ]
     },
@@ -120,7 +128,11 @@
               "owner",
               "notes"
             ],
-            "empty": "No one yet: add the people you know."
+            "empty": "No one yet: add the people you know.",
+            "chip": {
+              "value": "=row.comes_from.startsWith(\"Google\") ? \"Google\" : (row.comes_from.startsWith(\"Outlook\") ? \"Outlook\" : \"\")",
+              "tone": "neutral"
+            }
           },
           {
             "type": "supporting",
@@ -170,6 +182,10 @@
               {
                 "value": "=row.last_contacted == \"\" ? \"Never contacted\" : (daysSince(row.last_contacted) >= 60 ? \"Due a catch-up\" : \"In touch\")",
                 "tone": "=row.last_contacted == \"\" ? \"neutral\" : (daysSince(row.last_contacted) >= 60 ? \"warning\" : \"success\")"
+              },
+              {
+                "value": "=row.comes_from != \"\" ? row.comes_from : \"Added here\"",
+                "tone": "neutral"
               }
             ],
             "notices": [
@@ -535,6 +551,14 @@
             ]
           }
         ]
+      },
+      "books": {
+        "content": [
+          {
+            "type": "address_books",
+            "title": "Your address books"
+          }
+        ]
       }
     },
     "tests": [
@@ -877,6 +901,61 @@
               "shows": [
                 "Send the quote",
                 "To do · due 10 Jun 2026"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Each contact says where it comes from, or that it was added here",
+        "given": [
+          {
+            "table": "contacts",
+            "values": {
+              "name": "Ana Ruiz",
+              "comes_from": "Google Contacts: pat@example.com · Work"
+            }
+          },
+          {
+            "table": "contacts",
+            "values": {
+              "name": "Bo Lind"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "people",
+            "expect": {
+              "shows": [
+                "Ana Ruiz",
+                "Google",
+                "Bo Lind"
+              ]
+            }
+          },
+          {
+            "press": "content/2/onOpen",
+            "row": {
+              "name": "Ana Ruiz"
+            },
+            "expect": {
+              "shows": [
+                "Google Contacts: pat@example.com · Work"
+              ]
+            }
+          },
+          {
+            "screen": "people"
+          },
+          {
+            "press": "content/2/onOpen",
+            "row": {
+              "name": "Bo Lind"
+            },
+            "expect": {
+              "shows": [
+                "Added here"
               ]
             }
           }

@@ -4,6 +4,7 @@ What's new in Mercbot, newest first. To see which version you're using, open the
 
 ## 4 December 2026
 
+- **Contacts from Google and Outlook:** the Contacts app's **Address books** screen links your Google or Outlook address books, a whole account or one group such as Work, and their contacts come into the home, kept in step both ways. **Contacts** and **CRM** show where each contact comes from, or that it was added here.
 - **Calendar links your calendars by picking them:** the Calendar app's **Calendars** screen lists your connected Google and Outlook calendars, each in its own colour: switch one on and its events come in, kept in step both ways. **Today** shows each event in its calendar's colour, and an event's page says which calendar it's in. An existing Calendar takes its linked Google calendars with it when it updates.
 
 ## 3 December 2026
