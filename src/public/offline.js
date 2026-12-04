@@ -33,6 +33,7 @@ function createReconnecting() {
       showTrying(true);
       try {
         // Any answer means Mercbot is reachable again, a sign-in page's redirect too; only a network error doesn't.
+        // readable-check: allow no-raw-network - platform object: the offline page, a plain file the server serves, asks its own address again, with no page client to import
         await fetch(location.href, { cache: "no-store", redirect: "manual" });
         location.reload();
         return;

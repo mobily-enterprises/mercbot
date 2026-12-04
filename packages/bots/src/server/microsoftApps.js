@@ -633,6 +633,51 @@ export async function forwardEmail(key, id, { to, note = "" }) {
 }
 
 /** People in the person's Outlook contacts whose name starts with the words given. */
+/** An Outlook address as one line. */
+const addressLine = (address) => [address?.street, address?.city, address?.state, address?.postalCode, address?.countryOrRegion].filter(Boolean).join(", ");
+/** One Outlook contact as an app keeps a contact in sync (the contacts layer, D-249), in Google's shape. */
+function syncedContact(contact) {
+  if (contact["@removed"]) return { id: contact.id, etag: "", removed: true, name: "", firstName: "", lastName: "", emails: [], phones: [], organisation: "", role: "", address: "", birthday: "" };
+  return {
+    id: contact.id,
+    etag: contact["@odata.etag"] || contact.changeKey || "",
+    removed: false,
+    name: contact.displayName || "",
+    firstName: contact.givenName || "",
+    lastName: contact.surname || "",
+    emails: (contact.emailAddresses || []).map((entry) => entry.address).filter(Boolean),
+    phones: [contact.mobilePhone, ...(contact.businessPhones || []), ...(contact.homePhones || [])].filter(Boolean),
+    organisation: contact.companyName || "",
+    role: contact.jobTitle || "",
+    address: addressLine(contact.businessAddress) || addressLine(contact.homeAddress) || addressLine(contact.otherAddress),
+    birthday: contact.birthday ? String(contact.birthday).slice(0, 10) : ""
+  };
+}
+
+/** The person's address books (the contacts layer, D-249): their main Contacts, then the folders they made. */
+export async function addressBooks(key) {
+  const { value = [] } = await call(key, "/contactFolders?$top=100&$select=id,displayName");
+  return [{ id: "contacts", name: "Contacts", count: null, primary: true }, ...value.map((folder) => ({ id: folder.id, name: folder.displayName || "", count: null, primary: false }))];
+}
+
+/**
+ * One page of what changed in an address book (the contacts layer, D-249), as Google's `contactChanges` answers: Graph's
+ * contacts delta for the main Contacts or a folder, `@odata.nextLink` the next page, `@odata.deltaLink` the position to
+ * ask from next time, `@removed` a contact gone, 410 `expired`.
+ */
+export async function contactChanges(key, { bookId = "contacts", syncToken = "", pageToken = "", pageSize = 100 }) {
+  const size = Math.min(Math.max(Number(pageSize) || 100, 1), 999);
+  const start = bookId === "contacts" ? "/contacts/delta" : `/contactFolders/${encodeURIComponent(bookId)}/contacts/delta`;
+  let answer;
+  try {
+    answer = await call(key, pageToken || syncToken || start, { headers: { prefer: `odata.maxpagesize=${size}` } });
+  } catch (error) {
+    if (error?.status === 410) return { expired: true, contacts: [], nextPageToken: "", syncToken: "" };
+    throw error;
+  }
+  return { expired: false, contacts: (answer.value || []).map(syncedContact), nextPageToken: answer["@odata.nextLink"] || "", syncToken: answer["@odata.nextLink"] ? "" : answer["@odata.deltaLink"] || "" };
+}
+
 export async function findContacts(key, name) {
   const term = String(name).replace(/'/gu, "''");
   const filter = ["displayName", "givenName", "surname"].map((field) => `startswith(${field},'${term}')`).join(" or ");

@@ -518,6 +518,19 @@ export function createScreenRuntime({
   }
 
   /**
+   * An Address books part's ask of the contacts layer (D-249, `path` the part): what it answers, or null when it was
+   * refused, which the frame's snackbar says.
+   */
+  async function addressBooks(path, op, input = {}) {
+    try {
+      return await api.addressBooks(slug, { screen: screenKey, path, op, input });
+    } catch (error) {
+      onError(error);
+      return null;
+    }
+  }
+
+  /**
    * A card moved on a board, calendar or timeline (`path`: the part): to a board's choice, or by `to` days. The screen
    * reads its lists again either way, so a refused move goes back where it was; answers whether it moved.
    */
@@ -627,7 +640,7 @@ export function createScreenRuntime({
   const moves = Boolean(api.move) && !readOnly;
   return {
     slug, state, data, grandTotals, attention, loading, busy, dialogs, forms, tables, people, screen, screenKey, screens, tableNamed, queryTable, referenced, evaluate,
-    rowScope, load, loadAll, reloadChanged, run, move, moves, linkChoices, calendars, lists, browse, showMore, showDays, followState, stop, signal: reading.signal, version,
+    rowScope, load, loadAll, reloadChanged, run, move, moves, linkChoices, calendars, addressBooks, lists, browse, showMore, showDays, followState, stop, signal: reading.signal, version,
     filtering, clearFilters,
     attachesFiles, filesOnNew, attachNew, showsPictures
   };

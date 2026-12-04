@@ -8,7 +8,7 @@ import test, { after, before } from "node:test";
 import { discoverInstalledPackages } from "@jskit-ai/kernel/server/support";
 
 // Every start discovers the installed JSKIT packages by walking the dependency graph from the app's package.json
-// (the kernel's walkInstalledPackages, patched: patches/@jskit-ai+kernel+0.2.39.patch). Mercbot's graph is 578
+// (the kernel's walkInstalledPackages, patched: patches/@jskit-ai+kernel+0.2.43.patch). Mercbot's graph is 578
 // manifests; read one after another they took ~570 ms of every start. The walk reads every queued package's manifest
 // at once and still takes them in the queue's order, so it finds the same packages, from the same places.
 

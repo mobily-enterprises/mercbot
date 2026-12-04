@@ -1,4 +1,5 @@
 <script setup>
+import { serverUrl } from "@jskit-ai/http-web/client";
 import { computed } from "vue";
 import { ON_IDENTITY, PAPER } from "@/theme/palettes.js";
 
@@ -43,7 +44,7 @@ const style = computed(() => {
 
 <template>
   <span class="mb-plugin-logo" :style="style" aria-hidden="true">
-    <img v-if="plugin.logo" :src="`/api/plugins/${plugin.id}/logo.svg`" alt="" :width="Math.round(size * 0.55)" :height="Math.round(size * 0.55)">
+    <img v-if="plugin.logo" :src="serverUrl(`/api/plugins/${plugin.id}/logo.svg`)" alt="" :width="Math.round(size * 0.55)" :height="Math.round(size * 0.55)">
     <img v-else-if="plugin.logoImage" :src="plugin.logoImage" alt="" :width="Math.round(size * 0.7)" :height="Math.round(size * 0.7)">
     <v-icon v-else :icon="icon" :size="Math.round(size * 0.5)" :color="ON_IDENTITY" />
   </span>

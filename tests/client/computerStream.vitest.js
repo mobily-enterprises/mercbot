@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { computerApi, computerKey, screenshotUrl, useComputerStream } from "../../src/components/mercbot/computerApi.js";
 import { openOnComputer } from "../../src/components/mercbot/filesApi.js";
 import { setCurrentHome } from "../../src/components/mercbot/homeApi.js";
+import { streamsOpened } from "./fakeEvents.js";
 
 // A computer's live stream follows which chat's computer is shown, not the value naming it (the person, 1 Dec: the
 // "Your turn" card's screen went black for a second or two each time the chat changed, as the timeline handed it a
@@ -25,6 +26,7 @@ beforeEach(() => {
   vi.stubGlobal("EventSource", class {
     constructor(url) { this.url = url; opened.push(this); }
     addEventListener() {}
+    removeEventListener() {}
     close() { this.closed = true; }
   });
 });
@@ -37,9 +39,11 @@ describe("a computer's live stream", () => {
     scope.run(() => useComputerStream(chatId, ref(true)));
     chatId.value = 12;
     await nextTick();
+    await streamsOpened();
     expect(opened.map((source) => [source.url, Boolean(source.closed)])).toEqual([["/api/w/rossi/chats/12/computer/stream", false]]);
     chatId.value = "13";
     await nextTick();
+    await streamsOpened();
     expect(opened.map((source) => [source.url, Boolean(source.closed)])).toEqual([
       ["/api/w/rossi/chats/12/computer/stream", true],
       ["/api/w/rossi/chats/13/computer/stream", false]
@@ -84,16 +88,19 @@ describe("a computer's live stream named another chat", () => {
     vi.stubGlobal("EventSource", class {
       constructor(url) { this.url = url; this.heard = {}; streams.push(this); }
       addEventListener(kind, listener) { this.heard[kind] = listener; }
+      removeEventListener() {}
       close() { this.closed = true; }
     });
     const chatId = ref("12");
     const scope = effectScope();
     const stream = scope.run(() => useComputerStream(chatId, ref(true)));
+    await streamsOpened();
     streams[0].heard.state({ data: JSON.stringify({ state: "awake", url: "/vnc/12", error: "" }) });
     expect([stream.state.value, stream.url.value]).toEqual(["awake", "/vnc/12"]);
     chatId.value = "13";
     await nextTick();
     expect([stream.state.value, stream.url.value, stream.error.value]).toEqual(["asleep", "", ""]);
+    await streamsOpened();
     streams[1].heard.state({ data: JSON.stringify({ state: "waking" }) });
     expect([stream.state.value, stream.url.value]).toEqual(["waking", ""]);
     scope.stop();

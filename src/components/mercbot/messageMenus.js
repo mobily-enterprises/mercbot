@@ -1,3 +1,6 @@
+import { appFetch } from "@jskit-ai/http-runtime/client";
+import { serverUrl } from "@jskit-ai/http-web/client";
+
 // Acting on a message in the chat: the reactions a bot's message offers, and the
 // right-click menus of a message and of a picture.
 
@@ -43,7 +46,8 @@ export function pictureMenuItems(picture, { copyPicture, savePicture }) {
 
 /** A picture's file as PNG, which every browser's clipboard takes; other kinds are drawn again as PNG. */
 async function pngOf(src) {
-  const response = await fetch(src, { credentials: "include" });
+  // A server's picture from the server (inside an app too); one already whole (a data: or blob: address) as it is.
+  const response = await appFetch(src.startsWith("/") ? serverUrl(src) : src, { credentials: "include" });
   if (!response.ok) throw new Error(`The picture didn't load (${response.status}).`);
   const blob = await response.blob();
   if (blob.type === "image/png") return blob;

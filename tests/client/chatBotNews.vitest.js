@@ -5,7 +5,7 @@ import { setCurrentHome } from "../../src/components/mercbot/homeApi.js";
 import { useChatEvents } from "../../src/components/mercbot/useChatEvents.js";
 import { useChatMessages } from "../../src/components/mercbot/useChatMessages.js";
 import { useArchivedChats } from "../../src/components/mercbot/useArchivedChats.js";
-import { FakeEvents } from "./fakeEvents.js";
+import { FakeEvents, streamsOpened } from "./fakeEvents.js";
 import { nextTurn } from "./settle.js";
 
 // News that one of the home's bots changed (renamed, a new face) reaches a page whose list has 300 chats, 3 of them
@@ -63,6 +63,7 @@ async function renamedBot() {
   });
   const before = new Map(chats.value.map((chat) => [chat.id, chat]));
   for (const id of HOLDING) world.chats.set(id, chatView(id, "Ottilie"));
+  await streamsOpened();
   world.requests.length = 0;
   FakeEvents.opened.at(-1).send("bot", { botId: 9, change: "changed" });
   await nextTurn();

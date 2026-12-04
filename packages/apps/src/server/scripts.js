@@ -20,7 +20,7 @@ import { nextSlot } from "./scriptSchedule.js";
 import { GateError } from "./validate.js";
 import { createWebAccess } from "./webAccess.js";
 import { createAppWebhooks } from "./appWebhooks.js";
-import { createScriptCalendars } from "./scriptCalendars.js";
+import { LAYERS, createScriptLayers } from "./scriptLayers.js";
 
 // Scripts (D-35, owner 2026-10-29: "make it powerful"). The Builder writes them with tests; people
 // read them. Five kinds: `action` (a button runs it), `source` (data for a screen), `rule` (runs
@@ -258,7 +258,7 @@ export function createScripts({
 }) {
   const { apps: appRows, appScripts, appScriptRuns, appScriptRounds, auditEvents } = resources;
   const connectedApps = createScriptConnected({ resources, systemContext, connected });
-  const calendars = createScriptCalendars({ connectedApps, webhooks });
+  const layers = createScriptLayers({ connectedApps, webhooks });
   const { whoActed, personOfRun } = createScriptPeople({ roleOf });
   const aiWork = createScriptAi({ resources, systemContext, registry, homeBots });
   const documents = createScriptDocs({ gate, homeZone });
@@ -467,8 +467,9 @@ export function createScripts({
     const tableFor = async (key) => (await gate.tableFor(String(key), ctx.options)).table;
     const groupedQuery = groupedQueryFor(ctx, row, tableFor);
     const webhookCall = webhooks.forRun(ctx, row, tableFor);
-    // The calendar layer (D-246): its record calls are the run's own, counted as the script's are.
-    const calendarsCall = calendars.forRun({ ctx, limits, row, call: (...args) => call(...args), webhookCall, personOfRun });
+    // The home's layers (D-246, D-249): calendars' record calls are the run's own, address books' have their own allowance.
+    const hostWith = (data) => realHost(ctx, { ...limits, data }, row);
+    const layerCall = layers.forRun({ ctx, limits, row, call: (...args) => call(...args), hostWith, webhookCall, personOfRun });
     const call = async (group, name, args) => {
       const refusal = ctx.readOnly ? readOnlyRefusal(group, name, args) : null;
       if (refusal) throw new Error(refusal);
@@ -481,7 +482,7 @@ export function createScripts({
       if (group === "notify") return sending.fromRun(ctx, row.appId, name, args[0]);
       if (group === "people") return personOfRun(ctx, row);
       if (group === "webhooks") return webhookCall(name, args);
-      if (group === "calendars") return calendarsCall(name, args);
+      if (LAYERS.includes(group)) return layerCall(group, name, args);
       if (group === "web") return webCall(args);
       if ((data += callCost(name, args)) > limits.data) throw new Error(`at most ${limits.data} record calls per run`);
       if (name === "query") return groupedQuery(args[0]);
@@ -528,8 +529,8 @@ export function createScripts({
     };
     return call;
   }
-  // The calendar layer's host as a screen's Calendars part asks it, as its member (calendarPart.js, D-246).
-  const calendarsFor = (ctx, row) => (name, args) => realHost(ctx, LIMITS.run, row)("calendars", name, args);
+  // A layer's host as a screen's Calendars or Address books part asks it, as its member (layerParts.js).
+  const layerFor = (group, ctx, row) => (name, args) => realHost(ctx, LIMITS.run, row)(group, name, args);
 
   /**
    * One real run, recorded in the script's runs. `via` says what started it. A run for a visitor's
@@ -822,7 +823,7 @@ export function createScripts({
     overview,
     runNamed,
     runTool,
-    calendarsFor,
+    layerFor,
     beforeSave,
     beforeSaveEach,
     functionsFor,

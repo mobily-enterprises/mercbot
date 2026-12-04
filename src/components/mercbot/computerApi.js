@@ -1,3 +1,4 @@
+import { openStream } from "./eventStream.js";
 import { httpClient as client } from "./httpClient.js";
 import { onBeforeUnmount, ref, watch } from "vue";
 import { homePath } from "./homeApi.js";
@@ -43,14 +44,10 @@ export function afterStateChange(previous, current, error, failing) {
   return failing ? "" : "wake";
 }
 
-// How long a live stream the browser gave up on waits before it's opened again. The browser reconnects by itself when
-// a stream just ends (a server draining hands its pages to another, D-15); it gives up when the answer isn't a stream
-// (a proxy's 502 while a server starts, say), and the screen would then keep its last state for good.
-export const STREAM_RETRY_MS = 5000;
-
 /**
- * Live state and address of a chat's computer while `active` is true. The screen is VNC. A stream the browser gave up
- * on is opened again after STREAM_RETRY_MS, while the screen is still shown.
+ * Live state and address of a chat's computer while `active` is true. The screen is VNC. Its stream is JSKIT's
+ * (openEventStream): one that drops, or that the browser gives up on (a proxy's 502 while a server starts, say), opens
+ * again by itself, a second later and longer each time, while the screen is still shown (D-15).
  * @param {import("vue").Ref<string>} chatIdRef The chat whose computer it is.
  * @param {import("vue").Ref<boolean>} activeRef Whether the screen is shown.
  */
@@ -59,13 +56,10 @@ export function useComputerStream(chatIdRef, activeRef) {
   const url = ref("");
   const error = ref("");
   let source = null;
-  let retry = null;
   // The computer the state is of: another chat's starts asleep until its stream says, never as the last one was.
   let shown = "";
 
   function close() {
-    clearTimeout(retry);
-    retry = null;
     source?.close();
     source = null;
   }
@@ -78,22 +72,14 @@ export function useComputerStream(chatIdRef, activeRef) {
       url.value = "";
       error.value = "";
     }
-    source = new EventSource(at(chatId, "/stream"));
-    source.addEventListener("state", (event) => {
-      const data = JSON.parse(event.data);
-      state.value = data.state;
-      url.value = data.url || url.value;
-      error.value = data.error || "";
-    });
-    source.addEventListener("url", (event) => { url.value = JSON.parse(event.data).url; });
-    const opened = source;
-    // EventSource.CLOSED (2): the browser won't try again by itself.
-    source.addEventListener("error", () => {
-      if (source !== opened || opened.readyState !== 2 || retry) return;
-      retry = setTimeout(() => {
-        retry = null;
-        if (source === opened) open(chatId);
-      }, STREAM_RETRY_MS);
+    source = openStream(at(chatId, "/stream"), {
+      state: (event) => {
+        const data = JSON.parse(event.data);
+        state.value = data.state;
+        url.value = data.url || url.value;
+        error.value = data.error || "";
+      },
+      url: (event) => { url.value = JSON.parse(event.data).url; }
     });
   }
 

@@ -1,11 +1,9 @@
 <script setup>
 import { computed, inject, onBeforeUnmount, onMounted, ref } from "vue";
-import { useRouter } from "vue-router";
-import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import MercbotPill from "@/components/mercbot/MercbotPill.vue";
 import MercbotSwitch from "@/components/mercbot/MercbotSwitch.vue";
-import { openSignIn } from "@/components/mercbot/pluginsApi.js";
 import { ICON_PATHS } from "./appRuntime.js";
+import { providerLogo, syncedWords, useProviderConnect } from "./layerPart.js";
 import { APP_SCREEN_KEY } from "./screenKeys.js";
 
 // A `calendars` part (D-246): the calendars of the home's connected Google and Outlook accounts the app may use, each
@@ -19,8 +17,6 @@ const props = defineProps({
 });
 /** @type {import("../../types.js").ScreenRuntime} */
 const runtime = inject(APP_SCREEN_KEY);
-const router = useRouter();
-const connectPage = usePaths().page("/connect", { surface: "account" });
 
 const PROVIDERS = Object.freeze({
   Google: Object.freeze({ plugin: "google-calendar", name: "Google Calendar" }),
@@ -74,16 +70,15 @@ async function toggle(calendar, on) {
   }
 }
 
-const minutes = (iso) => Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
 function statusOf(calendar) {
   const status = calendar.status;
   if (!status) return { text: calendar.primary ? "Main calendar" : "", tone: "" };
   if (status.problem) return { text: status.problem, tone: "error" };
-  const synced = status.synced ? (minutes(status.synced) < 1 ? "Synced just now" : `Synced ${minutes(status.synced)} min ago`) : "Linking…";
+  const synced = status.synced ? syncedWords(status.synced) : "Linking…";
   const counted = `${status.eventsIn} ${status.eventsIn === 1 ? "event" : "events"}`;
   return { text: `${synced} · ${counted} · ${status.live ? "Live" : "Every 15 minutes"}`, tone: status.liveProblem ? "warning" : "" };
 }
-const connect = (provider) => openSignIn(connectPage, { id: PROVIDERS[provider].plugin }, null, router);
+const connect = useProviderConnect(PROVIDERS);
 </script>
 
 <template>
@@ -105,7 +100,7 @@ const connect = (provider) => openSignIn(connectPage, { id: PROVIDERS[provider].
     <template v-else>
       <div v-for="group in accounts" :key="group.key" class="app-calendars__card">
         <div class="app-calendars__account">
-          <img :src="`/api/plugins/${PROVIDERS[group.provider].plugin}/logo.svg?tile=1`" alt="" width="20" height="20">
+          <img :src="providerLogo(PROVIDERS[group.provider].plugin)" alt="" width="20" height="20">
           <span class="app-calendars__address">{{ group.account }}</span>
           <span class="app-calendars__provider">{{ PROVIDERS[group.provider].name }}</span>
         </div>

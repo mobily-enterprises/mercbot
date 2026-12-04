@@ -181,6 +181,14 @@
     {
       "id": "find_contact",
       "name": "Find contacts"
+    },
+    {
+      "id": "contacts_info.books",
+      "name": "List address books"
+    },
+    {
+      "id": "contacts_info.changes",
+      "name": "Read what changed (for apps keeping contacts in sync)"
     }
   ],
   "limits": {

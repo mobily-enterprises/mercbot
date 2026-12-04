@@ -1,4 +1,5 @@
 <script setup>
+import { serverUrl } from "@jskit-ai/http-web/client";
 import { ref } from "vue";
 
 // Everything a template gives a bot (D-43): its instructions, its skills with their full
@@ -61,7 +62,7 @@ const paragraphs = (text) => String(text || "").split(/\n\s*\n/u).map((part) => 
           <template v-else>
             <ul v-if="template.apps?.length" class="mb-tcontents__apps">
               <li v-for="app in template.apps" :key="app.id">
-                <img :src="app.logoImage || `/api/plugins/${app.id}/logo.svg?tile=1`" alt="" width="20" height="20">{{ app.name }}
+                <img :src="app.logoImage || serverUrl(`/api/plugins/${app.id}/logo.svg?tile=1`)" alt="" width="20" height="20">{{ app.name }}
               </li>
             </ul>
             <p class="mb-tcontents__none">{{ template.apps?.length ? "All optional: it uses them only once you've connected them in Connect apps." : "It doesn't need any connected apps." }}</p>

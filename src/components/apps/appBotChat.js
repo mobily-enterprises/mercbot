@@ -1,3 +1,4 @@
+import { openStream } from "@/components/mercbot/eventStream.js";
 import { homePath } from "@/components/mercbot/homeApi.js";
 
 // An app's chat with its bot (D-147): when the app offers it, what the chat suggests asking, what goes with a message,
@@ -16,10 +17,11 @@ export function followChatNews(onNews) {
   const path = homePath("/bot-events");
   if (news.source && news.path !== path) news.source.close();
   if (!news.source || news.path !== path) {
-    const source = new EventSource(path);
-    source.addEventListener("messages", (event) => {
-      const chatId = String(JSON.parse(event.data).chatId);
-      for (const follower of [...news.followers]) follower(chatId);
+    const source = openStream(path, {
+      messages: (event) => {
+        const chatId = String(JSON.parse(event.data).chatId);
+        for (const follower of [...news.followers]) follower(chatId);
+      }
     });
     Object.assign(news, { source, path });
   }

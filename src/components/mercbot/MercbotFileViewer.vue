@@ -1,5 +1,7 @@
 <script setup>
 import { computed, onMounted, ref, watch } from "vue";
+import { appFetch } from "@jskit-ai/http-runtime/client";
+import { serverUrl } from "@jskit-ai/http-web/client";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { PAPER } from "@/theme/palettes.js";
 import { EDITABLE, fileKind, fileUrl, openOnComputer, previewUrl } from "./filesApi.js";
@@ -78,7 +80,7 @@ async function load() {
   source.value = false;
   sheetIndex.value = 0;
   try {
-    const response = await fetch(previewUrl(props.botId, props.file.path, props.chatId), { credentials: "include" });
+    const response = await appFetch(serverUrl(previewUrl(props.botId, props.file.path, props.chatId)), { credentials: "include" });
     const body = response.ok ? await response.json() : await response.json().catch(() => ({}));
     if (read !== reading) return;
     if (response.ok) preview.value = body;

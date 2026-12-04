@@ -590,17 +590,14 @@ test("Quotes and invoices start with their 30 days, say what each button does, a
   assert.match(invoices.scripts.find((script) => script.key === "invoice_from_quote").code, /notify: "Made " \+ invoice\.number \+ " from this quote, as a draft: check it, then mark it as sent\."/u);
 });
 
-// The UX pass: an event added on Today or Agenda starts now, so it shows there; a Google calendar is added with what
-// linking needs in one go; Remove names the event it removes; and the linking message counts in words.
-test("Calendar's events start now, a Google calendar is added whole, and Remove names the event", () => {
+// The UX pass: an event added on Today or Agenda starts now, so it shows there; Remove names the event it removes. Its
+// calendars are linked by picking them on the Calendars screen's ready-made part (D-246), never typed in.
+test("Calendar's events start now, its calendars are picked, and Remove names the event", () => {
   const calendar = templateNamed("calendar");
   const { screens } = calendar.definition;
   for (const screen of ["day", "upcoming"]) assert.equal(partOf(screens[screen], (part) => part.type === "records").preset.starts, "=now()", screen);
-  const calendars = partOf(screens.calendars, (part) => part.type === "records");
-  assert.deepEqual(calendars.fields.map((field) => (typeof field === "string" ? field : field.field)), ["name", "account", "external_id"]);
+  assert.deepEqual(screens.calendars.content, [{ type: "calendars", title: "Your calendars" }]);
   assert.equal(screens.event.content.find((part) => part.type === "dialog" && part.key === "remove").title, "=\"Remove “\" + data.events_record.title + \"”?\"");
-  const link = calendar.scripts.find((script) => script.key === "link_calendar");
-  assert.doesNotMatch(link.code, /\+ " events read in/u);
 });
 
 // The UX pass: Canary's buttons say what they do (it judges only the mail still waiting, and draws a canary), and its

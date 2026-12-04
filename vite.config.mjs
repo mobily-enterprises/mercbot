@@ -148,13 +148,15 @@ export default defineConfig({
   test: {
     include: ["tests/client/**/*.vitest.js"],
     // The viewer's locale and time zone are en-US and UTC in every run, whatever the host's (tests/client/viewerDefaults.js),
-    // and no test reaches past this machine and the test database (tests/client/networkGuard.js).
-    setupFiles: ["tests/client/viewerDefaults.js", "tests/client/networkGuard.js"],
+    // no test reaches past this machine and the test database (tests/client/networkGuard.js), and a stream opens without
+    // asking a server for its ticket (tests/client/streamTickets.js).
+    setupFiles: ["tests/client/viewerDefaults.js", "tests/client/networkGuard.js", "tests/client/streamTickets.js"],
     // As many test files at once as the machine's test budget allows.
     maxWorkers: testConcurrency(),
     // Vuetify's components import their CSS, and JSKIT shell-web's UI kit (`@jskit-ai/shell-web/client/ui`) its own
-    // components, so a test that renders one or provides the kit takes them through Vite.
-    server: { deps: { inline: ["vuetify", "@jskit-ai/shell-web"] } }
+    // components, so a test that renders one or provides the kit takes them through Vite; and JSKIT http-web's client
+    // (`serverUrl()` and the network helpers), whose index brings its own components.
+    server: { deps: { inline: ["vuetify", "@jskit-ai/shell-web", "@jskit-ai/http-web"] } }
   },
   // Pre-bundled at startup, including what screens load lazily (charts, spreadsheets, the formula
   // functions' sandbox), so a first visit never stops to bundle a dependency and reload the page.

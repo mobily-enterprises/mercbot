@@ -1,4 +1,5 @@
 <script setup>
+import { serverUrl } from "@jskit-ai/http-web/client";
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { computerApi, computerKey } from "./computerApi.js";
 import { attachScreenTouch } from "./screenTouch.js";
@@ -39,6 +40,7 @@ let detachTouch = null;
 // noVNC checks a channel's properties on its own prototype only; some browsers (like the
 // preview's) subclass WebSocket, so hand it a plain object that forwards to the real socket.
 function socketChannel(url) {
+  // readable-check: allow no-raw-network - platform object: noVNC drives the socket itself from its first moment (its own handshake, the computer's one-use ticket, the "binary" subprotocol), at the server address serverUrl() gives
   const socket = new WebSocket(url, ["binary"]);
   const channel = {
     send: (data) => socket.send(data),
@@ -51,6 +53,12 @@ function socketChannel(url) {
     Object.defineProperty(channel, prop, { enumerable: true, get: () => socket[prop] });
   }
   return channel;
+}
+/** The computer's screen socket on the server (inside an app too), its ws: or wss: address, with its one-use ticket. */
+function vncAddress(ticket) {
+  const address = new URL(serverUrl(`/api/computer-vnc?ticket=${encodeURIComponent(ticket)}`), window.location.href);
+  address.protocol = address.protocol === "https:" ? "wss:" : "ws:";
+  return address.toString();
 }
 // A connection that doesn't come up is retried a few times, then shown as failed with a Retry.
 const TICKET_MS = 8000;
@@ -114,8 +122,7 @@ async function connect() {
     // noVNC (about 180 KB) loads with the first screen shown, not with every page of the home.
     const [{ ticket }, { default: RFB }] = await Promise.all([withTimeout(computerApi.ticket(props.chatId), TICKET_MS), import("@novnc/novnc")]);
     if (started !== generation) return;
-    const scheme = window.location.protocol === "https:" ? "wss" : "ws";
-    rfb = new RFB(target.value, socketChannel(`${scheme}://${window.location.host}/api/computer-vnc?ticket=${ticket}`));
+    rfb = new RFB(target.value, socketChannel(vncAddress(ticket)));
     rfb.scaleViewport = true;
     rfb.resizeSession = false;
     rfb.viewOnly = !props.control;

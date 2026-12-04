@@ -16,7 +16,8 @@ const midday = (day) => `${day}T12:00:00.000Z`;
 const dayBefore = (day) => new Date(Date.parse(`${day}T00:00:00Z`) - DAY_MS).toISOString().slice(0, 10);
 /** A moment as providers take it: whole and in UTC, so no time zone moves it (D-215). */
 const utc = (value) => new Date(value).toISOString().replace(/\.\d{3}Z$/u, "Z");
-const why = (answer) => String(answer?.error || "no answer").replace(/[.\s]+$/u, "");
+/** A provider's refusal in words, for the person: its error without its last full stop. */
+export const why = (answer) => String(answer?.error || "no answer").replace(/[.\s]+$/u, "");
 /**
  * A calendar of an account as the picker shows it: its calendar here when it is linked, with how its sync stands (last
  * synced, whether its provider's notices come, its problems), or none.
@@ -277,9 +278,16 @@ export function createCalendarSync({ rec, ask, notices, budget = { pages: 4, pag
         named.set(`${notice.subscriptionId}\n${notice.clientState || ""}`, notice.subscriptionId);
       }
     }
+    // The calendars the notices name, read together, a hundred channels a read, never one a notice.
+    const channels = [...new Set(named.values())].map(String);
+    const byChannel = new Map();
+    for (let start = 0; start < channels.length; start += 100) {
+      const ids = channels.slice(start, start + 100);
+      for (const calendar of await rec("list", "calendars", { where: "=channel_id in params.ids", params: { ids }, limit: 100 })) byChannel.set(String(calendar.channel_id), calendar);
+    }
     const synced = new Set();
     for (const [key, channelId] of named) {
-      const [calendar] = await rec("list", "calendars", { where: "=channel_id == params.id", params: { id: String(channelId) }, limit: 1 });
+      const calendar = byChannel.get(String(channelId));
       if (!calendar || !LINKED.includes(calendar.provider) || key.split("\n")[1] !== notices.token(calendar.id)) {
         refused += 1;
         continue;

@@ -6,7 +6,7 @@ import { setCurrentHome } from "../../src/components/mercbot/homeApi.js";
 import { useChatEvents } from "../../src/components/mercbot/useChatEvents.js";
 import { useChatMessages } from "../../src/components/mercbot/useChatMessages.js";
 import { useArchivedChats } from "../../src/components/mercbot/useArchivedChats.js";
-import { FakeEvents } from "./fakeEvents.js";
+import { FakeEvents, streamsOpened } from "./fakeEvents.js";
 import { nextTurn } from "./settle.js";
 
 // What an open page asks the chat routes when news of chats comes (D-15, D-112), counted at a home of a few chats and
@@ -73,6 +73,7 @@ async function openPage() {
     onRoom: (chatId, chat) => { rooms.value = withFadedRoom(rooms.value, chatId, chat); },
     archived: useArchivedChats({ store, count: 0 })
   });
+  await streamsOpened();
   return { chats, rooms, events: FakeEvents.opened.at(-1) };
 }
 

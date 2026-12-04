@@ -1,6 +1,7 @@
 import { defineComponent, nextTick, ref } from "vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { streamsOpened } from "./fakeEvents.js";
 
 // Apps kept open (D-185, D-202) each run in a frame of the home's page, one shown and the rest hidden; every frame hears
 // the home's table changes (D-55). A hidden one re-reads nothing, and catches up with what changed as it shows again
@@ -27,6 +28,7 @@ describe("a kept-open app hidden behind another", () => {
       addEventListener(type, handler) {
         this.handlers[type] = handler;
       }
+      removeEventListener() {}
       close() {}
     });
     vi.stubGlobal("window", { addEventListener() {}, removeEventListener() {} });
@@ -36,6 +38,7 @@ describe("a kept-open app hidden behind another", () => {
     const screen = { reloadChanged: (tables) => reads.push(tables), loadAll: () => reads.push("all") };
     const shown = ref(false);
     const view = bareMount(defineComponent({ setup: () => (useLiveData(screen, () => shown.value), () => null) }));
+    await streamsOpened();
     streams[0].handlers.data({ data: JSON.stringify({ tables: ["contacts"] }) });
     await vi.advanceTimersByTimeAsync(60000);
     expect(reads).toEqual([]);

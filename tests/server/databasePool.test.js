@@ -7,7 +7,7 @@ import { createDatabase } from "../../node_modules/@jskit-ai/database-runtime/sr
 // Each server keeps its own pool of PostgreSQL connections (D-15: several servers behind a proxy), so how many it keeps
 // is a setting: DB_POOL_MIN (default 2, kept open while idle, so reads a request starts together after a quiet spell
 // go together, D-15) and DB_POOL_MAX (default 10), read as the server starts
-// (patches/@jskit-ai+database-runtime+0.1.297.patch). A value that isn't one stops the start, saying which and why. No
+// (patches/@jskit-ai+database-runtime+0.1.301.patch). A value that isn't one stops the start, saying which and why. No
 // database is opened: the settings are read before anything connects, and this process may open none.
 
 // A connection's settings, with this file's own test-database guard naming the made-up database, so the runtime's

@@ -234,3 +234,47 @@ test("the calendars a home's accounts have come with their colour, whether each 
     problems: [{ provider: "Outlook", problem: "This app may not use Outlook: the home's owners allow it in the app's Logic tab" }]
   });
 });
+
+// D-217, amended, carried over from the Calendar app's own scripts: a sync's problem and the notices' problem are each
+// the calendar's own field, so a sync that goes through never clears why changes don't come live, nor notices opened why
+// a calendar doesn't sync.
+test("a sync and the notices each keep and clear only their own problem", async () => {
+  const { tables, rec } = home();
+  let changes = { expired: false, events: [], nextPageToken: "", syncToken: "s1" };
+  let watch = { channelId: "ch-1" };
+  const layer = createCalendarSync({ rec, ask: provider({ changes: () => changes, watch: () => watch, stop: {} }).ask, notices, now: NOW });
+  const { calendar } = await layer.link({ provider: "Google", account: "pat@example.com", externalId: "fam@group", name: "Family" });
+  const state = () => [tables.calendars.get(calendar.id).problem, tables.calendars.get(calendar.id).live_problem];
+  const LIVE = "Google won't send changes, so they come in every 15 minutes, and it's asked again within the hour: Not Found.";
+  const SYNC = "Syncing with Google failed: Not Found. It's tried again every 15 minutes.";
+  watch = { error: "Not Found." };
+  await layer.listen(tables.calendars.get(calendar.id));
+  assert.deepEqual(state(), ["", LIVE], "refused notices: the live problem alone");
+  changes = { error: "Not Found." };
+  await layer.sync(calendar.id);
+  assert.deepEqual(state(), [SYNC, LIVE], "a refused sync: the sync's problem, the live one as it was");
+  changes = { expired: false, events: [], nextPageToken: "", syncToken: "s2" };
+  await layer.sync(calendar.id);
+  assert.deepEqual(state(), ["", LIVE], "a sync that goes through clears only its own");
+  changes = { error: "Not Found." };
+  await layer.sync(calendar.id);
+  watch = { channelId: "ch-2" };
+  await layer.listen(tables.calendars.get(calendar.id));
+  assert.deepEqual(state(), [SYNC, ""], "notices opened clear only theirs");
+});
+
+// D-213, carried over from the Calendar app's own notices script: a batch's calendars are read together, so notices from
+// stale channels (a calendar unlinked, a channel replaced) cost nothing more.
+test("notices from 2 channels as from 60 find their calendars in one read", async () => {
+  const readsFor = async (stale) => {
+    const { rec, calls } = home();
+    const layer = createCalendarSync({ rec, ask: provider({ watch: { channelId: "ch-1" }, changes: { expired: false, events: [], nextPageToken: "", syncToken: "s" } }).ask, notices, now: NOW });
+    const { calendar } = await layer.link({ provider: "Google", account: "pat@example.com", externalId: "fam@group", name: "Family" });
+    const notice = (channel, token) => ({ body: "", headers: JSON.stringify({ "x-goog-channel-id": channel, "x-goog-channel-token": token, "x-goog-resource-state": "exists" }) });
+    const before = calls.length;
+    const taken = await layer.takeNotices([...Array.from({ length: stale }, (_, index) => notice(`ch-old-${index}`, "old")), notice("ch-1", `sealed:${calendar.id}`)]);
+    assert.deepEqual(taken, { synced: [calendar.id], refused: stale });
+    return calls.slice(before).filter(([operation, table]) => operation === "list" && table === "calendars").length;
+  };
+  assert.deepEqual([await readsFor(1), await readsFor(59)], [1, 1]);
+});

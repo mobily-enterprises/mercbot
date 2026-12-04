@@ -4,7 +4,7 @@ import { chatsApi } from "../../src/components/mercbot/chatsApi.js";
 import { useChatEvents } from "../../src/components/mercbot/useChatEvents.js";
 import { useChatMessages } from "../../src/components/mercbot/useChatMessages.js";
 import { nextTurn } from "./settle.js";
-import { FakeEvents } from "./fakeEvents.js";
+import { FakeEvents, streamsOpened } from "./fakeEvents.js";
 
 // What the open page reads from the chat routes when news comes (D-15, D-112): a chat's news reads that chat alone, its
 // messages only from where they were read up to, and only messages in a chat the page doesn't know yet bring the whole
@@ -40,7 +40,7 @@ function storeWith(chatIds, rows = {}) {
 }
 
 /** The page listening to its news, with what it gave useChatEvents. */
-function listening(chatIds, rows, archivedCount = 0) {
+async function listening(chatIds, rows, archivedCount = 0) {
   const store = storeWith(chatIds, rows);
   const dropped = [];
   const computers = [];
@@ -57,6 +57,7 @@ function listening(chatIds, rows, archivedCount = 0) {
     archived: { archivedCount: ref(archivedCount), changed: vi.fn(async () => {}), counted: vi.fn() }
   };
   const { computerNews } = useChatEvents(page);
+  await streamsOpened();
   return { ...page, dropped, computers, rooms, computerNews, events: FakeEvents.opened.at(-1) };
 }
 
@@ -67,7 +68,7 @@ beforeEach(() => {
 
 describe("news of a chat's messages (D-15)", () => {
   it("reads only what changed in that chat, with that chat's row in the same read, and a chat not loaded here its row alone", async () => {
-    const { store, work, events } = listening(["4", "5"]);
+    const { store, work, events } = await listening(["4", "5"]);
     // Chat 4's messages are loaded here: its catch-up brings the row as the chat route answers it (useChatMessages.js).
     store.catchUp.mockResolvedValueOnce({ id: "4", title: "Kitchen", place: null });
     events.send("messages", { chatId: 4 });
@@ -88,7 +89,7 @@ describe("news of a chat's messages (D-15)", () => {
 
   it("brings the whole list for a chat the page doesn't know yet, with when that read began", async () => {
     chatsApi.list.mockResolvedValue({ chats: [{ id: "7", title: "New" }], sections: [], startedAt: 12, archivedCount: 3 });
-    const { store, events, archived } = listening(["4"]);
+    const { store, events, archived } = await listening(["4"]);
     events.send("messages", { chatId: "7" });
     await nextTurn();
     expect(chatsApi.list, "archived chats left out").toHaveBeenCalledWith({ hidden: true });
@@ -102,7 +103,7 @@ describe("news of a chat's messages (D-15)", () => {
 describe("news that a chat changed (D-112)", () => {
   it("reads that chat alone, and takes it off the list once the person can no longer open it", async () => {
     chatsApi.get.mockResolvedValue({ chat: { id: "4", title: "Renamed", place: null } });
-    const { store, dropped, events } = listening(["4", "5"]);
+    const { store, dropped, events } = await listening(["4", "5"]);
     events.send("chat", { chatId: 4, change: "renamed" });
     await nextTurn();
     expect(chatsApi.get.mock.calls).toEqual([["4"]]);
@@ -125,7 +126,7 @@ describe("news that a chat changed (D-112)", () => {
 
   it("drops a deleted chat without reading it, and reads only the chat someone started with the person, which joins the list", async () => {
     chatsApi.get.mockResolvedValue({ chat: { id: "8", title: "Plans", place: { pinPosition: null } } });
-    const { store, dropped, events } = listening(["4"]);
+    const { store, dropped, events } = await listening(["4"]);
     events.send("chat", { chatId: "4", change: "deleted" });
     expect([store.dropChat.mock.calls, dropped]).toEqual([[["4"]], ["4"]]);
     events.send("chat", { chatId: "8", change: "created" });
@@ -139,7 +140,7 @@ describe("news that a chat changed (D-112)", () => {
     const renamed = { id: "4", title: "Kitchen", place: { pinPosition: null } };
     const made = { id: "60", kind: "public", title: "Garden", place: null };
     chatsApi.get.mockImplementation(async (chatId) => ({ chat: { 4: renamed, 60: made }[chatId] }));
-    const { store, rooms, events } = listening(["4"]);
+    const { store, rooms, events } = await listening(["4"]);
     events.send("chat", { chatId: "4", change: "renamed" });
     events.send("chat", { chatId: "60", change: "created" });
     events.send("chat", { chatId: "61", change: "deleted" });
@@ -152,7 +153,7 @@ describe("news that a chat changed (D-112)", () => {
 describe("news that one of the person's chats was archived, unarchived or deleted (D-101)", () => {
   it("reads the archived chats' count again, never for a room the person isn't in or a chat in use deleted", async () => {
     chatsApi.get.mockImplementation(async (chatId) => ({ chat: { id: chatId, title: "Plans", place: chatId === "60" ? null : {}, archivedAt: "2026-12-01" } }));
-    const { events, archived } = listening(["4", "5"], { 5: { archivedAt: "2026-12-01" } });
+    const { events, archived } = await listening(["4", "5"], { 5: { archivedAt: "2026-12-01" } });
     events.send("chat", { chatId: "4", change: "archived" });
     events.send("chat", { chatId: "60", change: "archived" });
     events.send("chat", { chatId: "4", change: "renamed" });
@@ -170,8 +171,8 @@ describe("news that one of the person's chats was archived, unarchived or delete
 });
 
 describe("news of the home's bots and of a chat's computer", () => {
-  it("reads the team's bots, not the chats, and counts each chat's computer news, with who has it now (D16, D-197)", () => {
-    const { team, computers, computerNews, events } = listening(["4"]);
+  it("reads the team's bots, not the chats, and counts each chat's computer news, with who has it now (D16, D-197)", async () => {
+    const { team, computers, computerNews, events } = await listening(["4"]);
     events.send("bot", { botId: 9, change: "updated" });
     events.send("bot", { botId: 9, change: "deleted" });
     expect([team.loadBots.mock.calls.length, team.dropBot.mock.calls]).toEqual([1, [["9"]]]);
@@ -189,7 +190,7 @@ describe("news of the home's bots and of a chat's computer", () => {
 describe("news of a bot a listed chat holds", () => {
   it("reads the chats holding the bot again, once each, since its row or title shows the bot's name and face, and not the whole list", async () => {
     chatsApi.list.mockResolvedValue({ chats: [], startedAt: 7 });
-    const { store, events } = listening(["4", "5"], { 4: { directBotId: "9" }, 5: { bots: [{ botId: "12" }] } });
+    const { store, events } = await listening(["4", "5"], { 4: { directBotId: "9" }, 5: { bots: [{ botId: "12" }] } });
     events.send("bot", { botId: 9, change: "updated" });
     events.send("bot", { botId: 12, change: "archived" });
     events.send("bot", { botId: 30, change: "updated" });
@@ -207,7 +208,7 @@ describe("the list as a read answered it (D-15)", () => {
     id, kind: "public", title, everyone: false, lastActivityAt: "2026-11-01T10:00:00Z", people: [], bots: [], place: { pinPosition: null }, latest: null
   });
 
-  it("keeps a chat this page made after the read began, which that read couldn't know", () => {
+  it("keeps a chat this page made after the read began, which that read couldn't know", async () => {
     const chats = ref([]);
     const store = useChatMessages({ chats, currentChatId: () => "4" });
     store.mergeChats([chatView("4", "Kitchen")]);
@@ -234,7 +235,7 @@ describe("news of one chat read twice, answered out of order", () => {
   it("keeps the newer answer", async () => {
     const answers = [];
     chatsApi.get.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
-    const { store, events, rooms, archived } = listening(["4"]);
+    const { store, events, rooms, archived } = await listening(["4"]);
     events.send("chat", { chatId: "4", change: "archived" });
     events.send("chat", { chatId: "4", change: "renamed" });
     answers[1]({ chat: { id: "4", title: "Pantry", place: {}, archivedAt: "2026-12-01T10:00:00Z" } });

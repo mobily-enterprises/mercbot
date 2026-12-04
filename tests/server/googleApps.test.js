@@ -521,3 +521,75 @@ test("each provider's calendars come with their own colour, for the picker", asy
   assert.equal((await google.listCalendars(appKey("g")))[0].colour, "#9fe1e7");
   assert.equal((await microsoft.listCalendars(appKey("m")))[0].colour, "#e74856");
 });
+
+// The contacts layer: each provider lists its address books and what changed in one since a position, in one shape
+// ({ id, etag, removed, name, firstName, lastName, emails, phones, organisation, role, address, birthday }), as the
+// calendar layer's providers do.
+test("Google's address books are its contact groups, and a group's contacts come a page at a time from a sync token", async (context) => {
+  const calls = fakeApis(context, {
+    "contactGroups?": [200, { contactGroups: [
+      { resourceName: "contactGroups/myContacts", formattedName: "My Contacts", groupType: "SYSTEM_CONTACT_GROUP", memberCount: 3 },
+      { resourceName: "contactGroups/starred", formattedName: "Starred", groupType: "SYSTEM_CONTACT_GROUP", memberCount: 1 },
+      { resourceName: "contactGroups/abc", formattedName: "Work", groupType: "USER_CONTACT_GROUP", memberCount: 2 }
+    ] }],
+    "syncToken=old": [410, { error: { code: 410, status: "EXPIRED_SYNC_TOKEN", message: "Sync token is expired." } }],
+    "pageToken=p2": [200, { connections: [
+      { resourceName: "people/c2", etag: "e2", metadata: { deleted: true } },
+      { resourceName: "people/c3", etag: "e3", names: [{ displayName: "Lee Park" }], memberships: [{ contactGroupMembership: { contactGroupResourceName: "contactGroups/myContacts" } }] }
+    ], nextSyncToken: "s2" }],
+    "people/me/connections?": [200, { connections: [{
+      resourceName: "people/c1",
+      etag: "e1",
+      names: [{ displayName: "Ana Ruiz", givenName: "Ana", familyName: "Ruiz" }],
+      emailAddresses: [{ value: "ana@example.com" }],
+      phoneNumbers: [{ value: "+61 400 000 000" }],
+      organizations: [{ name: "Acme", title: "Buyer" }],
+      addresses: [{ formattedValue: "1 Main St, Perth" }],
+      birthdays: [{ date: { year: 1990, month: 4, day: 7 } }],
+      memberships: [{ contactGroupMembership: { contactGroupResourceName: "contactGroups/abc" } }]
+    }], nextPageToken: "p2" }]
+  });
+  assert.deepEqual(await google.addressBooks(appKey("g")), [
+    { id: "contactGroups/myContacts", name: "My Contacts", count: 3, primary: true },
+    { id: "contactGroups/abc", name: "Work", count: 2, primary: false }
+  ]);
+  const first = await google.contactChanges(appKey("g"), { bookId: "contactGroups/abc", pageSize: 20 });
+  assert.deepEqual(first, {
+    expired: false,
+    nextPageToken: "p2",
+    syncToken: "",
+    contacts: [{ id: "people/c1", etag: "e1", removed: false, name: "Ana Ruiz", firstName: "Ana", lastName: "Ruiz", emails: ["ana@example.com"], phones: ["+61 400 000 000"], organisation: "Acme", role: "Buyer", address: "1 Main St, Perth", birthday: "1990-04-07" }]
+  });
+  assert.match(calls.find((entry) => entry.url.includes("people/me/connections")).url, /requestSyncToken=true/u);
+  const next = await google.contactChanges(appKey("g"), { bookId: "contactGroups/abc", pageToken: "p2" });
+  assert.deepEqual([next.syncToken, next.contacts.map((contact) => [contact.id, contact.removed])], ["s2", [["people/c2", true], ["people/c3", true]]],
+    "a deleted contact, and one no longer in the group, leave the book");
+  assert.deepEqual(await google.contactChanges(appKey("g"), { bookId: "contactGroups/abc", syncToken: "old" }), { expired: true, contacts: [], nextPageToken: "", syncToken: "" });
+});
+
+test("Outlook's address books are its contact folders, its main Contacts first, and a folder's contacts come from its delta link", async (context) => {
+  const delta = "https://graph.microsoft.com/v1.0/me/contacts/delta?$deltatoken=t1";
+  fakeApis(context, {
+    "/me/contactFolders?": [200, { value: [{ id: "f1", displayName: "Suppliers" }] }],
+    "$deltatoken=gone": [410, { error: { code: "SyncStateNotFound", message: "gone" } }],
+    "/me/contacts/delta": [200, { value: [
+      { id: "o1", "@odata.etag": "W/\"1\"", displayName: "Kim Lee", givenName: "Kim", surname: "Lee", emailAddresses: [{ address: "kim@work.example" }], mobilePhone: "+61 411", businessPhones: ["+61 8 9000"], companyName: "Fabrikam", jobTitle: "CTO", businessAddress: { street: "2 High St", city: "Perth" }, birthday: "1985-11-02T00:00:00Z" },
+      { id: "o2", "@removed": { reason: "deleted" } }
+    ], "@odata.deltaLink": delta }]
+  });
+  assert.deepEqual(await microsoft.addressBooks(appKey("m")), [
+    { id: "contacts", name: "Contacts", count: null, primary: true },
+    { id: "f1", name: "Suppliers", count: null, primary: false }
+  ]);
+  const read = await microsoft.contactChanges(appKey("m"), { bookId: "contacts" });
+  assert.deepEqual(read, {
+    expired: false,
+    nextPageToken: "",
+    syncToken: delta,
+    contacts: [
+      { id: "o1", etag: "W/\"1\"", removed: false, name: "Kim Lee", firstName: "Kim", lastName: "Lee", emails: ["kim@work.example"], phones: ["+61 411", "+61 8 9000"], organisation: "Fabrikam", role: "CTO", address: "2 High St, Perth", birthday: "1985-11-02" },
+      { id: "o2", etag: "", removed: true, name: "", firstName: "", lastName: "", emails: [], phones: [], organisation: "", role: "", address: "", birthday: "" }
+    ]
+  });
+  assert.deepEqual(await microsoft.contactChanges(appKey("m"), { bookId: "contacts", syncToken: delta.replace("t1", "gone") }), { expired: true, contacts: [], nextPageToken: "", syncToken: "" });
+});

@@ -1,3 +1,5 @@
+import { appFetch } from "@jskit-ai/http-runtime/client";
+import { serverUrl } from "@jskit-ai/http-web/client";
 import { csrfToken, httpClient as client, tokenRefused } from "./httpClient.js";
 import { homePath } from "./homeApi.js";
 import { placeQuery } from "./chatPlace.js";
@@ -124,7 +126,7 @@ export async function uploadFile(botId, file, folder = "", chat = undefined) {
   const send = async (fresh) => {
     const form = new FormData();
     form.append("file", file, file.name);
-    const response = await fetch(address, { method: "POST", credentials: "include", headers: { "csrf-token": await csrfToken(fresh) }, body: form });
+    const response = await appFetch(serverUrl(address), { method: "POST", credentials: "include", headers: { "csrf-token": await csrfToken(fresh) }, body: form });
     return { response, body: await response.json().catch(() => ({})) };
   };
   let { response, body } = await send(false);

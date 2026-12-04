@@ -8,7 +8,7 @@ setup and deployment).
   rebuilds, which reloads only through Vite's live-update connection; through a proxy that
   connection may never arrive and the page waits forever. The patch makes that page also refresh
   itself every 3 seconds. Development only; production builds don't use it.
-- `@jskit-ai+agent-runtime+0.1.60.patch`: a goal that stops at a limit says "…without finishing:
+- `@jskit-ai+agent-runtime+0.1.65.patch`: a goal that stops at a limit says "…without finishing:
   <objective>. Ask to carry on", adding a full stop after the objective even when it already ends in
   one ("A big job.."). The patch adds it only when the objective doesn't end in `.`, `!` or `?`.
   It also resumes the paused goals of several conversations in one statement: `resume` and the goals repository's
@@ -26,11 +26,11 @@ setup and deployment).
   run goes stale (the runs' new `nextStale`: its last heartbeat plus staleSeconds), takes stalled runs over once one
   has, and otherwise sleeps until then, at most a minute (wakeLoop.js), so an idle server sends it one read a minute;
   `everyMs` is no longer taken. Its own test's stand-in runs answer `nextStale` too (test/leavesNoTimer.test.js).
-- `@jskit-ai+agent+0.1.7.patch`: `toolSchema` converted a tool's zod schema to the model's form on every model call,
+- `@jskit-ai+agent+0.1.8.patch`: `toolSchema` converted a tool's zod schema to the model's form on every model call,
   about 100 tools each time (30 to 40 ms of a turn, holding the server's event loop). It now keeps each schema's form
   per schema object (a WeakMap), so a schema made once (Mercbot's tools make theirs once, `packages/bots/src/server/toolInputs.js`)
   is converted once (tests/server/toolSchemasOnce.test.js).
-- `@jskit-ai+jskit-catalog+0.2.142.patch`: `jskit test` given files or globs that match no file left them out, and
+- `@jskit-ai+jskit-catalog+0.2.153.patch`: `jskit test` given files or globs that match no file left them out, and
   given only such ones ran every default test file in their place, so a mistyped or moved file in
   `npm test -- <file>` ran the whole suite and passed. The patch makes a run fail before anything runs,
   naming each file or glob that matches nothing (`planTestRuns`, so `--list` says the same).
@@ -41,7 +41,7 @@ setup and deployment).
   browsers keep RegExp. It also adds `useOrderGuard(guard)`, asked before `<`, `<=`, `>` and `>=` compare, so
   Mercbot's formulas leave an empty field out of an order comparison, as SQL does (`packages/apps/src/shared/formulas.js`).
 
-- `@jskit-ai+resource-runtime+0.2.64.patch`: a handle's `changeHorizon()` was
+- `@jskit-ai+resource-runtime+0.2.68.patch`: a handle's `changeHorizon()` was
   `pg_snapshot_xmin(pg_current_snapshot())`, which waits on every open transaction of every database on the server
   (transaction ids are the server's): another database's long transaction, such as a `DROP DATABASE`, held every
   home's watches back for as long as it ran. The patch leaves out the snapshot's running transactions that belong to
@@ -49,7 +49,7 @@ setup and deployment).
   there), which can't write this one's rows; the argument that every change is still seen exactly once is in the
   patched `changeHorizon.js` (D-210). The tests' `earlierTransactionsEnded` reads the same horizon.
 
-- `@jskit-ai+database-runtime+0.1.297.patch`: `jskit test --databases` gave every test file a database, so a unit file
+- `@jskit-ai+database-runtime+0.1.301.patch`: `jskit test --databases` gave every test file a database, so a unit file
   (`<name>.test.js`, 195 of Mercbot's 468 node files) held a copy while it ran and left it to be restored after,
   though it never opened it: about 40% of a run's restores, each a 19 MB copy the shared database server's disk writes in 1.2 to
   9 s (Vibe64 ticket PR-Y73Q5NH6). The patch gives a database only to a database
@@ -69,12 +69,12 @@ setup and deployment).
   partitions of the same tables, failing every day after a snapshot was built. The partitioned table's definition and
   rows hold every partition's (`tests/server/migrationHistoryPartitions.integration.test.js`).
 
-- `@jskit-ai+auth-web+0.2.78.patch`, `@jskit-ai+users-web+0.2.108.patch` and `@jskit-ai+workspaces-web+0.2.108.patch`:
+- `@jskit-ai+auth-web+0.2.83.patch`, `@jskit-ai+users-web+0.2.114.patch` and `@jskit-ai+workspaces-web+0.2.114.patch`:
   the avatar picture in the shell's account button, Settings' account line and the homes list had no `alt`, so a
   screen reader read an unnamed image beside a name it already read. Each is decorative there and now has `alt=""`
   (`tests/client/jskitAvatarAlts.vitest.js`, which reads the installed components).
 
-- `@jskit-ai+kernel+0.2.39.patch`: every start finds the installed JSKIT packages by walking the dependency graph from
+- `@jskit-ai+kernel+0.2.43.patch`: every start finds the installed JSKIT packages by walking the dependency graph from
   the app's package.json (`walkInstalledPackages`), and read each package's place and manifest only when its turn came:
   Mercbot's 578 manifests, one after another, took 530-580 ms of every start. The patch starts reading a package as soon
   as it is queued (its place depends only on its id and the package that queued it), so every queued manifest is read

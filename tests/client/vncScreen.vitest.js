@@ -39,7 +39,7 @@ const answerTickets = async () => {
 beforeEach(() => {
   vnc.tickets = [];
   vnc.opened = [];
-  vi.stubGlobal("window", { location: { protocol: "http:", host: "mercbot.test" } });
+  vi.stubGlobal("window", { location: { protocol: "http:", host: "mercbot.test", href: "http://mercbot.test/" } });
   vi.stubGlobal("WebSocket", class { constructor(url) { this.url = url; } });
 });
 afterEach(() => vi.unstubAllGlobals());

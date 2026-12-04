@@ -1,4 +1,5 @@
 import { onBeforeUnmount, onMounted, unref, watch } from "vue";
+import { openStream } from "@/components/mercbot/eventStream.js";
 import { homePath } from "@/components/mercbot/homeApi.js";
 
 // One stream per page, however many views are open, and only while one is: which of the home's
@@ -15,18 +16,19 @@ function subscribe(listener) {
   const path = homePath("/apps-events");
   if (stream.source && stream.path !== path) closeSource();
   if (!stream.source) {
-    stream.source = new EventSource(path);
-    stream.path = path;
     // After a reconnect (its server went away), everyone catches up on what it missed (D-19).
     let connectedBefore = false;
-    stream.source.addEventListener("open", () => {
-      if (connectedBefore) for (const each of listeners) each(null);
-      connectedBefore = true;
+    stream.source = openStream(path, {
+      open: () => {
+        if (connectedBefore) for (const each of listeners) each(null);
+        connectedBefore = true;
+      },
+      data: (event) => {
+        const { tables } = JSON.parse(event.data);
+        for (const each of listeners) each(tables);
+      }
     });
-    stream.source.addEventListener("data", (event) => {
-      const { tables } = JSON.parse(event.data);
-      for (const each of listeners) each(tables);
-    });
+    stream.path = path;
   }
   listeners.add(listener);
   return () => {

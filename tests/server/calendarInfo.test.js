@@ -221,3 +221,29 @@ test("a bot's calendar tool has no watch or stop: those are an app's scripts' al
   for (const action of ["watch", "stop"]) assert.equal(schema.safeParse({ action, timezone: "UTC" }).success, false, action);
   assert.equal(schema.safeParse({ action: "changes", timezone: "UTC" }).success, true, "reading what changed is a read like the others");
 });
+
+// The contacts layer (D-249): contacts_info lists every connected account's address books, Google's and Outlook's
+// alike, and reads what changed in one book of one account, as an app keeping it in sync asks.
+test("contacts_info lists each account's address books and reads one book's changes", async (context) => {
+  fakeApi(context, {
+    "people.googleapis.com/v1/contactGroups": [200, { contactGroups: [{ resourceName: "contactGroups/myContacts", formattedName: "My Contacts", groupType: "SYSTEM_CONTACT_GROUP", memberCount: 1 }] }],
+    "people/me/connections": [200, { connections: [{ resourceName: "people/c1", etag: "e1", names: [{ displayName: "Ana Ruiz" }], emailAddresses: [{ value: "ana@example.com" }] }], nextSyncToken: "s1" }],
+    "/me/contactFolders": [200, { value: [] }]
+  });
+  const integrations = {
+    reachableAccounts: async () => [
+      { id: "1", pluginId: "google-contacts", name: "", label: "pat@example.com", status: "connected" },
+      { id: "2", pluginId: "outlook", name: "", label: "pat@work.example", status: "connected" }
+    ],
+    connections: { accessToken: async () => accessOf("k") }
+  };
+  const { tools } = buildTools(turnDoubles({ approvals: {}, computer: null, integrations, seat: SEAT }));
+  assert.deepEqual(await tools.contactsInfo.execute({ action: "books" }), {
+    accounts: [
+      { account: "Google Contacts: pat@example.com", books: [{ id: "contactGroups/myContacts", name: "My Contacts", count: 1, primary: true }] },
+      { account: "Outlook: pat@work.example", books: [{ id: "contacts", name: "Contacts", count: null, primary: true }] }
+    ]
+  });
+  const read = await tools.contactsInfo.execute({ action: "changes", account: "Google Contacts: pat@example.com", bookId: "contactGroups/myContacts" });
+  assert.deepEqual([read.account, read.syncToken, read.contacts.map((contact) => [contact.id, contact.name, contact.emails])], ["Google Contacts: pat@example.com", "s1", [["people/c1", "Ana Ruiz", ["ana@example.com"]]]]);
+});

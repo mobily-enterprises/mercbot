@@ -2,6 +2,10 @@
 
 What's new in Mercbot, newest first. To see which version you're using, open the account menu, choose **Help and support**, then **About Mercbot**. You can also ask any bot "What's new in Mercbot?"
 
+## 4 December 2026
+
+- **Calendar links your calendars by picking them:** the Calendar app's **Calendars** screen lists your connected Google and Outlook calendars, each in its own colour: switch one on and its events come in, kept in step both ways. **Today** shows each event in its calendar's colour, and an event's page says which calendar it's in. An existing Calendar takes its linked Google calendars with it when it updates.
+
 ## 3 December 2026
 
 - **Several pictures in a lesson:** a Study lesson can have up to six pictures, each with a caption, after its text. Draw them from **Change this lesson** → **Pictures**, add your own, or ask Learner to add them.

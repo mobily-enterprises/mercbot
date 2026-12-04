@@ -1,0 +1,40 @@
+# Calendars in your apps
+
+Your home's calendars are shared by every app that uses them: the **Calendar** BotApp, and any app you or the Builder make with a **Calendars** part. Link a Google or Outlook calendar once, by picking it, and its events come into the home, kept in step both ways.
+
+## Before you start
+
+Connect the account the calendar is in, from **Connect apps**: **Google Calendar** for a Google calendar, **Outlook** for an Outlook one. The app must also be allowed to use it: an owner or admin turns it on in the app's **Logic** tab, under **Connected apps its scripts may use**. If either is missing, the Calendars list says so, with a button to connect.
+
+## Link a calendar
+
+1. Open the Calendar app and go to **Calendars**. In another app, open the screen with its Calendars part.
+2. Each connected account is a card with its address. Each of its calendars is a row in its own colour.
+3. Switch on the calendar you want. Its events come in at once, a first share now and the rest within minutes.
+
+Until a calendar is linked, the Calendar app's **Month** offers **Link calendars**, which opens the same list.
+
+## Everyone in the home sees it
+
+A linked calendar belongs to the home, not to you: everyone in the home sees its events, in every app that uses the home's calendars. The list says so before you link anything. Link only the calendars you want to share.
+
+## Changes go both ways
+
+- **From Google or Outlook:** a change there shows here within moments, as Google and Outlook tell your Mercbot. If they won't, the change still comes within 15 minutes, and the calendar's row says so.
+- **From here:** use **Change** or **Remove** on the event's page. The change is made in Google or Outlook first, and here once it took it. If it's refused, or waits for your yes, nothing changes here and you're told why.
+- A linked event's details can't be changed any other way, such as in a form or the Data tab, so the two never drift apart.
+
+## What each calendar's row tells you
+
+- **Synced 2 min ago:** when it last brought its events in.
+- **Live** or **Every 15 minutes:** whether Google or Outlook sends its changes as they happen.
+- **A problem in red:** why it couldn't sync, for example an account that was signed out. It's tried again every 15 minutes.
+
+## Unlink a calendar
+
+Switch it off. Nothing more comes from Google or Outlook, and its events stay in the home as the home's own, to change freely.
+
+## Related pages
+
+- [App templates](/help/apps-templates)
+- [Logic: formulas, scripts and automations](/help/apps-logic)

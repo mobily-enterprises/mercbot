@@ -1,0 +1,72 @@
+{
+  "key": "address_books",
+  "label": "Address books",
+  "description": "Google or Outlook address books (a whole account's contacts, or one of its groups) read into the home's contacts.",
+  "aliases": [
+    "linked address books",
+    "contact groups"
+  ],
+  "fields": [
+    {
+      "key": "name",
+      "type": "text",
+      "label": "Name",
+      "required": true
+    },
+    {
+      "key": "provider",
+      "type": "choice",
+      "label": "Kept in",
+      "choices": [
+        "This app",
+        "Google",
+        "Outlook"
+      ]
+    },
+    {
+      "key": "account",
+      "type": "text",
+      "label": "Account"
+    },
+    {
+      "key": "external_id",
+      "type": "text",
+      "label": "Address book id"
+    },
+    {
+      "key": "cursor",
+      "type": "text",
+      "label": "Sync position"
+    },
+    {
+      "key": "page_cursor",
+      "type": "text",
+      "label": "Page position"
+    },
+    {
+      "key": "contacts_in",
+      "type": "number",
+      "label": "Contacts in"
+    },
+    {
+      "key": "synced",
+      "type": "datetime",
+      "label": "Last synced"
+    },
+    {
+      "key": "problem",
+      "type": "text",
+      "label": "Problem"
+    },
+    {
+      "key": "sync_started",
+      "type": "datetime",
+      "label": "Sync started"
+    },
+    {
+      "key": "linked_by",
+      "type": "person",
+      "label": "Linked by"
+    }
+  ]
+}

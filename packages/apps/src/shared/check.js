@@ -44,8 +44,10 @@ const CATALOG = {
   tabs: ["tabs"],
   dialog: ["key", "title", "content"],
   view: ["view", "copy", "screen", "params"],
-  // The home's Google and Outlook calendars, picked and linked (D-246, calendarPart.js): ready-made, its `title` its own.
+  // The home's Google and Outlook calendars, picked and linked (D-246, layerParts.js): ready-made, its `title` its own.
   calendars: ["title"],
+  // The home's Google and Outlook address books, picked and read into its contacts (D-249, layerParts.js), alike.
+  address_books: ["title"],
   // Line items (lines.js): the shown record's child records, added, edited and removed in place.
   lines: ["record", "table", "link", "columns", "fields", "label", "add", "preset"],
   ...LIBRARY_PARTS, // records as cards, tiles or a feed; a record's head, focal value and notices (library.js)

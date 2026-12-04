@@ -1,6 +1,7 @@
 import { computed, defineComponent, effectScope, nextTick, ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { streamsOpened } from "./fakeEvents.js";
 
 // Edges of four of the shell's helpers: Escape while a word is still being composed (an IME), a computer's live stream
 // that the server ended for good, a bot's Knowledge still being read when its card goes, and the archived chats' read
@@ -14,7 +15,7 @@ vi.mock("../../src/components/mercbot/chatsApi.js", () => ({
 }));
 
 const { useEscapeToClose } = await import("../../src/components/mercbot/useEscapeToClose.js");
-const { STREAM_RETRY_MS, useComputerStream } = await import("../../src/components/mercbot/computerApi.js");
+const { useComputerStream } = await import("../../src/components/mercbot/computerApi.js");
 const { useBotKnowledge } = await import("../../src/components/mercbot/useBotKnowledge.js");
 const { useArchivedChats } = await import("../../src/components/mercbot/useArchivedChats.js");
 const { setCurrentHome } = await import("../../src/components/mercbot/homeApi.js");
@@ -65,45 +66,46 @@ describe("a computer's live stream the server ended", () => {
     vi.stubGlobal("EventSource", class {
       constructor(url) {
         this.url = url;
-        this.readyState = 0;
         this.listeners = {};
         opened.push(this);
       }
       addEventListener(name, listener) { this.listeners[name] = listener; }
-      close() { this.readyState = 2; this.closed = true; }
+      removeEventListener(name, listener) { if (this.listeners[name] === listener) delete this.listeners[name]; }
+      close() { this.closed = true; }
     });
     return opened;
   }
+  const STREAM = "/api/w/rossi/chats/12/computer/stream";
 
-  it("is opened again after its pause, and not before, when the browser gives up on it", async () => {
+  // The stream is JSKIT's (openEventStream): one that drops, or that the browser gives up on (a proxy's 502 while a
+  // server starts), is opened again by itself a second later, then longer each time, with a fresh ticket.
+  it("is opened again by itself a second after it drops, and not before", async () => {
     vi.useFakeTimers();
     const opened = streams();
     const scope = effectScope();
     scope.run(() => useComputerStream(ref("12"), ref(true)));
-    opened[0].readyState = 2;
+    await streamsOpened();
     opened[0].listeners.error(new Event("error"));
-    vi.advanceTimersByTime(STREAM_RETRY_MS - 1);
+    await vi.advanceTimersByTimeAsync(999);
     expect(opened.length).toBe(1);
-    vi.advanceTimersByTime(1);
-    expect(opened.map((source) => source.url)).toEqual(["/api/w/rossi/chats/12/computer/stream", "/api/w/rossi/chats/12/computer/stream"]);
+    await vi.advanceTimersByTimeAsync(1);
+    await streamsOpened();
+    expect([opened.map((source) => source.url), opened[0].closed]).toEqual([[STREAM, STREAM], true]);
     scope.stop();
   });
 
-  it("is left to the browser while it reconnects by itself, and never opened again once the screen is closed", async () => {
+  it("is never opened again once the screen is closed", async () => {
     vi.useFakeTimers();
     const opened = streams();
     const active = ref(true);
     const scope = effectScope();
     scope.run(() => useComputerStream(ref("12"), active));
-    opened[0].readyState = 0;
-    opened[0].listeners.error(new Event("error"));
-    vi.advanceTimersByTime(STREAM_RETRY_MS);
-    expect(opened.length, "the browser's own reconnect").toBe(1);
-    opened[0].readyState = 2;
+    await streamsOpened();
     opened[0].listeners.error(new Event("error"));
     active.value = false;
     await nextTick();
-    vi.advanceTimersByTime(STREAM_RETRY_MS);
+    await vi.advanceTimersByTimeAsync(60000);
+    await streamsOpened();
     expect(opened.length, "closed meanwhile").toBe(1);
     scope.stop();
   });

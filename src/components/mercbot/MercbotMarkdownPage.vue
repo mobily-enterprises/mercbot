@@ -1,5 +1,7 @@
 <script setup>
 import { onMounted, ref } from "vue";
+import { appFetch } from "@jskit-ai/http-runtime/client";
+import { serverUrl } from "@jskit-ai/http-web/client";
 import { useShellWebErrorRuntime } from "@jskit-ai/shell-web/client/error";
 import { saidByServer } from "./accountApi.js";
 import { checkPageItem, previewUrl } from "./filesApi.js";
@@ -24,7 +26,7 @@ const errorRuntime = useShellWebErrorRuntime();
 /** The page's preview as the server answered it ({ text } or { error }), or null when nothing readable answered. */
 async function preview() {
   try {
-    const response = await fetch(previewUrl(props.botId, props.path, props.chatId), { credentials: "include" });
+    const response = await appFetch(serverUrl(previewUrl(props.botId, props.path, props.chatId)), { credentials: "include" });
     return { ok: response.ok, body: (await response.json()) || {} };
   } catch {
     return null;

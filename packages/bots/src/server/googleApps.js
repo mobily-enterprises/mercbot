@@ -527,6 +527,64 @@ export async function forwardEmail(key, id, { to, note = "" }) {
 }
 
 /** People in the person's Google Contacts whose name or address matches. */
+const PEOPLE = "https://people.googleapis.com/v1";
+// What a synced contact reads of a person (the contacts layer, D-249).
+const PERSON_FIELDS = "names,emailAddresses,phoneNumbers,organizations,addresses,birthdays,memberships,metadata";
+const MY_CONTACTS = "contactGroups/myContacts";
+/** A Google date ({ year, month, day }) as YYYY-MM-DD, or "" without a year. */
+const dayOf = (date) => (date?.year && date.month && date.day ? `${date.year}-${String(date.month).padStart(2, "0")}-${String(date.day).padStart(2, "0")}` : "");
+/** A contact no longer in `bookId` (deleted, or out of the group), as an app keeps it gone. */
+const goneContact = (id, etag = "") => ({ id, etag, removed: true, name: "", firstName: "", lastName: "", emails: [], phones: [], organisation: "", role: "", address: "", birthday: "" });
+/** One Google person as an app keeps a contact in sync (the contacts layer, D-249). */
+function syncedPerson(person, bookId) {
+  const inBook = bookId === MY_CONTACTS
+    || (person.memberships || []).some((entry) => entry.contactGroupMembership?.contactGroupResourceName === bookId);
+  if (person.metadata?.deleted || !inBook) return goneContact(person.resourceName, person.etag || "");
+  const name = person.names?.[0] || {};
+  const organisation = person.organizations?.[0] || {};
+  return {
+    id: person.resourceName,
+    etag: person.etag || "",
+    removed: false,
+    name: name.displayName || "",
+    firstName: name.givenName || "",
+    lastName: name.familyName || "",
+    emails: (person.emailAddresses || []).map((entry) => entry.value).filter(Boolean),
+    phones: (person.phoneNumbers || []).map((entry) => entry.value).filter(Boolean),
+    organisation: organisation.name || "",
+    role: organisation.title || "",
+    address: person.addresses?.[0]?.formattedValue || "",
+    birthday: dayOf(person.birthdays?.[0]?.date)
+  };
+}
+
+/** The person's address books (the contacts layer, D-249): My Contacts and the groups they made, with how many each holds. */
+export async function addressBooks(key) {
+  const { contactGroups = [] } = await call(key, `${PEOPLE}/contactGroups?pageSize=200`);
+  return contactGroups
+    .filter((group) => group.resourceName === MY_CONTACTS || group.groupType === "USER_CONTACT_GROUP")
+    .map((group) => ({ id: group.resourceName, name: group.formattedName || group.name || "", count: group.memberCount ?? null, primary: group.resourceName === MY_CONTACTS }));
+}
+
+/**
+ * One page of what changed in an address book (the contacts layer, D-249), in the calendar layer's shape: from
+ * `syncToken`, or with none every contact; `pageToken` carries on. Google syncs a person's contacts as one list, so a
+ * contact outside the book (or deleted) comes back `removed` for it. `expired` when Google forgot the token.
+ */
+export async function contactChanges(key, { bookId = MY_CONTACTS, syncToken = "", pageToken = "", pageSize = 100 }) {
+  const query = new URLSearchParams({ personFields: PERSON_FIELDS, pageSize: String(Math.min(Math.max(Number(pageSize) || 100, 1), 1000)), requestSyncToken: "true" });
+  if (syncToken) query.set("syncToken", syncToken);
+  if (pageToken) query.set("pageToken", pageToken);
+  let answer;
+  try {
+    answer = await call(key, `${PEOPLE}/people/me/connections?${query}`);
+  } catch (error) {
+    if (error?.status === 410 || /EXPIRED_SYNC_TOKEN|sync token is expired/iu.test(String(error?.message))) return { expired: true, contacts: [], nextPageToken: "", syncToken: "" };
+    throw error;
+  }
+  return { expired: false, contacts: (answer.connections || []).map((person) => syncedPerson(person, bookId)), nextPageToken: answer.nextPageToken || "", syncToken: answer.nextPageToken ? "" : answer.nextSyncToken || "" };
+}
+
 export async function findContacts(key, name) {
   const url = (query) =>
     "https://people.googleapis.com/v1/people:searchContacts?" +

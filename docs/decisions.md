@@ -129,7 +129,7 @@ nine servers filled PostgreSQL's default `max_connections` of 100. A server's po
 `DB_POOL_MAX` (default 10) from its environment, so an operator sizes the servers together: their number times
 `DB_POOL_MAX` plus one each stays under the database's limit. A value that isn't a whole number, or a minimum past the
 maximum, stops the server starting, saying which. JSKIT's database runtime is patched for it
-(`patches/@jskit-ai+database-runtime+0.1.297.patch`) until JSKIT reads them itself.*
+(`patches/@jskit-ai+database-runtime+0.1.301.patch`) until JSKIT reads them itself.*
 
 *Connections kept open (2026-12-03, the Speed pass; it changes the default above, which was 0): `DB_POOL_MIN` defaults
 to 2 (or `DB_POOL_MAX` when that is less). With none kept, a server back from half a minute of quiet had one connection
@@ -7910,7 +7910,7 @@ delay every home's watches.
   never changes, so every change is still seen exactly once; a transaction it can't place is kept, which only lowers the
   horizon. The other databases' transactions are read in a statement before the snapshot, so the horizon doesn't dip
   when one ends between the reads.
-- **It is JSKIT's `changeHorizon()`, patched** (`patches/@jskit-ai+resource-runtime+0.2.64.patch`): every handle reads
+- **It is JSKIT's `changeHorizon()`, patched** (`patches/@jskit-ai+resource-runtime+0.2.68.patch`): every handle reads
   it so, the chat catch-up's cursor included, which now resends fewer messages. It belongs upstream; the patch goes once
   a JSKIT release has it.
 - **The tests' `earlierTransactionsEnded` reads the same horizon**, so it waits only for this database's transactions.
@@ -8862,3 +8862,76 @@ minutes: the home showed no update, and the person had no way to ask again.*
 Proved by `appsCatalogue.test.js` (the bypass, the list's minute, no repository), `appsMemberRoutes.test.js` (any
 member checks and is answered which apps have updates; the 20 seconds on a clock the test moves; the rate limit; no
 repository; the list's `checksUpdates`) and `tests/client/appsHomeCheckUpdates.vitest.js`, each seen failing first.
+
+## D-249 — A contacts layer: Google and Outlook address books read into the home's contacts, each with its source (2026-12-04)
+*The owner, 4 Dec 2026: "Only contacts. The rest is pointless. But contacts is crucial!!! We need to update our CRM thing
+so that we display contacts, and the SOURCE of those. This means that we can effectively have a very full address list
+IMMEDIATELY". And: "EVERYTHING IS ALWAYS PUBLIC TO THE HOME. This is paramount", with a clear warning when linking, and
+linking limited to one contact group when wanted.*
+
+- **Both providers, one shape** (`googleApps.js`, `microsoftApps.js`): `addressBooks` (Google's My Contacts and the
+  person's own contact groups, with how many each holds; Outlook's main contacts and its contact folders) and
+  `contactChanges` (a page at a time from a sync token: Google's `people/me/connections`, a contact deleted or no longer
+  in the group as removed; Outlook's contacts delta; an expired token as `expired`). One contact shape: name, first and
+  last names, emails, phones, organisation, role, address, birthday. Bots and apps reach them as `contacts_info`
+  (`books`, `changes`, by account), listed in both plugins.
+- **The home's shared tables** (`packages/apps/catalog`): `address_books` (each linked book, its account, id, sync
+  position, how many came in, problem, who linked it) and `contact_sources` (a contact's source: its book, its id and
+  version there, and whether the link made it). A source links to `contacts` rather than extending it one to one, as one
+  person can have several (Google and Outlook).
+- **One way in** (`contactsSync.js`): a provider's change comes in; what the home changes stays here. Someone already
+  here with the same email is the same person: the book becomes one more of their sources and fills only what they lack.
+  A contact the link made follows its book; one the book no longer has is put away, unless another book still has it.
+  An organisation is the home's record of that name, made once. A page of 50 is a few calls (createMany, updateMany),
+  never one a contact, and the layer's record calls have their own allowance (1,000 a run), since a book holds thousands.
+- **Apps use it as `addressBooks`** (`scriptAddressBooks.js`, buttons and jobs: `available`, `link`, `unlink`, `sync`,
+  `catchUp`), and both layers sit behind `scriptLayers.js`. **The ready-made Address books part** (`address_books`,
+  `AppAddressBooks.vue`, `POST …/apps/:slug/address-books`, `layerParts.js` with the Calendars part's): each account a
+  card, each book ("All contacts" or a group) a row with its count and a switch; the warning that everyone in the home
+  sees linked contacts, and that linking one group shares fewer, before anything is linked; a book being read is read on
+  while the part is open, with its count climbing, so a whole address book is in within a minute.
+
+Proved by `googleApps.test.js` and `calendarInfo.test.js` (both providers, `contacts_info`), `contactsSync.test.js` (the
+rules above and the same calls a page at 5 as at 50 contacts, each seen failing when broken),
+`appsContactsLayer.integration.test.js` (a 200-contact book read through the part on the test database, past a run's own
+record calls, the 15-minute job reading from the cursor) and `tests/client/appAddressBooks.vitest.js`.
+
+## D-250 — The Calendar app on the calendar layer (2026-12-04)
+*Amends D-214, D-215, D-217 and D-219, which the calendar layer (D-246) now carries.*
+
+- **Set up by picking.** The Calendar app's Calendars screen is the ready-made Calendars part: the home's Google and
+  Outlook calendars, each with its colour, linked with a switch. Month says "Bring in your calendars", with **Link
+  calendars**, until one is linked. No account or calendar id is typed anywhere.
+- **Google and Outlook alike.** Change and Remove go through the layer (`calendars.change`, `calendars.remove`): a
+  linked event changes in its own calendar first; the rule refusing other changes to a linked event names Google or
+  Outlook. Two jobs keep it current: `take_notices` (each batch of notices in `calendar_notices`) and `catch_up` (every
+  15 minutes). Today shows each event in its calendar's colour, the nearest named colour to it, with its calendar's
+  name (`events_shown`, by the home's day); an event's page says which calendar it's in (`event_calendar`).
+- **An app on the old Calendar moves over by itself** (upgrade `calendar-layer`, D-169): its calendars are copied into
+  the shared `calendars` with their sync positions and problems, and its events' links into `calendar_events`; each asks
+  for live changes again at the next catch-up, which first stops the old channel. The old tables stay, as "Old calendars"
+  and "Old linked events", since an upgrade only adds.
+- **A batch of notices costs one read** (`calendarSync.js` `takeNotices`): the calendars every notice names, read
+  together, as the app's own script did, however many stale channels a batch carries.
+
+Proved by `appsCalendarTemplate.integration.test.js` (the app links both providers' calendars, shows their colours,
+changes and removes in Google or Outlook first, refuses other changes, takes notices, unlinks; and an old app's update),
+the catalogue's checks of every script's tests, `calendarSync.test.js` (problems kept apart; 2 notices' channels as 60 in
+one read) and `appsCalendarSync.integration.test.js` (two syncs at once link each event once), each seen failing first.
+
+## D-251 — A page reaches its server through JSKIT's http-web (2026-12-04)
+*JSKIT 0.2.153's rules (`no-raw-network`, `no-server-path-string`, `server-path-binding`, `no-service-worker`): inside a
+phone app a page comes from the app, not the server, so the browser's own network objects and server paths as they are
+reach nothing.*
+
+- **Requests that read their answer themselves** (a file's preview, a page's words, an upload, a picture copied) use
+  `appFetch` with `serverUrl()`: on the web the fetch they were, inside an app with its token.
+- **Streams** (a home's bot events and app events, a chat's computer) open through `openStream` (`eventStream.js`):
+  JSKIT's `openEventStream`, a fresh ticket each connection and reconnection by itself, every handler released with
+  it. The computer stream's own 5-second retry goes, as the stream reopens by itself a second later and longer each time.
+- **Server addresses in screens** (plugin logos and sources, a template's app logos, the layers' provider logos) go
+  through `serverUrl()`; the computer's screen socket's address too.
+- **Exceptions, each with its reason:** an upload's XMLHttpRequest (it alone reports progress, as JSKIT's own image
+  uploads do), noVNC's socket (it drives the socket itself from its first moment, with the computer's one-use ticket and
+  the "binary" subprotocol), the service worker's and offline page's own fetches (plain files the server serves), and
+  registering the service worker for web push and the offline page.

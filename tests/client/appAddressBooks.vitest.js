@@ -1,0 +1,100 @@
+import { describe, expect, it, vi } from "vitest";
+import { bareMountChild } from "./bareMount.js";
+import { APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
+
+// The ready-made Address books part (D-249): it reads the address books of the home's Google and Outlook accounts
+// through the contacts layer, groups them by account, says how many each holds and how a linked one's reading stands,
+// links one with its switch and reads on, page by page, until the whole book is in, stops one, and offers to connect a
+// provider it can't reach. The app's screen runtime is a stand-in answering the part's asks.
+const opened = vi.hoisted(() => []);
+vi.mock("vue-router", () => ({ useRouter: () => ({ push: () => {} }) }));
+vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => path }) }));
+vi.mock("../../src/components/mercbot/pluginsApi.js", () => ({ openSignIn: (page, plugin) => opened.push([page, plugin.id]) }));
+const { default: AppAddressBooks } = await import("../../src/components/apps/AppAddressBooks.vue");
+
+const ALL = { provider: "Google", account: "Google Contacts: pat@example.com", id: "contactGroups/myContacts", name: "My Contacts", count: 1204, primary: true, linked: null, status: null };
+const WORK = { provider: "Google", account: "Google Contacts: pat@example.com", id: "contactGroups/work", name: "Work", count: 12, primary: false, linked: null, status: null };
+const OUTLOOK = {
+  provider: "Outlook",
+  account: "Outlook: pat@work.example",
+  id: "contacts",
+  name: "Contacts",
+  count: null,
+  primary: true,
+  linked: "4",
+  status: { synced: new Date(Date.now() - 2 * 60000).toISOString(), problem: "", contactsIn: 310, reading: false }
+};
+const settle = async () => {
+  for (let tick = 0; tick < 20; tick += 1) await Promise.resolve();
+};
+
+/** The part on a screen whose runtime answers `available` with `listed()` and `sync` with `synced()`, every ask kept. */
+async function part({ listed, synced = () => ({ done: true }), linked = () => ({ id: "9", done: true }), version = "live" }) {
+  // The part reads again when its window regains focus (back from connecting an account), as a page would.
+  globalThis.window ??= new EventTarget();
+  const asked = [];
+  const answers = { available: listed, sync: synced, link: linked, unlink: () => true };
+  const runtime = {
+    version,
+    evaluate: (value) => value,
+    loadAll: vi.fn(async () => {}),
+    addressBooks: vi.fn(async (path, op, input) => {
+      asked.push([path, op, input]);
+      return answers[op](input);
+    })
+  };
+  const mounted = bareMountChild(AppAddressBooks, () => ({ node: { type: "address_books", title: "Your address books" }, path: "content/0" }), { [APP_SCREEN_KEY]: runtime });
+  await settle();
+  return { state: mounted.state, asked, runtime, unmount: mounted.unmount };
+}
+
+describe("the Address books part", () => {
+  it("shows each account's books with how many each holds, and a linked one's reading", async () => {
+    const { state, asked, unmount } = await part({ listed: () => ({ books: [ALL, WORK, OUTLOOK], problems: [] }) });
+    expect(asked).toEqual([["content/0", "available", undefined]]);
+    expect(state().accounts.map((group) => [group.provider, group.books.map((book) => book.name)])).toEqual([["Google", ["My Contacts", "Work"]], ["Outlook", ["Contacts"]]]);
+    expect(state().statusOf(ALL)).toEqual({ text: "1,204 contacts", tone: "" });
+    expect(state().statusOf(OUTLOOK)).toEqual({ text: "Synced 2 min ago · 310 contacts", tone: "" });
+    expect(state().statusOf({ ...ALL, linked: "3", status: { synced: null, problem: "", contactsIn: 150, reading: true } })).toEqual({ text: "Reading contacts… 150 of 1,204", tone: "", busy: true });
+    expect(state().statusOf({ ...OUTLOOK, status: { ...OUTLOOK.status, problem: "Reading Outlook contacts failed: signed out." } }).tone).toBe("error");
+    unmount();
+  });
+
+  it("links a book and reads on until it's all in, then stops one with its switch", async () => {
+    let books = [ALL, OUTLOOK];
+    let left = 2;
+    const { state, asked, runtime, unmount } = await part({
+      listed: () => ({ books, problems: [] }),
+      linked: () => ({ id: "9", done: false, changed: 150, total: 150 }),
+      synced: () => ({ done: (left -= 1) === 0 })
+    });
+    books = [{ ...ALL, linked: "9" }, OUTLOOK];
+    await state().toggle(ALL, true);
+    expect(asked.filter(([, op]) => op !== "available")).toEqual([
+      ["content/0", "link", { provider: "Google", account: "Google Contacts: pat@example.com", id: "contactGroups/myContacts", name: "My Contacts" }],
+      ["content/0", "sync", { id: "9" }],
+      ["content/0", "sync", { id: "9" }]
+    ]);
+    expect(runtime.loadAll).toHaveBeenCalledWith({ quiet: true });
+    await state().toggle(OUTLOOK, false);
+    expect(asked.at(-2)).toEqual(["content/0", "unlink", { id: "4" }]);
+    unmount();
+  });
+
+  it("reads on a book it finds still being read when it opens", async () => {
+    const reading = { ...WORK, linked: "7", status: { synced: null, problem: "", contactsIn: 5, reading: true } };
+    const { asked, unmount } = await part({ listed: () => ({ books: [reading], problems: [] }) });
+    expect(asked.map(([, op, input]) => [op, input])).toEqual([["available", undefined], ["sync", { id: "7" }], ["available", undefined]]);
+    unmount();
+  });
+
+  it("names a provider it can't reach, with the way to connect it, and asks nothing on a draft", async () => {
+    const { state, unmount } = await part({ listed: () => ({ books: [], problems: [{ provider: "Outlook", problem: "There's no connected contacts account." }] }) });
+    state().connect("Outlook");
+    expect(opened.at(-1)).toEqual(["/connect", "outlook"]);
+    unmount();
+    const draft = await part({ listed: () => ({ books: [], problems: [] }), version: "draft" });
+    expect(draft.asked).toEqual([]);
+    draft.unmount();
+  });
+});

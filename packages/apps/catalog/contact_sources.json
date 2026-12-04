@@ -1,0 +1,38 @@
+{
+  "key": "contact_sources",
+  "label": "Contact sources",
+  "description": "Where a contact came from: the address book that has them, with their id and version there.",
+  "aliases": [
+    "contact origins"
+  ],
+  "fields": [
+    {
+      "key": "contact",
+      "type": "link",
+      "label": "Contact",
+      "target": "contacts",
+      "required": true
+    },
+    {
+      "key": "address_book",
+      "type": "link",
+      "label": "Address book",
+      "target": "address_books"
+    },
+    {
+      "key": "external_id",
+      "type": "text",
+      "label": "Id in its address book"
+    },
+    {
+      "key": "version",
+      "type": "text",
+      "label": "Version"
+    },
+    {
+      "key": "made",
+      "type": "yesno",
+      "label": "Made by the link"
+    }
+  ]
+}

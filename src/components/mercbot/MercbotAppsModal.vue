@@ -1,5 +1,6 @@
 <script setup>
 import { computed, nextTick, ref, watch } from "vue";
+import { serverUrl } from "@jskit-ai/http-web/client";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { useRouter } from "vue-router";
 import MercbotAddAccount from "./MercbotAddAccount.vue";
@@ -434,7 +435,7 @@ function openTemplates() {
             <MercbotPluginLogo :plugin="current" :size="56" />
             <div class="mb-detail__title">
               <h2>{{ current.name }} <span class="mb-badge" role="img" :aria-label="BADGES[current.badge]" :title="BADGES[current.badge]">{{ BADGE_WORDS[current.badge] || current.badge }}</span> <v-icon icon="$link" size="16" class="mb-detail__glyph" /></h2>
-              <a class="mb-detail__source" :href="`/api/plugins/${current.id}/source`" target="_blank" rel="noopener">
+              <a class="mb-detail__source" :href="serverUrl(`/api/plugins/${current.id}/source`)" target="_blank" rel="noopener">
                 View source <v-icon icon="$openInNew" size="12" />
               </a>
             </div>

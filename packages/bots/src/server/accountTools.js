@@ -96,6 +96,16 @@ const READ_EMAIL_INPUT = z.object({
   account: account("The mailbox's address from search_email; needed when several are connected")
 });
 const FIND_CONTACT_INPUT = z.object({ name: z.string().min(1).max(120), account: account("One connected account; leave out to search them all") });
+// The contacts layer (D-249): an account's address books, and what changed in one since a position, for an app keeping
+// it in sync.
+const CONTACTS_INFO_INPUT = z.object({
+  action: z.enum(["books", "changes"]),
+  bookId: z.string().max(300).optional().describe("For changes: the address book's id, as books gives it"),
+  syncToken: z.string().max(2000).optional().describe("For changes: the position the last changes gave"),
+  pageToken: z.string().max(2000).optional().describe("For changes: the next page the page before gave"),
+  pageSize: z.number().int().min(1).max(1000).optional(),
+  account: account("One connected account, by its address or label; leave out for books of them all")
+});
 const LIST_DRIVE_FILES_INPUT = z.object({
   acknowledgement: statusLine,
   account: account("Which drive, by its address or label; leave out for the person's own"),
@@ -312,6 +322,33 @@ export function buildAccountTools({
       return failed(error);
     }
   }
+  // The contacts layer (D-249): `books` lists every connected account's address books; `changes` reads one book of one
+  // account, a page at a time from its position. Neither changes anything.
+  async function contactsInfo({ action, bookId, syncToken, pageToken, pageSize, account: wanted }) {
+    try {
+      const app = appFor(`contacts_info.${action}`);
+      if (action === "books") {
+        const accounts = await connectedKeys(app, Object.keys(CONTACTS), "contacts", wanted);
+        const booksOf = async ({ account: name, pluginId, key }) => ({ account: name, books: await CONTACTS[pluginId].addressBooks(key) });
+        const books = await inTime(Promise.all(accounts.map(booksOf)), "Reading the address books");
+        return { accounts: books };
+      }
+      const entry = await connectedKey(app, Object.keys(CONTACTS), "contacts", wanted);
+      const changed = await CONTACTS[entry.pluginId].contactChanges(entry.key, { bookId, syncToken, pageToken, pageSize });
+      return { account: entry.account, ...changed };
+    } catch (error) {
+      return failed(error);
+    }
+  }
+  tools.contactsInfo = createTool(
+    Object.freeze({
+      id: "contacts_info",
+      description:
+        "The person's connected address books (Google Contacts or Outlook): books lists each account's address books; changes reads what changed in one since a position, for an app keeping it in sync.",
+      inputSchema: CONTACTS_INFO_INPUT,
+      execute: (input, options) => contactsInfo(input, options)
+    })
+  );
   tools.findContact = createTool(
     Object.freeze({
       id: "find_contact",

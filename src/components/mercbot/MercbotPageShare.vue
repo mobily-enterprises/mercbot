@@ -1,5 +1,7 @@
 <script setup>
 import { computed, ref, watch } from "vue";
+import { appFetch } from "@jskit-ai/http-runtime/client";
+import { serverUrl } from "@jskit-ai/http-web/client";
 import extensions from "./extensions.js";
 import { fileUrl, isHomePage, isHtmlPage, previewUrl } from "./filesApi.js";
 import WEBSITE_PARTS from "./websiteParts.js";
@@ -39,7 +41,7 @@ watch(open, async (now) => {
 
 /** A Markdown page's words, read while the clipboard waits, so the copy still counts as the person's click. */
 async function pageText() {
-  const response = await fetch(previewUrl(props.botId, props.path, props.chatId), { credentials: "include" });
+  const response = await appFetch(serverUrl(previewUrl(props.botId, props.path, props.chatId)), { credentials: "include" });
   const body = await response.json().catch(() => ({}));
   // Its status goes with it, so the shell says the server's refusal (accountApi.js saidByServer).
   if (!response.ok) throw Object.assign(new Error(body.error || "The page didn't load."), { status: response.status });

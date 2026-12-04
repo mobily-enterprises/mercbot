@@ -14,9 +14,21 @@ export class FakeEvents {
     this.handlers.set(type, handler);
   }
 
+  removeEventListener(type, handler) {
+    if (this.handlers.get(type) === handler) this.handlers.delete(type);
+  }
+
   close() {}
 
   send(type, data) {
     return this.handlers.get(type)({ data: JSON.stringify(data) });
   }
+}
+
+/**
+ * Waits for the streams a page just asked for to open: a stream (JSKIT's openEventStream) opens once its ticket is
+ * answered, a few promises later (tests/client/streamTickets.js answers none at once).
+ */
+export async function streamsOpened() {
+  for (let turn = 0; turn < 10; turn += 1) await Promise.resolve();
 }

@@ -51,12 +51,14 @@ self.addEventListener("fetch", (event) => {
   }
   if (request.method !== "GET") return;
   if (request.mode === "navigate" && isAppPage(url)) {
+    // readable-check: allow no-raw-network - platform object: a service worker's own fetch, in a plain file the server serves, where no page client can be imported
     event.respondWith(fetch(request).catch(async () => (await caches.match(OFFLINE_PAGE)) || Response.error()));
     return;
   }
   // The offline page's own script and icon, from the worker's copy when the network can't give them: the browser's
   // cache asks the server again before using them, so offline the page would stand without its Try again.
   if (OFFLINE_FILES.includes(url.pathname)) {
+    // readable-check: allow no-raw-network - platform object: a service worker's own fetch, in a plain file the server serves, where no page client can be imported
     event.respondWith(fetch(request).catch(async () => (await caches.match(url.pathname)) || Response.error()));
     return;
   }
@@ -68,6 +70,7 @@ self.addEventListener("fetch", (event) => {
       const cache = await caches.open(ASSETS_CACHE);
       const kept = await cache.match(request);
       if (kept) return kept;
+      // readable-check: allow no-raw-network - platform object: a service worker's own fetch, in a plain file the server serves, where no page client can be imported
       const response = await fetch(request);
       if (response.ok && /\bimmutable\b/u.test(response.headers.get("cache-control") || "")) cache.put(request, response.clone());
       return response;

@@ -101,13 +101,11 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   past the 5-minute keep; the gallery's list too once it is a minute old), waited for up to 20 seconds; the answer is
   `{ checked, finished, updates }`. With no repository it is `{ checked: false }`, and the apps list's `checksUpdates`
   is false, so BotApp Center hides the button.
-- **Calendar (D-214, D-215):** events on the shared `events`, with `cal_calendars`, the one-to-one extensions
-  `cal_event_links` and `cal_event_details`, and `cal_pushes` for Google's notices. `change_event` and `remove_event`
-  change a linked event in Google first; the rule `linked_change_here` refuses any other change to it;
-  `link_calendar`, `take_google_news`, `sync_hourly`, `renew_channels` and `unlink_calendar` keep it in sync through
-  `calendar_info`'s `changes` (each occurrence of a repeating event on its own, the first read and those from a sync
-  token alike), `watch` and `stop`; a changed Google event answers its `etag`, which `change_event` keeps, so the
-  change coming back is left alone. It comes with Planner.
+- **Calendar (D-214, D-250):** events on the shared `events`, its calendars on the home's calendar layer (`calendars`,
+  `calendar_events`, `calendar_notices`, D-246), with `cal_event_details` of its own. `change_event` and `remove_event`
+  change a linked event in its Google or Outlook calendar first (`calendars.change`, `calendars.remove`); the rule
+  `linked_change_here` refuses any other change to it; `take_notices` and `catch_up` keep it in sync through the layer;
+  its Calendars screen is the ready-made Calendars part. It comes with Planner.
 
 
 - 59 templates, one file each in `packages/apps/templates/` (D-141, D-143, D-146; D-162's amendments of 30 Nov merged
@@ -280,21 +278,19 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   `appBot`), so a home has one Pantry however many of its apps it has; the app remembers it (`apps.bot_id`,
   `migrations/20261207140000_apps_bot.cjs`). Study comes with Learner. Each person's answers and progress are theirs (`study_progress`, `study_answers`, personal tables, D-145); its
   button scripts never say whose, and its jobs put away everyone's progress in a lesson written again or put away.
-- **Calendar (D-214)** keeps events on the shared `events` table, with `cal_calendars`, `cal_event_links` (an event's
-  Google calendar and event id) and `cal_event_details`, one-to-one extensions of an event (D-130), and `cal_pushes`
-  for Google's calls (D-213). Its event page's Change and Remove run `change_event` and `remove_event`, which call
-  Google Calendar (`connected.run`, as the person pressing) for a linked event first, sending each time as the moment it
-  is (with its zone), and change the record only once Google answers `done`: a refusal (thrown) or a change waiting for
-  the person's yes leaves it as it was, with words saying why. Its rule `linked_change_here` refuses any other change
-  to a linked event's title, times, notes or status (a person's form or Data tab, a bot's record tools); a script's
-  changes go through. It comes with Planner, as Family calendar now does (D-212). A calendar keeps its two problems
-  apart (D-217, D-220), each in its own field, shown on the list and the calendar's page with what to do: "Not syncing
-  with Google" (`problem`: Google refused a sync, Google's words kept; it's tried again every 15 minutes) and "No live
-  changes from Google" (`channel_problem`: Google won't send changes, so they come every 15 minutes), so a sync that
-  goes through never clears why changes don't come live. A calendar Google refuses doesn't stop the run for the others,
-  linking one Google refuses says why instead of "Still linking", and unlinking works even after access was revoked,
-  keeping the events.
-  `appsCalendarTemplate.integration.test.js` proves both against the connected apps' real answers.
+- **Calendar (D-214, D-250)** keeps events on the shared `events` table and its calendars on the home's shared calendar
+  layer (D-246): `calendars`, `calendar_events` (an event's calendar, id and version there, one to one with the event)
+  and `calendar_notices` (Google's and Outlook's notices, D-213), with `cal_event_details` of its own. Its Calendars
+  screen is the ready-made Calendars part (link by picking, each calendar's colour and sync shown); Month asks to
+  "Bring in your calendars" until one is linked. Change and Remove run `change_event` and `remove_event`, which call
+  `calendars.change` and `calendars.remove`: a linked event changes in its Google or Outlook calendar first, and here
+  only once it took it, a refusal or a change waiting for the person's yes leaving it as it was, with words saying why.
+  Its rule `linked_change_here` refuses any other change to a linked event's title, times, notes or status, naming
+  Google or Outlook; a script's changes go through. `take_notices` (watching `calendar_notices`) and `catch_up` (every
+  15 minutes) keep its linked calendars current; `events_shown` gives Today each event's calendar name and nearest
+  named colour, by the home's day, and `event_calendar` an event's page its calendar. An app on the old Calendar moves
+  its calendars and links into the shared tables with the upgrade `calendar-layer`; the old `cal_calendars` and
+  `cal_event_links` stay, as "Old calendars" and "Old linked events". It comes with Planner (D-212).
 - **Courses checked on the computer (D-146):** a template's definition may bring files for its scripts' programs
   (`computer.files`, read-only in `/work`, scripts.md). Learn to program (`prog_*`, with its bot Coach) has Coach plan
   and write a course to the person's wishes in Python or JavaScript, and runs each lesson's solution against its tests

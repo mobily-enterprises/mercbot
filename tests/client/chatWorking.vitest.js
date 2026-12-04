@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { chatsApi } from "../../src/components/mercbot/chatsApi.js";
 import { useChatEvents } from "../../src/components/mercbot/useChatEvents.js";
 import { useChatWork } from "../../src/components/mercbot/useChatWork.js";
-import { FakeEvents } from "./fakeEvents.js";
+import { FakeEvents, streamsOpened } from "./fakeEvents.js";
 import { nextTurn } from "./settle.js";
 
 // A bot working in a chat shows on everyone's status line (R9), not only the asker's: the server tells each person in
@@ -25,7 +25,7 @@ vi.stubGlobal("EventSource", FakeEvents);
  * A person's page in chat 4, its events and its working state. `chats` is the page's first list, as the shell reads it
  * (MercbotShell.vue: the server's whole word on which bots work where, and on what).
  */
-function pageIn({ chats = null } = {}) {
+async function pageIn({ chats = null } = {}) {
   const store = {
     knowsChat: () => true,
     chatsNow: () => [],
@@ -48,6 +48,7 @@ function pageIn({ chats = null } = {}) {
     archived: { archivedCount: ref(0), changed: async () => {}, counted: () => {} }
   });
   if (chats) work.chatFromServer(chats, { whole: true });
+  await streamsOpened();
   const events = FakeEvents.opened.at(-1);
   const working = (botId, isWorking, status, at) =>
     events.send("working", { chatId: "4", botId, working: isWorking, ...(status ? { status, at } : {}) });
@@ -65,16 +66,16 @@ beforeEach(() => {
 });
 
 describe("a bot working, on the page of someone who didn't ask (R9)", () => {
-  it("shows the bot working with the asker's wording, and clears once it stops", () => {
-    const ben = pageIn();
+  it("shows the bot working with the asker's wording, and clears once it stops", async () => {
+    const ben = await pageIn();
     ben.working("7", true);
     expect([ben.line(), ben.faces()]).toEqual(["Thinking it over", ["7"]]);
     ben.working("7", false);
     expect([ben.line(), ben.faces()]).toEqual(["", []]);
   });
 
-  it("stays while any bot still works, and clears when the last one stops", () => {
-    const ben = pageIn();
+  it("stays while any bot still works, and clears when the last one stops", async () => {
+    const ben = await pageIn();
     ben.working("7", true);
     ben.working("8", true);
     ben.working("7", false);
@@ -83,8 +84,8 @@ describe("a bot working, on the page of someone who didn't ask (R9)", () => {
     expect(ben.line()).toBe("");
   });
 
-  it("shows a status a bot names, which a later start without one doesn't replace", () => {
-    const ben = pageIn();
+  it("shows a status a bot names, which a later start without one doesn't replace", async () => {
+    const ben = await pageIn();
     ben.working("7", true, "Learning the task");
     expect(ben.line()).toBe("Learning the task");
     ben.working("8", true);
@@ -93,8 +94,8 @@ describe("a bot working, on the page of someone who didn't ask (R9)", () => {
 });
 
 describe("the asker's own page", () => {
-  it("keeps its own wording as the work goes on", () => {
-    const anna = pageIn();
+  it("keeps its own wording as the work goes on", async () => {
+    const anna = await pageIn();
     anna.work.setWork("4", "Writing a reply");
     anna.working("7", true);
     expect(anna.line()).toBe("Writing a reply");
@@ -102,9 +103,9 @@ describe("the asker's own page", () => {
 });
 
 describe("every tab of everyone in the chat follows the bot's current step (R9)", () => {
-  it("two people with two tabs each, one opened mid-run, show each step as it changes, and all clear when the reply lands", () => {
+  it("two people with two tabs each, one opened mid-run, show each step as it changes, and all clear when the reply lands", async () => {
     // The server tells every page of each person in the chat (chatSeats.js tell: publishEach to its people).
-    const [annaHere, annaThere, benHere] = [pageIn(), pageIn(), pageIn()];
+    const [annaHere, annaThere, benHere] = [await pageIn(), await pageIn(), await pageIn()];
     const pages = [annaHere, annaThere, benHere];
     let step = null;
     const tell = (isWorking, status = null, at = null) => {
@@ -119,7 +120,7 @@ describe("every tab of everyone in the chat follows the bot's current step (R9)"
     expect(shown(pages)).toEqual(Array(3).fill(["Still waiting for facebook.com to open (20 s)…", ["7"]]));
 
     // Ben opens a second tab now: its first list says the bot works, and on what.
-    const benThere = pageIn({ chats: [chatWith(step)] });
+    const benThere = await pageIn({ chats: [chatWith(step)] });
     pages.push(benThere);
     expect(shown([benThere])).toEqual([["Still waiting for facebook.com to open (20 s)…", ["7"]]]);
     expect(benThere.work.moodByChat.value["4"]).toBe("working");
@@ -137,7 +138,7 @@ describe("every tab of everyone in the chat follows the bot's current step (R9)"
   });
 
   it("a tab that lost its connection catches up on reconnect: with the step the bot is on now, and with the end it missed", async () => {
-    const page = pageIn();
+    const page = await pageIn();
     const reconnect = async () => {
       page.events.send("open");
       await nextTurn();
@@ -155,7 +156,7 @@ describe("every tab of everyone in the chat follows the bot's current step (R9)"
   });
 
   it("a chat read older than what the tab heard leaves it as it is: a bot that stopped meanwhile, a step that moved on", async () => {
-    const page = pageIn();
+    const page = await pageIn();
     page.working("7", true, "Writing the reply…", AT(80));
     // The reply lands: the tab reads the chat again, slowly, and hears the bot stop before the read comes back.
     let answer;

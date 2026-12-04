@@ -65,6 +65,7 @@ export function startAppInstall() {
     state.offer = null;
   });
   if (!("serviceWorker" in navigator) || !window.isSecureContext) return;
+  // readable-check: allow no-service-worker - platform object: the browser's worker for Mercbot's own web push, shared files and offline page, a plain file the server serves; it registers on the web only
   worker = navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch((error) => {
     console.warn("Mercbot couldn't start its service worker; it works on without being installable.", error);
     return null;

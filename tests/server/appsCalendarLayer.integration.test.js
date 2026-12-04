@@ -8,7 +8,7 @@ import { testServerEnv } from "../support/testEnv.mjs";
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
 import { createWatches } from "../../packages/apps/src/server/watches.js";
 import { createAppWebhooks } from "../../packages/apps/src/server/appWebhooks.js";
-import { createCalendarPart } from "../../packages/apps/src/server/calendarPart.js";
+import { createLayerParts } from "../../packages/apps/src/server/layerParts.js";
 
 // The calendar layer (D-246) as an app's scripts use it, on the test database: `calendars.available()` lists the home's
 // Google and Outlook calendars the app may use, `calendars.link` links one into the home's shared calendars with its
@@ -158,8 +158,8 @@ test("an app's scripts list, link and keep a calendar in sync through the calend
   assert.deepEqual((await apps.saveDraft(owner, "calendar", definition, "The calendars part", options)).errors, []);
   await earlierTransactionsEnded(knex);
   await apps.publish(owner, "calendar", {}, options);
-  const part = createCalendarPart({ apps, scripts });
-  const ask = (op, extra = {}) => part.ask(options, { slug: "calendar", screen: first, path, op, ...extra });
+  const part = createLayerParts({ apps, scripts });
+  const ask = (op, extra = {}) => part.ask(options, "calendars", { slug: "calendar", screen: first, path, op, ...extra });
   const shown = await ask("available");
   assert.deepEqual(shown.calendars.map((entry) => [entry.provider, entry.id, Boolean(entry.linked), entry.status?.live ?? null]), [
     ["Google", "family@group", true, true],

@@ -9,15 +9,18 @@
     "family",
     "personal"
   ],
-  "description": "Your own events and your Google calendars side by side, on the home's shared events: change a linked event here and it changes in Google too.",
+  "description": "Your own events and your Google and Outlook calendars side by side, on the home's shared calendars: link one by picking it, and a change made here changes there too.",
   "bot": "planner",
   "uses": [
-    "events"
+    "events",
+    "calendars",
+    "calendar_events",
+    "calendar_notices"
   ],
   "tables": [
     {
       "key": "cal_calendars",
-      "label": "Calendars",
+      "label": "Old calendars",
       "fields": [
         {
           "key": "name",
@@ -103,7 +106,7 @@
     },
     {
       "key": "cal_event_links",
-      "label": "Linked events",
+      "label": "Old linked events",
       "fields": [
         {
           "key": "event",
@@ -174,310 +177,54 @@
           "type": "longtext"
         }
       ]
-    },
-    {
-      "key": "cal_pushes",
-      "label": "Calendar news",
-      "fields": [
-        {
-          "key": "body",
-          "label": "Body",
-          "type": "longtext"
-        },
-        {
-          "key": "headers",
-          "label": "Headers",
-          "type": "longtext"
-        },
-        {
-          "key": "received",
-          "label": "Received",
-          "type": "datetime"
-        }
-      ]
     }
   ],
   "scripts": [
     {
       "key": "change_event",
       "kind": "action",
-      "summary": "Changes an event, in its Google calendar first when it's linked.",
-      "code": "// A change to an event from its Change dialog (D-214): a linked event changes in its Google calendar first, and here only\n// once Google made it; when Google refuses, or waits for the person's yes, nothing changes here and they're told why.\n// A moment as Google takes it, whole and in UTC, so no time zone moves it (D-215).\nconst utc = (value) => new Date(value).toISOString().replace(/\\.\\d{3}Z$/, \"Z\");\n\nasync function main(input) {\n  const id = String(input.id || \"\");\n  const event = await records.get(\"events\", id);\n  if (!event) return { notify: \"That event is no longer here.\" };\n  const values = { title: String(input.title || event.title), starts: input.starts || event.starts, ends: input.ends || event.ends, notes: input.notes ?? event.notes };\n  if (!values.title.trim()) return { notify: \"An event needs a title.\" };\n  if (values.ends && values.starts && new Date(values.ends) < new Date(values.starts)) return { notify: \"It can't end before it starts.\" };\n  const [found] = await records.list(\"cal_event_links\", { where: \"=event == params.id\", params: { id }, limit: 1 });\n  const calendar = found && found.external_id ? await records.get(\"cal_calendars\", found.calendar) : null;\n  // A link counts only while its calendar is linked to Google (D-214, amended).\n  const link = calendar && calendar.source === \"Google\" ? found : null;\n  if (link && link.all_day && (String(values.starts) !== String(event.starts) || String(values.ends ?? \"\") !== String(event.ends ?? \"\"))) {\n    return { notify: \"This all-day event's days change in Google Calendar; here you can change its title and notes.\" };\n  }\n  if (link) {\n    let answer;\n    try {\n      answer = await connected.run(\"google-calendar\", \"change_calendar_event\", {\n        eventId: link.external_id,\n        calendarId: calendar.external_id || \"primary\",\n        title: values.title,\n        ...(values.starts && !link.all_day ? { start: utc(values.starts) } : {}),\n        ...(values.ends && !link.all_day ? { end: utc(values.ends) } : {}),\n        description: String(values.notes || \"\")\n      }, calendar.account || \"\");\n    } catch (error) {\n      return { notify: \"Google Calendar didn't take the change, so nothing changed: \" + String(error.message || error) };\n    }\n    if (!answer || answer.status !== \"done\") {\n      return { notify: answer && answer.status === \"waiting_for_approval\" ? \"Google Calendar is waiting for your yes to this change, so nothing has changed here yet: it shows here once Google has it.\" : \"Google Calendar didn't say it took the change, so nothing changed.\" };\n    }\n    // The version Google keeps, so this change coming back from Google changes nothing (D-215).\n    const kept = answer.result || answer;\n    await records.update(\"cal_event_links\", link.id, { etag: String(kept.etag || kept.updated || link.etag || \"\"), changed_here: true });\n  }\n  await records.update(\"events\", id, values);\n  return { notify: link ? \"Changed here and in Google Calendar.\" : \"Changed.\" };\n}",
+      "summary": "Changes an event: a linked one in its Google or Outlook calendar first.",
+      "code": "// A change to an event from its Change dialog (D-214, D-246), through the home's calendar layer: a linked event changes\n// in its Google or Outlook calendar first, and here only once that calendar took it; when it refuses, or waits for the\n// person's yes, nothing changes here and they're told why.\nasync function main(input) {\n  const values = { title: input.title, starts: input.starts, ends: input.ends, notes: input.notes };\n  const answer = await calendars.change(String(input.id || \"\"), values);\n  return { notify: answer.notify };\n}\n",
       "tests": [
         {
-          "name": "a local event changes here",
+          "name": "a change the layer made says so",
           "input": {
             "id": "1",
             "title": "Dentist at 4",
             "starts": "2030-03-04T16:00:00.000Z",
             "ends": "2030-03-04T16:30:00.000Z"
           },
-          "expect": {
-            "notify": "Changed."
-          },
-          "records": {
-            "events": [
-              {
-                "title": "Dentist",
-                "starts": "2030-03-04T15:00:00.000Z",
-                "ends": "2030-03-04T15:30:00.000Z",
-                "status": "Confirmed",
-                "notes": ""
-              }
-            ],
-            "cal_event_links": [],
-            "cal_calendars": []
-          }
-        },
-        {
-          "name": "a linked event changes in Google first",
-          "input": {
-            "id": "1",
-            "title": "Dentist at 4",
-            "starts": "2030-03-04T16:00:00.000Z",
-            "ends": "2030-03-04T16:30:00.000Z"
+          "calendars": {
+            "change": {
+              "notify": "Changed here and in Google Calendar.",
+              "changed": true
+            }
           },
           "expect": {
             "notify": "Changed here and in Google Calendar."
-          },
-          "records": {
-            "events": [
-              {
-                "title": "Dentist",
-                "starts": "2030-03-04T15:00:00.000Z",
-                "ends": "2030-03-04T15:30:00.000Z",
-                "status": "Confirmed",
-                "notes": ""
-              }
-            ],
-            "cal_calendars": [
-              {
-                "name": "Family",
-                "source": "Google",
-                "account": "pat@example.com",
-                "external_id": "family@group.calendar.google.com"
-              }
-            ],
-            "cal_event_links": [
-              {
-                "event": "1",
-                "calendar": "1",
-                "external_id": "g-1",
-                "etag": "1"
-              }
-            ]
-          },
-          "connected": {
-            "google-calendar.change_calendar_event": {
-              "status": "done",
-              "result": {
-                "title": "Dentist at 4"
-              }
-            }
           }
         },
         {
-          "name": "when Google refuses, nothing changes",
+          "name": "a change a calendar refused says why",
           "input": {
             "id": "1",
-            "title": "Dentist at 4"
-          },
-          "expect": {
-            "notify": "Google Calendar didn't take the change, so nothing changed: That event was deleted"
-          },
-          "records": {
-            "events": [
-              {
-                "title": "Dentist",
-                "starts": "2030-03-04T15:00:00.000Z",
-                "ends": "2030-03-04T15:30:00.000Z",
-                "status": "Confirmed",
-                "notes": ""
-              }
-            ],
-            "cal_calendars": [
-              {
-                "name": "Family",
-                "source": "Google",
-                "account": "pat@example.com",
-                "external_id": "family@group.calendar.google.com"
-              }
-            ],
-            "cal_event_links": [
-              {
-                "event": "1",
-                "calendar": "1",
-                "external_id": "g-1",
-                "etag": "1"
-              }
-            ]
-          },
-          "connected": {
-            "google-calendar.change_calendar_event": {
-              "error": "That event was deleted"
-            }
-          }
-        },
-        {
-          "name": "while Google waits for the person's yes, nothing changes",
-          "input": {
-            "id": "1",
-            "title": "Dentist at 4"
-          },
-          "expect": {
-            "notify": "Google Calendar is waiting for your yes to this change, so nothing has changed here yet: it shows here once Google has it."
-          },
-          "records": {
-            "events": [
-              {
-                "title": "Dentist",
-                "starts": "2030-03-04T15:00:00.000Z",
-                "ends": "2030-03-04T15:30:00.000Z",
-                "status": "Confirmed",
-                "notes": ""
-              }
-            ],
-            "cal_calendars": [
-              {
-                "name": "Family",
-                "source": "Google",
-                "account": "pat@example.com",
-                "external_id": "family@group.calendar.google.com"
-              }
-            ],
-            "cal_event_links": [
-              {
-                "event": "1",
-                "calendar": "1",
-                "external_id": "g-1",
-                "etag": "1"
-              }
-            ]
-          },
-          "connected": {
-            "google-calendar.change_calendar_event": {
-              "status": "waiting_for_approval",
-              "note": "Nothing has been done yet: the person is asked to confirm it."
-            }
-          }
-        },
-        {
-          "name": "it can't end before it starts",
-          "input": {
-            "id": "1",
+            "title": "Dentist at 4",
             "starts": "2030-03-04T16:00:00.000Z",
-            "ends": "2030-03-04T15:00:00.000Z"
+            "ends": "2030-03-04T16:30:00.000Z"
+          },
+          "calendars": {
+            "change": {
+              "notify": "Outlook Calendar didn't take the change, so nothing changed: Not allowed."
+            }
           },
           "expect": {
-            "notify": "It can't end before it starts."
-          },
-          "records": {
-            "events": [
-              {
-                "title": "Dentist",
-                "starts": "2030-03-04T15:00:00.000Z",
-                "ends": "2030-03-04T15:30:00.000Z",
-                "status": "Confirmed",
-                "notes": ""
-              }
-            ],
-            "cal_event_links": [],
-            "cal_calendars": []
-          }
-        },
-        {
-          "name": "an all-day event's days change in Google only",
-          "input": {
-            "id": "1",
-            "starts": "2030-03-02T12:00:00.000Z",
-            "ends": "2030-03-02T12:00:00.000Z"
-          },
-          "expect": {
-            "notify": "This all-day event's days change in Google Calendar; here you can change its title and notes."
-          },
-          "records": {
-            "events": [
-              {
-                "title": "Dentist",
-                "starts": "2030-03-01T12:00:00.000Z",
-                "ends": "2030-03-01T12:00:00.000Z",
-                "status": "Confirmed",
-                "notes": ""
-              }
-            ],
-            "cal_calendars": [
-              {
-                "name": "Family",
-                "source": "Google",
-                "account": "pat@example.com",
-                "external_id": "family@group",
-                "sync_token": "t1",
-                "page_token": "",
-                "events_in": 0,
-                "channel_id": "ch-1",
-                "channel_token": "secret-1",
-                "channel_resource": "res-9"
-              }
-            ],
-            "cal_event_links": [
-              {
-                "event": "1",
-                "calendar": "1",
-                "external_id": "g-1",
-                "etag": "1",
-                "all_day": true,
-                "day": "2030-03-01"
-              }
-            ]
-          }
-        },
-        {
-          "name": "an event of a calendar since unlinked changes here only",
-          "input": {
-            "id": "1",
-            "title": "Dentist at 4"
-          },
-          "expect": {
-            "notify": "Changed."
-          },
-          "records": {
-            "events": [
-              {
-                "title": "Dentist",
-                "starts": "2030-03-04T15:00:00.000Z",
-                "ends": "2030-03-04T15:30:00.000Z",
-                "status": "Confirmed",
-                "notes": ""
-              }
-            ],
-            "cal_calendars": [
-              {
-                "name": "Family",
-                "source": "This app",
-                "account": "pat@example.com",
-                "external_id": "family@group",
-                "sync_token": "t1",
-                "page_token": "",
-                "events_in": 0,
-                "channel_id": "ch-1",
-                "channel_token": "secret-1",
-                "channel_resource": "res-9"
-              }
-            ],
-            "cal_event_links": [
-              {
-                "event": "1",
-                "calendar": "1",
-                "external_id": "g-1",
-                "etag": "1"
-              }
-            ]
+            "notify": "Outlook Calendar didn't take the change, so nothing changed: Not allowed."
           }
         }
       ],
       "settings": {
         "tool": {
-          "description": "Changes an event in the Calendar app: a linked one in Google Calendar first, and here only once Google took it.",
+          "description": "Changes an event in the Calendar app: a linked one in its Google or Outlook calendar first, and here only once that calendar took it.",
           "input": {
             "id": "string",
             "title": "string",
@@ -492,141 +239,45 @@
     {
       "key": "remove_event",
       "kind": "action",
-      "summary": "Removes an event, from its Google calendar first when it's linked.",
-      "code": "// Removing an event (D-214): a linked one is deleted in its Google calendar first, and cancelled here only once Google\n// deleted it; when Google refuses, or waits for the person's yes, it stays and they're told why.\nasync function main(input) {\n  const id = String(input.id || \"\");\n  const [found] = await records.list(\"cal_event_links\", { where: \"=event == params.id\", params: { id }, limit: 1 });\n  const calendar = found && found.external_id ? await records.get(\"cal_calendars\", found.calendar) : null;\n  // A link counts only while its calendar is linked to Google (D-214, amended).\n  const link = calendar && calendar.source === \"Google\" ? found : null;\n  if (link) {\n    let answer;\n    try {\n      answer = await connected.run(\"google-calendar\", \"delete_calendar_event\", {\n        eventId: link.external_id,\n        calendarId: calendar.external_id || \"primary\"\n      }, calendar.account || \"\");\n    } catch (error) {\n      return { notify: \"Google Calendar didn't remove it, so it's still here: \" + String(error.message || error) };\n    }\n    if (!answer || answer.status !== \"done\") {\n      return { notify: answer && answer.status === \"waiting_for_approval\" ? \"Google Calendar is waiting for your yes to removing it, so it's still here: it goes once Google has removed it.\" : \"Google Calendar didn't say it removed it, so it's still here.\" };\n    }\n    await records.update(\"cal_event_links\", link.id, { external_id: \"\", changed_here: true });\n  }\n  await records.update(\"events\", id, { status: \"Cancelled\" });\n  return { notify: \"Removed.\", go: { screen: \"month\" } };\n}",
+      "summary": "Removes an event: a linked one in its Google or Outlook calendar first.",
+      "code": "// Removing an event (D-214, D-246), through the home's calendar layer: a linked one is deleted in its Google or Outlook\n// calendar first, and cancelled here only once it was; when it refuses, or waits for the person's yes, it stays and\n// they're told why. Removed, the month shows again.\nasync function main(input) {\n  const answer = await calendars.remove(String(input.id || \"\"));\n  return answer.removed ? { notify: answer.notify, go: { screen: \"month\" } } : { notify: answer.notify };\n}\n",
       "tests": [
         {
-          "name": "a linked event is deleted in Google first",
+          "name": "removed, it goes back to the month",
           "input": {
             "id": "1"
+          },
+          "calendars": {
+            "remove": {
+              "notify": "Removed.",
+              "removed": true
+            }
           },
           "expect": {
             "notify": "Removed.",
             "go": {
               "screen": "month"
             }
-          },
-          "records": {
-            "events": [
-              {
-                "title": "Dentist",
-                "starts": "2030-03-04T15:00:00.000Z",
-                "ends": "2030-03-04T15:30:00.000Z",
-                "status": "Confirmed",
-                "notes": ""
-              }
-            ],
-            "cal_calendars": [
-              {
-                "name": "Family",
-                "source": "Google",
-                "account": "pat@example.com",
-                "external_id": "family@group.calendar.google.com"
-              }
-            ],
-            "cal_event_links": [
-              {
-                "event": "1",
-                "calendar": "1",
-                "external_id": "g-1"
-              }
-            ]
-          },
-          "connected": {
-            "google-calendar.delete_calendar_event": {
-              "status": "done",
-              "result": {
-                "removed": true,
-                "guestsSentCancellation": false
-              }
-            }
           }
         },
         {
-          "name": "when Google refuses, it stays",
+          "name": "refused, it stays",
           "input": {
             "id": "1"
           },
-          "expect": {
-            "notify": "Google Calendar didn't remove it, so it's still here: Not allowed"
-          },
-          "records": {
-            "events": [
-              {
-                "title": "Dentist",
-                "starts": "2030-03-04T15:00:00.000Z",
-                "ends": "2030-03-04T15:30:00.000Z",
-                "status": "Confirmed",
-                "notes": ""
-              }
-            ],
-            "cal_calendars": [
-              {
-                "name": "Family",
-                "source": "Google",
-                "account": "pat@example.com",
-                "external_id": "family@group.calendar.google.com"
-              }
-            ],
-            "cal_event_links": [
-              {
-                "event": "1",
-                "calendar": "1",
-                "external_id": "g-1"
-              }
-            ]
-          },
-          "connected": {
-            "google-calendar.delete_calendar_event": {
-              "error": "Not allowed"
+          "calendars": {
+            "remove": {
+              "notify": "Google Calendar didn't remove it, so it's still here: Not allowed."
             }
-          }
-        },
-        {
-          "name": "while Google waits for the person's yes, it stays",
-          "input": {
-            "id": "1"
           },
           "expect": {
-            "notify": "Google Calendar is waiting for your yes to removing it, so it's still here: it goes once Google has removed it."
-          },
-          "records": {
-            "events": [
-              {
-                "title": "Dentist",
-                "starts": "2030-03-04T15:00:00.000Z",
-                "ends": "2030-03-04T15:30:00.000Z",
-                "status": "Confirmed",
-                "notes": ""
-              }
-            ],
-            "cal_calendars": [
-              {
-                "name": "Family",
-                "source": "Google",
-                "account": "pat@example.com",
-                "external_id": "family@group.calendar.google.com"
-              }
-            ],
-            "cal_event_links": [
-              {
-                "event": "1",
-                "calendar": "1",
-                "external_id": "g-1"
-              }
-            ]
-          },
-          "connected": {
-            "google-calendar.delete_calendar_event": {
-              "status": "waiting_for_approval",
-              "note": "Nothing has been done yet: the person is asked to confirm it."
-            }
+            "notify": "Google Calendar didn't remove it, so it's still here: Not allowed."
           }
         }
       ],
       "settings": {
         "tool": {
-          "description": "Removes an event from the Calendar app: a linked one is deleted in Google Calendar first, and here only once Google did it.",
+          "description": "Removes an event from the Calendar app: a linked one is deleted in its Google or Outlook calendar first, and here only once that calendar did it.",
           "input": {
             "id": "string"
           },
@@ -644,7 +295,7 @@
           "update"
         ]
       },
-      "code": "// A linked event changes only through the Calendar app's Change and Remove (D-214), which change Google first: any other\n// change to its details (a form, the Data tab, a bot's record tools) is refused, so the two never drift apart. A link\n// counts only while its calendar is linked to Google.\nasync function main(input) {\n  if (input.action !== \"update\" || !input.previous || (input.actor && input.actor.type === \"script\")) return {};\n  const watched = [\"title\", \"starts\", \"ends\", \"notes\", \"status\"];\n  if (!watched.some((field) => String(input.record[field] ?? \"\") !== String(input.previous[field] ?? \"\"))) return {};\n  const [link] = await records.list(\"cal_event_links\", { where: \"=event == params.id\", params: { id: String(input.record.id) }, limit: 1 });\n  if (!link || !link.external_id) return {};\n  const calendar = await records.get(\"cal_calendars\", link.calendar);\n  if (!calendar || calendar.source !== \"Google\") return {};\n  return { refuse: \"This event is in Google Calendar: change it with Change on its page in the Calendar app (or ask Planner), so Google changes too.\" };\n}",
+      "code": "// A linked event changes only through the Calendar app's Change and Remove (D-214, D-246), which change its Google or\n// Outlook calendar first: any other change to its details (a form, the Data tab, a bot's record tools) is refused, so\n// the two never drift apart. A link counts only while its calendar is linked.\nasync function main(input) {\n  if (input.action !== \"update\" || !input.previous || (input.actor && input.actor.type === \"script\")) return {};\n  const watched = [\"title\", \"starts\", \"ends\", \"notes\", \"status\"];\n  if (!watched.some((field) => String(input.record[field] ?? \"\") !== String(input.previous[field] ?? \"\"))) return {};\n  const [link] = await records.list(\"calendar_events\", { where: \"=event == params.id\", params: { id: String(input.record.id) }, limit: 1 });\n  if (!link || !link.external_id || !link.calendar) return {};\n  const calendar = await records.get(\"calendars\", link.calendar);\n  if (!calendar || ![\"Google\", \"Outlook\"].includes(calendar.provider)) return {};\n  const name = calendar.provider + \" Calendar\";\n  return { refuse: \"This event is in \" + name + \": change it with Change on its page in the Calendar app (or ask Planner), so \" + name + \" changes too.\" };\n}\n",
       "tests": [
         {
           "name": "a person's change to a linked event is refused",
@@ -672,8 +323,61 @@
               "name": "Pat"
             }
           },
+          "records": {
+            "events": [
+              {
+                "title": "Dentist",
+                "starts": "2030-03-04T15:00:00.000Z",
+                "ends": "2030-03-04T15:30:00.000Z",
+                "status": "Confirmed",
+                "notes": ""
+              }
+            ],
+            "calendar_events": [
+              {
+                "event": "1",
+                "calendar": "1",
+                "external_id": "g-1"
+              }
+            ],
+            "calendars": [
+              {
+                "name": "Family",
+                "provider": "Google",
+                "account": "pat@example.com",
+                "external_id": "family@group"
+              }
+            ]
+          },
           "expect": {
-            "refuse": "This event is in Google Calendar: change it with Change on its page in the Calendar app (or ask Planner), so Google changes too."
+            "refuse": "This event is in Google Calendar: change it with Change on its page in the Calendar app (or ask Planner), so Google Calendar changes too."
+          }
+        },
+        {
+          "name": "an Outlook calendar's event names Outlook",
+          "input": {
+            "action": "update",
+            "record": {
+              "title": "Moved",
+              "starts": "2030-03-04T15:00:00.000Z",
+              "ends": "2030-03-04T15:30:00.000Z",
+              "status": "Confirmed",
+              "notes": "",
+              "id": "1"
+            },
+            "previous": {
+              "title": "Dentist",
+              "starts": "2030-03-04T15:00:00.000Z",
+              "ends": "2030-03-04T15:30:00.000Z",
+              "status": "Confirmed",
+              "notes": "",
+              "id": "1"
+            },
+            "actor": {
+              "type": "person",
+              "id": "7",
+              "name": "Pat"
+            }
           },
           "records": {
             "events": [
@@ -685,31 +389,28 @@
                 "notes": ""
               }
             ],
-            "cal_event_links": [
+            "calendar_events": [
               {
                 "event": "1",
-                "external_id": "g-1",
-                "calendar": "1"
+                "calendar": "1",
+                "external_id": "o-1"
               }
             ],
-            "cal_calendars": [
+            "calendars": [
               {
                 "name": "Family",
-                "source": "Google",
+                "provider": "Outlook",
                 "account": "pat@example.com",
-                "external_id": "family@group",
-                "sync_token": "t1",
-                "page_token": "",
-                "events_in": 0,
-                "channel_id": "ch-1",
-                "channel_token": "secret-1",
-                "channel_resource": "res-9"
+                "external_id": "family@group"
               }
             ]
+          },
+          "expect": {
+            "refuse": "This event is in Outlook Calendar: change it with Change on its page in the Calendar app (or ask Planner), so Outlook Calendar changes too."
           }
         },
         {
-          "name": "the Change script's own change goes through",
+          "name": "the layer's own change goes through",
           "input": {
             "action": "update",
             "record": {
@@ -730,11 +431,10 @@
             },
             "actor": {
               "type": "script",
-              "id": "3",
-              "name": "Change"
+              "id": "1",
+              "name": "Calendars"
             }
           },
-          "expect": {},
           "records": {
             "events": [
               {
@@ -745,827 +445,282 @@
                 "notes": ""
               }
             ],
-            "cal_event_links": [
-              {
-                "event": "1",
-                "external_id": "g-1",
-                "calendar": "1"
-              }
-            ],
-            "cal_calendars": [
-              {
-                "name": "Family",
-                "source": "Google",
-                "account": "pat@example.com",
-                "external_id": "family@group",
-                "sync_token": "t1",
-                "page_token": "",
-                "events_in": 0,
-                "channel_id": "ch-1",
-                "channel_token": "secret-1",
-                "channel_resource": "res-9"
-              }
-            ]
-          }
-        },
-        {
-          "name": "a local event changes freely",
-          "input": {
-            "action": "update",
-            "record": {
-              "title": "Moved",
-              "starts": "2030-03-04T15:00:00.000Z",
-              "ends": "2030-03-04T15:30:00.000Z",
-              "status": "Confirmed",
-              "notes": "",
-              "id": "1"
-            },
-            "previous": {
-              "title": "Dentist",
-              "starts": "2030-03-04T15:00:00.000Z",
-              "ends": "2030-03-04T15:30:00.000Z",
-              "status": "Confirmed",
-              "notes": "",
-              "id": "1"
-            },
-            "actor": {
-              "type": "person",
-              "id": "7",
-              "name": "Pat"
-            }
-          },
-          "expect": {},
-          "records": {
-            "events": [
-              {
-                "title": "Dentist",
-                "starts": "2030-03-04T15:00:00.000Z",
-                "ends": "2030-03-04T15:30:00.000Z",
-                "status": "Confirmed",
-                "notes": ""
-              }
-            ],
-            "cal_event_links": [],
-            "cal_calendars": [
-              {
-                "name": "Family",
-                "source": "Google",
-                "account": "pat@example.com",
-                "external_id": "family@group",
-                "sync_token": "t1",
-                "page_token": "",
-                "events_in": 0,
-                "channel_id": "ch-1",
-                "channel_token": "secret-1",
-                "channel_resource": "res-9"
-              }
-            ]
-          }
-        },
-        {
-          "name": "an event of a calendar since unlinked changes freely",
-          "input": {
-            "action": "update",
-            "record": {
-              "title": "Moved",
-              "starts": "2030-03-04T15:00:00.000Z",
-              "ends": "2030-03-04T15:30:00.000Z",
-              "status": "Confirmed",
-              "notes": "",
-              "id": "1"
-            },
-            "previous": {
-              "title": "Dentist",
-              "starts": "2030-03-04T15:00:00.000Z",
-              "ends": "2030-03-04T15:30:00.000Z",
-              "status": "Confirmed",
-              "notes": "",
-              "id": "1"
-            },
-            "actor": {
-              "type": "person",
-              "id": "7",
-              "name": "Pat"
-            }
-          },
-          "expect": {},
-          "records": {
-            "events": [
-              {
-                "title": "Dentist",
-                "starts": "2030-03-04T15:00:00.000Z",
-                "ends": "2030-03-04T15:30:00.000Z",
-                "status": "Confirmed",
-                "notes": ""
-              }
-            ],
-            "cal_calendars": [
-              {
-                "name": "Family",
-                "source": "This app",
-                "account": "pat@example.com",
-                "external_id": "family@group",
-                "sync_token": "t1",
-                "page_token": "",
-                "events_in": 0,
-                "channel_id": "ch-1",
-                "channel_token": "secret-1",
-                "channel_resource": "res-9"
-              }
-            ],
-            "cal_event_links": [
+            "calendar_events": [
               {
                 "event": "1",
                 "calendar": "1",
                 "external_id": "g-1"
               }
+            ],
+            "calendars": [
+              {
+                "name": "Family",
+                "provider": "Google",
+                "account": "pat@example.com",
+                "external_id": "family@group"
+              }
             ]
-          }
+          },
+          "expect": {}
+        },
+        {
+          "name": "an unlinked calendar's event changes freely",
+          "input": {
+            "action": "update",
+            "record": {
+              "title": "Moved",
+              "starts": "2030-03-04T15:00:00.000Z",
+              "ends": "2030-03-04T15:30:00.000Z",
+              "status": "Confirmed",
+              "notes": "",
+              "id": "1"
+            },
+            "previous": {
+              "title": "Dentist",
+              "starts": "2030-03-04T15:00:00.000Z",
+              "ends": "2030-03-04T15:30:00.000Z",
+              "status": "Confirmed",
+              "notes": "",
+              "id": "1"
+            },
+            "actor": {
+              "type": "person",
+              "id": "7",
+              "name": "Pat"
+            }
+          },
+          "records": {
+            "events": [
+              {
+                "title": "Dentist",
+                "starts": "2030-03-04T15:00:00.000Z",
+                "ends": "2030-03-04T15:30:00.000Z",
+                "status": "Confirmed",
+                "notes": ""
+              }
+            ],
+            "calendar_events": [
+              {
+                "event": "1",
+                "calendar": "1",
+                "external_id": "g-1"
+              }
+            ],
+            "calendars": [
+              {
+                "name": "Family",
+                "provider": "This app",
+                "account": "pat@example.com",
+                "external_id": "family@group"
+              }
+            ]
+          },
+          "expect": {}
+        },
+        {
+          "name": "an event of no calendar changes freely",
+          "input": {
+            "action": "update",
+            "record": {
+              "title": "Moved",
+              "starts": "2030-03-04T15:00:00.000Z",
+              "ends": "2030-03-04T15:30:00.000Z",
+              "status": "Confirmed",
+              "notes": "",
+              "id": "1"
+            },
+            "previous": {
+              "title": "Dentist",
+              "starts": "2030-03-04T15:00:00.000Z",
+              "ends": "2030-03-04T15:30:00.000Z",
+              "status": "Confirmed",
+              "notes": "",
+              "id": "1"
+            },
+            "actor": {
+              "type": "person",
+              "id": "7",
+              "name": "Pat"
+            }
+          },
+          "records": {
+            "events": [
+              {
+                "title": "Dentist",
+                "starts": "2030-03-04T15:00:00.000Z",
+                "ends": "2030-03-04T15:30:00.000Z",
+                "status": "Confirmed",
+                "notes": ""
+              }
+            ],
+            "calendar_events": [],
+            "calendars": []
+          },
+          "expect": {}
         }
       ]
     },
     {
-      "key": "link_calendar",
-      "kind": "action",
-      "summary": "Links a calendar to its Google calendar: reads its events in and asks Google to send changes.",
-      "code": "// A run's record calls and Google calls, counted against its limits (50 and 5 for a button, 200 and 5 for a job).\nlet calls = 0;\nlet asked = 0;\nconst rec = (operation, ...args) => { calls += 1; return records[operation](...args); };\n// Google's refusal comes thrown: kept as the answer's error, so the calendar's Problem says why and a run goes on.\nconst google = async (input, account) => {\n  asked += 1;\n  try {\n    return await connected.run(\"google-calendar\", \"calendar_info\", input, account || \"\");\n  } catch (error) {\n    return { error: String((error && error.message) || error) };\n  }\n};\n// One Google calendar brought up to date (D-215, amended), a share at a time: Google's changes a page at a time, from\n// the page it stopped at (`page_token`) else its sync token (everything again when Google forgot it), each event made,\n// changed or cancelled here by its calendar and Google id. A run stops before its record calls run out, keeping the\n// page it got to, and the next run carries on. An event whose version is the one kept is left alone, so a change made\n// here and coming back changes nothing; an all-day event keeps its day, placed at midday UTC so every time zone shows it\n// on that day.\nconst midday = (day) => day + \"T12:00:00.000Z\";\nconst dayBefore = (day) => new Date(Date.parse(day + \"T00:00:00Z\") - 86400000).toISOString().slice(0, 10);\nfunction placed(event) {\n  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(String(event.start))) {\n    const last = event.end ? dayBefore(event.end) : event.start;\n    return { starts: midday(event.start), ends: midday(last < event.start ? event.start : last), allDay: true, day: event.start };\n  }\n  return { starts: new Date(event.start).toISOString(), ends: event.end ? new Date(event.end).toISOString() : null, allDay: false, day: null };\n}\nasync function syncOne(given, budget, pageSize) {\n  // The calendar's row first, so a second sync of it at the same moment (another server's) waits for this run to end\n  // and then reads the links it made, never making the same events twice; then the row as it is now.\n  await rec(\"update\", \"cal_calendars\", given.id, { sync_started: new Date().toISOString() });\n  const calendar = (await rec(\"get\", \"cal_calendars\", given.id)) || given;\n  let token = calendar.sync_token || \"\";\n  let page = calendar.page_token || \"\";\n  let changed = 0;\n  const ask = () => google({ action: \"changes\", calendarId: calendar.external_id || \"primary\", syncToken: token, pageToken: page, pageSize }, calendar.account);\n  const keep = async () => {\n    await rec(\"update\", \"cal_calendars\", calendar.id, { sync_token: token, page_token: page, events_in: Number(calendar.events_in || 0) + changed, problem: \"\" });\n    return { changed, done: false, total: Number(calendar.events_in || 0) + changed };\n  };\n  for (;;) {\n    // Two Google calls left at least (a page, and asking again from scratch when Google forgot the token); else next run.\n    if (asked > 3) return keep();\n    let answer = await ask();\n    if (answer && answer.expired) {\n      token = \"\";\n      page = \"\";\n      answer = await ask();\n    }\n    if (!answer || answer.error) {\n      // Why, and what the person does: the calendar's page shows it, and the Calendars list marks the calendar.\n      const failed = String((answer && answer.error) || \"no answer\").replace(/[.\\s]+$/, \"\");\n      const problem = \"Syncing with Google failed: \" + failed + \". Check the calendar's Google account and calendar id; it's tried again every 15 minutes.\";\n      await rec(\"update\", \"cal_calendars\", calendar.id, { problem });\n      return { changed, done: false, failed, problem };\n    }\n    // The page's links in one read, by Google id (a page holds at most 50 events).\n    const ids = (answer.events || []).map((event) => String(event.id));\n    const links = new Map(ids.length\n      ? (await rec(\"list\", \"cal_event_links\", { where: \"=calendar == params.calendar && external_id in params.ids\", params: { calendar: calendar.id, ids }, limit: 100 })).map((link) => [link.external_id, link])\n      : []);\n    for (const event of answer.events || []) {\n      const link = links.get(String(event.id));\n      if (link && link.etag === event.etag) continue;\n      if (event.cancelled) {\n        if (link) await rec(\"update\", \"events\", link.event, { status: \"Cancelled\" });\n      } else {\n        const where = placed(event);\n        const values = { title: event.title || \"(no title)\", starts: where.starts, ends: where.ends, notes: event.description || \"\" };\n        if (link) {\n          await rec(\"update\", \"events\", link.event, values);\n          await rec(\"update\", \"cal_event_links\", link.id, { etag: event.etag, changed_here: false, all_day: where.allDay, day: where.day });\n        } else {\n          const made = await rec(\"create\", \"events\", { ...values, status: \"Confirmed\" });\n          await rec(\"create\", \"cal_event_links\", { event: made.id, calendar: calendar.id, external_id: String(event.id), etag: event.etag, all_day: where.allDay, day: where.day });\n        }\n      }\n      changed += 1;\n    }\n    const total = Number(calendar.events_in || 0) + changed;\n    if (answer.nextPageToken) {\n      page = answer.nextPageToken;\n      // Room for a whole next page (its links' read, two record calls an event at most) and this calendar's own update;\n      // else carry on next run.\n      if (calls + 2 * pageSize + 3 > budget) return keep();\n      continue;\n    }\n    await rec(\"update\", \"cal_calendars\", calendar.id, { sync_token: answer.syncToken || token, page_token: \"\", events_in: total, synced: new Date().toISOString(), problem: \"\" });\n    return { changed, done: true, total };\n  }\n}\n\n// A channel for Google's notices at the app's webhook (D-213); the calendar's old one stopped first, so none is left open.\n// Its problem is its own (channel_problem), so a sync's outcome never clears it, nor its outcome the sync's problem.\nasync function openChannel(calendar) {\n  if (calendar.channel_id && calendar.channel_resource) {\n    await google({ action: \"stop\", channelId: calendar.channel_id, resourceId: calendar.channel_resource }, calendar.account);\n  }\n  const address = await webhooks.address(\"google\", { table: \"cal_pushes\" });\n  const channelId = \"cal-\" + calendar.id + \"-\" + Date.now();\n  // From the server's random source, not the clock (D-217): Google echoes it on each notice.\n  const channelToken = await webhooks.token();\n  const watch = await google({ action: \"watch\", calendarId: calendar.external_id, address, channelId, channelToken }, calendar.account);\n  if (!watch || watch.error) {\n    await rec(\"update\", \"cal_calendars\", calendar.id, { channel_id: \"\", channel_token: \"\", channel_resource: \"\", channel_ends: null, channel_problem: \"Google won't send changes, so they come in every 15 minutes, and it's asked again within the hour: \" + String((watch && watch.error) || \"no answer\").replace(/[.\\s]+$/, \"\") + \".\" });\n    return false;\n  }\n  await rec(\"update\", \"cal_calendars\", calendar.id, { channel_id: channelId, channel_token: channelToken, channel_resource: watch.resourceId || \"\", channel_ends: watch.ends || null, channel_problem: \"\" });\n  return true;\n}\n\n// Links a calendar to its Google calendar (D-214, amended): Google is asked to send its changes, and its events come in a\n// share at a time, the first share now and the rest every 15 minutes until done.\nasync function main(input) {\n  const calendar = await rec(\"get\", \"cal_calendars\", String(input.id || \"\"));\n  if (!calendar) return { notify: \"That calendar is no longer here.\" };\n  if (!calendar.account || !calendar.external_id) return { notify: \"Edit the calendar to give it its Google account and Google calendar id first.\" };\n  const fresh = { ...calendar, source: \"Google\", sync_token: \"\", page_token: \"\", events_in: 0 };\n  await rec(\"update\", \"cal_calendars\", calendar.id, { source: \"Google\", sync_token: \"\", page_token: \"\", events_in: 0 });\n  await openChannel(fresh);\n  const read = await syncOne(fresh, 50, 12);\n  if (read.failed) return { notify: \"Google didn't answer, so no events came in: \" + read.failed + \". Check the calendar's Google account and calendar id; it's tried again every 15 minutes.\" };\n  return { notify: read.done ? \"Linked: \" + read.total + (read.total === 1 ? \" event\" : \" events\") + \" read in, and changes in Google come in as they happen.\" : \"Still linking: \" + (read.total || 0) + (read.total === 1 ? \" event\" : \" events\") + \" read in so far; the rest come in within 15 minutes.\" };\n}",
-      "tests": [
-        {
-          "name": "its events come in, and Google is asked for its changes",
-          "input": {
-            "id": "1"
-          },
-          "expect": {
-            "notify": "Linked: 1 event read in, and changes in Google come in as they happen."
-          },
-          "records": {
-            "cal_calendars": [
-              {
-                "name": "Family",
-                "source": "Google",
-                "account": "pat@example.com",
-                "external_id": "family@group",
-                "sync_token": "",
-                "page_token": "",
-                "events_in": 0,
-                "channel_id": "",
-                "channel_token": "secret-1",
-                "channel_resource": ""
-              }
-            ],
-            "events": [],
-            "cal_event_links": []
-          },
-          "connected": {
-            "google-calendar.calendar_info": {
-              "events": [
-                {
-                  "id": "g-1",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                }
-              ],
-              "nextPageToken": "",
-              "syncToken": "t1",
-              "resourceId": "res-9",
-              "ends": "2030-03-11T00:00:00.000Z"
-            }
-          },
-          "webhooks": {
-            "address": "https://copy.test/api/hooks/1.x",
-            "token": "tok-1"
-          }
-        },
-        {
-          "name": "a big calendar comes in a share at a time, within the button's record calls",
-          "input": {
-            "id": "1"
-          },
-          "expect": {
-            "notify": "Still linking: 12 events read in so far; the rest come in within 15 minutes."
-          },
-          "records": {
-            "cal_calendars": [
-              {
-                "name": "Family",
-                "source": "Google",
-                "account": "pat@example.com",
-                "external_id": "family@group",
-                "sync_token": "",
-                "page_token": "",
-                "events_in": 0,
-                "channel_id": "",
-                "channel_token": "secret-1",
-                "channel_resource": ""
-              }
-            ],
-            "events": [],
-            "cal_event_links": []
-          },
-          "connected": {
-            "google-calendar.calendar_info": {
-              "events": [
-                {
-                  "id": "g-0",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-1",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-2",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-3",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-4",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-5",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-6",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-7",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-8",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-9",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-10",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-11",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                }
-              ],
-              "nextPageToken": "p2",
-              "syncToken": "",
-              "resourceId": "res-9",
-              "ends": "2030-03-11T00:00:00.000Z"
-            }
-          },
-          "webhooks": {
-            "address": "https://copy.test/api/hooks/1.x",
-            "token": "tok-1"
-          }
-        },
-        {
-          "name": "linking again stops the old channel first",
-          "input": {
-            "id": "1"
-          },
-          "expect": {
-            "notify": "Linked: 0 events read in, and changes in Google come in as they happen."
-          },
-          "records": {
-            "cal_calendars": [
-              {
-                "name": "Family",
-                "source": "Google",
-                "account": "pat@example.com",
-                "external_id": "family@group",
-                "sync_token": "",
-                "page_token": "",
-                "events_in": 0,
-                "channel_id": "ch-1",
-                "channel_token": "secret-1",
-                "channel_resource": "res-9"
-              }
-            ],
-            "events": [],
-            "cal_event_links": []
-          },
-          "connected": {
-            "google-calendar.calendar_info": {
-              "events": [],
-              "nextPageToken": "",
-              "syncToken": "t1",
-              "stopped": true
-            }
-          },
-          "webhooks": {
-            "address": "https://copy.test/api/hooks/1.x",
-            "token": "tok-1"
-          }
-        },
-        {
-          "name": "a calendar without its Google details isn't linked",
-          "input": {
-            "id": "1"
-          },
-          "expect": {
-            "notify": "Edit the calendar to give it its Google account and Google calendar id first."
-          },
-          "records": {
-            "cal_calendars": [
-              {
-                "name": "Ours",
-                "source": "This app"
-              }
-            ]
-          },
-          "webhooks": {
-            "token": "tok-1",
-            "address": "https://copy.test/api/hooks/1.x"
-          }
-        },
-        {
-          "name": "when Google refuses the calendar, it says why instead of still linking",
-          "input": {
-            "id": "1"
-          },
-          "expect": {
-            "notify": "Google didn't answer, so no events came in: Not Found. Check the calendar's Google account and calendar id; it's tried again every 15 minutes."
-          },
-          "records": {
-            "cal_calendars": [
-              {
-                "name": "Family",
-                "source": "This app",
-                "account": "pat@example.com",
-                "external_id": "family@group",
-                "sync_token": "",
-                "page_token": "",
-                "events_in": 0,
-                "channel_id": "",
-                "channel_token": "",
-                "channel_resource": ""
-              }
-            ],
-            "events": [],
-            "cal_event_links": []
-          },
-          "connected": {
-            "google-calendar.calendar_info": {
-              "error": "Not Found"
-            }
-          },
-          "webhooks": {
-            "address": "https://copy.test/api/hooks/1.x",
-            "token": "tok-1"
-          }
-        }
-      ]
-    },
-    {
-      "key": "take_google_news",
+      "key": "take_notices",
       "kind": "job",
-      "summary": "Brings a calendar up to date when Google says it changed.",
+      "summary": "Brings a linked calendar up to date when Google or Outlook says it changed.",
       "settings": {
         "watch": {
-          "table": "cal_pushes",
+          "table": "calendar_notices",
           "on": "create"
         }
       },
-      "code": "// A run's record calls and Google calls, counted against its limits (50 and 5 for a button, 200 and 5 for a job).\nlet calls = 0;\nlet asked = 0;\nconst rec = (operation, ...args) => { calls += 1; return records[operation](...args); };\n// Google's refusal comes thrown: kept as the answer's error, so the calendar's Problem says why and a run goes on.\nconst google = async (input, account) => {\n  asked += 1;\n  try {\n    return await connected.run(\"google-calendar\", \"calendar_info\", input, account || \"\");\n  } catch (error) {\n    return { error: String((error && error.message) || error) };\n  }\n};\n// One Google calendar brought up to date (D-215, amended), a share at a time: Google's changes a page at a time, from\n// the page it stopped at (`page_token`) else its sync token (everything again when Google forgot it), each event made,\n// changed or cancelled here by its calendar and Google id. A run stops before its record calls run out, keeping the\n// page it got to, and the next run carries on. An event whose version is the one kept is left alone, so a change made\n// here and coming back changes nothing; an all-day event keeps its day, placed at midday UTC so every time zone shows it\n// on that day.\nconst midday = (day) => day + \"T12:00:00.000Z\";\nconst dayBefore = (day) => new Date(Date.parse(day + \"T00:00:00Z\") - 86400000).toISOString().slice(0, 10);\nfunction placed(event) {\n  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(String(event.start))) {\n    const last = event.end ? dayBefore(event.end) : event.start;\n    return { starts: midday(event.start), ends: midday(last < event.start ? event.start : last), allDay: true, day: event.start };\n  }\n  return { starts: new Date(event.start).toISOString(), ends: event.end ? new Date(event.end).toISOString() : null, allDay: false, day: null };\n}\nasync function syncOne(given, budget, pageSize) {\n  // The calendar's row first, so a second sync of it at the same moment (another server's) waits for this run to end\n  // and then reads the links it made, never making the same events twice; then the row as it is now.\n  await rec(\"update\", \"cal_calendars\", given.id, { sync_started: new Date().toISOString() });\n  const calendar = (await rec(\"get\", \"cal_calendars\", given.id)) || given;\n  let token = calendar.sync_token || \"\";\n  let page = calendar.page_token || \"\";\n  let changed = 0;\n  const ask = () => google({ action: \"changes\", calendarId: calendar.external_id || \"primary\", syncToken: token, pageToken: page, pageSize }, calendar.account);\n  const keep = async () => {\n    await rec(\"update\", \"cal_calendars\", calendar.id, { sync_token: token, page_token: page, events_in: Number(calendar.events_in || 0) + changed, problem: \"\" });\n    return { changed, done: false, total: Number(calendar.events_in || 0) + changed };\n  };\n  for (;;) {\n    // Two Google calls left at least (a page, and asking again from scratch when Google forgot the token); else next run.\n    if (asked > 3) return keep();\n    let answer = await ask();\n    if (answer && answer.expired) {\n      token = \"\";\n      page = \"\";\n      answer = await ask();\n    }\n    if (!answer || answer.error) {\n      // Why, and what the person does: the calendar's page shows it, and the Calendars list marks the calendar.\n      const failed = String((answer && answer.error) || \"no answer\").replace(/[.\\s]+$/, \"\");\n      const problem = \"Syncing with Google failed: \" + failed + \". Check the calendar's Google account and calendar id; it's tried again every 15 minutes.\";\n      await rec(\"update\", \"cal_calendars\", calendar.id, { problem });\n      return { changed, done: false, failed, problem };\n    }\n    // The page's links in one read, by Google id (a page holds at most 50 events).\n    const ids = (answer.events || []).map((event) => String(event.id));\n    const links = new Map(ids.length\n      ? (await rec(\"list\", \"cal_event_links\", { where: \"=calendar == params.calendar && external_id in params.ids\", params: { calendar: calendar.id, ids }, limit: 100 })).map((link) => [link.external_id, link])\n      : []);\n    for (const event of answer.events || []) {\n      const link = links.get(String(event.id));\n      if (link && link.etag === event.etag) continue;\n      if (event.cancelled) {\n        if (link) await rec(\"update\", \"events\", link.event, { status: \"Cancelled\" });\n      } else {\n        const where = placed(event);\n        const values = { title: event.title || \"(no title)\", starts: where.starts, ends: where.ends, notes: event.description || \"\" };\n        if (link) {\n          await rec(\"update\", \"events\", link.event, values);\n          await rec(\"update\", \"cal_event_links\", link.id, { etag: event.etag, changed_here: false, all_day: where.allDay, day: where.day });\n        } else {\n          const made = await rec(\"create\", \"events\", { ...values, status: \"Confirmed\" });\n          await rec(\"create\", \"cal_event_links\", { event: made.id, calendar: calendar.id, external_id: String(event.id), etag: event.etag, all_day: where.allDay, day: where.day });\n        }\n      }\n      changed += 1;\n    }\n    const total = Number(calendar.events_in || 0) + changed;\n    if (answer.nextPageToken) {\n      page = answer.nextPageToken;\n      // Room for a whole next page (its links' read, two record calls an event at most) and this calendar's own update;\n      // else carry on next run.\n      if (calls + 2 * pageSize + 3 > budget) return keep();\n      continue;\n    }\n    await rec(\"update\", \"cal_calendars\", calendar.id, { sync_token: answer.syncToken || token, page_token: \"\", events_in: total, synced: new Date().toISOString(), problem: \"\" });\n    return { changed, done: true, total };\n  }\n}\n\n// Google's notices (D-213, D-214): each new record in Calendar news names a channel and its token; a calendar whose\n// channel and token match is synced once, however many notices came, within the job's 200 record calls. \"sync\" notices\n// only say a channel started. The notices' calendars come in one read (a run has at most 100 notices). Answers how many\n// calendars were synced and how many events changed.\nasync function main(input) {\n  const notices = [];\n  const seen = new Set();\n  for (const change of input.changes) {\n    let headers = {};\n    try { headers = JSON.parse(change.record.headers || \"{}\"); } catch (error) { continue; }\n    const channel = String(headers[\"x-goog-channel-id\"] || \"\");\n    if (!channel || seen.has(channel) || headers[\"x-goog-resource-state\"] === \"sync\") continue;\n    seen.add(channel);\n    notices.push({ channel, token: String(headers[\"x-goog-channel-token\"] || \"\") });\n  }\n  const channels = notices.map((notice) => notice.channel);\n  const calendars = new Map(channels.length\n    ? (await rec(\"list\", \"cal_calendars\", { where: \"=channel_id in params.channels\", params: { channels }, limit: 100 })).map((calendar) => [calendar.channel_id, calendar])\n    : []);\n  let synced = 0;\n  let changed = 0;\n  for (const notice of notices) {\n    const calendar = calendars.get(notice.channel);\n    if (!calendar || calendar.source !== \"Google\" || calendar.channel_token !== notice.token) continue;\n    if (calls + 2 * 50 + 6 > 200 || asked > 3) break;\n    synced += 1;\n    changed += (await syncOne(calendar, 200, 50)).changed;\n  }\n  return { synced, changed };\n}\n",
+      "code": "// Google's and Outlook's notices that a linked calendar changed (D-213, D-246), as the home's webhook keeps them in\n// calendar_notices: each calendar a batch names syncs once, and only when the notice carries the token the server sealed\n// for that calendar, so a notice anyone could send proves nothing.\nasync function main(input) {\n  return calendars.takeNotices(input.changes.map((change) => change.record));\n}\n",
       "tests": [
         {
-          "name": "notices with their channel's token sync that calendar once, however many came",
+          "name": "takes a batch of notices",
           "input": {
             "changes": [
               {
                 "record": {
-                  "headers": "{\"x-goog-channel-id\": \"ch-1\", \"x-goog-channel-token\": \"secret-1\", \"x-goog-resource-state\": \"exists\"}"
-                }
-              },
-              {
-                "record": {
-                  "headers": "{\"x-goog-channel-id\": \"ch-1\", \"x-goog-channel-token\": \"secret-1\", \"x-goog-resource-state\": \"exists\"}"
-                }
-              },
-              {
-                "record": {
-                  "headers": "{\"x-goog-channel-id\": \"ch-1\", \"x-goog-channel-token\": \"secret-1\", \"x-goog-resource-state\": \"exists\"}"
+                  "body": "",
+                  "headers": "{}"
                 }
               }
             ]
           },
-          "expect": {
-            "synced": 1,
-            "changed": 2
-          },
-          "records": {
-            "cal_calendars": [
-              {
-                "name": "Family",
-                "source": "Google",
-                "account": "pat@example.com",
-                "external_id": "family@group",
-                "sync_token": "t1",
-                "page_token": "",
-                "events_in": 0,
-                "channel_id": "ch-1",
-                "channel_token": "secret-1",
-                "channel_resource": "res-9"
-              }
-            ],
-            "events": [
-              {
-                "title": "Dentist",
-                "starts": "2030-03-04T15:00:00.000Z",
-                "ends": "2030-03-04T15:30:00.000Z",
-                "status": "Confirmed",
-                "notes": ""
-              }
-            ],
-            "cal_event_links": [
-              {
-                "event": "1",
-                "calendar": "1",
-                "external_id": "g-1",
-                "etag": "1"
-              }
-            ]
-          },
-          "connected": {
-            "google-calendar.calendar_info": {
-              "events": [
-                {
-                  "id": "g-1",
-                  "etag": "2",
-                  "title": "Dentist at 4",
-                  "start": "2030-03-04T16:00:00Z",
-                  "end": "2030-03-04T16:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-2",
-                  "etag": "1",
-                  "title": "Fair",
-                  "start": "2030-03-01",
-                  "end": "2030-03-02",
-                  "cancelled": false,
-                  "description": ""
-                }
+          "calendars": {
+            "takeNotices": {
+              "synced": [
+                "1"
               ],
-              "nextPageToken": "",
-              "syncToken": "t2"
+              "refused": 0
             }
-          }
-        },
-        {
-          "name": "a notice with the wrong token is ignored",
-          "input": {
-            "changes": [
-              {
-                "record": {
-                  "headers": "{\"x-goog-channel-id\": \"ch-1\", \"x-goog-channel-token\": \"guess\", \"x-goog-resource-state\": \"exists\"}"
-                }
-              }
-            ]
           },
           "expect": {
-            "synced": 0,
-            "changed": 0
-          },
-          "records": {
-            "cal_calendars": [
-              {
-                "name": "Family",
-                "source": "Google",
-                "account": "pat@example.com",
-                "external_id": "family@group",
-                "sync_token": "t1",
-                "page_token": "",
-                "events_in": 0,
-                "channel_id": "ch-1",
-                "channel_token": "secret-1",
-                "channel_resource": "res-9"
-              }
+            "synced": [
+              "1"
             ],
-            "events": [],
-            "cal_event_links": []
-          }
-        },
-        {
-          "name": "Google's first notice on a channel only says it started",
-          "input": {
-            "changes": [
-              {
-                "record": {
-                  "headers": "{\"x-goog-channel-id\": \"ch-1\", \"x-goog-channel-token\": \"secret-1\", \"x-goog-resource-state\": \"sync\"}"
-                }
-              }
-            ]
-          },
-          "expect": {
-            "synced": 0,
-            "changed": 0
-          },
-          "records": {
-            "cal_calendars": [
-              {
-                "name": "Family",
-                "source": "Google",
-                "account": "pat@example.com",
-                "external_id": "family@group",
-                "sync_token": "t1",
-                "page_token": "",
-                "events_in": 0,
-                "channel_id": "ch-1",
-                "channel_token": "secret-1",
-                "channel_resource": "res-9"
-              }
-            ],
-            "events": [],
-            "cal_event_links": []
-          }
-        },
-        {
-          "name": "a notice for a calendar since unlinked is ignored",
-          "input": {
-            "changes": [
-              {
-                "record": {
-                  "headers": "{\"x-goog-channel-id\": \"ch-1\", \"x-goog-channel-token\": \"secret-1\", \"x-goog-resource-state\": \"exists\"}"
-                }
-              }
-            ]
-          },
-          "expect": {
-            "synced": 0,
-            "changed": 0
-          },
-          "records": {
-            "cal_calendars": [
-              {
-                "name": "Family",
-                "source": "This app",
-                "account": "pat@example.com",
-                "external_id": "family@group",
-                "sync_token": "t1",
-                "page_token": "",
-                "events_in": 0,
-                "channel_id": "ch-1",
-                "channel_token": "secret-1",
-                "channel_resource": "res-9"
-              }
-            ],
-            "events": [],
-            "cal_event_links": []
-          }
-        },
-        {
-          "name": "our own change coming back changes nothing",
-          "input": {
-            "changes": [
-              {
-                "record": {
-                  "headers": "{\"x-goog-channel-id\": \"ch-1\", \"x-goog-channel-token\": \"secret-1\", \"x-goog-resource-state\": \"exists\"}"
-                }
-              }
-            ]
-          },
-          "expect": {
-            "synced": 1,
-            "changed": 0
-          },
-          "records": {
-            "cal_calendars": [
-              {
-                "name": "Family",
-                "source": "Google",
-                "account": "pat@example.com",
-                "external_id": "family@group",
-                "sync_token": "t1",
-                "page_token": "",
-                "events_in": 0,
-                "channel_id": "ch-1",
-                "channel_token": "secret-1",
-                "channel_resource": "res-9"
-              }
-            ],
-            "events": [
-              {
-                "title": "Dentist",
-                "starts": "2030-03-04T15:00:00.000Z",
-                "ends": "2030-03-04T15:30:00.000Z",
-                "status": "Confirmed",
-                "notes": ""
-              }
-            ],
-            "cal_event_links": [
-              {
-                "event": "1",
-                "calendar": "1",
-                "external_id": "g-1",
-                "etag": "2"
-              }
-            ]
-          },
-          "connected": {
-            "google-calendar.calendar_info": {
-              "events": [
-                {
-                  "id": "g-1",
-                  "etag": "2",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                }
-              ],
-              "nextPageToken": "",
-              "syncToken": "t2"
-            }
-          }
-        },
-        {
-          "name": "the same Google id in two linked calendars is two events",
-          "input": {
-            "changes": [
-              {
-                "record": {
-                  "headers": "{\"x-goog-channel-id\": \"ch-1\", \"x-goog-channel-token\": \"secret-1\", \"x-goog-resource-state\": \"exists\"}"
-                }
-              }
-            ]
-          },
-          "expect": {
-            "synced": 1,
-            "changed": 1
-          },
-          "records": {
-            "cal_calendars": [
-              {
-                "name": "Family",
-                "source": "Google",
-                "account": "pat@example.com",
-                "external_id": "family@group",
-                "sync_token": "t1",
-                "page_token": "",
-                "events_in": 0,
-                "channel_id": "ch-1",
-                "channel_token": "secret-1",
-                "channel_resource": "res-9"
-              },
-              {
-                "name": "Work",
-                "source": "Google",
-                "account": "pat@example.com",
-                "external_id": "family@group",
-                "sync_token": "t1",
-                "page_token": "",
-                "events_in": 0,
-                "channel_id": "ch-2",
-                "channel_token": "secret-1",
-                "channel_resource": "res-9"
-              }
-            ],
-            "events": [
-              {
-                "title": "Dentist",
-                "starts": "2030-03-04T15:00:00.000Z",
-                "ends": "2030-03-04T15:30:00.000Z",
-                "status": "Confirmed",
-                "notes": ""
-              }
-            ],
-            "cal_event_links": [
-              {
-                "event": "1",
-                "calendar": "2",
-                "external_id": "g-1",
-                "etag": "1"
-              }
-            ]
-          },
-          "connected": {
-            "google-calendar.calendar_info": {
-              "events": [
-                {
-                  "id": "g-1",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                }
-              ],
-              "nextPageToken": "",
-              "syncToken": "t2"
-            }
+            "refused": 0
           }
         }
       ]
     },
     {
-      "key": "sync_calendars",
+      "key": "catch_up",
       "kind": "job",
-      "summary": "Brings every linked calendar up to date every 15 minutes: carries on one still linking, and catches what Google didn't tell.",
+      "summary": "Keeps every linked calendar current, and renews its live changes.",
       "settings": {
         "every": "15min"
       },
-      "code": "// A run's record calls and Google calls, counted against its limits (50 and 5 for a button, 200 and 5 for a job).\nlet calls = 0;\nlet asked = 0;\nconst rec = (operation, ...args) => { calls += 1; return records[operation](...args); };\n// Google's refusal comes thrown: kept as the answer's error, so the calendar's Problem says why and a run goes on.\nconst google = async (input, account) => {\n  asked += 1;\n  try {\n    return await connected.run(\"google-calendar\", \"calendar_info\", input, account || \"\");\n  } catch (error) {\n    return { error: String((error && error.message) || error) };\n  }\n};\n// One Google calendar brought up to date (D-215, amended), a share at a time: Google's changes a page at a time, from\n// the page it stopped at (`page_token`) else its sync token (everything again when Google forgot it), each event made,\n// changed or cancelled here by its calendar and Google id. A run stops before its record calls run out, keeping the\n// page it got to, and the next run carries on. An event whose version is the one kept is left alone, so a change made\n// here and coming back changes nothing; an all-day event keeps its day, placed at midday UTC so every time zone shows it\n// on that day.\nconst midday = (day) => day + \"T12:00:00.000Z\";\nconst dayBefore = (day) => new Date(Date.parse(day + \"T00:00:00Z\") - 86400000).toISOString().slice(0, 10);\nfunction placed(event) {\n  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(String(event.start))) {\n    const last = event.end ? dayBefore(event.end) : event.start;\n    return { starts: midday(event.start), ends: midday(last < event.start ? event.start : last), allDay: true, day: event.start };\n  }\n  return { starts: new Date(event.start).toISOString(), ends: event.end ? new Date(event.end).toISOString() : null, allDay: false, day: null };\n}\nasync function syncOne(given, budget, pageSize) {\n  // The calendar's row first, so a second sync of it at the same moment (another server's) waits for this run to end\n  // and then reads the links it made, never making the same events twice; then the row as it is now.\n  await rec(\"update\", \"cal_calendars\", given.id, { sync_started: new Date().toISOString() });\n  const calendar = (await rec(\"get\", \"cal_calendars\", given.id)) || given;\n  let token = calendar.sync_token || \"\";\n  let page = calendar.page_token || \"\";\n  let changed = 0;\n  const ask = () => google({ action: \"changes\", calendarId: calendar.external_id || \"primary\", syncToken: token, pageToken: page, pageSize }, calendar.account);\n  const keep = async () => {\n    await rec(\"update\", \"cal_calendars\", calendar.id, { sync_token: token, page_token: page, events_in: Number(calendar.events_in || 0) + changed, problem: \"\" });\n    return { changed, done: false, total: Number(calendar.events_in || 0) + changed };\n  };\n  for (;;) {\n    // Two Google calls left at least (a page, and asking again from scratch when Google forgot the token); else next run.\n    if (asked > 3) return keep();\n    let answer = await ask();\n    if (answer && answer.expired) {\n      token = \"\";\n      page = \"\";\n      answer = await ask();\n    }\n    if (!answer || answer.error) {\n      // Why, and what the person does: the calendar's page shows it, and the Calendars list marks the calendar.\n      const failed = String((answer && answer.error) || \"no answer\").replace(/[.\\s]+$/, \"\");\n      const problem = \"Syncing with Google failed: \" + failed + \". Check the calendar's Google account and calendar id; it's tried again every 15 minutes.\";\n      await rec(\"update\", \"cal_calendars\", calendar.id, { problem });\n      return { changed, done: false, failed, problem };\n    }\n    // The page's links in one read, by Google id (a page holds at most 50 events).\n    const ids = (answer.events || []).map((event) => String(event.id));\n    const links = new Map(ids.length\n      ? (await rec(\"list\", \"cal_event_links\", { where: \"=calendar == params.calendar && external_id in params.ids\", params: { calendar: calendar.id, ids }, limit: 100 })).map((link) => [link.external_id, link])\n      : []);\n    for (const event of answer.events || []) {\n      const link = links.get(String(event.id));\n      if (link && link.etag === event.etag) continue;\n      if (event.cancelled) {\n        if (link) await rec(\"update\", \"events\", link.event, { status: \"Cancelled\" });\n      } else {\n        const where = placed(event);\n        const values = { title: event.title || \"(no title)\", starts: where.starts, ends: where.ends, notes: event.description || \"\" };\n        if (link) {\n          await rec(\"update\", \"events\", link.event, values);\n          await rec(\"update\", \"cal_event_links\", link.id, { etag: event.etag, changed_here: false, all_day: where.allDay, day: where.day });\n        } else {\n          const made = await rec(\"create\", \"events\", { ...values, status: \"Confirmed\" });\n          await rec(\"create\", \"cal_event_links\", { event: made.id, calendar: calendar.id, external_id: String(event.id), etag: event.etag, all_day: where.allDay, day: where.day });\n        }\n      }\n      changed += 1;\n    }\n    const total = Number(calendar.events_in || 0) + changed;\n    if (answer.nextPageToken) {\n      page = answer.nextPageToken;\n      // Room for a whole next page (its links' read, two record calls an event at most) and this calendar's own update;\n      // else carry on next run.\n      if (calls + 2 * pageSize + 3 > budget) return keep();\n      continue;\n    }\n    await rec(\"update\", \"cal_calendars\", calendar.id, { sync_token: answer.syncToken || token, page_token: \"\", events_in: total, synced: new Date().toISOString(), problem: \"\" });\n    return { changed, done: true, total };\n  }\n}\n\n// Every 15 minutes each linked calendar is brought up to date too (D-215, amended): one still linking carries on, and a\n// notice Google never sent is caught; the calendars synced longest ago first, while the run's record calls last.\n// Each calendar Google refused is named in the answer, with its problem's words.\nasync function main() {\n  let changed = 0;\n  const problems = [];\n  for (const calendar of await rec(\"list\", \"cal_calendars\", { where: \"=source == \\\"Google\\\"\", sort: \"synced\", limit: 20 })) {\n    if (calls + 2 * 50 + 6 > 200 || asked > 3) break;\n    const read = await syncOne(calendar, 200, 50);\n    changed += read.changed;\n    if (read.problem) problems.push(calendar.name + \": \" + read.problem);\n  }\n  return problems.length ? { changed, recordCalls: calls, problems } : { changed, recordCalls: calls };\n}",
+      "code": "// Every 15 minutes (D-246): the linked calendars synced longest ago brought up to date, for whatever no notice told, each\n// asked again for its live changes when they end within a day or were refused.\nasync function main() {\n  return calendars.catchUp();\n}\n",
       "tests": [
         {
-          "name": "an event cancelled in Google is cancelled here",
-          "input": {
-            "at": "2030-03-04T10:00:00Z",
-            "every": "15min"
+          "name": "catches up",
+          "input": {},
+          "calendars": {
+            "catchUp": {
+              "synced": [
+                "1"
+              ]
+            }
           },
           "expect": {
-            "changed": 1,
-            "recordCalls": 6
-          },
+            "synced": [
+              "1"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "key": "events_shown",
+      "kind": "source",
+      "summary": "Today's events with the calendar each is in, by name and colour.",
+      "code": "// Today's events with the calendar each is in (D-246): its name, and its colour as the named colour nearest to it, so\n// Today shows Family's events in Family's teal and Work's in Work's red. Read a hundred at a time, never cut short.\nconst LINKED = [\"Google\", \"Outlook\"];\n\n// Every record a read matches, a page (at most 100) at a time: the list is never cut short.\nasync function everyRecord(table, options) {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(table, { ...options, limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\n// The records of a table whose `field` is one of `values`, 100 values a read.\nasync function whereIn(table, field, values) {\n  const found = [];\n  for (let start = 0; start < values.length; start += 100) {\n    found.push(...await everyRecord(table, { where: \"=\" + field + \" in params.values\", params: { values: values.slice(start, start + 100) } }));\n  }\n  return found;\n}\n\n// A colour (\"#9fe1e7\") as the named colour nearest its hue: the names a list row's colour takes.\nfunction colourName(hex) {\n  const match = /^#?([0-9a-f]{6})$/i.exec(String(hex || \"\"));\n  if (!match) return \"\";\n  const [r, g, b] = [0, 2, 4].map((at) => parseInt(match[1].slice(at, at + 2), 16) / 255);\n  const max = Math.max(r, g, b);\n  const min = Math.min(r, g, b);\n  if (max - min < 0.12) return \"grey\";\n  const hue = max === r ? (60 * ((g - b) / (max - min)) + 360) % 360 : max === g ? 60 * ((b - r) / (max - min)) + 120 : 60 * ((r - g) / (max - min)) + 240;\n  const bands = [[15, \"red\"], [40, \"orange\"], [50, \"amber\"], [65, \"yellow\"], [160, \"green\"], [195, \"teal\"], [240, \"blue\"], [260, \"indigo\"], [300, \"purple\"], [345, \"pink\"], [360, \"red\"]];\n  return bands.find(([end]) => hue < end)[1];\n}\n\n// A day (\"2030-03-04\") moved by `n` days.\nfunction addDay(day, n) {\n  const date = new Date(day + \"T00:00:00Z\");\n  date.setUTCDate(date.getUTCDate() + n);\n  return date.toISOString().slice(0, 10);\n}\n\nasync function main() {\n  // The days around today in UTC, then those on the home's today, whatever its time zone.\n  const day = today();\n  const around = { from: addDay(day, -1) + \"T00:00:00.000Z\", to: addDay(day, 2) + \"T00:00:00.000Z\" };\n  const where = \"=starts >= params.from && starts < params.to && status != \\\"Cancelled\\\"\";\n  const events = (await everyRecord(\"events\", { where, params: around, sort: \"starts\" })).filter((event) => homeDay(event.starts) === day);\n  const links = await whereIn(\"calendar_events\", \"event\", events.map((event) => String(event.id)));\n  const linkOf = new Map(links.map((link) => [String(link.event), link]));\n  const calendarIds = [...new Set(links.map((link) => String(link.calendar || \"\")).filter(Boolean))];\n  const calendars = new Map((await whereIn(\"calendars\", \"id\", calendarIds)).map((calendar) => [String(calendar.id), calendar]));\n  return events.map((event) => {\n    const link = linkOf.get(String(event.id));\n    const calendar = link ? calendars.get(String(link.calendar || \"\")) : null;\n    return {\n      ...event,\n      all_day: Boolean(link && link.all_day),\n      calendar: calendar ? calendar.name : \"\",\n      colour: calendar ? colourName(calendar.colour) : \"\",\n      linked: Boolean(calendar && LINKED.includes(calendar.provider) && link.external_id)\n    };\n  });\n}\n",
+      "tests": [
+        {
+          "name": "today's events, each with its calendar's name and colour",
+          "today": "2030-03-04",
+          "input": {},
           "records": {
-            "cal_calendars": [
+            "events": [
               {
-                "name": "Family",
-                "source": "Google",
-                "account": "pat@example.com",
-                "external_id": "family@group",
-                "sync_token": "t1",
-                "page_token": "",
-                "events_in": 0,
-                "channel_id": "ch-1",
-                "channel_token": "secret-1",
-                "channel_resource": "res-9"
+                "title": "Swim",
+                "starts": "2030-03-04T15:00:00.000Z",
+                "ends": "2030-03-04T15:30:00.000Z",
+                "status": "Confirmed",
+                "notes": ""
+              },
+              {
+                "title": "Lunch",
+                "starts": "2030-03-04T12:00:00.000Z",
+                "ends": "2030-03-04T15:30:00.000Z",
+                "status": "Confirmed",
+                "notes": ""
+              },
+              {
+                "title": "Tomorrow",
+                "starts": "2030-03-05T12:00:00.000Z",
+                "ends": "2030-03-04T15:30:00.000Z",
+                "status": "Confirmed",
+                "notes": ""
               }
             ],
+            "calendar_events": [
+              {
+                "event": "1",
+                "calendar": "1",
+                "external_id": "g-1",
+                "all_day": false
+              }
+            ],
+            "calendars": [
+              {
+                "name": "Family",
+                "provider": "Google",
+                "account": "pat@example.com",
+                "external_id": "family@group",
+                "colour": "#9fe1e7"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "title": "Lunch",
+              "starts": "2030-03-04T12:00:00.000Z",
+              "ends": "2030-03-04T15:30:00.000Z",
+              "status": "Confirmed",
+              "notes": "",
+              "id": "2",
+              "all_day": false,
+              "calendar": "",
+              "colour": "",
+              "linked": false
+            },
+            {
+              "title": "Swim",
+              "starts": "2030-03-04T15:00:00.000Z",
+              "ends": "2030-03-04T15:30:00.000Z",
+              "status": "Confirmed",
+              "notes": "",
+              "id": "1",
+              "all_day": false,
+              "calendar": "Family",
+              "colour": "teal",
+              "linked": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "event_calendar",
+      "kind": "source",
+      "summary": "The calendar an event is in, for its page.",
+      "code": "// The calendar an event is in, for its page (D-246): its name, where it's kept, and whether Change and Remove change it\n// there too (only while its calendar is linked to Google or Outlook). None for an event of no calendar.\nasync function main(input) {\n  const [link] = await records.list(\"calendar_events\", { where: \"=event == params.id\", params: { id: String(input.id || \"\") }, limit: 1 });\n  const calendar = link && link.calendar ? await records.get(\"calendars\", link.calendar) : null;\n  if (!calendar) return [];\n  const linked = [\"Google\", \"Outlook\"].includes(calendar.provider) && Boolean(link.external_id);\n  const kept = [\"Google\", \"Outlook\"].includes(calendar.provider) ? calendar.provider + \" Calendar\" : \"kept in this app\";\n  return [{ id: String(calendar.id), name: calendar.name, provider: calendar.provider, linked, words: calendar.name + \" · \" + kept }];\n}\n",
+      "tests": [
+        {
+          "name": "a linked event's calendar",
+          "input": {
+            "id": "1"
+          },
+          "records": {
             "events": [
               {
                 "title": "Dentist",
@@ -1575,719 +730,51 @@
                 "notes": ""
               }
             ],
-            "cal_event_links": [
-              {
-                "event": "1",
-                "calendar": "1",
-                "external_id": "g-1",
-                "etag": "1"
-              }
-            ]
-          },
-          "connected": {
-            "google-calendar.calendar_info": {
-              "events": [
-                {
-                  "id": "g-1",
-                  "etag": "3",
-                  "cancelled": true
-                }
-              ],
-              "nextPageToken": "",
-              "syncToken": "t3"
-            }
-          }
-        },
-        {
-          "name": "a calendar still linking carries on from the page it got to: 50 events, their links read in one call, 105 record calls",
-          "input": {
-            "at": "2030-03-04T10:00:00Z",
-            "every": "15min"
-          },
-          "expect": {
-            "changed": 50,
-            "recordCalls": 105
-          },
-          "records": {
-            "cal_calendars": [
-              {
-                "name": "Family",
-                "source": "Google",
-                "account": "pat@example.com",
-                "external_id": "family@group",
-                "sync_token": "t1",
-                "page_token": "p2",
-                "events_in": 12,
-                "channel_id": "ch-1",
-                "channel_token": "secret-1",
-                "channel_resource": "res-9"
-              }
-            ],
-            "events": [],
-            "cal_event_links": []
-          },
-          "connected": {
-            "google-calendar.calendar_info": {
-              "events": [
-                {
-                  "id": "g-0",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-1",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-2",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-3",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-4",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-5",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-6",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-7",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-8",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-9",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-10",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-11",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-12",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-13",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-14",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-15",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-16",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-17",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-18",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-19",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-20",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-21",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-22",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-23",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-24",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-25",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-26",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-27",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-28",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-29",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-30",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-31",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-32",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-33",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-34",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-35",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-36",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-37",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-38",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-39",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-40",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-41",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-42",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-43",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-44",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-45",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-46",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-47",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-48",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                },
-                {
-                  "id": "g-49",
-                  "etag": "1",
-                  "title": "Dentist",
-                  "start": "2030-03-04T15:00:00Z",
-                  "end": "2030-03-04T15:30:00Z",
-                  "cancelled": false,
-                  "description": ""
-                }
-              ],
-              "nextPageToken": "p3",
-              "syncToken": ""
-            }
-          }
-        },
-        {
-          "name": "a calendar Google refuses to sync keeps why and what to do as its problem, named in the run's answer",
-          "input": {},
-          "expect": {
-            "changed": 0,
-            "recordCalls": 4,
-            "problems": [
-              "Family: Syncing with Google failed: Not Found. Check the calendar's Google account and calendar id; it's tried again every 15 minutes."
-            ]
-          },
-          "records": {
-            "cal_calendars": [
-              {
-                "name": "Family",
-                "source": "Google",
-                "account": "pat@example.com",
-                "external_id": "family@group",
-                "sync_token": "t1",
-                "page_token": "",
-                "events_in": 3,
-                "channel_id": "ch-1",
-                "channel_token": "secret-1",
-                "channel_resource": "res-9"
-              }
-            ],
-            "events": [],
-            "cal_event_links": []
-          },
-          "connected": {
-            "google-calendar.calendar_info": {
-              "error": "Not Found"
-            }
-          }
-        }
-      ]
-    },
-    {
-      "key": "renew_channels",
-      "kind": "job",
-      "summary": "Keeps Google sending changes: replaces each channel before its week ends, and asks again for one Google refused.",
-      "settings": {
-        "every": "hour"
-      },
-      "code": "// A run's record calls and Google calls, counted against its limits (50 and 5 for a button, 200 and 5 for a job).\nlet calls = 0;\nlet asked = 0;\nconst rec = (operation, ...args) => { calls += 1; return records[operation](...args); };\n// Google's refusal comes thrown: kept as the answer's error, so the calendar's Problem says why and a run goes on.\nconst google = async (input, account) => {\n  asked += 1;\n  try {\n    return await connected.run(\"google-calendar\", \"calendar_info\", input, account || \"\");\n  } catch (error) {\n    return { error: String((error && error.message) || error) };\n  }\n};\n\n// A channel for Google's notices at the app's webhook (D-213); the calendar's old one stopped first, so none is left open.\n// Its problem is its own (channel_problem), so a sync's outcome never clears it, nor its outcome the sync's problem.\nasync function openChannel(calendar) {\n  if (calendar.channel_id && calendar.channel_resource) {\n    await google({ action: \"stop\", channelId: calendar.channel_id, resourceId: calendar.channel_resource }, calendar.account);\n  }\n  const address = await webhooks.address(\"google\", { table: \"cal_pushes\" });\n  const channelId = \"cal-\" + calendar.id + \"-\" + Date.now();\n  // From the server's random source, not the clock (D-217): Google echoes it on each notice.\n  const channelToken = await webhooks.token();\n  const watch = await google({ action: \"watch\", calendarId: calendar.external_id, address, channelId, channelToken }, calendar.account);\n  if (!watch || watch.error) {\n    await rec(\"update\", \"cal_calendars\", calendar.id, { channel_id: \"\", channel_token: \"\", channel_resource: \"\", channel_ends: null, channel_problem: \"Google won't send changes, so they come in every 15 minutes, and it's asked again within the hour: \" + String((watch && watch.error) || \"no answer\").replace(/[.\\s]+$/, \"\") + \".\" });\n    return false;\n  }\n  await rec(\"update\", \"cal_calendars\", calendar.id, { channel_id: channelId, channel_token: channelToken, channel_resource: watch.resourceId || \"\", channel_ends: watch.ends || null, channel_problem: \"\" });\n  return true;\n}\n\n// Google's channels last a week (D-214, amended): every hour, a linked calendar whose channel ends within two days, or\n// that has none because Google refused one, gets a new one, the old one stopped, two calendars a run (each takes two of\n// the run's five Google calls), so changes keep coming in.\nasync function main() {\n  const soon = new Date(Date.now() + 2 * 86400000).toISOString();\n  let opened = 0;\n  for (const calendar of await rec(\"list\", \"cal_calendars\", { where: \"=source == \\\"Google\\\" && (channel_id == \\\"\\\" || channel_ends < params.soon)\", params: { soon }, sort: \"channel_ends\", limit: 20 })) {\n    if (asked + 2 > 5) break;\n    if (await openChannel(calendar)) opened += 1;\n  }\n  return opened;\n}",
-      "tests": [
-        {
-          "name": "a channel ending soon is replaced",
-          "input": {
-            "at": "2030-03-10T04:00:00Z",
-            "every": "hour"
-          },
-          "expect": 1,
-          "records": {
-            "cal_calendars": [
-              {
-                "name": "Family",
-                "source": "Google",
-                "account": "pat@example.com",
-                "external_id": "family@group",
-                "sync_token": "t1",
-                "page_token": "",
-                "events_in": 0,
-                "channel_id": "ch-1",
-                "channel_token": "secret-1",
-                "channel_resource": "res-9",
-                "channel_ends": "2020-03-01T00:00:00.000Z"
-              }
-            ]
-          },
-          "connected": {
-            "google-calendar.calendar_info": {
-              "resourceId": "res-10",
-              "ends": "2030-03-17T00:00:00.000Z",
-              "stopped": true
-            }
-          },
-          "webhooks": {
-            "address": "https://copy.test/api/hooks/1.x",
-            "token": "tok-1"
-          }
-        },
-        {
-          "name": "a calendar Google refused a channel is asked again",
-          "input": {
-            "at": "2030-03-10T04:00:00Z",
-            "every": "hour"
-          },
-          "expect": 1,
-          "records": {
-            "cal_calendars": [
-              {
-                "name": "Family",
-                "source": "Google",
-                "account": "pat@example.com",
-                "external_id": "family@group",
-                "sync_token": "t1",
-                "page_token": "",
-                "events_in": 0,
-                "channel_id": "",
-                "channel_token": "secret-1",
-                "channel_resource": "",
-                "channel_ends": null
-              }
-            ]
-          },
-          "connected": {
-            "google-calendar.calendar_info": {
-              "resourceId": "res-11",
-              "ends": "2030-03-17T00:00:00.000Z"
-            }
-          },
-          "webhooks": {
-            "address": "https://copy.test/api/hooks/1.x",
-            "token": "tok-1"
-          }
-        }
-      ]
-    },
-    {
-      "key": "unlink_calendar",
-      "kind": "action",
-      "summary": "Unlinks a calendar from Google: its events stay here.",
-      "code": "// Unlinks a calendar (D-214, amended): Google stops sending its changes, and its events stay here as the home's own. Its\n// events' links stay as they are: a link counts only while its calendar is linked to Google, so nothing is done event by\n// event, however many there are.\nasync function main(input) {\n  const calendar = await records.get(\"cal_calendars\", String(input.id || \"\"));\n  if (!calendar) return { notify: \"That calendar is no longer here.\" };\n  // Asking Google to stop is a courtesy: a calendar unlinks even when Google no longer answers (access taken back), and\n  // a notice still coming in names a calendar no longer linked, so it changes nothing.\n  if (calendar.channel_id && calendar.channel_resource) {\n    try {\n      await connected.run(\"google-calendar\", \"calendar_info\", { action: \"stop\", channelId: calendar.channel_id, resourceId: calendar.channel_resource }, calendar.account);\n    } catch (error) {\n      // Unlinked all the same.\n    }\n  }\n  await records.update(\"cal_calendars\", calendar.id, { source: \"This app\", sync_token: \"\", page_token: \"\", channel_id: \"\", channel_token: \"\", channel_resource: \"\", channel_ends: null });\n  return { notify: \"Unlinked: its events stay here, and Google's changes no longer come in.\" };\n}",
-      "tests": [
-        {
-          "name": "Google stops sending, and the events stay",
-          "input": {
-            "id": "1"
-          },
-          "expect": {
-            "notify": "Unlinked: its events stay here, and Google's changes no longer come in."
-          },
-          "records": {
-            "cal_calendars": [
-              {
-                "name": "Family",
-                "source": "Google",
-                "account": "pat@example.com",
-                "external_id": "family@group",
-                "sync_token": "t1",
-                "channel_id": "ch-1",
-                "channel_token": "secret-1",
-                "channel_resource": "res-9"
-              }
-            ],
-            "cal_event_links": [
+            "calendar_events": [
               {
                 "event": "1",
                 "calendar": "1",
                 "external_id": "g-1"
               }
             ],
-            "events": [
+            "calendars": [
               {
-                "title": "Dentist"
+                "name": "Family",
+                "provider": "Google",
+                "account": "pat@example.com",
+                "external_id": "family@group"
               }
             ]
           },
-          "connected": {
-            "google-calendar.calendar_info": {
-              "stopped": true
+          "expect": [
+            {
+              "id": "1",
+              "name": "Family",
+              "provider": "Google",
+              "linked": true,
+              "words": "Family · Google Calendar"
             }
-          }
+          ]
         },
         {
-          "name": "it unlinks even when Google no longer answers, and the events stay",
+          "name": "an event of no calendar",
           "input": {
             "id": "1"
           },
-          "expect": {
-            "notify": "Unlinked: its events stay here, and Google's changes no longer come in."
-          },
           "records": {
-            "cal_calendars": [
-              {
-                "name": "Family",
-                "source": "Google",
-                "account": "pat@example.com",
-                "external_id": "family@group",
-                "sync_token": "t1",
-                "channel_id": "ch-1",
-                "channel_token": "secret-1",
-                "channel_resource": "res-9"
-              }
-            ],
-            "cal_event_links": [
-              {
-                "event": "1",
-                "calendar": "1",
-                "external_id": "g-1"
-              }
-            ],
             "events": [
               {
-                "title": "Dentist"
+                "title": "Dentist",
+                "starts": "2030-03-04T15:00:00.000Z",
+                "ends": "2030-03-04T15:30:00.000Z",
+                "status": "Confirmed",
+                "notes": ""
               }
-            ]
+            ],
+            "calendar_events": [],
+            "calendars": []
           },
-          "connected": {
-            "google-calendar.calendar_info": {
-              "error": "Token has been expired or revoked."
-            }
-          }
+          "expect": []
         }
       ]
     }
@@ -2319,12 +806,12 @@
         {
           "screen": "calendars",
           "label": "Calendars",
-          "icon": "notes",
+          "icon": "calendar",
           "settings": true
         }
       ]
     },
-    "brief": "The home's calendar: its own events and the events of linked Google calendars, on the shared events table. A linked event changes in Google first; its Google id and version are in Linked events, and what the home adds to any event is in Event details. A linked calendar's Problem says why Google wouldn't sync it and what to do; its Live changes problem why Google won't send its changes, which then come in every 15 minutes.",
+    "brief": "The home's calendar: its own events and the events of the Google and Outlook calendars linked on its Calendars screen, on the home's shared calendars and events. A linked event changes in its calendar first (Change and Remove), its id and version there in Calendar events; what the home adds to any event is in Event details. A linked calendar's Problem says why it wouldn't sync, its Live problem why its changes come every 15 minutes instead of at once.",
     "formulas": {
       "day_group": {
         "params": [
@@ -2346,11 +833,9 @@
             "type": "records",
             "kind": "list",
             "from": "events",
-            "where": "=starts >= today() && starts < addDays(today(), 1) && status != \"Cancelled\"",
-            "sort": "starts",
             "name": "event",
             "title": "=row.title",
-            "supporting": "=formatDate(row.starts, \"HH:mm\")",
+            "supporting": "=(row.all_day ? \"All day\" : formatDate(row.starts, \"HH:mm\")) + (row.calendar != \"\" ? \" · \" + row.calendar : \"\")",
             "open": "event",
             "preset": {
               "starts": "=now()",
@@ -2363,7 +848,11 @@
               "place",
               "notes"
             ],
-            "empty": "Nothing on today: add an event with the button."
+            "empty": "Nothing on today: add an event with the button.",
+            "rows": {
+              "script": "events_shown"
+            },
+            "colour": "=row.colour"
           }
         ]
       },
@@ -2396,6 +885,26 @@
       "month": {
         "content": [
           {
+            "type": "notice",
+            "tone": "primary",
+            "title": "Bring in your calendars",
+            "text": "Link your Google or Outlook calendars, and their events show here, kept in step both ways.",
+            "showIf": "=size(data.linked) == 0"
+          },
+          {
+            "type": "button",
+            "label": "Link calendars",
+            "icon": "calendar",
+            "showIf": "=size(data.linked) == 0",
+            "do": [
+              {
+                "go": {
+                  "screen": "calendars"
+                }
+              }
+            ]
+          },
+          {
             "type": "records",
             "kind": "calendar",
             "from": "events",
@@ -2416,7 +925,14 @@
               "notes"
             ]
           }
-        ]
+        ],
+        "data": {
+          "linked": {
+            "from": "calendars",
+            "where": "=provider != \"This app\"",
+            "groupBy": "provider"
+          }
+        }
       },
       "upcoming": {
         "content": [
@@ -2450,118 +966,8 @@
       "calendars": {
         "content": [
           {
-            "type": "records",
-            "kind": "list",
-            "from": "cal_calendars",
-            "sort": "name",
-            "name": "calendar",
-            "title": "=row.name",
-            "supporting": "=row.source == \"Google\" ? row.account : \"Kept in this app\"",
-            "chip": {
-              "value": "=row.source == \"Google\" && (row.problem != \"\" || row.channel_problem != \"\") ? \"Problem\" : \"\"",
-              "tone": "=row.problem != \"\" ? \"danger\" : \"warning\""
-            },
-            "open": "calendar",
-            "preset": {
-              "source": "This app"
-            },
-            "fields": [
-              "name",
-              {
-                "field": "account",
-                "hint": "The Google account it's in, as connected in Connect apps"
-              },
-              {
-                "field": "external_id",
-                "hint": "In Google Calendar: the calendar's settings, under Integrate calendar"
-              }
-            ],
-            "empty": "No calendars yet: add one with its Google account and calendar id, then press Link to Google on its page."
-          }
-        ]
-      },
-      "calendar": {
-        "params": {
-          "id": {
-            "type": "string"
-          }
-        },
-        "parent": "calendars",
-        "content": [
-          {
-            "type": "record",
-            "from": "cal_calendars",
-            "name": "calendar",
-            "title": "=row.name",
-            "subtitle": "=row.source == \"Google\" ? \"Linked to Google\" : \"Kept in this app\"",
-            "notices": [
-              {
-                "tone": "danger",
-                "title": "Not syncing with Google",
-                "text": "=row.problem",
-                "showIf": "=row.source == \"Google\" && row.problem != \"\""
-              },
-              {
-                "tone": "warning",
-                "title": "No live changes from Google",
-                "text": "=row.channel_problem",
-                "showIf": "=row.source == \"Google\" && row.channel_problem != \"\""
-              }
-            ],
-            "fields": [
-              {
-                "field": "account",
-                "label": "Google account",
-                "icon": "person"
-              },
-              {
-                "field": "external_id",
-                "label": "Google calendar id",
-                "icon": "calendar"
-              },
-              {
-                "field": "synced",
-                "label": "Last synced",
-                "icon": "clock"
-              }
-            ],
-            "actions": [
-              {
-                "label": "Link to Google",
-                "icon": "open",
-                "showIf": "=row.source != \"Google\"",
-                "do": [
-                  {
-                    "runScript": {
-                      "script": "link_calendar",
-                      "input": {
-                        "id": "=params.id"
-                      }
-                    }
-                  }
-                ]
-              },
-              {
-                "label": "Unlink from Google",
-                "icon": "close",
-                "showIf": "=row.source == \"Google\"",
-                "do": [
-                  {
-                    "runScript": {
-                      "script": "unlink_calendar",
-                      "input": {
-                        "id": "=params.id"
-                      }
-                    }
-                  }
-                ]
-              }
-            ],
-            "edit": [
-              "name",
-              "account",
-              "external_id"
-            ]
+            "type": "calendars",
+            "title": "Your calendars"
           }
         ]
       },
@@ -2573,10 +979,11 @@
         },
         "parent": "month",
         "data": {
-          "link": {
-            "from": "cal_event_links",
-            "where": "=event == params.id",
-            "limit": 1
+          "calendar": {
+            "script": "event_calendar",
+            "input": {
+              "id": "=params.id"
+            }
           }
         },
         "content": [
@@ -2585,7 +992,7 @@
             "from": "events",
             "name": "event",
             "title": "=row.title",
-            "subtitle": "=row.place",
+            "subtitle": "=size(data.calendar) > 0 ? (row.place != \"\" ? row.place + \" · \" : \"\") + data.calendar[0].words : row.place",
             "focus": {
               "value": "=day_words(row.starts)",
               "label": "When",
@@ -2594,8 +1001,8 @@
             "notices": [
               {
                 "tone": "primary",
-                "text": "This event is in Google Calendar: Change and Remove change it there too.",
-                "showIf": "=size(data.link) > 0 && data.link[0].external_id != \"\""
+                "text": "=\"This event is in \" + data.calendar[0].provider + \" Calendar: Change and Remove change it there too.\"",
+                "showIf": "=size(data.calendar) > 0 && data.calendar[0].linked"
               }
             ],
             "fields": [
@@ -2691,7 +1098,7 @@
             "content": [
               {
                 "type": "text",
-                "value": "A linked event is deleted in Google Calendar too.",
+                "value": "A linked event is deleted in its Google or Outlook calendar too.",
                 "size": "body"
               },
               {
@@ -2734,132 +1141,39 @@
     },
     "tests": [
       {
-        "name": "A calendar Google won't sync is marked, and its page says why and what to do",
-        "given": [
-          {
-            "table": "cal_calendars",
-            "values": {
-              "name": "Family",
-              "source": "Google",
-              "account": "pat@example.com",
-              "external_id": "family@group",
-              "problem": "Syncing with Google failed: Not Found. Check the calendar's Google account and calendar id; it's tried again every 15 minutes."
-            }
-          }
-        ],
+        "name": "Month asks to bring calendars in until one is linked",
+        "given": [],
         "steps": [
           {
-            "screen": "calendars",
+            "screen": "month",
             "expect": {
               "shows": [
-                "Family",
-                "Problem"
-              ]
-            }
-          },
-          {
-            "press": "content/0/onOpen",
-            "row": {
-              "name": "Family"
-            },
-            "expect": {
-              "shows": [
-                "Not syncing with Google",
-                "Syncing with Google failed: Not Found. Check the calendar's Google account and calendar id; it's tried again every 15 minutes."
-              ],
-              "hides": [
-                "No live changes from Google"
+                "Bring in your calendars",
+                "Link calendars"
               ]
             }
           }
         ]
       },
       {
-        "name": "A calendar Google won't send changes for says they come every 15 minutes",
+        "name": "With a calendar linked, Month just shows the month",
         "given": [
           {
-            "table": "cal_calendars",
+            "table": "calendars",
             "values": {
               "name": "Family",
-              "source": "Google",
-              "account": "pat@example.com",
-              "external_id": "family@group",
-              "channel_problem": "Google won't send changes, so they come in every 15 minutes, and it's asked again within the hour: Not Found."
-            }
-          }
-        ],
-        "steps": [
-          {
-            "screen": "calendars",
-            "expect": {
-              "shows": [
-                "Family",
-                "Problem"
-              ]
-            }
-          },
-          {
-            "press": "content/0/onOpen",
-            "row": {
-              "name": "Family"
-            },
-            "expect": {
-              "shows": [
-                "No live changes from Google",
-                "Google won't send changes, so they come in every 15 minutes, and it's asked again within the hour: Not Found."
-              ],
-              "hides": [
-                "Not syncing with Google"
-              ]
-            }
-          }
-        ]
-      },
-      {
-        "name": "A calendar without a problem, or no longer linked, shows none",
-        "given": [
-          {
-            "table": "cal_calendars",
-            "values": {
-              "name": "Family",
-              "source": "Google",
+              "provider": "Google",
               "account": "pat@example.com",
               "external_id": "family@group"
             }
-          },
-          {
-            "table": "cal_calendars",
-            "values": {
-              "name": "Old",
-              "source": "This app",
-              "problem": "Syncing with Google failed: Not Found. Check the calendar's Google account and calendar id; it's tried again every 15 minutes.",
-              "channel_problem": "Google won't send changes, so they come in every 15 minutes, and it's asked again within the hour: Not Found."
-            }
           }
         ],
         "steps": [
           {
-            "screen": "calendars",
-            "expect": {
-              "shows": [
-                "Family",
-                "Old"
-              ],
-              "hides": [
-                "Problem"
-              ]
-            }
-          },
-          {
-            "press": "content/0/onOpen",
-            "row": {
-              "name": "Old"
-            },
+            "screen": "month",
             "expect": {
               "hides": [
-                "Not syncing with Google",
-                "No live changes from Google",
-                "Syncing with Google failed"
+                "Bring in your calendars"
               ]
             }
           }
@@ -2882,12 +1196,49 @@
         "ends": "2026-12-16T15:30:00.000Z",
         "status": "Confirmed"
       }
-    ],
-    "cal_calendars": [
-      {
-        "name": "Our calendar",
-        "source": "This app"
-      }
     ]
-  }
+  },
+  "upgrades": [
+    {
+      "id": "calendar-layer",
+      "note": "Your calendars and your events' links to Google move to the home's shared calendars, which every app uses; each keeps its place in Google, and asks Google for its live changes again within 15 minutes.",
+      "steps": [
+        {
+          "copy": {
+            "from": "cal_calendars",
+            "to": "calendars",
+            "values": {
+              "name": "name",
+              "provider": "source",
+              "account": "account",
+              "external_id": "external_id",
+              "cursor": "sync_token",
+              "page_cursor": "page_token",
+              "events_in": "events_in",
+              "channel_id": "channel_id",
+              "channel_resource": "channel_resource",
+              "synced": "synced",
+              "problem": "problem",
+              "live_problem": "channel_problem"
+            }
+          }
+        },
+        {
+          "copy": {
+            "from": "cal_event_links",
+            "to": "calendar_events",
+            "values": {
+              "event": "event",
+              "calendar": "calendar",
+              "external_id": "external_id",
+              "version": "etag",
+              "all_day": "all_day",
+              "day": "day",
+              "changed_here": "changed_here"
+            }
+          }
+        }
+      ]
+    }
+  ]
 }

@@ -1,3 +1,4 @@
+import { serverUrl } from "@jskit-ai/http-web/client";
 import { csrfToken, tokenRefused } from "@/components/mercbot/httpClient.js";
 
 // A file going up as a form (a record's file or picture field, D-130; a public form's, D-140), with the page's CSRF
@@ -33,11 +34,12 @@ async function send(address, file, { onProgress, signal, token }) {
   const form = new FormData();
   form.append("file", file, file.name);
   const { status, text } = await new Promise((resolve, reject) => {
+    // readable-check: allow no-raw-network - platform object: XMLHttpRequest tells how much of an upload has gone, which fetch can't (as uploads-image-web's uploads do), at the server address serverUrl() gives
     const sending = new XMLHttpRequest();
     const stop = () => sending.abort();
     signal?.addEventListener("abort", stop, { once: true });
     const done = () => signal?.removeEventListener("abort", stop);
-    sending.open("POST", address);
+    sending.open("POST", serverUrl(address));
     sending.withCredentials = true;
     sending.setRequestHeader("csrf-token", token);
     sending.upload.onprogress = (event) => {
