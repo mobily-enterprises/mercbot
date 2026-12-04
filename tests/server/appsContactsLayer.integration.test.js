@@ -112,7 +112,7 @@ test("the Address books part reads a whole address book into the home's contacts
   const listed = await ask("available");
   assert.deepEqual(listed, {
     books: [{ provider: "Google", account: "Google Contacts: pat@example.com", id: "contactGroups/myContacts", name: "My Contacts", count: BOOK_SIZE, primary: true, linked: null, status: null }],
-    problems: [{ provider: "Outlook", problem: "There's no connected contacts account" }]
+    problems: [{ provider: "Outlook", problem: "There's no connected contacts account", notAllowed: false }]
   });
 
   // Linked, the first pages come in at once, more than a run's own fifty record calls; the part reads on to the end.
@@ -141,5 +141,8 @@ test("the Address books part reads a whole address book into the home's contacts
   assert.equal(google.asked.at(-1).input.syncToken, "s1");
   assert.ok(!(await all("address_books"))[0].problem, "read with nothing new");
   await assert.rejects(ask("delete"), { statusCode: 400, code: "apps_address_books_ask" });
+  // An app its owners haven't let use Outlook hears so, as not allowed, and the part says who allows it.
+  await knex("apps").where({ id: app.id }).update({ connected_access: JSON.stringify(["google-contacts"]) });
+  assert.deepEqual((await ask("available")).problems.map((problem) => [problem.provider, problem.notAllowed]), [["Outlook", true]]);
   await assert.rejects(part.ask(options, "address_books", { slug: "contacts", screen, path: "content/1", op: "available" }), { statusCode: 404, code: "apps_address_books_not_found" });
 });

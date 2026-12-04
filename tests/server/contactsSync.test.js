@@ -172,7 +172,7 @@ test("the picker lists each account's books with how a linked one's reading stan
       { provider: "Google", account: GOOGLE.account, id: "contactGroups/myContacts", name: "My Contacts", count: 120, primary: true, linked: null, status: null },
       { provider: "Google", account: GOOGLE.account, id: "contactGroups/work", name: "Work", count: 12, primary: false, linked: book.id, status: { synced: null, problem: "", contactsIn: 1, reading: true } }
     ],
-    problems: [{ provider: "Outlook", problem: "There's no connected contacts account" }]
+    problems: [{ provider: "Outlook", problem: "There's no connected contacts account", notAllowed: false }]
   });
 });
 

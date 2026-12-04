@@ -84,6 +84,19 @@ describe("the Calendars part", () => {
     unmount();
   });
 
+  it("says who allows a provider the app may not use, without offering to connect it", async () => {
+    const { state, unmount } = await part({ listed: () => ({ calendars: [], problems: [] }) });
+    expect(state().problemWords({ provider: "Outlook", problem: "this app may not use outlook: …", notAllowed: true }, "Outlook")).toEqual({
+      text: "This app isn't allowed to use Outlook yet. A home's owner or admin turns it on in the app's Logic tab, under Connected apps its scripts may use.",
+      connect: false
+    });
+    expect(state().problemWords({ provider: "Outlook", problem: "there's no connected calendar account", notAllowed: false }, "Outlook")).toEqual({
+      text: "There's no connected calendar account.",
+      connect: true
+    });
+    unmount();
+  });
+
   it("asks nothing on a draft, which links nothing until the app is published", async () => {
     const { state, asked, unmount } = await part({ listed: () => ({ calendars: [], problems: [] }), version: "draft" });
     expect(asked).toEqual([]);

@@ -1,3 +1,5 @@
+import { NOT_ALLOWED } from "./scriptConnected.js";
+
 // The calendar layer (D-246): a home's calendars kept in sync with Google or Outlook, for every app that uses the home's
 // shared calendars, events and calendar_events tables (packages/apps/catalog). Ported from the Calendar app's own
 // scripts (D-214, D-215), whose rules it keeps: a calendar's changes come a page at a time from its cursor, each event
@@ -325,7 +327,7 @@ export function createCalendarSync({ rec, ask, notices, budget = { pages: 4, pag
     for (const provider of LINKED) {
       const answer = await ask({ provider, account: "" }, "calendar_info", { action: "calendars" });
       if (!answer || answer.error) {
-        problems.push({ provider, problem: why(answer) });
+        problems.push({ provider, problem: why(answer), notAllowed: answer?.code === NOT_ALLOWED });
         continue;
       }
       for (const { account, calendars: found = [] } of answer.accounts || []) {

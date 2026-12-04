@@ -43,7 +43,7 @@ export function createScriptCalendars({ connectedApps, webhooks }) {
       try {
         return await connectedCall("run", [CALENDAR_PROVIDERS[calendar.provider], action, input, calendar.account || ""]);
       } catch (error) {
-        return { error: String(error?.message || error) };
+        return { error: String(error?.message || error), code: String(error?.code || "") };
       }
     };
     const notices = {

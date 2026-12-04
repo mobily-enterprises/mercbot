@@ -3,7 +3,7 @@ import { computed, inject, onBeforeUnmount, onMounted, ref } from "vue";
 import MercbotPill from "@/components/mercbot/MercbotPill.vue";
 import MercbotSwitch from "@/components/mercbot/MercbotSwitch.vue";
 import { ICON_PATHS } from "./appRuntime.js";
-import { providerLogo, syncedWords, useProviderConnect } from "./layerPart.js";
+import { problemWords, providerLogo, syncedWords, useProviderConnect } from "./layerPart.js";
 import { APP_SCREEN_KEY } from "./screenKeys.js";
 
 // A `calendars` part (D-246): the calendars of the home's connected Google and Outlook accounts the app may use, each
@@ -123,9 +123,11 @@ const connect = useProviderConnect(PROVIDERS);
       <div v-for="problem in problems" :key="problem.provider" class="app-calendars__card app-calendars__problem">
         <span class="app-calendars__words">
           <span class="app-calendars__name">{{ PROVIDERS[problem.provider].name }}</span>
-          <span class="app-calendars__status">{{ problem.problem }}</span>
+          <span class="app-calendars__status">{{ problemWords(problem, PROVIDERS[problem.provider].name).text }}</span>
         </span>
-        <MercbotPill @click="connect(problem.provider)">Connect {{ PROVIDERS[problem.provider].name }}</MercbotPill>
+        <MercbotPill v-if="problemWords(problem, PROVIDERS[problem.provider].name).connect" @click="connect(problem.provider)">
+          Connect {{ PROVIDERS[problem.provider].name }}
+        </MercbotPill>
       </div>
       <p v-if="nothing && !problems.length" class="app-calendars__note">No calendar account is connected yet.</p>
     </template>
@@ -190,6 +192,8 @@ const connect = useProviderConnect(PROVIDERS);
 .app-calendars__row,
 .app-calendars__problem {
   display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   min-height: 56px;

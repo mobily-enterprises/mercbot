@@ -3,7 +3,7 @@ import { computed, inject, onBeforeUnmount, onMounted, ref } from "vue";
 import MercbotPill from "@/components/mercbot/MercbotPill.vue";
 import MercbotSwitch from "@/components/mercbot/MercbotSwitch.vue";
 import { ICON_PATHS } from "./appRuntime.js";
-import { providerLogo, syncedWords, useProviderConnect } from "./layerPart.js";
+import { problemWords, providerLogo, syncedWords, useProviderConnect } from "./layerPart.js";
 import { APP_SCREEN_KEY } from "./screenKeys.js";
 
 // An `address_books` part (D-249): the address books of the home's connected Google and Outlook accounts the app may use,
@@ -167,9 +167,11 @@ const connect = useProviderConnect(PROVIDERS);
       <div v-for="problem in problems" :key="problem.provider" class="app-books__card app-books__problem">
         <span class="app-books__words">
           <span class="app-books__name">{{ PROVIDERS[problem.provider].name }}</span>
-          <span class="app-books__status">{{ problem.problem }}</span>
+          <span class="app-books__status">{{ problemWords(problem, PROVIDERS[problem.provider].name).text }}</span>
         </span>
-        <MercbotPill @click="connect(problem.provider)">Connect {{ PROVIDERS[problem.provider].name }}</MercbotPill>
+        <MercbotPill v-if="problemWords(problem, PROVIDERS[problem.provider].name).connect" @click="connect(problem.provider)">
+          Connect {{ PROVIDERS[problem.provider].name }}
+        </MercbotPill>
       </div>
       <p v-if="nothing && !problems.length" class="app-books__note">No contacts account is connected yet.</p>
     </template>
@@ -234,6 +236,8 @@ const connect = useProviderConnect(PROVIDERS);
 .app-books__row,
 .app-books__problem {
   display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   min-height: 64px;

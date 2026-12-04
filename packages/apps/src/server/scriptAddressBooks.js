@@ -41,7 +41,7 @@ export function createScriptAddressBooks({ connectedApps }) {
       try {
         return await connectedCall("run", [CONTACT_PROVIDERS[book.provider], action, input, book.account || ""]);
       } catch (error) {
-        return { error: String(error?.message || error) };
+        return { error: String(error?.message || error), code: String(error?.code || "") };
       }
     };
     const layer = createContactsSync({ rec, ask, budget: BUDGET[row.kind] || BUDGET.action });

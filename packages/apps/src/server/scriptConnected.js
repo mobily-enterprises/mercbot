@@ -16,6 +16,8 @@ const CONFIRM_MINUTES = 15;
 
 /** A refusal the script sees, in words for the app's people. */
 export const refused = (message) => new Error(message);
+/** The code of a call to a connected app this app may not use (its Logic tab's switches). */
+export const NOT_ALLOWED = "apps_connected_not_allowed";
 
 /** The person of a call, as a job or a confirm keeps them: the member's, or the one a job's run is for. */
 export const personOf = (call) => String(resolveAuditActorId(call?.context) ?? "");
@@ -75,7 +77,8 @@ export function createScriptConnected({ resources, systemContext, connected }) {
       if (name === "actions") return connected().actions(call, apps);
       const [app, action, input = {}, account = ""] = args;
       if (!apps.includes(String(app))) {
-        throw refused(`this app may not use ${app}: the home's owners and admins allow connected apps in the app's Logic tab`);
+        // With its code, so a ready-made part can say who allows it instead of offering to connect an account.
+        throw Object.assign(refused(`this app may not use ${app}: the home's owners and admins allow connected apps in the app's Logic tab`), { code: NOT_ALLOWED });
       }
       const request = { app: String(app), action: String(action), input: input || {}, account: String(account || "") };
       const outcome = { made: [], waiting: [] };

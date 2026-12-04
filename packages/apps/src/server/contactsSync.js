@@ -1,4 +1,5 @@
 import { why } from "./calendarSync.js";
+import { NOT_ALLOWED } from "./scriptConnected.js";
 
 // The contacts layer (D-249): address books of a home's Google and Outlook accounts read into the home's shared contacts
 // (packages/apps/catalog), each contact keeping where it came from (contact_sources), so every app using the home's
@@ -221,7 +222,7 @@ export function createContactsSync({ rec, ask, budget = { pages: 4, pageSize: 50
     for (const provider of LINKED_BOOKS) {
       const answer = await ask({ provider, account: "" }, "contacts_info", { action: "books" });
       if (!answer || answer.error) {
-        problems.push({ provider, problem: why(answer) });
+        problems.push({ provider, problem: why(answer), notAllowed: answer?.code === NOT_ALLOWED });
         continue;
       }
       for (const { account, books: found = [] } of answer.accounts || []) {

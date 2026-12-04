@@ -16,6 +16,20 @@ export function syncedWords(iso) {
 }
 
 /**
+ * What a part says of a provider it can't reach: that the app isn't allowed to use it yet, and who allows it (no Connect,
+ * which wouldn't help), or the provider's own words, with Connect.
+ * @param {{ problem: string, notAllowed?: boolean }} problem as the layer answers it
+ * @param {string} name the provider's name ("Google Calendar")
+ */
+export function problemWords(problem, name) {
+  if (problem.notAllowed) {
+    return { text: `This app isn't allowed to use ${name} yet. A home's owner or admin turns it on in the app's Logic tab, under Connected apps its scripts may use.`, connect: false };
+  }
+  const text = String(problem.problem || "");
+  return { text: `${text.charAt(0).toUpperCase()}${text.slice(1)}${/[.!?]$/u.test(text) ? "" : "."}`, connect: true };
+}
+
+/**
  * The part's Connect: opens Connect apps on a provider's account (`providers[name].plugin`). Called in the part's setup.
  * @param {Record<string, { plugin: string }>} providers
  */
