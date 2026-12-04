@@ -4,12 +4,14 @@ import test from "node:test";
 import vm from "node:vm";
 import { releaseOf, stampWorker } from "../../server/lib/workerRelease.js";
 
-// Mercbot's service worker (src/public/sw.js, D-133), run as the browser runs it, around a stand-in of the worker's
-// world: its caches, its windows and the network. What it keeps and never keeps, the offline page, a pushed
-// notification and its icon count, opening one at its chat, and what another app shares.
+// Mercbot's service worker (src/public/sw.js, D-133), run as the browser runs it, with JSKIT's worker it loads first
+// (push-web's jskit-sw.js, D-262), around a stand-in of the worker's world: its caches, its windows and the network.
+// What it keeps and never keeps, the offline page, a pushed notification with Mercbot's icon and badge and the icon's
+// count, opening one at its chat, and what another app shares.
 
 const ORIGIN = "https://mercbot.example.test";
 const unbuilt = await readFile(new URL("../../src/public/sw.js", import.meta.url), "utf8");
+const jskitWorker = await readFile(new URL("../../node_modules/@jskit-ai/push-web/src/client/serviceWorker/jskit-sw.js", import.meta.url), "utf8");
 // The worker as a release's build writes it (vite.config.mjs, server/lib/workerRelease.js): named by its built files.
 const RELEASE_FILES = ["assets/app-abc123.js", "assets/app-def456.css", "index.html"];
 const source = stampWorker(unbuilt, RELEASE_FILES);
@@ -22,6 +24,7 @@ const ASSETS = `mercbot-assets-${releaseOf(RELEASE_FILES)}`;
  */
 function startWorker({ online = true, windows = [], changing = [], worker = source } = {}) {
   const listeners = new Map();
+  const posted = [];
   const stores = new Map();
   const shown = [];
   const badges = [];
@@ -41,7 +44,8 @@ function startWorker({ online = true, windows = [], changing = [], worker = sour
   };
   const self = {
     location: new URL(ORIGIN),
-    addEventListener: (type, listener) => listeners.set(type, listener),
+    // Every listener of a type runs, in the order added: JSKIT's, then Mercbot's.
+    addEventListener: (type, listener) => listeners.set(type, [...(listeners.get(type) || []), listener]),
     skipWaiting: async () => {},
     registration: { showNotification: async (title, options) => shown.push({ title, ...options }) },
     navigator: { setAppBadge: async (count) => badges.push(count), clearAppBadge: async () => badges.push(0) },
@@ -82,19 +86,25 @@ function startWorker({ online = true, windows = [], changing = [], worker = sour
     Number,
     String,
     Set,
+    Object,
+    Array,
     console
   });
+  context.importScripts = (url) => {
+    assert.equal(url, "/jskit-sw.js", "the worker loads JSKIT's, from the site itself");
+    vm.runInContext(jskitWorker, context);
+  };
   vm.runInContext(worker, context);
   /** Fires an event at the worker and waits for what it said it's doing (waitUntil, respondWith). */
   async function fire(type, fields) {
     const pending = [];
     let answer;
     const event = { ...fields, waitUntil: (work) => pending.push(work), respondWith: (work) => { answer = work; } };
-    listeners.get(type)(event);
+    for (const listener of listeners.get(type) || []) listener(event);
     await Promise.all(pending);
     return answer === undefined ? undefined : await answer;
   }
-  return { fire, stores, shown, badges, opened, fetched };
+  return { fire, stores, shown, badges, opened, fetched, posted };
 }
 
 /** A fetch event for `path`: a page's navigation or another request. */
@@ -191,51 +201,47 @@ test("offline, the offline page's own script and icon come from the worker's cop
   assert.equal(await (await online.fire("fetch", fetchEvent("/offline.js", { mode: "no-cors" }))).text(), "from the network", "online, the server's own");
 });
 
-test("a pushed notification shows with its chat's tag, opens there, and sets the icon's count", async () => {
+test("a pushed notification shows with its chat's group as its tag, Mercbot's icon and badge, and sets the icon's count", async () => {
   const worker = startWorker();
-  const payload = { title: "Chef in Kitchen", body: "Dinner at 7?", url: "/w/home?chat=3", tag: "chat-3", unread: 2 };
-  await worker.fire("push", { data: { json: () => payload, text: () => JSON.stringify(payload) } });
-  const shown = JSON.parse(JSON.stringify(worker.shown.map(({ title, body, tag, renotify, badge, data }) => ({ title, body, tag, renotify, badge, data }))));
+  const message = { kind: "messages", title: "Chef in Kitchen", body: "Dinner at 7?", url: "/w/home?chat=3", group: "chat-3", badge: 2 };
+  await worker.fire("push", { data: { json: () => message, text: () => JSON.stringify(message) } });
+  const shown = JSON.parse(JSON.stringify(worker.shown.map(({ title, body, tag, renotify, icon, badge, data }) => ({ title, body, tag, renotify, icon, badge, data }))));
   assert.deepEqual(shown, [{
     title: "Chef in Kitchen",
     body: "Dinner at 7?",
     tag: "chat-3",
     renotify: true,
+    icon: "/app-icons/icon-192.png",
     badge: "/app-icons/badge-96.png",
-    data: { url: "/w/home?chat=3" }
+    data: { url: "/w/home?chat=3", data: {} }
   }]);
   assert.deepEqual(worker.badges, [2]);
-  await worker.fire("push", { data: { json: () => ({ ...payload, unread: 0 }), text: () => "" } });
+  await worker.fire("push", { data: { json: () => ({ ...message, badge: 0 }), text: () => "" } });
   assert.deepEqual(worker.badges, [2, 0], "no unread chats clears the count");
-  await worker.fire("push", { data: { json: () => { throw new SyntaxError("not JSON"); }, text: () => "Plain words" } });
-  assert.deepEqual([worker.shown.at(-1).title, worker.shown.at(-1).body], ["Mercbot", "Plain words"]);
 });
 
-test("opening a notification goes to its chat in the window already open, even one that can't be focused, else a new one", async () => {
-  const navigated = [];
-  const window = {
-    url: `${ORIGIN}/w/home`,
-    focus: async () => { throw new Error("Not allowed to focus a window."); },
-    navigate: async (url) => navigated.push(url)
-  };
+test("opening a notification takes the window already open to its chat, even one that can't be focused, else opens one", async () => {
+  const window = { url: `${ORIGIN}/w/home`, focus: async () => { throw new Error("Not allowed to focus a window."); }, postMessage: (message) => posted.push(message) };
+  const posted = [];
   const worker = startWorker({ windows: [window] });
-  const notification = { data: { url: "/w/home?chat=3" }, close: () => {} };
-  await worker.fire("notificationclick", { notification });
-  assert.deepEqual(navigated, [`${ORIGIN}/w/home?chat=3`]);
+  const notification = { data: { url: "/w/home?chat=3", data: {} }, close: () => {} };
+  await worker.fire("notificationclick", { notification, action: "" });
+  // Through JSON: what the worker makes is an object of its own world, whose prototype isn't this test's.
+  assert.deepEqual(JSON.parse(JSON.stringify(posted)), [{ type: "jskit-push-tap", url: "/w/home?chat=3", action: "", data: {} }], "the page's push-web opens the chat");
 
   const closed = startWorker({ windows: [] });
-  await closed.fire("notificationclick", { notification });
-  assert.deepEqual(closed.opened, [`${ORIGIN}/w/home?chat=3`]);
+  await closed.fire("notificationclick", { notification, action: "" });
+  assert.deepEqual(closed.opened, ["/w/home?chat=3"]);
 });
 
 test("a notification opens only Mercbot's own pages: an address on another site opens Mercbot's start instead", async () => {
-  const navigated = [];
-  const window = { url: `${ORIGIN}/w/home`, focus: async () => {}, navigate: async (url) => navigated.push(url) };
+  const posted = [];
+  const window = { url: `${ORIGIN}/w/home`, focus: async () => {}, postMessage: (message) => posted.push(message.url) };
   const worker = startWorker({ windows: [window] });
   for (const url of ["https://evil.example/sign-in", "//evil.example/x", "javascript:alert(1)"]) {
-    await worker.fire("notificationclick", { notification: { data: { url }, close: () => {} } });
+    await worker.fire("notificationclick", { notification: { data: { url }, close: () => {} }, action: "" });
   }
-  assert.deepEqual(navigated, [`${ORIGIN}/`, `${ORIGIN}/`, `${ORIGIN}/`]);
+  assert.deepEqual(posted, ["/", "/", "/"]);
 });
 
 test("what another app shares is kept for the app to read, which opens to choose the chat", async () => {

@@ -9221,3 +9221,42 @@ test file refused, and `idleServer` (71 statements an idle minute with the defau
 with `server`, the horizon then a single read). Its count was 68 before today's layers' schedule (D-254), whose
 minute claim is a transaction of three statements: the expectation is 71 now.
 
+
+## D-262 — Notifications through JSKIT's push-core and push-web (2026-12-04)
+*Amends D-133. Mercbot's own web push (`packages/account/src/server/push.js`, its routes and its two tables) moves onto
+JSKIT's push-core and push-web (0.1.6 with JSKIT 0.2.157), which send to browsers and to phones' own notifications
+(Apple's APNs, Google's FCM) alike. What people see doesn't change.*
+
+- **Sending.** The sweep (`packages/bots/src/server/pushSweep.js`) hands each batch to push-core in one call
+  (`push.core` `sendEach`). Each notification carries its kind (`results`, `waiting`, `messages`, `config.push.kinds`),
+  title, the message's words, the kind's own words for a person who hides text (`hiddenBody`), the chat's address,
+  `chat-<id>` as its group, the unread count as its badge, and on an Android phone the kind's channel. push-core reads
+  people's devices and settings in a few statements per batch, skips a kind turned off or quiet hours, forgets a device
+  its service no longer knows or after five failures in a row, and keeps 20 devices a person. The sweep answers
+  `{ sent, gone, skipped }`.
+- **Keys.** Every subscription since D-133 keeps working: push-core's `PUSH_VAPID_PUBLIC_KEY`, `PUSH_VAPID_PRIVATE_KEY`
+  and `PUSH_VAPID_SUBJECT` are made from `MERCBOT_PUSH_SECRET` where a copy sets none (`packages/account/src/server/
+  pushKeys.js` `withPushKeys`, applied to the server's environment in `server.js`). The subject is the copy's https
+  address, else a placeholder address.
+- **Routes.** push-core's own: `GET /api/push`, `POST /api/push/devices`, `POST /api/push/devices/forget`,
+  `DELETE /api/push/devices/:id`, `PUT /api/push/settings`, each the signed-in person's own, in no home. Mercbot's
+  `/api/w/:slug/push…` routes are gone.
+- **Tables.** push-core's `push_devices` and `push_settings`, which take the names of Mercbot's own. JSKIT's
+  `jskit.migrations.afterApp` runs push-core's migrations after Mercbot's, since the migration that made Mercbot's
+  tables also made `push_queue`, which refers to Mercbot's chats. `20261204120000_push_tables_aside.cjs` puts Mercbot's
+  two tables aside (with their primary keys and id sequences); push-core makes its own; and
+  `after-push-core/20261204120100_push_core_rows.cjs` carries every row across and drops Mercbot's. A device becomes a
+  `webpush` device whose token is its push address; a person's three switches become the kinds they turned off.
+  `push_queue` stays the bots'.
+- **The page.** Settings → Notifications, the reminder and the install flow are Mercbot's own as before, reaching
+  push-core through push-web's client (`usePushClient`'s `enable({ label })`, `disable`, `isCurrent`): the device is named
+  as before ("Chrome on Mac"), and push-web finds a browser subscribed before this move. The service worker loads JSKIT's
+  (`importScripts("/jskit-sw.js")`, with Mercbot's icon and badge in `self.JSKIT_PUSH`), which shows each notification,
+  sets the icon's count and opens the chat; Mercbot's keeps its offline page, built files and shares. Signing out
+  forgets the device first (push-web's sign-out step).
+- **Inside a phone app,** push-web registers the phone's own notifications (`@capacitor/push-notifications`, which the
+  app installs), and a tap opens the chat.
+
+Proved by `tests/server/pushCoreRows.integration.test.js` (old rows carried across exactly), `pushRules.test.js` (the
+same key as before D-262), `pushRoutes.integration.test.js` (push-core's routes in Mercbot's server, with the key made
+from the secret), `push.integration.test.js` (the sweep's batches) and `tests/client/installedApp.vitest.js`.

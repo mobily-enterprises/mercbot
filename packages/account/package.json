@@ -6,7 +6,7 @@
   "type": "module",
   "exports": {
     "./meter": "./src/server/meter.js",
-    "./push": "./src/server/push.js",
+    "./push-keys": "./src/server/pushKeys.js",
     "./cost": "./src/server/cost.js",
     "./usage": "./src/server/usage.js",
     "./jobs": "./src/server/jobs.js",
@@ -34,10 +34,9 @@
   "dependencies": {
     "@jskit-ai/kernel": "0.2.45",
     "@jskit-ai/resource-core": "0.1.236",
-    "@jskit-ai/resource-runtime": "0.2.70",
+    "@jskit-ai/resource-runtime": "0.2.71",
     "imapflow": "2.12.2",
-    "nodemailer": "10.6.3",
-    "web-push": "4.0.0"
+    "nodemailer": "10.6.3"
   },
   "jskit": {
     "kind": "runtime",
@@ -45,7 +44,6 @@
       "provides": [
         "mercbot.account",
         "mercbot.meter",
-        "mercbot.push",
         "mercbot.account.sweeps"
       ],
       "requires": [

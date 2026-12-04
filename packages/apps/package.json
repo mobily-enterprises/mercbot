@@ -21,10 +21,10 @@
   },
   "dependencies": {
     "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
-    "@jskit-ai/database-runtime": "0.1.303",
+    "@jskit-ai/database-runtime": "0.1.304",
     "@jskit-ai/kernel": "0.2.45",
     "@jskit-ai/resource-core": "0.1.236",
-    "@jskit-ai/resource-runtime": "0.2.70",
+    "@jskit-ai/resource-runtime": "0.2.71",
     "@local/account": "0.1.0",
     "@local/homes": "0.1.0",
     "@local/notices": "0.1.0",

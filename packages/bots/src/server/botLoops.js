@@ -63,7 +63,7 @@ export function codingFollowUp(apps, systemContext) {
  * @param {import("@local/apps/server/types").Apps} dependencies.apps
  * @param {import("@local/computer/server/types").Computer} [dependencies.computer]
  * @param {import("./types.js").Bots} dependencies.bots
- * @param {import("@local/account/server/types").Push} dependencies.push sends people's notifications
+ * @param {import("@jskit-ai/push-core/server/types").Push} dependencies.push sends people's notifications (push-core's)
  * @param {{ findById: Function }} dependencies.workspaces the homes, for the links notifications open
  */
 export function createBotLoops({ records, systemContext, notices, files, apps, computer, bots, push, workspaces }) {

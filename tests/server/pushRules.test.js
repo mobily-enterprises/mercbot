@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { inQuietHours, pushKeysOf } from "../../packages/account/src/server/push.js";
+import { pushKeysOf, withPushKeys } from "../../packages/account/src/server/pushKeys.js";
 import { WITHOUT_TEXT, noteText } from "../../packages/bots/src/server/pushSweep.js";
 import { pushRecipients } from "../../packages/bots/src/server/records/pushQueueRepository.js";
 
-// The rules of people's notifications (D-133) that need no database: the server's keys, quiet hours, who a chat's new
-// messages notify and as what, and the words a notification shows.
+// The rules of people's notifications (D-133, D-262) that need no database: the server's keys, which push-core sends
+// with, who a chat's new messages notify and as what, and the words a notification shows. Quiet hours are push-core's.
 
 test("the server's push keys come from its secret, the same every time, and there are none without one", () => {
   assert.equal(pushKeysOf(""), null);
@@ -15,17 +15,24 @@ test("the server's push keys come from its secret, the same every time, and ther
   assert.notEqual(pushKeysOf("another").publicKey, keys.publicKey);
   assert.equal(Buffer.from(keys.publicKey, "base64url").length, 65, "an uncompressed P-256 point, as browsers take it");
   assert.equal(Buffer.from(keys.privateKey, "base64url").length, 32);
+  // The key every subscription since D-133 was made with: it never changes, or those subscriptions stop.
+  assert.equal(keys.publicKey, "BA_musurpKzTHfpZCKEpIyiCdaKR2-f5A7Pq_tGO_UzbTCqzv5B1h4mSv9CwqYwzec1nDCejT-YCkHR6MNdKXvs");
 });
 
-test("quiet hours hold from their start to their end in the person's time zone, past midnight too", () => {
-  const at = new Date("2026-11-24T21:30:00Z"); // 08:30 the next morning in Sydney (UTC+11)
-  assert.equal(inQuietHours({ quietFrom: "22:00", quietTo: "07:00", timeZone: "UTC" }, at), false);
-  assert.equal(inQuietHours({ quietFrom: "21:00", quietTo: "07:00", timeZone: "UTC" }, at), true, "past midnight");
-  assert.equal(inQuietHours({ quietFrom: "08:00", quietTo: "09:00", timeZone: "Australia/Sydney" }, at), true);
-  assert.equal(inQuietHours({ quietFrom: "08:00", quietTo: "08:30", timeZone: "Australia/Sydney" }, at), false, "the end is outside");
-  assert.equal(inQuietHours({ quietFrom: "08:00", quietTo: "08:00", timeZone: "UTC" }, at), false, "the same start and end is none");
-  assert.equal(inQuietHours({ quietFrom: null, quietTo: "07:00", timeZone: "UTC" }, at), false);
-  assert.equal(inQuietHours({ quietFrom: "21:00", quietTo: "22:00", timeZone: "Not/AZone" }, at), true, "an unknown zone reads as UTC");
+test("push-core's web push settings are made from the secret, unless the copy sets its own", () => {
+  const { publicKey, privateKey } = pushKeysOf("a-secret");
+  assert.deepEqual(withPushKeys({ MERCBOT_PUSH_SECRET: "a-secret", APP_PUBLIC_URL: "https://chat.example.test" }), {
+    MERCBOT_PUSH_SECRET: "a-secret",
+    APP_PUBLIC_URL: "https://chat.example.test",
+    PUSH_VAPID_PUBLIC_KEY: publicKey,
+    PUSH_VAPID_PRIVATE_KEY: privateKey,
+    PUSH_VAPID_SUBJECT: "https://chat.example.test"
+  });
+  assert.equal(withPushKeys({ MERCBOT_PUSH_SECRET: "a-secret", APP_PUBLIC_URL: "http://localhost:3000" }).PUSH_VAPID_SUBJECT,
+    "mailto:notifications@mercbot.invalid", "a subject is https or mailto");
+  const own = { MERCBOT_PUSH_SECRET: "a-secret", PUSH_VAPID_SUBJECT: "mailto:me@example.test" };
+  assert.deepEqual(withPushKeys(own), own, "a copy's own settings are its own, all of them");
+  assert.deepEqual(withPushKeys({ APP_ENV: "test" }), { APP_ENV: "test" }, "without the secret, web push stays off");
 });
 
 const people = (...ids) => ids.map((userId) => ({ userId, muted: false }));

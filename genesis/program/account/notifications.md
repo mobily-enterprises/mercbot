@@ -2,19 +2,23 @@
 
 Mercbot installs from its own address on phones, tablets and computers, invites people on a phone to install it at the
 top of the home page (D-157), works offline enough to say so, takes what other apps share into it, and sends people
-notifications on their devices when a bot has news (D-133).
+notifications on their devices when a bot has news (D-133), through JSKIT's push-core and push-web (D-262).
 
 ## Sources
 
-- Main: `packages/account/src/server/push.js`
-- `packages/account/src/server/registerRoutes.js`
-- `packages/account/src/server/tableResources.js`
+- Main: `packages/bots/src/server/pushSweep.js`
+- `packages/account/src/server/pushKeys.js`
 - `packages/account/src/server/keys.js`
+- `server.js`
+- `config/public.js`
 - `packages/bots/src/server/records/pushQueueRepository.js`
 - `packages/bots/src/server/records/messageRepository.js`
 - `packages/bots/src/server/pushSweep.js`
 - `packages/bots/src/server/botLoops.js`
 - `migrations/20261129120000_push_notifications.cjs`
+- `migrations/20261204120000_push_tables_aside.cjs`
+- `migrations/after-push-core/20261204120100_push_core_rows.cjs`
+- `package.json`
 - `src/public/manifest.webmanifest`
 - `src/public/sw.js`
 - `server/lib/workerRelease.js`
@@ -58,26 +62,25 @@ that name."): the share, kept an hour under
 its one-time key, is read once a chat is chosen and goes into that chat's message box once it's the chat open, or says
 it's gone (`sharedIn.js`).
 
-`GET /api/w/:workspaceSlug/push` answers the signed-in person's own `{ enabled, publicKey, settings, devices }`:
-`enabled` is false without `MERCBOT_PUSH_SECRET`; `settings` are `results`, `waiting`, `messages`, `showText`,
-`quietFrom`, `quietTo` (HH:MM or null) and `timeZone`; each device is `{ id, label, endpoint, createdAt, lastSentAt }`.
-`PUT …/push/settings` changes any of them (400 `account_push_setting`, `account_push_quiet_hours`,
-`account_push_time_zone`); `POST …/push/devices` keeps the browser's subscription `{ endpoint, keys: { p256dh, auth },
-label }` (409 `account_push_off` without the secret; 400 `account_push_endpoint`, "This browser's notification
-service isn't one Mercbot can send to. Turn notifications on in Chrome, Edge, Firefox or Safari.", for anything but a
-known push service's https address on its default port with no credentials, since the server POSTs there when it sends: Chrome's
-and Edge's FCM, Firefox's, Safari's and Windows' WNS; 400 `account_push_keys`; 409 `account_push_device_taken` for a
-device another person allowed, unless it comes with that device's own keys, the same browser signed in as someone else
-now). The label is kept as one line. `DELETE …/push/devices/:deviceId` forgets one of the person's own (404
-`account_push_device_missing`, "That device isn't on your list any more: it was already removed.", for anyone else's). A body that isn't an object is refused (400). Each answers the
-person's state as GET does; signed out, each is 401, and outside the home 404. `POST /api/push/devices/forget`
-`{ endpoint }`, from any page and in no home, forgets the signed-in person's own device at that push address, as a
-browser signing out asks, and answers `{ forgotten }` (false for an address not theirs; 400 `account_push_endpoint` for
-one that isn't a string of at most 2,000 characters): one locked delete by the unique address, however many devices.
+Notifications are JSKIT's push-core's (D-262), on its own routes, each the signed-in person's own and in no home:
+`GET /api/push` answers `{ publicKey, configured: { webpush, apns, fcm }, devices, settings }`, each device
+`{ id, kind, label, environment, createdAt, lastSeenAt, tokenHash }` and the settings `{ kindsOff, showText, quietFrom,
+quietTo, timeZone }`; `POST /api/push/devices` registers this device (a browser's `{ kind: "webpush", token: <push
+address>, p256dh, auth, label }`, a phone's APNs or FCM token), refusing a push address that isn't a known push service's
+(400 `push.device.endpointRefused`) and a browser another person registered without its own keys (409
+`push.device.taken`); `POST /api/push/devices/forget` `{ kind, token }` forgets this device, as signing out does;
+`DELETE /api/push/devices/:id` removes one of the person's devices; `PUT /api/push/settings` saves them whole. The
+kinds are `results`, `waiting` and `messages` (`config.push.kinds`, each a switch in Settings → Notifications). The key a
+browser subscribes with is made from `MERCBOT_PUSH_SECRET` (`pushKeys.js` `withPushKeys`, push-core's
+`PUSH_VAPID_*` where a copy sets none), the same since D-133, so every subscription keeps working; without the secret,
+web push is off. Mercbot's screens read it through `accountApi.js`, in the shape they always had (`results`, `waiting`,
+`messages` switches), and reach push-web's client through `appInstall.js` (`configurePushClient`, `allowNotifications`,
+`stopNotifications`, `thisDeviceIn`).
 
-A notification's payload is `{ title, body, url, tag, unread }`: the chat's or the author's name in it, the message's
-words (or, with `showText` off, only its kind), the chat's address, `chat-<id>`, and the person's unread chats in that
-home for the app's icon, a muted one left out, as the open app counts them.
+A notification is `{ kind, title, body, hiddenBody, url, group, channel, badge }`: the chat's or the author's name, the
+message's words (or, for a person who hides text, its kind's own words), the chat's address, `chat-<id>`, the kind's
+Android channel, and the person's unread chats in that home for the app's icon, a muted one left out, as the open app
+counts them.
 
 ## Behavior
 
@@ -102,14 +105,16 @@ transaction; each person and chat becomes one notification about the newest mess
 whose chat is now read (not unread, or read past the message) or muted, or whose chat or message is gone, are
 dropped: the sweep reads only those people's own places in those chats. The rest go as their person's settings allow
 (the kind on, outside quiet hours), named after the chat, the bot of a person's own chat with it, or the other person
-of two people's direct chat, and linking to the chat in its home (the batch's homes read at once), to every device of
-theirs: in production through web push (TTL 6 hours, the tag as its topic), ten devices' push services at a time,
-elsewhere logged. A 404 or 410 from the push service, or the fifth failure in a row, forgets the device; what each
-device answered is written for the whole batch in a few statements.
+of two people's direct chat, and linking to the chat in its home (the batch's homes read at once), handed to push-core in
+one call (`sendEach`), which sends to every device of theirs as their settings allow (the kind on, outside quiet hours):
+in production through web push, APNs or FCM, elsewhere logged. A device its service no longer knows, or the fifth
+failure in a row, is forgotten; push-core reads the batch's devices and settings in a few statements however many.
 
-On the device the service worker shows it with the chat's tag (a newer one replaces it), sets the icon's count, and
-opening it focuses a Mercbot window and goes to the chat, or opens one; an address on another site, or another scheme,
-opens Mercbot's start instead. A device kept with an address outside the push services is never called and is
+On the device JSKIT's worker, which Mercbot's loads first (`importScripts("/jskit-sw.js")`, with Mercbot's icon and badge
+in `self.JSKIT_PUSH`), shows it with the chat's group as its tag (a newer one replaces it), sets the icon's count, and
+opening it takes a Mercbot window to the chat (push-web routes it), or opens one; an address on another site, or another
+scheme, opens Mercbot's start instead. Inside a phone app, push-web registers the phone's own notifications and a tap
+opens the chat. A device kept with an address outside the push services is never called and is
 forgotten at the next send. A copy built on Mercbot that signs people out has the browser forget its subscription
 first (`useAppInstall().stopNotifications()`).
 
@@ -128,8 +133,10 @@ specs run as a person who chose it (the harness's init script), but those that t
 
 ## Data
 
-`push_devices` (a person's devices, the endpoint unique, at most 20 kept), `push_settings` (one row per person who
-changed theirs; checks on the times' format), both the account's, with cascades from `users`; `push_queue`
+`push_devices` (a person's devices, unique by kind and token hash, at most 20 kept) and `push_settings` (one row per person
+who changed theirs), push-core's (D-262), with cascades from `users`; its migrations run after Mercbot's own
+(`package.json` `jskit.migrations.afterApp`), between the one that puts Mercbot's tables of those names aside and the one
+that carries their rows across (`migrations/after-push-core/`); `push_queue`
 (`(workspace_id, id)` key, indexed by `send_after` for the sweep and by person and chat for folding), the bots', with
 cascades from homes, people and chats. Queueing is one statement whatever the number of people; the sweep's reads are a
 fixed number per batch.
@@ -137,9 +144,14 @@ fixed number per batch.
 ## Verification
 
 `tests/client/installSection.vitest.js` and `tests/e2e/install-section.spec.ts` (the invitation to install and its
-button's three ways), `tests/server/pushRules.test.js` (keys, quiet hours, who hears of what, a notification's words) and
-`tests/server/pushRoutes.integration.test.js` (the routes' refusals: signed out, outside the home, another person's device,
-a forged request, a malformed body, an address inside the network), `tests/server/push.integration.test.js` (settings and devices kept to their person, production-only sending and forgetting
-gone devices, the 15-second rule, folding past 1,000 other waiting notifications, read and muted chats, settings,
-direct chats named after the other person, homes read once, 250 due in one sweep, the icon's count per home with muted chats left out, each table's constraints, and fixed query counts at 5 and 41 people and at 3 and 30
-devices), and `tests/server/serviceWorker.test.js` (the worker itself).
+button's three ways), `tests/client/installedApp.vitest.js` (turning notifications on and off through push-web, the
+device's name, Mercbot's outcomes and words, this device among the listed ones, inside a phone app),
+`tests/server/pushRules.test.js` (the key the same since D-133, push-core's settings made from the secret, who hears of
+what, a notification's words), `tests/server/pushRoutes.integration.test.js` (push-core's routes in Mercbot's server: the
+key made from the secret, signed out, an address inside the network or not a push service's, another person's device, a
+forged request), `tests/server/push.integration.test.js` (the 15-second rule, folding past 1,000 other waiting
+notifications, read and muted chats, direct chats named after the other person, what push-core is handed and what it
+answers, homes read once and the batch in one call, 250 due in one sweep, the icon's count per home with muted chats
+left out, the queue's constraints, and fixed query counts at 5 and 41 people), `tests/server/pushCoreRows.integration.test.js`
+(every device and setting carried into push-core's tables exactly, and the order the migrations left run in on a database
+that ran Mercbot's), and `tests/server/serviceWorker.test.js` (the worker, with JSKIT's in it).

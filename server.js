@@ -15,6 +15,7 @@ import { loadAppConfigFromAppRoot } from "@jskit-ai/kernel/server/support";
 import { API_BASE_PATH, matchesPathPrefix, normalizePathname, toRequestPathname } from "@jskit-ai/kernel/shared/surface/paths";
 import { missingKeyLines } from "@local/account/keys";
 import { checkAiSettings } from "@local/account/model";
+import { withPushKeys } from "@local/account/push-keys";
 import { SERVER_ROLE, checkServerRole } from "@local/account/server-role";
 import { checkSingleUserHost, singleUserServer } from "@local/single-user/gate";
 import { loadKey } from "@local/single-user/key";
@@ -180,7 +181,8 @@ function trustedProxies(runtimeEnv) {
  */
 async function createServerWith({ runtimeEnv: givenEnv, providers, gate = true, role = "web" }) {
   const serverRole = checkServerRole(role);
-  const runtimeEnv = { ...givenEnv, [SERVER_ROLE]: serverRole };
+  // push-core's web push keys come from MERCBOT_PUSH_SECRET unless the copy sets its own (D-262).
+  const runtimeEnv = withPushKeys({ ...givenEnv, [SERVER_ROLE]: serverRole });
   // A person's own copy (D-81) listens on loopback only, and checks every request and websocket for its key before
   // anything else sees it.
   if (gate) checkSingleUserHost(runtimeEnv);

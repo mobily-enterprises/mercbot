@@ -2,6 +2,7 @@ import { ref } from "vue";
 import { isGenericHttpErrorMessage } from "@jskit-ai/http-runtime/client";
 import { httpClient as client } from "./httpClient.js";
 import { homePath } from "./homeApi.js";
+import { runsInNativeApp } from "./nativeApp.js";
 
 // Client for the account menu's services (packages/account).
 
@@ -56,15 +57,66 @@ export function nanoMoney(nano) {
 /** A report's range as its query: its first and last day, "YYYY-MM-DD", UTC's (D-73). */
 const ranged = (path, range) => `${homePath(path)}?${new URLSearchParams({ from: range.from, to: range.to })}`;
 
+/** The kinds of news a notification is for, each one a switch in Settings → Notifications (config.push.kinds). */
+const PUSH_KINDS = Object.freeze(["results", "waiting", "messages"]);
+
+/** A person's notification settings as push-core keeps them (the kinds turned off), as Mercbot's screens read them. */
+function asPushSettings(own = {}) {
+  const off = new Set(own.kindsOff || []);
+  return {
+    ...Object.fromEntries(PUSH_KINDS.map((kind) => [kind, !off.has(kind)])),
+    showText: own.showText !== false,
+    quietFrom: own.quietFrom ?? null,
+    quietTo: own.quietTo ?? null,
+    timeZone: own.timeZone ?? null
+  };
+}
+
+/**
+ * What push-core answers for the signed-in person (GET /api/push, D-262), as Mercbot's screens read it: whether this
+ * server sends to a device like this one (a browser's web push, a phone app's APNs or FCM), the key a browser
+ * subscribes with, their settings, and their devices, each with the hash that tells this device (appInstall.js).
+ */
+function asPush(overview) {
+  const configured = overview.configured || {};
+  return {
+    enabled: Boolean(runsInNativeApp() ? configured.apns || configured.fcm : configured.webpush),
+    publicKey: overview.publicKey || null,
+    settings: asPushSettings(overview.settings),
+    devices: (overview.devices || []).map((device) => ({
+      id: String(device.id),
+      kind: device.kind,
+      tokenHash: device.tokenHash || "",
+      label: device.label || "A device",
+      createdAt: device.createdAt
+    }))
+  };
+}
+
+const readPush = async () => asPush(await client.request("/api/push"));
+
 export const accountApi = {
   usage: () => client.request(homePath("/usage")),
-  // Notifications on the person's devices (D-133): their settings and devices, and this device allowed or forgotten.
-  push: () => client.request(homePath("/push")),
-  savePushSettings: (changes) => client.request(homePath("/push/settings"), { method: "PUT", body: changes }),
-  addPushDevice: (subscription) => client.request(homePath("/push/devices"), { method: "POST", body: subscription }),
-  removePushDevice: (deviceId) => client.request(homePath(`/push/devices/${encodeURIComponent(deviceId)}`), { method: "DELETE" }),
-  // A browser's own device, by its push address, from any page (signing out): { forgotten }.
-  forgetPushDevice: (endpoint) => client.request("/api/push/devices/forget", { method: "POST", body: { endpoint } }),
+  // Notifications on the person's devices (D-133), through JSKIT's push-core (D-262): their settings and devices.
+  push: readPush,
+  /** Saves all of a person's settings (push-core keeps them whole): answers them as saved. */
+  savePushSettings: async (settings) => asPushSettings(await client.request("/api/push/settings", {
+    method: "PUT",
+    body: {
+      kindsOff: PUSH_KINDS.filter((kind) => settings[kind] === false),
+      showText: settings.showText !== false,
+      quietFrom: settings.quietFrom || null,
+      quietTo: settings.quietTo || null,
+      timeZone: settings.timeZone || null
+    }
+  })),
+  /** Removes one of the person's devices: answers what they have now. */
+  removePushDevice: async (deviceId) => {
+    await client.request(`/api/push/devices/${encodeURIComponent(deviceId)}`, { method: "DELETE" });
+    return readPush();
+  },
+  // A browser's own device, by its push address, from any page (signing out).
+  forgetPushDevice: (endpoint) => client.request("/api/push/devices/forget", { method: "POST", body: { kind: "webpush", token: endpoint } }),
   spending: (range) => client.request(ranged("/spending", range)),
   /** The address of a report's CSV, which the browser downloads itself. */
   spendingExportUrl: (range) => ranged("/spending/export", range),

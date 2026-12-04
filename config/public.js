@@ -37,6 +37,19 @@ config.workspaceSettings = {
 // refused before it is reached. Or it turns WebDAV storage off (`enabled: false`): Settings → Files then doesn't offer it
 // and the server refuses it; a home already on it keeps its files there until it chooses another place.
 config.webdavStorage = { enabled: true, privateAddresses: true };
+// Notifications on people's devices (D-133, D-262), through JSKIT's push-core and push-web: the kinds of news a person
+// turns on or off (the sweep's), Mercbot's own service worker, which loads JSKIT's (src/public/sw.js), and on an
+// Android phone one channel for each kind, which the phone's settings show by name.
+const PUSH_KINDS = [
+  { id: "results", label: "Results from routines and watches" },
+  { id: "waiting", label: "A bot waiting for your answer" },
+  { id: "messages", label: "Messages and mentions" }
+];
+config.push = {
+  kinds: PUSH_KINDS,
+  serviceWorker: "/sw.js",
+  android: { channels: PUSH_KINDS.map(({ id, label }) => ({ id, name: label, importance: id === "results" ? 3 : 4 })) }
+};
 config.surfaceDefinitions = {
   // Opening Mercbot (D-36): finds the home the person used last, or their first, and goes there.
   // Someone not signed in sees the front page there instead, so it's public.

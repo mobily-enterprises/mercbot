@@ -1,8 +1,14 @@
 // Mercbot's service worker (D-133): what makes Mercbot an app people install from the website. It keeps the offline
 // page and the built files Vite names by their content, so the app starts at once and an outage shows a page of its
-// own; it never keeps a page, the API, an event stream or an upload, nor an earlier release's built files. It shows
-// the notifications the server pushes and opens their chat, and receives what another app shares into Mercbot. A new
+// own; it never keeps a page, the API, an event stream or an upload, nor an earlier release's built files. It receives
+// what another app shares into Mercbot. JSKIT's worker, loaded first, shows the notifications the server pushes, with
+// Mercbot's icon and badge and the unread count on the app's icon, and opens their chat (push-web, D-262). A new
 // release takes over as soon as it loads.
+
+/* global importScripts -- a service worker's own, which loads JSKIT's worker */
+self.JSKIT_PUSH = { icon: "/app-icons/icon-192.png", badge: "/app-icons/badge-96.png" };
+// readable-check: allow no-raw-network - platform object: a service worker loading JSKIT's worker, a plain file the server serves
+importScripts("/jskit-sw.js");
 
 // The release this worker came with: a release's build writes it here (server/lib/workerRelease.js), so each release's
 // worker is a new one, which the browser installs. Its built files are kept in a cache of that release's own, and
@@ -104,47 +110,3 @@ async function dropOldShares(cache) {
     }
   }
 }
-
-// A notification the server pushes: one per chat (its tag), replacing the one before, with the unread count on the
-// app's icon where the device shows one.
-// readable-check: allow released-listeners - shared resource: the service worker's push events, for its whole life
-self.addEventListener("push", (event) => {
-  let payload = {};
-  try {
-    payload = event.data ? event.data.json() : {};
-  } catch {
-    payload = { title: "Mercbot", body: event.data?.text() || "" };
-  }
-  event.waitUntil((async () => {
-    await self.registration.showNotification(payload.title || "Mercbot", {
-      body: payload.body || "",
-      tag: payload.tag || "mercbot",
-      renotify: true,
-      icon: "/app-icons/icon-192.png",
-      badge: "/app-icons/badge-96.png",
-      data: { url: payload.url || "/" }
-    });
-    if (Number.isFinite(payload.unread) && self.navigator.setAppBadge) {
-      await (payload.unread > 0 ? self.navigator.setAppBadge(payload.unread) : self.navigator.clearAppBadge()).catch(() => {});
-    }
-  })());
-});
-
-// Opening a notification goes to its chat: in a Mercbot window already open, else in a new one.
-// readable-check: allow released-listeners - shared resource: the service worker's notificationclick events, for its whole life
-self.addEventListener("notificationclick", (event) => {
-  event.notification.close();
-  // Only Mercbot's own pages: an address on another site, or any other scheme, opens Mercbot's start instead.
-  const asked = new URL(event.notification.data?.url || "/", self.location.origin);
-  const url = asked.origin === self.location.origin ? asked.href : new URL("/", self.location.origin).href;
-  event.waitUntil((async () => {
-    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-    const open = windows.find((client) => new URL(client.url).origin === self.location.origin);
-    if (open) {
-      // Focusing is the device's to allow: a window that can't be focused still goes to the chat.
-      await open.focus().catch(() => {});
-      return open.navigate(url).catch(() => self.clients.openWindow(url));
-    }
-    return self.clients.openWindow(url);
-  })());
-});

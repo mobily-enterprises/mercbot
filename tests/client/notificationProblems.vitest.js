@@ -13,14 +13,14 @@ vi.mock("../../src/components/mercbot/accountApi.js", () => ({
     push: async () => PUSH,
     savePushSettings: async (changes) => {
       if (server.refuse) throw new Error("Request failed with status 500.");
-      return { ...PUSH, settings: { ...PUSH.settings, ...changes } };
+      return { ...PUSH.settings, ...changes };
     }
   }
 }));
 vi.mock("../../src/components/mercbot/appInstall.js", () => ({
   notificationsOutcome: () => "",
   useAppInstall: () => ({
-    currentSubscription: async () => null,
+    thisDeviceIn: async () => "",
     needsInstallForPush: computed(() => false),
     pushSupported: computed(() => true)
   })

@@ -16,10 +16,10 @@ import { notificationsChanged, notifyNudge, setNoReminders } from "./notifyNudge
 const emit = defineEmits(["notify"]);
 const app = useAppInstall();
 
-// What the server keeps (GET /push), and this browser's own subscription address.
+// What the server keeps (GET /api/push), and which of the devices it lists is this one.
 const push = ref(null);
 const loadFailed = ref(false);
-const thisEndpoint = ref("");
+const thisDeviceId = ref("");
 const busy = ref(false);
 // What went wrong last, in the person's words, under the card, until the next change is made.
 const problem = ref("");
@@ -28,10 +28,9 @@ const permission = ref(globalThis.Notification ? globalThis.Notification.permiss
 async function load() {
   loadFailed.value = false;
   try {
-    // The server's settings and this browser's subscription don't depend on each other: they're asked together.
-    const [read, subscription] = await Promise.all([accountApi.push(), app.currentSubscription()]);
+    const read = await accountApi.push();
+    thisDeviceId.value = await app.thisDeviceIn(read.devices);
     push.value = read;
-    thisEndpoint.value = subscription?.endpoint || "";
     // The question and the bar at the top follow this device's notifications as they change here.
     notificationsChanged();
   } catch {
@@ -40,7 +39,7 @@ async function load() {
 }
 onMounted(load);
 
-const thisDevice = computed(() => push.value?.devices.find((device) => device.endpoint === thisEndpoint.value) || null);
+const thisDevice = computed(() => push.value?.devices.find((device) => device.id === thisDeviceId.value) || null);
 // Why this device can't have notifications, in the person's words, or "" when it can.
 const blocker = computed(() => {
   if (!push.value) return "";
@@ -67,7 +66,7 @@ async function allow() {
   busy.value = true;
   problem.value = "";
   try {
-    const outcome = await app.allowNotifications(push.value.publicKey);
+    const outcome = await app.allowNotifications();
     permission.value = Notification.permission;
     if (outcome === "allowed") emit("notify", "Notifications are on for this device");
     problem.value = notificationsOutcome(outcome);
@@ -115,7 +114,7 @@ async function forget(device) {
   problem.value = "";
   try {
     // This device's own Remove unsubscribes this browser too, so it reads both again; another device's answer is
-    // already what the server keeps (GET /push's shape).
+    // already what the server keeps (GET /api/push's shape).
     if (device.id === thisDevice.value?.id) {
       await app.stopNotifications(device.id);
       await load();
@@ -133,7 +132,8 @@ async function save(changes) {
   push.value = { ...push.value, settings: { ...before, ...changes } };
   problem.value = "";
   try {
-    push.value = await accountApi.savePushSettings(changes);
+    const saved = await accountApi.savePushSettings({ ...before, ...changes });
+    push.value = { ...push.value, settings: saved };
   } catch (error) {
     push.value = { ...push.value, settings: before };
     problem.value = saidByServer(error, "That setting couldn't be saved. Try again.");

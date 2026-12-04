@@ -16,9 +16,10 @@ import {
 const emit = defineEmits(["failure"]);
 const app = useAppInstall();
 
-// What the server says (GET /push): whether it sends any, its key, and the devices it keeps for this person.
+// What the server says (GET /api/push): whether it sends any, its key, and the devices it keeps for this person, and
+// whether one of them is this device.
 const push = ref(null);
-const endpoint = ref("");
+const registered = ref(false);
 const permission = ref(globalThis.Notification ? globalThis.Notification.permission : "unsupported");
 const now = ref(Date.now());
 const asked = ref(askedThisVisit());
@@ -27,9 +28,9 @@ const busy = ref(false);
 
 async function look() {
   try {
-    const [answer, subscription] = await Promise.all([accountApi.push(), app.currentSubscription().catch(() => null)]);
+    const answer = await accountApi.push();
+    registered.value = Boolean(await app.thisDeviceIn(answer.devices).catch(() => ""));
     push.value = answer;
-    endpoint.value = subscription?.endpoint || "";
   } catch {
     // Without the server's answer there's nothing to say yet; the next look tries again.
   }
@@ -42,7 +43,7 @@ const nudge = computed(() => nudgeFor({
   supported: app.pushSupported.value,
   needsInstall: app.needsInstallForPush.value,
   permission: permission.value,
-  registered: Boolean(endpoint.value) && Boolean(push.value?.devices.some((device) => device.endpoint === endpoint.value)),
+  registered: registered.value,
   noReminders: notifyNudge.noReminders,
   asked: asked.value,
   dismissedAt: putAwayAt.value,
@@ -73,7 +74,7 @@ async function turnOn() {
   asked.value = true;
   busy.value = true;
   try {
-    const words = notificationsOutcome(await app.allowNotifications(push.value.publicKey));
+    const words = notificationsOutcome(await app.allowNotifications());
     if (words) emit("failure", Object.assign(new Error(words), { said: words }));
   } catch (error) {
     emit("failure", error);

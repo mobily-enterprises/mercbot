@@ -6,6 +6,7 @@ import TabLinkItem from "/src/components/menus/TabLinkItem.vue";
 import { configurePhoneShortcuts } from "/src/components/mercbot/phoneShortcuts.js";
 import { configurePhoneWidget } from "/src/components/mercbot/phoneWidget.js";
 import { configurePhoneActivities } from "/src/components/mercbot/phoneActivities.js";
+import { configurePushClient } from "/src/components/mercbot/appInstall.js";
 
 // Every page starts this provider, so it imports only what every page shows: the shell's menu links. The account
 // settings sections (Profile and Preferences) show only on the account pages, so each loads with the page that shows it,
@@ -19,11 +20,13 @@ const MainClientProvider = defineProvider({
     components: "client.components"
   },
   // Inside a phone app, its shortcuts (a long press on its icon), its home-screen widget and its Live Activities; on the web there is no
-  // mobile capability.
+  // mobile capability. push-web's client, through which this device registers for notifications (appInstall.js, D-262).
   optional: {
-    mobile: "client.mobile"
+    mobile: "client.mobile",
+    push: "client.push"
   },
-  setup({ components, mobile }) {
+  setup({ components, mobile, push }) {
+    configurePushClient(push);
     configurePhoneShortcuts(mobile?.appShortcuts);
     configurePhoneWidget(mobile?.sharedStore);
     configurePhoneActivities(mobile?.liveActivities);

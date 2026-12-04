@@ -31,7 +31,7 @@ vi.mock("../../src/components/mercbot/homesApi.js", async () => ({ homeChanges: 
 vi.mock("../../src/components/mercbot/accountApi.js", async (importOriginal) => ({
   ...(await importOriginal()),
   accountApi: {
-    push: async () => ({ enabled: true, publicKey: "k", settings: {}, devices: [{ id: "d1", endpoint: "e1", label: "This laptop", createdAt: "2026-11-01T10:00:00Z" }, { id: "d2", endpoint: "e2", label: "Phone", createdAt: "2026-11-01T10:00:00Z" }] }),
+    push: async () => ({ enabled: true, publicKey: "k", settings: {}, devices: [{ id: "d1", tokenHash: "e1", label: "This laptop", createdAt: "2026-11-01T10:00:00Z" }, { id: "d2", tokenHash: "e2", label: "Phone", createdAt: "2026-11-01T10:00:00Z" }] }),
     removePushDevice: hold("removePushDevice"),
     resetComputers: hold("resetComputers")
   }
@@ -41,7 +41,7 @@ vi.mock("../../src/components/mercbot/appInstall.js", async () => {
   return {
     notificationsOutcome: () => "",
     useAppInstall: () => ({
-      currentSubscription: async () => ({ endpoint: "e1" }),
+      thisDeviceIn: async () => "d1",
       testNotification: hold("testNotification"),
       stopNotifications: hold("stopNotifications"),
       needsInstallForPush: vueRef(false),

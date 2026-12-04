@@ -4,7 +4,8 @@ import { runsInNativeApp } from "./nativeApp.js";
 // Mercbot as an app people install from the website (D-133): the service worker (src/public/sw.js), the browser's
 // offer to install (Chrome and Edge give one; on an iPhone or iPad it's Share → Add to Home Screen; elsewhere the
 // browser's own menu, which the install guide shows), the invitation to install at the top of the home page on a phone
-// (D-157), and notifications on this device, which need the worker and the person's yes.
+// (D-157), and notifications on this device, which need the person's yes: through JSKIT's push-web (D-262), the
+// browser's web push or, inside a phone app, the phone's own notifications.
 
 // A phone, for the invitation to install (D-157): a touch screen no wider than a phone's.
 const PHONE = "(pointer: coarse) and (max-width: 700px)";
@@ -42,6 +43,16 @@ const state = reactive({
 });
 // readable-check: allow module-state - shared resource: the page's one service worker registration, null without one
 let worker = Promise.resolve(null);
+// readable-check: allow module-state - shared resource: push-web's client (`client.push`), the page's one, which the main provider hands over
+let pushClient = null;
+
+/**
+ * Hands over push-web's client, as the page starts (MainClientProvider): how this device registers for notifications.
+ * @param {import("@jskit-ai/push-web/client").PushClient | null | undefined} push
+ */
+export function configurePushClient(push) {
+  pushClient = push || null;
+}
 
 /** Starts the service worker and listens for the install offer: once, as the page starts. */
 export function startAppInstall() {
@@ -79,29 +90,16 @@ export function startAppInstall() {
   });
 }
 
-/** A subscription as the server takes it: its push address and keys, and a name the person recognises the device by. */
-function asDevice(subscription) {
-  const { endpoint, keys } = subscription.toJSON();
+/** The name a person recognises this device by in their list: "Chrome on Mac", "Mercbot app on Android". */
+export function deviceLabel() {
   const agent = navigator.userAgent;
-  const browser = browserOf(agent);
   const system = /Android/u.test(agent) ? "Android" : appleDevice() && navigator.maxTouchPoints > 1 ? "iPhone or iPad"
     : /Mac/u.test(agent) ? "Mac" : /Windows/u.test(agent) ? "Windows" : /Linux/u.test(agent) ? "Linux" : "this device";
-  return { endpoint, keys, label: `${runsInstalled() ? "Mercbot app" : browser} on ${system}` };
+  return `${runsInstalled() || runsInNativeApp() ? "Mercbot app" : browserOf(agent)} on ${system}`;
 }
 
-/** The server's key, as PushManager takes it. */
-function keyBytes(publicKey) {
-  const base64 = publicKey.replace(/-/gu, "+").replace(/_/gu, "/");
-  const raw = atob(base64 + "=".repeat((4 - (base64.length % 4)) % 4));
-  return Uint8Array.from(raw, (char) => char.charCodeAt(0));
-}
-
-/** Whether a subscription's key (an ArrayBuffer, or none) is `key`. */
-function sameKey(kept, key) {
-  if (!kept) return false;
-  const held = new Uint8Array(kept);
-  return held.length === key.length && held.every((byte, index) => byte === key[index]);
-}
+/** A browser whose push service isn't one the server sends to, in Mercbot's words (push-core's refusal). */
+const NOT_A_PUSH_SERVICE = "This browser's notification service isn't one Mercbot can send to. Turn notifications on in Chrome, Edge, Firefox or Safari.";
 
 /** What turning notifications on tells the person: why it didn't happen, or nothing (allowed, or they said no). */
 export function notificationsOutcome(outcome) {
@@ -115,8 +113,10 @@ export function useAppInstall() {
   // The invitation to install at the top of the home page (D-157): on every phone, every visit, unless Mercbot runs
   // as the installed app here. Signed in or not, put away before or not: nothing else counts.
   const invitesInstall = computed(() => state.phone && !state.installed);
-  // Notifications on this device need the worker and PushManager: on an iPhone or iPad, only once it's installed.
-  const pushSupported = computed(() => !runsInNativeApp() && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window);
+  // Notifications on this device need the worker and PushManager: on an iPhone or iPad, only once it's installed. Inside
+  // a phone app, the phone's own notifications, once the app has their plugin.
+  const pushSupported = computed(() => (runsInNativeApp() ? Boolean(pushClient?.available)
+    : "serviceWorker" in navigator && "PushManager" in window && "Notification" in window));
   const needsInstallForPush = computed(() => state.apple && !state.installed && !pushSupported.value);
 
   /**
@@ -155,39 +155,45 @@ export function useAppInstall() {
   }
 
   /**
-   * Allows notifications on this device: asks the person (the browser's own question), subscribes with the server's key
-   * and keeps the device. Answers "allowed", "refused" (now or before) or "unavailable".
-   * @param {string} publicKey the server's (GET /push)
+   * Allows notifications on this device: asks the person (the browser's or the phone's own question), registers it with
+   * the server through push-web under the name the person knows it by, and keeps it. Answers "allowed", "refused" (now
+   * or before) or "unavailable" (no notifications here, or the browser's push service not answering in time).
    */
-  async function allowNotifications(publicKey) {
-    const registration = await worker;
-    if (!registration?.pushManager || !publicKey) return "unavailable";
-    const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
-    if (permission !== "granted") return "refused";
+  async function allowNotifications() {
+    if (!pushClient?.available) return "unavailable";
     // The browser's push service may not answer (a browser without one never does): past a while, it's unavailable.
-    // A subscription made with another server key (the server's secret changed) can never be sent to: it's replaced.
-    const key = keyBytes(publicKey);
-    const subscribing = registration.pushManager.getSubscription().then(async (kept) => {
-      if (kept && sameKey(kept.options?.applicationServerKey, key)) return kept;
-      if (kept) await kept.unsubscribe();
-      return registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    const enabling = pushClient.enable({ label: deviceLabel() }).then(() => "allowed", (error) => {
+      if (error?.messageCode === "push.device.permissionDenied") return "refused";
+      if (error?.code === "push.device.endpointRefused") throw Object.assign(new Error(NOT_A_PUSH_SERVICE), { status: 400, code: error.code });
+      throw error;
     });
-    const subscription = await Promise.race([subscribing, new Promise((resolve) => setTimeout(() => resolve(null), SUBSCRIBE_MS))]);
-    if (!subscription) return "unavailable";
-    // Every page loads this file (src/main.js), so the account routes load only once notifications are turned on or off.
-    const { accountApi } = await import("./accountApi.js");
-    await accountApi.addPushDevice(asDevice(subscription));
-    return "allowed";
+    return Promise.race([enabling, new Promise((resolve) => setTimeout(() => resolve("unavailable"), SUBSCRIBE_MS))]);
   }
 
-  /** Stops notifications on this device: the browser forgets its subscription, and the server the device. */
+  /**
+   * Stops notifications on this device: the server forgets it and the browser (or phone) its subscription. `deviceId`
+   * is the device the person turned off in their list, removed by its id when this device's own registration is gone.
+   */
   async function stopNotifications(deviceId) {
+    if (pushClient && (await pushClient.current())) {
+      await pushClient.disable();
+      return;
+    }
     const subscription = await currentSubscription();
     if (subscription) await subscription.unsubscribe();
     if (deviceId) {
       const { accountApi } = await import("./accountApi.js");
       await accountApi.removePushDevice(deviceId);
     }
+  }
+
+  /** Which of the person's listed devices (GET /api/push) is this one, by its id, or "" when none is. */
+  async function thisDeviceIn(devices) {
+    if (!pushClient) return "";
+    for (const device of devices) {
+      if (await pushClient.isCurrent(device)) return device.id;
+    }
+    return "";
   }
 
   /** Shows a notification on this device at once, as a pushed one shows: the test Settings offers. */
@@ -222,6 +228,7 @@ export function useAppInstall() {
     currentSubscription,
     allowNotifications,
     stopNotifications,
+    thisDeviceIn,
     testNotification
   };
 }

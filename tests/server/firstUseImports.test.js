@@ -3,8 +3,8 @@ import { registerHooks } from "node:module";
 import test from "node:test";
 
 // Libraries only some requests need are loaded at their first use, not with every server's start: together they were
-// ~300 ms of a start (read-excel-file and its unzipper, web-push, postcss and its selector parser, parse5).
-const LATER = ["read-excel-file", "unzipper-esm", "web-push", "postcss", "postcss-selector-parser", "parse5"];
+// ~300 ms of a start (read-excel-file and its unzipper, postcss and its selector parser, parse5).
+const LATER = ["read-excel-file", "unzipper-esm", "postcss", "postcss-selector-parser", "parse5"];
 const loaded = new Set();
 registerHooks({
   load(url, context, nextLoad) {
@@ -17,7 +17,6 @@ registerHooks({
 test("the modules that use them load none of those libraries until a request needs one", async () => {
   await import("../../packages/files/src/server/sheetPreview.js");
   await import("../../packages/files/src/server/pageDocument.js");
-  await import("../../packages/account/src/server/push.js");
   await import("../../packages/apps/src/server/appStyle.js");
   assert.deepEqual(LATER.filter((name) => loaded.has(name)), []);
 });
