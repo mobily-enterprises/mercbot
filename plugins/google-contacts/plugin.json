@@ -17,7 +17,7 @@
     }
   ],
   "info": {
-    "capabilities": "Read your contacts; never changes them",
+    "capabilities": "Read your contacts, and change one when you or your home's apps ask",
     "developer": "Google",
     "website": null,
     "availability": "Not connected yet"
@@ -25,7 +25,7 @@
   "oauth": {
     "provider": "google",
     "scopes": [
-      "https://www.googleapis.com/auth/contacts.readonly"
+      "https://www.googleapis.com/auth/contacts"
     ]
   },
   "rank": 65,

@@ -29,7 +29,7 @@
       "Mail.ReadWrite",
       "Mail.Send",
       "Calendars.ReadWrite",
-      "Contacts.Read"
+      "Contacts.ReadWrite"
     ]
   },
   "rank": 70,
