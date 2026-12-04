@@ -43,7 +43,7 @@ test("a notice to owners reaches the home's owners and admins, one to everyone e
   assert.deepEqual([await messages.managers(call), await messages.members(call)], [["7"], ["7", "8"]]);
 });
 
-test("an app may send from the home's connected Gmail and Outlook mailboxes, each by its address", async () => {
+test("an app may send from the home's connected Gmail, Outlook and Email mailboxes, each by its address", async () => {
   const { records } = parts();
   const asked = [];
   const integrations = {
@@ -61,7 +61,7 @@ test("an app may send from the home's connected Gmail and Outlook mailboxes, eac
     { id: "9", app: "gmail", address: "office@acme.example" },
     { id: "11", app: "outlook", address: "sales@acme.example" }
   ]);
-  assert.deepEqual(asked, [["gmail", "outlook"]], "only the mail apps' accounts are asked for");
+  assert.deepEqual(asked, [["gmail", "outlook", "email"]], "only the mail apps' accounts are asked for");
 });
 
 /** Gmail's stand-in: each send's address, key and message as it went. */

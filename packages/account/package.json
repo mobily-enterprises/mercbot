@@ -20,6 +20,7 @@
     "./media-check": "./src/server/mediaCheck.js",
     "./model": "./src/server/providers/index.js",
     "./public-address": "./src/server/publicAddress.js",
+    "./mail-servers": "./src/server/mailServers.js",
     "./vault-crypto": "./src/server/vaultCrypto.js",
     "./shared/vault": "./src/shared/vault.js",
     "./this-copy": "./src/server/thisCopy.js",
@@ -34,6 +35,8 @@
     "@jskit-ai/kernel": "0.2.43",
     "@jskit-ai/resource-core": "0.1.234",
     "@jskit-ai/resource-runtime": "0.2.68",
+    "imapflow": "2.12.2",
+    "nodemailer": "10.6.3",
     "web-push": "4.0.0"
   },
   "jskit": {

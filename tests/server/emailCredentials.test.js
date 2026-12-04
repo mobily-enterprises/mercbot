@@ -1,0 +1,144 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { mailProblem } from "../../packages/account/src/server/mailServers.js";
+import { CREDENTIALS_REFUSED, testCredentials } from "../../packages/integrations/src/server/credentials.js";
+import { createEmailCredentials } from "../../packages/integrations/src/server/emailCredentials.js";
+
+// Email from any provider (plan item 14): an address and an app password, the servers filled in for the common
+// providers, Microsoft's addresses pointed to Outlook; saving signs in to both servers; the Test button signs in, sends
+// a test message to the address and looks for it in the inbox, step by step, at most five tests in ten minutes. The
+// mail libraries and the name lookup are stand-ins answering as theirs do, each use kept; no test reaches the network.
+
+/** The servers as the libraries reach them: `imap` and `smtp` say how each answers. */
+function servers({ imap = "ok", smtp = "ok", arrivesAfter = 1 } = {}) {
+  const used = { imap: [], smtp: [], sent: [], looks: 0, waits: [], resolved: [] };
+  class Client {
+    constructor(options) {
+      this.options = options;
+      used.imap.push(options);
+    }
+
+    async connect() {
+      if (imap === "refused") throw Object.assign(new Error("Command failed"), { authenticationFailed: true, responseText: "[AUTHENTICATIONFAILED] Invalid credentials" });
+      if (imap === "app-password") throw Object.assign(new Error("Command failed"), { authenticationFailed: true, responseText: "Application-specific password required" });
+    }
+
+    async mailboxOpen() {}
+
+    async search({ subject }) {
+      used.looks += 1;
+      return used.looks >= arrivesAfter && used.sent.some((message) => message.subject === subject) ? [42] : [];
+    }
+
+    async logout() {}
+  }
+  const createTransport = (options) => {
+    used.smtp.push(options);
+    return {
+      verify: async () => {
+        if (smtp === "refused") throw Object.assign(new Error("Invalid login"), { code: "EAUTH", response: "535-5.7.8 Username and Password not accepted" });
+        return true;
+      },
+      sendMail: async (message) => used.sent.push(message)
+    };
+  };
+  const resolve = async (host) => {
+    used.resolved.push(host);
+    return "203.0.113.9";
+  };
+  const kind = createEmailCredentials({ connecting: { resolve, Client, createTransport }, wait: async (ms) => used.waits.push(ms) });
+  return { kind, used };
+}
+
+const typed = (extra = {}) => ({ address: " Pat@Gmail.com ", password: "abcd efgh ijkl mnop", ...extra });
+
+test("the servers are filled in for the common providers and checked when typed; Microsoft's addresses go to Outlook", () => {
+  const { kind } = servers();
+  assert.deepEqual(kind.normalize(typed()), {
+    address: "pat@gmail.com", password: "abcd efgh ijkl mnop", username: "pat@gmail.com", imapHost: "imap.gmail.com", imapPort: "993", smtpHost: "smtp.gmail.com", smtpPort: "465"
+  });
+  // iCloud signs in to IMAP with the name part, and to SMTP with the whole address (on 587, STARTTLS).
+  const icloud = kind.normalize({ address: "pat@icloud.com", password: "x" });
+  assert.deepEqual([icloud.username, icloud.imapHost, icloud.smtpHost, icloud.smtpPort], ["pat", "imap.mail.me.com", "smtp.mail.me.com", "587"]);
+  const own = kind.normalize({ address: "pat@shop.example", password: "x", imapHost: "Mail.Shop.Example", smtpHost: "smtp.shop.example", smtpPort: "587" });
+  assert.deepEqual([own.imapHost, own.imapPort, own.smtpPort], ["mail.shop.example", "993", "587"]);
+
+  assert.throws(() => kind.normalize({ address: "pat@outlook.com", password: "x" }), { code: "integrations_email_microsoft" });
+  assert.throws(() => kind.normalize({ address: "pat@hotmail.co.uk", password: "x" }), { code: "integrations_email_microsoft" });
+  assert.throws(() => kind.normalize({ address: "pat@shop.example", password: "x" }), { code: "integrations_email_server_missing" });
+  assert.throws(() => kind.normalize({ address: "pat@shop.example", password: "x", imapHost: "https://mail.shop.example", smtpHost: "smtp.shop.example" }), { code: "integrations_email_server_invalid" });
+  assert.throws(() => kind.normalize({ address: "pat@shop.example", password: "x", imapHost: "mail.shop.example", smtpHost: "smtp.shop.example", smtpPort: "25" }), { code: "integrations_email_port_invalid" });
+  assert.throws(() => kind.normalize({ address: "pat", password: "x" }), { code: "integrations_email_address_invalid" });
+});
+
+test("saving signs in to both servers at the checked address, by name for the certificate, encrypted only", async () => {
+  const { kind, used } = servers();
+  const values = kind.normalize(typed());
+  assert.deepEqual(await kind.check({ values }), { label: "pat@gmail.com", matched: [], unmatched: [], more: false });
+  assert.deepEqual(used.resolved, ["imap.gmail.com", "smtp.gmail.com"]);
+  const [imap] = used.imap;
+  assert.deepEqual([imap.host, imap.servername, imap.port, imap.secure, imap.doSTARTTLS, imap.auth.user], ["203.0.113.9", "imap.gmail.com", 993, true, false, "pat@gmail.com"]);
+  const [smtp] = used.smtp;
+  assert.deepEqual([smtp.host, smtp.tls.servername, smtp.port, smtp.secure, smtp.requireTLS], ["203.0.113.9", "smtp.gmail.com", 465, true, false]);
+  const icloud = servers();
+  await icloud.kind.check({ values: icloud.kind.normalize({ address: "pat@icloud.com", password: "x" }) });
+  assert.deepEqual([icloud.used.smtp[0].secure, icloud.used.smtp[0].requireTLS, icloud.used.smtp[0].auth.user], [false, true, "pat@icloud.com"]);
+
+  // A password turned down is refused in words, as such.
+  const refused = servers({ imap: "refused" });
+  await assert.rejects(refused.kind.check({ values: refused.kind.normalize(typed()) }), { code: CREDENTIALS_REFUSED, message: /didn't take that address and password/u });
+  // The key is the settings, made with no request.
+  const before = used.imap.length;
+  assert.deepEqual(JSON.parse((await kind.mint(values)).access).imap, { host: "imap.gmail.com", port: 993 });
+  assert.equal(used.imap.length, before);
+});
+
+test("the test says each step, sends one message to the address and finds it in the inbox, on its own clock", async () => {
+  const { kind, used } = servers({ arrivesAfter: 2 });
+  const answer = await kind.test(kind.normalize(typed()));
+  assert.equal(answer.ok, true);
+  assert.deepEqual(answer.steps.map((step) => [step.id, step.ok]), [["read", true], ["send", true], ["sent", true], ["received", true]]);
+  assert.deepEqual([used.sent.length, used.sent[0].to, used.sent[0].from], [1, "pat@gmail.com", "pat@gmail.com"]);
+  assert.match(used.sent[0].subject, /^Mercbot test [0-9a-f]{8}$/u);
+  assert.deepEqual(used.waits, [2000], "one pause before the second look, on the test's clock");
+  assert.match(answer.steps[3].words, /arrived in your inbox/u);
+
+  const late = servers({ arrivesAfter: 99 });
+  const waiting = await late.kind.test(late.kind.normalize(typed()));
+  assert.deepEqual([waiting.ok, waiting.steps[3].ok], [true, false]);
+  assert.match(waiting.steps[3].words, /Spam: sending works either way/u);
+});
+
+test("a test stops at the first step that fails, naming it in words", async () => {
+  const reading = servers({ imap: "app-password" });
+  const read = await reading.kind.test(reading.kind.normalize(typed()));
+  assert.deepEqual(read.steps.map((step) => [step.id, step.ok]), [["read", false]]);
+  assert.match(read.steps[0].words, /wants an app password/u);
+  assert.equal(reading.used.sent.length, 0);
+
+  const sending = servers({ smtp: "refused" });
+  const sent = await sending.kind.test(sending.kind.normalize(typed()));
+  assert.deepEqual(sent.steps.map((step) => [step.id, step.ok]), [["read", true], ["send", false]]);
+  assert.match(sent.steps[1].words, /^smtp\.gmail\.com didn't take that address and password/u);
+});
+
+test("an account makes at most five tests in ten minutes, and only an app with a test can be tested", async () => {
+  const { kind } = servers();
+  const parts = (kinds) => ({
+    accounts: { manageableAccount: async (id) => ({ id, pluginId: id === "9" ? "sedna" : "email" }) },
+    pluginOf: (id) => ({ id, name: id, credentials: { kind: id, fields: [{ id: "address", label: "Email address" }, { id: "password", label: "App password" }] } }),
+    credentialKinds: kinds
+  });
+  const body = typed();
+  for (let made = 0; made < 5; made += 1) assert.equal((await testCredentials(parts({ email: kind }), "7", body, {})).ok, true);
+  await assert.rejects(testCredentials(parts({ email: kind }), "7", body, {}), { code: "integrations_credentials_tests_limit" });
+  await assert.rejects(testCredentials(parts({ sedna: { normalize: (values) => values } }), "9", body, {}), { code: "integrations_credentials_untestable" });
+});
+
+test("what went wrong reaching a mail server is said in words, never as a bare code", () => {
+  assert.match(mailProblem({ code: "PRIVATE_ADDRESS" }, "mail.internal"), /isn't an address on the internet/u);
+  assert.match(mailProblem({ code: "ENOTFOUND" }, "mail.nowhere.example"), /couldn't be found/u);
+  assert.match(mailProblem({ code: "EAUTH", response: "534-5.7.9 Application-specific password required" }, "smtp.gmail.com"), /wants an app password/u);
+  assert.match(mailProblem({ message: "unable to verify the first certificate" }, "mail.shop.example"), /valid certificate/u);
+  assert.match(mailProblem({ code: "ETIMEDOUT", message: "connect ETIMEDOUT" }, "mail.shop.example"), /didn't answer on that port/u);
+});

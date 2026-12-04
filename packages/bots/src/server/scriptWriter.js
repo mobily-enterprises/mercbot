@@ -55,7 +55,7 @@ Records are by field name: links are the linked record's id, ` +
   `{ status: "done", result }. A refusal (the app said no, it isn't connected or allowed) throws, its reason the error's ` +
   `message; a test answers one with { "error": "the reason" }. Gmail's and ` +
   `Outlook's mail_drafts.create and update also take attach: [{ table, id, field }] (up to 3 files of records, 3 MB each).
-- await mail.mailboxes() → { mailboxes: [{ provider, account, id, name }], problems }: the home's Gmail, Outlook and Sedna ` +
+- await mail.mailboxes() → { mailboxes: [{ provider, account, id, name }], problems }: the home's Gmail, Outlook, Email (any provider) and Sedna ` +
   `mailboxes this app may use; await mail.arrived(mailbox, position) → { messages: [{ id, threadId, from, to, subject, ` +
   `received, snippet, unread }], position, more }: what came in after position (none: starts now, with nothing), oldest ` +
   `first; keep the answer's position in the app's own records and give it next time (a job checking every 15min); ` +

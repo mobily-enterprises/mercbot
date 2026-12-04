@@ -5,6 +5,7 @@ import { createAppConnected } from "../../packages/bots/src/server/appConnected.
 import { accessOf } from "../support/appKey.mjs";
 import { startFakeSedna } from "../support/fakeSedna.mjs";
 import { tempFolder } from "../support/tempFolder.mjs";
+import email from "../../plugins/email/plugin.json" with { type: "json" };
 import gmail from "../../plugins/gmail/plugin.json" with { type: "json" };
 import googleDrive from "../../plugins/google-drive/plugin.json" with { type: "json" };
 import onedrive from "../../plugins/onedrive/plugin.json" with { type: "json" };
@@ -21,7 +22,7 @@ const ACCOUNTS = [
 ];
 
 function fakeIntegrations({ connected = ["gmail", "outlook", "google-drive"] } = {}) {
-  const catalogue = [gmail, outlook, googleDrive, onedrive, sedna];
+  const catalogue = [gmail, outlook, googleDrive, onedrive, sedna, email];
   return {
     app: (id) => catalogue.find((entry) => entry.id === id) || null,
     appName: (id) => catalogue.find((entry) => entry.id === id)?.name || id,
@@ -94,6 +95,12 @@ test("refusals: an app that isn't one, an action it lacks or that lives in a cha
   await assert.rejects(apps.run(call, { app: "outlook", action: "show_draft" }, "button"), { code: "apps_connected_no_action" });
   await assert.rejects(apps.run(call, { app: "outlook", action: "github_issues" }, "read"), { code: "apps_connected_no_action" });
   await assert.rejects(apps.run(call, { app: "gmail", action: "search_email" }, "read"), { code: "apps_connected_not_connected" });
+});
+
+test("an Email account offers apps every mail action Gmail does but its filters, each one its tools answer", async () => {
+  const listed = await connectedApps(fakeIntegrations({ connected: ["email"] })).actions(call, ["email"]);
+  const gmailActions = gmail.actions.map((action) => action.id).filter((id) => !["show_draft", "send_draft", "mail_account.filters"].includes(id));
+  assert.deepEqual(listed.map((entry) => entry.action).sort(), gmailActions.sort());
 });
 
 test("the actions a script may call: the allowed, connected apps' own, never the chat's", async () => {

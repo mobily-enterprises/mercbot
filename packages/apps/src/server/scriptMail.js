@@ -1,11 +1,12 @@
 // The mail interface for apps' scripts (D-256): `mail.mailboxes()`, `mail.arrived(mailbox, position)`,
 // `mail.read(mailbox, messageId)` and `mail.draft(mailbox, { to, cc, subject, text })`, one shape for the home's Gmail,
-// Outlook and Sedna, as the run's person, through the app's connected apps (scriptConnected.js: what the app may use,
-// the person's approval rules, a button's confirmations; a job only reads). Nothing of a mailbox is kept by the platform:
-// `arrived` answers the position to ask from next, which the app keeps in its own records.
+// Outlook, Email (any provider, over IMAP) and Sedna, as the run's person, through the app's connected apps
+// (scriptConnected.js: what the app may use, the person's approval rules, a button's confirmations; a job only reads).
+// Nothing of a mailbox is kept by the platform: `arrived` answers the position to ask from next, which the app keeps in
+// its own records.
 
 /** Each provider's Connect app. */
-export const MAIL_PROVIDERS = Object.freeze({ Gmail: "gmail", Outlook: "outlook", Sedna: "sedna" });
+export const MAIL_PROVIDERS = Object.freeze({ Gmail: "gmail", Outlook: "outlook", Email: "email", Sedna: "sedna" });
 /** The connected-app calls one run's mail may make: a look at every provider's mailboxes, and a few reads. */
 const MAIL_CALLS = 10;
 /** Gmail's labels that are a place mail is in, rather than a mark on it, besides the ones people make. */

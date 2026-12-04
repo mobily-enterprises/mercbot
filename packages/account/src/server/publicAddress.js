@@ -1,4 +1,5 @@
 import { lookup as dnsLookup } from "node:dns";
+import { lookup as dnsLookupEvery } from "node:dns/promises";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { BlockList, isIP } from "node:net";
@@ -79,6 +80,23 @@ export function publicLookup(insecure = false) {
     if (blocked && !insecure) return callback(refusal(hostname));
     return callback(null, address, family);
   });
+}
+
+/**
+ * The public address to connect a socket to for `host` (a mail server's IMAP or SMTP, which fetch doesn't reach): every
+ * address the name has must be public, so it can't point inside some of the time; the caller connects to the address
+ * answered, giving the name as TLS's servername, so the certificate is still checked against it. `insecure` (tests
+ * only) lets a stand-in on this machine through.
+ * @param {string} host
+ * @param {boolean} [insecure]
+ * @returns {Promise<string>}
+ */
+export async function publicHost(host, insecure = false) {
+  const name = String(host).replace(/^\[|\]$/gu, "");
+  const found = isIP(name) ? [{ address: name }] : await dnsLookupEvery(name, { all: true }).catch(() => []);
+  if (!found.length) throw Object.assign(new Error(`${host} couldn't be found`), { code: "HOST_NOT_FOUND" });
+  if (!insecure && found.some((entry) => isPrivateAddress(entry.address))) throw refusal(host);
+  return found[0].address;
 }
 
 /**

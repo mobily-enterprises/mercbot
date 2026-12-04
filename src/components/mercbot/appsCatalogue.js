@@ -78,7 +78,7 @@ export function availability(plugin) {
   if (!signsIn(plugin)) return plugin.info.availability;
   const connected = plugin.accounts.filter(working).length;
   if (connected) return connected > 1 ? `Connected (${connected} accounts)` : "Connected";
-  if (plugin.credentials) return plugin.accounts.length ? "Added; needs its API credentials" : "Not added yet";
+  if (plugin.credentials) return plugin.accounts.length ? `Added; needs ${plugin.credentials.what ? `your ${plugin.credentials.what}` : "its API credentials"}` : "Not added yet";
   return plugin.installed ? "Added; needs sign-in" : "Not added yet";
 }
 
@@ -148,7 +148,7 @@ export function removeAppQuestion(plugin, homeName) {
  */
 export function addAccountStep(plugin, inThisTab) {
   const by = signInName(plugin);
-  if (!by) return { note: `You enter ${plugin.name}'s API credentials next.`, submit: "Add" };
+  if (!by) return { note: plugin.credentials?.what ? `You enter your ${plugin.credentials.what} next.` : `You enter ${plugin.name}'s API credentials next.`, submit: "Add" };
   return {
     note: inThisTab ? `${by}'s sign-in opens here, then brings you back.` : `A ${by} window opens so you can pick the account.`,
     submit: `Sign in with ${by}`

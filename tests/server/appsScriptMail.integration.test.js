@@ -9,7 +9,7 @@ import { createLayerSchedule } from "../../packages/apps/src/server/layerSchedul
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
 
 // The mail interface for apps' scripts (D-256) on the test database: `mail.mailboxes()` lists the Gmail and Sedna
-// mailboxes of the connected apps the app may use (Outlook, not allowed, is a problem saying so), `mail.arrived` and
+// mailboxes of the connected apps the app may use (Outlook and Email, not allowed, are problems saying so), `mail.arrived` and
 // `mail.read` answer one shape whatever the provider, `mail.draft` saves a draft through the person's approval rules,
 // and a run's mail calls have their own allowance. Nothing of the mail is kept. A stand-in answers as appConnected.js's
 // `run` does, each request kept.
@@ -100,7 +100,7 @@ test("an app's scripts read the home's Gmail and Sedna in one shape, draft throu
     { provider: "Gmail", account: "pat@example.com", id: "Label_1", name: "Quotes" },
     { provider: "Sedna", account: "", id: "11", name: "Chartering" }
   ]);
-  assert.deepEqual(read.problems, [["Outlook", true]]);
+  assert.deepEqual(read.problems, [["Outlook", true], ["Email", true]]);
   assert.deepEqual(read.gmail, {
     messages: [{ id: "m1", threadId: "t1", from: "Kim <kim@example.com>", to: "", subject: "Quote", received: "2026-12-04T10:00:00.000Z", snippet: "Quote…", unread: true }],
     position: "510",

@@ -78,6 +78,8 @@ export const pluginsApi = {
   beginLentSignIn: (state) => client.request("/api/connections/lent/begin", { method: "POST", body: { state } }),
   // An app connected with the home's API credentials (D-93): entering them, and who each person is at the app.
   enterCredentials: (accountId, values) => listing(`/plugin-accounts/${accountId}/credentials`, { method: "POST", body: values }),
+  // Typed credentials tested with the app, step by step, nothing saved (an Email account's Test, plan item 14).
+  testCredentials: (accountId, values) => requestInHome(client, `/plugin-accounts/${accountId}/credentials/test`, { method: "POST", body: values }),
   appPerson: (accountId) => requestInHome(client, `/plugin-accounts/${accountId}/people/me`),
   appPeople: (accountId) => requestInHome(client, `/plugin-accounts/${accountId}/people`),
   appUsers: (accountId, words) => requestInHome(client, `/plugin-accounts/${accountId}/app-users?${new URLSearchParams({ q: words })}`),

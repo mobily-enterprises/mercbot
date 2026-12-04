@@ -41,6 +41,10 @@ the home's accounts, and keeps the private skills their bots have made.
 - `packages/integrations/src/server/accounts.js`
 - `packages/integrations/src/server/credentials.js`
 - `packages/integrations/src/server/sednaCredentials.js`
+- `packages/integrations/src/server/emailCredentials.js`
+- `packages/integrations/src/server/davCredentials.js`
+- `packages/account/src/server/mailServers.js`
+- `src/components/mercbot/MercbotSetupGuideDialog.vue`
 - `packages/integrations/src/server/appPeople.js`
 - `packages/integrations/src/server/tableResources.js`
 - `migrations/20261119150000_plugin_account_people.cjs`
@@ -443,6 +447,16 @@ remove it with its bin, which forgets its people matches too; **Change credentia
   time, each in the account's Request pace). It then seals `{ values, access, expiresAt }` in `plugin_accounts.tokens`, marks the account connected
   (`accounts.connectedHere`, which tells `whenConnected` listeners), and answers `{ credentials: { app, label, matched,
   unmatched, more }, plugins, skills }`.
+- **Personal credentials kinds** (`home: false`): Email (any provider, `emailCredentials.js`, D-257: address, app
+  password, servers filled in for the common providers, Microsoft's addresses refused to Outlook, both servers signed in
+  before saving) and CalDAV and CardDAV (`davCredentials.js`: a server's home found and kept with the credentials). A
+  kind's `check` may answer `values` to keep in their place, and `via`, the fetch its app is reached with (public
+  addresses only, answers capped). `credentials.setup` in plugin.json gives the form a setup guide per provider
+  (`MercbotSetupGuideDialog.vue`); `credentials.test` a Test: `POST …/plugin-accounts/:accountId/credentials/test
+  {fields…}` runs the kind's `test` on what is typed, step by step, nothing saved, at most 5 an account in 10 minutes on
+  a server (429 `integrations_credentials_tests_limit`; 409 `integrations_credentials_untestable` for a kind without
+  one); `credentials.what` words the Add step and Availability; fields marked `advanced` wait behind Server settings. An
+  app with `servers: "mail"` reaches mail servers, not web requests: it has no Request pace.
 - `connections.accessToken` makes a key from the credentials when the saved one is about to run out or was refused,
   under the account's row lock (`tokenRenewal.js`, the kind's `mint` in place of a refresh); it answers `api`, the
   address the key is for, built from the credentials alone (Sedna: `https://<tenant>.sednanetwork.com/platform/2019-01-01`).

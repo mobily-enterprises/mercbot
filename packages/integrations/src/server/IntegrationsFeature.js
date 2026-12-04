@@ -12,7 +12,9 @@ import { PROVIDERS, createOAuth } from "./oauth.js";
 import { registerRoutes } from "./registerRoutes.js";
 import { createSednaCredentials } from "./sednaCredentials.js";
 import { cappedFetch, createDavCredentials } from "./davCredentials.js";
-import { publicFetch } from "@local/account/public-address";
+import { createEmailCredentials } from "./emailCredentials.js";
+import { testCredentials } from "./credentials.js";
+import { publicFetch, publicHost } from "@local/account/public-address";
 import {
   TABLE_RESOURCES,
   oauthStateResource,
@@ -51,13 +53,18 @@ function standInGoogle(env) {
 function credentialKinds(env) {
   const url = String(env.MERCBOT_TEST_SEDNA_URL || "").trim();
   // A DAV server is the person's to name: reached at public addresses only, unless a test copy runs a stand-in on this
-  // machine (MERCBOT_TEST_DAV, outside staging and production only).
-  const local = Boolean(String(env.MERCBOT_TEST_DAV || "").trim()) && !isStagingOrProduction(env);
+  // machine (MERCBOT_TEST_LOCAL_SERVERS, outside staging and production only).
+  const local = Boolean(String(env.MERCBOT_TEST_LOCAL_SERVERS || "").trim()) && !isStagingOrProduction(env);
   const davFetch = cappedFetch(publicFetch(local));
   return {
     sedna: createSednaCredentials({ standIn: url && !isStagingOrProduction(env) ? url : "" }),
     caldav: createDavCredentials({ service: "caldav", fetch: davFetch }),
-    carddav: createDavCredentials({ service: "carddav", fetch: davFetch })
+    carddav: createDavCredentials({ service: "carddav", fetch: davFetch }),
+    // Mail servers are the person's to name too: a test copy's stand-ins on this machine only with MERCBOT_TEST_LOCAL_SERVERS.
+    email: createEmailCredentials({
+      connecting: local ? { resolve: (host) => publicHost(host, true) } : {},
+      wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+    })
   };
 }
 
@@ -157,6 +164,8 @@ const IntegrationsFeature = defineFeature({
   async setup({ http, env, events, profiles, memberships, apps, bridgedSignIns, copyRunners = null, resources, systemContext }) {
     const catalogue = await loadCatalogue();
     const accounts = createAccounts({ pluginAccounts: resources.pluginAccounts, systemContext });
+    const kinds = credentialKinds(env);
+    const pluginOf = (pluginId) => catalogue.find((entry) => entry.id === pluginId) || null;
     const connections = Object.freeze({
       ...createConnections({
         resources,
@@ -168,11 +177,14 @@ const IntegrationsFeature = defineFeature({
         runsThisCopy: runsThisCopyOf(copyRunners),
         recordActivity: (entry, options) => apps.activity.record(entry, options),
         bridgedSignIns: bridgedSignIns || null,
-        credentialKinds: credentialKinds(env),
+        credentialKinds: kinds,
         systemContext,
         ...homeDirectory({ memberships, profiles }),
         ...standInGoogle(env)
       }),
+      // Typed credentials tested with their app, nothing saved: an Email account's Test button (plan item 14).
+      testCredentials: (accountId, body, options) =>
+        testCredentials({ accounts, pluginOf, credentialKinds: kinds }, accountId, body, options),
       // Where each person last read an app's events feed (D-225): Sedna's, for their recent mail.
       ...createFeedPositions({ accounts, feeds: resources.pluginAccountFeeds })
     });

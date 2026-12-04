@@ -78,3 +78,30 @@ export function credentialsMissing(kind) {
     params: { app: kind.name }
   });
 }
+
+/** How many tests of typed credentials one account may make, and in how long (a test signs in for real). */
+const TESTS = Object.freeze({ most: 5, minutes: 10 });
+const testsMade = new Map();
+
+/**
+ * A test of typed credentials for an account its caller may change (the Test button, plan item 14): the kind's own
+ * test, step by step, with nothing saved. At most TESTS.most an account in TESTS.minutes on this server, as a test
+ * signs in to the person's servers and could be used to try passwords.
+ * @param {{ accounts: { manageableAccount: Function }, pluginOf: (id: string) => object, credentialKinds: Record<string, object> }} parts
+ * @param {string} accountId
+ * @param {Record<string, unknown>} body the form's values
+ * @param {object} options
+ */
+export async function testCredentials({ accounts, pluginOf, credentialKinds }, accountId, body, options) {
+  const account = await accounts.manageableAccount(accountId, options);
+  const plugin = pluginOf(account.pluginId);
+  const kind = credentialKind(plugin, credentialKinds);
+  if (!kind.test) throw new ConnectionError(409, `${plugin.name} has no test: save the credentials to check them.`, { code: "integrations_credentials_untestable" });
+  const since = Date.now() - TESTS.minutes * 60000;
+  const recent = (testsMade.get(account.id) || []).filter((at) => at > since);
+  if (recent.length >= TESTS.most) {
+    throw new ConnectionError(429, `That's ${TESTS.most} tests in ${TESTS.minutes} minutes: wait a few minutes before testing again.`, { code: "integrations_credentials_tests_limit" });
+  }
+  testsMade.set(account.id, [...recent, Date.now()]);
+  return kind.test(kind.normalize(credentialValues(plugin, body)));
+}

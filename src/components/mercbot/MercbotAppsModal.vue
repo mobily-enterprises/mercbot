@@ -570,7 +570,7 @@ function openTemplates() {
                 + Add account
               </button>
             </div>
-            <form v-if="pasteSignIn && !current.soon && current.accounts.some((account) => account.status !== 'connected')" class="mb-detail__paste" @submit.prevent="finishSignIn">
+            <form v-if="pasteSignIn && !current.soon && !current.credentials && current.accounts.some((account) => account.status !== 'connected')" class="mb-detail__paste" @submit.prevent="finishSignIn">
               <label for="mb-paste-address">Signing in didn't come back here? Paste the whole address the sign-in tab ended on.</label>
               <div class="mb-detail__paste-row">
                 <input id="mb-paste-address" v-model="pastedAddress" placeholder="http://…/api/connections/callback?…" autocomplete="off" spellcheck="false">

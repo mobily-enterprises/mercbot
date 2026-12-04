@@ -216,6 +216,9 @@ export function registerRoutes(http, { integrations, catalogue, env }) {
     return { credentials, ...await integrations.list(options) };
   }
 
+  /** Typed credentials tested with the app, step by step, nothing saved (an Email account's Test button, plan item 14). */
+  const testCredentials = (request, options) => connections.testCredentials(request.params.accountId, request.body || {}, options);
+
   // Who each of the home's people is at an app connected with the home's API credentials (D-93, appPeople.js).
   const appPerson = (request, options) => connections.appPerson(request.params.accountId, options);
   const appPeople = (request, options) => connections.appPeople(request.params.accountId, options);
@@ -331,6 +334,7 @@ export function registerRoutes(http, { integrations, catalogue, env }) {
   // (DELETE above) withdraws its sign-in; there is no disconnecting that keeps it (D-110).
   router.register("POST", "/api/w/:workspaceSlug/plugin-accounts/:accountId/connect", IN_HOME_OUTSIDE, handle(connectAccount));
   router.register("POST", "/api/w/:workspaceSlug/plugin-accounts/:accountId/credentials", IN_HOME_OUTSIDE, listing(enterCredentials));
+  router.register("POST", "/api/w/:workspaceSlug/plugin-accounts/:accountId/credentials/test", IN_HOME_OUTSIDE, handle(testCredentials));
   // Who the home's people are at an app connected with its API credentials (D-93): a person's own, and picking it when
   // their address finds no one; everyone's, and confirming picks, for the home's owners and admins.
   router.register("GET", "/api/w/:workspaceSlug/plugin-accounts/:accountId/people/me", IN_HOME, handle(appPerson));

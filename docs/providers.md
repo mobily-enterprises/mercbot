@@ -83,6 +83,10 @@ Mail has no layer table (the owner, 4 Dec: too much for the database): apps' scr
 | `mail_drafts` `create` (Gmail, Outlook) | `createDraft(key, …)` | `to`, `cc`, `subject`, `text` | the draft |
 | `sedna_lists` `teams`, `sedna_messages` `since` and `read`, `sedna_mail` `save_draft` | `sednaApi.js` | as the others, a team as the mailbox | as the others, under `result` |
 
+An Email account (any provider, `imapApps.js`) answers every Gmail function the mail tools call, over IMAP and SMTP
+(`@local/account/mail-servers`): its ids are `<uid>@<folder>`, its labels its folders, its drafts the Drafts folder,
+sending its own SMTP with a copy in Sent (not on Gmail, which keeps one), and its arrived position `<UIDVALIDITY>|<uid>`.
+
 **Arrived.** Oldest first, at most `pageSize` a read, each message `{ id, threadId, from, to, subject, received, snippet,
 unread }`. The position is opaque to the caller and the provider's own: Gmail's history id (`users.history.list`, the
 page token after a `|` when a read stopped part way), Outlook's `<time>|<ids at that time>` (messages received at or

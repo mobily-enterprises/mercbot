@@ -168,7 +168,7 @@ In a draft's preview, a button reads for real but only pretends to change anythi
 
 ### New mail
 
-An app can work with the mail coming into the home's Gmail, Outlook and Sedna, the same way whichever one it is: list the mailboxes it's allowed to use (Gmail's inbox and labels, Outlook's folders, your Sedna teams), see what arrived since it last looked, read a message, and save a reply as a draft for someone to send. A job usually looks every 15 minutes, for example to turn each new enquiry into a record.
+An app can work with the mail coming into the home's Gmail, Outlook, Email (any provider) and Sedna, the same way whichever one it is: list the mailboxes it's allowed to use (Gmail's inbox and labels, Outlook's folders, your Sedna teams), see what arrived since it last looked, read a message, and save a reply as a draft for someone to send. A job usually looks every 15 minutes, for example to turn each new enquiry into a record.
 
 Your Mercbot doesn't keep a copy of anyone's mail for this. The app remembers only where it got up to, and keeps only what its script writes into its records, such as a sender and a subject. Nothing is ever sent by itself: a draft waits in the mailbox's drafts.
 

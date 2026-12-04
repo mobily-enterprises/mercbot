@@ -72,9 +72,9 @@ function inputLine(tool) {
 const forApps = (appId, actionId) =>
   !NOT_FOR_APPS.has(actionId) && !NOT_FOR_APPS.has(toolOf(actionId)) && !(appId === "onedrive" && actionId === "create_drive_document");
 
-/** Whether an app's action takes files of its records (`attach`, D-140): a Gmail or Outlook mail draft made or changed. */
+/** Whether an app's action takes files of its records (`attach`, D-140): a Gmail, Outlook or Email draft made or changed. */
 const takesAttach = (appId, actionId) =>
-  ["gmail", "outlook"].includes(appId) && ["mail_drafts.create", "mail_drafts.update"].includes(actionId);
+  ["gmail", "outlook", "email"].includes(appId) && ["mail_drafts.create", "mail_drafts.update"].includes(actionId);
 
 /**
  * @param {object} dependencies

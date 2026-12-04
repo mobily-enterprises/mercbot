@@ -149,6 +149,7 @@ export const turnPerson = (call) => String(resolveAuditActorId(call?.context) ??
 // The apps' own names, so an account can be named by its app ("the Google one").
 const APP_NAMES = {
   gmail: "Gmail",
+  email: "Email",
   "google-calendar": "Google Calendar",
   "google-contacts": "Google Contacts",
   "google-drive": "Google Drive",

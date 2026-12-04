@@ -16,6 +16,8 @@ describe("an app that hosts its own connection point", () => {
     expect(actionLabel(notion())).toBe("Add");
     expect(availability(notion())).toBe("Not added yet");
     expect(availability(notion({ installed: true, accounts: [{ status: "needs-auth" }] }))).toBe("Added; needs sign-in");
+    const email = { info: {}, credentials: { what: "email address and app password" }, installed: true, accounts: [{ status: "needs-auth" }] };
+    expect(availability(email)).toBe("Added; needs your email address and app password");
     expect(availability(notion({ installed: true, accounts: [{ status: "connected" }, { status: "connected" }] }))).toBe("Connected (2 accounts)");
     expect(availability({ id: "trello", soon: true, info, accounts: [] })).toBe("Coming soon");
   });
@@ -103,6 +105,9 @@ describe("the Add account step", () => {
     expect(addAccountStep({ name: "Outlook", oauth: { provider: "microsoft" } }, false).submit).toBe("Sign in with Microsoft");
     expect(signInName({ name: "Notion", mcp: { url: "https://mcp.notion.com/mcp" } })).toBe("Notion");
     expect(addAccountStep({ name: "Sedna", credentials: { home: true } }, false)).toEqual({ note: "You enter Sedna's API credentials next.", submit: "Add" });
+    // An app that names what its form asks for says it in its own words (an Email account's address and app password).
+    expect(addAccountStep({ name: "Email (any provider)", credentials: { what: "email address and app password" } }, false))
+      .toEqual({ note: "You enter your email address and app password next.", submit: "Add" });
   });
 });
 

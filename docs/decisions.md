@@ -9102,3 +9102,38 @@ Gmail's spam label left out and Outlook, not allowed, a problem; both providers'
 every request as sent; a draft through approvals; the run's own allowance; no table made), each failing with its rule
 removed; `appConnected.test.js` lists the new action.
 
+## D-257 — Email from any provider, sending through the person's own mail server (2026-12-04)
+*The owner, 4 Dec 2026, after discussing that sending as someone can't be reliable everywhere: "Add sending through the
+person's own mail server, for the providers that allow it. Do this in the general configuration. This means people can
+actually use our system to send and receive emails even without a google account! Provide clear instructions in a
+separate dialog on how to enable it for each one... Make sure it has a nice, easy 'test me' button."*
+
+- **One general Connect app, `email`**, a personal credentials kind (`emailCredentials.js`): the address, an app
+  password, the servers filled in for Gmail, iCloud (IMAP with the name part), Fastmail, Yahoo and Zoho and typed for
+  any other; Microsoft's addresses refused to the Outlook connection (Microsoft no longer takes passwords from mail
+  programs). Saving signs in to both servers. Libraries imapflow 2.12.2 and nodemailer 10.6.3, pinned, in
+  `packages/account` (`mailServers.js`).
+- **Safety:** each server's name resolved (`publicHost`: every address public) and connected at the checked address
+  with the name as TLS servername, so the certificate is still checked; TLS only (993, or 143 with STARTTLS required;
+  465, or 587 with STARTTLS required); timeouts; `mailProblem` puts the servers' refusals in words.
+- **The guide and the Test:** `credentials.setup` in plugin.json, per provider with its domains, shown by
+  `MercbotSetupGuideDialog.vue` and opened on the typed address's provider; `credentials.test` gives the form a Test
+  (`POST …/plugin-accounts/:accountId/credentials/test`, `credentials.js` `testCredentials`, nothing saved, at most 5 an
+  account in 10 minutes on a server): signed in to read, signed in to send, a test message to the address, found in the
+  inbox within 12 s (a late one is said to look for in Spam, sending having worked). Server fields wait behind Server
+  settings unless the address's provider has none filled in. `credentials.what` words the Add step and Availability.
+- **Bots and apps use it as Gmail** (`imapApps.js`, in `MAIL`): search in Gmail's words (Gmail's server takes them
+  whole, `X-GM-RAW`), read (plain text, else HTML's words), conversations (Gmail's thread, else the subject in the folder
+  and Sent), send through SMTP with a copy in Sent (Gmail keeps its own), drafts in Drafts (sent as they are, with their
+  files), sorting as moves to the special folders answering the new ids, labels as folders (one deleted only while
+  empty, as deleting it deletes its mail), new mail by UIDVALIDITY and uid (IMAP's `n:*` taking in the newest message
+  left out). Filters refused in words. The mail interface's `Email` provider, apps' own sending (D-137) and drafts
+  with records' files take it too.
+- **No Request pace:** an Email account reaches mail servers, not web requests (`"servers": "mail"`), so it declares
+  no web limit and Connect apps offers no pace for it.
+
+Proved by `emailCredentials.test.js`, `credentialsTest.vitest.js`, `appsCatalogue.vitest.js`, `imapApps.test.js` (a
+stand-in mailbox in memory, `tests/support/fakeImap.mjs`, with IMAP's `n:*` as servers answer it), `appConnected.test.js`
+(every Gmail action but filters, each answered by the tools) and `appMessages.test.js` (an app's sending takes Email
+mailboxes), each failing with its rule removed.
+

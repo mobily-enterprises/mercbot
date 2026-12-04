@@ -14,7 +14,9 @@ async function connectable() {
   const found = [];
   for (const id of await readdir(PLUGINS)) {
     const plugin = JSON.parse(await readFile(new URL(`${id}/plugin.json`, PLUGINS), "utf8").catch(() => "null"));
-    if (plugin && (plugin.oauth || plugin.mcp || plugin.credentials)) found.push({ id, ...plugin });
+    // An app that reaches mail servers over IMAP and SMTP (`servers: "mail"`, an Email account) makes no web requests,
+    // so it has no Request pace, and no web limit to declare.
+    if (plugin && (plugin.oauth || plugin.mcp || plugin.credentials) && plugin.servers !== "mail") found.push({ id, ...plugin });
   }
   return found;
 }

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { eventMessage } from "./eventMessage.js";
 import { connectedKey, connectedKeys, sendOrSimulate } from "./connectedApps.js";
 import * as google from "./googleApps.js";
+import * as imap from "./imapApps.js";
 import * as microsoft from "./microsoftApps.js";
 import { hiddenInEmail } from "./signInSecrets.js";
 import { inputOnce } from "./toolInputs.js";
@@ -14,7 +15,8 @@ import { inputOnce } from "./toolInputs.js";
 // ("mail_drafts.send"); a tool offers only the actions still on. Changes go through approvals
 // like every other write, and each leaves an event line saying what changed. Sending a draft and
 // forwarding go out only in a live copy; a test copy logs them (D-69).
-export const MAIL = { gmail: google, outlook: microsoft };
+// An Email account (any provider, plan item 14) answers as Gmail and Outlook do, over IMAP and SMTP.
+export const MAIL = { gmail: google, outlook: microsoft, email: imap };
 
 // An app's draft carries files of its records (D-140): read through the data gate as the person, 3 at most, 3 MB each,
 // and in a chat with everyone who can open it, so a private table's file goes only where they all may read it (D-112).
@@ -168,9 +170,8 @@ export const MAIL_ACTIONS = {
           }[name];
           const kept =
             name === "delete"
-              ? entry.pluginId === "outlook"
-                ? " The folder and its mail went to Deleted Items."
-                : " Its emails keep everything but the label."
+              ? { outlook: " The folder and its mail went to Deleted Items.", email: " It was empty, so no email went with it." }[entry.pluginId] ||
+                " Its emails keep everything but the label."
               : "";
           return eventMessage(text, `${text} in ${entry.account}.${kept}`, {});
         }

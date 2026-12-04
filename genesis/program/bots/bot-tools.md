@@ -173,6 +173,11 @@ on a card that always asks (everyone in the home sees it), as the person who sai
 (`homeLayers.js`), which makes the home's calendar tables when it has none. The calendar tools stay for calendars not
 linked, and the layer itself uses `calendar_info`'s changes, watch and stop.
 
+**Email from any provider** (D-257): `imapApps.js` is a third mail provider beside Gmail and Outlook in `MAIL`, over
+IMAP and SMTP through `@local/account/mail-servers`: ids `<uid>@<folder>`, labels as folders (deleted only while
+empty), drafts in Drafts, sending through the person's own server with a copy in Sent (Gmail keeps its own), sorting as
+moves answering the new ids, filters refused in words.
+
 **New mail since a position** (D-256): `mail_account`'s `arrived` (Gmail's history, Outlook's folder by received
 time) and `sedna_messages`' `since` (Sedna's feed from the caller's own position, never the person's `recent` place)
 answer what came into one mailbox after a position, oldest first, with the position to ask from next; apps' scripts use

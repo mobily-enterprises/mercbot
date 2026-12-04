@@ -203,6 +203,17 @@ Mercbot checks the credentials with Sedna before keeping them: a wrong ID or sec
 
 **Who you are in Sedna.** The credentials read the whole organisation, so a bot reads only what *your* Sedna teams see. Mercbot finds you by your email address. If no Sedna user has it, Sedna's page shows **Who you are in Sedna**: type your name, find yourself and select **This is me**. An owner or admin confirms it under **People** (an owner's or admin's own choice counts at once). Until then your bots read nothing in Sedna. Nobody can choose a Sedna user that someone else in the home already is.
 
+### Email from any provider
+
+**Email (any provider)** connects a mailbox that isn't a Gmail or Outlook sign-in: iCloud, Fastmail, Yahoo, Zoho, your own domain's, or Gmail itself with an app password. Your bots read, search, sort, draft and send with it as they do with Gmail, and apps use it for new mail. It sends through your own provider's mail server, as your mail app does, so what it sends comes from you and lands where your own mail does.
+
+1. In Connect apps, open **Email (any provider)**, select **Add to this home**, then **+ Add account** and **Add**.
+2. Select **Enter your email details** and type your email address and an **app password**: a password your provider makes for one program, which you can take back at any time. **How to set it up** shows your provider's steps (it opens on your provider once you've typed your address). For Gmail: turn on 2-Step Verification, then make an app password at myaccount.google.com/apppasswords.
+3. For Gmail, iCloud, Fastmail, Yahoo and Zoho, the servers are filled in for you. For any other provider, type the incoming (IMAP) and outgoing (SMTP) servers its help lists, under **Server settings**.
+4. Select **Test**. Mercbot signs in to read and to send, sends a test message to your own address and looks for it in your inbox, and says how each step went. Then select **Save credentials**.
+
+Mercbot connects only over encrypted connections. Outlook.com, Hotmail and Microsoft 365 don't accept passwords from mail programs any more: connect **Outlook** instead. Proton Mail needs its Bridge on your own computer, so it can't be connected. On an Email account, labels are folders, and a folder is deleted only once it's empty, since deleting a folder deletes the mail in it.
+
 ### Everyone in the home uses its accounts
 
 Every account connected in a home is the home's. Everyone in the home, and every bot there, can use it, in any chat, Public or Private. Each account's line says so in plain words, such as **Everyone in Smith family, and their bots, can read and send from `pat@example.com`.** for a mailbox, then who added it (**Added by Pat.**, or **Added by you.**).
