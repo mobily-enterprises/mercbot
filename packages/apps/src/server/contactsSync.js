@@ -4,11 +4,11 @@ import { NOT_ALLOWED } from "./scriptConnected.js";
 // The contacts layer (D-249): address books of a home's Google and Outlook accounts read into the home's shared contacts
 // (packages/apps/catalog), each contact keeping where it came from (contact_sources), so every app using the home's
 // contacts has the whole address book at once and can say whose it is. It reads one way: a provider's change comes in,
-// and what the home changes stays here. A contact already here with the same email is the same person: the book becomes
-// one more of its sources and fills only what it lacks, so a person in Google and in Outlook is one contact with two
-// sources. A contact the link made follows its book; one the book no longer has is put away, unless another book still
-// has it. Each provider answers in the same shapes (accountTools.js `contacts_info`), so nothing here knows Google from
-// Outlook but its name. A page's contacts are read and written together: a few calls a page, never a call a contact.
+// and what the home changes stays here. Each book's entry is a contact of its own, never merged with another (the
+// owner, 4 Dec: "show them as two different contacts"): someone in Google and in Outlook is two contacts, each with its
+// one source, and one the home added by hand stays its own. A contact follows its book, and one the book no longer has
+// is put away. Each provider answers in the same shapes (accountTools.js `contacts_info`), so nothing here knows Google
+// from Outlook but its name. A page's contacts are read and written together: a few calls a page, never a call a contact.
 
 /** An address book's provider, by the `provider` its record keeps, as the connected app it is. */
 export const CONTACT_PROVIDERS = Object.freeze({ Google: "google-contacts", Outlook: "outlook" });
@@ -16,7 +16,6 @@ export const CONTACT_PROVIDERS = Object.freeze({ Google: "google-contacts", Outl
 export const LINKED_BOOKS = Object.freeze(Object.keys(CONTACT_PROVIDERS));
 
 const providerName = (book) => (book.provider === "Outlook" ? "Outlook" : "Google");
-const firstEmail = (contact) => String(contact.emails?.[0] || "").trim().toLowerCase();
 const LINKED_WHERE = { where: "=provider == params.google || provider == params.outlook", params: { google: "Google", outlook: "Outlook" } };
 
 /** A provider's contact as the home's contact's fields, its organisation the home's record of that name. */
@@ -33,13 +32,6 @@ function contactValues(contact, organisations) {
     address: contact.address || "",
     birthday: contact.birthday || null
   };
-}
-
-/** What a contact here lacks that its book has: the empty fields filled, nothing it has changed. */
-function filled(here, values) {
-  const changes = {};
-  for (const [key, value] of Object.entries(values)) if (value && !here[key]) changes[key] = value;
-  return changes;
 }
 
 /**
@@ -66,16 +58,11 @@ export function createContactsSync({ rec, ask, budget = { pages: 4, pageSize: 50
     return byName;
   }
 
-  /** The contacts a page's removals leave without any book, among the ones their link made: those are put away. */
+  /** Contacts their book no longer has, put away with their sources. */
   async function removeAll(gone) {
     if (!gone.length) return 0;
     await rec("markObsoleteMany", "contact_sources", gone.map((source) => source.id));
-    const made = [...new Set(gone.filter((source) => source.made).map((source) => source.contact))];
-    if (!made.length) return gone.length;
-    const left = await rec("list", "contact_sources", { where: "=contact in params.contacts", params: { contacts: made }, limit: 100 });
-    const kept = new Set(left.filter((source) => !gone.some((entry) => entry.id === source.id)).map((source) => source.contact));
-    const orphans = made.filter((contact) => !kept.has(contact));
-    if (orphans.length) await rec("markObsoleteMany", "contacts", orphans);
+    await rec("markObsoleteMany", "contacts", gone.map((source) => source.contact));
     return gone.length;
   }
 
@@ -92,50 +79,31 @@ export function createContactsSync({ rec, ask, budget = { pages: 4, pageSize: 50
     const kept = fresh.filter((contact) => !contact.removed);
     const organisations = await organisationsFor(kept);
 
-    // A new one's email, matched against the home's contacts: the same person, already here.
-    const newOnes = kept.filter((contact) => !sources.has(String(contact.id)));
-    // As written and in lower case, so either way a home wrote it matches.
-    const emails = [...new Set(newOnes.flatMap((contact) => [String(contact.emails?.[0] || "").trim(), firstEmail(contact)]).filter(Boolean))];
-    const known = emails.length ? await rec("list", "contacts", { where: "=email in params.emails", params: { emails }, limit: 100 }) : [];
-    const byEmail = new Map(known.map((contact) => [String(contact.email).toLowerCase(), contact]));
-
-    const contactChanges = new Map();
+    const contactChanges = [];
     const sourceChanges = [];
     const toMake = [];
-    const making = new Map();
-    const newSources = [];
     for (const contact of kept) {
       const values = contactValues(contact, organisations);
       const source = sources.get(String(contact.id));
       if (source) {
-        if (source.made) contactChanges.set(source.contact, values);
+        contactChanges.push({ id: source.contact, values });
         sourceChanges.push({ id: source.id, values: { version: contact.etag } });
-        continue;
-      }
-      const here = byEmail.get(firstEmail(contact));
-      if (here) {
-        const lacking = filled(here, values);
-        if (Object.keys(lacking).length && !contactChanges.has(here.id)) contactChanges.set(here.id, lacking);
-        newSources.push({ contact: here.id, external_id: String(contact.id), version: contact.etag, made: false });
-        continue;
-      }
-      // Two of a page with one email are one person too: the second a source of the contact the first makes.
-      const email = firstEmail(contact);
-      const madeSource = { external_id: String(contact.id), version: contact.etag, made: true };
-      if (email && making.has(email)) {
-        making.get(email).sources.push(madeSource);
       } else {
-        const pending = { values, sources: [madeSource] };
-        toMake.push(pending);
-        if (email) making.set(email, pending);
+        toMake.push({ contact, values });
       }
     }
 
-    const made = toMake.length ? await rec("createMany", "contacts", toMake.map((pending) => pending.values)) : [];
-    toMake.forEach((pending, index) => newSources.push(...pending.sources.map((source) => ({ ...source, contact: made[index].id }))));
-    if (contactChanges.size) await rec("updateMany", "contacts", [...contactChanges].map(([id, values]) => ({ id, values })));
+    const made = toMake.length ? await rec("createMany", "contacts", toMake.map((entry) => entry.values)) : [];
+    if (contactChanges.length) await rec("updateMany", "contacts", contactChanges);
     if (sourceChanges.length) await rec("updateMany", "contact_sources", sourceChanges);
-    if (newSources.length) await rec("createMany", "contact_sources", newSources.map((source) => ({ ...source, address_book: book.id })));
+    if (made.length) {
+      await rec("createMany", "contact_sources", toMake.map(({ contact }, index) => ({
+        contact: made[index].id,
+        address_book: book.id,
+        external_id: String(contact.id),
+        version: contact.etag
+      })));
+    }
     return kept.length + (await removeAll(gone));
   }
 

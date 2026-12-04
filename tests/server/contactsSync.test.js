@@ -74,54 +74,44 @@ test("a linked book comes in whole: each contact with its source, an organisatio
     ["Person a", "a@example.com", acme.id, "Buyer"],
     ["Person b", "b@example.com", acme.id, ""]
   ]);
-  assert.deepEqual(live("contact_sources").map((source) => [source.external_id, source.address_book, source.made]), [["a", book.id, true], ["b", book.id, true]]);
+  assert.deepEqual(live("contact_sources").map((source) => [source.external_id, source.address_book, source.contact]), [["a", book.id, live("contacts")[0].id], ["b", book.id, live("contacts")[1].id]]);
   assert.deepEqual([live("address_books")[0].cursor, live("address_books")[0].contacts_in, live("address_books")[0].synced], ["s1", 2, "2030-03-01T09:00:00.000Z"]);
 });
 
-test("someone already here by email is the same person: one more source, and only what they lack filled", async () => {
+// The owner, 4 Dec: "we should not fuck with 'merged view' and show them as two different contacts".
+test("each book's entry is a contact of its own: never merged with one the home added, nor with another book's", async () => {
   const { rec, live } = home();
-  await rec("create", "contacts", { name: "Ana (from the shop)", email: "Ana@Example.com", phone: "", role: "Owner" });
-  const { ask } = provider({ changes: { contacts: [person("ana", "1", { name: "Ana Ruiz", emails: ["Ana@Example.com"], phones: ["+34 600"], role: "CEO" })], nextPageToken: "", syncToken: "s1" } });
-  await createContactsSync({ rec, ask, now: NOW }).link(GOOGLE);
-  assert.deepEqual(live("contacts").map((contact) => [contact.name, contact.phone, contact.role]), [["Ana (from the shop)", "+34 600", "Owner"]]);
-  assert.deepEqual(live("contact_sources").map((source) => [source.contact, source.made]), [[live("contacts")[0].id, false]]);
-});
-
-test("the same person in Google and in Outlook is one contact with two sources", async () => {
-  const { rec, live } = home();
-  const both = { contacts: [person("x", "1", { emails: ["sam@example.com"] })], nextPageToken: "", syncToken: "s1" };
-  const sync = createContactsSync({ rec, ask: provider({ changes: both }).ask, now: NOW });
+  await rec("create", "contacts", { name: "Ana (from the shop)", email: "ana@example.com" });
+  const ana = { contacts: [person("x", "1", { name: "Ana Ruiz", emails: ["ana@example.com"] }), person("y", "1", { name: "Ana R.", emails: ["ana@example.com"] })], nextPageToken: "", syncToken: "s" };
+  const sync = createContactsSync({ rec, ask: provider({ changes: ana }).ask, now: NOW });
   await sync.link(GOOGLE);
   await sync.link(OUTLOOK);
-  assert.equal(live("contacts").length, 1);
-  assert.deepEqual(live("contact_sources").map((source) => [source.contact, source.made]), [[live("contacts")[0].id, true], [live("contacts")[0].id, false]]);
+  assert.deepEqual(live("contacts").map((contact) => contact.name), ["Ana (from the shop)", "Ana Ruiz", "Ana R.", "Ana Ruiz", "Ana R."]);
+  assert.equal(new Set(live("contact_sources").map((source) => source.contact)).size, 4, "one source each");
 });
 
-test("a change comes in to a contact its link made; the home's own is left as the home changed it", async () => {
+test("a change in its book comes in to its contact; a version already kept changes nothing", async () => {
   const { rec, live } = home();
-  await rec("create", "contacts", { name: "Home's Ana", email: "ana@example.com" });
   let contacts = [person("ana", "1"), person("bo", "1")];
   const sync = createContactsSync({ rec, ask: provider({ changes: () => ({ contacts, nextPageToken: "", syncToken: "s" }) }).ask, now: NOW });
   const { book } = await sync.link(GOOGLE);
-  contacts = [person("ana", "2", { name: "Ana Changed" }), person("bo", "2", { name: "Bo Changed" })];
-  assert.equal((await sync.sync(book.id)).changed, 2);
-  assert.deepEqual(live("contacts").map((contact) => contact.name), ["Home's Ana", "Bo Changed"]);
-  assert.deepEqual(live("contact_sources").map((source) => source.version), ["2", "2"]);
-  assert.equal((await sync.sync(book.id)).changed, 0, "a version already kept changes nothing");
+  contacts = [person("ana", "2", { name: "Ana Changed" }), person("bo", "1")];
+  assert.equal((await sync.sync(book.id)).changed, 1);
+  assert.deepEqual(live("contacts").map((contact) => contact.name), ["Ana Changed", "Person bo"]);
+  assert.deepEqual(live("contact_sources").map((source) => source.version), ["2", "1"]);
+  assert.equal((await sync.sync(book.id)).changed, 0);
 });
 
-test("a contact its book no longer has goes, unless another book still has them or the home made them", async () => {
+test("a contact its book no longer has is put away with its source; the rest stay", async () => {
   const { rec, live } = home();
-  await rec("create", "contacts", { name: "Home's Ana", email: "ana@example.com" });
-  let google = [person("ana", "1"), person("bo", "1"), person("cy", "1")];
-  const answers = { changes: (input) => ({ contacts: input.bookId === "contacts" ? [person("o-cy", "1", { emails: ["cy@example.com"] })] : google, nextPageToken: "", syncToken: "s" }) };
-  const sync = createContactsSync({ rec, ask: provider(answers).ask, now: NOW });
+  await rec("create", "contacts", { name: "Home's own" });
+  let contacts = [person("ana", "1"), person("bo", "1")];
+  const sync = createContactsSync({ rec, ask: provider({ changes: () => ({ contacts, nextPageToken: "", syncToken: "s" }) }).ask, now: NOW });
   const { book } = await sync.link(GOOGLE);
-  await sync.link(OUTLOOK);
-  google = [gone("ana"), gone("bo"), gone("cy")];
+  contacts = [gone("ana")];
   await sync.sync(book.id);
-  assert.deepEqual(live("contacts").map((contact) => contact.name), ["Home's Ana", "Person cy"]);
-  assert.deepEqual(live("contact_sources").map((source) => source.external_id), ["o-cy"]);
+  assert.deepEqual(live("contacts").map((contact) => contact.name), ["Home's own", "Person bo"]);
+  assert.deepEqual(live("contact_sources").map((source) => source.external_id), ["bo"]);
 });
 
 test("a book reads a page at a time, its place kept; a forgotten cursor reads it all again; a refusal is its problem", async () => {
@@ -185,12 +175,4 @@ test("a page costs the same few calls however many contacts it holds: never a ca
     return calls.length - 1;
   };
   assert.equal(await callsFor(50), await callsFor(5));
-});
-
-test("two of one page with one email are one contact, its two entries both its sources", async () => {
-  const { rec, live } = home();
-  const twice = { contacts: [person("x1", "1", { emails: ["sam@example.com"] }), person("x2", "1", { emails: ["sam@example.com"] })], nextPageToken: "", syncToken: "s" };
-  await createContactsSync({ rec, ask: provider({ changes: twice }).ask, now: NOW }).link(GOOGLE);
-  assert.equal(live("contacts").length, 1);
-  assert.deepEqual(live("contact_sources").map((source) => [source.external_id, source.contact]), [["x1", live("contacts")[0].id], ["x2", live("contacts")[0].id]]);
 });

@@ -5,13 +5,15 @@
   "aliases": [
     "contact origins"
   ],
+  "extends": "contacts",
   "fields": [
     {
       "key": "contact",
       "type": "link",
       "label": "Contact",
       "target": "contacts",
-      "required": true
+      "required": true,
+      "unique": true
     },
     {
       "key": "address_book",
@@ -28,11 +30,6 @@
       "key": "version",
       "type": "text",
       "label": "Version"
-    },
-    {
-      "key": "made",
-      "type": "yesno",
-      "label": "Made by the link"
     }
   ]
 }

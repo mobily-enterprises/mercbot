@@ -8876,13 +8876,14 @@ linking limited to one contact group when wanted.*
   last names, emails, phones, organisation, role, address, birthday. Bots and apps reach them as `contacts_info`
   (`books`, `changes`, by account), listed in both plugins.
 - **The home's shared tables** (`packages/apps/catalog`): `address_books` (each linked book, its account, id, sync
-  position, how many came in, problem, who linked it) and `contact_sources` (a contact's source: its book, its id and
-  version there, and whether the link made it). A source links to `contacts` rather than extending it one to one, as one
-  person can have several (Google and Outlook).
-- **One way in** (`contactsSync.js`): a provider's change comes in; what the home changes stays here. Someone already
-  here with the same email is the same person: the book becomes one more of their sources and fills only what they lack.
-  A contact the link made follows its book; one the book no longer has is put away, unless another book still has it.
-  An organisation is the home's record of that name, made once. A page of 50 is a few calls (createMany, updateMany),
+  position, how many came in, problem, who linked it) and `contact_sources`, which extends `contacts` one to one (a
+  contact's book, and its id and version there).
+- **Never merged** (the owner, 4 Dec: "we should not fuck with 'merged view' and show them as two different
+  contacts"): each book's entry is a contact of its own, so someone in Google and in Outlook is two contacts, each with
+  its one source, and one the home added by hand stays its own, whatever their emails. A change to a contact therefore
+  has one book to go to.
+- **One way in, for now** (`contactsSync.js`): a provider's change comes in to its contact; one the book no longer has
+  is put away with its source. An organisation is the home's record of that name, made once. A page of 50 is a few calls (createMany, updateMany),
   never one a contact, and the layer's record calls have their own allowance (1,000 a run), since a book holds thousands.
 - **Apps use it as `addressBooks`** (`scriptAddressBooks.js`, buttons and jobs: `available`, `link`, `unlink`, `sync`,
   `catchUp`), and both layers sit behind `scriptLayers.js`. **The ready-made Address books part** (`address_books`,
@@ -8892,7 +8893,7 @@ linking limited to one contact group when wanted.*
   while the part is open, with its count climbing, so a whole address book is in within a minute.
 
 Proved by `googleApps.test.js` and `calendarInfo.test.js` (both providers, `contacts_info`), `contactsSync.test.js` (the
-rules above and the same calls a page at 5 as at 50 contacts, each seen failing when broken),
+rules above, never merging seen failing against a merging sync, and the same calls a page at 5 as at 50 contacts),
 `appsContactsLayer.integration.test.js` (a 200-contact book read through the part on the test database, past a run's own
 record calls, the 15-minute job reading from the cursor) and `tests/client/appAddressBooks.vitest.js`.
 

@@ -4,7 +4,7 @@ import { CATALOG, catalogMatch, catalogProblems, needsOf } from "../../packages/
 
 // The shared tables' catalog (D-130) is checked as the server starts: every file here passes, and each kind of broken
 // file is named. Names people use find their table, singular or plural.
-test("the catalog is sound: twenty-four shared tables, links that resolve, two extensions with their one-to-one links", () => {
+test("the catalog is sound: twenty-four shared tables, links that resolve, three extensions with their one-to-one links", () => {
   assert.deepEqual(catalogProblems([...CATALOG.values()]), []);
   assert.deepEqual([...CATALOG.keys()].sort(), [
     "address_books", "calendar_events", "calendar_notices", "calendars", "contact_sources", "contacts", "crm_contacts", "deals", "departments",
@@ -17,6 +17,8 @@ test("the catalog is sound: twenty-four shared tables, links that resolve, two e
   assert.equal(catalogMatch("shopping list"), "shopping_wants");
   assert.deepEqual(needsOf(CATALOG.get("todos")), ["todo_lists", "contacts"], "its own parent link aside");
   assert.equal(CATALOG.get("crm_contacts").extends, "contacts");
+  // A contact's source (D-249): one each, as a book's entry is a contact of its own.
+  assert.equal(CATALOG.get("contact_sources").extends, "contacts");
   assert.deepEqual(CATALOG.get("todo_lists").seed, [{ name: "General" }]);
 });
 

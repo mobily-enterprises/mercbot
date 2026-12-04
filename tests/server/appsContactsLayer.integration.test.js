@@ -10,9 +10,9 @@ import { createLayerParts } from "../../packages/apps/src/server/layerParts.js";
 
 // The contacts layer (D-249) on the test database, as a screen's Address books part asks it: the home's Google and
 // Outlook address books listed, one linked and read into the home's shared contacts a page at a time (more than a run's
-// own record calls allow, as a book holds thousands), each contact with its source, someone already here by email the
-// same person, and a job keeping the linked books current. A stand-in for Google and Outlook answers as appConnected.js's
-// `run` does.
+// own record calls allow, as a book holds thousands), each entry a contact of its own with its source, never merged
+// with one the home added, and a job keeping the linked books current. A stand-in for Google and Outlook answers as
+// appConnected.js's `run` does.
 
 const catalog = (key) => JSON.parse(readFileSync(new URL(`../../packages/apps/catalog/${key}.json`, import.meta.url), "utf8"));
 const CONTACT_FIELDS = ["name", "first_name", "last_name", "email", "phone", "organisation", "role", "address", "birthday"];
@@ -120,14 +120,13 @@ test("the Address books part reads a whole address book into the home's contacts
   assert.deepEqual([linked.done, linked.total], [false, 150]);
   assert.deepEqual(await ask("sync", { id: linked.id }), { changed: 50, done: true, total: BOOK_SIZE });
   const contacts = await all("contacts");
-  assert.equal(contacts.length, BOOK_SIZE, "one contact each, the one already here among them");
-  const seven = contacts.find((contact) => contact.email === "p7@example.com");
-  assert.equal(seven.name, "Person Seven (from the fair)", "the home's own name stays");
+  assert.equal(contacts.length, BOOK_SIZE + 1, "one contact each, and the home's own beside them, never merged");
+  assert.deepEqual(contacts.filter((contact) => contact.email === "p7@example.com").map((contact) => contact.name).sort(), ["Person 7", "Person Seven (from the fair)"]);
   assert.deepEqual((await all("organisations")).map((organisation) => organisation.name).sort(), ["Org 0", "Org 1", "Org 2", "Org 3"]);
   const sources = await all("contact_sources");
   assert.equal(sources.length, BOOK_SIZE);
   assert.ok(sources.every((source) => String(source.address_book?.id ?? source.address_book) === String(linked.id)));
-  assert.equal(sources.filter((source) => !source.made).map((source) => String(source.contact?.id ?? source.contact)).join(), seven.id);
+  assert.equal(new Set(sources.map((source) => String(source.contact?.id ?? source.contact))).size, BOOK_SIZE, "one source a contact");
   const [book] = await all("address_books");
   assert.deepEqual([book.cursor, book.contacts_in, String(book.linked_by?.id ?? book.linked_by)], ["s1", BOOK_SIZE, String(userId)]);
   assert.equal((await ask("available")).books[0].status.contactsIn, BOOK_SIZE, "the picker shows it read");
