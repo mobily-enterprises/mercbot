@@ -1,9 +1,10 @@
 import { CALENDAR_PROVIDERS, LINKED, createCalendarSync } from "./calendarSync.js";
 
 // The calendar layer for apps' scripts (D-246): `calendars.available()`, `link({ provider, account, id, name, colour })`,
-// `unlink(id)`, `sync(id)`, `change(eventId, values)`, `remove(eventId)`, `takeNotices(records)` and `catchUp()`, on the
-// home's shared calendars, calendar_events and events tables, as the run's person, through the app's connected apps
-// (scriptConnected.js: what the app may use, the person's approval rules, a button's confirmations). A run's calendars
+// `unlink(id)`, `sync(id)`, `newEvents(id)` (the calendar new events go to, D-253), `change(eventId, values)`,
+// `remove(eventId)`, `takeNotices(records)` and `catchUp()`, on the home's shared calendars, calendar_events and events
+// tables, as the run's person, through the app's connected apps (scriptConnected.js: what the app may use, the person's
+// approval rules, a button's confirmations). A run's calendars
 // have their own count of connected calls, as syncing a few calendars asks more of them than a script's own allowance.
 
 /** The connected-app calls one run's calendars may make. */
@@ -78,6 +79,7 @@ export function createScriptCalendars({ connectedApps, webhooks }) {
       if (name === "remove") return layer.removeEvent(String(first));
       if (name === "takeNotices") return layer.takeNotices(Array.isArray(first) ? first : []);
       if (name === "catchUp") return layer.catchUp({ most: CATCH_UP_MOST });
+      if (name === "newEvents") return layer.chooseNewEvents(first ? String(first) : "");
       throw new Error(`calendars.${name} isn't available here`);
     };
   }

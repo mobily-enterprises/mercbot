@@ -14,6 +14,7 @@ export const CALENDAR_PROVIDERS = Object.freeze({ Google: "google-calendar", Out
 export const LINKED = Object.freeze(Object.keys(CALENDAR_PROVIDERS));
 
 const DAY_MS = 86400000;
+const HOUR_MS = 3600000;
 const midday = (day) => `${day}T12:00:00.000Z`;
 const dayBefore = (day) => new Date(Date.parse(`${day}T00:00:00Z`) - DAY_MS).toISOString().slice(0, 10);
 /** A moment as providers take it: whole and in UTC, so no time zone moves it (D-215). */
@@ -27,7 +28,14 @@ export const why = (answer) => String(answer?.error || "no answer").replace(/[.\
 const linkedState = (calendar) => ({
   linked: calendar ? calendar.id : null,
   status: calendar
-    ? { synced: calendar.synced || null, live: Boolean(calendar.channel_id), problem: calendar.problem || "", liveProblem: calendar.live_problem || "", eventsIn: Number(calendar.events_in || 0) }
+    ? {
+        synced: calendar.synced || null,
+        live: Boolean(calendar.channel_id),
+        problem: calendar.problem || "",
+        liveProblem: calendar.live_problem || "",
+        eventsIn: Number(calendar.events_in || 0),
+        newEvents: Boolean(calendar.new_events)
+      }
     : null
 });
 
@@ -246,6 +254,42 @@ export function createCalendarSync({ rec, ask, notices, budget = { pages: 4, pag
     return { notify: linked ? `Changed here and in ${providerName(linked.calendar)} Calendar.` : "Changed.", changed: true };
   }
 
+  /**
+   * A new event made in the calendar chosen for new events (D-253), there first: answers `{ calendar, externalId,
+   * version }` once the provider made it, `{ notify, waiting }` when it refused or waits for a yes, or null when no
+   * linked calendar takes new events (the event stays the home's own). An all-day one, or one without a start, stays here.
+   * @param {{ title?: string, starts?: string, ends?: string, notes?: string }} values
+   */
+  async function makeThere(values) {
+    if (!values.starts) return null;
+    const [calendar] = await rec("list", "calendars", { where: "=new_events == params.yes", params: { yes: true }, limit: 1 });
+    if (!calendar || !LINKED.includes(calendar.provider)) return null;
+    const starts = utc(values.starts);
+    const ends = values.ends ? utc(values.ends) : utc(Date.parse(values.starts) + HOUR_MS);
+    const answer = await ask(calendar, "add_calendar_event", {
+      calendarId: calendar.external_id,
+      title: String(values.title || "(no title)"),
+      start: starts,
+      end: ends,
+      description: String(values.notes || "")
+    });
+    const failed = answer?.error ? `: ${why(answer)}` : "";
+    const refused = refusal(answer, calendar, `didn't take the new event, so nothing was added${failed}.`, "nothing has been added yet: it shows here once it has it");
+    if (refused) return { notify: refused, waiting: answer?.status === "waiting_for_approval" };
+    return { calendar, externalId: String(answer.result?.id || ""), version: String(answer.result?.etag || "") };
+  }
+
+  /** The linked calendar new events go to (one for the home), or none when `calendarId` is empty. */
+  async function chooseNewEvents(calendarId) {
+    const chosen = await rec("list", "calendars", { where: "=new_events == params.yes", params: { yes: true }, limit: 100 });
+    for (const calendar of chosen) if (String(calendar.id) !== String(calendarId)) await rec("update", "calendars", calendar.id, { new_events: false });
+    if (!calendarId) return { newEvents: null };
+    const calendar = await rec("get", "calendars", String(calendarId));
+    if (!calendar || !LINKED.includes(calendar.provider)) throw new Error("new events go to a linked calendar");
+    await rec("update", "calendars", calendar.id, { new_events: true });
+    return { newEvents: calendar.id };
+  }
+
   /** An event removed (D-214): a linked one deleted in its provider first, and cancelled here only once it was. */
   async function removeEvent(eventId) {
     const linked = await linkOf(eventId);
@@ -352,6 +396,8 @@ export function createCalendarSync({ rec, ask, notices, budget = { pages: 4, pag
     available,
     takeNotices,
     catchUp,
+    makeThere,
+    chooseNewEvents,
     sync,
     listen,
     stopListening,

@@ -39,7 +39,7 @@ export const MANY_CALLS = new Set(["createMany", "updateMany", "markObsoleteMany
 // The host groups a test answers by operation, from its own `ai`, `notify`, `docs`, `computer` and `chat`.
 const ANSWERED = new Set(["ai", "notify", "docs", "computer", "chat", "webhooks", "calendars", "addressBooks"]);
 // The calendar layer's calls (D-246, scriptCalendars.js), for a button or a job.
-const CALENDAR_CALLS = Object.freeze(Object.fromEntries(["available", "link", "unlink", "sync", "change", "remove", "takeNotices", "catchUp"].map((name) => [name, true])));
+const CALENDAR_CALLS = Object.freeze(Object.fromEntries(["available", "link", "unlink", "sync", "newEvents", "change", "remove", "takeNotices", "catchUp"].map((name) => [name, true])));
 // The contacts layer's calls (D-249, scriptAddressBooks.js), for a button or a job.
 const ADDRESS_BOOK_CALLS = Object.freeze(Object.fromEntries(["available", "link", "unlink", "sync", "catchUp"].map((name) => [name, true])));
 // A test's own day for the script's today() (D-166, amended): without one, the day in UTC as it runs.

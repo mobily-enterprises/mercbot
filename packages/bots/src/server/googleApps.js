@@ -43,7 +43,8 @@ const toEvent = (calendar, event) => ({
 
 /** What a change left on the calendar, for the bot's report: times, zone, link and who's invited. */
 const booked = (event) => ({
-  // Its version, which an app keeping the calendar in sync keeps, so the change coming back is left alone (D-215).
+  // Its id and version, which an app keeping the calendar in sync keeps, so the change coming back is left alone (D-215).
+  id: event.id,
   ...(event.etag ? { etag: event.etag } : {}),
   title: event.summary,
   start: event.start?.dateTime || event.start?.date,
@@ -145,9 +146,9 @@ export async function getCalendarEvent(key, { calendarId = "primary", eventId })
 }
 
 /** A new event on the person's main calendar; anyone invited gets Google's invitation. */
-export async function addCalendarEvent(key, { title, start, end, timeZone, location, description, attendees = [] }) {
-  const primary = await call(key, `${CALENDAR}/users/me/calendarList/primary`).catch(unlessBusy({}));
-  const zone = primary.timeZone || timeZone;
+export async function addCalendarEvent(key, { calendarId = "primary", title, start, end, timeZone, location, description, attendees = [] }) {
+  const calendar = await call(key, `${CALENDAR}/users/me/calendarList/${encodeURIComponent(calendarId)}`).catch(unlessBusy({}));
+  const zone = calendar.timeZone || timeZone;
   const body = {
     summary: title,
     start: { dateTime: zoned(start, zone), timeZone: zone },
@@ -156,7 +157,7 @@ export async function addCalendarEvent(key, { title, start, end, timeZone, locat
     ...(description ? { description } : {}),
     ...(attendees.length ? { attendees: attendees.map((email) => ({ email })) } : {})
   };
-  const event = await call(key, `${CALENDAR}/calendars/primary/events?sendUpdates=${attendees.length ? "all" : "none"}`, {
+  const event = await call(key, `${CALENDAR}/calendars/${encodeURIComponent(calendarId)}/events?sendUpdates=${attendees.length ? "all" : "none"}`, {
     method: "POST",
     body: JSON.stringify(body)
   });

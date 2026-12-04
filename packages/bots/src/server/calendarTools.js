@@ -330,6 +330,7 @@ export function buildCalendarTools({
         acknowledgement: statusLine,
         title: z.string().min(1).max(200),
         start: z.string().min(16).max(25).describe("Local start time in the account's time zone, e.g. 2026-10-28T13:00"),
+        calendarId: z.string().max(300).optional().describe("One calendar of the account, by its id from calendar_info's calendars; leave out for its main one"),
         end: z.string().min(16).max(25).optional().describe("Local end time; leave out for one hour, and then say you guessed the length"),
         timezone: zone("The person's IANA time zone from the Current state note; a Google calendar uses its own"),
         location: z.string().max(300).optional(),

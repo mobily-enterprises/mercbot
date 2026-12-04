@@ -225,7 +225,7 @@ test("the calendars a home's accounts have come with their colour, whether each 
   const mine = await rec("create", "calendars", {
     name: "Pat", provider: "Google", account: "pat@example.com", external_id: "pat@example.com", channel_id: "ch-1", synced: "2030-03-01T08:58:00.000Z", events_in: 12, live_problem: "Google won't send changes."
   });
-  const status = { synced: "2030-03-01T08:58:00.000Z", live: true, problem: "", liveProblem: "Google won't send changes.", eventsIn: 12 };
+  const status = { synced: "2030-03-01T08:58:00.000Z", live: true, problem: "", liveProblem: "Google won't send changes.", eventsIn: 12, newEvents: false };
   assert.deepEqual(await layer.available(), {
     calendars: [
       { provider: "Google", account: "pat@example.com", id: "pat@example.com", name: "Pat", colour: "#9fe1e7", primary: true, writable: true, linked: mine.id, status },
@@ -277,4 +277,28 @@ test("notices from 2 channels as from 60 find their calendars in one read", asyn
     return calls.slice(before).filter(([operation, table]) => operation === "list" && table === "calendars").length;
   };
   assert.deepEqual([await readsFor(1), await readsFor(59)], [1, 1]);
+});
+
+// D-253: a new event goes to the one calendar chosen for new events, there first.
+test("a new event is made in the calendar chosen for new events, there first; with none chosen it stays here", async () => {
+  const { tables, rec } = home();
+  const { ask, asked } = provider({ watch: { channelId: "ch-1" }, changes: { expired: false, events: [], nextPageToken: "", syncToken: "s" } });
+  let answer = { status: "done", result: { id: "g-new", etag: "e1" } };
+  const layer = createCalendarSync({ rec, ask: (calendar, action, input) => (action === "add_calendar_event" ? (asked.push({ via: action, ...input }), answer) : ask(calendar, action, input)), notices, now: NOW });
+  const family = (await layer.link({ provider: "Google", account: "pat@example.com", externalId: "fam@group", name: "Family" })).calendar;
+  const work = (await layer.link({ provider: "Outlook", account: "pat@work.example", externalId: "c1", name: "Work" })).calendar;
+  const swim = { title: "Swim", starts: "2030-03-04T15:00:00.000Z", notes: "Pool 2" };
+  assert.equal(await layer.makeThere(swim), null, "none chosen: the home's own");
+  await layer.chooseNewEvents(work.id);
+  await layer.chooseNewEvents(family.id);
+  assert.deepEqual([...tables.calendars.values()].map((calendar) => [calendar.name, Boolean(calendar.new_events)]), [["Family", true], ["Work", false]], "one at a time");
+  const made = await layer.makeThere(swim);
+  assert.deepEqual([made.calendar.id, made.externalId, made.version], [family.id, "g-new", "e1"]);
+  assert.deepEqual(asked.filter((entry) => entry.via === "add_calendar_event").map(({ calendarId, start, end, description }) => [calendarId, start, end, description]), [
+    ["fam@group", "2030-03-04T15:00:00Z", "2030-03-04T16:00:00Z", "Pool 2"]
+  ], "an hour when it has no end");
+  answer = { error: "Calendar is read-only." };
+  assert.deepEqual(await layer.makeThere(swim), { notify: "Google Calendar didn't take the new event, so nothing was added: Calendar is read-only.", waiting: false });
+  await layer.chooseNewEvents("");
+  assert.equal(await layer.makeThere(swim), null, "no longer chosen");
 });

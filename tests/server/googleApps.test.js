@@ -593,3 +593,19 @@ test("Outlook's address books are its contact folders, its main Contacts first, 
   });
   assert.deepEqual(await microsoft.contactChanges(appKey("m"), { bookId: "contacts", syncToken: delta.replace("t1", "gone") }), { expired: true, contacts: [], nextPageToken: "", syncToken: "" });
 });
+
+// A new event made by the calendar layer (D-253): in the calendar chosen for it, at its moment in UTC, its id and version
+// answered so the event here links to it.
+test("an event is added to a chosen calendar at a UTC moment, in Google and in Outlook, its id and version answered", async (context) => {
+  const calls = fakeApis(context, {
+    "/calendarList/family%40group": [200, { timeZone: "Europe/Rome" }],
+    "/calendars/family%40group/events?": [200, { id: "g-9", etag: "\"7\"", summary: "Swim", start: { dateTime: "2030-03-04T16:00:00+01:00" } }],
+    "/me/calendars/cal-1/events": [200, { id: "o-9", changeKey: "ck-1", subject: "Swim", start: { dateTime: "2030-03-04T15:00:00" } }]
+  });
+  const made = await addCalendarEvent(appKey("key"), { calendarId: "family@group", title: "Swim", start: "2030-03-04T15:00:00Z", end: "2030-03-04T16:00:00Z", timeZone: "UTC" });
+  assert.deepEqual([made.id, made.etag], ["g-9", "\"7\""]);
+  assert.equal(calls.find((call) => call.method === "POST").body.start.dateTime, "2030-03-04T15:00:00Z");
+  const outlook = await microsoft.addCalendarEvent(appKey("key"), { calendarId: "cal-1", title: "Swim", start: "2030-03-04T15:00:00Z", end: "2030-03-04T16:00:00Z", timeZone: "UTC" });
+  assert.deepEqual([outlook.id, outlook.etag], ["o-9", "ck-1"]);
+  assert.deepEqual(calls.filter((call) => call.method === "POST")[1].body.start, { dateTime: "2030-03-04T15:00:00.000", timeZone: "UTC" });
+});

@@ -88,6 +88,11 @@
       "label": "Sync started"
     },
     {
+      "key": "new_events",
+      "type": "yesno",
+      "label": "New events go here"
+    },
+    {
       "key": "linked_by",
       "type": "person",
       "label": "Linked by"

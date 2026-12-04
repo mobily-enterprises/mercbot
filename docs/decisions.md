@@ -8986,11 +8986,17 @@ doesn't even have to know that it's magic." Decided: calendars both ways now.*
 - **Refused or waiting, nothing changes here**, in the layer's words: `apps_layer_refused` (422, the calendar's reason)
   and `apps_layer_waiting` (409). No transaction is held across a provider's call. A home whose apps don't use the
   calendar layer's tables, and a visitor (who reaches only their own records), go straight to the gate.
-- **Still to come:** a new event made in the calendar chosen for new events, contacts the same way, and the Calendar
-  app's Change and Remove becoming plain form steps.
+- **New events go to the calendar chosen for them** (`calendars.new_events`, one a home, set with the Calendars part's
+  "Put new events here" or a script's `calendars.newEvents(id)`): an event made anywhere is made there first
+  (`add_calendar_event` with the calendar's id and the event's moment in UTC; both providers now answer the new event's
+  id and version), then here, linked to it; refused or waiting, nothing is added. With none chosen, or in a home whose
+  calendars predate the field, a new event is the home's own. Imports and many-creates stay the home's own.
+- **Still to come:** contacts the same way, and the Calendar app's Change and Remove becoming plain form steps.
 
 Proved by `appsCalendarTemplate.integration.test.js` (a person's form change goes to Google first with their yes; a
 refusal changes nothing and says why; a bot's change waits; putting an event away deletes it there first; another
-status refused; an upgraded app's calendar, with no Google connected, refuses in Google's words), each failing without
-the wrapper; and every apps, calendar and contacts test file run once (1531 tests), which found two defects fixed here
+status refused; an upgraded app's calendar, with no Google connected, refuses in Google's words; a new event made in the
+chosen calendar first and linked, refused there and nothing added), each failing without the wrapper; `calendarSync.test.js`
+(one calendar for new events at a time, an hour when it has no end) and `googleApps.test.js` (both providers add to a
+chosen calendar at a UTC moment, answering its id); and every apps, calendar and contacts test file run once (1531 tests), which found two defects fixed here
 (a home without the calendar tables, and visitors).

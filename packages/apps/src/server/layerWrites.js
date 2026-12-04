@@ -18,6 +18,10 @@ import { isFenced } from "./visitorAccess.js";
 /** The fields of an event the calendar layer changes in its calendar: title, times and notes; status cancels it. */
 const CHANGED_THERE = Object.freeze(["title", "starts", "ends", "notes"]);
 const READ_MOST = 100;
+/** Whether a home's apps use the calendar layer's tables: without them, no event is linked. */
+const usesLayer = (tables) => ["calendar_events", "calendars"].every((key) => tables.some((table) => !table.obsolete && table.key === key));
+/** Whether its calendars can take new events (a field the catalog added later, D-253; an app's update brings it). */
+const takesNewEvents = (tables) => tables.some((table) => !table.obsolete && table.key === "calendars" && table.fields.some((field) => field.key === "new_events"));
 
 /**
  * @param {object} gate the data gate (dataGate.js), wrapped
@@ -70,8 +74,7 @@ export function withLayerWrites(gate, { registry, connected, systemContext }) {
 
   /** The linked events among `ids`: a Map of event id → its link, in one read of links and one of calendars. */
   async function linkedEvents(ctx, tables, ids) {
-    // A home whose apps don't use the calendar layer's tables has no linked events.
-    if (!["calendar_events", "calendars"].every((key) => tables.some((table) => !table.obsolete && table.key === key))) return new Map();
+    if (!usesLayer(tables)) return new Map();
     const rec = recordsOf(ctx, tables);
     const links = [];
     for (let start = 0; start < ids.length; start += READ_MOST) {
@@ -157,6 +160,24 @@ export function withLayerWrites(gate, { registry, connected, systemContext }) {
     await sendEvents(ctx, tables, table, ids.map((id) => ({ id, input: { status: "Cancelled" } })));
   }
 
+  /**
+   * A new event, made in the calendar chosen for new events first when there is one (D-253), then here, linked to it;
+   * with none, the home's own. A refusal, or a yes still to come, adds nothing.
+   */
+  async function create(ctx, tableIdOrKey, input, options) {
+    const { tables, table } = await tableOf(ctx, tableIdOrKey);
+    if (!isEvents(ctx, table) || !usesLayer(tables) || !takesNewEvents(tables)) return gate.create(ctx, tableIdOrKey, input, options);
+    const rec = recordsOf(ctx, tables);
+    const there = await createCalendarSync({ rec, ask: askFor(ctx), notices: null }).makeThere(byKey(table, input));
+    if (there?.notify) stopped(there);
+    const record = await gate.create(ctx, tableIdOrKey, input, options);
+    if (there) {
+      const link = { event: record.id, calendar: there.calendar.id, external_id: there.externalId, version: there.version, all_day: false };
+      await rec("create", "calendar_events", link);
+    }
+    return record;
+  }
+
   async function markObsolete(ctx, tableIdOrKey, id, options) {
     await putAway(ctx, tableIdOrKey, [String(id)]);
     return gate.markObsolete(ctx, tableIdOrKey, id, options);
@@ -169,6 +190,7 @@ export function withLayerWrites(gate, { registry, connected, systemContext }) {
 
   return Object.freeze({
     ...gate,
+    create,
     update,
     updateMany,
     markObsolete,

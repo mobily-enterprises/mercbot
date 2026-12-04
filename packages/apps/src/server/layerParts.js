@@ -15,7 +15,9 @@ const ASKS = Object.freeze({
   available: () => [],
   link: (input) => [input],
   unlink: (input) => [String(input.id ?? "")],
-  sync: (input) => [String(input.id ?? "")]
+  sync: (input) => [String(input.id ?? "")],
+  // The calendar new events go to (D-253): a calendars part's alone.
+  newEvents: (input) => [String(input.id ?? "")]
 });
 
 /** The part a path points at ("content/1/content/0"), or undefined. */
@@ -40,7 +42,7 @@ export function createLayerParts({ apps, scripts }) {
   async function ask(options, type, { slug, screen: screenKey, path, op, input = {} }) {
     const part = PARTS[type];
     const code = `apps_${type}`;
-    if (!Object.hasOwn(ASKS, String(op))) throw new GateError(400, `${part.part[0].toUpperCase()}${part.part.slice(1)} lists, links, unlinks or syncs ${part.words}.`, { code: `${code}_ask` });
+    if (!Object.hasOwn(ASKS, String(op)) || (op === "newEvents" && type !== "calendars")) throw new GateError(400, `${part.part[0].toUpperCase()}${part.part.slice(1)} lists, links, unlinks or syncs ${part.words}.`, { code: `${code}_ask` });
     const { app, definition } = await apps.get(slug, { version: "live", running: true }, options);
     if (partAt(definition?.screens?.[screenKey], path)?.type !== type) {
       throw new GateError(404, `That isn't ${part.part}.`, { code: `${code}_not_found` });

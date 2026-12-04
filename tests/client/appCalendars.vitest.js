@@ -76,6 +76,16 @@ describe("the Calendars part", () => {
     unmount();
   });
 
+  it("puts new events in a linked calendar with its button, and reads again", async () => {
+    let calendars = [FAMILY, WORK];
+    const { state, asked, unmount } = await part({ listed: () => ({ calendars, problems: [] }) });
+    calendars = [FAMILY, { ...WORK, status: { ...WORK.status, newEvents: true } }];
+    await state().newEventsTo(WORK);
+    expect(asked.slice(1)).toEqual([["content/1", "newEvents", { id: "8" }], ["content/1", "available", undefined]]);
+    expect(state().accounts[1].calendars[0].status.newEvents).toBe(true);
+    unmount();
+  });
+
   it("names a provider it can't reach, with the way to connect it", async () => {
     const { state, unmount } = await part({ listed: () => ({ calendars: [], problems: [{ provider: "Outlook", problem: "There's no connected calendar account." }] }) });
     expect(state().problems).toEqual([{ provider: "Outlook", problem: "There's no connected calendar account." }]);

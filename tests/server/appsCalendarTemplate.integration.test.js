@@ -58,7 +58,7 @@ function providers() {
       }
       if (stand.next !== "done") throw Object.assign(new Error(stand.next), { code: "apps_connected_refused" });
       outcome.made.push(action);
-      return { status: "done", result: { title: input.title } };
+      return { status: "done", result: { title: input.title, ...(action === "add_calendar_event" ? { id: "g-new", etag: "n1" } : {}) } };
     }
   };
   return stand;
@@ -303,6 +303,23 @@ test("the Calendar app links the home's calendars and changes a linked event in 
     assert.deepEqual(stand.calls.map(({ action, input }) => [action, input.eventId]), [["delete_calendar_event", externalId]]);
     assert.deepEqual(await linkNow(link.id), { externalId: null, changedHere: true });
     assert.equal((await gate.get(ctx, "events", event.id)).obsolete, true);
+  });
+
+  await context.test("a new event made anywhere goes to the calendar chosen for new events first, and links to it", async () => {
+    assert.deepEqual(await part("newEvents", { id: family }), { newEvents: family });
+    assert.equal((await part("available")).calendars[0].status.newEvents, true, "the part shows where new events go");
+    stand.next = "done";
+    stand.calls.length = 0;
+    const made = await gate.create(ctx, "events", { title: "Lap pool", starts: "2030-03-04T15:00:00.000Z", status: "Confirmed" });
+    assert.deepEqual(stand.calls.map(({ action, input }) => [action, input.calendarId, input.start, input.end]), [["add_calendar_event", "family@group", "2030-03-04T15:00:00Z", "2030-03-04T16:00:00Z"]]);
+    const [link] = (await all("calendar_events")).filter((entry) => idOf(entry.event) === String(made.id));
+    assert.deepEqual([idOf(link.calendar), link.external_id, link.version], [family, "g-new", "n1"]);
+    stand.next = "Calendar is read-only";
+    const before = (await all("events")).length;
+    await assert.rejects(gate.create(ctx, "events", { title: "Gym", starts: "2030-03-05T15:00:00.000Z" }), { statusCode: 422, code: "apps_layer_refused" });
+    assert.equal((await all("events")).length, before, "refused there, nothing added here");
+    stand.next = "done";
+    assert.deepEqual(await part("newEvents", { id: "" }), { newEvents: null });
   });
 
   await context.test("a linked event's status changes only by cancelling it", async () => {

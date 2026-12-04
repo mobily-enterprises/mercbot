@@ -78,6 +78,17 @@ function statusOf(calendar) {
   const counted = `${status.eventsIn} ${status.eventsIn === 1 ? "event" : "events"}`;
   return { text: `${synced} · ${counted} · ${status.live ? "Live" : "Every 15 minutes"}`, tone: status.liveProblem ? "warning" : "" };
 }
+/** New events made anywhere in the home go to this linked calendar first (D-253), one for the home. */
+async function newEventsTo(calendar) {
+  const key = rowKey(calendar);
+  if (pending.value.has(key)) return;
+  pending.value = new Set([...pending.value, key]);
+  try {
+    if ((await runtime.calendars(props.path, "newEvents", { id: calendar.linked })) !== null) await read();
+  } finally {
+    pending.value = new Set([...pending.value].filter((entry) => entry !== key));
+  }
+}
 const connect = useProviderConnect(PROVIDERS);
 </script>
 
@@ -111,6 +122,18 @@ const connect = useProviderConnect(PROVIDERS);
             <span v-if="statusOf(calendar).text" :class="['app-calendars__status', statusOf(calendar).tone && `app-calendars__status--${statusOf(calendar).tone}`]">
               {{ statusOf(calendar).text }}
             </span>
+            <span v-if="calendar.linked && calendar.status?.newEvents" class="app-calendars__new">
+              <v-icon :icon="ICON_PATHS.check" size="14" aria-hidden="true" />New events go here
+            </span>
+            <button
+              v-else-if="calendar.linked && calendar.writable"
+              type="button"
+              class="app-calendars__choose"
+              :disabled="pending.has(rowKey(calendar))"
+              @click="newEventsTo(calendar)"
+            >
+              Put new events here
+            </button>
           </span>
           <MercbotSwitch
             :model-value="Boolean(calendar.linked)"
@@ -225,6 +248,33 @@ const connect = useProviderConnect(PROVIDERS);
   font-size: 12px;
   line-height: 16px;
   color: rgb(var(--v-theme-on-surface-variant));
+}
+.app-calendars__new,
+.app-calendars__choose {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 16px;
+  color: rgb(var(--v-theme-primary));
+}
+.app-calendars__choose {
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font-weight: 600;
+  cursor: pointer;
+}
+.app-calendars__choose:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: 2px;
+}
+.app-calendars__choose:disabled {
+  opacity: 0.38;
+  cursor: default;
 }
 .app-calendars__status--error {
   color: rgb(var(--v-theme-error));

@@ -70,6 +70,9 @@ const FIELDS = "subject,start,end,location,attendees,isOrganizer,organizer,respo
 
 /** What a change left on the calendar, for the bot's report. */
 const booked = (event, timeZone) => ({
+  // Its id and version, which an app keeping the calendar in sync keeps (D-215, D-253).
+  id: event.id,
+  etag: event["@odata.etag"] || event.changeKey || "",
   title: event.subject,
   start: event.start?.dateTime && localTime(`${event.start.dateTime.slice(0, 19)}Z`, timeZone),
   end: event.end?.dateTime && localTime(`${event.end.dateTime.slice(0, 19)}Z`, timeZone),
@@ -221,8 +224,8 @@ export async function getCalendarEvent(key, { eventId, timeZone }) {
 }
 
 /** A new event on the person's main calendar; Outlook sends the invitations itself. */
-export async function addCalendarEvent(key, { title, start, end, timeZone, location, description, attendees = [] }) {
-  const event = await call(key, "/events", {
+export async function addCalendarEvent(key, { calendarId = "", title, start, end, timeZone, location, description, attendees = [] }) {
+  const event = await call(key, calendarId ? `/calendars/${encodeURIComponent(calendarId)}/events` : "/events", {
     method: "POST",
     headers: IN_UTC,
     body: JSON.stringify({
