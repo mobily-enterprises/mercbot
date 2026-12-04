@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { median } from "./evalMedian.mjs";
 
 const args = process.argv.slice(2);
 const option = (name, fallback) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : fallback);
@@ -69,7 +70,6 @@ for (const name of names) {
   }
 }
 const lines = ["| case | passed | median s | median steps | median tool calls |", "|---|---|---|---|---|"];
-const median = (list) => list.sort((a, b) => a - b)[Math.floor(list.length / 2)];
 for (const name of names) {
   const mine = results.filter((result) => result.name === name);
   lines.push(`| ${name} | ${mine.filter((result) => result.pass).length}/${mine.length} | ${median(mine.map((result) => result.seconds))} | ${median(mine.map((result) => result.steps))} | ${median(mine.map((result) => result.toolCalls))} |`);

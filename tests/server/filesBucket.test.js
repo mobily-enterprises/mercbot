@@ -255,22 +255,38 @@ test("the bucket's push sends the areas changed here, looking at nothing while n
   }
   one.volume.startSyncing();
   /**
-   * One tick of the push, run until the working copy has been quiet for 50 turns of the event loop: the files and
-   * folders it looked at, by home.
+   * One tick of the push, run until its work has ended: no look at the working copy and no request to the bucket open,
+   * and none started, for 50 turns of the event loop. The files and folders it looked at, by home.
    */
   const tick = async (ms = 5000) => {
-    const lstat = context.mock.method(fs, "lstat");
-    const readdirCalls = context.mock.method(fs, "readdir");
+    let pending = 0;
+    /** `name` of fs, counted while each call is open: a slow one (a busy machine's thread pool) isn't the push's end. */
+    const watched = (name) => {
+      const original = fs[name];
+      return context.mock.method(fs, name, async (...args) => {
+        pending += 1;
+        try {
+          return await original.apply(fs, args);
+        } finally {
+          pending -= 1;
+        }
+      });
+    };
+    const lstat = watched("lstat");
+    const readdirCalls = watched("readdir");
     try {
       // The servers' shared clock moves with the timers.
       clockMs += ms;
       context.mock.timers.tick(ms);
-      let seen = -1;
-      for (let round = 0, quiet = 0; round < 5000 && quiet < 50; round += 1) {
+      let seen = "";
+      // Turns spent waiting on open work aren't counted against the 5,000 (the file's own bound catches a hang).
+      for (let round = 0, quiet = 0; round < 5000 && quiet < 50;) {
         await new Promise(setImmediate);
-        const calls = lstat.mock.callCount() + readdirCalls.mock.callCount();
-        quiet = calls === seen ? quiet + 1 : 0;
-        seen = calls;
+        const busy = pending > 0 || s3.openNow() > 0;
+        if (!busy) round += 1;
+        const now = `${lstat.mock.callCount() + readdirCalls.mock.callCount()}/${s3.requests.length}`;
+        quiet = !busy && now === seen ? quiet + 1 : 0;
+        seen = now;
       }
     } finally {
       lstat.mock.restore();

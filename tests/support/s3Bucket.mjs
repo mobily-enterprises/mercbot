@@ -172,6 +172,8 @@ export async function startS3Bucket(context, {
     requests,
     /** The most requests of `method` that were open at once. */
     mostAtOnce: (method) => most.get(method) ?? 0,
+    /** How many requests, of any method, are open now. */
+    openNow: () => [...open.values()].reduce((sum, count) => sum + count, 0),
     /** The next `count` requests are answered 503 SlowDown, as a store under load answers. */
     failNext(count) {
       failing = count;

@@ -83,7 +83,9 @@ test("the routes to try are the server's own, each package's and each depth of a
 });
 
 test("no home route answers without a session", async () => {
-  const stranger = browser(app);
+  // A stranger at an address of their own, as a real one is: Sam's tries below aren't counted against theirs by a
+  // route's rate limit (template-check takes one a 30 seconds from each address).
+  const stranger = browser(app, { address: "127.0.0.2" });
   assert.equal((await stranger("GET", "/api/session")).status, 200);
   const answered = [];
   for (const route of routes.filter(inHome)) {

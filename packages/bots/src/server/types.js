@@ -40,6 +40,7 @@
 /** @typedef {ReturnType<typeof import("./records/policyRepository.js").createPolicyRepository>} PolicyRepository */
 /** @typedef {ReturnType<typeof import("./records/followUpRepository.js").createFollowUpRepository>} FollowUpRepository */
 /** @typedef {ReturnType<typeof import("./records/turnRepository.js").createTurnRepository>} TurnRepository */
+/** @typedef {ReturnType<typeof import("./records/blockRepository.js").createBlockRepository>} BlockRepository */
 /** @typedef {ReturnType<typeof import("./records/homeTemplateRepository.js").createHomeTemplateRepository>} HomeTemplateRepository */
 /** @typedef {ReturnType<typeof import("./records/chatRepository.js").createChatRepository>} ChatRepository */
 /** @typedef {ReturnType<typeof import("./records/botRepository.js").createBotRepository>} BotRepository */
@@ -126,7 +127,7 @@
  *   directory: BotDirectory,
  *   bots: BotRepository,
  *   chats: ChatRepository,
- *   blocks: ReturnType<typeof import("./records/blockRepository.js").createBlockRepository>,
+ *   blocks: BlockRepository,
  *   messages: MessageRepository,
  *   pushQueue: ReturnType<typeof import("./records/pushQueueRepository.js").createPushQueueRepository>,
  *   archives: ReturnType<typeof import("./records/archiveRepository.js").createArchiveRepository>,

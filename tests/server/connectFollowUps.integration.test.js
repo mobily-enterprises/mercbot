@@ -268,6 +268,47 @@ test("a server stopped mid-follow-up: another server's sweep takes it over and f
   assert.equal(b.prompts.length, 1);
 });
 
+test("a follow-up whose server stopped three times is given up as failed: its bot isn't asked again and says sorry once", async (context) => {
+  const asked = deferred();
+  const late = deferred();
+  const { knex, a, b, card, as, bot, signIn, followUp, botTexts } = await setup(context, {
+    a: () => {
+      asked.resolve();
+      return late.promise;
+    },
+    b: async () => ({ text: "Filed the receipts on B.", transcript: [] })
+  });
+  context.mock.method(console, "warn", () => {});
+  const failures = [];
+  context.mock.method(console, "error", (message) => failures.push(message));
+  await b.turns.chat.connectFromCard(bot.chat_id, card.id, {}, as);
+  await signIn();
+  await asked.promise;
+  const held = await followUp();
+
+  // Its server stops for the third time: the run has been tried three times, and its lease and its hold on the chat lapse.
+  await knex("connect_follow_ups").where({ id: held.id }).update({ attempts: 3, lease_until: knex.raw("now() - interval '1 second'") });
+  await knex("agent_runs").where({ conversation_id: bot.chat_bot_id }).update({ heartbeat_at: knex.raw("now() - interval '5 minutes'") });
+
+  // B's sweep takes it over for a fourth try, which gives it up instead of running it.
+  await b.followUps.sweep();
+  await b.drain(10000);
+  assert.equal(b.prompts.length, 0, "its bot isn't asked again");
+  assert.deepEqual(failures, [`Bot ${bot.chat_bot_id}'s reply failed: its server stopped 3 times while it ran`]);
+  assert.deepEqual(await botTexts(), [
+    "Sorry, something went wrong on my side and I couldn't finish that. Ask me again and I'll pick it up from where things are."
+  ]);
+  assert.equal(await followUp(), undefined, "it ended with its sorry");
+
+  // A's late answer isn't its to post any more, and nothing is left to sweep.
+  late.resolve({ text: "Filed the receipts on A.", transcript: [] });
+  await a.drain(10000);
+  await b.followUps.sweep();
+  await b.drain(10000);
+  assert.equal(b.prompts.length, 0);
+  assert.equal((await botTexts()).length, 1, "said sorry once");
+});
+
 test("a server that stops hands its follow-up over at once: its chat is freed, and another server's sweep finishes it", async (context) => {
   const asked = deferred();
   const { a, b, card, as, bot, signIn, followUp, botTexts, knex } = await setup(context, {

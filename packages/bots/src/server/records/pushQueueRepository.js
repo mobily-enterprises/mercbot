@@ -65,7 +65,7 @@ export function pushRecipients(rows, people, { work, personId, direct = false })
  * @param {object} dependencies
  * @param {Record<string, any>} dependencies.resources the bots' handles
  * @param {(reason: string) => object} dependencies.systemContext the bots' records' system context
- * @param {ReturnType<typeof import("./blockRepository.js").createBlockRepository>} dependencies.blocks who blocked whom
+ * @param {import("../types.js").BlockRepository} dependencies.blocks who blocked whom
  *   in a home (D-227)
  * @param {() => Date} [dependencies.now]
  */

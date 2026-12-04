@@ -37,8 +37,13 @@ export function bootServer() {
   return createServer({ runtimeEnv });
 }
 
-/** Calls `app`'s routes as one browser does: one cookie jar, and the session's CSRF token on every call. */
-export function browser(app) {
+/**
+ * Calls `app`'s routes as one browser does: one cookie jar, and the session's CSRF token on every call, from
+ * `address` (light-my-request's own, 127.0.0.1, unless given): a route's rate limit counts each address on its own.
+ * @param {import("fastify").FastifyInstance} app
+ * @param {{ address?: string }} [options]
+ */
+export function browser(app, { address } = {}) {
   const cookies = new Map();
   let csrfToken = null;
   return async function request(method, url, payload) {
@@ -46,6 +51,7 @@ export function browser(app) {
       method,
       url,
       payload,
+      ...(address ? { remoteAddress: address } : {}),
       headers: {
         ...(payload === undefined ? {} : { "content-type": "application/json" }),
         cookie: [...cookies].map(([name, value]) => `${name}=${value}`).join("; "),

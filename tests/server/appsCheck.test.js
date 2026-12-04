@@ -138,7 +138,7 @@ test("mistakes are reported where they are, with suggestions", () => {
   broken.screens.edit.content[1].fields.push("phone");
   broken.screens.sales.data.won.from = "deal";
   broken.screens.list.data.long = { from: "users", where: "=name.size() > 3" };
-  const parts = "row, grid, text, chip, spacer, button, input, table, list, chips, fab, field, form, totals, chart, progress, tabs, dialog, view, " +
+  const parts = "row, grid, text, chip, spacer, button, input, table, list, chips, fab, field, form, totals, chart, progress, tabs, dialog, view, calendars, " +
     "lines, cards, gallery, feed, header, focus, notice, board, calendar, timeline, supporting, actions";
   assert.deepEqual(checkApp(broken, tables), [
     { path: "home", message: '"start" must name one of the screens: list, edit, sales.' },

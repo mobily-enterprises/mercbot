@@ -12,6 +12,7 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { startCodingSandbox } from "../packages/computer/src/server/codingSandbox.js";
 import { sandboxMemory } from "../packages/files/src/server/gvisor.js";
+import { median } from "./evalMedian.mjs";
 
 const ROUNDS = Number(process.env.ROUNDS) || 5;
 const MiB = 1024 * 1024;
@@ -24,7 +25,6 @@ const TOOLS = {
   codex: `${SILENT} echo up; OPENAI_BASE_URL=http://127.0.0.1:8099/v1 OPENAI_API_KEY=stand-in CODEX_API_KEY=stand-in ` +
     "exec /opt/coding/node_modules/.bin/codex exec --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check 'Say hello.'"
 };
-const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
 
 /**
  * This process's sandboxes' processes and their children: { pid, name, rss, pss, anon, file, shmem }

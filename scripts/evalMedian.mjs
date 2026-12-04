@@ -1,6 +1,6 @@
 /**
- * The middle of a case's measures across its runs, for the evals' summary: a run that failed before it was measured
- * gives none (undefined), and counts for nothing.
+ * The middle of a list of measures (the upper one of an even count), for the evals' summaries and the measuring
+ * scripts: a measure missing (undefined), such as an eval run that failed before it was measured, counts for nothing.
  * @param {Array<number | undefined>} list
  */
 export function median(list) {

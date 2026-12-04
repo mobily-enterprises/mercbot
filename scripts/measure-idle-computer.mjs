@@ -30,6 +30,7 @@ import { createCdpBridge } from "../packages/computer/src/server/cdpBridge.js";
 import { createComputerManager } from "../packages/computer/src/server/computerManager.js";
 import { startDesktopSandbox } from "../packages/computer/src/server/desktopSandbox.js";
 import { createShell } from "../packages/files/src/server/shell.js";
+import { median } from "./evalMedian.mjs";
 
 const PAGES = (process.env.MEASURE_PAGES ||
   "about:blank,https://en.wikipedia.org/wiki/Main_Page,https://news.ycombinator.com/,https://developer.mozilla.org/en-US/," +
@@ -405,7 +406,6 @@ async function capacity() {
     "Screenshot median / max | All at once |");
   console.log("|---|---|---|---|---|---|---|---|---|---|");
   const awake = [];
-  const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
   for (let n = 1; n <= COMPUTERS; n += 1) {
     const computerId = String(n);
     const page = CAPACITY_PAGES[(n - 1) % CAPACITY_PAGES.length];
