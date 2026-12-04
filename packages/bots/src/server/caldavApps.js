@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import ICAL from "ical.js";
 import { calendarMultiGet, createObject, deleteObject, fetchCalendarObjects, fetchCalendars, updateObject } from "tsdav";
 import { ConnectedAppError, localTime, zoned } from "./connectedApps.js";
-import { headersOf, ownAddress, syncPage, textOf } from "./davCommon.js";
+import { headersOf, ownAddress, ownObject, syncPage, textOf, unlessBroken } from "./davCommon.js";
 import { calendarIncomplete } from "./googleApps.js";
 
 // A CalDAV calendar (iCloud, Fastmail, Nextcloud and any server speaking the standard, plan item 12), answering what the
@@ -23,6 +23,8 @@ const SHOWN = 250;
 
 /** An address of the account's own server, or a refusal (davCommon.js). */
 const own = (key, address) => ownAddress(key, address, "a calendar or an event", "CalDAV");
+/** One event's own file, never a whole calendar (davCommon.js `ownObject`). */
+const ownEvent = (key, address) => ownObject(key, address, { what: "a calendar or an event", one: "event", whole: "calendar", service: "CalDAV" });
 
 /** An occurrence's id: its object's address, and for one of a repeating event's, its original start. */
 const seriesOf = (eventId) => String(eventId).split("#")[0];
@@ -75,8 +77,32 @@ export function eventsOfParts(href, etag, parts, span) {
     if ((details.endDate || details.startDate).toJSDate().getTime() < from) continue;
     found.push(shaped(`${href}#${details.recurrenceId.toString()}`, details.item, details.startDate, details.endDate));
   }
-  return found;
+  return found.length < SERIES_MOST ? found : coveredTo(found, found.at(-1).start);
 }
+
+/**
+ * Events cut at a read's cap, each saying the span it really covers: up to `to`. The layer cancels only what's gone
+ * within the span an event came with (calendarSync.js `closeSeries`), so an occurrence the cap left out never looks gone.
+ * @param {Array<{ span: { from: string, to: string } }>} events
+ * @param {string} to an ISO time or a day
+ */
+export function coveredTo(events, to) {
+  const span = { from: events[0]?.span?.from, to: new Date(Date.parse(to)).toISOString() };
+  return events.map((event) => ({ ...event, span }));
+}
+
+/**
+ * The week a read's repeating dates were worked out in, kept in its place (`w<week>~<the server's token>`): a place
+ * from an earlier week is read as expired, so the calendar comes again whole and each repeating event's dates move on
+ * with the window (a month back to a year ahead), never running out once it has passed. Answers the token to ask the
+ * server from, or null when it must be read whole again.
+ */
+export const weekOf = (now = Date.now()) => Math.floor(now / (7 * DAY_MS));
+export function placeFrom(token, now = Date.now()) {
+  const [, week, kept] = /^w(\d+)~(.*)$/su.exec(String(token || "")) || [];
+  return week !== undefined && Number(week) === weekOf(now) ? kept : null;
+}
+export const placeOf = (token, now = Date.now()) => (token ? `w${weekOf(now)}~${token}` : "");
 
 /** The span a read of occurrences covers, from now. */
 export const spanFrom = (now = Date.now()) => ({
@@ -86,7 +112,7 @@ export const spanFrom = (now = Date.now()) => ({
 
 /** One object of the account's server: its text and version, or null when it's gone. */
 async function objectOf(key, href) {
-  const response = await key.fetch(own(key, href), { method: "GET", headers: headersOf(key) });
+  const response = await key.fetch(ownEvent(key, href), { method: "GET", headers: headersOf(key) });
   if (response.status === 404) return null;
   if (!response.ok) throw new ConnectedAppError(`The CalDAV server answered ${response.status} reading that event.`);
   return { data: await response.text(), etag: response.headers.get("etag") || "" };
@@ -117,7 +143,9 @@ export async function listCalendars(key) {
 export async function calendarChanges(key, { calendarId, syncToken = "", pageToken = "", pageSize = PAGE }) {
   const url = own(key, calendarId);
   const size = Math.min(Math.max(Number(pageSize) || PAGE, 1), PAGE_MOST);
-  const page = await syncPage(key, url, { syncToken, pageToken, size, own: (address) => own(key, address), service: "CalDAV" });
+  const since = syncToken ? placeFrom(syncToken) : "";
+  if (since === null) return { expired: true, events: [], nextPageToken: "", syncToken: "" };
+  const page = await syncPage(key, url, { syncToken: since, pageToken, size, own: (address) => own(key, address), service: "CalDAV" });
   if (page.expired) return { expired: true, events: [], nextPageToken: "", syncToken: "" };
   const span = spanFrom();
   const events = page.members.filter((member) => member.gone).map((member) => ({ id: member.href, cancelled: true, series: member.href, etag: "", span }));
@@ -133,10 +161,11 @@ export async function calendarChanges(key, { calendarId, syncToken = "", pageTok
     });
     for (const object of read) {
       const data = textOf(object.props?.calendarData);
-      if (data) events.push(...eventsOf(own(key, object.href), textOf(object.props?.getetag), data, span));
+      const href = own(key, object.href);
+      if (data) events.push(...unlessBroken(() => eventsOf(href, textOf(object.props?.getetag), data, span), []));
     }
   }
-  return { expired: false, events, nextPageToken: page.nextPageToken, syncToken: page.syncToken };
+  return { expired: false, events, nextPageToken: page.nextPageToken, syncToken: placeOf(page.syncToken) };
 }
 
 /** A calendar's events between two local times, as the bots' calendar tools read Google's, with its occurrences. */
@@ -148,7 +177,10 @@ async function eventsBetween(key, calendar, { from, to, timeZone }) {
     headers: headersOf(key),
     fetch: key.fetch
   });
-  return objects.flatMap((object) => eventsOf(own(key, object.url), object.etag, object.data, span))
+  return objects.flatMap((object) => {
+    const href = own(key, object.url);
+    return unlessBroken(() => eventsOf(href, object.etag, object.data, span), []);
+  })
     .filter((event) => !event.cancelled && overlaps(event, span));
 }
 
@@ -189,7 +221,9 @@ export async function getCalendarEvent(key, { calendarId, eventId, timeZone = "U
   const object = await objectOf(key, seriesOf(eventId));
   if (!object) throw new ConnectedAppError("That event isn't in the calendar any more.");
   const events = eventsOf(own(key, seriesOf(eventId)), object.etag, object.data, spanFrom());
-  const event = events.find((entry) => entry.id === eventId) || events[0];
+  const event = isOccurrence(eventId) ? events.find((entry) => entry.id === eventId) : events[0];
+  if (!event && isOccurrence(eventId)) throw new ConnectedAppError("That isn't one of its dates between a month ago and a year ahead: list the event's dates, and use the ids they give.");
+  if (!event) throw new ConnectedAppError("That repeating event has no dates between a month ago and a year ahead: see it in the calendar app.");
   return toEvent({ id: calendarId, name: "" }, event, timeZone);
 }
 
@@ -241,16 +275,17 @@ export async function changeCalendarEvent(key, { eventId, title, start, end, tim
   if (start) event.startDate = ICAL.Time.fromJSDate(new Date(timeZone ? zoned(start, timeZone) : start), true);
   if (end) event.endDate = ICAL.Time.fromJSDate(new Date(timeZone ? zoned(end, timeZone) : end), true);
   const headers = headersOf(key, { "content-type": "text/calendar; charset=utf-8" });
-  const response = await updateObject({ url: own(key, eventId), data: calendar.toString(), etag: object.etag, headers, fetch: key.fetch });
+  const url = ownEvent(key, eventId);
+  const response = await updateObject({ url, data: calendar.toString(), etag: object.etag, headers, fetch: key.fetch });
   if (response.status === 412) throw new ConnectedAppError("The event changed in the calendar meanwhile: read it again, then change it.");
   if (!response.ok) throw new ConnectedAppError(`The CalDAV server didn't take the change (it answered ${response.status}).`);
-  return { id: own(key, eventId), etag: response.headers.get("etag") || "", title: event.summary, start: whenOf(event.startDate), end: event.endDate ? whenOf(event.endDate) : "" };
+  return { id: url, etag: response.headers.get("etag") || "", title: event.summary, start: whenOf(event.startDate), end: event.endDate ? whenOf(event.endDate) : "" };
 }
 
 /** An event removed (the whole of a repeating one). */
 export async function deleteCalendarEvent(key, { eventId }) {
   if (isOccurrence(eventId)) throw new ConnectedAppError("That's one date of a repeating event: remove it in the calendar app, where its repeats are.");
-  const response = await deleteObject({ url: own(key, eventId), headers: headersOf(key), fetch: key.fetch });
+  const response = await deleteObject({ url: ownEvent(key, eventId), headers: headersOf(key), fetch: key.fetch });
   if (!response.ok && response.status !== 404) throw new ConnectedAppError(`The CalDAV server didn't remove the event (it answered ${response.status}).`);
   return { removed: true };
 }

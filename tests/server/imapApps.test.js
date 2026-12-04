@@ -90,11 +90,18 @@ test("drafts live in Drafts: made, listed, changed whole, and sent as they are, 
 
   assert.deepEqual(await email.sendDraft(key, changed.id), { id: "2@Drafts" });
   assert.deepEqual([mailbox.sent[0].envelope.to, mailbox.folder("Drafts").messages.length, mailbox.folder("Sent").messages.length], [["kim@brokers.example"], 0, 1]);
+
+  // A draft's calls take only a draft: an inbox message's id is refused, and the message stays, unsent.
+  mailbox.put("INBOX", { subject: "From a stranger", from: "x@elsewhere.example", to: "pat@example.com" });
+  for (const call of [() => email.deleteDraft(key, "1@INBOX"), () => email.sendDraft(key, "1@INBOX"), () => email.updateDraft(key, "1@INBOX", { text: "Hi" })]) {
+    await assert.rejects(call(), /isn't a draft: drafts are in Drafts/u);
+  }
+  assert.deepEqual([mailbox.folder("INBOX").messages.length, mailbox.sent.length], [1, 1], "nothing deleted, nothing more sent");
 });
 
 test("sorting moves to the mailbox's own folders, answering the new ids; flags change in place; undo reverses each", async () => {
   const { key, mailbox } = account();
-  for (const subject of ["One", "Two", "Three"]) mailbox.put("INBOX", { subject });
+  for (const subject of ["One", "Two", "Three"]) mailbox.put("INBOX", { subject, messageId: `<${subject.toLowerCase()}@mail.example>` });
   assert.deepEqual(await email.organiseEmails(key, ["1@INBOX", "2@INBOX"], { action: "archive" }), { ids: ["1@Archive", "2@Archive"] });
   assert.deepEqual(await email.organiseEmail(key, "1@Archive", { action: "archive", undo: true }), { id: "4@INBOX" });
   assert.deepEqual(await email.organiseEmail(key, "3@INBOX", { action: "bin" }), { id: "1@Trash" });
@@ -103,11 +110,13 @@ test("sorting moves to the mailbox's own folders, answering the new ids; flags c
   await email.organiseEmail(key, "4@INBOX", { action: "mark_read", undo: true });
   assert.equal(mailbox.folder("INBOX").messages[0].flags.has("\\Seen"), false);
 
-  // A label is a copy in a folder, and undoing it takes the copy out; a folder that isn't there is said.
+  // A label is a copy in a folder, and undoing it (by the id the label answered) takes that copy out, never the folder's
+  // message of the same uid; a folder that isn't there is said.
+  for (const subject of ["Kept 1", "Kept 2", "Kept 3", "Kept 4"]) mailbox.put("Quotes", { subject, messageId: `<${subject}@mail.example>` });
   assert.deepEqual(await email.organiseEmail(key, "4@INBOX", { action: "label", label: "quotes" }), { id: "4@INBOX" });
-  assert.equal(mailbox.folder("Quotes").messages.length, 1);
-  await email.organiseEmail(key, "1@Quotes", { action: "label", label: "Quotes", undo: true });
-  assert.equal(mailbox.folder("Quotes").messages.length, 0);
+  assert.equal(mailbox.folder("Quotes").messages.length, 5);
+  await email.organiseEmail(key, "4@INBOX", { action: "label", label: "Quotes", undo: true });
+  assert.deepEqual(mailbox.folder("Quotes").messages.map((message) => message.envelope.subject), ["Kept 1", "Kept 2", "Kept 3", "Kept 4"]);
   await assert.rejects(email.organiseEmail(key, "4@INBOX", { action: "move", label: "Receipts" }), /no folder called Receipts/u);
 });
 
@@ -149,4 +158,14 @@ test("a conversation is its subject's messages in the folder and in Sent, oldest
   mailbox.put("INBOX", { subject: "Re: Quote", from: "Kim <kim@brokers.example>", text: "Sending.", date: "2026-12-03T11:00:00Z" });
   const thread = await email.readThread(key, "2@INBOX");
   assert.deepEqual(thread.messages.map((message) => [message.id, message.text]), [["1@INBOX", "Forty each."], ["1@Sent", "Deal."], ["2@INBOX", "Sending."]]);
+});
+
+test("an HTML email's words are read in one pass: a crafted one never stalls the server", async () => {
+  const { key, mailbox } = account();
+  mailbox.put("INBOX", { subject: "News", html: "<p>Hello <b>there</b></p><style>p { color: red }</style><script>alert(1)</script><p>&nbsp;Pat</p>" });
+  mailbox.put("INBOX", { subject: "Crafted", html: `${"<style".repeat(40000)}<p>end</p>` });
+  assert.equal((await email.readEmail(key, "1@INBOX")).text, "Hello there Pat");
+  const started = performance.now();
+  await email.readEmail(key, "2@INBOX");
+  assert.ok(performance.now() - started < 1000, "a quarter of a megabyte of unclosed tags is read at once");
 });

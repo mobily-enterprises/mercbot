@@ -78,3 +78,31 @@ test("the bots read a feed's events between two times, in the person's zone", as
   const { events } = await ics.calendarEvents(key, { from: "2030-07-01T00:00", to: "2030-07-31T00:00", timeZone: "Europe/London" });
   assert.deepEqual(events.map((event) => [event.title, event.start, event.calendar, event.location]), [["Final", "2030-07-06T15:00+01:00", "Club fixtures", "Main pitch"]]);
 });
+
+// A read cut at its cap says how far it really covers: the layer cancels only what's gone within the span an event
+// came with (calendarSync.js `closeSeries`), so an event the cap left out must never look gone.
+test("a feed of more events than a read takes says the span it covers ends before the first left out", async () => {
+  const events = Array.from({ length: 250 }, (_, index) => [`e${index}`, [`DTSTART:${at(1 + index, 9)}`, `SUMMARY:Match ${index}`]]);
+  const { key } = served(feed(events));
+  const { events: read } = await ics.calendarChanges(key, { calendarId: LINK });
+  assert.equal(read.length, 200);
+  const firstLeftOut = Date.parse(`${at(201, 9).replace(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/u, "$1-$2-$3T$4:$5:$6Z")}`);
+  assert.ok(read.every((event) => Date.parse(event.span.to) < firstLeftOut), "the span ends before the 201st event");
+  assert.ok(read.every((event) => Date.parse(event.span.to) >= Date.parse(read.at(-1).start)), "and takes in the last one read");
+});
+
+test("a repeating event cut at a read's most occurrences says the span it covers ends at the last one read", async () => {
+  const { key } = served(feed([["daily", [`DTSTART:${at(1, 9)}`, "RRULE:FREQ=DAILY", "SUMMARY:Standup"]]]));
+  const { events: read } = await ics.calendarChanges(key, { calendarId: LINK });
+  assert.ok(read.length >= 100 && read.length <= 200);
+  const last = Math.max(...read.map((event) => Date.parse(event.start)));
+  assert.ok(read.every((event) => Date.parse(event.span.to) <= last + 1), "no day past the last one read is claimed");
+});
+
+test("a feed read in an earlier week comes again, unchanged or not, so its repeating events' dates move on", async () => {
+  const { key } = served(feed([["daily", [`DTSTART:${at(1, 9)}`, "RRULE:FREQ=DAILY", "SUMMARY:Standup"]]]));
+  const first = await ics.calendarChanges(key, { calendarId: LINK });
+  assert.equal((await ics.calendarChanges(key, { calendarId: LINK, syncToken: first.syncToken })).events.length, 0, "this week, nothing new");
+  const lastWeek = first.syncToken.replace(/^w(\d+)~/u, (_all, week) => `w${Number(week) - 1}~`);
+  assert.ok((await ics.calendarChanges(key, { calendarId: LINK, syncToken: lastWeek })).events.length > 0);
+});

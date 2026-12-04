@@ -72,3 +72,18 @@ test("an answer past the size limit fails when read, rather than being held whol
   const small = cappedFetch(async () => new Response("ok"), 1024);
   assert.equal(await (await small("https://dav.example/")).text(), "ok");
 });
+
+test("a person's server is reached over https only, each request within a time limit: a redirect to http never gets the password", async () => {
+  const sent = [];
+  const via = cappedFetch(async (url, init) => {
+    sent.push({ url: String(url), signal: init?.signal });
+    return new Response("ok");
+  });
+  await assert.rejects(via("http://dav.example/.well-known/caldav", { headers: { authorization: "Basic x" } }), { code: "integrations_dav_not_https" });
+  assert.deepEqual(sent, [], "nothing was sent");
+  await via("https://dav.example/");
+  assert.ok(sent[0].signal instanceof AbortSignal, "a request no one gave a limit gets one, so a server that never answers ends it");
+  const own = new AbortController();
+  await via("https://dav.example/", { signal: own.signal });
+  assert.equal(sent[1].signal, own.signal, "a caller's own limit is kept");
+});

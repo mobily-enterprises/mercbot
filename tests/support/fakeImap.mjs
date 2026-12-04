@@ -89,6 +89,7 @@ export function fakeMailbox({ folders = [], uidValidity = 7 } = {}) {
     if (name === "subject") return message.envelope.subject.toLowerCase().includes(String(value).toLowerCase());
     if (name === "text") return `${message.envelope.subject} ${message.text}`.toLowerCase().includes(String(value).toLowerCase());
     if (name === "threadId") return message.threadId === value;
+    if (name === "header") return Object.entries(value).every(([header, wanted]) => header.toLowerCase() === "message-id" && message.envelope.messageId === wanted);
     if (name === "gmraw") return true;
     if (name === "uid") return message.uid >= Number(String(value).split(":")[0]) || message.uid === newest;
     return false;

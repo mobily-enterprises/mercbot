@@ -2,7 +2,7 @@
 // own APIs with an hourly key from Connect apps. The key comes from this copy's own sign-in or
 // the hub's bridge; either way the calls go straight from this server to Google.
 
-import { ConnectedAppError, unlessBusy, zoned } from "./connectedApps.js";
+import { ConnectedAppError, htmlWords, unlessBusy, zoned } from "./connectedApps.js";
 import { call } from "./googleApi.js";
 
 const CALENDAR = "https://www.googleapis.com/calendar/v3";
@@ -307,8 +307,7 @@ export function bodyText(part) {
   })(part);
   const plain = all.filter((entry) => entry.type === "text/plain").map((entry) => entry.text).join("\n");
   if (plain.trim()) return plain;
-  return all.filter((entry) => entry.type === "text/html").map((entry) => entry.text).join("\n")
-    .replace(/<(style|script)[\s\S]*?<\/\1>/giu, " ").replace(/<[^>]+>/gu, " ").replace(/&nbsp;/gu, " ").replace(/[ \t]+/gu, " ").trim();
+  return htmlWords(all.filter((entry) => entry.type === "text/html").map((entry) => entry.text).join("\n"));
 }
 
 export async function readEmail(key, id) {

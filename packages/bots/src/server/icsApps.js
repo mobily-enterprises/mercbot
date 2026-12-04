@@ -1,13 +1,14 @@
 import { createHash } from "node:crypto";
-import { eventsOfParts, overlaps, partsOf, spanFrom, toEvent } from "./caldavApps.js";
+import { coveredTo, eventsOfParts, overlaps, partsOf, placeFrom, placeOf, spanFrom, toEvent } from "./caldavApps.js";
 import { ConnectedAppError, zoned } from "./connectedApps.js";
 
 // A calendar feed (ICS, plan item 12), read-only: the bots' calendar tools read it, and the calendar layer keeps its
 // events, as a Google calendar's, from the feed read whole each time (it has no changes to ask for). The feed is one
 // series to the layer (calendarSync.js `closeSeries`): every event of it comes each time it changed, at most 200 within
-// the span, so one gone from it is cancelled here; nothing is read in when the feed hasn't changed (its hash is the
-// sync token). An event's id is the feed's link and its UID (an occurrence's adds its original start), its version a
-// hash of what it says. Nothing is ever written to a feed: it changes where it's published.
+// the span, so one gone from it is cancelled here; nothing is read in when the feed hasn't changed that week (its hash,
+// marked with the week, is the sync token: a new week reads it again, so its repeating dates move on). An event's id
+// is the feed's link and its UID (an occurrence's adds its original start), its version a hash of what it says. Nothing
+// is ever written to a feed: it changes where it's published.
 
 const FEED_MOST = 200;
 const READ_ONLY = "A calendar feed is read-only here: it changes where it's published.";
@@ -35,14 +36,20 @@ async function feedOf(key) {
   return { text, name, byUid };
 }
 
-/** Every event of the feed within `span`, each an event of its UID, all of the feed's series; at most FEED_MOST. */
+/**
+ * Every event of the feed within `span`, each an event of its UID, all of the feed's series; at most FEED_MOST, the
+ * span then ending before the first one left out.
+ */
 function feedEvents(key, byUid, span) {
   const events = [];
   for (const [uid, parts] of byUid) {
     const version = hashOf(parts.map((part) => part.toString()).join("\n"));
     events.push(...eventsOfParts(`${key.api}#${encodeURIComponent(uid)}`, version, parts, span).map((event) => ({ ...event, series: key.api })));
   }
-  return events.filter((event) => overlaps(event, span)).sort((a, b) => String(a.start).localeCompare(String(b.start))).slice(0, FEED_MOST);
+  const inSpan = events.filter((event) => overlaps(event, span)).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+  if (inSpan.length <= FEED_MOST) return inSpan;
+  // Cut at the cap: the span ends just before the first event left out, so the layer never cancels it as gone.
+  return coveredTo(inSpan.slice(0, FEED_MOST), new Date(Date.parse(inSpan[FEED_MOST].start) - 1).toISOString());
 }
 
 /** The feed as one calendar, which can only be read. */
@@ -58,8 +65,10 @@ export async function listCalendars(key) {
 export async function calendarChanges(key, { calendarId, syncToken = "" }) {
   own(key, calendarId);
   const { text, byUid } = await feedOf(key);
-  const token = hashOf(text);
-  if (syncToken === token) return { expired: false, events: [], nextPageToken: "", syncToken: token };
+  // The feed's hash, marked with the week its repeating dates were worked out in: unchanged this week, nothing comes.
+  const hash = hashOf(text);
+  const token = placeOf(hash);
+  if (placeFrom(syncToken) === hash) return { expired: false, events: [], nextPageToken: "", syncToken: token };
   const span = spanFrom();
   const events = feedEvents(key, byUid, span);
   return { expired: false, events: events.length ? events : [{ id: key.api, cancelled: true, series: key.api, etag: "", span }], nextPageToken: "", syncToken: token };

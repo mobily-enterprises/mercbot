@@ -1,5 +1,5 @@
 import { imapClient, mailProblem, mailSource, smtpTransport } from "@local/account/mail-servers";
-import { ConnectedAppError } from "./connectedApps.js";
+import { ConnectedAppError, htmlWords } from "./connectedApps.js";
 
 // An Email account's mailbox (any provider, plan item 14), answering what the mail tools ask of Gmail and Outlook
 // (mailTools.js MAIL): read and search over IMAP, send through the person's own mail server over SMTP with a copy in
@@ -138,7 +138,7 @@ async function messageText(client, uid, structure) {
   if (!chosen) return "";
   const text = await partText(client, uid, chosen.part || "1");
   if (plain) return text;
-  return text.replace(/<(style|script)[\s\S]*?<\/\1>/giu, " ").replace(/<[^>]+>/gu, " ").replace(/&nbsp;/gu, " ").replace(/[ \t]+/gu, " ").trim();
+  return htmlWords(text);
 }
 
 /** Whether a message has attachments, from its structure. */
@@ -373,9 +373,21 @@ export async function createDraft(key, { to = [], cc = [], subject, text, attach
   }));
 }
 
+/**
+ * A draft's place, which must be in the Drafts folder: a draft's id is taken back from a bot or a script, and the same
+ * calls on another folder's message would delete it, or send a stranger's email on as it is.
+ */
+async function draftPlace(client, id) {
+  const place = placeOf(id);
+  const drafts = await specialFolder(client, "drafts");
+  if (place.folder !== drafts) throw new ConnectedAppError(`"${id}" isn't a draft: drafts are in ${drafts}, and their ids end in @${drafts}.`);
+  return place;
+}
+
 /** Only what's given changes; the draft is written again whole, and the old one removed. */
 export async function updateDraft(key, id, change) {
   return withMailbox(key, async (client, settings) => {
+    const { uid, folder } = await draftPlace(client, id);
     const now = await readOne(client, id, TEXT_MAX);
     const next = {
       to: change.to || list(now.to),
@@ -385,7 +397,6 @@ export async function updateDraft(key, id, change) {
       attachments: change.attachments || []
     };
     const made = await appendDraft(client, settings, next);
-    const { uid, folder } = placeOf(id);
     await client.mailboxOpen(folder);
     await client.messageDelete(String(uid), { uid: true });
     return { id: made, subject: next.subject };
@@ -394,7 +405,7 @@ export async function updateDraft(key, id, change) {
 
 export async function deleteDraft(key, id) {
   return withMailbox(key, async (client) => {
-    const { uid, folder } = placeOf(id);
+    const { uid, folder } = await draftPlace(client, id);
     await client.mailboxOpen(folder);
     await client.messageDelete(String(uid), { uid: true });
   });
@@ -403,7 +414,7 @@ export async function deleteDraft(key, id) {
 /** A saved draft sent as it is (with its files), kept in Sent, and taken out of Drafts. */
 export async function sendDraft(key, id) {
   return withMailbox(key, async (client, settings) => {
-    const { uid, folder } = placeOf(id);
+    const { uid, folder } = await draftPlace(client, id);
     await client.mailboxOpen(folder);
     const message = await client.fetchOne(String(uid), { uid: true, envelope: true, source: true }, { uid: true });
     if (!message) throw new ConnectedAppError(`There's no draft ${id} in this mailbox any more.`);
@@ -476,10 +487,20 @@ export async function organiseEmails(key, ids, { action, undo = false, label }) 
         continue;
       }
       if (action === "label" && undo) {
+        // Undone by the id the label answered (the message's own): its copy in the label's folder is the one with its
+        // Message-ID there, never the message of the same uid, which is another.
+        const messageIds = [];
+        for await (const message of client.fetch(range, { uid: true, envelope: true }, { uid: true })) {
+          if (!message.envelope?.messageId) throw new ConnectedAppError(`Email ${idOf(message.uid, folder)} has no Message-ID, so its copy can't be told apart: take it out of the folder in the mail app.`);
+          messageIds.push(message.envelope.messageId);
+        }
         const copies = await target();
         await client.mailboxOpen(copies);
-        await client.messageDelete(range, { uid: true });
-        answered.push(...uids.map((uid) => idOf(uid, copies)));
+        for (const messageId of messageIds) {
+          const found = await client.search({ header: { "message-id": messageId } }, { uid: true });
+          if (found?.length) await client.messageDelete(found.join(","), { uid: true });
+        }
+        answered.push(...uids.map((uid) => idOf(uid, folder)));
         continue;
       }
       const destination = undo ? "INBOX" : await target();

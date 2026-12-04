@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import ICAL from "ical.js";
 import { addressBookMultiGet, addressBookQuery, createObject, deleteObject, fetchAddressBooks, updateObject } from "tsdav";
 import { ConnectedAppError } from "./connectedApps.js";
-import { headersOf, ownAddress, syncPage, textOf } from "./davCommon.js";
+import { headersOf, ownAddress, ownObject, syncPage, textOf, unlessBroken } from "./davCommon.js";
 
 // A CardDAV address book (iCloud, Fastmail, Nextcloud and any server speaking the standard, plan item 12), answering what
 // the contacts layer and the bots' contact tools ask of Google's and Outlook's (docs/providers.md): its address books,
@@ -16,6 +16,8 @@ const FOUND_MOST = 10;
 const VCARD = "text/vcard; charset=utf-8";
 
 const own = (key, address) => ownAddress(key, address, "an address book or a contact", "CardDAV");
+/** One contact's own file, never a whole address book (davCommon.js `ownObject`). */
+const ownContact = (key, address) => ownObject(key, address, { what: "an address book or a contact", one: "contact", whole: "address book", service: "CardDAV" });
 
 /** A vCard's address as one line: street, town, region, postcode, country. */
 const addressLine = (adr) => (Array.isArray(adr) ? adr.slice(2).flat().filter(Boolean).join(", ") : String(adr || ""));
@@ -73,7 +75,9 @@ export async function contactChanges(key, { bookId, syncToken = "", pageToken = 
     });
     for (const card of read) {
       const data = textOf(card.props?.addressData);
-      if (data) contacts.push(contactOf(own(key, card.href), textOf(card.props?.getetag), data));
+      const href = own(key, card.href);
+      const contact = data && unlessBroken(() => contactOf(href, textOf(card.props?.getetag), data), null);
+      if (contact) contacts.push(contact);
     }
   }
   return { expired: false, contacts, nextPageToken: page.nextPageToken, syncToken: page.syncToken };
@@ -94,7 +98,9 @@ export async function findContacts(key, name) {
     for (const answer of answers) {
       const data = textOf(answer.props?.addressData);
       if (!data || found.length >= FOUND_MOST) continue;
-      const contact = contactOf(own(key, answer.href), "", data);
+      const href = own(key, answer.href);
+      const contact = unlessBroken(() => contactOf(href, "", data), null);
+      if (!contact) continue;
       found.push({ name: contact.name, emails: contact.emails, phones: contact.phones });
     }
   }
@@ -134,7 +140,7 @@ function changed(card, changes) {
 
 /** A contact changed in its address book, written only if no one changed it there meanwhile (If-Match). */
 export async function updateContact(key, { contactId, changes = {} }) {
-  const url = own(key, contactId);
+  const url = ownContact(key, contactId);
   const response = await key.fetch(url, { method: "GET", headers: headersOf(key) });
   if (response.status === 404) throw new ConnectedAppError("That contact isn't in the address book any more.");
   if (!response.ok) throw new ConnectedAppError(`The CardDAV server answered ${response.status} reading that contact.`);
@@ -161,7 +167,7 @@ export async function createContact(key, { bookId, changes = {} }) {
 
 /** A contact removed from its address book. */
 export async function deleteContact(key, { contactId }) {
-  const url = own(key, contactId);
+  const url = ownContact(key, contactId);
   const removed = await deleteObject({ url, headers: headersOf(key), fetch: key.fetch });
   if (!removed.ok && removed.status !== 404) throw new ConnectedAppError(`The CardDAV server didn't remove the contact (it answered ${removed.status}).`);
   return { id: url, removed: true };

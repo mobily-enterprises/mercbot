@@ -34,6 +34,15 @@ test("an address of another server is refused before anything is sent there with
   assert.equal(server.asked.length, 0);
 });
 
+test("an event's id is one event's file: a calendar's or the home's address is never removed or changed whole", async () => {
+  const { key, server } = account({ calendars: [{ path: "family/", name: "Family" }] });
+  for (const eventId of [FAMILY, DAV_HOME]) {
+    await assert.rejects(caldav.deleteCalendarEvent(key, { eventId }), /is a whole calendar, not one event/u);
+    await assert.rejects(caldav.changeCalendarEvent(key, { eventId, title: "Gone" }), /is a whole calendar, not one event/u);
+  }
+  assert.equal(server.asked.length, 0, "nothing is sent");
+});
+
 test("a calendar's changes come a page at a time from one token, a repeating event as its occurrences, a gone one cancelled", async () => {
   const { key, server } = account();
   server.put("/cal/pat/family/a.ics", ics("a", [`DTSTART:${at(2, 9)}`, `DTEND:${at(2, 10)}`, "SUMMARY:Dentist"]));
@@ -49,16 +58,17 @@ test("a calendar's changes come a page at a time from one token, a repeating eve
   const [dentist] = first.events;
   assert.deepEqual([dentist.id, dentist.series, dentist.start.length > 10], [`${FAMILY}a.ics`, `${FAMILY}a.ics`, true]);
 
-  // The next page reads the list again from the same place, and keeps the first page's token at the end.
+  // The next page reads the list again from the same place, and keeps the first page's token at the end, marked with
+  // the week its repeating dates were worked out in.
   const second = await caldav.calendarChanges(key, { calendarId: FAMILY, pageToken: first.nextPageToken, pageSize: 2 });
-  assert.deepEqual([second.events.map((event) => [event.title, event.start]), second.nextPageToken, second.syncToken], [[["Holiday", "2030-07-04"]], "", "tok-1"]);
+  assert.deepEqual([second.events.map((event) => [event.title, event.start]), second.nextPageToken, second.syncToken], [[["Holiday", "2030-07-04"]], "", caldav.placeOf("tok-1")]);
 
   // From a token: what changed, a gone object as one cancelled event of its series; a forgotten token is expired.
   server.state.changes = [{ href: `${FAMILY}b.ics`, gone: true }];
-  const gone = await caldav.calendarChanges(key, { calendarId: FAMILY, syncToken: "tok-1" });
+  const gone = await caldav.calendarChanges(key, { calendarId: FAMILY, syncToken: second.syncToken });
   assert.deepEqual(gone.events.map((event) => [event.id, event.cancelled, event.series]), [[`${FAMILY}b.ics`, true, `${FAMILY}b.ics`]]);
   server.state.refuseToken = "tok-0";
-  assert.deepEqual(await caldav.calendarChanges(key, { calendarId: FAMILY, syncToken: "tok-0" }), { expired: true, events: [], nextPageToken: "", syncToken: "" });
+  assert.deepEqual(await caldav.calendarChanges(key, { calendarId: FAMILY, syncToken: caldav.placeOf("tok-0") }), { expired: true, events: [], nextPageToken: "", syncToken: "" });
 });
 
 test("an event is added in UTC, changed only if no one changed it there meanwhile, and removed; one date of a series isn't", async () => {
@@ -98,4 +108,33 @@ test("the bots read a calendar's events between two times, in the person's zone,
     ["Swim", "2030-03-04T15:00+00:00", "Family", true],
     ["Swim", "2030-03-11T15:00+00:00", "Family", true]
   ]);
+});
+
+test("an event the server keeps broken is passed over: the rest of the calendar still comes, and the next read goes on", async () => {
+  const { key, server } = account();
+  server.put("/cal/pat/family/a.ics", ics("a", [`DTSTART:${at(2, 9)}`, `DTEND:${at(2, 10)}`, "SUMMARY:Dentist"]));
+  server.put("/cal/pat/family/broken.ics", "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART:not a time\r\n");
+  const page = await caldav.calendarChanges(key, { calendarId: FAMILY, pageSize: 50 });
+  assert.deepEqual(page.events.map((event) => event.title), ["Dentist"]);
+  assert.ok(page.syncToken, "its place is kept, so the next read starts after it");
+});
+
+// A repeating event's dates are worked out for a window from now (a month back to a year ahead, at most a hundred), so
+// the window has to move on: a token from an earlier week is read as expired, and the calendar comes again whole.
+test("a calendar's place from an earlier week reads it whole again, so a repeating event's dates move on with time", async () => {
+  const { key, server } = account();
+  server.put("/cal/pat/family/b.ics", ics("b", [`DTSTART:${at(-7, 15)}`, `DTEND:${at(-7, 16)}`, "RRULE:FREQ=DAILY", "SUMMARY:Standup"]));
+  const first = await caldav.calendarChanges(key, { calendarId: FAMILY, pageSize: 50 });
+  assert.match(first.syncToken, /^w\d+~/u, "the place names the week its dates were worked out in");
+  assert.equal((await caldav.calendarChanges(key, { calendarId: FAMILY, syncToken: first.syncToken })).expired, false);
+  const lastWeek = first.syncToken.replace(/^w(\d+)~/u, (_all, week) => `w${Number(week) - 1}~`);
+  assert.equal((await caldav.calendarChanges(key, { calendarId: FAMILY, syncToken: lastWeek })).expired, true);
+});
+
+test("an event's page reads one date of it, or says plainly that it has none near: never another date, never a crash", async () => {
+  const { key, server } = account();
+  server.put("/cal/pat/family/old.ics", ics("old", [`DTSTART:${at(-400, 9)}`, "RRULE:FREQ=WEEKLY;COUNT=3", "SUMMARY:Old class"]));
+  await assert.rejects(caldav.getCalendarEvent(key, { calendarId: FAMILY, eventId: `${FAMILY}old.ics` }), /no dates between a month ago and a year ahead/u);
+  server.put("/cal/pat/family/d.ics", ics("d", [`DTSTART:${at(1, 9)}`, "RRULE:FREQ=DAILY;COUNT=3", "SUMMARY:Daily"]));
+  await assert.rejects(caldav.getCalendarEvent(key, { calendarId: FAMILY, eventId: `${FAMILY}d.ics#20000101T090000Z` }), /isn't one of its dates/u);
 });

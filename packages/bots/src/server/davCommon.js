@@ -32,6 +32,37 @@ export function ownAddress(key, address, what, service) {
 }
 
 /**
+ * What one of a server's objects says, read by `read` (its iCalendar or vCard text parsed), or `none` when it can't be
+ * read: a person's server may keep one broken, which must never stop the rest of a calendar or address book coming,
+ * nor every later read at the same place. `read` only parses, so whatever it throws is the object's own fault.
+ * @template T
+ * @param {() => T} read
+ * @param {T} none
+ */
+export function unlessBroken(read, none) {
+  try {
+    return read();
+  } catch {
+    return none;
+  }
+}
+
+/**
+ * One object's address (an event's or a contact's own file) of the account's own server, or a refusal: an id is taken
+ * back from a bot or a script, and a collection's address (a calendar, an address book, the home) in its place would
+ * have a change or a removal take the collection whole. A collection's address ends in "/".
+ * @param {{ api: string }} key
+ * @param {string} address
+ * @param {{ what: string, one: string, whole: string, service: string }} words "a calendar or an event", "event",
+ *   "calendar", "CalDAV"
+ */
+export function ownObject(key, address, { what, one, whole, service }) {
+  const href = ownAddress(key, address, what, service);
+  if (new URL(href).pathname.endsWith("/")) throw new ConnectedAppError(`${href} is a whole ${whole}, not one ${one}: list its ${one}s, and use the ids they give.`);
+  return href;
+}
+
+/**
  * One page of a collection's changes (RFC 6578): from `syncToken`, or every member without one. The list of changes is
  * read again from the same token on each page and sliced by offset, so the token kept at the end is the first page's
  * and nothing changed meanwhile is lost (a member changed twice just comes twice). A refusal of the token answers for

@@ -57,6 +57,44 @@ export const unlessBusy = (fallback) => (error) => {
 };
 
 /** The most of a file one download keeps: a copy among the bot's files (drive_read) is 50 MB at most. */
+/**
+ * An HTML mail's words, as a reader takes them: its tags out, and its style and script blocks with them, in one pass
+ * over the text. A message is a stranger's, so the work stays linear in its length: a pattern that backtracks would
+ * stall the server for most of a minute on a crafted half-megabyte one.
+ * @param {string} html
+ */
+export function htmlWords(html) {
+  const text = String(html || "");
+  const lower = text.toLowerCase();
+  // Where each block's next closing tag was found (-1: none left), so the text is never searched twice for it.
+  const closes = new Map();
+  let out = "";
+  let at = 0;
+  while (at < text.length) {
+    const open = text.indexOf("<", at);
+    if (open < 0) {
+      out += text.slice(at);
+      break;
+    }
+    out += `${text.slice(at, open)} `;
+    const block = /^<(style|script)\b/u.exec(lower.slice(open, open + 8))?.[1];
+    let from = open;
+    if (block) {
+      let close = closes.get(block);
+      if (close === undefined || (close >= 0 && close < open)) close = lower.indexOf(`</${block}`, open);
+      closes.set(block, close);
+      if (close >= 0) from = close;
+    }
+    const end = text.indexOf(">", from);
+    if (end < 0) {
+      out += text.slice(open);
+      break;
+    }
+    at = end + 1;
+  }
+  return out.replace(/&nbsp;/gu, " ").replace(/[ \t]+/gu, " ").trim();
+}
+
 export const DOWNLOAD_MAX_BYTES = 50 * 1024 * 1024;
 
 /**

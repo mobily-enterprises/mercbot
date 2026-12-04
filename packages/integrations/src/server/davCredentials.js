@@ -15,6 +15,8 @@ import { ConnectionError } from "./oauth.js";
 const KEY_SECONDS = 3600;
 /** The most of one answer a server may send: a calendar's or address book's page, never a whole mailbox. */
 const ANSWER_BYTES = 8 * 1024 * 1024;
+/** The longest a person's server may take over one answer. */
+const ANSWER_SECONDS = 30;
 const SERVICE = Object.freeze({
   caldav: Object.freeze({ name: "CalDAV", what: "calendars", home: "calendar home" }),
   carddav: Object.freeze({ name: "CardDAV", what: "address books", home: "address book home" })
@@ -43,13 +45,23 @@ export function davServer(typed) {
 }
 
 /**
- * `fetch` with every answer's body cut off past `bytes`: reading more fails, in words, rather than holding it all.
+ * `fetch` for a person's own server (DAV, calendar feeds): https only, so a server's redirect or answer naming a plain
+ * http address never gets the password; each request within ANSWER_SECONDS unless the caller gives its own limit, so a
+ * server that never answers ends the sync; and every answer's body cut off past `bytes`: reading more fails, in words,
+ * rather than holding it all.
  * @param {typeof fetch} fetch
  * @param {number} bytes
  */
 export function cappedFetch(fetch, bytes = ANSWER_BYTES) {
-  return async (url, init) => {
-    const response = await fetch(url, init);
+  return async (url, init = {}) => {
+    const address = new URL(typeof url === "string" || url instanceof URL ? url : url.url);
+    if (address.protocol !== "https:") {
+      throw new ConnectionError(400, `${address.host} named a plain http address, so Mercbot sends it nothing: the server must use https.`, {
+        code: "integrations_dav_not_https",
+        params: { host: address.host }
+      });
+    }
+    const response = await fetch(url, { ...init, signal: init.signal || AbortSignal.timeout(ANSWER_SECONDS * 1000) });
     if (!response.body) return response;
     let read = 0;
     const capped = response.body.pipeThrough(new TransformStream({
@@ -104,7 +116,7 @@ export function createDavCredentials({ service, fetch: via = cappedFetch(publicF
       if (!home) throw new Error(`no ${words.home}`);
       return { label: `${values.username} at ${host}`, values: { ...values, home }, matched: [], unmatched: [], more: false };
     } catch (error) {
-      if (error?.code === "integrations_app_busy") throw error;
+      if (["integrations_app_busy", "integrations_dav_not_https"].includes(error?.code)) throw error;
       if (error?.code === "PRIVATE_ADDRESS") {
         throw new ConnectionError(400, `${host} isn't an address on the internet, so Mercbot doesn't connect to it.`, { code: "integrations_dav_not_public", params: { host } });
       }

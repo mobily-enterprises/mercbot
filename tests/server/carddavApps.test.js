@@ -27,6 +27,15 @@ test("a CardDAV account's address books are its home's, by their addresses, the 
   await assert.rejects(carddav.contactChanges(key, { bookId: "https://evil.example/book/" }), /isn't an address book or a contact of this CardDAV account/u);
 });
 
+test("a contact's id is one contact's file: an address book's or the home's address is never removed or changed whole", async () => {
+  const { key, server } = account();
+  for (const contactId of [BOOK, DAV_HOME]) {
+    await assert.rejects(carddav.deleteContact(key, { contactId }), /is a whole address book, not one contact/u);
+    await assert.rejects(carddav.updateContact(key, { contactId, changes: { name: "Gone" } }), /is a whole address book, not one contact/u);
+  }
+  assert.equal(server.asked.length, 0, "nothing is sent");
+});
+
 test("an address book's contacts come a page at a time, as the layer reads them; a gone one is removed", async () => {
   const { key, server } = account();
   server.put("/cal/pat/contacts/kim.vcf", KIM);
@@ -71,4 +80,12 @@ test("a contact is added to an address book, found by name, and removed", async 
   assert.deepEqual(await carddav.findContacts(key, "lovelace"), [{ name: "Ada Lovelace", emails: ["ada@engines.example"], phones: ["+44 20 7946 0000"] }]);
   assert.deepEqual(await carddav.deleteContact(key, { contactId: made.id }), { id: made.id, removed: true });
   assert.equal(server.objects.has(made.id), false);
+});
+
+test("a contact the server keeps broken is passed over: the rest of the address book still comes", async () => {
+  const { key, server } = account();
+  server.put("/cal/pat/contacts/kim.vcf", KIM);
+  server.put("/cal/pat/contacts/broken.vcf", "BEGIN:VCARD\r\nFN:Half\r\n");
+  const page = await carddav.contactChanges(key, { bookId: BOOK, pageSize: 50 });
+  assert.deepEqual(page.contacts.map((contact) => contact.name), ["Kim Broker"]);
 });
