@@ -137,7 +137,7 @@ test("the Calendar app links the home's calendars and changes a linked event in 
       [family, "Family", "Google", "pat@example.com", "family@group", "#9fe1e7", "t1", home.userId]
     );
     const watch = stand.asked.find((entry) => entry.action === "watch");
-    assert.match(watch.address, /^https:\/\/copy\.test\/api\/hooks\/\d+\.[\w-]+$/u);
+    assert.match(watch.address, /^https:\/\/copy\.test\/api\/hooks\/layers\/\d+\.\d+\.[\w-]+$/u);
     assert.equal(calendar.channel_id, watch.channelId);
     assert.deepEqual((await all("events")).map((event) => event.title).sort(), ["Fair", "Swim"]);
     work = String((await part("link", { provider: "Outlook", account: "pat@work.example", id: "cal-1", name: "Work", colour: "#e74856" })).id);

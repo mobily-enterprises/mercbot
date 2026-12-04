@@ -8,6 +8,7 @@ import { createAppTests } from "./appTests.js";
 import { createAppsRepository } from "./appsRepository.js";
 import { createDataGate } from "./dataGate.js";
 import { withLayerWrites } from "./layerWrites.js";
+import { createLayerSchedule } from "./layerSchedule.js";
 import { createHomeZone } from "./homeZone.js";
 import { createPractices } from "./practice.js";
 import { createRegistry } from "./registry.js";
@@ -81,7 +82,9 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
     ...Object.fromEntries(names.map((name) => [name, (ctx, ...rest) => homeZone.inHomeZone(ctx.options, () => target[name](ctx, ...rest))]))
   });
   // Write-through (D-253): a linked event's change goes to its Google or Outlook calendar first, from wherever it's made.
-  const gate = zoned(withLayerWrites(createDataGate({
+  // The layers' schedule (D-254) is made once the webhooks are, which take the gate, so the gate asks for it late.
+  let layerSchedule = null;
+  const rawGate = createDataGate({
     resources,
     repository,
     anyapi,
@@ -91,7 +94,8 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
     beforeSaveEach: (...args) => scripts.beforeSaveEach(...args),
     people,
     recordFiles: () => recordFiles
-  }), { registry, connected, systemContext }), ["read", "get", "getMany", "create", "createMany", "update", "updateMany", "markObsolete", "markObsoleteMany", "restore", "totals", "grandTotal", "count", "importRecords", "changeRecords", "attachFile", "makeDocument", "related", "activity"]);
+  });
+  const gate = zoned(withLayerWrites(rawGate, { registry, connected, systemContext, schedule: () => layerSchedule }), ["read", "get", "getMany", "create", "createMany", "update", "updateMany", "markObsolete", "markObsoleteMany", "restore", "totals", "grandTotal", "count", "importRecords", "changeRecords", "attachFile", "makeDocument", "related", "activity"]);
   const apps = createApps({ resources, records, registry, anyapi, practices, notices, homes });
   const icons = createAppIcon({ resources, apps, files: () => recordFiles });
   // Every app's bot to talk to (D-147): who it is, each person's chat with it, and what its turn is told of the app.
@@ -102,6 +106,7 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
   const computer = () => programs;
   // Addresses apps' scripts open for other services (D-213): their calls become records, which jobs take.
   const webhooks = createAppWebhooks({ resources, systemContext, gate, env });
+  layerSchedule = createLayerSchedule({ resources, gate: rawGate, registry, connected, systemContext, webhooks });
   scripts = createScripts({
     resources,
     repository,
@@ -115,7 +120,8 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
     roleOf: people.roleOf,
     computer,
     homeZone,
-    webhooks
+    webhooks,
+    layerSchedule
   });
   const connectedAccess = createAppConnectedAccess({ resources, apps, connected });
   // The home's connected mailboxes an app's email may go from (D-137), for its owners and admins to choose.
@@ -178,6 +184,8 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
     watches,
     scripts,
     webhooks,
+    // The layers' schedule (D-254): the background loop's runDue, and the notices route's address checks.
+    layerSchedule,
     connectedAccess,
     connectedMailboxes,
     installTemplate: installTemplateFor,

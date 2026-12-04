@@ -1,3 +1,4 @@
+import { homeIdOf } from "./callOptions.js";
 import { CONTACT_PROVIDERS, LINKED_BOOKS, createContactsSync } from "./contactsSync.js";
 
 // The contacts layer for apps' scripts (D-249): `addressBooks.available()`, `link({ provider, account, id, name })`,
@@ -21,8 +22,10 @@ const CATCH_UP_MOST = 3;
 /**
  * @param {object} dependencies
  * @param {{ forRun: Function }} dependencies.connectedApps scriptConnected.js
+ * @param {{ forHome: Function }} dependencies.schedule the layers' schedule (layerSchedule.js, D-254), told of each book
+ *   linked or unlinked
  */
-export function createScriptAddressBooks({ connectedApps }) {
+export function createScriptAddressBooks({ connectedApps, schedule }) {
   /**
    * One run's `addressBooks` host functions.
    * @param {object} run
@@ -44,7 +47,7 @@ export function createScriptAddressBooks({ connectedApps }) {
         return { error: String(error?.message || error), code: String(error?.code || "") };
       }
     };
-    const layer = createContactsSync({ rec, ask, budget: BUDGET[row.kind] || BUDGET.action });
+    const layer = createContactsSync({ rec, ask, schedule: schedule.forHome(homeIdOf(ctx.options), "address_books"), budget: BUDGET[row.kind] || BUDGET.action });
 
     return async (name, args) => {
       const [first] = args;

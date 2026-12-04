@@ -65,13 +65,15 @@ export function placed(event) {
  *   the home's records, as a script's `records` reads and writes them
  * @param {(calendar: { provider: string, account: string }, action: string, input: object) => Promise<any>} dependencies.ask
  *   the calendar's provider, through the connected app of its account; a refusal comes as `{ error }`
- * @param {{ address: (provider: string) => Promise<string>, token: (calendarId: string) => string }} dependencies.notices
+ * @param {{ address: (provider: string, calendarId: string) => Promise<string>, token: (calendarId: string) => string }} dependencies.notices
  *   the webhook address a provider's notices go to, and the token each notice about a calendar must carry: sealed by the
  *   server from the calendar's id, never kept anywhere a person or a script reads it
  * @param {{ pages: number, pageSize: number }} [dependencies.budget] how much one sync of a notice or a catch-up reads
+ * @param {{ note: (calendar: object) => Promise<void>, forget: (calendarId: string) => Promise<void> }} dependencies.schedule
+ *   the platform's schedule (layerSchedule.js, D-254), told of each calendar linked, kept current or unlinked
  * @param {() => Date} [dependencies.now]
  */
-export function createCalendarSync({ rec, ask, notices, budget = { pages: 4, pageSize: 50 }, now = () => new Date() }) {
+export function createCalendarSync({ rec, ask, notices, schedule, budget = { pages: 4, pageSize: 50 }, now = () => new Date() }) {
   const providerName = (calendar) => (calendar.provider === "Outlook" ? "Outlook" : "Google");
 
   /** One page of a calendar's events applied here: each made, changed or cancelled by its id. Answers how many changed. */
@@ -147,7 +149,7 @@ export function createCalendarSync({ rec, ask, notices, budget = { pages: 4, pag
    */
   async function listen(calendar) {
     await stopListening(calendar);
-    const address = await notices.address(calendar.provider);
+    const address = await notices.address(calendar.provider, calendar.id);
     const channelId = `cal-${calendar.id}-${now().getTime()}`;
     const channelToken = notices.token(calendar.id);
     const watch = await ask(calendar, "calendar_info", { action: "watch", calendarId: calendar.external_id, address, channelId, channelToken });
@@ -182,6 +184,7 @@ export function createCalendarSync({ rec, ask, notices, budget = { pages: 4, pag
     const id = known ? known.id : (await rec("create", "calendars", values)).id;
     if (known) await rec("update", "calendars", id, values);
     const calendar = await rec("get", "calendars", id);
+    await schedule.note(calendar);
     await listen(calendar);
     return { calendar, read: await sync(id) };
   }
@@ -194,6 +197,7 @@ export function createCalendarSync({ rec, ask, notices, budget = { pages: 4, pag
     const calendar = await rec("get", "calendars", calendarId);
     if (!calendar) return false;
     await stopListening(calendar);
+    await schedule.forget(calendar.id);
     await rec("update", "calendars", calendar.id, { provider: "This app", cursor: "", page_cursor: "", channel_id: "", channel_resource: "", channel_ends: null, live_problem: "" });
     return true;
   }
@@ -346,16 +350,25 @@ export function createCalendarSync({ rec, ask, notices, budget = { pages: 4, pag
   }
 
   /**
-   * Every linked calendar kept current (each 15 minutes): the ones synced longest ago first, at most `most` a run, each
-   * asked for its notices again when they end within a day or were refused, then synced, for what no notice told.
+   * One calendar kept current (D-254, the platform's schedule, and the catch-up): asked for its notices again when they
+   * end within a day or were refused, then synced, for what no notice told; a calendar no longer linked answers
+   * `{ unlinked }`. Its schedule is told of it, so one linked before the schedule joins it.
+   * @param {string} calendarId
    */
+  async function keepCurrent(calendarId) {
+    const calendar = await rec("get", "calendars", String(calendarId));
+    if (!calendar || !LINKED.includes(calendar.provider)) return { unlinked: true };
+    await schedule.note(calendar);
+    const ending = !calendar.channel_ends || Date.parse(calendar.channel_ends) < now().getTime() + DAY_MS;
+    if (!calendar.channel_id || ending) await listen(calendar);
+    return sync(calendar.id, budget);
+  }
+
+  /** Every linked calendar kept current (each 15 minutes): the ones synced longest ago first, at most `most` a run. */
   async function catchUp({ most = 3 } = {}) {
-    const linked = await rec("list", "calendars", { where: "=provider == params.google || provider == params.outlook", params: { google: "Google", outlook: "Outlook" }, sort: "synced", limit: most });
-    const soon = now().getTime() + DAY_MS;
-    for (const calendar of linked) {
-      if (!calendar.channel_id || !calendar.channel_ends || Date.parse(calendar.channel_ends) < soon) await listen(calendar);
-      await sync(calendar.id, budget);
-    }
+    const where = "=provider == params.google || provider == params.outlook";
+    const linked = await rec("list", "calendars", { where, params: { google: "Google", outlook: "Outlook" }, sort: "synced", limit: most });
+    for (const calendar of linked) await keepCurrent(calendar.id);
     return { synced: linked.map((calendar) => calendar.id) };
   }
 
@@ -395,6 +408,7 @@ export function createCalendarSync({ rec, ask, notices, budget = { pages: 4, pag
   return Object.freeze({
     available,
     takeNotices,
+    keepCurrent,
     catchUp,
     makeThere,
     chooseNewEvents,

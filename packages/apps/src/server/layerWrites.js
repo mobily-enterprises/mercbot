@@ -1,6 +1,6 @@
 import { CALENDAR_PROVIDERS, LINKED, createCalendarSync } from "./calendarSync.js";
 import { homeIdOf } from "./callOptions.js";
-import { scriptRecord, whereFor } from "./scriptChecks.js";
+import { layerAsk, layerRecords } from "./layerAccess.js";
 import { layerTableOf } from "./tableCatalog.js";
 import { GateError } from "./validate.js";
 import { isFenced } from "./visitorAccess.js";
@@ -29,48 +29,36 @@ const takesNewEvents = (tables) => tables.some((table) => !table.obsolete && tab
  * @param {{ loadTables: Function }} dependencies.registry the home's tables
  * @param {() => { run: Function }} dependencies.connected the bots' connected apps, read at call time
  * @param {(reason: string) => { forWorkspace: Function }} dependencies.systemContext
+ * @param {() => { forHome: Function }} dependencies.schedule the layers' schedule (layerSchedule.js), read at call time:
+ *   it is made after the gate it keeps
  */
-export function withLayerWrites(gate, { registry, connected, systemContext }) {
+export function withLayerWrites(gate, { registry, connected, systemContext, schedule }) {
   /** The home's table by id or key, and the home's tables. */
   async function tableOf(ctx, idOrKey) {
     const tables = await registry.loadTables(ctx.options);
     return { tables, table: tables.find((entry) => !entry.obsolete && (String(entry.id) === String(idOrKey) || entry.key === idOrKey)) };
   }
 
-  /** The home's records as the layer reads and writes them (its record calls, as a script's records give them). */
-  function recordsOf(ctx, tables) {
-    const layer = { ...ctx, layer: true };
-    const table = (key) => tables.find((entry) => !entry.obsolete && entry.key === key);
-    return async (operation, key, ...args) => {
-      const shaped = (record) => scriptRecord(table(key), record);
-      if (operation === "get") return gate.get(layer, key, String(args[0])).then(shaped, () => null);
-      if (operation === "create") return shaped(await gate.create(layer, key, args[0]));
-      if (operation === "update") return shaped(await gate.update(layer, key, String(args[0]), args[1]));
-      const { where, params, limit = READ_MOST } = args[0] || {};
-      const page = { size: Math.min(limit, READ_MOST) };
-      const { records } = await gate.read(layer, key, { where: whereFor(table(key), where, params), page });
-      return records.map(shaped);
-    };
-  }
-
+  const recordsOf = (ctx, tables) => layerRecords(gate, ctx, tables);
   /**
    * A provider's call for a calendar, as the person who linked it (or, for one linked before that was kept, the person
-   * changing it).
+   * changing it). A person's own change is theirs to make; a bot's or a script's waits for the yes its rules ask for.
    */
-  function askFor(ctx) {
-    return async (calendar, action, input) => {
-      const actorId = String(calendar.linked_by || (ctx.actor?.type === "person" ? ctx.actor.id : ""));
-      if (!actorId) return { error: "no one is kept as the person who linked this calendar: link it again on the Calendars screen" };
-      const call = { context: systemContext("the calendar layer changes a linked calendar as the person who linked it").forWorkspace(homeIdOf(ctx.options), { actorId }) };
-      // A person's own change is theirs to make; a bot's or a script's waits for the yes its approval rules ask for.
-      const asked = ctx.actor?.type === "person" ? { personAsked: true } : {};
-      try {
-        return await connected().run(call, { app: CALENDAR_PROVIDERS[calendar.provider], action, input: { ...input, ...asked }, account: calendar.account || "" }, "button", { made: [], waiting: [] });
-      } catch (error) {
-        return { error: String(error?.message || error) };
-      }
-    };
-  }
+  const askFor = (ctx) => layerAsk({ connected, systemContext }, {
+    workspaceId: homeIdOf(ctx.options),
+    actorOf: (calendar) => calendar.linked_by || (ctx.actor?.type === "person" ? ctx.actor.id : ""),
+    providers: CALENDAR_PROVIDERS,
+    personAsked: ctx.actor?.type === "person",
+    missing: "no one is kept as the person who linked this calendar: link it again on the Calendars screen"
+  });
+
+  /** The calendar layer for a call: changing, removing and making events (it opens no notices here). */
+  const calendarLayer = (ctx, tables) => createCalendarSync({
+    rec: recordsOf(ctx, tables),
+    ask: askFor(ctx),
+    notices: null,
+    schedule: schedule().forHome(homeIdOf(ctx.options), "calendars")
+  });
 
   /** The linked events among `ids`: a Map of event id → its link, in one read of links and one of calendars. */
   async function linkedEvents(ctx, tables, ids) {
@@ -108,7 +96,7 @@ export function withLayerWrites(gate, { registry, connected, systemContext }) {
     const touching = changes.filter(({ input }) => kept.managed.some((key) => Object.hasOwn(byKey(table, input), key)));
     const linked = touching.length ? await linkedEvents(ctx, tables, touching.map((change) => String(change.id))) : new Map();
     if (!linked.size) return changes.map(({ input }) => input);
-    const layer = createCalendarSync({ rec: recordsOf(ctx, tables), ask: askFor(ctx), notices: null });
+    const layer = calendarLayer(ctx, tables);
     const left = [];
     for (const { id, input } of changes) {
       if (!linked.has(String(id))) {
@@ -168,7 +156,7 @@ export function withLayerWrites(gate, { registry, connected, systemContext }) {
     const { tables, table } = await tableOf(ctx, tableIdOrKey);
     if (!isEvents(ctx, table) || !usesLayer(tables) || !takesNewEvents(tables)) return gate.create(ctx, tableIdOrKey, input, options);
     const rec = recordsOf(ctx, tables);
-    const there = await createCalendarSync({ rec, ask: askFor(ctx), notices: null }).makeThere(byKey(table, input));
+    const there = await calendarLayer(ctx, tables).makeThere(byKey(table, input));
     if (there?.notify) stopped(there);
     const record = await gate.create(ctx, tableIdOrKey, input, options);
     if (there) {

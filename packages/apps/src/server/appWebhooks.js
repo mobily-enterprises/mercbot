@@ -242,6 +242,8 @@ export function createAppWebhooks({ resources, systemContext, gate, env, now = (
   return Object.freeze({
     forRun,
     seal,
+    // The copy's public address, which the layers' notices addresses start with (layerSchedule.js, D-254).
+    base,
     echoCheck,
     receive,
     prune

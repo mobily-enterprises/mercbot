@@ -41,9 +41,11 @@ function contactValues(contact, organisations) {
  * @param {(book: { provider: string, account: string }, action: string, input: object) => Promise<any>} dependencies.ask
  *   the book's provider, through the connected app of its account; a refusal comes as `{ error }`
  * @param {{ pages: number, pageSize: number }} [dependencies.budget] how much one sync reads
+ * @param {{ note: (book: object) => Promise<void>, forget: (bookId: string) => Promise<void> }} dependencies.schedule
+ *   the platform's schedule (layerSchedule.js, D-254), told of each book linked or unlinked
  * @param {() => Date} [dependencies.now]
  */
-export function createContactsSync({ rec, ask, budget = { pages: 4, pageSize: 50 }, now = () => new Date() }) {
+export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pageSize: 50 }, now = () => new Date() }) {
   /** The home's organisations by name for a page's contacts, the ones it lacks made. */
   async function organisationsFor(contacts) {
     const names = [...new Set(contacts.map((contact) => contact.organisation).filter(Boolean))];
@@ -159,13 +161,16 @@ export function createContactsSync({ rec, ask, budget = { pages: 4, pageSize: 50
     const values = { name, provider, account, external_id: externalId, cursor: "", page_cursor: "", contacts_in: 0, problem: "", ...(linkedBy ? { linked_by: linkedBy } : {}) };
     const id = known ? known.id : (await rec("create", "address_books", values)).id;
     if (known) await rec("update", "address_books", id, values);
-    return { book: await rec("get", "address_books", id), read: await sync(id) };
+    const book = await rec("get", "address_books", id);
+    await schedule.note(book);
+    return { book, read: await sync(id) };
   }
 
   /** A book unlinked: nothing more comes from it, and its contacts stay here as the home's own. */
   async function unlink(bookId) {
     const book = await rec("get", "address_books", bookId);
     if (!book) return false;
+    await schedule.forget(book.id);
     await rec("update", "address_books", book.id, { provider: "This app", cursor: "", page_cursor: "" });
     return true;
   }

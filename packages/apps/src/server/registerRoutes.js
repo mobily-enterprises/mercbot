@@ -90,6 +90,24 @@ const answerWebhook = (webhooks) => async (request, reply) => {
   }
 };
 
+/** Where Google's and Outlook's notices of a linked calendar come (D-254). */
+const LAYER_HOOK_PATH = "/api/hooks/layers/:token";
+
+/**
+ * A notice at a linked calendar's address (D-254): 202 once its turn is brought forward, 404 for an address the server
+ * didn't seal; Microsoft Graph's check of the address answered with its code as plain text, nothing changed.
+ * @param {{ addressed: (token: string) => object | null, notice: (token: string) => Promise<boolean> }} schedule
+ */
+const answerLayerNotice = (schedule) => async (request, reply) => {
+  const missing = { error: "There is no calendar at this address.", code: "apps_layer_hook_missing" };
+  if (request.query?.validationToken !== undefined) {
+    const code = String(request.query.validationToken ?? "");
+    if (!schedule.addressed(request.params.token) || !code || code.length > 1024) return reply.code(404).send(missing);
+    return reply.code(200).header("content-type", "text/plain; charset=utf-8").header("x-content-type-options", "nosniff").send(code);
+  }
+  return (await schedule.notice(request.params.token)) ? reply.code(202).send({}) : reply.code(404).send(missing);
+};
+
 /** How long one Update all request goes on starting updates: less than a proxy waits for an answer. */
 const UPDATE_ALL_MS = 20_000;
 
@@ -224,6 +242,9 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
   // table at once, or 404, 413, 415 (refuseBodyType), 429 or a repeat's 200, never a bot or the AI.
   const hook = Object.freeze({ auth: "public", csrfProtection: false, bodyLimit: WEBHOOK_BODY_LIMIT + 1024 });
   router.register("POST", WEBHOOK_PATH, hook, answerWebhook(webhooks));
+  // A provider's notice that a linked calendar changed (D-254, layerSchedule.js): no session, the address is its key;
+  // its turn on the layers' schedule brought forward, or 404. Microsoft's check of the address has its code back.
+  router.register("POST", LAYER_HOOK_PATH, hook, answerLayerNotice(appsRuntime.layerSchedule));
   /** Routes for one app answer "not found" when the home has no such app. */
   const appRoute = (work) => handle(async (request, ctx) => {
     await apps.find(request.params.slug, ctx.options);

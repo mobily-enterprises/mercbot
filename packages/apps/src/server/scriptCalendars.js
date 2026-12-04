@@ -1,4 +1,5 @@
 import { CALENDAR_PROVIDERS, LINKED, createCalendarSync } from "./calendarSync.js";
+import { homeIdOf } from "./callOptions.js";
 
 // The calendar layer for apps' scripts (D-246): `calendars.available()`, `link({ provider, account, id, name, colour })`,
 // `unlink(id)`, `sync(id)`, `newEvents(id)` (the calendar new events go to, D-253), `change(eventId, values)`,
@@ -16,15 +17,15 @@ const BUDGET = Object.freeze({
 });
 /** The calendars a catch-up brings up to date in one run. */
 const CATCH_UP_MOST = 3;
-/** Where a provider's notices land: the shared table each call becomes a record of (D-213). */
-const NOTICES_TABLE = "calendar_notices";
 
 /**
  * @param {object} dependencies
  * @param {{ forRun: Function }} dependencies.connectedApps scriptConnected.js
  * @param {{ seal: (text: string) => string }} dependencies.webhooks appWebhooks.js, which seals a calendar's token
+ * @param {{ forHome: Function, address: Function }} dependencies.schedule the layers' schedule (layerSchedule.js, D-254):
+ *   told of each calendar linked or unlinked, and the address its notices go to
  */
-export function createScriptCalendars({ connectedApps, webhooks }) {
+export function createScriptCalendars({ connectedApps, webhooks, schedule }) {
   /**
    * One run's `calendars` host functions.
    * @param {object} run
@@ -33,10 +34,10 @@ export function createScriptCalendars({ connectedApps, webhooks }) {
    * @param {{ kind: string }} run.row the script's
    * @param {(group: string, name: string, args: unknown[]) => Promise<any>} run.call the run's host as the layer
    *   (scriptLayers.js: its writes pass the layers' locks, D-252), its record calls as many as the run's
-   * @param {(operation: string, args: unknown[]) => Promise<any>} run.webhookCall the run's webhooks host
    * @param {(ctx: object, row: object) => Promise<{ id: string } | null>} run.personOfRun the run's person (scriptPeople.js)
    */
-  function forRun({ ctx, limits, row, call, webhookCall, personOfRun }) {
+  function forRun({ ctx, limits, row, call, personOfRun }) {
+    const homeId = homeIdOf(ctx.options);
     const records = (operation, ...args) => call("records", operation, args);
     const connectedCall = connectedApps.forRun(ctx, { ...limits, connected: CALENDAR_CALLS }, row);
     // A provider's refusal is the calendar's problem, said in words, never a failed run.
@@ -48,12 +49,13 @@ export function createScriptCalendars({ connectedApps, webhooks }) {
       }
     };
     const notices = {
-      address: (provider) => webhookCall("address", [`calendar_${provider.toLowerCase()}`, { table: NOTICES_TABLE }]),
+      // The platform's address for the calendar (D-254), whose notices bring its turn on the schedule forward.
+      address: (_provider, calendarId) => schedule.address(homeId, calendarId),
       // Sealed from the calendar's record, whose id no other calendar of any home has, so a notice naming another
       // calendar proves nothing; any app of the home using the shared calendars checks it alike.
       token: (calendarId) => webhooks.seal(`calendar ${calendarId}`)
     };
-    const layer = createCalendarSync({ rec: records, ask, notices, budget: BUDGET[row.kind] || BUDGET.action });
+    const layer = createCalendarSync({ rec: records, ask, notices, schedule: schedule.forHome(homeId, "calendars"), budget: BUDGET[row.kind] || BUDGET.action });
 
     return async (name, args) => {
       const [first, second] = args;

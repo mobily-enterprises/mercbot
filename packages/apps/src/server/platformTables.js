@@ -12,6 +12,7 @@ import {
   appWebAccessResource,
   appWebhookCallResource,
   appWebhookResource,
+  layerLinkResource,
   auditEventResource
 } from "./tableResources.js";
 import { likeLiteral } from "@local/account/like-literal";
@@ -273,6 +274,8 @@ const PLATFORM_OWNS = Object.freeze([
       receivedBefore: { type: "dateTime", actualField: "receivedAt", filterOperator: "<" }
     }
   },
+  // The layers' schedule (layerSchedule.js): the links whose turn has come, by ix_layer_links_due.
+  { resource: layerLinkResource, searchSchema: { due: hasCome("nextSyncAt") } },
   // An app's send counts by day (appSending.js): those past their days, removed.
   { resource: appSendCountResource, searchSchema: { dayBefore: { type: "date", actualField: "day", filterOperator: "<" } } },
   // The web addresses a home lets its scripts reach, looked up by origin (webAccess.js).

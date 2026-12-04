@@ -1,0 +1,50 @@
+import { scriptRecord, whereFor } from "./scriptChecks.js";
+
+// How the platform's layer work (layerWrites.js, layerSchedule.js) reaches a home (D-253, D-254): its records as the
+// layer (`ctx.layer`, which the layers' locks let through, D-252), shaped as a script's records are, which the layers
+// read and write; and a provider, through the bots' connected apps, as a person of the home.
+
+const READ_MOST = 100;
+
+/**
+ * The home's records as the layer reads and writes them: (operation, tableKey, ...args) for get, list, create, update.
+ * @param {object} gate the data gate, unwrapped
+ * @param {object} ctx the caller's
+ * @param {object[]} tables the home's
+ */
+export function layerRecords(gate, ctx, tables) {
+  const layer = { ...ctx, layer: true };
+  const table = (key) => tables.find((entry) => !entry.obsolete && entry.key === key);
+  return async (operation, key, ...args) => {
+    const shaped = (record) => scriptRecord(table(key), record);
+    if (operation === "get") return gate.get(layer, key, String(args[0])).then(shaped, () => null);
+    if (operation === "create") return shaped(await gate.create(layer, key, args[0]));
+    if (operation === "update") return shaped(await gate.update(layer, key, String(args[0]), args[1]));
+    const { where, params, limit = READ_MOST } = args[0] || {};
+    const page = { size: Math.min(limit, READ_MOST) };
+    const { records } = await gate.read(layer, key, { where: whereFor(table(key), where, params), page });
+    return records.map(shaped);
+  };
+}
+
+/**
+ * A provider's call for a calendar or an address book (`owner`: its provider and account), as the person `actorOf(owner)`
+ * of the home, through the bots' connected apps; a refusal comes as `{ error }`. `personAsked`: the change is that
+ * person's own; otherwise it waits for the yes their approval rules ask for.
+ * @param {{ connected: () => { run: Function }, systemContext: Function }} parts
+ * @param {{ workspaceId: string, actorOf: (owner: object) => string, providers: Record<string, string>, personAsked?: boolean,
+ *   missing: string }} how `missing`: the words when no one is kept to act as
+ */
+export function layerAsk({ connected, systemContext }, { workspaceId, actorOf, providers, personAsked = false, missing }) {
+  return async (owner, action, input) => {
+    const actorId = String(actorOf(owner) || "");
+    if (!actorId) return { error: missing };
+    const call = { context: systemContext("a layer keeps a linked calendar or address book as the person who linked it").forWorkspace(workspaceId, { actorId }) };
+    const request = { app: providers[owner.provider], action, input: { ...input, ...(personAsked ? { personAsked: true } : {}) }, account: owner.account || "" };
+    try {
+      return await connected().run(call, request, "button", { made: [], waiting: [] });
+    } catch (error) {
+      return { error: String(error?.message || error) };
+    }
+  };
+}

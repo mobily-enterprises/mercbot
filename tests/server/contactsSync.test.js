@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createContactsSync } from "../../packages/apps/src/server/contactsSync.js";
 
+/** The layers' schedule (layerSchedule.js, D-254), standing in: each calendar or book it is told of, kept. */
+const SCHEDULE = Object.freeze({ noted: [], forgotten: [], note: async (record) => { SCHEDULE.noted.push(String(record.id)); }, forget: async (id) => { SCHEDULE.forgotten.push(String(id)); } });
+
 // The contacts layer's sync (D-249) on an in-memory home (the shared address_books, contact_sources, contacts and
 // organisations tables, read and written as a script's records are) and a stand-in provider answering contacts_info as
 // Google and Outlook do.
@@ -65,7 +68,7 @@ test("a linked book comes in whole: each contact with its source, an organisatio
   const { ask, asked } = provider({
     changes: { contacts: [person("a", "1", { organisation: "Acme", role: "Buyer" }), person("b", "1", { organisation: "Acme" })], nextPageToken: "", syncToken: "s1" }
   });
-  const { book, read } = await createContactsSync({ rec, ask, now: NOW }).link(GOOGLE);
+  const { book, read } = await createContactsSync({ schedule: SCHEDULE, rec, ask, now: NOW }).link(GOOGLE);
   assert.deepEqual(read, { changed: 2, done: true, total: 2 });
   assert.deepEqual(asked.map((entry) => [entry.account, entry.bookId, entry.syncToken]), [[GOOGLE.account, "contactGroups/myContacts", ""]]);
   const [acme] = live("organisations");
@@ -83,7 +86,7 @@ test("each book's entry is a contact of its own: never merged with one the home 
   const { rec, live } = home();
   await rec("create", "contacts", { name: "Ana (from the shop)", email: "ana@example.com" });
   const ana = { contacts: [person("x", "1", { name: "Ana Ruiz", emails: ["ana@example.com"] }), person("y", "1", { name: "Ana R.", emails: ["ana@example.com"] })], nextPageToken: "", syncToken: "s" };
-  const sync = createContactsSync({ rec, ask: provider({ changes: ana }).ask, now: NOW });
+  const sync = createContactsSync({ schedule: SCHEDULE, rec, ask: provider({ changes: ana }).ask, now: NOW });
   await sync.link(GOOGLE);
   await sync.link(OUTLOOK);
   assert.deepEqual(live("contacts").map((contact) => contact.name), ["Ana (from the shop)", "Ana Ruiz", "Ana R.", "Ana Ruiz", "Ana R."]);
@@ -93,7 +96,7 @@ test("each book's entry is a contact of its own: never merged with one the home 
 test("a change in its book comes in to its contact; a version already kept changes nothing", async () => {
   const { rec, live } = home();
   let contacts = [person("ana", "1"), person("bo", "1")];
-  const sync = createContactsSync({ rec, ask: provider({ changes: () => ({ contacts, nextPageToken: "", syncToken: "s" }) }).ask, now: NOW });
+  const sync = createContactsSync({ schedule: SCHEDULE, rec, ask: provider({ changes: () => ({ contacts, nextPageToken: "", syncToken: "s" }) }).ask, now: NOW });
   const { book } = await sync.link(GOOGLE);
   contacts = [person("ana", "2", { name: "Ana Changed" }), person("bo", "1")];
   assert.equal((await sync.sync(book.id)).changed, 1);
@@ -106,7 +109,7 @@ test("a contact its book no longer has is put away with its source; the rest sta
   const { rec, live } = home();
   await rec("create", "contacts", { name: "Home's own" });
   let contacts = [person("ana", "1"), person("bo", "1")];
-  const sync = createContactsSync({ rec, ask: provider({ changes: () => ({ contacts, nextPageToken: "", syncToken: "s" }) }).ask, now: NOW });
+  const sync = createContactsSync({ schedule: SCHEDULE, rec, ask: provider({ changes: () => ({ contacts, nextPageToken: "", syncToken: "s" }) }).ask, now: NOW });
   const { book } = await sync.link(GOOGLE);
   contacts = [gone("ana")];
   await sync.sync(book.id);
@@ -124,7 +127,7 @@ test("a book reads a page at a time, its place kept; a forgotten cursor reads it
       return input.syncToken === "s1" ? { expired: true } : pages[input.pageToken];
     }
   });
-  const sync = createContactsSync({ rec, ask, budget: { pages: 1, pageSize: 50 }, now: NOW });
+  const sync = createContactsSync({ schedule: SCHEDULE, rec, ask, budget: { pages: 1, pageSize: 50 }, now: NOW });
   const { book, read } = await sync.link(GOOGLE);
   assert.deepEqual(read, { changed: 1, done: false, total: 1 });
   assert.equal(live("address_books")[0].page_cursor, "p2");
@@ -138,7 +141,7 @@ test("a book reads a page at a time, its place kept; a forgotten cursor reads it
 
 test("unlinked, nothing more is read and the contacts stay the home's", async () => {
   const { rec, live } = home();
-  const sync = createContactsSync({ rec, ask: provider({ changes: { contacts: [person("a", "1")], nextPageToken: "", syncToken: "s" } }).ask, now: NOW });
+  const sync = createContactsSync({ schedule: SCHEDULE, rec, ask: provider({ changes: { contacts: [person("a", "1")], nextPageToken: "", syncToken: "s" } }).ask, now: NOW });
   const { book } = await sync.link(GOOGLE);
   assert.equal(await sync.unlink(book.id), true);
   assert.deepEqual(await sync.sync(book.id), { changed: 0, done: true, total: 0, unlinked: true });
@@ -155,7 +158,7 @@ test("the picker lists each account's books with how a linked one's reading stan
     Google: { accounts: [{ account: GOOGLE.account, books: [{ id: "contactGroups/myContacts", name: "My Contacts", count: 120, primary: true }, { id: "contactGroups/work", name: "Work", count: 12, primary: false }] }] },
     Outlook: { error: "There's no connected contacts account." }
   };
-  const sync = createContactsSync({ rec, ask: (book, action, input) => (input.action === "books" ? answers[book.provider] : ask(book, action, input)), budget: { pages: 1, pageSize: 50 }, now: NOW });
+  const sync = createContactsSync({ schedule: SCHEDULE, rec, ask: (book, action, input) => (input.action === "books" ? answers[book.provider] : ask(book, action, input)), budget: { pages: 1, pageSize: 50 }, now: NOW });
   const { book } = await sync.link({ ...GOOGLE, externalId: "contactGroups/work", name: "Work" });
   assert.deepEqual(await sync.available(), {
     books: [
@@ -171,7 +174,7 @@ test("a page costs the same few calls however many contacts it holds: never a ca
     const { rec, calls } = home();
     await rec("create", "contacts", { name: "Already here", email: "p0@example.com" });
     const contacts = Array.from({ length: size }, (_, index) => person(`p${index}`, "1", { organisation: `Org ${index % 3}` }));
-    await createContactsSync({ rec, ask: provider({ changes: { contacts, nextPageToken: "", syncToken: "s" } }).ask, now: NOW }).link(GOOGLE);
+    await createContactsSync({ schedule: SCHEDULE, rec, ask: provider({ changes: { contacts, nextPageToken: "", syncToken: "s" } }).ask, now: NOW }).link(GOOGLE);
     return calls.length - 1;
   };
   assert.equal(await callsFor(50), await callsFor(5));

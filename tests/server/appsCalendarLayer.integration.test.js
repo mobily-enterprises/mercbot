@@ -9,6 +9,7 @@ import { createScripts } from "../../packages/apps/src/server/scripts.js";
 import { createWatches } from "../../packages/apps/src/server/watches.js";
 import { createAppWebhooks } from "../../packages/apps/src/server/appWebhooks.js";
 import { createLayerParts } from "../../packages/apps/src/server/layerParts.js";
+import { createLayerSchedule } from "../../packages/apps/src/server/layerSchedule.js";
 
 // The calendar layer (D-246) as an app's scripts use it, on the test database: `calendars.available()` lists the home's
 // Google and Outlook calendars the app may use, `calendars.link` links one into the home's shared calendars with its
@@ -82,7 +83,8 @@ test("an app's scripts list, link and keep a calendar in sync through the calend
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { trustMs: Infinity, beforeSave: (...args) => scripts.beforeSave(...args) });
   const env = testServerEnv({ APP_ENV: "test", APP_PUBLIC_URL: "https://copy.test", AUTH_LOCAL_SESSION_SECRET: "calendar layer test secret" });
   const webhooks = createAppWebhooks({ resources, systemContext, gate, env });
-  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env, homeBots: async () => [], connected: () => google, webhooks });
+  const schedule = createLayerSchedule({ resources, gate, registry, connected: () => google, systemContext, webhooks });
+  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env, homeBots: async () => [], connected: () => google, webhooks, layerSchedule: schedule });
   cleanup.after(() => scripts.close());
   const owner = { type: "person", id: String(userId), name: "Pat" };
   const events = catalog("events");
@@ -119,8 +121,12 @@ test("an app's scripts list, link and keep a calendar in sync through the calend
   assert.deepEqual([calendar.name, calendar.provider, calendar.account, calendar.external_id, calendar.colour, calendar.cursor, String(calendar.linked_by.id)], ["Family", "Google", "pat@example.com", "family@group", "#9fe1e7", "t1", String(userId)]);
   assert.deepEqual((await read("events")).map((record) => byKey("events", record).title).sort(), ["Fair", "Swim"]);
   const watch = google.asked.find((request) => request.input.action === "watch");
-  assert.match(watch.input.address, /^https:\/\/copy\.test\/api\/hooks\/\d+\.[\w-]+$/u);
-  assert.equal((await knex("app_webhooks").where({ app_id: app.id }).select("name")).map((row) => row.name).join(), "calendar_google");
+  // The platform's address for this calendar's notices (D-254), not an app's; the calendar is on the layers' schedule.
+  assert.equal(watch.input.address.split(".").slice(0, -1).join("."), `https://copy.test/api/hooks/layers/${home.workspaceId}.${calendar.id}`);
+  assert.equal(await knex("app_webhooks").where({ app_id: app.id }).count("* as n").then(([row]) => Number(row.n)), 0);
+  assert.deepEqual(await knex("layer_links").where({ workspace_id: home.workspaceId }).select("kind", "record_id", "linked_by_user_id").then((rows) => rows.map((row) => [row.kind, row.record_id, String(row.linked_by_user_id)])), [
+    ["calendars", calendar.id, String(userId)]
+  ]);
   assert.ok(watch.input.channelToken.length > 20, "a sealed token, which no record keeps");
   assert.ok(!JSON.stringify(await read("calendars")).includes(watch.input.channelToken));
   assert.equal((await press("pick")).calendars[0].linked, calendar.id, "the picker shows it linked");
@@ -140,16 +146,13 @@ test("an app's scripts list, link and keep a calendar in sync through the calend
   assert.deepEqual(runs.map((run) => [run.ok, run.error ?? null]), [[true, null], [true, null]]);
   assert.ok((await read("events")).some((record) => byKey("events", record).title === "Swim at 4"), "the sealed token's notice synced it");
 
-  // Microsoft checks an Outlook calendar's address before sending: only that open address echoes its code.
+  // An Outlook calendar's notices come to its own sealed address on the platform; a forged one, or another home's, is no address.
   await press("link_one", { provider: "Outlook", account: "pat@work.example", id: "cal-1", name: "Work" });
   const outlook = google.asked.findLast((request) => request.app === "outlook" && request.input.action === "watch").input.address;
-  const tokenOf = (address) => address.split("/api/hooks/")[1];
-  assert.equal(await webhooks.echoCheck(tokenOf(outlook), "Validation: 1"), "Validation: 1");
-  const missing = { statusCode: 404, code: "apps_webhook_missing" };
-  await assert.rejects(webhooks.echoCheck(tokenOf(watch.input.address), "Validation: 1"), missing, "Google's address answers no such check");
-  await assert.rejects(webhooks.echoCheck(`${tokenOf(outlook)}x`, "Validation: 1"), missing, "nor a forged address");
-  await assert.rejects(webhooks.echoCheck(tokenOf(outlook), "x".repeat(1025)), { statusCode: 400, code: "apps_webhook_check" });
-  assert.equal(await knex("app_webhook_calls").count("* as n").then(([row]) => Number(row.n)), 0, "a check is no call");
+  const tokenOf = (address) => address.split("/api/hooks/layers/")[1];
+  assert.deepEqual(schedule.addressed(tokenOf(outlook)), { workspaceId: home.workspaceId, calendarId: tokenOf(outlook).split(".")[1] });
+  assert.equal(schedule.addressed(`${tokenOf(outlook)}x`), null, "a forged seal");
+  assert.equal(schedule.addressed(tokenOf(outlook).replace(/^\d+/u, "999999")), null, "another home's");
 
   // The ready-made Calendars part asks the same layer as the member using the app, only where its screen has the part.
   const first = "calendars";

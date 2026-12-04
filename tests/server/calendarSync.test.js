@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createCalendarSync, placed } from "../../packages/apps/src/server/calendarSync.js";
 
+/** The layers' schedule (layerSchedule.js, D-254), standing in: each calendar or book it is told of, kept. */
+const SCHEDULE = Object.freeze({ noted: [], forgotten: [], note: async (record) => { SCHEDULE.noted.push(String(record.id)); }, forget: async (id) => { SCHEDULE.forgotten.push(String(id)); } });
+
 // The calendar layer's sync (D-246) on an in-memory home (the shared calendars, calendar_events and events tables, read
 // and written as a script's records are) and a stand-in provider answering calendar_info as Google and Outlook do.
 
@@ -49,7 +52,7 @@ function provider(answers) {
   return { asked, ask };
 }
 
-const notices = { address: async (name) => `https://copy.test/api/hooks/${name}`, token: (channelId) => `sealed:${channelId}` };
+const notices = { address: async (provider) => `https://copy.test/api/hooks/${provider}`, token: (channelId) => `sealed:${channelId}` };
 const NOW = () => new Date("2030-03-01T09:00:00Z");
 const event = (id, etag, extra = {}) => ({ id, etag, cancelled: false, title: `Event ${id}`, start: "2030-03-04T15:00:00Z", end: "2030-03-04T16:00:00Z", location: "", description: "", ...extra });
 
@@ -64,7 +67,7 @@ test("linking a calendar makes it here, asks for its notices with a sealed token
     watch: { channelId: "sub-9", resourceId: "/me/calendars/c1/events", ends: "2030-03-04T00:00:00.000Z" },
     changes: { expired: false, events: [event("e1", "v1"), event("e2", "v1", { start: "2030-03-05", end: "2030-03-06" })], nextPageToken: "", syncToken: "s1" }
   });
-  const layer = createCalendarSync({ rec, ask, notices, now: NOW });
+  const layer = createCalendarSync({ schedule: SCHEDULE, rec, ask, notices, now: NOW });
   const { calendar, read } = await layer.link({ provider: "Outlook", account: "pat@work.example", externalId: "c1", name: "Work", colour: "#e74856", linkedBy: "7" });
   assert.deepEqual(read, { changed: 2, done: true, total: 2 });
   const kept = tables.calendars.get(calendar.id);
@@ -87,7 +90,7 @@ test("a sync changes only what changed, cancels what went, and reads everything 
   const { tables, rec } = home();
   let answer = { expired: false, events: [event("e1", "v1"), event("e2", "v1")], nextPageToken: "", syncToken: "s1" };
   const { asked, ask } = provider({ watch: { channelId: "ch" }, changes: (input) => (input.syncToken === "gone" ? { expired: true } : answer) });
-  const layer = createCalendarSync({ rec, ask, notices, now: NOW });
+  const layer = createCalendarSync({ schedule: SCHEDULE, rec, ask, notices, now: NOW });
   const { calendar } = await layer.link({ provider: "Google", account: "pat@example.com", externalId: "fam@group", name: "Family" });
   const before = [...tables.events.values()].map((row) => ({ ...row }));
 
@@ -115,7 +118,7 @@ test("a sync keeps its page when it runs out of pages, and the next one carries 
       ? { expired: false, events: [event("e2", "v1")], nextPageToken: "", syncToken: "s1" }
       : { expired: false, events: [event("e1", "v1")], nextPageToken: "p2", syncToken: "" })
   });
-  const layer = createCalendarSync({ rec, ask, notices, now: NOW });
+  const layer = createCalendarSync({ schedule: SCHEDULE, rec, ask, notices, now: NOW });
   // A calendar already linked, read for the first time a page at a time.
   const calendar = await rec("create", "calendars", { name: "Family", provider: "Google", account: "pat@example.com", external_id: "fam@group", cursor: "", page_cursor: "", events_in: 0 });
   assert.deepEqual(await layer.sync(calendar.id, { pages: 1 }), { changed: 1, done: false, total: 1 });
@@ -127,7 +130,7 @@ test("a sync keeps its page when it runs out of pages, and the next one carries 
 test("a provider's refusal is the calendar's problem, in words, and its notices' refusal is its live problem", async () => {
   const { tables, rec } = home();
   const { ask } = provider({ watch: { error: "Subscription validation failed." }, changes: { error: "The account was signed out." } });
-  const layer = createCalendarSync({ rec, ask, notices, now: NOW });
+  const layer = createCalendarSync({ schedule: SCHEDULE, rec, ask, notices, now: NOW });
   const { calendar, read } = await layer.link({ provider: "Outlook", account: "pat@work.example", externalId: "c1", name: "Work" });
   assert.equal(read.problem, "Syncing with Outlook failed: The account was signed out. It's tried again every 15 minutes.");
   assert.equal(tables.calendars.get(calendar.id).live_problem, "Outlook won't send changes, so they come in every 15 minutes, and it's asked again within the hour: Subscription validation failed.");
@@ -142,7 +145,7 @@ test("a linked event changes in its provider first, and here only once it took t
     change_calendar_event: () => reply,
     delete_calendar_event: () => reply
   });
-  const layer = createCalendarSync({ rec, ask, notices, now: NOW });
+  const layer = createCalendarSync({ schedule: SCHEDULE, rec, ask, notices, now: NOW });
   await layer.link({ provider: "Google", account: "pat@example.com", externalId: "fam@group", name: "Family" });
   const [timed, allDay] = [...tables.events.keys()];
 
@@ -167,7 +170,7 @@ test("a linked event changes in its provider first, and here only once it took t
 test("an event of an unlinked calendar, or of none, changes here alone; unlinking stops the notices and keeps the events", async () => {
   const { tables, rec } = home();
   const { asked, ask } = provider({ watch: { channelId: "ch-1", resourceId: "res-1" }, changes: { expired: false, events: [event("e1", "v1")], nextPageToken: "", syncToken: "s1" } });
-  const layer = createCalendarSync({ rec, ask, notices, now: NOW });
+  const layer = createCalendarSync({ schedule: SCHEDULE, rec, ask, notices, now: NOW });
   const { calendar } = await layer.link({ provider: "Google", account: "pat@example.com", externalId: "fam@group", name: "Family" });
   const [id] = tables.events.keys();
   assert.equal(await layer.unlink(calendar.id), true);
@@ -184,7 +187,7 @@ test("a notice syncs the calendar it names once, only with that calendar's own s
   const { tables, rec } = home();
   let changes = { expired: false, events: [], nextPageToken: "", syncToken: "s1" };
   const { asked, ask } = provider({ watch: (input) => ({ channelId: input.channelId.startsWith("cal-1") ? "goog-ch" : "sub-9" }), changes: () => changes });
-  const layer = createCalendarSync({ rec, ask, notices, now: NOW });
+  const layer = createCalendarSync({ schedule: SCHEDULE, rec, ask, notices, now: NOW });
   const google = (await layer.link({ provider: "Google", account: "pat@example.com", externalId: "fam@group", name: "Family" })).calendar;
   const outlook = (await layer.link({ provider: "Outlook", account: "pat@work.example", externalId: "c1", name: "Work" })).calendar;
   changes = { expired: false, events: [event("e9", "v1")], nextPageToken: "", syncToken: "s2" };
@@ -204,7 +207,7 @@ test("a notice syncs the calendar it names once, only with that calendar's own s
 test("the catch-up asks again for notices that end within a day or were refused, then syncs the calendars synced longest ago", async () => {
   const { tables, rec } = home();
   const { asked, ask } = provider({ watch: { channelId: "renewed", ends: "2030-03-08T00:00:00.000Z" }, changes: { expired: false, events: [], nextPageToken: "", syncToken: "s1" } });
-  const layer = createCalendarSync({ rec, ask, notices, now: NOW });
+  const layer = createCalendarSync({ schedule: SCHEDULE, rec, ask, notices, now: NOW });
   const make = (values) => rec("create", "calendars", { name: "C", provider: "Google", account: "pat@example.com", external_id: values.external_id, cursor: "s0", ...values });
   const ending = await make({ external_id: "a", channel_id: "old", channel_ends: "2030-03-01T20:00:00.000Z", synced: "2030-02-01T00:00:00.000Z" });
   const fine = await make({ external_id: "b", channel_id: "ok", channel_ends: "2030-03-06T00:00:00.000Z", synced: "2030-02-02T00:00:00.000Z" });
@@ -221,7 +224,7 @@ test("the calendars a home's accounts have come with their colour, whether each 
   const ask = async (calendar) => (calendar.provider === "Google"
     ? { accounts: [{ account: "pat@example.com", calendars: [{ id: "pat@example.com", name: "Pat", primary: true, access: "owner", colour: "#9fe1e7" }, { id: "hol@group", name: "Holidays", access: "reader" }] }] }
     : { error: "This app may not use Outlook: the home's owners allow it in the app's Logic tab.", code: "apps_connected_not_allowed" });
-  const layer = createCalendarSync({ rec, ask, notices, now: NOW });
+  const layer = createCalendarSync({ schedule: SCHEDULE, rec, ask, notices, now: NOW });
   const mine = await rec("create", "calendars", {
     name: "Pat", provider: "Google", account: "pat@example.com", external_id: "pat@example.com", channel_id: "ch-1", synced: "2030-03-01T08:58:00.000Z", events_in: 12, live_problem: "Google won't send changes."
   });
@@ -242,7 +245,7 @@ test("a sync and the notices each keep and clear only their own problem", async 
   const { tables, rec } = home();
   let changes = { expired: false, events: [], nextPageToken: "", syncToken: "s1" };
   let watch = { channelId: "ch-1" };
-  const layer = createCalendarSync({ rec, ask: provider({ changes: () => changes, watch: () => watch, stop: {} }).ask, notices, now: NOW });
+  const layer = createCalendarSync({ schedule: SCHEDULE, rec, ask: provider({ changes: () => changes, watch: () => watch, stop: {} }).ask, notices, now: NOW });
   const { calendar } = await layer.link({ provider: "Google", account: "pat@example.com", externalId: "fam@group", name: "Family" });
   const state = () => [tables.calendars.get(calendar.id).problem, tables.calendars.get(calendar.id).live_problem];
   const LIVE = "Google won't send changes, so they come in every 15 minutes, and it's asked again within the hour: Not Found.";
@@ -268,7 +271,7 @@ test("a sync and the notices each keep and clear only their own problem", async 
 test("notices from 2 channels as from 60 find their calendars in one read", async () => {
   const readsFor = async (stale) => {
     const { rec, calls } = home();
-    const layer = createCalendarSync({ rec, ask: provider({ watch: { channelId: "ch-1" }, changes: { expired: false, events: [], nextPageToken: "", syncToken: "s" } }).ask, notices, now: NOW });
+    const layer = createCalendarSync({ schedule: SCHEDULE, rec, ask: provider({ watch: { channelId: "ch-1" }, changes: { expired: false, events: [], nextPageToken: "", syncToken: "s" } }).ask, notices, now: NOW });
     const { calendar } = await layer.link({ provider: "Google", account: "pat@example.com", externalId: "fam@group", name: "Family" });
     const notice = (channel, token) => ({ body: "", headers: JSON.stringify({ "x-goog-channel-id": channel, "x-goog-channel-token": token, "x-goog-resource-state": "exists" }) });
     const before = calls.length;
@@ -284,7 +287,7 @@ test("a new event is made in the calendar chosen for new events, there first; wi
   const { tables, rec } = home();
   const { ask, asked } = provider({ watch: { channelId: "ch-1" }, changes: { expired: false, events: [], nextPageToken: "", syncToken: "s" } });
   let answer = { status: "done", result: { id: "g-new", etag: "e1" } };
-  const layer = createCalendarSync({ rec, ask: (calendar, action, input) => (action === "add_calendar_event" ? (asked.push({ via: action, ...input }), answer) : ask(calendar, action, input)), notices, now: NOW });
+  const layer = createCalendarSync({ schedule: SCHEDULE, rec, ask: (calendar, action, input) => (action === "add_calendar_event" ? (asked.push({ via: action, ...input }), answer) : ask(calendar, action, input)), notices, now: NOW });
   const family = (await layer.link({ provider: "Google", account: "pat@example.com", externalId: "fam@group", name: "Family" })).calendar;
   const work = (await layer.link({ provider: "Outlook", account: "pat@work.example", externalId: "c1", name: "Work" })).calendar;
   const swim = { title: "Swim", starts: "2030-03-04T15:00:00.000Z", notes: "Pool 2" };
@@ -301,4 +304,24 @@ test("a new event is made in the calendar chosen for new events, there first; wi
   assert.deepEqual(await layer.makeThere(swim), { notify: "Google Calendar didn't take the new event, so nothing was added: Calendar is read-only.", waiting: false });
   await layer.chooseNewEvents("");
   assert.equal(await layer.makeThere(swim), null, "no longer chosen");
+});
+
+// D-254: the platform's schedule is told of each calendar linked, kept current (so one linked before joins it) or
+// unlinked; keeping one current renews its notices when they end within a day, then syncs it.
+test("the schedule hears of a calendar linked, kept current and unlinked; keeping it current renews its notices", async () => {
+  const { tables, rec } = home();
+  const { asked, ask } = provider({ watch: { channelId: "ch-1", ends: "2030-03-01T20:00:00.000Z" }, stop: {}, changes: { expired: false, events: [], nextPageToken: "", syncToken: "s" } });
+  const layer = createCalendarSync({ schedule: SCHEDULE, rec, ask, notices, now: NOW });
+  SCHEDULE.noted.length = 0;
+  SCHEDULE.forgotten.length = 0;
+  const { calendar } = await layer.link({ provider: "Google", account: "pat@example.com", externalId: "fam@group", name: "Family" });
+  const watches = () => asked.filter((entry) => entry.action === "watch").length;
+  assert.equal(watches(), 1);
+  assert.equal((await layer.keepCurrent(calendar.id)).done, true);
+  assert.equal(watches(), 2, "notices ending within a day are asked for again");
+  assert.deepEqual(asked.filter((entry) => entry.action === "watch").map((entry) => entry.address), ["https://copy.test/api/hooks/Google", "https://copy.test/api/hooks/Google"]);
+  await layer.unlink(calendar.id);
+  assert.deepEqual(await layer.keepCurrent(calendar.id), { unlinked: true });
+  assert.deepEqual([SCHEDULE.noted, SCHEDULE.forgotten], [[calendar.id, calendar.id], [calendar.id]]);
+  assert.equal(tables.calendars.size, 1);
 });

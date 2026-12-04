@@ -9000,3 +9000,33 @@ chosen calendar first and linked, refused there and nothing added), each failing
 (one calendar for new events at a time, an hour when it has no end) and `googleApps.test.js` (both providers add to a
 chosen calendar at a UTC moment, answering its id); and every apps, calendar and contacts test file run once (1531 tests), which found two defects fixed here
 (a home without the calendar tables, and visitors).
+
+## D-254 — The platform keeps linked calendars and address books current; apps can nudge (2026-12-04)
+*The owner, 4 Dec 2026, on who runs the layers' sync: "Platform owns it, but app can nudge etc." Until now a linked
+calendar stayed current only while an app with the right jobs (the Calendar app's `take_notices` and `catch_up`) was
+installed.*
+
+- **A schedule of its own** (`layer_links`, migration `20261230120000_layer_links.cjs`, add-only; `layerSchedule.js`):
+  one row a linked calendar or address book, with its home, who linked it and its next turn. A link (`calendarSync`
+  and `contactsSync` `link`) puts it on; an unlink takes it off; a calendar kept current by any path (`keepCurrent`, the
+  catch-up's step) is put on too, so one linked before the schedule joins it at its app's next catch-up.
+- **The apps' background loop takes the rows whose turn has come** (on the one server that claims shared work, beside
+  the scripts' due jobs, every minute and on data notices): at most five a look, each claimed with SKIP LOCKED and given
+  its next turn in 15 minutes before it is worked, then brought up to date as the person who linked it (a calendar's
+  notices renewed a day before they end, then synced; a book synced), with no app's job or access. A calendar or book
+  no longer linked, or a home without the tables, leaves the schedule at its turn; a failure is logged and tried again
+  at the next turn.
+- **Notices come to the platform's address**, one a calendar (`POST /api/hooks/layers/<home>.<calendar>.<seal>`, the
+  seal the copy's, never stored): a sealed address brings that calendar's turn forward to now (202), any other is 404,
+  and Microsoft's check of the address has its code back as plain text. New channels use it; ones opened before keep the
+  app's webhook and `calendar_notices` until their renewal, within a day.
+- **Apps and bots nudge:** a script's `layers.refresh("calendars" | "addressBooks", id?)` brings one link's turn, or
+  every one of a kind in the home, forward to now; the pickers' switches and Sync still sync at once.
+
+Proved by `appsLayerSchedule.integration.test.js` (on the test database: a calendar linked by an app's button joins the
+schedule as its linker; not its turn, nothing is asked of Google; a sealed notice brings it forward and the loop syncs
+it, its next turn in 15 minutes, a forged one doesn't; the app's nudge does the same, and with the app deleted the
+calendar is still kept current; one unlinked leaves the schedule; failing with the notice's nudge removed),
+`calendarSync.test.js` (the schedule told of link, keep-current and unlink; notices renewed), `appsCalendarLayer` (the
+platform's address, no app webhook opened, the link on the schedule, a forged or another home's address refused) and
+`appsMemberRoutes.test.js` (the route: 202, 404, Microsoft's check).

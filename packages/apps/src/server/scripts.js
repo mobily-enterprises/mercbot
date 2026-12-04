@@ -21,6 +21,7 @@ import { GateError } from "./validate.js";
 import { createWebAccess } from "./webAccess.js";
 import { createAppWebhooks } from "./appWebhooks.js";
 import { LAYERS, createScriptLayers } from "./scriptLayers.js";
+import { createLayerSchedule } from "./layerSchedule.js";
 
 // Scripts (D-35, owner 2026-10-29: "make it powerful"). The Builder writes them with tests; people
 // read them. Five kinds: `action` (a button runs it), `source` (data for a screen), `rule` (runs
@@ -254,11 +255,12 @@ export function createScripts({
   web = createWebAccess({ resources, env }),
   computer,
   homeZone = createHomeZone({ resources }),
-  webhooks = createAppWebhooks({ resources, systemContext, gate, env })
+  webhooks = createAppWebhooks({ resources, systemContext, gate, env }),
+  layerSchedule = createLayerSchedule({ resources, gate, registry, connected, systemContext, webhooks })
 }) {
   const { apps: appRows, appScripts, appScriptRuns, appScriptRounds, auditEvents } = resources;
   const connectedApps = createScriptConnected({ resources, systemContext, connected });
-  const layers = createScriptLayers({ connectedApps, webhooks });
+  const layers = createScriptLayers({ connectedApps, webhooks, schedule: layerSchedule });
   const { whoActed, personOfRun } = createScriptPeople({ roleOf });
   const aiWork = createScriptAi({ resources, systemContext, registry, homeBots });
   const documents = createScriptDocs({ gate, homeZone });
@@ -467,10 +469,9 @@ export function createScripts({
     const tableFor = async (key) => (await gate.tableFor(String(key), ctx.options)).table;
     const groupedQuery = groupedQueryFor(ctx, row, tableFor);
     const webhookCall = webhooks.forRun(ctx, row, tableFor);
-    // The home's layers (D-246, D-249): their record calls are the layer's (`layer`, which its locks let through, D-252),
-    // with an allowance of their own.
+    // The home's layers (D-246, D-249): their record calls are the layer's (its locks let them through), apart.
     const hostWith = (data) => realHost({ ...ctx, layer: true }, { ...limits, data }, row);
-    const layerCall = layers.forRun({ ctx, limits, row, hostWith, webhookCall, personOfRun });
+    const layerCall = layers.forRun({ ctx, limits, row, hostWith, personOfRun });
     const call = async (group, name, args) => {
       const refusal = ctx.readOnly ? readOnlyRefusal(group, name, args) : null;
       if (refusal) throw new Error(refusal);

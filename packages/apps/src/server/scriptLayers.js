@@ -1,20 +1,34 @@
+import { homeIdOf } from "./callOptions.js";
 import { BOOK_RECORDS, createScriptAddressBooks } from "./scriptAddressBooks.js";
 import { createScriptCalendars } from "./scriptCalendars.js";
 
 // The home's layers for apps' scripts and their screens' parts: `calendars` (D-246, scriptCalendars.js) and
-// `addressBooks` (D-249, scriptAddressBooks.js), each over the home's shared tables through the app's connected apps.
+// `addressBooks` (D-249, scriptAddressBooks.js), each over the home's shared tables through the app's connected apps;
+// and `layers.refresh(kind, id?)` (D-254), an app's nudge: the platform keeps them current on its schedule, and a nudge
+// brings a linked calendar's or address book's turn (or every one of a kind) forward to now.
 
 /** The scripts' host groups the layers answer. */
-export const LAYERS = Object.freeze(["calendars", "addressBooks"]);
+export const LAYERS = Object.freeze(["calendars", "addressBooks", "layers"]);
+/** What `layers.refresh` names, as the schedule keeps it. */
+const KINDS = Object.freeze({ calendars: "calendars", addressBooks: "address_books" });
 
 /**
  * @param {object} dependencies
  * @param {{ forRun: Function }} dependencies.connectedApps scriptConnected.js
  * @param {{ seal: (text: string) => string }} dependencies.webhooks appWebhooks.js
+ * @param {{ forHome: Function, address: Function, nudge: Function }} dependencies.schedule the layers' schedule
+ *   (layerSchedule.js)
  */
-export function createScriptLayers({ connectedApps, webhooks }) {
-  const calendars = createScriptCalendars({ connectedApps, webhooks });
-  const addressBooks = createScriptAddressBooks({ connectedApps });
+export function createScriptLayers({ connectedApps, webhooks, schedule }) {
+  const calendars = createScriptCalendars({ connectedApps, webhooks, schedule });
+  const addressBooks = createScriptAddressBooks({ connectedApps, schedule });
+
+  /** An app's nudge: `layers.refresh("calendars" | "addressBooks", id?)`. */
+  async function refresh(ctx, [kind, id]) {
+    if (!Object.hasOwn(KINDS, String(kind))) throw new Error(`layers.refresh takes "calendars" or "addressBooks", and maybe one's id`);
+    await schedule.nudge(homeIdOf(ctx.options), KINDS[kind], id ? String(id) : "");
+    return { refreshing: true };
+  }
 
   /**
    * One run's layers, as `(group, name, args)`.
@@ -22,14 +36,20 @@ export function createScriptLayers({ connectedApps, webhooks }) {
    *   record calls have an allowance of their own: the run's for calendars, more for address books (their contacts are
    *   many); each made only when its layer is used
    */
-  function forRun({ ctx, limits, row, hostWith, webhookCall, personOfRun }) {
+  function forRun({ ctx, limits, row, hostWith, personOfRun }) {
     let calendarRecords = null;
     const call = (...args) => (calendarRecords ||= hostWith(limits.data))(...args);
-    const calendarsCall = calendars.forRun({ ctx, limits, row, call, webhookCall, personOfRun });
+    const calendarsCall = calendars.forRun({ ctx, limits, row, call, personOfRun });
     let bookRecords = null;
     const records = (...args) => (bookRecords ||= hostWith(BOOK_RECORDS))(...args);
     const addressBooksCall = addressBooks.forRun({ ctx, limits, row, records, personOfRun });
-    return (group, name, args) => (group === "calendars" ? calendarsCall : addressBooksCall)(name, args);
+    return (group, name, args) => {
+      if (group === "layers") {
+        if (name !== "refresh") throw new Error(`layers.${name} isn't available here`);
+        return refresh(ctx, args);
+      }
+      return (group === "calendars" ? calendarsCall : addressBooksCall)(name, args);
+    };
   }
 
   return Object.freeze({ forRun });

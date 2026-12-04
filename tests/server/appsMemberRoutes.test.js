@@ -49,18 +49,51 @@ test("the routes that chose who may change a table, and the people to choose fro
   }
 });
 
-test("every apps route needs sign-in, and the live stream of table changes too, but an app's webhook", () => {
+test("every apps route needs sign-in, and the live stream of table changes too, but an app's webhook and a calendar's notices", () => {
   const members = new Map([...appsRoutes()].map(([route, { meta }]) => [route, meta]));
   // Another service calls a webhook (D-213): with no session or CSRF token, only POST, its body up to the limit.
   const hook = { auth: "public", csrfProtection: false, bodyLimit: WEBHOOK_BODY_LIMIT + 1024 };
-  assert.deepEqual([...members].filter(([, options]) => options?.auth !== "required"), [["POST /api/hooks/:token", hook]], "every member route needs sign-in");
-  assert.deepEqual([...members.keys()].filter((route) => route.includes("/hooks")), ["POST /api/hooks/:token"]);
+  // A linked calendar's notices come to the layers' address alike (D-254).
+  const open = [["POST /api/hooks/:token", hook], ["POST /api/hooks/layers/:token", hook]];
+  assert.deepEqual([...members].filter(([, options]) => options?.auth !== "required"), open, "every member route needs sign-in");
+  assert.deepEqual([...members.keys()].filter((route) => route.includes("/hooks")), ["POST /api/hooks/:token", "POST /api/hooks/layers/:token"]);
   assert.deepEqual(members.get("GET /api/w/:workspaceSlug/apps-events"), { auth: "required", contextPolicy: "required", visibility: "workspace_user" });
 });
 
 // Microsoft Graph checks an Outlook calendar's address before it sends notices (D-246): a POST with `validationToken`
 // and an empty text/plain body, answered with the code as plain text. Only the address's own check answers it, and no
 // call is recorded; any other text/plain call is still refused before its body is read.
+// A linked calendar's notices (D-254): an address the server sealed brings its turn forward (202), any other is 404;
+// Microsoft's check of the address has its code back as plain text, nothing changed.
+test("a calendar's notice at the layers' address brings its turn forward, and Microsoft's check has its code back", async () => {
+  const handlers = new Map();
+  const nudged = [];
+  const layerSchedule = {
+    addressed: (token) => (token === "4.9.seal" ? { workspaceId: "4", calendarId: "9" } : null),
+    notice: async (token) => (token === "4.9.seal" ? (nudged.push(token), true) : false)
+  };
+  registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { appsRuntime: { layerSchedule }, notices: {}, streams: new Set(), catalogue: QUIET_CATALOGUE });
+  const call = async (token, query = {}) => {
+    const answered = {};
+    const reply = {
+      code(status) { answered.status = status; return reply; },
+      header(name, value) { (answered.headers ||= {})[name] = value; return reply; },
+      send(sent) { answered.body = sent; return reply; }
+    };
+    await handlers.get("POST /api/hooks/layers/:token")({ params: { token }, query, headers: {}, body: "" }, reply);
+    return answered;
+  };
+  assert.deepEqual(await call("4.9.seal"), { status: 202, body: {} });
+  assert.deepEqual(nudged, ["4.9.seal"]);
+  const missing = { status: 404, body: { error: "There is no calendar at this address.", code: "apps_layer_hook_missing" } };
+  assert.deepEqual(await call("4.9.forged"), missing);
+  assert.deepEqual(await call("4.9.seal", { validationToken: "Validation: 1" }), {
+    status: 200, headers: { "content-type": "text/plain; charset=utf-8", "x-content-type-options": "nosniff" }, body: "Validation: 1"
+  });
+  assert.deepEqual(await call("4.9.forged", { validationToken: "Validation: 1" }), missing);
+  assert.deepEqual(nudged, ["4.9.seal"], "a check nudges nothing");
+});
+
 test("Microsoft's check of a webhook address is answered with its code as plain text, and nothing else of its kind gets through", async () => {
   const handlers = new Map();
   const checked = [];

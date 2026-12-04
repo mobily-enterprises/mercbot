@@ -406,6 +406,23 @@ export const appWebhookCallResource = defineTableResource({
   }
 });
 
+/** layer_links
+ * a home's linked calendar or address book, and its turn to be brought up to date (D-254, layerSchedule.js)
+ */
+export const layerLinkResource = defineTableResource({
+  name: "layerLinks",
+  tableName: "layer_links",
+  ownership: "workspace",
+  schema: {
+    createdAt: { type: "dateTime" },
+    kind: { type: "string", maxLength: 20, noTrim: true, required: true, search: true },
+    linkedByUserId: { type: "id", nullable: true },
+    nextSyncAt: { type: "dateTime" },
+    recordId: { type: "string", maxLength: 64, noTrim: true, required: true, search: true },
+    workspaceId: { type: "id", hidden: true, search: true }
+  }
+});
+
 /** Every table resource this feature owns. */
 export const TABLE_RESOURCES = Object.freeze([
   appResource,
@@ -426,5 +443,6 @@ export const TABLE_RESOURCES = Object.freeze([
   appConnectedConfirmResource,
   appSendCountResource,
   appWebhookResource,
-  appWebhookCallResource
+  appWebhookCallResource,
+  layerLinkResource
 ]);
