@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
+import path from "node:path";
 import { fileURLToPath, pathToFileURL, URL } from "node:url";
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
@@ -84,6 +85,21 @@ function ownPageThroughVite(target) {
 // the same sources again gives the same files; any other build by its own time. About shows it.
 const builtAt = new Date(process.env.SOURCE_DATE_EPOCH ? Number(process.env.SOURCE_DATE_EPOCH) * 1000 : Date.now());
 
+/** The Vite plugin that leaves the web's service worker out of a phone app's build (Vite's `mobile` mode). */
+function noServiceWorkerInApp() {
+  let appOutDir = "";
+  return {
+    name: "mercbot-no-service-worker-in-app",
+    apply: "build",
+    configResolved(config) {
+      appOutDir = config.mode === "mobile" ? path.resolve(config.root, config.build.outDir) : "";
+    },
+    closeBundle() {
+      if (appOutDir) rmSync(path.join(appOutDir, "sw.js"), { force: true });
+    }
+  };
+}
+
 export default defineConfig({
   // Files served as they are at the site's root (D-133): the app's manifest, icons, service worker and offline page.
   publicDir: "src/public",
@@ -119,6 +135,9 @@ export default defineConfig({
     vuetify({
       autoImport: true
     }),
+    // A phone app's bundled screens (`jskit build --mobile`, Vite's `mobile` mode) take no service worker: the web's
+    // (src/public/sw.js, D-133) would serve stale screens there, and the app's notifications are the device's own.
+    noServiceWorkerInApp(),
     // Development pages carry no client build id (JSKIT compares it with the last production build
     // to offer a reload after an update); bundled dev mode would otherwise stamp one on and every
     // page would offer a pointless reload.

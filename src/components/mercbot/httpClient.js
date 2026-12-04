@@ -1,12 +1,18 @@
 import { DEFAULT_RETRYABLE_CSRF_ERROR_CODES, createHttpClient } from "@jskit-ai/http-runtime/client";
+import { serverUrl } from "@jskit-ai/http-web/client";
 import { AUTH_PATHS } from "@jskit-ai/auth-core/shared/authPaths";
 
 // One HTTP client for Mercbot's own API clients (src/components/mercbot/*Api.js, apps/appsApi.js, templatesApi.js), so a
 // page reads its CSRF token from the session once, not once for each of them, and an upload sent by fetch or
 // XMLHttpRequest (a chat's files, a record's file field) takes the same token rather than reading the session for each
 // file (Speed pass). JSKIT's client keeps the token, reads it again when the server refuses it, and asks once for
-// requests that need it together.
-export const httpClient = createHttpClient({ credentials: "include", csrf: { sessionPath: AUTH_PATHS.SESSION } });
+// requests that need it together. Each server path goes to the app's server (serverUrl: the path itself on the web, the
+// server's address inside a phone app, where the client also sends the app's token instead of the cookie).
+export const httpClient = createHttpClient({
+  credentials: "include",
+  csrf: { sessionPath: AUTH_PATHS.SESSION },
+  resolveRequestUrl: (url) => (url.startsWith("/") ? serverUrl(url) : url)
+});
 
 /**
  * The page's CSRF token for an upload, read from the session the first time; `fresh` reads it again, after the server

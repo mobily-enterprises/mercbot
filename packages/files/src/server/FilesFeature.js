@@ -12,6 +12,7 @@ import { PROFILE_PICTURES, profilePictureDriver } from "./profilePictures.js";
 import { registerRoutes } from "./registerRoutes.js";
 import { SHELL_RUN_FILTERS } from "./shellRuns.js";
 import { UPLOAD_LIMIT, writeUpload } from "./uploadedFile.js";
+import { createAccountFilesCleanup } from "./accountFiles.js";
 import {
   fileStorageResource,
   filesKeyResource,
@@ -62,7 +63,9 @@ const FilesFeature = defineFeature({
     config: "runtime.config",
     meter: "mercbot.meter",
     sweeps: "mercbot.account.sweeps",
-    apps: "mercbot.apps"
+    apps: "mercbot.apps",
+    events: "runtime.events",
+    workspaces: "workspaces"
   },
   optional: {
     mediaCheck: "mercbot.media-check"
@@ -89,16 +92,26 @@ const FilesFeature = defineFeature({
    *   mercbot.apps, whose records' files and pictures live in the home's Database files (D-130), which this feature
    *   writes, and whose scripts run programs in its sandboxes (D-146)
    * @param {import("@local/account/server/types").MediaCheck | null} capabilities.mediaCheck how a copy checks pictures and videos (D-90)
+   * @param {import("@jskit-ai/kernel/server/types").RuntimeEvents} capabilities.events where account.deleting tells of a deleted account
+   * @param {import("@jskit-ai/workspaces-core/server/types").WorkspacesRepository} capabilities.workspaces the homes a deleted account owned
    * @param {Record<string, any>} capabilities.resources this feature's handles
    * @param {(reason: string) => object} capabilities.systemContext
    */
   async setup({
-    records, http, fastify, uploads, storage, integrations, notices, env, config, meter, sweeps, apps, mediaCheck, resources, systemContext
+    records, http, fastify, uploads, storage, integrations, notices, env, config, meter, sweeps, apps, mediaCheck, events, workspaces,
+    resources, systemContext
   }) {
     const runtime = createFilesRuntime({ resources, systemContext, env, meter, integrations, mediaCheck, config, records, notices });
     // Copy to… and Move to… between the places a person can open: chats and bots are the records' (D-120).
     const files = Object.freeze({ ...runtime, transfer: createFileTransfer({ files: runtime, records }) });
     sweeps.useFilesSync(files.volume.sync);
+    // A deleted account's homes go with it, and so do their files on Mercbot's own storage (JSKIT's account.deleting).
+    events.register(createAccountFilesCleanup({
+      store: files.store,
+      storageKinds: files.storageKinds,
+      workspaces,
+      options: Object.freeze({ context: systemContext("remove the files of the homes a deleted account owned") })
+    }));
     // Records' files and pictures (D-130): written to and removed from Database files only through the apps' gate, and an
     // upload for one takes the same picture and video check as any upload (D-90).
     apps.useRecordFiles({

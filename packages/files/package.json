@@ -46,7 +46,9 @@
         "mercbot.integrations",
         "mercbot.notices",
         "mercbot.apps",
-        "mercbot.account.sweeps"
+        "mercbot.account.sweeps",
+        "runtime.events",
+        "workspaces"
       ]
     },
     "runtime": {

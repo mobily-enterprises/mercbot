@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref } from "vue";
+import { getNativeSource } from "@jskit-ai/uploads-runtime/client";
 import { pageMatchesMedia } from "@/browser.js";
 import { fileUrl, formatSize } from "@/components/mercbot/filesApi.js";
 import UploadCard from "./UploadCard.vue";
@@ -46,6 +47,30 @@ const chooser = ref(null);
 const touch = pageMatchesMedia("(pointer: coarse)");
 const photographing = ref(false);
 const photoTaken = (file) => emit("update:chosen", file);
+const PICTURE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+// Inside a phone app the phone's own sources choose the file (JSKIT's uploads.nativeSource: the camera, the photo
+// picker, the document scanner and the files picker, as the app installed them), handing a File to the same upload as
+// one chosen on the web. On the web there are none, and the page's own chooser and camera stay.
+const native = getNativeSource();
+const hasSource = (source) => native.available && native.sources.includes(source);
+const nativeProblem = ref("");
+async function fromPhone(source) {
+  nativeProblem.value = "";
+  try {
+    const [file] = await native.pick(source, { accept: picture.value ? PICTURE_TYPES : undefined, multiple: false });
+    if (file) emit("update:chosen", file);
+  } catch (error) {
+    nativeProblem.value = error?.message || "That didn't work. Try again.";
+  }
+}
+const choose = () => {
+  const source = picture.value ? "photos" : "files";
+  if (hasSource(source)) fromPhone(source);
+  else chooser.value?.click();
+};
+const takePhoto = () => (hasSource("camera") ? fromPhone("camera") : (photographing.value = true));
+const canPhotograph = computed(() => picture.value && (hasSource("camera") || touch));
+const canScan = computed(() => !picture.value && hasSource("scan"));
 const picked = (event) => {
   const file = event.target.files?.[0] || null;
   event.target.value = "";
@@ -76,19 +101,21 @@ const picked = (event) => {
         <a :href="href" target="_blank" rel="noopener">{{ current.name }}</a>
         <div class="mb-text-12 text-on-surface-variant">{{ formatSize(current.size) }}</div>
       </div>
-      <v-btn variant="text" size="small" :disabled="busy || disabled" @click="chooser?.click()">Replace</v-btn>
+      <v-btn variant="text" size="small" :disabled="busy || disabled" @click="choose">Replace</v-btn>
       <v-btn variant="text" size="small" :disabled="busy || disabled" :aria-label="`Remove ${current.name}`" @click="emit('update:current', null)">Remove</v-btn>
     </div>
     <div v-if="!chosen && !current" class="d-flex flex-wrap ga-2">
-      <v-btn v-if="inApp" variant="tonal" :prepend-icon="picture ? '$image' : '$attachFile'" :disabled="busy || disabled" @click="chooser?.click()">
+      <v-btn v-if="inApp" variant="tonal" :prepend-icon="picture ? '$image' : '$attachFile'" :disabled="busy || disabled" @click="choose">
         {{ picture ? "Choose a picture" : "Choose a file" }}
       </v-btn>
-      <MercbotPill v-else :disabled="busy || disabled" @click="chooser?.click()">
+      <MercbotPill v-else :disabled="busy || disabled" @click="choose">
         <v-icon :icon="picture ? '$image' : '$attachFile'" size="16" aria-hidden="true" />{{ picture ? "Choose a picture" : "Choose a file" }}
       </MercbotPill>
-      <v-btn v-if="picture && touch" variant="text" prepend-icon="$photoCameraFilled" :disabled="busy || disabled" @click="photographing = true">Take a photo</v-btn>
+      <v-btn v-if="canPhotograph" variant="text" prepend-icon="$photoCameraFilled" :disabled="busy || disabled" @click="takePhoto">Take a photo</v-btn>
+      <v-btn v-if="canScan" variant="text" prepend-icon="$article" :disabled="busy || disabled" @click="fromPhone('scan')">Scan a document</v-btn>
     </div>
     <div v-if="errorMessages" class="record-file__problem mb-text-12 text-error" role="alert">{{ errorMessages }}</div>
+    <div v-if="nativeProblem" class="record-file__problem mb-text-12 text-error" role="alert">{{ nativeProblem }}</div>
     <input
       ref="chooser"
       type="file"

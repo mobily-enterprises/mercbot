@@ -3,6 +3,9 @@ import { defineProvider } from "@jskit-ai/kernel/shared/capabilities";
 import MenuLinkItem from "/src/components/menus/MenuLinkItem.vue";
 import SurfaceAwareMenuLinkItem from "/src/components/menus/SurfaceAwareMenuLinkItem.vue";
 import TabLinkItem from "/src/components/menus/TabLinkItem.vue";
+import { configurePhoneShortcuts } from "/src/components/mercbot/phoneShortcuts.js";
+import { configurePhoneWidget } from "/src/components/mercbot/phoneWidget.js";
+import { configurePhoneActivities } from "/src/components/mercbot/phoneActivities.js";
 
 // Every page starts this provider, so it imports only what every page shows: the shell's menu links. The account
 // settings sections (Profile and Preferences) show only on the account pages, so each loads with the page that shows it,
@@ -15,7 +18,15 @@ const MainClientProvider = defineProvider({
   requires: {
     components: "client.components"
   },
-  setup({ components }) {
+  // Inside a phone app, its shortcuts (a long press on its icon), its home-screen widget and its Live Activities; on the web there is no
+  // mobile capability.
+  optional: {
+    mobile: "client.mobile"
+  },
+  setup({ components, mobile }) {
+    configurePhoneShortcuts(mobile?.appShortcuts);
+    configurePhoneWidget(mobile?.sharedStore);
+    configurePhoneActivities(mobile?.liveActivities);
     components.register("local.main.ui.menu-link-item", MenuLinkItem);
     components.register("local.main.ui.surface-aware-menu-link-item", SurfaceAwareMenuLinkItem);
     components.register("local.main.ui.tab-link-item", TabLinkItem);

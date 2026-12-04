@@ -25,10 +25,15 @@ import { chatsApi } from "./chatsApi.js";
 import { followOpenChat } from "./chatPlace.js";
 import { composerPlaceholder } from "./composerPlaceholder.js";
 import { currentHome } from "./homeApi.js";
+import { onPhoneShortcut, showHomeShortcuts } from "./phoneShortcuts.js";
+import { showWidgetSummary, widgetSummary } from "./phoneWidget.js";
+import { runsInNativeApp } from "./nativeApp.js";
+import { followChatWork } from "./phoneActivities.js";
 import { useHomes } from "./homesApi.js";
 import { DETAILS_MIN, DOCK_MIN } from "./shellGeometry.js";
 import { shellPreferences } from "./shellPreferences.js";
 import { MERCBOT_INITIALS_KEY, uploadedPicture } from "./shellInitials.js";
+import { serverAddress } from "./serverAddress.js";
 import { MERCBOT_CHAT_KEY, checkExtensions, createKeyHolds } from "./shellChat.js";
 import MercbotIconButton from "./MercbotIconButton.vue";
 import { useAppDock } from "./useAppDock.js";
@@ -132,6 +137,18 @@ onBeforeUnmount(() => {
   window.removeEventListener("offline", followConnection);
 });
 
+// Inside a phone app, its shortcuts open the home the person is in, its Files and its Apps (phoneShortcuts.js); a tapped
+// one opens its page here. On the web there are none.
+const homeSlug = computed(() => String(route.params.workspaceSlug || currentHome() || ""));
+watch(homeSlug, (slug) => showHomeShortcuts(slug).catch(() => {}), { immediate: true });
+const stopShortcuts = onPhoneShortcut((path) => router.push(path));
+onBeforeUnmount(stopShortcuts);
+// And its home-screen widget shows what waits in this home (phoneWidget.js): written when the chats' news changes.
+// Only inside a phone app: the web has no widget, so it never reads the chats for one.
+const widgetHome = () => ({ slug: homeSlug.value, homeName: homeName.value, chats: chats.value });
+const widgetKey = computed(() => (runsInNativeApp() ? JSON.stringify(widgetSummary(widgetHome())) : ""));
+watch(widgetKey, (key) => key && showWidgetSummary(widgetHome()).catch(() => {}), { immediate: true });
+
 /** Said in the snackbar; `action` ({ label, handler }) is its button, Undo for what can be put back. */
 function notify(message, action) {
   errorRuntime.report({ source: "mercbot.chat", message, intent: "action-feedback", severity: "success", ...(action?.handler ? { action } : {}) });
@@ -223,6 +240,17 @@ const work = useChatWork({ store });
 const { workByChat, speakersByChat, moodByChat } = work;
 // Bots already working when the page opened show it, and their step, as on the pages open since they started (R9).
 work.chatFromServer(chats.value, { whole: true });
+// Inside a phone app, a bot's long work in a chat shows as a Live Activity (phoneActivities.js): followed as its steps
+// change, and every 15 s so work that stays on one step past a minute starts one. On the web there is none.
+const chatTitle = (chatId) => chats.value.find((chat) => String(chat.id) === String(chatId))?.title || "";
+const followWork = () => followChatWork({ work: workByChat.value, titleOf: chatTitle, now: Date.now() }).catch(() => {});
+let workTimer = null;
+if (runsInNativeApp()) {
+  watch(workByChat, followWork, { deep: true });
+  // readable-check: allow released-timers - shared resource: the page's one Live Activity check, released with the shell below
+  workTimer = setInterval(followWork, 15_000);
+}
+onBeforeUnmount(() => clearInterval(workTimer));
 
 const openable = (id) => (id ? chats.value.find((chat) => chat.id === id) || null : null);
 // When the home's people and bots didn't load, the person's chats still open: the latest one in use, as the list has it.
@@ -351,7 +379,7 @@ const displayName = computed(() => {
 const initials = computed(() => initialsOf(displayName.value));
 // The account button's picture, from the user JSKIT's bootstrap keeps in the placement context, which it reads again
 // as the person comes back from their settings.
-const picture = computed(() => uploadedPicture(placementContext.value?.user));
+const picture = computed(() => serverAddress(uploadedPicture(placementContext.value?.user)));
 
 // A person's own face in a chat shows their initials.
 provide(MERCBOT_INITIALS_KEY, initials);

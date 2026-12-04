@@ -64,3 +64,29 @@ describe("a picture field whose picture couldn't load", () => {
     expect(text(html)).toBe("Photo fern.jpg 2 KB Replace Remove");
   });
 });
+
+// Inside a phone app the phone's own sources (JSKIT's uploads.nativeSource, configured by its provider there) choose the
+// file: a file field offers the document scanner when the app has one, and a picture field takes a photo with the
+// phone's camera on any screen. On the web there are none, and neither shows.
+describe("a file or picture field inside a phone app", () => {
+  const picture = { key: "photo", label: "Photo", type: "image", options: {} };
+  async function inPhoneApp(sources, run) {
+    const { configureNativeSource } = await import("@jskit-ai/uploads-runtime/client");
+    configureNativeSource({ available: true, sources, pick: async () => [] });
+    try {
+      return await run();
+    } finally {
+      configureNativeSource(null);
+    }
+  }
+
+  it("offers the scanner beside Choose a file when the app has one, and never on the web", async () => {
+    expect(buttons(await inPhoneApp(["camera", "photos", "scan", "files"], () => render({})))).toEqual(["Choose a file", "Scan a document"]);
+    expect(buttons(await render({}))).toEqual(["Choose a file"]);
+  });
+
+  it("offers the phone's camera for a picture, which a computer's browser doesn't", async () => {
+    expect(buttons(await inPhoneApp(["camera", "photos"], () => rendered(RecordFileField, { field: picture }).then((result) => result.html)))).toEqual(["Choose a picture", "Take a photo"]);
+    expect(buttons((await rendered(RecordFileField, { field: picture })).html)).toEqual(["Choose a picture"]);
+  });
+});

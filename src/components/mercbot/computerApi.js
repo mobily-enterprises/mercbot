@@ -2,6 +2,7 @@ import { openStream } from "./eventStream.js";
 import { httpClient as client } from "./httpClient.js";
 import { onBeforeUnmount, ref, watch } from "vue";
 import { homePath } from "./homeApi.js";
+import { serverAddress } from "./serverAddress.js";
 
 // A chat's computer (D14, D16, D-197): wake it, stream its screen, send the person's input, and a person taking it over
 // and handing it back. Each chat has one computer, which its leader bot uses; its id is the chat's.
@@ -31,7 +32,7 @@ export const computerApi = {
 };
 
 // Every screenshot is from the computer of the chat it was taken in.
-export const screenshotUrl = (chatId, name) => at(chatId, `/screenshots/${encodeURIComponent(name)}`);
+export const screenshotUrl = (chatId, name) => serverAddress(at(chatId, `/screenshots/${encodeURIComponent(name)}`));
 
 /**
  * What a live view does when its computer's state changes from `previous` to `current`: a wake that ended asleep with

@@ -1,6 +1,7 @@
 import { appFetch } from "@jskit-ai/http-runtime/client";
 import { serverUrl } from "@jskit-ai/http-web/client";
 import { csrfToken, httpClient as client, tokenRefused } from "./httpClient.js";
+import { serverAddress } from "./serverAddress.js";
 import { homePath } from "./homeApi.js";
 import { placeQuery } from "./chatPlace.js";
 import { uploadFile as sendForm } from "@/components/apps/uploadFile.js";
@@ -18,8 +19,10 @@ const and = (botId, chat) => joined("&", placeParts(botId, chat));
 const first = (botId, chat) => joined("?", placeParts(botId, chat));
 /** The chat a page's address names, as its whole query. */
 const inChat = (chat) => joined("?", placeQuery({ chat }));
+// A file's address for a picture, a sound or a download link (serverAddress: the path on the web, a signed link inside
+// a phone app).
 export const fileUrl = (botId, path, { download = true, chat } = {}) =>
-  `${filesBase()}/content?${query(path)}${download ? "&download=1" : ""}${and(botId, chat)}`;
+  serverAddress(`${filesBase()}/content?${query(path)}${download ? "&download=1" : ""}${and(botId, chat)}`);
 export const previewUrl = (botId, path, chat = undefined) => `${filesBase()}/preview?${query(path)}${and(botId, chat)}`;
 
 // The file browser (D-47): one place's folders (a chat's, through a bot in it or alone; a bot's own; or, naming neither,
@@ -51,7 +54,7 @@ export const isHtmlPage = (path) => /\.html$/u.test(String(path));
  * bot's folder for everyone or of the home's. A page in a chat's folder is that chat's only.
  */
 export const isHomePage = (path) => /^\/files\/(bot|shared)\/(.+\/)?Pages\/[^/]+\.html$/u.test(String(path));
-export const pageCopyUrl = (botId, path, chat = undefined) => `${pagesBase(botId)}/copy?${pageQuery(path, chat)}`;
+export const pageCopyUrl = (botId, path, chat = undefined) => serverAddress(`${pagesBase(botId)}/copy?${pageQuery(path, chat)}`);
 export const pagesApi = {
   frame: (botId, path, chat = undefined) => client.request(`${pagesBase(botId)}/frame?${pageQuery(path, chat)}`),
   tick: (botId, path, items, chat = undefined) =>

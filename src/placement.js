@@ -1,5 +1,6 @@
 import { createPlacementRegistry } from "@jskit-ai/shell-web/client/placement";
 import PLACEMENT_EXTENSIONS from "./placementExtensions.js";
+import { runsInNativeApp } from "./components/mercbot/nativeApp.js";
 
 const registry = createPlacementRegistry();
 const { addPlacement } = registry;
@@ -23,6 +24,18 @@ addPlacement({
     unscopedSuffix: "/",
     exact: true
   }
+});
+
+// Inside a phone app older than the server serves (APP_MIN_VERSION_IOS, APP_MIN_VERSION_ANDROID), JSKIT's "please
+// update" screen, which opens the app's store page. Web requests are never refused, so a web page never loads it.
+addPlacement({
+  id: "mobile.update-required",
+  target: "shell.status",
+  kind: "component",
+  surfaces: ["*"],
+  order: 0,
+  when: () => runsInNativeApp(),
+  componentToken: "mobile.web.update-required"
 });
 
 addPlacement({

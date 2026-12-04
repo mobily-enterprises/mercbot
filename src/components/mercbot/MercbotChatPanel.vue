@@ -33,6 +33,7 @@ import MercbotPageView from "./MercbotPageView.vue";
 import MercbotCameraDialog from "./MercbotCameraDialog.vue";
 import { choosingAnswered, choosingDone, lostAtStart, lostNotice, noteChoosing } from "./lostPhoto.js";
 import { pageMatchesMedia } from "@/browser.js";
+import { getNativeSource } from "@jskit-ai/uploads-runtime/client";
 
 // Chat panel (D-112, plan 4.4, 4.6): the open chat's header (who's in it, whether it's Public or Private, and a room's
 // Invite), timeline and composer, whose line says who can read what's written; and with no chat open, where to start
@@ -319,9 +320,22 @@ const touch = pageMatchesMedia("(pointer: coarse)");
 const photographing = ref(false);
 const photoLost = ref(lostAtStart());
 const lostWords = computed(() => (photoLost.value ? lostNotice(photoLost.value, { touch }) : null));
+// Inside a phone app the phone's own sources attach the files (JSKIT's uploads.nativeSource: its files picker, camera
+// and document scanner, as the app installed them); on the web there are none, and the page's own chooser and camera stay.
+const native = getNativeSource();
+const hasSource = (source) => native.available && native.sources.includes(source);
+async function fromPhone(source) {
+  try {
+    await addFileList(await native.pick(source, { multiple: source === "files" }));
+  } catch (error) {
+    emit("failure", error, error?.message || "That didn't work. Try again.");
+  }
+}
 function chooseFiles() {
+  if (hasSource("files")) return fromPhone("files");
   noteChoosing();
   fileInput.value.click();
+  return undefined;
 }
 function filesChosen(event) {
   choosingAnswered(event.target.files);
@@ -332,8 +346,10 @@ watch(() => attachments.value.length, (count) => {
   if (!count) choosingDone();
 });
 function takePhoto() {
+  if (hasSource("camera")) return fromPhone("camera");
   photoLost.value = "";
   photographing.value = true;
+  return undefined;
 }
 
 function startReply(message) {
@@ -697,9 +713,13 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
                 <template #prepend><v-icon icon="$attachFile" size="16" /></template>
                 <span class="mb-composer__menu-text">Attach files</span>
               </v-list-item>
-              <v-list-item v-if="touch" min-height="32" class="px-3" @click="takePhoto">
+              <v-list-item v-if="touch || hasSource('camera')" min-height="32" class="px-3" @click="takePhoto">
                 <template #prepend><v-icon icon="$photoCameraFilled" size="16" /></template>
                 <span class="mb-composer__menu-text">Take a photo</span>
+              </v-list-item>
+              <v-list-item v-if="hasSource('scan')" min-height="32" class="px-3" @click="fromPhone('scan')">
+                <template #prepend><v-icon icon="$article" size="16" /></template>
+                <span class="mb-composer__menu-text">Scan a document</span>
               </v-list-item>
               <!-- Files already in Mercbot, from any place the person can open, copied into this chat. -->
               <v-list-item min-height="32" class="px-3" @click="startAddFromFiles">

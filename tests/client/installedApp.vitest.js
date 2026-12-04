@@ -59,3 +59,20 @@ describe("what turning notifications on tells the person", () => {
     expect(notificationsOutcome("unavailable")).toBe("This browser's notification service didn't answer. Try again in a moment, or in another browser.");
   });
 });
+
+describe("Mercbot inside a phone app", () => {
+  it("counts as installed, starts no web service worker and offers no web push", async () => {
+    vi.resetModules();
+    const register = vi.fn(async () => ({}));
+    vi.stubGlobal("Capacitor", { isNativePlatform: () => true });
+    vi.stubGlobal("window", { isSecureContext: true, matchMedia: () => ({ matches: true, addEventListener() {} }), addEventListener() {}, PushManager: {}, Notification: {} });
+    vi.stubGlobal("navigator", { userAgent: "Chrome/130", platform: "Linux", maxTouchPoints: 0, serviceWorker: { register } });
+    vi.stubGlobal("Notification", { permission: "default", requestPermission: async () => "granted" });
+    vi.stubGlobal("PushManager", {});
+    const { startAppInstall, useAppInstall } = await import("../../src/components/mercbot/appInstall.js");
+    startAppInstall();
+    const app = useAppInstall();
+    expect(register).not.toHaveBeenCalled();
+    expect({ invitesInstall: app.invitesInstall.value, canInstall: app.canInstall.value, pushSupported: app.pushSupported.value }).toEqual({ invitesInstall: false, canInstall: false, pushSupported: false });
+  });
+});

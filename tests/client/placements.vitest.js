@@ -26,3 +26,23 @@ describe("account app placement composition", () => {
     expect(menu.map((placement) => placement.props?.label)).toEqual(["Account settings"]);
   });
 });
+
+// JSKIT's "please update" screen for a phone app below the server's version floor: placed in the shell's status area
+// inside a phone app only, so a web page never loads it.
+describe("the phone app's please update screen", () => {
+  const updateScreen = () => getPlacements().find((placement) => placement.id === "mobile.update-required");
+
+  it("is JSKIT's screen in the shell's status area", () => {
+    expect(updateScreen()).toMatchObject({ target: "shell.status", kind: "component", componentToken: "mobile.web.update-required" });
+  });
+
+  it("shows inside a phone app and never on the web", () => {
+    expect(updateScreen().when({})).toBe(false);
+    globalThis.Capacitor = { isNativePlatform: () => true };
+    try {
+      expect(updateScreen().when({})).toBe(true);
+    } finally {
+      delete globalThis.Capacitor;
+    }
+  });
+});

@@ -1,4 +1,5 @@
 import { computed, reactive, readonly } from "vue";
+import { runsInNativeApp } from "./nativeApp.js";
 
 // Mercbot as an app people install from the website (D-133): the service worker (src/public/sw.js), the browser's
 // offer to install (Chrome and Edge give one; on an iPhone or iPad it's Share → Add to Home Screen; elsewhere the
@@ -44,6 +45,12 @@ let worker = Promise.resolve(null);
 
 /** Starts the service worker and listens for the install offer: once, as the page starts. */
 export function startAppInstall() {
+  // Inside a phone app Mercbot is installed already, and the app's own notifications are the device's: no invitation to
+  // install, and no web service worker or web push, which would add a second device that never shows anything.
+  if (runsInNativeApp()) {
+    state.installed = true;
+    return;
+  }
   state.installed = runsInstalled();
   state.apple = appleDevice();
   state.framed = framed();
@@ -109,7 +116,7 @@ export function useAppInstall() {
   // as the installed app here. Signed in or not, put away before or not: nothing else counts.
   const invitesInstall = computed(() => state.phone && !state.installed);
   // Notifications on this device need the worker and PushManager: on an iPhone or iPad, only once it's installed.
-  const pushSupported = computed(() => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window);
+  const pushSupported = computed(() => !runsInNativeApp() && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window);
   const needsInstallForPush = computed(() => state.apple && !state.installed && !pushSupported.value);
 
   /**
