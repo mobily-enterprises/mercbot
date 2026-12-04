@@ -93,6 +93,16 @@ test("saving signs in to both servers at the checked address, by name for the ce
   assert.equal(used.imap.length, before);
 });
 
+test("a name typed is kept on one line and sent beside the address; the address alone signs in", async () => {
+  const { kind, used } = servers();
+  const values = kind.normalize(typed({ name: "  Pat\r\nSmith " }));
+  assert.equal(values.name, "Pat Smith");
+  const settings = JSON.parse((await kind.mint(values)).access);
+  assert.deepEqual([settings.name, settings.address, settings.username], ["Pat Smith", "pat@gmail.com", "pat@gmail.com"]);
+  await kind.test(values);
+  assert.deepEqual([used.sent[0].from, used.sent[0].to], [{ name: "Pat Smith", address: "pat@gmail.com" }, "pat@gmail.com"]);
+});
+
 test("the test says each step, sends one message to the address and finds it in the inbox, on its own clock", async () => {
   const { kind, used } = servers({ arrivesAfter: 2 });
   const answer = await kind.test(kind.normalize(typed()));

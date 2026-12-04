@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { MAIL_PORTS, imapClient, mailProblem, smtpTransport } from "@local/account/mail-servers";
+import { MAIL_PORTS, imapClient, mailProblem, senderOf, smtpTransport } from "@local/account/mail-servers";
 import { CREDENTIALS_REFUSED } from "./credentials.js";
 import { ConnectionError } from "./oauth.js";
 
@@ -68,7 +68,10 @@ export function createEmailCredentials({ connecting, wait }) {
     const imap = server("imap", values.imapHost, values.imapPort, preset?.imap);
     const smtp = server("smtp", values.smtpHost, values.smtpPort, preset?.smtp);
     const username = String(values.username || "").trim() || (preset?.imap.local ? address.split("@")[0] : address);
+    // The name shown beside the address on what's sent, on one line (a line break would start a header of its own).
+    const name = String(values.name || "").replace(/[\p{Cc}\s]+/gu, " ").trim();
     return {
+      ...(name ? { name } : {}),
       address,
       password: String(values.password),
       username,
@@ -79,8 +82,9 @@ export function createEmailCredentials({ connecting, wait }) {
     };
   }
 
-  /** What the bots' mail provider signs in with (imapApps.js): the servers, the username and the password. */
+  /** What the bots' mail provider signs in with (imapApps.js): the servers, the username and the password; and the name it sends as. */
   const settingsOf = (values) => ({
+    ...(values.name ? { name: values.name } : {}),
     address: values.address,
     username: values.username,
     password: values.password,
@@ -148,7 +152,7 @@ export function createEmailCredentials({ connecting, wait }) {
     const subject = `Mercbot test ${mark}`;
     try {
       await (await smtpTransport(settings, connecting)).sendMail({
-        from: settings.address,
+        from: senderOf(settings),
         to: settings.address,
         subject,
         text: "Mercbot sent this to check it can send and receive your email. You can delete it."

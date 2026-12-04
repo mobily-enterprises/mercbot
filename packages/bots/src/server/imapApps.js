@@ -1,4 +1,4 @@
-import { imapClient, mailProblem, mailSource, smtpTransport } from "@local/account/mail-servers";
+import { imapClient, mailProblem, mailSource, senderOf, smtpTransport } from "@local/account/mail-servers";
 import { ConnectedAppError, htmlWords } from "./connectedApps.js";
 
 // An Email account's mailbox (any provider, plan item 14), answering what the mail tools ask of Gmail and Outlook
@@ -182,9 +182,9 @@ async function readOne(client, id, textMax = TEXT_MAX) {
   };
 }
 
-/** A message as raw MIME, from the account's address. */
+/** A message as raw MIME, from the account's address (beside its name, when it has one). */
 const composed = (settings, { to, cc = [], subject, text, inReplyTo, attachments = [] }) =>
-  mailSource({ from: settings.address, to: list(to), cc: list(cc), subject: subject || "", text: text || "", inReplyTo: inReplyTo?.messageId || "", attachments });
+  mailSource({ from: senderOf(settings), to: list(to), cc: list(cc), subject: subject || "", text: text || "", inReplyTo: inReplyTo?.messageId || "", attachments });
 
 /** A message sent through the account's SMTP, and kept in Sent where the server doesn't keep one itself. */
 async function sendRaw(client, settings, raw, { to, cc = [] }) {
@@ -297,7 +297,8 @@ export async function readThread(key, id) {
 /** Who the account is: its address, the one it sends as. */
 export async function mailAccount(key) {
   const settings = settingsOf(key);
-  return { address: settings.address, sendAs: [{ address: settings.address, default: true }] };
+  const named = settings.name ? { name: settings.name } : {};
+  return { address: settings.address, sendAs: [{ address: settings.address, ...named, default: true }] };
 }
 
 /** The mailbox's folders, as labels: each by its path, the special ones marked as the system's. */

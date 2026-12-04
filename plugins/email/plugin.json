@@ -25,6 +25,7 @@
     "fields": [
       { "id": "address", "label": "Email address", "maxLength": 254 },
       { "id": "password", "label": "App password", "secret": true, "maxLength": 200, "hint": "Made in your provider's settings, not your account's own password" },
+      { "id": "name", "advanced": true, "label": "Your name", "optional": true, "maxLength": 100, "hint": "Shown beside your address on the mail you send, such as Pat Smith" },
       { "id": "imapHost", "advanced": true, "label": "Incoming (IMAP) server", "optional": true, "maxLength": 253, "hint": "Filled in for the common providers; for example mail.example.com" },
       { "id": "imapPort", "advanced": true, "label": "Incoming port", "optional": true, "maxLength": 5, "hint": "993 unless your provider says 143" },
       { "id": "smtpHost", "advanced": true, "label": "Outgoing (SMTP) server", "optional": true, "maxLength": 253, "hint": "Filled in for the common providers; for example smtp.example.com" },

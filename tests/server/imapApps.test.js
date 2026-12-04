@@ -17,9 +17,10 @@ const FOLDERS = [
   { path: "Quotes" }
 ];
 
-function account({ host = "mail.shop.example", folders = FOLDERS, uidPlus = true } = {}) {
+function account({ host = "mail.shop.example", folders = FOLDERS, uidPlus = true, name = "" } = {}) {
   const mailbox = fakeMailbox({ folders, uidPlus });
   const settings = {
+    ...(name ? { name } : {}),
     address: "pat@shop.example",
     username: "pat@shop.example",
     password: "app-password",
@@ -168,6 +169,16 @@ test("an HTML email's words are read in one pass: a crafted one never stalls the
   const started = performance.now();
   await email.readEmail(key, "2@INBOX");
   assert.ok(performance.now() - started < 1000, "a quarter of a megabyte of unclosed tags is read at once");
+});
+
+test("an account with a name sends and drafts as the name beside its address; the server is told the address alone", async () => {
+  const { key, mailbox } = account({ name: "Pat Smith" });
+  await email.sendEmail(key, { to: ["kim@brokers.example"], subject: "Hello", text: "Hi" });
+  assert.match(String(mailbox.sent[0].raw), /^From: Pat Smith <pat@shop\.example>$/mu);
+  assert.deepEqual(mailbox.sent[0].envelope.from, "pat@shop.example");
+  await email.createDraft(key, { to: ["kim@brokers.example"], subject: "Later", text: "Soon" });
+  assert.deepEqual(mailbox.folder("Drafts").messages[0].envelope.from, [{ name: "Pat Smith", address: "pat@shop.example" }]);
+  assert.deepEqual(await email.mailAccount(key), { address: "pat@shop.example", sendAs: [{ address: "pat@shop.example", name: "Pat Smith", default: true }] });
 });
 
 test("a draft sent keeps its Bcc people unseen: they get it, and the others never read their names", async () => {

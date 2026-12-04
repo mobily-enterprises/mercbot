@@ -9131,8 +9131,13 @@ separate dialog on how to enable it for each one... Make sure it has a nice, eas
   `MercbotSetupGuideDialog.vue` and opened on the typed address's provider; `credentials.test` gives the form a Test
   (`POST …/plugin-accounts/:accountId/credentials/test`, `credentials.js` `testCredentials`, nothing saved, at most 5 an
   account in 10 minutes on a server): signed in to read, signed in to send, a test message to the address, found in the
-  inbox within 12 s (a late one is said to look for in Spam, sending having worked). Server fields wait behind Server
-  settings unless the address's provider has none filled in. `credentials.what` words the Add step and Availability.
+  inbox within 12 s (a late one is said to look for in Spam, sending having worked). The server fields, the Username
+  and **Your name** wait behind More options (folded, so the form starts with the address and password alone) unless the
+  address's provider has no servers filled in. `credentials.what` words the Add step and Availability.
+- **Your name (the owner, 5 Dec):** optional; what's sent (mail, drafts, the Test's message) is from the name beside the
+  address ("Pat Smith <pat@example.com>", `mailServers.js` `senderOf`), the address alone signing in and telling the
+  server whom it's from; kept on one line. No other From address: the account's address is the From (an alias would
+  need the server's own setup first).
 - **Bots and apps use it as Gmail** (`imapApps.js`, in `MAIL`): search in Gmail's words (Gmail's server takes them
   whole, `X-GM-RAW`), read (plain text, else HTML's words), conversations (Gmail's thread, else the subject in the folder
   and Sent), send through SMTP with a copy in Sent (Gmail keeps its own), drafts in Drafts (sent as they are, with their

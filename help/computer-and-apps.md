@@ -209,7 +209,7 @@ Mercbot checks the credentials with Sedna before keeping them: a wrong ID or sec
 
 1. In Connect apps, open **Email (any provider)**, select **Add to this home**, then **+ Add account** and **Add**.
 2. Select **Enter your email details** and type your email address and an **app password**: a password your provider makes for one program, which you can take back at any time. **How to set it up** shows your provider's steps (it opens on your provider once you've typed your address). For Gmail: turn on 2-Step Verification, then make an app password at myaccount.google.com/apppasswords.
-3. For Gmail, iCloud, Fastmail, Yahoo and Zoho, the servers are filled in for you. For any other provider, type the incoming (IMAP) and outgoing (SMTP) servers its help lists, under **Server settings**.
+3. For Gmail, iCloud, Fastmail, Yahoo and Zoho, the servers are filled in for you. For any other provider, type the incoming (IMAP) and outgoing (SMTP) servers its help lists, under **More options**. There too: **Your name**, shown beside your address on the mail you send, and a **Username** for a server whose sign-in isn't your email address.
 4. Select **Test**. Mercbot signs in to read and to send, sends a test message to your own address and looks for it in your inbox, and says how each step went. Then select **Save credentials**.
 
 Mercbot connects only over encrypted connections. Outlook.com, Hotmail and Microsoft 365 don't accept passwords from mail programs any more: connect **Outlook** instead. Proton Mail needs its Bridge on your own computer, so it can't be connected. On an Email account, labels are folders, and a folder is deleted only once it's empty, since deleting a folder deletes the mail in it.

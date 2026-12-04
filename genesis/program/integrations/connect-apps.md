@@ -455,8 +455,9 @@ remove it with its bin, which forgets its people matches too; **Change credentia
   (`MercbotSetupGuideDialog.vue`); `credentials.test` a Test: `POST …/plugin-accounts/:accountId/credentials/test
   {fields…}` runs the kind's `test` on what is typed, step by step, nothing saved, at most 5 an account in 10 minutes on
   a server (429 `integrations_credentials_tests_limit`; 409 `integrations_credentials_untestable` for a kind without
-  one); `credentials.what` words the Add step and Availability; fields marked `advanced` wait behind Server settings. An
-  app with `servers: "mail"` reaches mail servers, not web requests: it has no Request pace.
+  one); `credentials.what` words the Add step and Availability; fields marked `advanced` (an Email account's name and
+  servers) wait behind More options. An app with `servers: "mail"` reaches mail servers, not web requests: it has no
+  Request pace.
 - `connections.accessToken` makes a key from the credentials when the saved one is about to run out or was refused,
   under the account's row lock (`tokenRenewal.js`, the kind's `mint` in place of a refresh); it answers `api`, the
   address the key is for, built from the credentials alone (Sedna: `https://<tenant>.sednanetwork.com/platform/2019-01-01`).

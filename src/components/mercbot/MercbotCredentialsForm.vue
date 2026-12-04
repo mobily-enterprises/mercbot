@@ -28,8 +28,8 @@ const guess = computed(() => {
   const domain = String(values.address || "").trim().toLowerCase().split("@")[1] || "";
   return props.plugin.credentials.setup?.find((provider) => provider.domains?.includes(domain))?.id || "";
 });
-// Fields marked `advanced` (an Email account's servers) wait behind Server settings, which opens by itself once an
-// address is typed whose provider's servers aren't filled in.
+// Fields marked `advanced` (an Email account's name and servers) wait behind More options, folded so the form stays
+// short, which opens by itself once an address is typed whose provider's servers aren't filled in.
 const serversOpen = ref(false);
 const serversNeeded = computed(() => {
   if (!/@[^@.]+\.[^@]+$/u.test(String(values.address || "").trim())) return false;
@@ -111,7 +111,7 @@ async function save() {
       @click="serversOpen = !serversOpen"
     >
       <v-icon :icon="serversOpen ? '$collapse' : '$expand'" size="16" />
-      Server settings
+      More options
     </MercbotPill>
     <a v-if="page" class="mb-credentials__page" :href="page.url" target="_blank" rel="noopener">{{ page.label }}</a>
     <span v-if="problem" class="mb-credentials__problem" role="alert">{{ problem }}</span>

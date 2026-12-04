@@ -64,8 +64,15 @@ export async function smtpTransport(settings, { resolve = publicHost, createTran
 }
 
 /**
+ * Whom an account's mail is from: its address, beside the name the person gave it ("Pat Smith <pat@example.com>"), as
+ * nodemailer takes it.
+ * @param {{ address: string, name?: string }} settings
+ */
+export const senderOf = (settings) => (settings.name ? { name: settings.name, address: settings.address } : settings.address);
+
+/**
  * A message as raw MIME, to append to a folder or send whole: nodemailer's composer, attachments as `{ name, type, data }`.
- * @param {{ from: string, to: string[], cc?: string[], subject?: string, text?: string, inReplyTo?: string,
+ * @param {{ from: string | { name: string, address: string }, to: string[], cc?: string[], subject?: string, text?: string, inReplyTo?: string,
  *   attachments?: Array<{ name: string, type?: string, data: string | Buffer }> }} message
  * @returns {Promise<Buffer>}
  */
