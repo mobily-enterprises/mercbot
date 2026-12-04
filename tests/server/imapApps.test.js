@@ -17,8 +17,8 @@ const FOLDERS = [
   { path: "Quotes" }
 ];
 
-function account({ host = "mail.shop.example", folders = FOLDERS } = {}) {
-  const mailbox = fakeMailbox({ folders });
+function account({ host = "mail.shop.example", folders = FOLDERS, uidPlus = true } = {}) {
+  const mailbox = fakeMailbox({ folders, uidPlus });
   const settings = {
     address: "pat@shop.example",
     username: "pat@shop.example",
@@ -206,4 +206,14 @@ test("new mail from a server that gives no next uid starts after the newest mess
   mailbox.folder("INBOX").uidNext = undefined;
   const start = await email.mailArrived(key, {});
   assert.equal(start.position, "7|2");
+});
+
+test("a move on a server that doesn't say where messages went answers each one's id there, found by its Message-ID", async () => {
+  const { key, mailbox } = account({ uidPlus: false });
+  for (const n of [1, 2, 3]) mailbox.put("Archive", { subject: `Already archived ${n}`, messageId: `<old${n}@mail.example>` });
+  mailbox.put("INBOX", { subject: "Kept", messageId: "<kept@mail.example>" });
+  mailbox.put("INBOX", { subject: "Archive me", messageId: "<me@mail.example>" });
+  const { id } = await email.organiseEmail(key, "2@INBOX", { action: "archive" });
+  assert.equal(id, "4@Archive", "its own new id, never the old number in the new folder (another message)");
+  assert.equal(mailbox.folder("Archive").messages.find((message) => `${message.uid}@Archive` === id).envelope.subject, "Archive me");
 });

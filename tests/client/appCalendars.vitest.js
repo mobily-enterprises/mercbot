@@ -7,9 +7,12 @@ import { APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
 // reads again after), offers to connect a provider it can't reach, and on a draft asks for the app to be published.
 // The app's screen runtime is a stand-in answering the part's asks.
 const opened = vi.hoisted(() => []);
-vi.mock("vue-router", () => ({ useRouter: () => ({ push: () => {} }) }));
-vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => path }) }));
-vi.mock("../../src/components/mercbot/pluginsApi.js", () => ({ openSignIn: (page, plugin) => opened.push([page, plugin.id]) }));
+// Connect opens Connect apps on the provider, where its account is added or signed in (the shell's ?connect=<app>):
+// the sign-in page alone can't add one, and a CalDAV account or a feed is typed in, never signed in to.
+vi.mock("vue-router", () => ({
+  useRoute: () => ({ query: { tab: "x" } }),
+  useRouter: () => ({ push: () => {}, replace: (to) => opened.push(["connect", to.query.connect, to.query.tab]) })
+}));
 const { default: AppCalendars } = await import("../../src/components/apps/AppCalendars.vue");
 
 const FAMILY = { provider: "Google", account: "pat@example.com", id: "family@group", name: "Family", colour: "#9fe1e7", primary: false, writable: true, linked: null, status: null };
@@ -29,7 +32,7 @@ const settle = async () => {
 };
 
 /** The part on a screen whose runtime answers `available` with `listed`, every ask kept. */
-async function part({ listed, version = "live" }) {
+async function part({ listed, version = "live", answers = {} }) {
   // The part reads again when its window regains focus (back from connecting an account), as a page would.
   globalThis.window ??= new EventTarget();
   const asked = [];
@@ -39,7 +42,7 @@ async function part({ listed, version = "live" }) {
     loadAll: vi.fn(async () => {}),
     calendars: vi.fn(async (path, op, input) => {
       asked.push([path, op, input]);
-      return op === "available" ? listed() : { done: true };
+      return op === "available" ? listed() : (answers[op] ? answers[op](input) : { done: true });
     })
   };
   const mounted = bareMountChild(AppCalendars, () => ({ node: { type: "calendars", title: "Your calendars" }, path: "content/1" }), { [APP_SCREEN_KEY]: runtime });
@@ -90,7 +93,7 @@ describe("the Calendars part", () => {
     const { state, unmount } = await part({ listed: () => ({ calendars: [], problems: [{ provider: "Outlook", problem: "There's no connected calendar account." }] }) });
     expect(state().problems).toEqual([{ provider: "Outlook", problem: "There's no connected calendar account." }]);
     state().connect("Outlook");
-    expect(opened.at(-1)).toEqual(["/connect", "outlook"]);
+    expect(opened.at(-1)).toEqual(["connect", "outlook", "x"]);
     unmount();
   });
 
@@ -99,7 +102,7 @@ describe("the Calendars part", () => {
     const { state, unmount } = await part({ listed: () => ({ calendars: [family], problems: [{ provider: "CalDAV", problem: "CalDAV isn't connected" }] }) });
     expect(state().accounts.map((group) => [group.provider, group.account])).toEqual([["CalDAV", "pat at dav.example"]]);
     state().connect("CalDAV");
-    expect(opened.at(-1)).toEqual(["/connect", "caldav"]);
+    expect(opened.at(-1)).toEqual(["connect", "caldav", "x"]);
     unmount();
   });
 
@@ -108,7 +111,7 @@ describe("the Calendars part", () => {
     const { state, unmount } = await part({ listed: () => ({ calendars: [fixtures], problems: [{ provider: "Calendar feed", problem: "Calendar feed isn't connected" }] }) });
     expect(state().accounts.map((group) => [group.provider, group.account])).toEqual([["Calendar feed", "Club fixtures"]]);
     state().connect("Calendar feed");
-    expect(opened.at(-1)).toEqual(["/connect", "ics-feed"]);
+    expect(opened.at(-1)).toEqual(["connect", "ics-feed", "x"]);
     unmount();
   });
 
@@ -130,5 +133,61 @@ describe("the Calendars part", () => {
     expect(asked).toEqual([]);
     expect(state().live).toBe(false);
     unmount();
+  });
+
+  it("says when its calendars couldn't be read, with Try again, and keeps what it showed when a later read fails", async () => {
+    let next = null;
+    const { state, unmount } = await part({ listed: () => next });
+    expect(state().failed).toBe(true);
+    next = { calendars: [WORK], problems: [] };
+    await state().read();
+    expect([state().failed, state().accounts.length]).toEqual([false, 1]);
+    next = null;
+    await state().read();
+    expect([state().failed, state().accounts.length]).toEqual([false, 1]);
+    unmount();
+  });
+
+  it("keeps the latest read: one that ends after a later one changes nothing", async () => {
+    const answers = [];
+    const { state, unmount } = await part({ listed: () => new Promise((resolve) => answers.push(resolve)) });
+    answers[0]({ calendars: [], problems: [] });
+    await settle();
+    const older = state().read();
+    const newer = state().read();
+    answers[2]({ calendars: [WORK], problems: [] });
+    await newer;
+    answers[1]({ calendars: [], problems: [] });
+    await older;
+    expect(state().accounts.map((group) => group.provider)).toEqual(["Outlook"]);
+    unmount();
+  });
+
+  it("reads on a calendar still being linked, a page at a time, its switch free meanwhile", async () => {
+    let pages = 0;
+    const answers = { link: () => ({ id: "9", done: false }), sync: () => ({ done: (pages += 1) >= 3 }) };
+    const { state, asked, unmount } = await part({ listed: () => ({ calendars: [FAMILY], problems: [] }), answers });
+    await state().toggle(FAMILY, true);
+    expect(state().pending.size).toBe(0);
+    for (let tick = 0; tick < 5; tick += 1) await settle();
+    expect(asked.filter(([, op]) => op === "sync").map(([, , input]) => input.id)).toEqual(["9", "9", "9"]);
+    unmount();
+  });
+
+  it("says why changes don't come live, and lets new events stop going to a calendar", async () => {
+    const why = "Google won't send changes, so they come in every 15 minutes, and it's asked again within the hour: Not Found.";
+    const { state, asked, unmount } = await part({ listed: () => ({ calendars: [WORK], problems: [] }) });
+    expect(state().statusOf({ ...WORK, status: { ...WORK.status, live: false, liveProblem: why } }).text).toContain(why);
+    await state().newEventsTo({ ...WORK, status: { ...WORK.status, newEvents: true } }, false);
+    expect(asked.at(-2)).toEqual(["content/1", "newEvents", { id: "" }]);
+    unmount();
+  });
+});
+
+describe("a provider's refusal in a part", async () => {
+  const { problemWords } = await import("../../src/components/apps/layerPart.js");
+  it("shows the person its first sentence: what's wrong, never the bot's next steps", () => {
+    const problem = { problem: "There's no connected calendar account called pat@x.example. Offer to connect it in Connect apps, or use the website in your browser instead." };
+    expect(problemWords(problem, "Google Calendar")).toEqual({ text: "There's no connected calendar account called pat@x.example.", connect: true });
   });
 });

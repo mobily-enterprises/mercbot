@@ -22,7 +22,7 @@ const addresses = (text) => String(text || "").split(",").map((part) => part.tri
 /**
  * @param {{ folders?: Array<{ path: string, specialUse?: string }>, host?: string }} [options]
  */
-export function fakeMailbox({ folders = [], uidValidity = 7 } = {}) {
+export function fakeMailbox({ folders = [], uidValidity = 7, uidPlus = true } = {}) {
   const boxes = new Map();
   const searched = [];
   const sent = [];
@@ -156,7 +156,8 @@ export function fakeMailbox({ folders = [], uidValidity = 7 } = {}) {
         target.messages.push(moved);
         uidMap.set(uid, moved.uid);
       }
-      return { destination, uidMap };
+      // A server without UIDPLUS says nothing of where a moved message went.
+      return uidPlus ? { destination, uidMap } : { destination };
     }
 
     async messageCopy(range, destination) {

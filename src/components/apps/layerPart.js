@@ -1,10 +1,12 @@
-import { useRouter } from "vue-router";
+import { onBeforeUnmount, ref } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { serverUrl } from "@jskit-ai/http-web/client";
-import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
-import { openSignIn } from "@/components/mercbot/pluginsApi.js";
 
 // What the home's layer parts share (AppCalendars.vue, D-246; AppAddressBooks.vue, D-249): a provider's logo from the
 // server, how long ago a linked thing last synced, and the way to connect a provider's account.
+
+/** The most pages a part reads on of one calendar or book a visit: the platform's schedule reads the rest. */
+const READ_ON_MOST = 50;
 
 /** A provider's logo, as a tile, from the server (inside an app too). */
 export const providerLogo = (plugin) => serverUrl(`/api/plugins/${plugin}/logo.svg?tile=1`);
@@ -25,16 +27,69 @@ export function problemWords(problem, name) {
   if (problem.notAllowed) {
     return { text: `This app isn't allowed to use ${name} yet. A home's owner or admin turns it on in the app's Logic tab, under Connected apps its scripts may use.`, connect: false };
   }
-  const text = String(problem.problem || "");
+  // Its first sentence: what's wrong. A connected app's refusal goes on with what a bot should do next, never the person's.
+  const text = String(problem.problem || "").split(/(?<=[.!?])\s+/u)[0];
   return { text: `${text.charAt(0).toUpperCase()}${text.slice(1)}${/[.!?]$/u.test(text) ? "" : "."}`, connect: true };
 }
 
 /**
- * The part's Connect: opens Connect apps on a provider's account (`providers[name].plugin`). Called in the part's setup.
+ * The part's Connect: opens Connect apps on the provider (`providers[name].plugin`), where its account is added, signed in
+ * to or typed in (a CalDAV server, a feed's link), through the shell's `?connect=<app>`; the page stays where it is, and
+ * the part reads again when its window regains focus. Called in the part's setup.
  * @param {Record<string, { plugin: string }>} providers
  */
 export function useProviderConnect(providers) {
+  const route = useRoute();
   const router = useRouter();
-  const connectPage = usePaths().page("/connect", { surface: "account" });
-  return (provider) => openSignIn(connectPage, { id: providers[provider].plugin }, null, router);
+  return (provider) => router.replace({ query: { ...route.query, connect: providers[provider].plugin } });
+}
+
+/**
+ * A part's reads of its layer (`ask(op, input)`, the runtime's calendars or addressBooks for the part's path): `available`
+ * read with only the latest answer kept, so a read that ends after a later one changes nothing; a first read that fails
+ * said as such (`failed`, with Try again), a later one leaving what's shown. And a linked calendar or book still being
+ * read is read on a page at a time while the part is open, at most READ_ON_MOST pages a visit, the list read again after
+ * each so its progress shows; its switch stays free meanwhile. Called in the part's setup.
+ * @param {(op: string, input?: object) => Promise<any>} ask
+ * @param {import("vue").Ref<boolean>} live whether the app is live (a draft links nothing)
+ */
+export function useLayerReads(ask, live) {
+  const answer = ref(null);
+  const failed = ref(false);
+  const reading = ref(new Set());
+  let latest = 0;
+  let open = true;
+  onBeforeUnmount(() => {
+    open = false;
+  });
+
+  async function read() {
+    if (!live.value) return;
+    const mine = (latest += 1);
+    const found = await ask("available");
+    if (mine !== latest || !open) return;
+    if (found) {
+      answer.value = found;
+      failed.value = false;
+    } else if (!answer.value) {
+      failed.value = true;
+    }
+  }
+
+  async function readOn(id) {
+    if (!id || reading.value.has(id)) return;
+    reading.value = new Set([...reading.value, id]);
+    try {
+      for (let page = 0; open && page < READ_ON_MOST; page += 1) {
+        const step = await ask("sync", { id });
+        if (!open) return;
+        await read();
+        if (!step || step.done || step.problem) return;
+      }
+    } finally {
+      reading.value = new Set([...reading.value].filter((entry) => entry !== id));
+    }
+  }
+
+  return { answer, failed, reading, read, readOn };
 }

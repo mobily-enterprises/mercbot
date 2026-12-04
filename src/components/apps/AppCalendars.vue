@@ -3,7 +3,7 @@ import { computed, inject, onBeforeUnmount, onMounted, ref } from "vue";
 import MercbotPill from "@/components/mercbot/MercbotPill.vue";
 import MercbotSwitch from "@/components/mercbot/MercbotSwitch.vue";
 import { ICON_PATHS } from "./appRuntime.js";
-import { problemWords, providerLogo, syncedWords, useProviderConnect } from "./layerPart.js";
+import { problemWords, providerLogo, syncedWords, useLayerReads, useProviderConnect } from "./layerPart.js";
 import { APP_SCREEN_KEY } from "./screenKeys.js";
 
 // A `calendars` part (D-246): the calendars of the home's connected Google, Outlook and CalDAV accounts the app may use, each
@@ -26,7 +26,8 @@ const PROVIDERS = Object.freeze({
 });
 const title = computed(() => String(runtime.evaluate(props.node.title ?? "", {}) || "Your calendars"));
 const live = computed(() => runtime.version !== "draft");
-const answer = ref(null);
+const ask = (op, input) => runtime.calendars(props.path, op, input);
+const { answer, failed, read, readOn } = useLayerReads(ask, live);
 const pending = ref(new Set());
 
 const accounts = computed(() => {
@@ -41,12 +42,12 @@ const accounts = computed(() => {
 const problems = computed(() => answer.value?.problems || []);
 const nothing = computed(() => answer.value && !accounts.value.length);
 
-async function read() {
-  if (!live.value) return;
-  const found = await runtime.calendars(props.path, "available");
-  answer.value = found || { calendars: [], problems: [] };
+/** The part read, and each calendar still being linked read on (a big one comes over several pages). */
+async function start() {
+  await read();
+  for (const calendar of answer.value?.calendars || []) if (calendar.linked && calendar.status && !calendar.status.synced && !calendar.status.problem) void readOn(calendar.linked);
 }
-onMounted(read);
+onMounted(start);
 // Back from connecting an account in another window, the part reads again.
 const onFocus = () => {
   if (answer.value) void read();
@@ -61,11 +62,12 @@ async function toggle(calendar, on) {
   pending.value = new Set([...pending.value, key]);
   try {
     const done = on
-      ? await runtime.calendars(props.path, "link", { provider: calendar.provider, account: calendar.account, id: calendar.id, name: calendar.name, colour: calendar.colour })
-      : await runtime.calendars(props.path, "unlink", { id: calendar.linked });
+      ? await ask("link", { provider: calendar.provider, account: calendar.account, id: calendar.id, name: calendar.name, colour: calendar.colour })
+      : await ask("unlink", { id: calendar.linked });
     if (done !== null) {
       await read();
       await runtime.loadAll({ quiet: true });
+      if (on && done?.done === false && !done.problem) void readOn(done.id);
     }
   } finally {
     pending.value = new Set([...pending.value].filter((entry) => entry !== key));
@@ -78,15 +80,15 @@ function statusOf(calendar) {
   if (status.problem) return { text: status.problem, tone: "error" };
   const synced = status.synced ? syncedWords(status.synced) : "Linking…";
   const counted = `${status.eventsIn} ${status.eventsIn === 1 ? "event" : "events"}`;
-  return { text: `${synced} · ${counted} · ${status.live ? "Live" : "Every 15 minutes"}`, tone: status.liveProblem ? "warning" : "" };
+  return { text: `${synced} · ${counted} · ${status.live ? "Live" : status.liveProblem || "Every 15 minutes"}`, tone: status.liveProblem ? "warning" : "" };
 }
-/** New events made anywhere in the home go to this linked calendar first (D-253), one for the home. */
-async function newEventsTo(calendar) {
+/** New events made anywhere in the home go to this linked calendar first (D-253), one for the home; or, `off`, to none. */
+async function newEventsTo(calendar, on = true) {
   const key = rowKey(calendar);
   if (pending.value.has(key)) return;
   pending.value = new Set([...pending.value, key]);
   try {
-    if ((await runtime.calendars(props.path, "newEvents", { id: calendar.linked })) !== null) await read();
+    if ((await ask("newEvents", { id: on ? calendar.linked : "" })) !== null) await read();
   } finally {
     pending.value = new Set([...pending.value].filter((entry) => entry !== key));
   }
@@ -103,6 +105,10 @@ const connect = useProviderConnect(PROVIDERS);
     <p class="app-calendars__note">Calendars you link here come into this app with their events, and everyone in the home sees them.</p>
 
     <p v-if="!live" class="app-calendars__note">Publish the app to link calendars.</p>
+    <v-alert v-else-if="failed" type="error" variant="tonal" density="compact">
+      Your calendars couldn't be read.
+      <template #append><v-btn variant="text" size="small" @click="read">Try again</v-btn></template>
+    </v-alert>
     <div v-else-if="!answer" class="app-calendars__card" aria-busy="true">
       <div v-for="index in 3" :key="index" class="app-calendars__row">
         <v-skeleton-loader type="avatar" width="12" height="12" class="app-calendars__dot" />
@@ -126,6 +132,15 @@ const connect = useProviderConnect(PROVIDERS);
             </span>
             <span v-if="calendar.linked && calendar.status?.newEvents" class="app-calendars__new">
               <v-icon :icon="ICON_PATHS.check" size="14" aria-hidden="true" />New events go here
+              <button
+                type="button"
+                class="app-calendars__choose"
+                :aria-label="`Stop putting new events in ${calendar.name}`"
+                :disabled="pending.has(rowKey(calendar))"
+                @click="newEventsTo(calendar, false)"
+              >
+                Stop
+              </button>
             </span>
             <button
               v-else-if="calendar.linked && calendar.writable"

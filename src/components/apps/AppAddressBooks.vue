@@ -3,7 +3,7 @@ import { computed, inject, onBeforeUnmount, onMounted, ref } from "vue";
 import MercbotPill from "@/components/mercbot/MercbotPill.vue";
 import MercbotSwitch from "@/components/mercbot/MercbotSwitch.vue";
 import { ICON_PATHS } from "./appRuntime.js";
-import { problemWords, providerLogo, syncedWords, useProviderConnect } from "./layerPart.js";
+import { problemWords, providerLogo, syncedWords, useLayerReads, useProviderConnect } from "./layerPart.js";
 import { APP_SCREEN_KEY } from "./screenKeys.js";
 
 // An `address_books` part (D-249): the address books of the home's connected Google and Outlook accounts the app may use,
@@ -27,9 +27,9 @@ const PROVIDERS = Object.freeze({
 });
 const title = computed(() => String(runtime.evaluate(props.node.title ?? "", {}) || "Your address books"));
 const live = computed(() => runtime.version !== "draft");
-const answer = ref(null);
+const ask = (op, input) => runtime.addressBooks(props.path, op, input);
+const { answer, failed, read, readOn } = useLayerReads(ask, live);
 const pending = ref(new Set());
-let open = true;
 
 const accounts = computed(() => {
   const grouped = new Map();
@@ -43,31 +43,14 @@ const accounts = computed(() => {
 const problems = computed(() => answer.value?.problems || []);
 const nothing = computed(() => answer.value && !accounts.value.length);
 
-async function read() {
-  if (!live.value) return;
-  const found = await runtime.addressBooks(props.path, "available");
-  answer.value = found || { books: [], problems: [] };
-}
-
-/** A linked book still being read, read on a page at a time while the part is open, the list read again after each. */
-const reading = ref(new Set());
-async function readOn(id) {
-  if (reading.value.has(id)) return;
-  reading.value = new Set([...reading.value, id]);
-  try {
-    for (let done = false; !done && open;) {
-      const step = await runtime.addressBooks(props.path, "sync", { id });
-      done = !step || step.done || Boolean(step.problem);
-      await read();
-    }
-    await runtime.loadAll({ quiet: true });
-  } finally {
-    reading.value = new Set([...reading.value].filter((entry) => entry !== id));
-  }
+/** A linked book still being read is read on (layerPart.js `useLayerReads`), and the app's records read again after. */
+async function readOnThenShow(id) {
+  await readOn(id);
+  await runtime.loadAll({ quiet: true });
 }
 async function start() {
   await read();
-  for (const book of answer.value?.books || []) if (book.linked && book.status?.reading) await readOn(book.linked);
+  for (const book of answer.value?.books || []) if (book.linked && book.status?.reading) void readOnThenShow(book.linked);
 }
 onMounted(start);
 // Back from connecting an account in another window, the part reads again.
@@ -75,10 +58,7 @@ const onFocus = () => {
   if (answer.value) void read();
 };
 onMounted(() => window.addEventListener("focus", onFocus));
-onBeforeUnmount(() => {
-  open = false;
-  window.removeEventListener("focus", onFocus);
-});
+onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
 
 const rowKey = (book) => `${book.provider}\n${book.account}\n${book.id}`;
 async function toggle(book, on) {
@@ -87,12 +67,12 @@ async function toggle(book, on) {
   pending.value = new Set([...pending.value, key]);
   try {
     const done = on
-      ? await runtime.addressBooks(props.path, "link", { provider: book.provider, account: book.account, id: book.id, name: book.name })
-      : await runtime.addressBooks(props.path, "unlink", { id: book.linked });
+      ? await ask("link", { provider: book.provider, account: book.account, id: book.id, name: book.name })
+      : await ask("unlink", { id: book.linked });
     if (done !== null) {
       await read();
       await runtime.loadAll({ quiet: true });
-      if (on && done.done === false && !done.problem) await readOn(done.id);
+      if (on && done?.done === false && !done.problem) void readOnThenShow(done.id);
     }
   } finally {
     pending.value = new Set([...pending.value].filter((entry) => entry !== key));
@@ -110,13 +90,13 @@ function statusOf(book) {
   const synced = syncedWords(status.synced);
   return { text: `${synced} · ${counted(status.contactsIn)}`, tone: "" };
 }
-/** New contacts made anywhere in the home go to this linked address book first (D-253), one for the home. */
-async function newContactsTo(book) {
+/** New contacts made anywhere in the home go to this linked address book first (D-253), one for the home; or, `off`, to none. */
+async function newContactsTo(book, on = true) {
   const key = rowKey(book);
   if (pending.value.has(key)) return;
   pending.value = new Set([...pending.value, key]);
   try {
-    if ((await runtime.addressBooks(props.path, "newContacts", { id: book.linked })) !== null) await read();
+    if ((await ask("newContacts", { id: on ? book.linked : "" })) !== null) await read();
   } finally {
     pending.value = new Set([...pending.value].filter((entry) => entry !== key));
   }
@@ -136,6 +116,10 @@ const connect = useProviderConnect(PROVIDERS);
     </p>
 
     <p v-if="!live" class="app-books__note">Publish the app to link address books.</p>
+    <v-alert v-else-if="failed" type="error" variant="tonal" density="compact">
+      Your address books couldn't be read.
+      <template #append><v-btn variant="text" size="small" @click="read">Try again</v-btn></template>
+    </v-alert>
     <div v-else-if="!answer" class="app-books__card" aria-busy="true">
       <div v-for="index in 3" :key="index" class="app-books__row">
         <v-skeleton-loader type="avatar" width="32" height="32" />
@@ -161,9 +145,18 @@ const connect = useProviderConnect(PROVIDERS);
             </span>
             <span v-if="book.linked && book.status?.newContacts" class="app-books__new">
               <v-icon :icon="ICON_PATHS.check" size="14" aria-hidden="true" />New contacts go here
+              <button
+                type="button"
+                class="app-books__choose"
+                :aria-label="`Stop putting new contacts in ${book.name}`"
+                :disabled="pending.has(rowKey(book))"
+                @click="newContactsTo(book, false)"
+              >
+                Stop
+              </button>
             </span>
             <button
-              v-else-if="book.linked && !statusOf(book).busy"
+              v-else-if="book.linked && !statusOf(book).busy && !book.status?.problem"
               type="button"
               class="app-books__choose"
               :disabled="pending.has(rowKey(book))"

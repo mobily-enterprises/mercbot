@@ -527,9 +527,26 @@ export async function organiseEmails(key, ids, { action, undo = false, label }) 
         continue;
       }
       const destination = undo ? "INBOX" : await target();
-      const done = action === "label" ? await client.messageCopy(range, destination, { uid: true }) : await client.messageMove(range, destination, { uid: true });
-      const moved = done?.uidMap instanceof Map ? done.uidMap : new Map();
-      answered.push(...uids.map((uid) => (action === "label" ? idOf(uid, folder) : idOf(moved.get(uid) || uid, destination))));
+      if (action === "label") {
+        await client.messageCopy(range, destination, { uid: true });
+        answered.push(...uids.map((uid) => idOf(uid, folder)));
+        continue;
+      }
+      // Each message's Message-ID first: a server without UIDPLUS says nothing of where a moved one went, and its old
+      // number in the new folder is another message's.
+      const messageIds = new Map();
+      for await (const message of client.fetch(range, { uid: true, envelope: true }, { uid: true })) messageIds.set(message.uid, message.envelope?.messageId || "");
+      const done = await client.messageMove(range, destination, { uid: true });
+      const moved = done?.uidMap instanceof Map ? new Map(done.uidMap) : new Map();
+      const unknown = uids.filter((uid) => !moved.has(uid));
+      if (unknown.length) {
+        await client.mailboxOpen(destination, { readOnly: true });
+        for (const uid of unknown) {
+          const found = messageIds.get(uid) ? await client.search({ header: { "message-id": messageIds.get(uid) } }, { uid: true }) : [];
+          if (found?.length) moved.set(uid, Math.max(...found));
+        }
+      }
+      answered.push(...uids.map((uid) => (moved.has(uid) ? idOf(moved.get(uid), destination) : null)).filter(Boolean));
     }
     return { ids: answered };
   });
