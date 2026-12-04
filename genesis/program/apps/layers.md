@@ -29,15 +29,17 @@ linked calendar and book is the home's: everyone in it sees its events and conta
 - Layer tables (catalog `layer` and `managed`): `events` (calendars: title, starts, ends, notes, status) and `contacts`
   (contacts: name, first and last name, email, phone, organisation, role, address, birthday, comes from), each linked
   record tied to its calendar or book by `calendar_events` or `contact_sources`. A managed field can't be removed or
-  renamed (`apps_field_layer_kept`); a linked record's managed fields change only through the layer (409
-  `apps_layer_locked` for a direct write that bypasses it, D-252).
+  renamed (`apps_field_layer_kept`); a linked record's managed fields, of every provider, change only through the layer
+  (409 `apps_layer_locked` for a direct write that bypasses it, a bot's bulk change included, D-252).
 - Write-through (D-253): a change, removal or new record from a form, the Data tab, a bot's record tools or a script
   goes to Google or Outlook first, as the person who linked the calendar or book, and is saved here only once taken;
   refused is 422 `apps_layer_refused`, waiting for the person's yes 409 `apps_layer_waiting`, nothing changed. New
   events and contacts go to the one calendar or book chosen for them (`new_events`, `new_contacts`), else stay the
   home's own. Contacts are never merged: one contact a source (`comes_from`, D-249).
 - Parts: `POST /api/w/:home/apps/:slug/calendars` and `…/address-books` `{ path, op, input }`, `op` one of available,
-  link, unlink, sync, newEvents (calendars) or newContacts (address books), as the member using the app.
+  link, unlink, sync, newEvents (calendars) or newContacts (address books), as the member using the app. The parts read
+  on a calendar or book still being read (at most 50 pages a visit), keep only their latest read, say a failed read with
+  Try again, and Connect opens Connect apps on the provider (the home's page with `?connect=<app>`).
 - Scripts: `calendars.*`, `addressBooks.*` and `layers.refresh(kind, id?)`, which brings a sync forward to now.
 - Schedule (D-254): `layer_links`, one row per linked calendar or book, synced every 15 minutes by the apps' background
   loop as its linker; provider notices at `POST /api/hooks/layers/<home>.<calendar>.<seal>` (202 when sealed, else 404;

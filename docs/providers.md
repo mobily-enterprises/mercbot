@@ -53,15 +53,17 @@ calendar then syncs every 15 minutes, and its row says so.
 
 **A server keeping a repeating event as one object** (CalDAV, `caldavApps.js`): its changes come as the object's
 occurrences, 30 days back to a year ahead and at most 100, each `{ …, series, span }` with id `<object>#<its original
-start>`; the layer (`closeSeries`) cancels an occurrence kept for that series within the span that no longer comes,
+start>` (a series cut at its cap says its span ends at the last occurrence read, so nothing past it looks gone; the
+sync token carries the week the dates were worked out in, `w<week>~<token>`, and one from an earlier week answers
+`expired`, so the calendar comes again whole and the dates move on); the layer (`closeSeries`) cancels an occurrence kept for that series within the span that no longer comes,
 leaves older ones, and cancels them all for `{ id: <object>, cancelled: true, series: <object> }`. One occurrence is
 changed or removed only in the person's calendar app. A provider with no live notices answers `watch` with
 `{ none: true }`: the calendar comes every 15 minutes, and its row says so without a problem. A provider other than
 Google and Outlook is offered in an app's Calendars only once its owners allow it (`ALWAYS_OFFERED`).
 
 **A calendar feed** (ICS, `icsApps.js`, D-260) is read whole each time and read-only: its events all come as one series
-(the feed's link), so one gone from it is cancelled; the feed's hash is the sync token, so nothing comes when it hasn't
-changed; a feed with no events left comes as its series removed. Its writes are refused, and the layer refuses changes
+(the feed's link), so one gone from it is cancelled (a feed past 200 events says its span ends before the first left
+out); the feed's hash, marked with the week, is the sync token, so nothing comes when it hasn't changed that week; a feed with no events left comes as its series removed. Its writes are refused, and the layer refuses changes
 to its events in words before asking (`READ_ONLY`).
 
 ## Contacts

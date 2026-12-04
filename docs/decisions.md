@@ -8960,7 +8960,9 @@ can nudge it. Write-through, the platform's sync and nudging follow in their own
 - **Locked on a linked record** (`layerLocks.js`, called by the data gate's update and put-away, single and many): a
   change by anyone but the layer to a managed field of an event of a linked calendar, or a contact of a linked address
   book, is refused in words naming Google or Outlook (`apps_layer_locked`), whoever writes: a form, the Data tab, a bot's
-  record tools, an app's script, an import. Its other fields, unlinked records, the home's own records and visitors'
+  record tools, an app's script, an import. *Amended 4 Dec (review): every layer provider's records are locked (CalDAV,
+  CardDAV and calendar feeds too, each named in its own words, a feed's as read-only), and a bot's bulk change
+  (`changeRecords.js`) is checked as a single change is, a put-away row too.* Its other fields, unlinked records, the home's own records and visitors'
   own records change freely. A call's records are checked together, one read of their sources and one of their calendars
   or books. The layer's own writes pass: the layers' record calls run as the layer (`ctx.layer`, scriptLayers.js).
 - **The Calendar app drops its own rule** (`linked_change_here`, D-214): the platform refuses the same change, in the
@@ -9195,6 +9197,11 @@ rule removed; `appsBotTools.integration.test.js`'s list of a bot's tools gains D
 - **Provider** (`icsApps.js`, in `CALENDARS`): the feed read whole, its events (each UID's master and exceptions,
   CalDAV's reading shared: `eventsOfParts`) within the span, at most 200, one series to the layer so a gone event is
   cancelled; its hash the sync token; writes refused. `SERIES_MOST` is 200 so a feed's links are read whole.
+  *Amended 4 Dec (review): a series' links are read a page at a time (`everyRow`, a read answers at most 100); a feed
+  past 200 events, or a series past its cap, says its span ends where it was cut (`coveredTo`), so nothing left out is
+  cancelled; the sync token (CalDAV's and the feed's) carries the week its repeating dates were worked out in, and a new
+  week reads the calendar whole again, so the dates move on; each file's time zones are known only while it is read
+  (`withZones`); one broken object is passed over; a request to a person's server is https only, 30 s at most.*
 - **The layer:** `Calendar feed` joins the providers and the catalog's choices, offered in an app only once allowed;
   `READ_ONLY` refuses a change, a removal and new events for it in words, asking nothing; refusals name each calendar
   as a sentence does (`calendarWords`: "the CalDAV calendar", "the calendar feed").
