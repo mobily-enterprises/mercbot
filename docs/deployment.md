@@ -165,6 +165,9 @@ doesn't accept, a public address that isn't https) still stops the start, saying
   `X-Forwarded-Host` of one `TRUSTED_PROXIES` names. Unset, every name is served; one that isn't a host name, or is
   `APP_PUBLIC_URL`'s own, stops the start.
 - The database: `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`.
+- `DB_CHANGE_HORIZON` (default `database`, D-261): a watch's change horizon waits only on the transactions that may
+  write this database, so another database's long transaction on a shared server holds no home's watches back; `server`
+  waits on every database's.
 - Each server's pool of database connections (D-15): `DB_POOL_MIN` (default 2 kept open while idle, so reads started together overlap after a quiet spell) and
   `DB_POOL_MAX` (default 10). Every server keeps its own pool and one more connection for notices, so the number of
   servers times `DB_POOL_MAX`, plus one each, must stay under the database's `max_connections` (100 by default in

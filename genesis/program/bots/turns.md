@@ -288,8 +288,8 @@ task:
   while one is active each finished turn queues another round, claimed with a lease, until it's complete, blocked (not
   before round 3), at 24 rounds, or when the job's model spend since the goal began reaches `AGENT_JOB_COST_USD` (5
   dollars by default; 0 for no limit), which a "Stopped working on the goal" line reports ("<why>: <objective>. Ask to
-  carry on to continue.", the full stop added only when the objective doesn't end in one, `.`, `!` or `?`: a JSKIT
-  patch, `patches/@jskit-ai+agent-runtime+0.1.65.patch`). A reply that runs out of
+  carry on to continue.", the full stop added only when the objective doesn't end in one, `.`, `!` or `?`: JSKIT's own
+  since 0.2.155). A reply that runs out of
   steps or time opens a goal for the request and carries on in rounds by itself. Only the person's own turn opens one.
 - **Stopping short:** a reply under 600 characters that ends by announcing its next step, with no result, carries on
   once from its own steps; with a goal active, the goal's next round does instead.

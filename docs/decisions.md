@@ -128,8 +128,8 @@ for notices. JSKIT gave Knex no pool size, so every server kept Knex's default (
 nine servers filled PostgreSQL's default `max_connections` of 100. A server's pool now takes `DB_POOL_MIN` and
 `DB_POOL_MAX` (default 10) from its environment, so an operator sizes the servers together: their number times
 `DB_POOL_MAX` plus one each stays under the database's limit. A value that isn't a whole number, or a minimum past the
-maximum, stops the server starting, saying which. JSKIT's database runtime is patched for it
-(`patches/@jskit-ai+database-runtime+0.1.301.patch`) until JSKIT reads them itself.*
+maximum, stops the server starting, saying which. JSKIT's database runtime was patched for it until JSKIT 0.2.155,
+which reads them itself (D-261).*
 
 *Connections kept open (2026-12-03, the Speed pass; it changes the default above, which was 0): `DB_POOL_MIN` defaults
 to 2 (or `DB_POOL_MAX` when that is less). With none kept, a server back from half a minute of quiet had one connection
@@ -7910,9 +7910,9 @@ delay every home's watches.
   never changes, so every change is still seen exactly once; a transaction it can't place is kept, which only lowers the
   horizon. The other databases' transactions are read in a statement before the snapshot, so the horizon doesn't dip
   when one ends between the reads.
-- **It is JSKIT's `changeHorizon()`, patched** (`patches/@jskit-ai+resource-runtime+0.2.68.patch`): every handle reads
-  it so, the chat catch-up's cursor included, which now resends fewer messages. It belongs upstream; the patch goes once
-  a JSKIT release has it.
+- **It is JSKIT's `changeHorizon()`**, patched until JSKIT 0.2.155, which has it as `DB_CHANGE_HORIZON=database`,
+  Mercbot's default (D-261): every handle reads it so, the chat catch-up's cursor included, which now resends fewer
+  messages.
 - **The tests' `earlierTransactionsEnded` reads the same horizon**, so it waits only for this database's transactions.
 
 Proved by `appsWatches.integration.test.js`: a transaction open in another database holds neither the horizon nor the
@@ -9201,4 +9201,23 @@ rule removed; `appsBotTools.integration.test.js`'s list of a bot's tools gains D
 
 Proved by `icsFeed.test.js`, `calendarSync.test.js` (read-only refusals) and `appCalendars.vitest.js`, each failing with
 its rule removed.
+
+## D-261 — JSKIT 0.2.155: Mercbot's JSKIT patches go, their fixes JSKIT's own; live updates' core (2026-12-04)
+*The owner, 4 Dec 2026: Mercbot gets rid of its patches, the fixes going into JSKIT itself (now a rule in AGENTS.md: a
+JSKIT bug is reported to JSKIT at once, and a patch is a stopgap removed once a release has its fix). JSKIT 0.2.155 is
+that release.*
+
+- **Every JSKIT package to 0.2.155's versions** (`npm run jskit:update`), and the nine `patches/@jskit-ai+*.patch`
+  removed. Each fix was checked in the untouched release: agent, auth-web, users-web and workspaces-web word for word;
+  agent-runtime, database-runtime, jskit-catalog and kernel in the release's own words; resource-runtime's horizon as
+  a setting, `DB_CHANGE_HORIZON=database`, which Mercbot makes its default (`server/lib/runtimeEnv.js`, and the tests'
+  `testServerEnv`), as the patch did unconditionally. `patches/` keeps only vite's and cel-js's.
+- **`@jskit-ai/mobile-live-updates-core`** (0.1.2 with 0.2.155) joins Mercbot's dependencies with `mobile-capacitor`
+  and Capacitor 9, which it needs; its migrations make `mobile_bundles` and `mobile_bundle_channels`.
+
+Proved by each fix's own test on 0.2.155 with no JSKIT patch: `databasePool`, `installedPackagesWalk`, `testDatabaseNone`,
+`migrationHistoryPartitions`, `goalsResume`, `independentWaits`, `toolSchemasOnce`, `jskitAvatarAlts`, a mistyped
+test file refused, and `idleServer` (71 statements an idle minute with the default, as the patched version sent; 67
+with `server`, the horizon then a single read). Its count was 68 before today's layers' schedule (D-254), whose
+minute claim is a transaction of three statements: the expectation is 71 now.
 

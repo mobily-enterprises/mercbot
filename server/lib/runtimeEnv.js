@@ -39,6 +39,9 @@ function resolveRuntimeEnv() {
     ...process.env,
     ...(unconfirmed ? { AUTH_LOCAL_EMAIL_CONFIRMATION: "false" } : {}),
     DB_CLIENT: String(process.env.DB_CLIENT || "").trim() || "pg",
+    // A watch's change horizon waits only on transactions that may write this database (JSKIT's DB_CHANGE_HORIZON,
+    // D-210): on a database server several apps share, another database's long transaction holds no home's watches back.
+    DB_CHANGE_HORIZON: String(process.env.DB_CHANGE_HORIZON || "").trim() || "database",
     SERVER_SURFACE: serverSurface,
     PORT: String(toPort(process.env.PORT)),
     HOST: String(process.env.HOST || "").trim() || "0.0.0.0"

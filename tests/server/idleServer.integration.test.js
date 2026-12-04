@@ -124,11 +124,12 @@ test("a web server left idle", async (context) => {
     await pass(clock, statements, 60_000);
     await pass(clock, statements, Math.ceil((loopsNow() + 1) / 60_000) * 60_000 + 1000 - loopsNow());
 
-    await context.test("sends its database 68 statements over a minute", async () => {
+    // The layers' schedule (D-254) looks for a calendar or address book due once a minute: a claim in its own transaction.
+    await context.test("sends its database 71 statements over a minute", async () => {
       const from = statements.sent.length;
       await pass(clock, statements, 60_000);
       const sent = statements.sent.slice(from);
-      assert.equal(sent.length, 68, `statements over an idle minute:\n${tally(sent).join("\n")}`);
+      assert.equal(sent.length, 71, `statements over an idle minute:\n${tally(sent).join("\n")}`);
     });
 
     await context.test("claims a task queued meanwhile as soon as the notice its writer sends arrives, the clock unmoved", async () => {

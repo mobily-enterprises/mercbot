@@ -41,7 +41,8 @@ const TEST_MODE_PAYMENT_KEY = /^(sk|rk)_test_/u;
  */
 export function testServerEnv(settings = {}) {
   const kept = Object.entries(process.env).filter(([name, value]) => value !== undefined && keptFromProcess(name));
-  return { LOG_LEVEL: String(process.env.LOG_LEVEL ?? "").trim() || "warn", ...Object.fromEntries(kept), ...settings };
+  // As every server has it (runtimeEnv.js): a change horizon that waits only on this database's transactions (D-210).
+  return { LOG_LEVEL: String(process.env.LOG_LEVEL ?? "").trim() || "warn", DB_CHANGE_HORIZON: "database", ...Object.fromEntries(kept), ...settings };
 }
 
 /** Whether a server or feature a test starts takes this setting from the test's process (testServerEnv). */

@@ -16,12 +16,12 @@
     "./shared/awake": "./src/shared/awake.js"
   },
   "dependencies": {
-    "@jskit-ai/agent": "0.1.8",
-    "@jskit-ai/agent-runtime": "0.1.65",
-    "@jskit-ai/database-runtime": "0.1.301",
-    "@jskit-ai/kernel": "0.2.43",
-    "@jskit-ai/resource-core": "0.1.234",
-    "@jskit-ai/resource-runtime": "0.2.68",
+    "@jskit-ai/agent": "0.1.9",
+    "@jskit-ai/agent-runtime": "0.1.67",
+    "@jskit-ai/database-runtime": "0.1.303",
+    "@jskit-ai/kernel": "0.2.45",
+    "@jskit-ai/resource-core": "0.1.236",
+    "@jskit-ai/resource-runtime": "0.2.70",
     "@local/account": "0.1.0",
     "@local/apps": "0.1.0",
     "@local/files": "0.1.0",
