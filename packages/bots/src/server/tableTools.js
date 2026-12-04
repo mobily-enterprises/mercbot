@@ -14,7 +14,7 @@ const labelOf = (field) => String(field.label || "").trim() || String(field.key)
 const typeWords = (type) => FIELD_TYPE_WORDS[type]?.toLowerCase() || type;
 
 /** The gate's ctx an action runs with: the call it runs in (the turn's, or the approving person's), as the bot that asked. */
-const tableCtx = (call, as) => ({ options: call, actor: as, via: { kind: "chat", botId: as.id } });
+export const tableCtx = (call, as) => ({ options: call, actor: as, via: { kind: "chat", botId: as.id } });
 
 // The changes a person approves on a card (botActions.js): never by a rule, since they change the home's tables. A card
 // names a table by its name (`baseName`, `tableName`, kept with the action when it was asked), never by its key.

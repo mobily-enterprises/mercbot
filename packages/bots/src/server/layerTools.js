@@ -1,13 +1,11 @@
 import { createTool } from "@jskit-ai/agent/server";
 import { z } from "zod";
+import { tableCtx } from "./tableTools.js";
 
 // The home's calendars from a chat (D-255): a bot lists the calendars of the person's connected Google and Outlook
 // accounts and links one to the home, as the Calendar app's Calendars screen does, through the calendar layer, which then
 // keeps its events in the home's events table, and changes there go to the calendar first by themselves. Linking always
 // asks on a card: everyone in the home sees a linked calendar's events.
-
-/** The gate's ctx an action runs with: the call it runs in (the turn's, or the approving person's), as the bot that asked. */
-const layerCtx = (call, as) => ({ options: call, actor: as, via: { kind: "chat", botId: as.id } });
 
 export const LAYER_ACTIONS = Object.freeze({
   calendars_link: {
@@ -17,7 +15,7 @@ export const LAYER_ACTIONS = Object.freeze({
     question: ({ name, account }) =>
       `Shall I link your calendar "${name}" (${account}) to the home? Everyone in the home will see its events, and Mercbot keeps them in step.`,
     async run({ apps, call, userId }, args) {
-      const linked = await apps.layers.linkCalendar(layerCtx(call, args.as), userId, args);
+      const linked = await apps.layers.linkCalendar(tableCtx(call, args.as), userId, args);
       return {
         kind: "event",
         role: "bot",
@@ -51,7 +49,7 @@ export function buildLayerTools({ apps, call, userId, actor, failed, attempt }) 
   async function calendarsLink({ action, provider, account, id, name }) {
     try {
       if (!userId) return { error: "Calendars are linked in a chat with a person: there's no one here to link one as." };
-      const { calendars, problems } = await apps.layers.calendarChoices(layerCtx(call, await actor()), userId);
+      const { calendars, problems } = await apps.layers.calendarChoices(tableCtx(call, await actor()), userId);
       if (action === "list") return { calendars, problems };
       const chosen = calendars.find((entry) => entry.provider === provider && entry.account === account && entry.id === id);
       if (!chosen) return { error: "That isn't one of the person's calendars: list them, and link one by the provider, account and id list answers." };
