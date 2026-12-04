@@ -609,3 +609,47 @@ test("an event is added to a chosen calendar at a UTC moment, in Google and in O
   assert.deepEqual([outlook.id, outlook.etag], ["o-9", "ck-1"]);
   assert.deepEqual(calls.filter((call) => call.method === "POST")[1].body.start, { dateTime: "2030-03-04T15:00:00.000", timeZone: "UTC" });
 });
+
+// The contacts layer's write-through (D-253): a contact changed in its book keeps what the home doesn't keep there (its
+// other emails and phones), at the version it was just read at; one added goes to its group; one removed is deleted.
+test("a contact changed in Google keeps its other emails; added to a group; removed", async (context) => {
+  const person = {
+    resourceName: "people/c1",
+    etag: "e1",
+    names: [{ displayName: "Ana Ruiz", givenName: "Ana", familyName: "Ruiz" }],
+    emailAddresses: [{ value: "ana@old.example", type: "work" }, { value: "ana@home.example" }],
+    phoneNumbers: [{ value: "+34 600" }],
+    memberships: [{ contactGroupMembership: { contactGroupResourceName: "contactGroups/myContacts" } }]
+  };
+  const calls = fakeApis(context, {
+    "people/c1:updateContact": [200, { ...person, etag: "e2", emailAddresses: [{ value: "ana@new.example", type: "work" }, { value: "ana@home.example" }] }],
+    "people/c1:deleteContact": [200, {}],
+    "people:createContact": [200, { resourceName: "people/c9", etag: "n1", names: [{ displayName: "Bo" }], memberships: [{ contactGroupMembership: { contactGroupResourceName: "contactGroups/work" } }] }],
+    "people/c1?personFields": [200, person]
+  });
+  const changed = await google.updateContact(appKey("key"), { contactId: "people/c1", changes: { email: "ana@new.example", role: "CEO" } });
+  const patch = calls.find((call) => call.method === "PATCH");
+  assert.match(patch.url, /people\/c1:updateContact\?updatePersonFields=emailAddresses,organizations&/u);
+  assert.deepEqual([patch.body.etag, patch.body.emailAddresses, patch.body.organizations], ["e1", [{ value: "ana@new.example", type: "work" }, { value: "ana@home.example" }], [{ name: "", title: "CEO" }]]);
+  assert.equal(patch.body.phoneNumbers, undefined, "what didn't change isn't sent");
+  assert.deepEqual([changed.id, changed.etag, changed.emails], ["people/c1", "e2", ["ana@new.example", "ana@home.example"]]);
+  const made = await google.createContact(appKey("key"), { bookId: "contactGroups/work", changes: { name: "Bo", email: "bo@example.com" } });
+  const post = calls.find((call) => call.method === "POST");
+  assert.deepEqual([post.body.memberships, post.body.emailAddresses, made.id], [[{ contactGroupMembership: { contactGroupResourceName: "contactGroups/work" } }], [{ value: "bo@example.com" }], "people/c9"]);
+  assert.deepEqual(await google.deleteContact(appKey("key"), { contactId: "people/c1" }), { id: "people/c1", removed: true });
+  assert.equal(calls.at(-1).method, "DELETE");
+});
+
+test("an Outlook contact changed keeps its other emails and phones, its first phone where it was; added to a folder", async (context) => {
+  const contact = { id: "o1", changeKey: "k1", displayName: "Ana Ruiz", emailAddresses: [{ address: "ana@old.example", name: "Ana" }, { address: "ana@home.example" }], businessPhones: ["+34 600", "+34 601"] };
+  const calls = fakeApis(context, {
+    "/me/contacts/o1": [200, { ...contact, changeKey: "k2" }],
+    "/me/contactFolders/f1/contacts": [200, { id: "o9", changeKey: "n1", displayName: "Bo" }]
+  });
+  const changed = await microsoft.updateContact(appKey("key"), { contactId: "o1", changes: { email: "ana@new.example", phone: "+34 700" } });
+  const patch = calls.find((call) => call.method === "PATCH");
+  assert.deepEqual(patch.body, { emailAddresses: [{ address: "ana@new.example", name: "Ana" }, { address: "ana@home.example" }], businessPhones: ["+34 700", "+34 601"] });
+  assert.equal(changed.etag, "k2");
+  const made = await microsoft.createContact(appKey("key"), { bookId: "f1", changes: { name: "Bo" } });
+  assert.deepEqual([calls.find((call) => call.method === "POST").body, made.id], [{ displayName: "Bo" }, "o9"]);
+});

@@ -16,6 +16,17 @@ export const CONTACT_PROVIDERS = Object.freeze({ Google: "google-contacts", Outl
 export const LINKED_BOOKS = Object.freeze(Object.keys(CONTACT_PROVIDERS));
 
 const providerName = (book) => (book.provider === "Outlook" ? "Outlook" : "Google");
+/** The home's contact's fields the layer writes back, as the providers name them (the organisation apart: a link). */
+const FIELD_NAMES = Object.freeze({
+  name: "name",
+  first_name: "firstName",
+  last_name: "lastName",
+  email: "email",
+  phone: "phone",
+  role: "role",
+  address: "address",
+  birthday: "birthday"
+});
 const LINKED_WHERE = { where: "=provider == params.google || provider == params.outlook", params: { google: "Google", outlook: "Outlook" } };
 
 /** A provider's contact as the home's contact's fields, its organisation the home's record of that name. */
@@ -209,7 +220,9 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
             count: entry.count ?? null,
             primary: Boolean(entry.primary),
             linked: book ? book.id : null,
-            status: book ? { synced: book.synced || null, problem: book.problem || "", contactsIn: Number(book.contacts_in || 0), reading: Boolean(book.page_cursor) } : null
+            status: book
+              ? { synced: book.synced || null, problem: book.problem || "", contactsIn: Number(book.contacts_in || 0), reading: Boolean(book.page_cursor), newContacts: Boolean(book.new_contacts) }
+              : null
           });
         }
       }
@@ -217,11 +230,107 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
     return { books, problems };
   }
 
+  /** A contact's link to its book, while that book is linked: `{ source, book }`, or none (D-253). */
+  async function sourceOf(contactId) {
+    const [source] = await rec("list", "contact_sources", { where: "=contact == params.id", params: { id: String(contactId) }, limit: 1 });
+    const book = source?.external_id && source.address_book ? await rec("get", "address_books", source.address_book) : null;
+    return book && LINKED_BOOKS.includes(book.provider) ? { source, book } : null;
+  }
+
+  /** What a provider's answer to a change means here: null when it took it, else the person's words for why not. */
+  function refusal(answer, book, done, waiting) {
+    if (answer?.status === "done") return null;
+    const name = `${providerName(book)} Contacts`;
+    return answer?.status === "waiting_for_approval" ? `${name} is waiting for your yes, so ${waiting}.` : `${name} ${done}`;
+  }
+
+  /** A home's contact's fields as the provider's change takes them, its organisation by name. */
+  async function providerChanges(values) {
+    const changes = {};
+    for (const [key, provider] of Object.entries(FIELD_NAMES)) if (Object.hasOwn(values, key)) changes[provider] = values[key] ?? "";
+    if (Object.hasOwn(values, "organisation")) {
+      const organisation = values.organisation ? await rec("get", "organisations", String(values.organisation)) : null;
+      changes.organisation = organisation?.name || "";
+    }
+    return changes;
+  }
+
+  /**
+   * A linked contact changed (D-253): in its book first, and here only once the book took it; refused, or waiting for
+   * the person's yes, nothing changes here and `notify` says why. A contact of no linked book changes here alone.
+   * @param {string} contactId
+   * @param {Record<string, unknown>} values the contact's fields the layer keeps, by key
+   */
+  async function changeContact(contactId, values) {
+    const linked = await sourceOf(contactId);
+    if (linked) {
+      const { source, book } = linked;
+      const contact = await rec("get", "contacts", String(contactId));
+      const answer = await ask(book, "contact_change.change", {
+        contactId: source.external_id,
+        bookId: book.external_id,
+        contact: values.name || contact?.name || "",
+        changes: await providerChanges(values)
+      });
+      const failed = answer?.error ? `: ${why(answer)}` : "";
+      const refused = refusal(answer, book, `didn't take the change, so nothing changed${failed}.`, "nothing has changed here yet: it shows here once it has it");
+      if (refused) return { notify: refused, waiting: answer?.status === "waiting_for_approval" };
+      // The version the book keeps, so this change coming back changes nothing.
+      await rec("update", "contact_sources", source.id, { version: String(answer.result?.etag || source.version || "") });
+    }
+    await rec("update", "contacts", String(contactId), values);
+    return { notify: linked ? `Changed here and in ${providerName(linked.book)} Contacts.` : "Changed.", changed: true };
+  }
+
+  /** A linked contact removed (D-253): deleted in its book first, and only then no longer linked here. */
+  async function removeContact(contactId) {
+    const linked = await sourceOf(contactId);
+    if (!linked) return { notify: "Removed.", removed: true };
+    const { source, book } = linked;
+    const contact = await rec("get", "contacts", String(contactId));
+    const answer = await ask(book, "contact_change.remove", { contactId: source.external_id, contact: contact?.name || "" });
+    const refused = refusal(answer, book, `didn't remove it, so it's still here${answer?.error ? `: ${why(answer)}` : ""}.`, "it's still here: it goes once it has been removed there");
+    if (refused) return { notify: refused, waiting: answer?.status === "waiting_for_approval" };
+    await rec("update", "contact_sources", source.id, { external_id: "" });
+    return { notify: "Removed.", removed: true };
+  }
+
+  /**
+   * A new contact made in the address book chosen for new contacts (D-253), there first: answers `{ book, externalId,
+   * version }` once the book made it, `{ notify, waiting }` when it refused or waits for a yes, or null when no linked
+   * book takes new contacts (the contact stays the home's own).
+   * @param {Record<string, unknown>} values the new contact's fields, by key
+   */
+  async function makeThere(values) {
+    const [book] = await rec("list", "address_books", { where: "=new_contacts == params.yes", params: { yes: true }, limit: 1 });
+    if (!book || !LINKED_BOOKS.includes(book.provider)) return null;
+    const answer = await ask(book, "contact_change.add", { bookId: book.external_id, contact: String(values.name || ""), changes: await providerChanges(values) });
+    const failed = answer?.error ? `: ${why(answer)}` : "";
+    const refused = refusal(answer, book, `didn't take the new contact, so nothing was added${failed}.`, "nothing has been added yet: it shows here once it has it");
+    if (refused) return { notify: refused, waiting: answer?.status === "waiting_for_approval" };
+    return { book, externalId: String(answer.result?.id || ""), version: String(answer.result?.etag || "") };
+  }
+
+  /** The linked address book new contacts go to (one for the home), or none when `bookId` is empty. */
+  async function chooseNewContacts(bookId) {
+    const chosen = await rec("list", "address_books", { where: "=new_contacts == params.yes", params: { yes: true }, limit: 100 });
+    for (const book of chosen) if (String(book.id) !== String(bookId)) await rec("update", "address_books", book.id, { new_contacts: false });
+    if (!bookId) return { newContacts: null };
+    const book = await rec("get", "address_books", String(bookId));
+    if (!book || !LINKED_BOOKS.includes(book.provider)) throw new Error("new contacts go to a linked address book");
+    await rec("update", "address_books", book.id, { new_contacts: true });
+    return { newContacts: book.id };
+  }
+
   return Object.freeze({
     available,
     sync,
     link,
     unlink,
-    catchUp
+    catchUp,
+    changeContact,
+    removeContact,
+    makeThere,
+    chooseNewContacts
   });
 }

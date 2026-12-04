@@ -33,7 +33,7 @@ async function part({ listed, synced = () => ({ done: true }), linked = () => ({
   // The part reads again when its window regains focus (back from connecting an account), as a page would.
   globalThis.window ??= new EventTarget();
   const asked = [];
-  const answers = { available: listed, sync: synced, link: linked, unlink: () => true };
+  const answers = { available: listed, sync: synced, link: linked, unlink: () => true, newContacts: () => ({ newContacts: "4" }) };
   const runtime = {
     version,
     evaluate: (value) => value,
@@ -78,6 +78,14 @@ describe("the Address books part", () => {
     expect(runtime.loadAll).toHaveBeenCalledWith({ quiet: true });
     await state().toggle(OUTLOOK, false);
     expect(asked.at(-2)).toEqual(["content/0", "unlink", { id: "4" }]);
+    unmount();
+  });
+
+  it("puts new contacts in a linked book with its button, and reads again", async () => {
+    const linked = { ...OUTLOOK };
+    const { state, asked, unmount } = await part({ listed: () => ({ books: [linked], problems: [] }) });
+    await state().newContactsTo(linked);
+    expect(asked.slice(1, 3)).toEqual([["content/0", "newContacts", { id: "4" }], ["content/0", "available", undefined]]);
     unmount();
   });
 

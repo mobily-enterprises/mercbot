@@ -1,4 +1,5 @@
 import { CALENDAR_PROVIDERS, LINKED, createCalendarSync } from "./calendarSync.js";
+import { CONTACT_PROVIDERS, LINKED_BOOKS, createContactsSync } from "./contactsSync.js";
 import { homeIdOf } from "./callOptions.js";
 import { layerAsk, layerRecords } from "./layerAccess.js";
 import { layerTableOf } from "./tableCatalog.js";
@@ -14,14 +15,20 @@ import { isFenced } from "./visitorAccess.js";
 // linked is the home's, so any member's change is made); the rest of the call goes to the gate as it came. A refusal,
 // or a change waiting for the person's yes, changes nothing and says why. A bot's or a script's change waits for the
 // yes its person's approval rules ask for; a person's own is theirs to make. No transaction is held across a provider.
+// A linked contact goes the same way (the contacts layer's changeContact and removeContact): its book first, then here.
 
 /** The fields of an event the calendar layer changes in its calendar: title, times and notes; status cancels it. */
 const CHANGED_THERE = Object.freeze(["title", "starts", "ends", "notes"]);
 const READ_MOST = 100;
-/** Whether a home's apps use the calendar layer's tables: without them, no event is linked. */
-const usesLayer = (tables) => ["calendar_events", "calendars"].every((key) => tables.some((table) => !table.obsolete && table.key === key));
-/** Whether its calendars can take new events (a field the catalog added later, D-253; an app's update brings it). */
-const takesNewEvents = (tables) => tables.some((table) => !table.obsolete && table.key === "calendars" && table.fields.some((field) => field.key === "new_events"));
+/** The fields of `values` named in `keys`. */
+const only = (values, keys) => Object.fromEntries(keys.filter((key) => Object.hasOwn(values, key)).map((key) => [key, values[key]]));
+/** Whether a home's apps use a layer's tables (a record's sources and their owners): without them, nothing is linked. */
+const hasTables = (tables, keys) => keys.every((key) => tables.some((table) => !table.obsolete && table.key === key));
+const usesLayer = (tables) => hasTables(tables, ["calendar_events", "calendars"]);
+/** Whether a layer's owners can take new records (a field the catalog added later, D-253; an app's update brings it). */
+const takesNew = (tables, key, field) =>
+  tables.some((table) => !table.obsolete && table.key === key && table.fields.some((entry) => entry.key === field));
+const takesNewEvents = (tables) => takesNew(tables, "calendars", "new_events");
 
 /**
  * @param {object} gate the data gate (dataGate.js), wrapped
@@ -44,21 +51,42 @@ export function withLayerWrites(gate, { registry, connected, systemContext, sche
    * A provider's call for a calendar, as the person who linked it (or, for one linked before that was kept, the person
    * changing it). A person's own change is theirs to make; a bot's or a script's waits for the yes its rules ask for.
    */
-  const askFor = (ctx) => layerAsk({ connected, systemContext }, {
+  const askFor = (ctx, providers, what) => layerAsk({ connected, systemContext }, {
     workspaceId: homeIdOf(ctx.options),
-    actorOf: (calendar) => calendar.linked_by || (ctx.actor?.type === "person" ? ctx.actor.id : ""),
-    providers: CALENDAR_PROVIDERS,
+    actorOf: (owner) => owner.linked_by || (ctx.actor?.type === "person" ? ctx.actor.id : ""),
+    providers,
     personAsked: ctx.actor?.type === "person",
-    missing: "no one is kept as the person who linked this calendar: link it again on the Calendars screen"
+    missing: `no one is kept as the person who linked this ${what}: link it again`
   });
 
   /** The calendar layer for a call: changing, removing and making events (it opens no notices here). */
   const calendarLayer = (ctx, tables) => createCalendarSync({
     rec: recordsOf(ctx, tables),
-    ask: askFor(ctx),
+    ask: askFor(ctx, CALENDAR_PROVIDERS, "calendar"),
     notices: null,
     schedule: schedule().forHome(homeIdOf(ctx.options), "calendars")
   });
+  /** The contacts layer for a call: changing and removing contacts. */
+  const contactsLayer = (ctx, tables) => createContactsSync({
+    rec: recordsOf(ctx, tables),
+    ask: askFor(ctx, CONTACT_PROVIDERS, "address book"),
+    schedule: schedule().forHome(homeIdOf(ctx.options), "address_books")
+  });
+
+  /** The linked contacts among `ids` (a Set), in one read of their sources and one of their books. */
+  async function linkedContacts(ctx, tables, ids) {
+    if (!hasTables(tables, ["contact_sources", "address_books"])) return new Set();
+    const rec = recordsOf(ctx, tables);
+    const sources = [];
+    for (let start = 0; start < ids.length; start += READ_MOST) {
+      sources.push(...await rec("list", "contact_sources", { where: "=contact in params.ids", params: { ids: ids.slice(start, start + READ_MOST) } }));
+    }
+    const kept = sources.filter((source) => source.external_id && source.address_book);
+    const bookIds = [...new Set(kept.map((source) => String(source.address_book)))];
+    const books = bookIds.length ? await rec("list", "address_books", { where: "=id in params.ids", params: { ids: bookIds } }) : [];
+    const linked = new Set(books.filter((book) => LINKED_BOOKS.includes(book.provider)).map((book) => String(book.id)));
+    return new Set(kept.filter((source) => linked.has(String(source.address_book))).map((source) => String(source.contact)));
+  }
 
   /** The linked events among `ids`: a Map of event id → its link, in one read of links and one of calendars. */
   async function linkedEvents(ctx, tables, ids) {
@@ -121,31 +149,70 @@ export function withLayerWrites(gate, { registry, connected, systemContext, sche
     return left;
   }
 
-  // A visitor reaches only their own records, which no calendar keeps.
-  const isEvents = (ctx, table) => !ctx.layer && !isFenced(ctx) && table && layerTableOf(table.key)?.layer === "calendars";
+  /**
+   * The contacts among `changes` whose kept fields change, sent through the layer; answers each change's input without
+   * what the layer made (null when nothing is left for the gate).
+   */
+  async function sendContacts(ctx, tables, table, changes) {
+    const kept = layerTableOf(table.key);
+    const touching = changes.filter(({ input }) => kept.managed.some((key) => Object.hasOwn(byKey(table, input), key)));
+    const linked = touching.length ? await linkedContacts(ctx, tables, touching.map((change) => String(change.id))) : new Set();
+    if (!linked.size) return changes.map(({ input }) => input);
+    const layer = contactsLayer(ctx, tables);
+    const left = [];
+    for (const { id, input } of changes) {
+      if (!linked.has(String(id))) {
+        left.push(input);
+        continue;
+      }
+      const values = byKey(table, input);
+      const answer = await layer.changeContact(String(id), only(values, kept.managed));
+      if (!answer.changed) stopped(answer);
+      const rest = Object.fromEntries(Object.entries(values).filter(([key]) => !kept.managed.includes(key)));
+      left.push(Object.keys(rest).length ? rest : null);
+    }
+    return left;
+  }
+
+  // A visitor reaches only their own records, which no layer keeps.
+  const layerOf = (ctx, table) => (!ctx.layer && !isFenced(ctx) && table ? layerTableOf(table.key)?.layer ?? null : null);
+  const isEvents = (ctx, table) => layerOf(ctx, table) === "calendars";
+  /** A call's changes sent through its table's layer (events or contacts), or as they came. */
+  const send = (ctx, tables, table, changes) => (layerOf(ctx, table) === "calendars" ? sendEvents : sendContacts)(ctx, tables, table, changes);
 
   async function update(ctx, tableIdOrKey, id, input, options) {
     const { tables, table } = await tableOf(ctx, tableIdOrKey);
-    if (!isEvents(ctx, table)) return gate.update(ctx, tableIdOrKey, id, input, options);
-    const [left] = await sendEvents(ctx, tables, table, [{ id, input }]);
+    if (!layerOf(ctx, table)) return gate.update(ctx, tableIdOrKey, id, input, options);
+    const [left] = await send(ctx, tables, table, [{ id, input }]);
     return left ? gate.update(ctx, tableIdOrKey, id, left, options) : gate.get(ctx, tableIdOrKey, id);
   }
 
   async function updateMany(ctx, tableIdOrKey, changes) {
     const { tables, table } = await tableOf(ctx, tableIdOrKey);
-    if (!isEvents(ctx, table) || !Array.isArray(changes)) return gate.updateMany(ctx, tableIdOrKey, changes);
-    const left = await sendEvents(ctx, tables, table, changes.map((change) => ({ id: change?.id, input: change?.values })));
+    if (!layerOf(ctx, table) || !Array.isArray(changes)) return gate.updateMany(ctx, tableIdOrKey, changes);
+    const left = await send(ctx, tables, table, changes.map((change) => ({ id: change?.id, input: change?.values })));
     const rest = changes.map((change, index) => ({ id: change.id, values: left[index] })).filter((change) => change.values);
     if (rest.length) await gate.updateMany(ctx, tableIdOrKey, rest);
     const now = await gate.getMany(ctx, tableIdOrKey, changes.map((change) => String(change.id)));
     return changes.map((change) => now.get(String(change.id)));
   }
 
-  /** A linked event put away is removed in its calendar first; it then stands unlinked, and goes as any record does. */
+  /**
+   * A linked event or contact put away is removed in its calendar or book first; it then stands unlinked, and goes as any
+   * record does.
+   */
   async function putAway(ctx, tableIdOrKey, ids) {
     const { tables, table } = await tableOf(ctx, tableIdOrKey);
-    if (!isEvents(ctx, table)) return;
-    await sendEvents(ctx, tables, table, ids.map((id) => ({ id, input: { status: "Cancelled" } })));
+    const kind = layerOf(ctx, table);
+    if (kind === "calendars") await sendEvents(ctx, tables, table, ids.map((id) => ({ id, input: { status: "Cancelled" } })));
+    if (kind !== "contacts") return;
+    const linked = await linkedContacts(ctx, tables, ids);
+    if (!linked.size) return;
+    const layer = contactsLayer(ctx, tables);
+    for (const id of ids.filter((entry) => linked.has(String(entry)))) {
+      const answer = await layer.removeContact(String(id));
+      if (!answer.removed) stopped(answer);
+    }
   }
 
   /**
@@ -154,6 +221,7 @@ export function withLayerWrites(gate, { registry, connected, systemContext, sche
    */
   async function create(ctx, tableIdOrKey, input, options) {
     const { tables, table } = await tableOf(ctx, tableIdOrKey);
+    if (layerOf(ctx, table) === "contacts") return createContact(ctx, tables, table, tableIdOrKey, input, options);
     if (!isEvents(ctx, table) || !usesLayer(tables) || !takesNewEvents(tables)) return gate.create(ctx, tableIdOrKey, input, options);
     const rec = recordsOf(ctx, tables);
     const there = await calendarLayer(ctx, tables).makeThere(byKey(table, input));
@@ -163,6 +231,19 @@ export function withLayerWrites(gate, { registry, connected, systemContext, sche
       const link = { event: record.id, calendar: there.calendar.id, external_id: there.externalId, version: there.version, all_day: false };
       await rec("create", "calendar_events", link);
     }
+    return record;
+  }
+
+  /** A new contact, made in the address book chosen for new contacts first when there is one, then here, its source kept. */
+  async function createContact(ctx, tables, table, tableIdOrKey, input, options) {
+    const usesBooks = hasTables(tables, ["contact_sources", "address_books"]) && takesNew(tables, "address_books", "new_contacts");
+    if (!usesBooks) return gate.create(ctx, tableIdOrKey, input, options);
+    const values = byKey(table, input);
+    const there = await contactsLayer(ctx, tables).makeThere(only(values, layerTableOf(table.key).managed));
+    if (there?.notify) stopped(there);
+    const record = await gate.create(ctx, tableIdOrKey, input, options);
+    const source = there && { contact: record.id, address_book: there.book.id, external_id: there.externalId, version: there.version };
+    if (source) await recordsOf(ctx, tables)("create", "contact_sources", source);
     return record;
   }
 

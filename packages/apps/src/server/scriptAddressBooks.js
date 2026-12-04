@@ -69,6 +69,7 @@ export function createScriptAddressBooks({ connectedApps, schedule }) {
       if (name === "unlink") return layer.unlink(String(first));
       if (name === "sync") return layer.sync(String(first));
       if (name === "catchUp") return layer.catchUp({ most: CATCH_UP_MOST });
+      if (name === "newContacts") return layer.chooseNewContacts(first ? String(first) : "");
       throw new Error(`addressBooks.${name} isn't available here`);
     };
   }

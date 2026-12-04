@@ -64,6 +64,11 @@
       "label": "Sync started"
     },
     {
+      "key": "new_contacts",
+      "type": "yesno",
+      "label": "New contacts go here"
+    },
+    {
       "key": "linked_by",
       "type": "person",
       "label": "Linked by"

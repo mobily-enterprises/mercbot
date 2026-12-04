@@ -586,6 +586,70 @@ export async function contactChanges(key, { bookId = MY_CONTACTS, syncToken = ""
   return { expired: false, contacts: (answer.connections || []).map((person) => syncedPerson(person, bookId)), nextPageToken: answer.nextPageToken || "", syncToken: answer.nextPageToken ? "" : answer.nextSyncToken || "" };
 }
 
+/** A day ("2030-03-04") as Google's date, or none. */
+const dateOf = (day) => {
+  const [year, month, dayOfMonth] = String(day || "").split("-").map(Number);
+  return year && month && dayOfMonth ? { year, month, day: dayOfMonth } : null;
+};
+/** A list's first entry changed to `value` (or put first), the rest kept; empty takes the first away. */
+const withFirst = (list = [], value, make) => (value ? [{ ...(list[0] || {}), ...make(value) }, ...list.slice(1)] : list.slice(1));
+
+/**
+ * A person with the contacts layer's fields changed (D-249, D-253): only the first email, phone, organisation and address
+ * are the layer's, so the rest the person keeps in Google stays; `changes` names only what changed.
+ */
+function changedPerson(person, changes) {
+  const next = {};
+  const has = (key) => Object.hasOwn(changes, key);
+  if (has("name") || has("firstName") || has("lastName")) {
+    const name = person.names?.[0] || {};
+    next.names = [{
+      ...(has("firstName") ? { givenName: changes.firstName || "" } : { givenName: name.givenName || "" }),
+      ...(has("lastName") ? { familyName: changes.lastName || "" } : { familyName: name.familyName || "" }),
+      ...(has("name") && !changes.firstName && !changes.lastName ? { unstructuredName: changes.name || "" } : {})
+    }];
+  }
+  if (has("email")) next.emailAddresses = withFirst(person.emailAddresses, changes.email, (value) => ({ value }));
+  if (has("phone")) next.phoneNumbers = withFirst(person.phoneNumbers, changes.phone, (value) => ({ value }));
+  if (has("organisation") || has("role")) {
+    const organisation = person.organizations?.[0] || {};
+    next.organizations = [{ ...organisation, name: has("organisation") ? changes.organisation || "" : organisation.name || "", title: has("role") ? changes.role || "" : organisation.title || "" }, ...(person.organizations || []).slice(1)];
+  }
+  if (has("address")) next.addresses = withFirst(person.addresses, changes.address, (formattedValue) => ({ formattedValue }));
+  if (has("birthday")) next.birthdays = dateOf(changes.birthday) ? [{ date: dateOf(changes.birthday) }] : [];
+  return next;
+}
+const UPDATE_FIELDS = { names: "names", emailAddresses: "emailAddresses", phoneNumbers: "phoneNumbers", organizations: "organizations", addresses: "addresses", birthdays: "birthdays" };
+
+/** A contact changed in Google (the contacts layer's write-through, D-253): read, its fields changed, written back. */
+export async function updateContact(key, { contactId, bookId = MY_CONTACTS, changes = {} }) {
+  const person = await call(key, `${PEOPLE}/${contactId}?personFields=${PERSON_FIELDS}`);
+  const next = changedPerson(person, changes);
+  const fields = Object.keys(next).map((field) => UPDATE_FIELDS[field]).join(",");
+  if (!fields) return syncedPerson(person, bookId);
+  const saved = await call(key, `${PEOPLE}/${contactId}:updateContact?updatePersonFields=${fields}&personFields=${PERSON_FIELDS}`, {
+    method: "PATCH",
+    body: JSON.stringify({ etag: person.etag, ...next })
+  });
+  return syncedPerson(saved, bookId);
+}
+
+/** A new contact in Google, in an address book (My Contacts, or one of the person's groups). */
+export async function createContact(key, { bookId = MY_CONTACTS, changes = {} }) {
+  const memberships = bookId === MY_CONTACTS ? [] : [{ contactGroupMembership: { contactGroupResourceName: bookId } }];
+  const saved = await call(key, `${PEOPLE}/people:createContact?personFields=${PERSON_FIELDS}`, {
+    method: "POST",
+    body: JSON.stringify({ ...changedPerson({}, changes), ...(memberships.length ? { memberships } : {}) })
+  });
+  return syncedPerson(saved, bookId);
+}
+
+/** A contact deleted in Google. */
+export async function deleteContact(key, { contactId }) {
+  await call(key, `${PEOPLE}/${contactId}:deleteContact`, { method: "DELETE" });
+  return { id: contactId, removed: true };
+}
+
 export async function findContacts(key, name) {
   const url = (query) =>
     "https://people.googleapis.com/v1/people:searchContacts?" +

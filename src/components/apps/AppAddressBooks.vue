@@ -109,6 +109,17 @@ function statusOf(book) {
   const synced = syncedWords(status.synced);
   return { text: `${synced} · ${counted(status.contactsIn)}`, tone: "" };
 }
+/** New contacts made anywhere in the home go to this linked address book first (D-253), one for the home. */
+async function newContactsTo(book) {
+  const key = rowKey(book);
+  if (pending.value.has(key)) return;
+  pending.value = new Set([...pending.value, key]);
+  try {
+    if ((await runtime.addressBooks(props.path, "newContacts", { id: book.linked })) !== null) await read();
+  } finally {
+    pending.value = new Set([...pending.value].filter((entry) => entry !== key));
+  }
+}
 const connect = useProviderConnect(PROVIDERS);
 </script>
 
@@ -147,6 +158,18 @@ const connect = useProviderConnect(PROVIDERS);
             <span v-if="statusOf(book).text" :class="['app-books__status', statusOf(book).tone && `app-books__status--${statusOf(book).tone}`]">
               {{ statusOf(book).text }}
             </span>
+            <span v-if="book.linked && book.status?.newContacts" class="app-books__new">
+              <v-icon :icon="ICON_PATHS.check" size="14" aria-hidden="true" />New contacts go here
+            </span>
+            <button
+              v-else-if="book.linked && !statusOf(book).busy"
+              type="button"
+              class="app-books__choose"
+              :disabled="pending.has(rowKey(book))"
+              @click="newContactsTo(book)"
+            >
+              Put new contacts here
+            </button>
             <v-progress-linear
               v-if="statusOf(book).busy"
               class="app-books__progress"
@@ -281,6 +304,33 @@ const connect = useProviderConnect(PROVIDERS);
 }
 .app-books__status--error {
   color: rgb(var(--v-theme-error));
+}
+.app-books__new,
+.app-books__choose {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 16px;
+  color: rgb(var(--v-theme-primary));
+}
+.app-books__choose {
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font-weight: 600;
+  cursor: pointer;
+}
+.app-books__choose:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: 2px;
+}
+.app-books__choose:disabled {
+  opacity: 0.38;
+  cursor: default;
 }
 .app-books__progress {
   max-width: 240px;

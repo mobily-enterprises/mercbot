@@ -14,6 +14,7 @@ import { DRIVES, buildDriveTools } from "./driveTools.js";
 import { buildGithubTools } from "./githubTools.js";
 import { buildSednaTools } from "./sednaTools.js";
 import { SECRETS_HIDDEN, hiddenInEmail } from "./signInSecrets.js";
+import { buildContactTools } from "./contactTools.js";
 
 // Which code speaks to each contacts app (D-31).
 const CONTACTS = { "google-contacts": google, outlook: microsoft };
@@ -349,6 +350,8 @@ export function buildAccountTools({
       execute: (input, options) => contactsInfo(input, options)
     })
   );
+  // Changing them (D-253), for the contacts layer's write-through and the person's own requests.
+  Object.assign(tools, buildContactTools({ attempt, removed, failed, account, statusLine, personAsked }));
   tools.findContact = createTool(
     Object.freeze({
       id: "find_contact",

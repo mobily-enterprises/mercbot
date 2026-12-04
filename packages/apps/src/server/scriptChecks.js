@@ -41,7 +41,7 @@ const ANSWERED = new Set(["ai", "notify", "docs", "computer", "chat", "webhooks"
 // The calendar layer's calls (D-246, scriptCalendars.js), for a button or a job.
 const CALENDAR_CALLS = Object.freeze(Object.fromEntries(["available", "link", "unlink", "sync", "newEvents", "change", "remove", "takeNotices", "catchUp"].map((name) => [name, true])));
 // The contacts layer's calls (D-249, scriptAddressBooks.js), for a button or a job.
-const ADDRESS_BOOK_CALLS = Object.freeze(Object.fromEntries(["available", "link", "unlink", "sync", "catchUp"].map((name) => [name, true])));
+const ADDRESS_BOOK_CALLS = Object.freeze(Object.fromEntries(["available", "link", "unlink", "sync", "newContacts", "catchUp"].map((name) => [name, true])));
 // A test's own day for the script's today() (D-166, amended): without one, the day in UTC as it runs.
 const DAY = /^\d{4}-\d{2}-\d{2}$/u;
 

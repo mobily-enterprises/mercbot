@@ -681,6 +681,59 @@ export async function contactChanges(key, { bookId = "contacts", syncToken = "",
   return { expired: false, contacts: (answer.value || []).map(syncedContact), nextPageToken: answer["@odata.nextLink"] || "", syncToken: answer["@odata.nextLink"] ? "" : answer["@odata.deltaLink"] || "" };
 }
 
+/** Where a contact's first phone is kept: its mobile, else its first business phone, else its first home phone. */
+function phoneSlot(contact) {
+  if (contact.mobilePhone || !(contact.businessPhones || []).length) return contact.mobilePhone || !(contact.homePhones || []).length ? "mobilePhone" : "homePhones";
+  return "businessPhones";
+}
+/** Which of a contact's addresses is its first: business, else home, else other (syncedContact's order). */
+const addressSlot = (contact) => ["businessAddress", "homeAddress", "otherAddress"].find((slot) => addressLine(contact[slot])) || "businessAddress";
+
+/**
+ * An Outlook contact's changes for the contacts layer (D-249, D-253): only the first email, phone and address are the
+ * layer's, so the rest the person keeps in Outlook stays; `changes` names only what changed.
+ */
+function changedContact(contact, changes) {
+  const has = (key) => Object.hasOwn(changes, key);
+  const next = {};
+  if (has("name")) next.displayName = changes.name || "";
+  if (has("firstName")) next.givenName = changes.firstName || "";
+  if (has("lastName")) next.surname = changes.lastName || "";
+  if (has("email")) {
+    const emails = contact.emailAddresses || [];
+    next.emailAddresses = changes.email ? [{ ...(emails[0] || {}), address: changes.email }, ...emails.slice(1)] : emails.slice(1);
+  }
+  if (has("phone")) {
+    const slot = phoneSlot(contact);
+    if (slot === "mobilePhone") next.mobilePhone = changes.phone || null;
+    else next[slot] = changes.phone ? [changes.phone, ...(contact[slot] || []).slice(1)] : (contact[slot] || []).slice(1);
+  }
+  if (has("organisation")) next.companyName = changes.organisation || "";
+  if (has("role")) next.jobTitle = changes.role || "";
+  if (has("address")) next[addressSlot(contact)] = changes.address ? { street: changes.address } : {};
+  if (has("birthday")) next.birthday = changes.birthday ? `${changes.birthday}T11:59:00Z` : null;
+  return next;
+}
+
+/** A contact changed in Outlook (the contacts layer's write-through, D-253): read, its fields changed, written back. */
+export async function updateContact(key, { contactId, changes = {} }) {
+  const contact = await call(key, `/contacts/${encodeURIComponent(contactId)}`);
+  const saved = await call(key, `/contacts/${encodeURIComponent(contactId)}`, { method: "PATCH", body: JSON.stringify(changedContact(contact, changes)) });
+  return syncedContact(saved);
+}
+
+/** A new contact in Outlook, in its main Contacts or one of its folders. */
+export async function createContact(key, { bookId = "contacts", changes = {} }) {
+  const where = bookId === "contacts" ? "/contacts" : `/contactFolders/${encodeURIComponent(bookId)}/contacts`;
+  return syncedContact(await call(key, where, { method: "POST", body: JSON.stringify(changedContact({}, changes)) }));
+}
+
+/** A contact deleted in Outlook. */
+export async function deleteContact(key, { contactId }) {
+  await call(key, `/contacts/${encodeURIComponent(contactId)}`, { method: "DELETE" });
+  return { id: contactId, removed: true };
+}
+
 export async function findContacts(key, name) {
   const term = String(name).replace(/'/gu, "''");
   const filter = ["displayName", "givenName", "surname"].map((field) => `startswith(${field},'${term}')`).join(" or ");

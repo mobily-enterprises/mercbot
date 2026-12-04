@@ -64,7 +64,7 @@ export function createLayerLocks({ read }) {
     if (!touched.length) return;
     const { source, record, book, books } = SOURCES[kept.layer];
     const links = (await whereIn(ctx, tables, source, record, touched.map((change) => String(change.id))))
-      .filter((link) => kept.layer !== "calendars" || link.external_id);
+      .filter((link) => link.external_id); // one deleted there has no id there, and links nothing
     const owners = await whereIn(ctx, tables, books, "id", [...new Set(links.map((link) => link[book]?.id).filter(Boolean).map(String))]);
     const linked = owners.find((owner) => LINKED.includes(owner.provider));
     if (!linked) return;

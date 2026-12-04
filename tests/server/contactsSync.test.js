@@ -163,7 +163,7 @@ test("the picker lists each account's books with how a linked one's reading stan
   assert.deepEqual(await sync.available(), {
     books: [
       { provider: "Google", account: GOOGLE.account, id: "contactGroups/myContacts", name: "My Contacts", count: 120, primary: true, linked: null, status: null },
-      { provider: "Google", account: GOOGLE.account, id: "contactGroups/work", name: "Work", count: 12, primary: false, linked: book.id, status: { synced: null, problem: "", contactsIn: 1, reading: true } }
+      { provider: "Google", account: GOOGLE.account, id: "contactGroups/work", name: "Work", count: 12, primary: false, linked: book.id, status: { synced: null, problem: "", contactsIn: 1, reading: true, newContacts: false } }
     ],
     problems: [{ provider: "Outlook", problem: "There's no connected contacts account", notAllowed: false }]
   });
@@ -178,4 +178,52 @@ test("a page costs the same few calls however many contacts it holds: never a ca
     return calls.length - 1;
   };
   assert.equal(await callsFor(50), await callsFor(5));
+});
+
+// D-253: a linked contact changes in its book first, and here only once the book took it.
+test("a linked contact changes in its book first, here once it took it; refused or waiting, nothing changes here", async () => {
+  const { rec, live } = home();
+  const asked = [];
+  let answer = { status: "done", result: { id: "a", etag: "2" } };
+  const changes = { contacts: [person("a", "1", { organisation: "Acme" })], nextPageToken: "", syncToken: "s" };
+  const ask = async (book, action, input) => (action.startsWith("contact_change.") ? (asked.push([book.provider, action, input]), answer) : provider({ changes }).ask(book, action, input));
+  const sync = createContactsSync({ schedule: SCHEDULE, rec, ask, now: NOW });
+  await sync.link(GOOGLE);
+  const [ana] = live("contacts");
+  const [acme] = live("organisations");
+  assert.deepEqual(await sync.changeContact(ana.id, { phone: "+34 700", organisation: acme.id }), { notify: "Changed here and in Google Contacts.", changed: true });
+  assert.deepEqual(asked, [["Google", "contact_change.change", { contactId: "a", bookId: "contactGroups/myContacts", contact: "Person a", changes: { phone: "+34 700", organisation: "Acme" } }]]);
+  assert.deepEqual([live("contacts")[0].phone, live("contact_sources")[0].version], ["+34 700", "2"]);
+  answer = { error: "Request had insufficient authentication scopes." };
+  assert.deepEqual(await sync.changeContact(ana.id, { phone: "+34 800" }), {
+    notify: "Google Contacts didn't take the change, so nothing changed: Request had insufficient authentication scopes.", waiting: false
+  });
+  answer = { status: "waiting_for_approval" };
+  assert.equal((await sync.changeContact(ana.id, { phone: "+34 800" })).waiting, true);
+  assert.equal(live("contacts")[0].phone, "+34 700", "nothing changed here");
+  answer = { status: "done", result: { id: "a", removed: true } };
+  assert.deepEqual(await sync.removeContact(ana.id), { notify: "Removed.", removed: true });
+  assert.deepEqual([asked.at(-1)[1], live("contact_sources")[0].external_id], ["contact_change.remove", ""]);
+  assert.deepEqual(await sync.changeContact(ana.id, { phone: "+34 900" }), { notify: "Changed.", changed: true }, "no longer linked: here alone");
+});
+
+// D-253: a new contact goes to the one address book chosen for new contacts, there first.
+test("a new contact is made in the book chosen for new contacts, there first; with none chosen it stays here", async () => {
+  const { rec, live } = home();
+  const asked = [];
+  let answer = { status: "done", result: { id: "people/c9", etag: "n1" } };
+  const changes = { contacts: [], nextPageToken: "", syncToken: "s" };
+  const ask = async (book, action, input) => (action.startsWith("contact_change.") ? (asked.push([book.provider, action, input]), answer) : provider({ changes }).ask(book, action, input));
+  const sync = createContactsSync({ schedule: SCHEDULE, rec, ask, now: NOW });
+  const google = (await sync.link(GOOGLE)).book;
+  const outlook = (await sync.link(OUTLOOK)).book;
+  assert.equal(await sync.makeThere({ name: "Bo" }), null, "none chosen: the home's own");
+  await sync.chooseNewContacts(outlook.id);
+  await sync.chooseNewContacts(google.id);
+  assert.deepEqual(live("address_books").map((book) => [book.name, Boolean(book.new_contacts)]), [["My Contacts", true], ["Contacts", false]], "one at a time");
+  const made = await sync.makeThere({ name: "Bo", email: "bo@example.com" });
+  assert.deepEqual([made.book.id, made.externalId, made.version], [google.id, "people/c9", "n1"]);
+  assert.deepEqual(asked.at(-1), ["Google", "contact_change.add", { bookId: "contactGroups/myContacts", contact: "Bo", changes: { name: "Bo", email: "bo@example.com" } }]);
+  answer = { error: "Request had insufficient authentication scopes." };
+  assert.equal((await sync.makeThere({ name: "Cy" })).notify, "Google Contacts didn't take the new contact, so nothing was added: Request had insufficient authentication scopes.");
 });

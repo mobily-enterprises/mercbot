@@ -189,6 +189,18 @@
     {
       "id": "contacts_info.changes",
       "name": "Read what changed (for apps keeping contacts in sync)"
+    },
+    {
+      "id": "contact_change.change",
+      "name": "Change a contact"
+    },
+    {
+      "id": "contact_change.add",
+      "name": "Add a contact"
+    },
+    {
+      "id": "contact_change.remove",
+      "name": "Remove a contact"
     }
   ],
   "limits": {

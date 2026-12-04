@@ -8,6 +8,7 @@ import * as microsoft from "./microsoftApps.js";
 import { describeRun, nextRunAt } from "./routineSchedule.js";
 import { MAIL_ACTIONS } from "./mailTools.js";
 import { DRIVE_ACTIONS } from "./driveTools.js";
+import { CONTACT_ACTIONS } from "./contactTools.js";
 import { GITHUB_ACTIONS } from "./githubTools.js";
 import { CONNECTOR_ACTIONS } from "./connectorTools.js";
 import { SIGN_IN_CODE_ACTIONS } from "./signInCodes.js";
@@ -356,6 +357,7 @@ export const ACTIONS = {
   ...MAIL_ACTIONS,
   // The rest of the drive: making, changing, moving, copying, sharing and comments (D-42).
   ...DRIVE_ACTIONS,
+  ...CONTACT_ACTIONS,
   // The rest of GitHub: issues, pull requests, reviews, branches, labels, releases, runs, discussions (D-42).
   ...GITHUB_ACTIONS,
   // A change in an app that hosts its own connection point (D-34).

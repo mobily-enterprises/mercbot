@@ -8882,8 +8882,8 @@ linking limited to one contact group when wanted.*
   contacts"): each book's entry is a contact of its own, so someone in Google and in Outlook is two contacts, each with
   its one source, and one the home added by hand stays its own, whatever their emails. A change to a contact therefore
   has one book to go to.
-- **One way in, for now** (`contactsSync.js`): a provider's change comes in to its contact; one the book no longer has
-  is put away with its source. An organisation is the home's record of that name, made once. A page of 50 is a few calls (createMany, updateMany),
+- **In from its book** (`contactsSync.js`): a provider's change comes in to its contact; one the book no longer has is put
+  away with its source. Changes made here go back to the book too (D-253). An organisation is the home's record of that name, made once. A page of 50 is a few calls (createMany, updateMany),
   never one a contact, and the layer's record calls have their own allowance (1,000 a run), since a book holds thousands.
 - **Apps use it as `addressBooks`** (`scriptAddressBooks.js`, buttons and jobs: `available`, `link`, `unlink`, `sync`,
   `catchUp`), and both layers sit behind `scriptLayers.js`. **The ready-made Address books part** (`address_books`,
@@ -8991,7 +8991,16 @@ doesn't even have to know that it's magic." Decided: calendars both ways now.*
   (`add_calendar_event` with the calendar's id and the event's moment in UTC; both providers now answer the new event's
   id and version), then here, linked to it; refused or waiting, nothing is added. With none chosen, or in a home whose
   calendars predate the field, a new event is the home's own. Imports and many-creates stay the home's own.
-- **Still to come:** contacts the same way, and the Calendar app's Change and Remove becoming plain form steps.
+- **Contacts the same way** (the owner, 4 Dec: "Start the permission change now"): a linked contact's change goes to its
+  book first (`contactsSync` `changeContact`, `removeContact`, through the new `contact_change` action: `change`, `add`,
+  `remove`, each its own switch and through approvals, in both providers), then here; a contact put away is deleted
+  there first. Writing back keeps what the home doesn't keep there: the contact is read first and only the first email,
+  phone, organisation and address change, the rest staying, at the version just read. New contacts go to the address book
+  chosen for them (`address_books.new_contacts`, "Put new contacts here" in the Address books part, a script's
+  `addressBooks.newContacts(id)`). Both plugins ask for write access (Google's `contacts`, Outlook's `Contacts.ReadWrite`);
+  an account connected before keeps reading and shows it needs more access (D-42) until it is signed in again, and its
+  writes are refused in Google's words meanwhile.
+- **Still to come:** the Calendar app's Change and Remove becoming plain form steps.
 
 Proved by `appsCalendarTemplate.integration.test.js` (a person's form change goes to Google first with their yes; a
 refusal changes nothing and says why; a bot's change waits; putting an event away deletes it there first; another

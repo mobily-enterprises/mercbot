@@ -325,3 +325,17 @@ test("an app's mail draft carries its records' files, read through the gate as t
   await assert.rejects(connected.run(call, { ...draft("gmail"), input: { ...draft("gmail").input, attach: [...attach, ...attach, ...attach, ...attach] } }, "button"), { code: "apps_connected_attach_invalid" });
   await assert.rejects(connected.run(call, { ...draft("gmail"), input: { ...draft("gmail").input, attach: [{ table: "invoices" }] } }, "button"), { code: "apps_connected_attach_invalid" });
 });
+
+// D-253: the contacts layer's write-through is a contact_change action like any other change: made through the person's
+// approval rules, waiting when they ask first, and nothing in Outlook changed until then.
+test("a contact's change goes through the person's approval rules, as the contacts layer makes it", async (context) => {
+  const calls = fakeApi(context);
+  const change = { app: "outlook", action: "contact_change.change", input: { contactId: "o1", contact: "Ana Ruiz", changes: { phone: "+34 700" } }, account: "pat@work.example" };
+  const waiting = { made: [], waiting: [] };
+  assert.equal((await connectedApps(fakeIntegrations(), rules("ask")).run(call, change, "button", waiting)).status, "waiting_for_approval");
+  assert.deepEqual([calls.filter((line) => line.startsWith("PATCH")), waiting.waiting[0].question], [[], "Shall I change Ana Ruiz's details in your contacts?"]);
+  const made = { made: [], waiting: [] };
+  assert.equal((await connectedApps(fakeIntegrations(), rules("allow")).run(call, change, "button", made)).status, "done");
+  assert.deepEqual([calls.filter((line) => line.startsWith("PATCH")), made.made], [["PATCH https://graph.microsoft.com/v1.0/me/contacts/o1"], ["contact_change.change"]]);
+  await assert.rejects(connectedApps(fakeIntegrations(), rules("allow")).run(call, change, "read"), { code: "apps_connected_write_refused" }, "a job or a screen only reads");
+});

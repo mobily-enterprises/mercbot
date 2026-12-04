@@ -7,6 +7,7 @@ import { earlierTransactionsEnded } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
 import { createLayerParts } from "../../packages/apps/src/server/layerParts.js";
+import { withLayerWrites } from "../../packages/apps/src/server/layerWrites.js";
 
 // The contacts layer (D-249) on the test database, as a screen's Address books part asks it: the home's Google and
 // Outlook address books listed, one linked and read into the home's shared contacts a page at a time (more than a run's
@@ -35,15 +36,23 @@ const person = (index) => ({
 /** Google and Outlook as apps' scripts reach them, each request kept: a book of BOOK_SIZE contacts, pages of its size. */
 function providers() {
   const asked = [];
+  const writes = [];
   const contacts = Array.from({ length: BOOK_SIZE }, (_, index) => person(index));
   return {
     asked,
     usable: () => true,
     choices: async () => [],
     actions: async () => [],
+    writes,
+    // How Google answers a contact's change: done, or a refusal (D-253).
+    writeAnswer: null,
     async run(_call, request) {
       asked.push(request);
       const { app, action, input } = request;
+      if (action.startsWith("contact_change.")) {
+        writes.push([action, input.contactId, input.changes ?? null]);
+        return this.writeAnswer || { status: "done", result: { id: input.contactId, etag: "2" } };
+      }
       if (action !== "contacts_info") throw new Error(`unexpected ${action}`);
       if (input.action === "books") {
         return app === "outlook"
@@ -158,6 +167,33 @@ test("the Address books part reads a whole address book into the home's contacts
   await gate.update(ctx, "contacts", ours.id, { name: "Seven" });
   assert.deepEqual((await all("contacts")).filter((contact) => [synced.id, ours.id].includes(contact.id)).map((contact) => [contact.name, contact.phone ?? "", contact.notes]).sort(),
     [["Person 3", "", "Met at the fair"], ["Seven", "", null]]);
+
+  // Write-through (D-253): through the gate as apps' callers have it, a linked contact's change goes to Google first,
+  // as the person who linked the book, then here; refused, nothing changes here; removed, it's deleted there first.
+  const schedule = { forHome: () => ({ note: async () => {}, forget: async () => {} }) };
+  const through = withLayerWrites(gate, { registry, connected: () => google, systemContext, schedule: () => schedule });
+  await through.update(ctx, "contacts", synced.id, { phone: "+34 600", notes: "Met at the fair, twice" });
+  assert.deepEqual(google.writes, [["contact_change.change", "people/c3", { phone: "+34 600" }]]);
+  const now = (await all("contacts")).find((contact) => contact.id === synced.id);
+  assert.deepEqual([now.phone, now.notes], ["+34 600", "Met at the fair, twice"]);
+  assert.equal((await all("contact_sources")).find((source) => String(source.contact?.id) === synced.id).version, "2");
+  google.writeAnswer = { error: "Request had insufficient authentication scopes." };
+  await assert.rejects(through.update(ctx, "contacts", synced.id, { phone: "+34 700" }), {
+    statusCode: 422, code: "apps_layer_refused", message: "Google Contacts didn't take the change, so nothing changed: Request had insufficient authentication scopes."
+  });
+  assert.equal((await all("contacts")).find((contact) => contact.id === synced.id).phone, "+34 600");
+  google.writeAnswer = null;
+  await through.markObsolete(ctx, "contacts", synced.id);
+  assert.deepEqual(google.writes.at(-1), ["contact_change.remove", "people/c3", null]);
+  assert.equal((await all("contacts")).some((contact) => contact.id === synced.id), false, "put away here once deleted there");
+  // New contacts go to the book chosen for them, there first, its source kept; with none chosen, the home's own.
+  assert.deepEqual(await ask("newContacts", { id: book.id }), { newContacts: book.id });
+  const bo = await through.create(ctx, "contacts", { name: "Bo", email: "bo@example.com" });
+  assert.deepEqual(google.writes.at(-1), ["contact_change.add", undefined, { name: "Bo", email: "bo@example.com" }]);
+  assert.equal((await all("contact_sources")).filter((source) => String(source.contact?.id) === String(bo.id)).length, 1);
+  assert.deepEqual(await ask("newContacts", { id: "" }), { newContacts: null });
+  const cy = await through.create(ctx, "contacts", { name: "Cy" });
+  assert.equal((await all("contact_sources")).some((source) => String(source.contact?.id) === String(cy.id)), false);
   // An app its owners haven't let use Outlook hears so, as not allowed, and the part says who allows it.
   await knex("apps").where({ id: app.id }).update({ connected_access: JSON.stringify(["google-contacts"]) });
   assert.deepEqual((await ask("available")).problems.map((problem) => [problem.provider, problem.notAllowed]), [["Outlook", true]]);
