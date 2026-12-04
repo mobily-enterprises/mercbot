@@ -166,6 +166,13 @@ bot asks on an approval card ("Shall I type the sign-in code from <sender> into 
 address, and types it only while that address is still in front. A turn that ends with nothing waiting on the person
 ends the sign-in.
 
+**The home's linked calendars and address books** (D-255): the state note names them ("Linked to the home …"), and
+a bot reads and changes their events and contacts as the home's records (`events`, `contacts`), whose layer sends each
+change to Google or Outlook first. `calendars_link` (`layerTools.js`) lists the person's calendars freely and links one
+on a card that always asks (everyone in the home sees it), as the person who said yes, through the apps' `layers`
+(`homeLayers.js`), which makes the home's calendar tables when it has none. The calendar tools stay for calendars not
+linked, and the layer itself uses `calendar_info`'s changes, watch and stop.
+
 **The home's connected accounts** (D-31, D-111): every account is the home's, used in any chat as the person who
 asked; the state note names who connected each ("connected by them", or by <name>). Tools: `calendar_events`,
 `add_calendar_event`, `change_calendar_event`, `delete_calendar_event`, `answer_invitation` and `calendar_info`

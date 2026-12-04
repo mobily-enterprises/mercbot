@@ -1,0 +1,92 @@
+import { CALENDAR_PROVIDERS, LINKED, createCalendarSync } from "./calendarSync.js";
+import { homeIdOf } from "./callOptions.js";
+import { LINKED_BOOKS } from "./contactsSync.js";
+import { layerAsk, layerRecords } from "./layerAccess.js";
+
+// The home's layers as bots reach them (D-255): which calendars and address books are linked, for the bots' current-state
+// note, so they read and change those events and contacts as the home's records (the layers keep them in step); and a
+// calendar listed and linked from a chat, as the Calendars part links one, as the person the bot works for (the card
+// they said yes to), its tables made when the home has none yet.
+
+const LINKED_WHERE = { where: "=provider == params.google || provider == params.outlook", params: { google: "Google", outlook: "Outlook" }, limit: 100 };
+const hasTable = (tables, key) => tables.some((table) => !table.obsolete && table.key === key);
+
+/**
+ * @param {object} dependencies
+ * @param {object} dependencies.gate the data gate, unwrapped (the layer's writes pass its locks as `ctx.layer`)
+ * @param {{ loadTables: Function }} dependencies.registry
+ * @param {{ ensureTable: Function }} dependencies.catalog the shared tables (tableCatalog.js)
+ * @param {() => { run: Function }} dependencies.connected the bots' connected apps, read at call time
+ * @param {Function} dependencies.systemContext
+ * @param {{ forHome: Function, address: Function }} dependencies.schedule the layers' schedule (layerSchedule.js)
+ * @param {{ seal: (text: string) => string }} dependencies.webhooks appWebhooks.js, which seals a calendar's token
+ */
+export function createHomeLayers({ gate, registry, catalog, connected, systemContext, schedule, webhooks }) {
+  const system = (options) => ({ options, actor: { type: "system", id: null, name: "Layers" }, via: { kind: "layer" } });
+
+  /**
+   * The bots' line about the home's linked calendars and address books, or "" when none is linked: two reads at most,
+   * one a layer whose tables the home has.
+   * @param {object} options the call's
+   */
+  async function stateLine(options) {
+    const tables = await registry.loadTables(options);
+    const rec = layerRecords(gate, system(options), tables);
+    const named = (rows) => rows.map((row) => `${row.name} (${row.account})`).join(", ");
+    const calendars = hasTable(tables, "calendars") ? (await rec("list", "calendars", LINKED_WHERE)).filter((row) => LINKED.includes(row.provider)) : [];
+    const books = hasTable(tables, "address_books") ? (await rec("list", "address_books", LINKED_WHERE)).filter((row) => LINKED_BOOKS.includes(row.provider)) : [];
+    const parts = [...(calendars.length ? [`calendars ${named(calendars)}`] : []), ...(books.length ? [`address books ${named(books)}`] : [])];
+    if (!parts.length) return "";
+    return `Linked to the home (everyone in it sees them; Mercbot keeps them in step): ${parts.join("; ")}. Read and change their ` +
+      "events and contacts as the home's records (events, contacts): a change goes to Google or Outlook first by itself.";
+  }
+
+  /** The calendar layer for a call, as the person `userId` (a chat's person, who said yes on its card). */
+  function calendarLayer(ctx, userId, tables) {
+    const homeId = homeIdOf(ctx.options);
+    const rec = hasTable(tables, "calendars") ? layerRecords(gate, ctx, tables) : async () => [];
+    const ask = layerAsk({ connected, systemContext }, {
+      workspaceId: homeId,
+      actorOf: () => userId,
+      providers: CALENDAR_PROVIDERS,
+      personAsked: true,
+      missing: "no one is named to link it as"
+    });
+    const notices = { address: (_provider, calendarId) => schedule.address(homeId, calendarId), token: (calendarId) => webhooks.seal(`calendar ${calendarId}`) };
+    return createCalendarSync({ rec, ask, notices, schedule: schedule.forHome(homeId, "calendars") });
+  }
+
+  /** The calendars of the person's connected Google and Outlook accounts, each with whether it's linked to the home. */
+  async function calendarChoices(ctx, userId) {
+    return calendarLayer(ctx, userId, await registry.loadTables(ctx.options)).available();
+  }
+
+  /**
+   * A calendar linked to the home as the person `userId`: the home's calendar tables made first when it has none, then
+   * the calendar's events read in and its changes asked to come live.
+   * @param {{ provider: string, account: string, id: string, name: string, colour?: string }} chosen
+   */
+  async function linkCalendar(ctx, userId, chosen) {
+    if (!LINKED.includes(chosen.provider)) throw new Error(`a calendar is linked from ${LINKED.join(" or ")}`);
+    await catalog.ensureTable(ctx, "calendar_events");
+    const tables = await registry.loadTables(ctx.options);
+    const { calendar, read } = await calendarLayer(ctx, userId, tables).link({
+      provider: chosen.provider,
+      account: String(chosen.account),
+      externalId: String(chosen.id),
+      name: String(chosen.name || chosen.id),
+      colour: String(chosen.colour || ""),
+      linkedBy: String(userId)
+    });
+    return {
+      id: calendar.id,
+      ...read
+    };
+  }
+
+  return Object.freeze({
+    stateLine,
+    calendarChoices,
+    linkCalendar
+  });
+}

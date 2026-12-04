@@ -133,7 +133,9 @@ const neutral = {
     gate: {},
     // No watches, so none pauses (an archived bot's, or those of a person who left the home), and a watch's task runs.
     watches: { pauseIn: async () => [], whyNotRun: async () => null },
-    scripts: {}
+    scripts: {},
+    // No calendar or address book linked to the home (D-255).
+    layers: { stateLine: async () => "", calendarChoices: missing("layers"), linkCalendar: missing("layers") }
   })
 };
 

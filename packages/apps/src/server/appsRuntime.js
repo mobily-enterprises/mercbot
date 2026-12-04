@@ -9,6 +9,7 @@ import { createAppsRepository } from "./appsRepository.js";
 import { createDataGate } from "./dataGate.js";
 import { withLayerWrites } from "./layerWrites.js";
 import { createLayerSchedule } from "./layerSchedule.js";
+import { createHomeLayers } from "./homeLayers.js";
 import { createHomeZone } from "./homeZone.js";
 import { createPractices } from "./practice.js";
 import { createRegistry } from "./registry.js";
@@ -135,6 +136,8 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
   const appRemoval = createAppRemoval({ resources, systemContext, records, apps });
   const watches = createWatches({ resources, repository, systemContext, registry, gate, apps, records });
   const catalog = createTableCatalog({ registry, gate });
+  // The home's layers as bots reach them (D-255): the linked calendars and address books, and a calendar linked from a chat.
+  const homeLayers = createHomeLayers({ gate: rawGate, registry, catalog, connected, systemContext, schedule: layerSchedule, webhooks });
   // Someone's role, as an install that makes the home's shared records each person's own is an owner's or admin's (D-169),
   // and the home's today, which a sample's dates move on to from the day it was written for.
   const installTemplateFor = (ctx, key, options) =>
@@ -186,6 +189,7 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
     webhooks,
     // The layers' schedule (D-254): the background loop's runDue, and the notices route's address checks.
     layerSchedule,
+    homeLayers,
     connectedAccess,
     connectedMailboxes,
     installTemplate: installTemplateFor,

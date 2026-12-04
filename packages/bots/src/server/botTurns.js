@@ -244,6 +244,7 @@ export function createBotTurns({
       chatSaid,
       windowSaid,
       accounts,
+      layered,
       recent,
       planning,
       knownLines,
@@ -261,6 +262,8 @@ export function createBotTurns({
       // A person's chat the bot joined after it started: how much of it it reads.
       remembers ? windowLines(seat, timeZone, call) : [],
       connectedAccounts(seat, call),
+      // The calendars and address books linked to the home (D-255), whose events and contacts are the home's records.
+      apps.layers.stateLine(call),
       recentFiles(seat),
       // The job's open to-do list and the bot's notes (D-48), so they outlast summaries and restarts.
       seat.chat_bot_id ? planningNotes(records.turns.planning(call), seat.chat_bot_id) : [],
@@ -298,6 +301,7 @@ export function createBotTurns({
       `- The other bots in this home (ask_bot, message_bot): ${otherBots.map((bot) => bot.name).join(", ") || "none"}.`,
       ...(homeBuilder ? [builderLine(homeBuilder, seat)] : []),
       `- The home's connected accounts, which you use for the person you're working for: ${accounts}`,
+      ...(layered ? [`- ${layered}`] : []),
       ...(turnedOff.length
         ? [
             `- Switched off in Connect apps, so never do these, not with the app's ` +

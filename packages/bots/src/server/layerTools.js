@@ -1,0 +1,80 @@
+import { createTool } from "@jskit-ai/agent/server";
+import { z } from "zod";
+
+// The home's calendars from a chat (D-255): a bot lists the calendars of the person's connected Google and Outlook
+// accounts and links one to the home, as the Calendar app's Calendars screen does, through the calendar layer, which then
+// keeps its events in the home's events table, and changes there go to the calendar first by themselves. Linking always
+// asks on a card: everyone in the home sees a linked calendar's events.
+
+/** The gate's ctx an action runs with: the call it runs in (the turn's, or the approving person's), as the bot that asked. */
+const layerCtx = (call, as) => ({ options: call, actor: as, via: { kind: "chat", botId: as.id } });
+
+export const LAYER_ACTIONS = Object.freeze({
+  calendars_link: {
+    alwaysAsks: true,
+    reversible: () => true,
+    describe: ({ name, account }) => `link the calendar "${name}" (${account}) to the home`,
+    question: ({ name, account }) =>
+      `Shall I link your calendar "${name}" (${account}) to the home? Everyone in the home will see its events, and Mercbot keeps them in step.`,
+    async run({ apps, call, userId }, args) {
+      const linked = await apps.layers.linkCalendar(layerCtx(call, args.as), userId, args);
+      return {
+        kind: "event",
+        role: "bot",
+        body: { text: "Linked a calendar", name: args.name, detail: `Linked the calendar "${args.name}" (${args.account}) to the home.` },
+        result: { calendar: linked.id, eventsIn: linked.total, more: !linked.done, problem: linked.problem || "" }
+      };
+    }
+  }
+});
+
+// The tool's input, made once as the module loads: every turn offers the same schema, which the agent converts once.
+const CALENDARS_LINK_INPUT = z.object({
+  action: z.enum(["list", "link"]),
+  provider: z.enum(["Google", "Outlook"]).optional().describe("link: the calendar's provider, as list answers it"),
+  account: z.string().max(200).optional().describe("link: its account, as list answers it"),
+  id: z.string().max(500).optional().describe("link: its id, as list answers it"),
+  name: z.string().max(200).optional().describe("link: its name, as list answers it")
+});
+
+/**
+ * The home's calendars tool a bot gets in one turn.
+ * @param {object} shared
+ * @param {import("@local/apps/server/types").Apps} shared.apps
+ * @param {import("./types.js").CallOptions} shared.call
+ * @param {string | null} shared.userId the person the turn works for
+ * @param {() => Promise<{ type: string, id: string, name: string }>} shared.actor the bot, as the audit names it
+ * @param {import("./types.js").ToolFailure} shared.failed
+ * @param {(actionId: string, input: object) => Promise<object>} shared.attempt an action on a card the person approves
+ */
+export function buildLayerTools({ apps, call, userId, actor, failed, attempt }) {
+  async function calendarsLink({ action, provider, account, id, name }) {
+    try {
+      if (!userId) return { error: "Calendars are linked in a chat with a person: there's no one here to link one as." };
+      const { calendars, problems } = await apps.layers.calendarChoices(layerCtx(call, await actor()), userId);
+      if (action === "list") return { calendars, problems };
+      const chosen = calendars.find((entry) => entry.provider === provider && entry.account === account && entry.id === id);
+      if (!chosen) return { error: "That isn't one of the person's calendars: list them, and link one by the provider, account and id list answers." };
+      if (chosen.linked) return { status: "already linked", name: chosen.name };
+      const { colour } = chosen;
+      return await attempt("calendars_link", { provider, account, id, name: name || chosen.name, colour, as: await actor() });
+    } catch (error) {
+      return failed(error);
+    }
+  }
+
+  return {
+    calendarsLink: createTool(
+      Object.freeze({
+        id: "calendars_link",
+        description:
+          "The home's calendars from Google and Outlook. list: the calendars of the person's connected accounts, each with " +
+          "whether it's linked to the home. link: link one to the home (the person says yes on a card), by the provider, account " +
+          "and id list answers; its events then come into the home's events table, where you read and change them as records. " +
+          "Never ask the person for a calendar's id.",
+        inputSchema: CALENDARS_LINK_INPUT,
+        execute: (input, options) => calendarsLink(input, options)
+      })
+    )
+  };
+}

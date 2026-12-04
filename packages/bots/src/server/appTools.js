@@ -14,6 +14,7 @@ import { buildBuilderTools } from "./builderTools.js";
 import { BULK_LIMITS, botGateCtx, calculatedNamed, createBulkData, wherePlan } from "./bulkData.js";
 import { buildViewTools } from "./viewTools.js";
 import { buildTableTools } from "./tableTools.js";
+import { buildLayerTools } from "./layerTools.js";
 
 // Apps tools (D-35). Every bot works with the home's records through the data gate, audited as
 // that bot. The home's Builder also makes tables, fields and apps (builderTools.js); its app
@@ -30,6 +31,8 @@ export const APP_ACTIONS = [
   "table_ensure",
   "table_extend",
   "table_field_add",
+  // A calendar linked to the home (D-255).
+  "calendars_link",
   "data_mark_obsolete",
   // A bot's bulk actions (D-183): a check-only one changes nothing, but is noted as a try at a change.
   "data_import",
@@ -526,6 +529,7 @@ export function buildAppTools({
     );
   }
   Object.assign(tools, buildTableTools({ apps, call, actor, ctx, failed, postLead, attempt }));
+  Object.assign(tools, buildLayerTools({ apps, call, userId, actor, failed, attempt }));
   Object.assign(tools, buildViewTools({ views: apps.views, call, botId, userId, isBuilder, ctx, failed, after }));
   if (isBuilder) {
     Object.assign(tools, buildBuilderTools({

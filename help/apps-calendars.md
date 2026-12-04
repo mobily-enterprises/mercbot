@@ -14,6 +14,8 @@ Connect the account the calendar is in, from **Connect apps**: **Google Calendar
 
 Until a calendar is linked, the Calendar app's **Month** offers **Link calendars**, which opens the same list.
 
+You can also ask a bot, for example Planner: "Link my Family calendar". It lists your connected calendars and asks you on a card before linking the one you pick.
+
 ## Everyone in the home sees it
 
 A linked calendar belongs to the home, not to you: everyone in the home sees its events, in every app that uses the home's calendars. The list says so before you link anything. Link only the calendars you want to share.

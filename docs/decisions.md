@@ -9043,3 +9043,30 @@ calendar is still kept current; one unlinked leaves the schedule; failing with t
 `calendarSync.test.js` (the schedule told of link, keep-current and unlink; notices renewed), `appsCalendarLayer` (the
 platform's address, no app webhook opened, the link on the schedule, a forged or another home's address refused) and
 `appsMemberRoutes.test.js` (the route: 202, 404, Microsoft's check).
+
+## D-255 — Bots work with the home's layers; Planner links calendars from the chat (2026-12-04)
+*The calendars plan's item 5 and item 11 (bots prefer the layers): a bot should use a linked calendar's events and
+contacts as the home's records, and a person should be able to link a calendar by asking, as easily as by picking.*
+
+- **The apps' `layers`** (`homeLayers.js`, exposed by AppsFeature): `stateLine(options)`, the bots' line naming the
+  calendars and address books linked to the home (two reads at most, none for a layer whose tables the home lacks);
+  `calendarChoices(ctx, userId)`, the person's Google and Outlook calendars, each with whether it's linked; and
+  `linkCalendar(ctx, userId, chosen)`, which makes the home's calendar tables when it has none (`ensureTable`), then
+  links it as the person, through the same `calendarSync.link` the Calendars part uses: events read in, on the
+  platform's schedule (D-254), notices at the platform's address.
+- **A bot tool, `calendars_link`** (`layerTools.js`): `list` answers freely; `link` takes a calendar only as `list`
+  answered it (provider, account, id; never an id the person is asked for), refuses one that isn't the person's and
+  says one already linked is, and otherwise asks on a card that always asks, since everyone in the home sees a linked
+  calendar. The card links it as the person who said yes, audited as the bot that asked.
+- **Every bot is told** in its state note which calendars and address books are linked, and to read and change their
+  events and contacts as the home's records, whose layer sends each change first; Planner's instructions say how to
+  link one (the tool or the Calendars screen).
+- **`calendar_info`'s changes, watch and stop stay** (the plan had them going): the layer itself reaches Google and
+  Outlook through them. The calendar tools stay for calendars not linked.
+
+Proved by `appsHomeLayers.integration.test.js` (on the test database: no line and every calendar unlinked at first; a
+calendar linked as the person makes the calendar tables, reads its event in and puts it on the schedule as them; the
+line names it and the choices show it linked; only Google and Outlook are linked) and `layerTools.test.js` (listing is
+free and as the person; a link asks on a card with the calendar as listed; one not the person's or already linked never
+reaches a card; no person, no link; the card always asks, says the home sees it, and links as the person who said yes),
+each seen failing with its behaviour removed; `toolSchemasOnce.test.js` counts the new tool.

@@ -116,6 +116,9 @@ const AppsFeature = defineFeature({
         // An app's picture and colour (D-141): set(actor, app, { icon, color }, options).
         icons: apps.icons,
         practices: apps.practices,
+        // The home's layers (D-255): stateLine(options), the bots' line about linked calendars and address books;
+        // calendarChoices(ctx, userId) and linkCalendar(ctx, userId, chosen), a calendar linked from a chat.
+        layers: apps.homeLayers,
         views: apps.views,
         // Removing an app and bringing it back (D-149): remove(person, slug, options), removed(options) and
         // bringBack(person, slug, options), `person` the caller's { actor, canManage }.

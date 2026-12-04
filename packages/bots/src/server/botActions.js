@@ -16,6 +16,7 @@ import { SEDNA_ACTIONS } from "./sednaActions.js";
 import { FILE_ACTIONS } from "./fileTools.js";
 import { ROOM_ACTIONS } from "./roomTools.js";
 import { TABLE_ACTIONS } from "./tableTools.js";
+import { LAYER_ACTIONS } from "./layerTools.js";
 import { additionsChange, changeRefusal, mayChangeBot } from "./botAdditions.js";
 
 export const EMAIL_ADDRESS = /[^\s<>,;"]+@[^\s<>,;"]+\.[a-z]{2,}/iu;
@@ -371,7 +372,8 @@ export const ACTIONS = {
   // A room a bot proposed, started only once its person said yes on its card (D-122).
   ...ROOM_ACTIONS,
   // A one-to-one extension or a new field of the home's tables, only once its person said yes on its card (D-130).
-  ...TABLE_ACTIONS
+  ...TABLE_ACTIONS,
+  ...LAYER_ACTIONS
 };
 
 /** What update_routine changes of a routine besides whether it runs. */

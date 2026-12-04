@@ -20,12 +20,12 @@ function madeAnew(options) {
   return { tools: Object.keys(run.tools).length, anew: schemasOf(run).filter((schema) => !before.has(schema)).length };
 }
 
-test("the Builder's second turn offers its 105 tools with the schemas of its first: none made anew", () => {
-  assert.deepEqual(madeAnew({ computer: null, seat: SEAT, leadsChat: false, isBuilder: true }), { tools: 105, anew: 0 });
+test("the Builder's second turn offers its 106 tools with the schemas of its first: none made anew", () => {
+  assert.deepEqual(madeAnew({ computer: null, seat: SEAT, leadsChat: false, isBuilder: true }), { tools: 106, anew: 0 });
 });
 
-test("a chat leader's second turn offers its 93 tools, its computer's among them, with the schemas of its first: none made anew", () => {
-  assert.deepEqual(madeAnew({ seat: SEAT }), { tools: 93, anew: 0 });
+test("a chat leader's second turn offers its 94 tools, its computer's among them, with the schemas of its first: none made anew", () => {
+  assert.deepEqual(madeAnew({ seat: SEAT }), { tools: 94, anew: 0 });
 });
 
 test("the agent converts a schema to the model's form once: the same form for the same schema, on every call", () => {
