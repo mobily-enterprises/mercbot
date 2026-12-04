@@ -7,12 +7,11 @@ import { APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
 // links one with its switch and reads on, page by page, until the whole book is in, stops one, and offers to connect a
 // provider it can't reach. The app's screen runtime is a stand-in answering the part's asks.
 const opened = vi.hoisted(() => []);
-// Connect opens Connect apps on the provider, where its account is added or signed in (the shell's ?connect=<app>):
-// the sign-in page alone can't add one, and a CalDAV account or a feed is typed in, never signed in to.
-vi.mock("vue-router", () => ({
-  useRoute: () => ({ query: { tab: "x" } }),
-  useRouter: () => ({ push: () => {}, replace: (to) => opened.push(["connect", to.query.connect, to.query.tab]) })
-}));
+// Connect opens Connect apps on the provider, where its account is added or signed in: the home's page with
+// ?connect=<app>, which the shell opens it by. The sign-in page alone can't add an account, and a CalDAV account or a
+// feed is typed in, never signed in to.
+vi.mock("vue-router", () => ({ useRouter: () => ({ push: (to) => opened.push(["connect", to.query?.connect, to.path]) }) }));
+vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => `/w/home${path}` }) }));
 const { default: AppAddressBooks } = await import("../../src/components/apps/AppAddressBooks.vue");
 
 const ALL = { provider: "Google", account: "Google Contacts: pat@example.com", id: "contactGroups/myContacts", name: "My Contacts", count: 1204, primary: true, linked: null, status: null };
@@ -106,14 +105,14 @@ describe("the Address books part", () => {
     const { state, unmount } = await part({ listed: () => ({ books: [book], problems: [{ provider: "CardDAV", problem: "CardDAV isn't connected" }] }) });
     expect(state().accounts.map((group) => [group.provider, group.account])).toEqual([["CardDAV", "CardDAV: pat at dav.example"]]);
     state().connect("CardDAV");
-    expect(opened.at(-1)).toEqual(["connect", "carddav", "x"]);
+    expect(opened.at(-1)).toEqual(["connect", "carddav", "/w/home/"]);
     unmount();
   });
 
   it("names a provider it can't reach, with the way to connect it, and asks nothing on a draft", async () => {
     const { state, unmount } = await part({ listed: () => ({ books: [], problems: [{ provider: "Outlook", problem: "There's no connected contacts account." }] }) });
     state().connect("Outlook");
-    expect(opened.at(-1)).toEqual(["connect", "outlook", "x"]);
+    expect(opened.at(-1)).toEqual(["connect", "outlook", "/w/home/"]);
     unmount();
     const draft = await part({ listed: () => ({ books: [], problems: [] }), version: "draft" });
     expect(draft.asked).toEqual([]);

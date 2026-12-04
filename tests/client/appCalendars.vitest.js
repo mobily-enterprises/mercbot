@@ -7,12 +7,11 @@ import { APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
 // reads again after), offers to connect a provider it can't reach, and on a draft asks for the app to be published.
 // The app's screen runtime is a stand-in answering the part's asks.
 const opened = vi.hoisted(() => []);
-// Connect opens Connect apps on the provider, where its account is added or signed in (the shell's ?connect=<app>):
-// the sign-in page alone can't add one, and a CalDAV account or a feed is typed in, never signed in to.
-vi.mock("vue-router", () => ({
-  useRoute: () => ({ query: { tab: "x" } }),
-  useRouter: () => ({ push: () => {}, replace: (to) => opened.push(["connect", to.query.connect, to.query.tab]) })
-}));
+// Connect opens Connect apps on the provider, where its account is added or signed in: the home's page with
+// ?connect=<app>, which the shell opens it by. The sign-in page alone can't add an account, and a CalDAV account or a
+// feed is typed in, never signed in to.
+vi.mock("vue-router", () => ({ useRouter: () => ({ push: (to) => opened.push(["connect", to.query?.connect, to.path]) }) }));
+vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => `/w/home${path}` }) }));
 const { default: AppCalendars } = await import("../../src/components/apps/AppCalendars.vue");
 
 const FAMILY = { provider: "Google", account: "pat@example.com", id: "family@group", name: "Family", colour: "#9fe1e7", primary: false, writable: true, linked: null, status: null };
@@ -93,7 +92,7 @@ describe("the Calendars part", () => {
     const { state, unmount } = await part({ listed: () => ({ calendars: [], problems: [{ provider: "Outlook", problem: "There's no connected calendar account." }] }) });
     expect(state().problems).toEqual([{ provider: "Outlook", problem: "There's no connected calendar account." }]);
     state().connect("Outlook");
-    expect(opened.at(-1)).toEqual(["connect", "outlook", "x"]);
+    expect(opened.at(-1)).toEqual(["connect", "outlook", "/w/home/"]);
     unmount();
   });
 
@@ -102,7 +101,7 @@ describe("the Calendars part", () => {
     const { state, unmount } = await part({ listed: () => ({ calendars: [family], problems: [{ provider: "CalDAV", problem: "CalDAV isn't connected" }] }) });
     expect(state().accounts.map((group) => [group.provider, group.account])).toEqual([["CalDAV", "pat at dav.example"]]);
     state().connect("CalDAV");
-    expect(opened.at(-1)).toEqual(["connect", "caldav", "x"]);
+    expect(opened.at(-1)).toEqual(["connect", "caldav", "/w/home/"]);
     unmount();
   });
 
@@ -111,7 +110,7 @@ describe("the Calendars part", () => {
     const { state, unmount } = await part({ listed: () => ({ calendars: [fixtures], problems: [{ provider: "Calendar feed", problem: "Calendar feed isn't connected" }] }) });
     expect(state().accounts.map((group) => [group.provider, group.account])).toEqual([["Calendar feed", "Club fixtures"]]);
     state().connect("Calendar feed");
-    expect(opened.at(-1)).toEqual(["connect", "ics-feed", "x"]);
+    expect(opened.at(-1)).toEqual(["connect", "ics-feed", "/w/home/"]);
     unmount();
   });
 

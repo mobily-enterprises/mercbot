@@ -1,6 +1,7 @@
 import { onBeforeUnmount, ref } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { useRouter } from "vue-router";
 import { serverUrl } from "@jskit-ai/http-web/client";
+import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 
 // What the home's layer parts share (AppCalendars.vue, D-246; AppAddressBooks.vue, D-249): a provider's logo from the
 // server, how long ago a linked thing last synced, and the way to connect a provider's account.
@@ -34,14 +35,15 @@ export function problemWords(problem, name) {
 
 /**
  * The part's Connect: opens Connect apps on the provider (`providers[name].plugin`), where its account is added, signed in
- * to or typed in (a CalDAV server, a feed's link), through the shell's `?connect=<app>`; the page stays where it is, and
- * the part reads again when its window regains focus. Called in the part's setup.
+ * to or typed in (a CalDAV server, a feed's link): the home's page with `?connect=<app>`, which the shell opens it by (an
+ * app's own screen is outside the shell); Back comes back to the app, where the part reads again. Called in the part's
+ * setup.
  * @param {Record<string, { plugin: string }>} providers
  */
 export function useProviderConnect(providers) {
-  const route = useRoute();
   const router = useRouter();
-  return (provider) => router.replace({ query: { ...route.query, connect: providers[provider].plugin } });
+  const home = usePaths().page("/");
+  return (provider) => router.push({ path: home, query: { connect: providers[provider].plugin } });
 }
 
 /**
