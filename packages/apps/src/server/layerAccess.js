@@ -7,7 +7,8 @@ import { scriptRecord, whereFor } from "./scriptChecks.js";
 const READ_MOST = 100;
 
 /**
- * The home's records as the layer reads and writes them: (operation, tableKey, ...args) for get, list, create, update.
+ * The home's records as the layer reads and writes them: (operation, tableKey, ...args) for get, list (a page of at most
+ * a hundred, `page` the one asked), create, update.
  * @param {object} gate the data gate, unwrapped
  * @param {object} ctx the caller's
  * @param {object[]} tables the home's
@@ -20,9 +21,9 @@ export function layerRecords(gate, ctx, tables) {
     if (operation === "get") return gate.get(layer, key, String(args[0])).then(shaped, () => null);
     if (operation === "create") return shaped(await gate.create(layer, key, args[0]));
     if (operation === "update") return shaped(await gate.update(layer, key, String(args[0]), args[1]));
-    const { where, params, limit = READ_MOST } = args[0] || {};
-    const page = { size: Math.min(limit, READ_MOST) };
-    const { records } = await gate.read(layer, key, { where: whereFor(table(key), where, params), page });
+    const { where, params, limit = READ_MOST, page = 1 } = args[0] || {};
+    const asked = { size: Math.min(limit, READ_MOST), number: Number(page) || 1 };
+    const { records } = await gate.read(layer, key, { where: whereFor(table(key), where, params), page: asked });
     return records.map(shaped);
   };
 }

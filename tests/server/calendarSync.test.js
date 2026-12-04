@@ -29,7 +29,9 @@ function home() {
     }
     // The where formulas the layer asks: "field == params.x", "field in params.x" and "field.startsWith(params.x)", joined
     // by &&, || and parentheses, as the formula language reads them.
-    const { where, params, limit, sort } = args[0];
+    // At most a hundred rows a read, a page at a time, as a script's records.list and the layer's reads answer.
+    const { where, params, limit, sort, page = 1 } = args[0];
+    const size = Math.min(limit || 100, 100);
     const condition = where.slice(1)
       .replace(/(\w+)\.startsWith\(params\.(\w+)\)/gu, "String(row.$1 ?? '').startsWith(params.$2)")
       .replace(/(\w+) in params\.(\w+)/gu, "params.$2.includes(row.$1)")
@@ -37,7 +39,7 @@ function home() {
     const matches = new Function("row", "params", `return ${condition};`);
     const found = [...rows.values()].filter((row) => matches(row, params));
     if (sort) found.sort((x, y) => String(x[sort] ?? "").localeCompare(String(y[sort] ?? "")));
-    return found.slice(0, limit).map((row) => ({ ...row }));
+    return found.slice((page - 1) * size, page * size).map((row) => ({ ...row }));
   };
   return { tables, rec, calls };
 }
@@ -369,3 +371,30 @@ test("a calendar feed's events are only read here: a change, a removal or new ev
   assert.deepEqual([asked.length, tables.events.get(kept.id).title], [before, "Event https://club.example/f.ics#final"], "nothing asked of the feed, nothing changed here");
 });
 
+
+// A read answers at most a hundred rows: what the layer takes as whole (a series' links, the home's linked calendars) is
+// read a page at a time, so nothing past the first hundred is lost.
+test("a series of more than a hundred events: one gone from it is cancelled, however many it holds", async () => {
+  const { tables, rec } = home();
+  const span = { from: "2030-02-01T00:00:00.000Z", to: "2031-03-01T00:00:00.000Z" };
+  const occurrences = (count) => Array.from({ length: count }, (_, index) => ({ ...event(`feed#${index}`, "v1"), series: "feed", span }));
+  let shown = occurrences(150);
+  const { ask } = provider({ watch: { none: true }, changes: (input) => ({ expired: false, events: input.syncToken ? shown : occurrences(150), nextPageToken: "", syncToken: "s1" }) });
+  const layer = createCalendarSync({ schedule: SCHEDULE, rec, ask, notices, now: NOW });
+  const { calendar } = await layer.link({ provider: "Calendar feed", account: "Holidays", externalId: "https://feeds.example/h.ics", name: "Holidays" });
+  shown = occurrences(149).map((entry) => ({ ...entry, etag: "v2" }));
+  await layer.sync(calendar.id);
+  const cancelled = [...tables.calendar_events.values()].filter((link) => !link.external_id).map((link) => tables.events.get(String(link.event)).title);
+  assert.deepEqual(cancelled, ["Event feed#149"], "the 150th, past the first hundred links, is found gone");
+});
+
+test("the picker shows every linked calendar as linked, past the first hundred", async () => {
+  const { rec } = home();
+  const ids = Array.from({ length: 120 }, (_, index) => `cal-${index}`);
+  for (const id of ids) await rec("create", "calendars", { name: id, provider: "Google", account: "pat@example.com", external_id: id });
+  const ask = async (calendar) => (calendar.provider === "Google"
+    ? { accounts: [{ account: "pat@example.com", calendars: ids.map((id) => ({ id, name: id, access: "owner" })) }] }
+    : { error: "no account", code: "apps_connected_not_allowed" });
+  const { calendars } = await createCalendarSync({ schedule: SCHEDULE, rec, ask, notices, now: NOW }).available();
+  assert.deepEqual(calendars.filter((entry) => !entry.linked).map((entry) => entry.id), []);
+});

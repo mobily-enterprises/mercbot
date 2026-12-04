@@ -30,7 +30,9 @@ function home() {
     if (operation === "updateMany") return args[0].map(({ id, values }) => ({ ...change(table, id, values) }));
     if (operation === "markObsoleteMany") return args[0].forEach((id) => change(table, id, { obsolete: true }));
     // The where formulas the layer asks: "field == params.x" or "field in params.x", joined by && and ||.
-    const { where, params, limit, sort } = args[0];
+    // At most a hundred rows a read, a page at a time, as a script's records.list and the layer's reads answer.
+    const { where, params, limit, sort, page = 1 } = args[0];
+    const size = Math.min(limit || 100, 100);
     const holds = (row, condition) => {
       const [, field, operator, name] = /(\w+) (==|in) params\.(\w+)/u.exec(condition);
       return operator === "in" ? params[name].includes(row[field]) : String(row[field]) === String(params[name]);
@@ -38,7 +40,7 @@ function home() {
     const matches = (row) => !row.obsolete && where.slice(1).split("||").some((either) => either.split("&&").every((condition) => holds(row, condition)));
     const found = [...rows.values()].filter(matches);
     if (sort) found.sort((x, y) => String(x[sort] ?? "").localeCompare(String(y[sort] ?? "")));
-    return found.slice(0, limit).map((row) => ({ ...row }));
+    return found.slice((page - 1) * size, page * size).map((row) => ({ ...row }));
   };
   const live = (table) => [...tables[table].values()].filter((row) => !row.obsolete);
   return { tables, rec, calls, live };
@@ -228,4 +230,22 @@ test("a new contact is made in the book chosen for new contacts, there first; wi
   assert.deepEqual(asked.at(-1), ["Google", "contact_change.add", { bookId: "contactGroups/myContacts", contact: "Bo", changes: { name: "Bo", email: "bo@example.com" } }]);
   answer = { error: "Request had insufficient authentication scopes." };
   assert.equal((await sync.makeThere({ name: "Cy" })).notify, "Google Contacts didn't take the new contact, so nothing was added: Request had insufficient authentication scopes.");
+});
+
+test("the picker shows every linked address book as linked, past the first hundred", async () => {
+  const { rec } = home();
+  const ids = Array.from({ length: 120 }, (_, index) => `contactGroups/g${index}`);
+  for (const id of ids) await rec("create", "address_books", { name: id, provider: "Google", account: GOOGLE.account, external_id: id });
+  const ask = async (book) => (book.provider === "Google"
+    ? { accounts: [{ account: GOOGLE.account, books: ids.map((id) => ({ id, name: id, count: 1 })) }] }
+    : { error: "no account", code: "apps_connected_not_allowed" });
+  const { books } = await createContactsSync({ schedule: SCHEDULE, rec, ask, now: NOW }).available();
+  assert.deepEqual(books.filter((entry) => !entry.linked).map((entry) => entry.id), []);
+});
+
+test("a CardDAV book is named as what it is when reading or changing it fails, never as Google's", async () => {
+  const { rec } = home();
+  const sync = createContactsSync({ schedule: SCHEDULE, rec, ask: async () => ({ error: "Forbidden." }), now: NOW });
+  const book = await rec("create", "address_books", { name: "Friends", provider: "CardDAV", account: "pat at dav.example", external_id: "https://dav.example/ab/" });
+  assert.equal((await sync.sync(book.id)).problem, "Reading the CardDAV address book failed: Forbidden. It's tried again every 15 minutes.");
 });

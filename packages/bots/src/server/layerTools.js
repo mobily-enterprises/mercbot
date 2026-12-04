@@ -2,9 +2,9 @@ import { createTool } from "@jskit-ai/agent/server";
 import { z } from "zod";
 import { tableCtx } from "./tableTools.js";
 
-// The home's calendars from a chat (D-255): a bot lists the calendars of the person's connected Google and Outlook
-// accounts and links one to the home, as the Calendar app's Calendars screen does, through the calendar layer, which then
-// keeps its events in the home's events table, and changes there go to the calendar first by themselves. Linking always
+// The home's calendars from a chat (D-255): a bot lists the calendars of the person's connected calendar accounts and
+// links one to the home, as the Calendar app's Calendars screen does, through the calendar layer, which then keeps its
+// events in the home's events table, and changes there go to the calendar first by themselves. Linking always
 // asks on a card: everyone in the home sees a linked calendar's events.
 
 export const LAYER_ACTIONS = Object.freeze({
@@ -29,7 +29,8 @@ export const LAYER_ACTIONS = Object.freeze({
 // The tool's input, made once as the module loads: every turn offers the same schema, which the agent converts once.
 const CALENDARS_LINK_INPUT = z.object({
   action: z.enum(["list", "link"]),
-  provider: z.enum(["Google", "Outlook"]).optional().describe("link: the calendar's provider, as list answers it"),
+  // Any provider list answers (Google, Outlook, CalDAV, a calendar feed): link takes only a calendar list gave.
+  provider: z.string().max(40).optional().describe("link: the calendar's provider, as list answers it"),
   account: z.string().max(200).optional().describe("link: its account, as list answers it"),
   id: z.string().max(500).optional().describe("link: its id, as list answers it"),
   name: z.string().max(200).optional().describe("link: its name, as list answers it")
@@ -66,7 +67,8 @@ export function buildLayerTools({ apps, call, userId, actor, failed, attempt }) 
       Object.freeze({
         id: "calendars_link",
         description:
-          "The home's calendars from Google and Outlook. list: the calendars of the person's connected accounts, each with " +
+          "The home's calendars from the person's connected calendar accounts (Google, Outlook, CalDAV, calendar feeds). list: " +
+          "the calendars of the person's connected accounts, each with " +
           "whether it's linked to the home. link: link one to the home (the person says yes on a card), by the provider, account " +
           "and id list answers; its events then come into the home's events table, where you read and change them as records. " +
           "Never ask the person for a calendar's id.",

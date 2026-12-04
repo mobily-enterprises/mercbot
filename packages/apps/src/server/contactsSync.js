@@ -1,4 +1,4 @@
-import { ALWAYS_OFFERED, linkedWhere, why } from "./calendarSync.js";
+import { ALWAYS_OFFERED, capitalised, everyRow, linkedWhere, why } from "./calendarSync.js";
 import { NOT_ALLOWED } from "./scriptConnected.js";
 
 // The contacts layer (D-249): address books of a home's Google and Outlook accounts read into the home's shared contacts
@@ -15,7 +15,10 @@ export const CONTACT_PROVIDERS = Object.freeze({ Google: "google-contacts", Outl
 /** The provider names an address book is linked by. */
 export const LINKED_BOOKS = Object.freeze(Object.keys(CONTACT_PROVIDERS));
 
-const providerName = (book) => (book.provider === "Outlook" ? "Outlook" : "Google");
+/** An address book as a sentence names it, by its provider; and its contacts, when reading them failed. */
+const BOOK_WORDS = Object.freeze({ Google: "Google Contacts", Outlook: "Outlook Contacts", CardDAV: "the CardDAV address book" });
+const READ_WORDS = Object.freeze({ Google: "Google contacts", Outlook: "Outlook contacts", CardDAV: "the CardDAV address book" });
+export const bookWords = (book) => BOOK_WORDS[book.provider] || BOOK_WORDS.Google;
 /** The home's contact's fields the layer writes back, as the providers name them (the organisation apart: a link). */
 const FIELD_NAMES = Object.freeze({
   name: "name",
@@ -150,7 +153,7 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
         answer = await changes();
       }
       if (!answer || answer.error) {
-        const problem = `Reading ${providerName(book)} contacts failed: ${why(answer)}. It's tried again every 15 minutes.`;
+        const problem = `Reading ${READ_WORDS[book.provider] || READ_WORDS.Google} failed: ${why(answer)}. It's tried again every 15 minutes.`;
         await rec("update", "address_books", book.id, { problem });
         return { changed, done: false, total: total(), problem };
       }
@@ -206,7 +209,7 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
    * named with why, never left out quietly.
    */
   async function available() {
-    const linked = await rec("list", "address_books", { ...LINKED_WHERE, limit: 100 });
+    const linked = await everyRow(rec, "address_books", LINKED_WHERE);
     const here = new Map(linked.map((book) => [`${book.provider}\n${book.account}\n${book.external_id}`, book]));
     const books = [];
     const problems = [];
@@ -249,7 +252,7 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
   /** What a provider's answer to a change means here: null when it took it, else the person's words for why not. */
   function refusal(answer, book, done, waiting) {
     if (answer?.status === "done") return null;
-    const name = `${providerName(book)} Contacts`;
+    const name = capitalised(bookWords(book));
     return answer?.status === "waiting_for_approval" ? `${name} is waiting for your yes, so ${waiting}.` : `${name} ${done}`;
   }
 
@@ -288,7 +291,7 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
       await rec("update", "contact_sources", source.id, { version: String(answer.result?.etag || source.version || "") });
     }
     await rec("update", "contacts", String(contactId), values);
-    return { notify: linked ? `Changed here and in ${providerName(linked.book)} Contacts.` : "Changed.", changed: true };
+    return { notify: linked ? `Changed here and in ${bookWords(linked.book)}.` : "Changed.", changed: true };
   }
 
   /** A linked contact removed (D-253): deleted in its book first, and only then no longer linked here. */

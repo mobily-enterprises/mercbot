@@ -11,12 +11,12 @@ import { NOT_ALLOWED } from "./scriptConnected.js";
 /** A calendar's provider, by the `provider` its record keeps, as the connected app it is. */
 export const CALENDAR_PROVIDERS = Object.freeze({ Google: "google-calendar", Outlook: "outlook", CalDAV: "caldav", "Calendar feed": "ics-feed" });
 /** The providers whose calendars are only read here: a feed is changed where it's published. */
-const READ_ONLY = Object.freeze(["Calendar feed"]);
-const READ_ONLY_WORDS = "This event comes from a calendar feed, which is read-only here: it changes where the feed is published.";
+export const READ_ONLY = Object.freeze(["Calendar feed"]);
+export const READ_ONLY_WORDS = "This event comes from a calendar feed, which is read-only here: it changes where the feed is published.";
 /** A calendar as a sentence names it, by its provider. */
 const CALENDAR_WORDS = Object.freeze({ Google: "Google Calendar", Outlook: "Outlook Calendar", CalDAV: "the CalDAV calendar", "Calendar feed": "the calendar feed" });
-const calendarWords = (calendar) => CALENDAR_WORDS[calendar.provider] || CALENDAR_WORDS.Google;
-const capitalised = (text) => `${text[0].toUpperCase()}${text.slice(1)}`;
+export const calendarWords = (calendar) => CALENDAR_WORDS[calendar.provider] || CALENDAR_WORDS.Google;
+export const capitalised = (text) => `${text[0].toUpperCase()}${text.slice(1)}`;
 /** The provider names a calendar is linked by. */
 export const LINKED = Object.freeze(Object.keys(CALENDAR_PROVIDERS));
 /**
@@ -33,11 +33,24 @@ const LINKED_CALENDARS = linkedWhere(LINKED);
  * owner or admin allows it for the app (most homes never use it, so its refusal would only be noise).
  */
 export const ALWAYS_OFFERED = Object.freeze(["Google", "Outlook"]);
+/** The most rows one read answers (a script's records.list, and the layer's own reads, layerAccess.js). */
+const PAGE = 100;
+
 /**
- * The most events one series brings (a CalDAV object's occurrences, at most 100; an ICS feed's events, at most 200): a
- * series' links are read whole within it.
+ * Every row a read matches, a page at a time: a read answers at most PAGE rows, so a read the caller takes as whole
+ * (a series' links, the home's linked calendars) reads on until a page comes short.
+ * @param {Function} rec the home's records
+ * @param {string} table
+ * @param {{ where: string, params?: object }} query
  */
-const SERIES_MOST = 200;
+export async function everyRow(rec, table, query) {
+  const rows = [];
+  for (let page = 1; ; page += 1) {
+    const found = await rec("list", table, { ...query, limit: PAGE, page });
+    rows.push(...found);
+    if (found.length < PAGE) return rows;
+  }
+}
 
 const DAY_MS = 86400000;
 const HOUR_MS = 3600000;
@@ -147,15 +160,18 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
     }
     let cancelled = 0;
     for (const [id, { ids, span, removed }] of series) {
-      const links = await rec("list", "calendar_events", {
+      const links = await everyRow(rec, "calendar_events", {
         where: "=calendar == params.calendar && (external_id == params.id || external_id.startsWith(params.prefix))",
-        params: { calendar: calendar.id, id, prefix: `${id}#` },
-        limit: SERIES_MOST + 1
+        params: { calendar: calendar.id, id, prefix: `${id}#` }
       });
       const gone = links.filter((link) => link.external_id && (removed || !ids.has(link.external_id)));
       if (!gone.length) continue;
-      const shown = await rec("list", "events", { where: "=id in params.ids", params: { ids: gone.map((link) => link.event) }, limit: gone.length });
-      const startsOf = new Map(shown.map((event) => [String(event.id), event.starts]));
+      const startsOf = new Map();
+      for (let start = 0; start < gone.length; start += PAGE) {
+        const eventIds = gone.slice(start, start + PAGE).map((link) => link.event);
+        const shown = await rec("list", "events", { where: "=id in params.ids", params: { ids: eventIds }, limit: PAGE });
+        for (const event of shown) startsOf.set(String(event.id), event.starts);
+      }
       for (const link of gone) {
         const starts = Date.parse(startsOf.get(String(link.event)) || "");
         const inSpan = removed || !span || (starts >= Date.parse(span.from) && starts <= Date.parse(span.to));
@@ -448,7 +464,7 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
    * is linked here, the home's calendar for it; a provider the app can't reach is named with why, never left out quietly.
    */
   async function available() {
-    const linked = await rec("list", "calendars", { ...LINKED_CALENDARS, limit: 200 });
+    const linked = await everyRow(rec, "calendars", LINKED_CALENDARS);
     const here = new Map(linked.map((calendar) => [`${calendar.provider}\n${calendar.account}\n${calendar.external_id}`, calendar]));
     const calendars = [];
     const problems = [];

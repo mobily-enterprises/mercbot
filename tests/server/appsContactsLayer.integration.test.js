@@ -166,6 +166,9 @@ test("the Address books part reads a whole address book into the home's contacts
   await assert.rejects(gate.updateMany(ctx, "contacts", [{ id: ours.id, values: { name: "Seven" } }, { id: synced.id, values: { name: "Three" } }]), locked);
   await assert.rejects(gate.markObsolete(ctx, "contacts", synced.id), locked);
   await assert.rejects(gate.markObsoleteMany(ctx, "contacts", [synced.id]), locked);
+  // A bot's bulk change (a sheet of changes) is held to the same lock, a put-away row too.
+  await assert.rejects(gate.changeRecords(ctx, "contacts", [{ id: synced.id, values: { [field("phone").id]: "+34 600" } }]), locked);
+  await assert.rejects(gate.changeRecords(ctx, "contacts", [{ id: synced.id, obsolete: true }]), locked);
   await gate.update(ctx, "contacts", synced.id, { notes: "Met at the fair" });
   await gate.update(ctx, "contacts", ours.id, { name: "Seven" });
   assert.deepEqual((await all("contacts")).filter((contact) => [synced.id, ours.id].includes(contact.id)).map((contact) => [contact.name, contact.phone ?? "", contact.notes]).sort(),
@@ -202,4 +205,14 @@ test("the Address books part reads a whole address book into the home's contacts
   await knex("apps").where({ id: app.id }).update({ connected_access: JSON.stringify(["google-contacts"]) });
   assert.deepEqual((await ask("available")).problems.map((problem) => [problem.provider, problem.notAllowed]), [["Outlook", true]]);
   await assert.rejects(part.ask(options, "address_books", { slug: "contacts", screen, path: "content/1", op: "available" }), { statusCode: 404, code: "apps_address_books_not_found" });
+  // A CardDAV book's contacts are held to the same lock, and named as what they are (D-259), never as Google's.
+  await gate.update(ctx, "address_books", book.id, { provider: "CardDAV" });
+  const four = contacts.find((contact) => contact.name === "Person 4");
+  await assert.rejects(gate.update(ctx, "contacts", four.id, { phone: "+34 800" }), {
+    statusCode: 409, code: "apps_layer_locked", message: "This contact comes from a CardDAV address book: change it there, and it changes here."
+  });
+  google.writeAnswer = { error: "Forbidden." };
+  await assert.rejects(through.update(ctx, "contacts", four.id, { phone: "+34 800" }), {
+    statusCode: 422, code: "apps_layer_refused", message: "The CardDAV address book didn't take the change, so nothing changed: Forbidden."
+  });
 });

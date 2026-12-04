@@ -15,15 +15,16 @@ export const same = (old, value) => JSON.stringify(old ?? null) === JSON.stringi
  * @param {{ guard: { tableAs: Function, reaches: Function, keepOwner: Function }, apiFor: Function, linkTitles: Function,
  *   membersByName: Function, rowsById: Function }} dependencies.reads the record store in a ctx's transaction, the rows'
  *   link titles and the ids they read, the home's members by name, and records by id
- * @param {{ checkLinks: Function, checkPeople: Function, uniqueTakenIn: Function, beforeSaveEach: Function }} dependencies.checks
- *   a save's checks, and the table's rules read once for many saves
+ * @param {{ checkLinks: Function, checkPeople: Function, uniqueTakenIn: Function, beforeSaveEach: Function,
+ *   locks: { check: Function } }} dependencies.checks a save's checks, the table's rules read once for many saves, and the
+ *   layers' locks (layerLocks.js)
  * @param {{ withTransaction: Function, auditEvents: import("@jskit-ai/resource-runtime/server/types").ResourceHandle,
  *   auditRow: Function, dataChanged: Function, followed: Function }} dependencies.writes the write's transaction, its
  *   audit entries, its notice and the roll-ups that follow it
  */
 export function createChangeRecords({ reads, checks, writes: store }) {
   const { guard, apiFor, linkTitles, membersByName, rowsById } = reads;
-  const { checkLinks, checkPeople, uniqueTakenIn, beforeSaveEach } = checks;
+  const { checkLinks, checkPeople, uniqueTakenIn, beforeSaveEach, locks } = checks;
   const { withTransaction, auditEvents, auditRow, dataChanged, followed } = store;
 
   /**
@@ -76,6 +77,8 @@ export function createChangeRecords({ reads, checks, writes: store }) {
         } finally {
           await rules?.flush(); // the rules' runs are recorded together
         }
+        // A linked record's layer fields change only through its layer (D-252), a put-away one too: refused for the call.
+        await locks.check(inTx, tables, table, writes.map(({ id, action, before, values }) => ({ id, before, values: action === "obsolete" ? null : values })));
         // A one-to-one link or unique value held by one record at most, once the changes are in (a record kept obsolete
         // isn't checked, as a single change doesn't check it).
         const live = writes.filter((write) => write.action === "update" && !write.before[OBSOLETE]);

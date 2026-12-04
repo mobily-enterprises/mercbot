@@ -67,3 +67,24 @@ test("the card always asks, says the whole home sees it, and links it as the per
   assert.deepEqual(done.result, { calendar: "9", eventsIn: 12, more: false, problem: "" });
   assert.equal(done.body.detail, "Linked the calendar \"Family\" (pat@example.com) to the home.");
 });
+
+test("a CalDAV calendar or a calendar feed the list answers is linked as a Google one is: the tool takes its provider", async () => {
+  const CLUB = { provider: "CalDAV", account: "pat at dav.example", id: "https://dav.example/cal/club/", name: "Club", colour: "", linked: null };
+  const asked = [];
+  const { calendarsLink } = buildLayerTools({
+    apps: { layers: { calendarChoices: async () => ({ calendars: [CLUB], problems: [] }) } },
+    call: { home: "1" },
+    userId: "3",
+    actor: async () => PLANNER,
+    failed: (error) => ({ error: error.message }),
+    attempt: async (actionId, input) => {
+      asked.push(input);
+      return { status: "waiting_for_approval" };
+    }
+  });
+  const input = { action: "link", provider: "CalDAV", account: CLUB.account, id: CLUB.id };
+  assert.equal(calendarsLink.inputSchema.safeParse(input).success, true, "the schema takes every provider the list names");
+  assert.equal(calendarsLink.inputSchema.safeParse({ ...input, provider: "Calendar feed" }).success, true);
+  assert.deepEqual(await calendarsLink.execute(input, {}), { status: "waiting_for_approval" });
+  assert.equal(asked[0].provider, "CalDAV");
+});

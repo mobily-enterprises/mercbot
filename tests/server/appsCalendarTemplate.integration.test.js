@@ -327,6 +327,31 @@ test("the Calendar app links the home's calendars and changes a linked event in 
     await assert.rejects(gate.update(ctx, "events", event.id, { status: "Planned" }), { statusCode: 409, code: "apps_layer_locked" });
   });
 
+  await context.test("a bulk change (a bot's sheet of changes) to a linked event's details is refused, of every provider", async () => {
+    const fieldId = (key) => tables.find((table) => table.key === "events").fields.find((entry) => entry.key === key).id;
+    const retitled = (event) => [{ id: event.id, values: { [fieldId("title")]: "Dentist at 4" } }];
+    const { event } = await anEvent();
+    await assert.rejects(gate.changeRecords(ctx, "events", retitled(event)), {
+      statusCode: 409,
+      code: "apps_layer_locked",
+      message: "This event is in Google Calendar: change it with Change on its page in the Calendar app (or ask Planner), so Google Calendar changes too."
+    });
+    await assert.rejects(gate.changeRecords(ctx, "events", [{ id: event.id, obsolete: true }]), { statusCode: 409, code: "apps_layer_locked" });
+    assert.deepEqual(await eventNow(event.id), DENTIST, "nothing changed here, so it never drifts from Google");
+    const club = await gate.create(ctx, "calendars", { name: "Club", provider: "CalDAV", account: "pat at dav.example", external_id: "https://dav.example/cal/club/" });
+    const { event: clubEvent } = await anEvent({ calendar: club.id });
+    await assert.rejects(gate.changeRecords(ctx, "events", retitled(clubEvent)), {
+      statusCode: 409,
+      message: "This event is in the CalDAV calendar: change it with Change on its page in the Calendar app (or ask Planner), so the CalDAV calendar changes too."
+    });
+    const feed = await gate.create(ctx, "calendars", { name: "Holidays", provider: "Calendar feed", account: "Holidays", external_id: "https://feeds.example/holidays.ics" });
+    const { event: holiday } = await anEvent({ calendar: feed.id });
+    await assert.rejects(gate.changeRecords(ctx, "events", retitled(holiday)), {
+      statusCode: 409,
+      message: "This event comes from a calendar feed, which is read-only here: it changes where the feed is published."
+    });
+  });
+
   await context.test("an event of the home's own changes freely in a form", async () => {
     const { event } = await anEvent({ linked: false });
     await gate.update(ctx, "events", event.id, { title: "Dentist at 4" });
