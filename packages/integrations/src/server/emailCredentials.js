@@ -85,8 +85,13 @@ export function createEmailCredentials({ connecting, wait }) {
     username: values.username,
     password: values.password,
     imap: { host: values.imapHost, port: Number(values.imapPort) },
-    // SMTP signs in with the whole address when IMAP takes the name part (iCloud).
-    smtp: { host: values.smtpHost, port: Number(values.smtpPort), username: values.username.includes("@") ? values.username : values.address }
+    // SMTP signs in with the whole address where the provider's IMAP takes the name part (iCloud); a server of one's own
+    // with the username typed.
+    smtp: {
+      host: values.smtpHost,
+      port: Number(values.smtpPort),
+      username: emailPreset(values.address)?.imap.local ? values.address : values.username
+    }
   });
 
   const org = (values) => values.imapHost;

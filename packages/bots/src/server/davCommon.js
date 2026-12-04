@@ -7,6 +7,8 @@ import { ConnectedAppError } from "./connectedApps.js";
 // page at a time.
 
 export const headersOf = (key, extra = {}) => ({ authorization: key.token, ...extra });
+/** The statuses a server refuses a sync token it forgot with. */
+const FORGOTTEN = Object.freeze([403, 409, 410]);
 
 /** The text of a DAV property as tsdav parses it: a string, or `{ _text }`. */
 export const textOf = (value) => (typeof value === "string" ? value : value?._text ?? value?._cdata ?? "");
@@ -64,8 +66,9 @@ export function ownObject(key, address, { what, one, whole, service }) {
 
 /**
  * One page of a collection's changes (RFC 6578): from `syncToken`, or every member without one. The list of changes is
- * read again from the same token on each page and sliced by offset, so the token kept at the end is the first page's
- * and nothing changed meanwhile is lost (a member changed twice just comes twice). A refusal of the token answers for
+ * read again from the same token on each page (a server's sync list can't be asked for a page at a time) and taken on
+ * after the last address handed out, so the token kept at the end is the first page's and nothing changed meanwhile is
+ * lost (a member changed twice just comes twice). A refusal of the token answers for
  * the collection itself, a member gone since it 404 for its own address. Answers `{ expired }`, or the page's members
  * (`{ href, gone, etag }`, sorted by address) with `nextPageToken` and `syncToken` as Google's changes answer them.
  * @param {{ token: string, fetch: typeof fetch, api: string }} key
@@ -76,20 +79,26 @@ export async function syncPage(key, url, { syncToken = "", pageToken = "", size,
   const since = syncToken || undefined;
   const answers = await syncCollection({ url, props: { "d:getetag": {} }, syncLevel: 1, syncToken: since, headers: headersOf(key), fetch: key.fetch });
   const refused = answers.length === 1 && answers[0].status >= 400 && (!answers[0].href || own(answers[0].href) === url);
-  if (syncToken && refused) return { expired: true };
+  // A token the server no longer knows is 403 (RFC 6578's valid-sync-token), 409 or 410; any other refusal is a passing
+  // failure, said as such and tried again, never a reason to read everything again.
+  if (syncToken && refused && FORGOTTEN.includes(answers[0].status)) return { expired: true };
   if (refused) throw new ConnectedAppError(`The ${service} server answered ${answers[0].status} reading the changes.`);
   const cut = pageToken.lastIndexOf("|");
   const firstToken = pageToken ? pageToken.slice(0, cut) : textOf(answers[0]?.raw?.multistatus?.syncToken);
-  const offset = pageToken ? Number(pageToken.slice(cut + 1)) : 0;
+  // A page goes on after the last member the one before handed out (an address; an older page token kept an offset):
+  // a member removed meanwhile never moves the rest along and skips one.
+  const after = pageToken ? pageToken.slice(cut + 1) : "";
   const members = answers
     .filter((answer) => answer.href && own(answer.href) !== url)
     .map((answer) => ({ href: own(answer.href), gone: answer.status === 404, etag: textOf(answer.props?.getetag) }))
     .sort((a, b) => a.href.localeCompare(b.href));
-  const more = offset + size < members.length;
+  const rest = /^\d+$/u.test(after) ? members.slice(Number(after)) : members.filter((member) => !after || member.href > after);
+  const page = rest.slice(0, size);
+  const more = rest.length > size;
   return {
     expired: false,
-    members: members.slice(offset, offset + size),
-    nextPageToken: more ? `${firstToken}|${offset + size}` : "",
+    members: page,
+    nextPageToken: more ? `${firstToken}|${page.at(-1).href}` : "",
     syncToken: more ? "" : firstToken
   };
 }

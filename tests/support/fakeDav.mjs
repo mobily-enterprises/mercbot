@@ -20,7 +20,7 @@ export function fakeDav({ calendars = [{ path: "family/", name: "Family", colour
   const asked = [];
   const objects = new Map();
   let version = 1;
-  const state = { token: "tok-1", changes: [], refuseToken: "" };
+  const state = { token: "tok-1", changes: [], refuseToken: "", failToken: "" };
 
   const put = (path, data) => {
     const etag = `"v${version++}"`;
@@ -48,6 +48,7 @@ export function fakeDav({ calendars = [{ path: "family/", name: "Family", colour
     if (method === "REPORT" && body.includes("sync-collection")) {
       const since = /<d?:?sync-token>([^<]*)</u.exec(body)?.[1] || "";
       if (since && since === state.refuseToken) return new Response(xml([response(path, null, "HTTP/1.1 403 Forbidden")]), MULTISTATUS);
+      if (since && since === state.failToken) return new Response(xml([response(path, null, "HTTP/1.1 500 Internal Server Error")]), MULTISTATUS);
       const collection = href;
       const members = since
         ? state.changes

@@ -71,6 +71,17 @@ const idOf = (uid, folder) => `${uid}@${folder}`;
 
 const addressList = (list) => (list || []).map((entry) => (entry.name ? `${entry.name} <${entry.address}>` : entry.address)).filter(Boolean).join(", ");
 const list = (value) => (Array.isArray(value) ? value : String(value || "").split(",")).map((entry) => String(entry).trim()).filter(Boolean);
+/** An envelope's people as a message's To or Cc takes them, each whole: a name with a comma in it stays one person. */
+const peopleOf = (entries) => (entries || []).filter((entry) => entry.address)
+  .map((entry) => (entry.name ? `"${String(entry.name).replace(/["\\]/gu, "")}" <${entry.address}>` : entry.address));
+/** A message's raw text without its Bcc line: those people get it, and no one else reads their names. */
+function withoutBcc(raw) {
+  const text = Buffer.isBuffer(raw) ? raw.toString("utf8") : String(raw);
+  const end = text.search(/\r?\n\r?\n/u);
+  const head = end < 0 ? text : text.slice(0, end);
+  const kept = head.replace(/^bcc:.*(?:\r?\n[ \t].*)*(?:\r?\n|$)/gimu, "");
+  return end < 0 ? kept : `${kept}${text.slice(end)}`;
+}
 
 /** A message as a list shows it. */
 const listed = (message, folder) => ({
@@ -257,6 +268,10 @@ export async function readThread(key, id) {
     const first = await readOne(client, id, THREAD_TEXT_MAX);
     const subject = first.subject.replace(/^((re|fwd?|aw|sv):\s*)+/iu, "").trim();
     const places = [];
+    // A message with no subject of its own (none, or just "Re:") is its own conversation: a search for "" finds all.
+    if (!subject && !(first.threadId && settings.imap.host === "imap.gmail.com")) {
+      return { subject: first.subject, messages: [{ id: first.id, from: first.from, to: first.to, date: first.date, text: first.text }] };
+    }
     if (first.threadId && settings.imap.host === "imap.gmail.com") {
       places.push({ folder: await specialFolder(client, "all"), criteria: { threadId: first.threadId } });
     } else {
@@ -307,7 +322,10 @@ export async function mailArrived(key, { mailbox = "INBOX", position = "", pageS
   return withMailbox(key, async (client) => {
     const opened = await client.mailboxOpen(mailbox, { readOnly: true });
     const validity = String(opened.uidValidity);
-    const now = `${validity}|${Math.max(Number(opened.uidNext) - 1, 0)}`;
+    // The newest uid: the one before the next, or, from a server that gives no next uid, the highest there.
+    const next = Number(opened.uidNext);
+    const newest = Number.isFinite(next) ? next - 1 : Math.max(0, ...((await client.search({ all: true }, { uid: true })) || []));
+    const now = `${validity}|${Math.max(newest, 0)}`;
     if (!position) return { messages: [], position: now, more: false };
     const [kept, last] = String(position).split("|");
     if (!/^\d+$/u.test(String(last))) throw new ConnectedAppError("That isn't a position a mail read answered: start again with none.");
@@ -389,11 +407,16 @@ export async function updateDraft(key, id, change) {
   return withMailbox(key, async (client, settings) => {
     const { uid, folder } = await draftPlace(client, id);
     const now = await readOne(client, id, TEXT_MAX);
+    if (now.attachments && !change.attachments) {
+      throw new ConnectedAppError("This draft has files, which a change here would lose: change it in the mail app, or give its files again.");
+    }
+    const { envelope } = (await client.fetchOne(String(uid), { uid: true, envelope: true }, { uid: true })) || {};
     const next = {
-      to: change.to || list(now.to),
-      cc: change.cc || list(now.cc),
+      to: change.to || peopleOf(envelope?.to),
+      cc: change.cc || peopleOf(envelope?.cc),
       subject: change.subject ?? now.subject,
       text: change.text ?? now.text,
+      inReplyTo: envelope?.inReplyTo ? { messageId: envelope.inReplyTo } : undefined,
       attachments: change.attachments || []
     };
     const made = await appendDraft(client, settings, next);
@@ -419,8 +442,8 @@ export async function sendDraft(key, id) {
     const message = await client.fetchOne(String(uid), { uid: true, envelope: true, source: true }, { uid: true });
     if (!message) throw new ConnectedAppError(`There's no draft ${id} in this mailbox any more.`);
     const to = (message.envelope.to || []).map((entry) => entry.address);
-    const cc = (message.envelope.cc || []).map((entry) => entry.address);
-    await sendRaw(client, settings, message.source, { to, cc });
+    const cc = [...(message.envelope.cc || []), ...(message.envelope.bcc || [])].map((entry) => entry.address);
+    await sendRaw(client, settings, withoutBcc(message.source), { to, cc });
     await client.mailboxOpen(folder);
     await client.messageDelete(String(uid), { uid: true });
     return { id };

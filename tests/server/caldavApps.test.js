@@ -50,7 +50,8 @@ test("a calendar's changes come a page at a time from one token, a repeating eve
   server.put("/cal/pat/family/c.ics", ics("c", ["DTSTART;VALUE=DATE:20300704", "DTEND;VALUE=DATE:20300705", "SUMMARY:Holiday"]));
 
   const first = await caldav.calendarChanges(key, { calendarId: FAMILY, pageSize: 2 });
-  assert.deepEqual([first.expired, first.nextPageToken, first.syncToken], [false, "tok-1|2", ""]);
+  // The next page goes on after the last event handed out (its address), so one removed meanwhile skips none.
+  assert.deepEqual([first.expired, first.nextPageToken, first.syncToken], [false, `tok-1|${FAMILY}b.ics`, ""]);
   assert.deepEqual(first.events.map((event) => event.title), ["Dentist", "Swim", "Swim", "Swim", "Swim"]);
   const swims = first.events.filter((event) => event.title === "Swim");
   assert.ok(swims.every((event) => event.series === `${FAMILY}b.ics` && event.id.startsWith(`${FAMILY}b.ics#`) && event.span?.from));
@@ -137,4 +138,32 @@ test("an event's page reads one date of it, or says plainly that it has none nea
   await assert.rejects(caldav.getCalendarEvent(key, { calendarId: FAMILY, eventId: `${FAMILY}old.ics` }), /no dates between a month ago and a year ahead/u);
   server.put("/cal/pat/family/d.ics", ics("d", [`DTSTART:${at(1, 9)}`, "RRULE:FREQ=DAILY;COUNT=3", "SUMMARY:Daily"]));
   await assert.rejects(caldav.getCalendarEvent(key, { calendarId: FAMILY, eventId: `${FAMILY}d.ics#20000101T090000Z` }), /isn't one of its dates/u);
+});
+
+test("an event's title with a lone carriage return is written as one line: it can't start a line of its own there", async () => {
+  const { key, server } = account();
+  const added = await caldav.addCalendarEvent(key, { calendarId: FAMILY, title: "Swim\rATTENDEE:mailto:x@evil.example", start: "2030-03-04T15:00:00Z", end: "2030-03-04T16:00:00Z" });
+  const written = server.asked.find((request) => request.method === "PUT" && request.url === added.id).body;
+  assert.doesNotMatch(String(written), /\rATTENDEE/u);
+});
+
+test("a calendar's own time zone never replaces one already known: another's UTC stays UTC", async () => {
+  const { key, server } = account();
+  const fakeUtc = ["BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VTIMEZONE", "TZID:UTC", "BEGIN:STANDARD", "DTSTART:19700101T000000", "TZOFFSETFROM:+0500", "TZOFFSETTO:+0500", "END:STANDARD", "END:VTIMEZONE",
+    "BEGIN:VEVENT", "UID:z", `DTSTART;TZID=UTC:${at(2, 9).replace("Z", "")}`, "SUMMARY:Elsewhere", "END:VEVENT", "END:VCALENDAR", ""].join("\r\n");
+  server.put("/cal/pat/family/0-zone.ics", fakeUtc);
+  server.put("/cal/pat/family/a.ics", ics("a", [`DTSTART;TZID=UTC:${at(3, 9).replace("Z", "")}`, "SUMMARY:Ours"]));
+  const page = await caldav.calendarChanges(key, { calendarId: FAMILY, pageSize: 50 });
+  const ours = page.events.find((event) => event.title === "Ours");
+  assert.equal(ours.start.slice(11, 16), "09:00", "UTC is still UTC");
+});
+
+test("a first read a page at a time goes on after the last event it handed out: one removed meanwhile never skips another", async () => {
+  const { key, server } = account();
+  for (const uid of ["a", "b", "c", "d"]) server.put(`/cal/pat/family/${uid}.ics`, ics(uid, [`DTSTART:${at(2, 9)}`, `SUMMARY:Event ${uid}`]));
+  const first = await caldav.calendarChanges(key, { calendarId: FAMILY, pageSize: 2 });
+  assert.deepEqual(first.events.map((event) => event.title), ["Event a", "Event b"]);
+  await caldav.deleteCalendarEvent(key, { eventId: `${FAMILY}a.ics` });
+  const second = await caldav.calendarChanges(key, { calendarId: FAMILY, pageToken: first.nextPageToken, pageSize: 2 });
+  assert.deepEqual(second.events.map((event) => event.title), ["Event c", "Event d"]);
 });

@@ -142,3 +142,10 @@ test("what went wrong reaching a mail server is said in words, never as a bare c
   assert.match(mailProblem({ message: "unable to verify the first certificate" }, "mail.shop.example"), /valid certificate/u);
   assert.match(mailProblem({ code: "ETIMEDOUT", message: "connect ETIMEDOUT" }, "mail.shop.example"), /didn't answer on that port/u);
 });
+
+test("a server of one's own signs in to SMTP with the username typed; only iCloud's takes the whole address there", async () => {
+  const kind = createEmailCredentials({ connecting: {}, wait: async () => {} });
+  const smtpUser = async (values) => JSON.parse((await kind.mint(kind.normalize(values))).access).smtp.username;
+  assert.equal(await smtpUser({ address: "pat@shop.example", username: "pat", password: "x", imapHost: "mail.shop.example", smtpHost: "smtp.shop.example", smtpPort: "587" }), "pat");
+  assert.equal(await smtpUser({ address: "pat@icloud.com", password: "x" }), "pat@icloud.com");
+});

@@ -24,8 +24,9 @@ const addressLine = (adr) => (Array.isArray(adr) ? adr.slice(2).flat().filter(Bo
 /** The text of a vCard date (BDAY), as YYYY-MM-DD. */
 const dayOf = (value) => {
   const text = String(value || "");
-  const found = /^(\d{4})-?(\d{2})-?(\d{2})/u.exec(text);
-  return found ? `${found[1]}-${found[2]}-${found[3]}` : "";
+  // A day as written ("1980-05-04", "19800504") or unpadded ("1990-5-3", which the vCard reader gives as "1990--5--3").
+  const found = /^(\d{4})-*(\d{1,2})-*(\d{1,2})/u.exec(text);
+  return found ? `${found[1]}-${found[2].padStart(2, "0")}-${found[3].padStart(2, "0")}` : "";
 };
 
 /** A contact as the layer reads it (as Google's and Outlook's are), from its vCard. */
@@ -87,6 +88,7 @@ export async function contactChanges(key, { bookId, syncToken = "", pageToken = 
 export async function findContacts(key, name) {
   const found = [];
   for (const book of await addressBooks(key)) {
+    if (found.length >= FOUND_MOST) break; // the other books aren't read once enough are found
     const answers = await addressBookQuery({
       url: book.id,
       props: { "d:getetag": {}, "card:address-data": {} },

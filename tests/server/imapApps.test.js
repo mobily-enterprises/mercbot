@@ -169,3 +169,41 @@ test("an HTML email's words are read in one pass: a crafted one never stalls the
   await email.readEmail(key, "2@INBOX");
   assert.ok(performance.now() - started < 1000, "a quarter of a megabyte of unclosed tags is read at once");
 });
+
+test("a draft sent keeps its Bcc people unseen: they get it, and the others never read their names", async () => {
+  const { key, mailbox } = account();
+  const source = "From: pat@example.com\r\nTo: kim@brokers.example\r\nBcc: boss@example.com\r\nSubject: Order\r\n\r\nTwelve boxes";
+  mailbox.put("Drafts", { source, flags: ["\\Draft"] });
+  const [draft] = await email.listDrafts(key);
+  await email.sendDraft(key, draft.id);
+  const sent = mailbox.sent.at(-1);
+  assert.deepEqual(sent.envelope.to, ["kim@brokers.example", "boss@example.com"]);
+  assert.doesNotMatch(String(sent.raw), /^bcc:/imu, "no Bcc line in what the others receive");
+});
+
+test("a draft changed keeps whom it goes to, names with commas whole, and is never changed if its files would be lost", async () => {
+  const { key, mailbox } = account();
+  mailbox.put("Drafts", { subject: "Order", to: "\"Doe, John\" <j@x.example>", text: "Hi", flags: ["\\Draft"] });
+  const changed = await email.updateDraft(key, "1@Drafts", { text: "Hi again" });
+  const now = mailbox.folder("Drafts").messages.find((message) => `${message.uid}@Drafts` === changed.id);
+  assert.deepEqual(now.envelope.to.map((entry) => entry.address), ["j@x.example"]);
+  mailbox.put("Drafts", { subject: "With a file", to: "kim@brokers.example", text: "See attached", attachment: true, flags: ["\\Draft"] });
+  const withFile = mailbox.folder("Drafts").messages.at(-1);
+  await assert.rejects(email.updateDraft(key, `${withFile.uid}@Drafts`, { text: "Changed" }), /has files/u);
+  assert.ok(mailbox.folder("Drafts").messages.includes(withFile), "the draft and its file stay as they were");
+});
+
+test("a message with no subject of its own is its own conversation, never every message of the folder", async () => {
+  const { key, mailbox } = account();
+  for (const subject of ["Re:", "Lunch", "Invoice"]) mailbox.put("INBOX", { subject, from: "kim@brokers.example", text: subject });
+  const thread = await email.readThread(key, "1@INBOX");
+  assert.deepEqual((thread.messages || thread).map((message) => message.id), ["1@INBOX"]);
+});
+
+test("new mail from a server that gives no next uid starts after the newest message there", async () => {
+  const { key, mailbox } = account();
+  for (const subject of ["One", "Two"]) mailbox.put("INBOX", { subject });
+  mailbox.folder("INBOX").uidNext = undefined;
+  const start = await email.mailArrived(key, {});
+  assert.equal(start.position, "7|2");
+});

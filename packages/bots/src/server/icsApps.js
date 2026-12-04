@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { coveredTo, eventsOfParts, overlaps, partsOf, placeFrom, placeOf, spanFrom, toEvent } from "./caldavApps.js";
+import { coveredTo, eventsOfParts, overlaps, placeFrom, placeOf, spanFrom, toEvent, withZones } from "./caldavApps.js";
 import { ConnectedAppError, zoned } from "./connectedApps.js";
 
 // A calendar feed (ICS, plan item 12), read-only: the bots' calendar tools read it, and the calendar layer keeps its
@@ -21,26 +21,36 @@ function own(key, address) {
   return key.api;
 }
 
-/** The feed's text, its name and its events' parts, by UID. */
+/** The feed's text and its name. */
 async function feedOf(key) {
   const response = await key.fetch(own(key), { headers: { accept: "text/calendar, */*" } });
   if (!response.ok) throw new ConnectedAppError(`The calendar feed didn't answer (it gave ${response.status}): its link may have changed.`);
   const text = await response.text();
   if (!/BEGIN:VCALENDAR/u.test(text)) throw new ConnectedAppError("The calendar feed's link no longer gives a calendar.");
+  const name = /^X-WR-CALNAME:(.+)$/mu.exec(text)?.[1]?.trim() || new URL(key.api).host;
+  return { text, name };
+}
+
+/** A feed's events' parts, by UID (an event's master and the exceptions of its repeats share one). */
+function byUidOf(parts) {
   const byUid = new Map();
-  for (const part of partsOf(text)) {
+  for (const part of parts) {
     const uid = String(part.getFirstPropertyValue("uid") || hashOf(part.toString()));
     byUid.set(uid, [...(byUid.get(uid) || []), part]);
   }
-  const name = /^X-WR-CALNAME:(.+)$/mu.exec(text)?.[1]?.trim() || new URL(key.api).host;
-  return { text, name, byUid };
+  return byUid;
 }
 
 /**
  * Every event of the feed within `span`, each an event of its UID, all of the feed's series; at most FEED_MOST, the
  * span then ending before the first one left out.
  */
-function feedEvents(key, byUid, span) {
+function feedEvents(key, text, span) {
+  return withZones(text, (parts) => eventsWithin(key, byUidOf(parts), span));
+}
+
+/** The events of a feed's parts by UID within `span` (feedEvents, above, with the feed's zones known). */
+function eventsWithin(key, byUid, span) {
   const events = [];
   for (const [uid, parts] of byUid) {
     const version = hashOf(parts.map((part) => part.toString()).join("\n"));
@@ -64,39 +74,39 @@ export async function listCalendars(key) {
  */
 export async function calendarChanges(key, { calendarId, syncToken = "" }) {
   own(key, calendarId);
-  const { text, byUid } = await feedOf(key);
+  const { text } = await feedOf(key);
   // The feed's hash, marked with the week its repeating dates were worked out in: unchanged this week, nothing comes.
   const hash = hashOf(text);
   const token = placeOf(hash);
   if (placeFrom(syncToken) === hash) return { expired: false, events: [], nextPageToken: "", syncToken: token };
   const span = spanFrom();
-  const events = feedEvents(key, byUid, span);
+  const events = feedEvents(key, text, span);
   return { expired: false, events: events.length ? events : [{ id: key.api, cancelled: true, series: key.api, etag: "", span }], nextPageToken: "", syncToken: token };
 }
 
 /** The feed's events between two local times, as the bots' calendar tools read Google's. */
 export async function calendarEvents(key, { from, to, timeZone, q = "" }) {
-  const { name, byUid } = await feedOf(key);
+  const { text, name } = await feedOf(key);
   const span = { from: new Date(zoned(from, timeZone)).toISOString(), to: new Date(zoned(to, timeZone)).toISOString() };
   const words = String(q || "").toLowerCase();
-  const found = feedEvents(key, byUid, span).filter((event) => !event.cancelled && (!words || `${event.title} ${event.description} ${event.location}`.toLowerCase().includes(words)));
+  const found = feedEvents(key, text, span).filter((event) => !event.cancelled && (!words || `${event.title} ${event.description} ${event.location}`.toLowerCase().includes(words)));
   return { timeZone, events: found.map((event) => toEvent({ id: key.api, name }, event, timeZone)), ...(words ? { searched: true } : {}) };
 }
 
 /** One of the feed's events, by its id. */
 export async function getCalendarEvent(key, { eventId, timeZone = "UTC" }) {
-  const { name, byUid } = await feedOf(key);
-  const event = feedEvents(key, byUid, spanFrom()).find((entry) => entry.id === eventId || entry.id.startsWith(`${eventId}#`));
+  const { text, name } = await feedOf(key);
+  const event = feedEvents(key, text, spanFrom()).find((entry) => entry.id === eventId || entry.id.startsWith(`${eventId}#`));
   if (!event) throw new ConnectedAppError("That event isn't in the calendar feed any more.");
   return toEvent({ id: key.api, name }, event, timeZone);
 }
 
 /** A repeating event's occurrences between two local times. */
 export async function eventOccurrences(key, { eventId, from, to, timeZone }) {
-  const { name, byUid } = await feedOf(key);
+  const { text, name } = await feedOf(key);
   const series = String(eventId).split("#").slice(0, 2).join("#");
   const span = { from: new Date(zoned(from, timeZone)).toISOString(), to: new Date(zoned(to, timeZone)).toISOString() };
-  const events = feedEvents(key, byUid, span).filter((event) => event.id === series || event.id.startsWith(`${series}#`));
+  const events = feedEvents(key, text, span).filter((event) => event.id === series || event.id.startsWith(`${series}#`));
   return { timeZone, events: events.map((event) => toEvent({ id: key.api, name }, event, timeZone)) };
 }
 

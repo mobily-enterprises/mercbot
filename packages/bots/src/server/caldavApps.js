@@ -35,14 +35,33 @@ const whenOf = (time) => (time.isDate ? time.toString().slice(0, 10) : time.toJS
 
 /** The events of one object (its iCalendar text): one event, or a repeating one's occurrences within `span`. */
 function eventsOf(href, etag, data, span) {
-  return eventsOfParts(href, etag, partsOf(data), span);
+  return withZones(data, (parts) => eventsOfParts(href, etag, parts, span));
 }
 
-/** An iCalendar text's events (VEVENTs), its time zones made known first. */
-export function partsOf(data) {
+/**
+ * An iCalendar text's events (VEVENTs), read by `read` with the text's own time zones known only meanwhile: ical.js
+ * keeps zones for the whole process, so one person's calendar must never change how anyone else's events are read (UTC
+ * among them). `read` runs at once and awaits nothing, so no other read sees them; the zones it replaced come back.
+ * @template T
+ * @param {string} data
+ * @param {(parts: object[]) => T} read
+ */
+export function withZones(data, read) {
   const calendar = new ICAL.Component(ICAL.parse(String(data)));
-  for (const zone of calendar.getAllSubcomponents("vtimezone")) ICAL.TimezoneService.register(zone);
-  return calendar.getAllSubcomponents("vevent");
+  const zones = calendar.getAllSubcomponents("vtimezone").filter((zone) => zone.getFirstPropertyValue("tzid"));
+  const before = zones.map((zone) => {
+    const name = String(zone.getFirstPropertyValue("tzid"));
+    return [name, ICAL.TimezoneService.has(name) ? ICAL.TimezoneService.get(name) : null];
+  });
+  for (const zone of zones) ICAL.TimezoneService.register(zone);
+  try {
+    return read(calendar.getAllSubcomponents("vevent"));
+  } finally {
+    for (const [name, kept] of before.reverse()) {
+      if (kept) ICAL.TimezoneService.register(kept, name);
+      else ICAL.TimezoneService.remove(name);
+    }
+  }
 }
 
 /**
@@ -238,7 +257,7 @@ export async function eventOccurrences(key, { calendarId, eventId, from, to, tim
 
 /** An iCalendar moment in UTC, as a DTSTART or DTEND takes it. */
 const icalMoment = (moment) => new Date(moment).toISOString().replace(/[-:]/gu, "").replace(/\.\d{3}Z$/u, "Z");
-const escaped = (text) => String(text || "").replace(/\\/gu, "\\\\").replace(/;/gu, "\\;").replace(/,/gu, "\\,").replace(/\r?\n/gu, "\\n");
+const escaped = (text) => String(text || "").replace(/\\/gu, "\\\\").replace(/;/gu, "\\;").replace(/,/gu, "\\,").replace(/\r\n|\r|\n/gu, "\\n");
 
 /** A new event in a calendar (the person's approval asked before, as for Google's), its id and version answered. */
 export async function addCalendarEvent(key, { calendarId, title, start, end, timeZone, location = "", description = "", attendees = [] }) {

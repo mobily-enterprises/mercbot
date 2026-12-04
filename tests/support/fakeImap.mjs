@@ -49,6 +49,7 @@ export function fakeMailbox({ folders = [], uidValidity = 7 } = {}) {
         from: fields.from ? addresses(fields.from) : addresses(headers.from),
         to: fields.to ? addresses(fields.to) : addresses(headers.to),
         cc: addresses(fields.cc ?? headers.cc),
+        bcc: addresses(fields.bcc ?? headers.bcc),
         replyTo: [],
         messageId: fields.messageId ?? headers["message-id"] ?? "",
         date: fields.date ? new Date(fields.date) : new Date("2026-12-04T10:00:00Z")

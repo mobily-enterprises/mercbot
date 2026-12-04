@@ -41,7 +41,7 @@ test("an address book's contacts come a page at a time, as the layer reads them;
   server.put("/cal/pat/contacts/kim.vcf", KIM);
   server.put("/cal/pat/contacts/sam.vcf", vcard("sam", ["FN:Sam Lee", "N:Lee;Sam;;;"]));
   const first = await carddav.contactChanges(key, { bookId: BOOK, pageSize: 1 });
-  assert.deepEqual([first.nextPageToken, first.syncToken], ["tok-1|1", ""]);
+  assert.deepEqual([first.nextPageToken, first.syncToken], [`tok-1|${first.contacts.at(-1).id}`, ""], "the next page goes on after its last contact");
   const [kim] = first.contacts;
   assert.deepEqual(kim, {
     id: `${BOOK}kim.vcf`, etag: server.objects.get(`${BOOK}kim.vcf`).etag, removed: false, name: "Kim Broker", firstName: "Kim", lastName: "Broker",
@@ -88,4 +88,26 @@ test("a contact the server keeps broken is passed over: the rest of the address 
   server.put("/cal/pat/contacts/broken.vcf", "BEGIN:VCARD\r\nFN:Half\r\n");
   const page = await carddav.contactChanges(key, { bookId: BOOK, pageSize: 50 });
   assert.deepEqual(page.contacts.map((contact) => contact.name), ["Kim Broker"]);
+});
+
+test("a search stops at ten people: the other address books aren't read once ten are found", async () => {
+  const { key, server } = account();
+  for (let index = 0; index < 12; index += 1) server.put(`/cal/pat/contacts/p${index}.vcf`, vcard(`p${index}`, [`FN:Pat ${index}`]));
+  server.put("/cal/pat/work/w.vcf", vcard("w", ["FN:Pat at work"]));
+  const before = server.asked.length;
+  assert.equal((await carddav.findContacts(key, "Pat")).length, 10);
+  assert.equal(server.asked.slice(before).filter((request) => request.method === "REPORT" && request.url.includes("/work/")).length, 0);
+});
+
+test("a birthday written without leading zeros is kept, as the day it is", async () => {
+  const { key, server } = account();
+  server.put("/cal/pat/contacts/b.vcf", vcard("b", ["FN:Bea", "BDAY:1990-5-3"]));
+  const page = await carddav.contactChanges(key, { bookId: BOOK, pageSize: 50 });
+  assert.equal(page.contacts.find((contact) => contact.name === "Bea").birthday, "1990-05-03");
+});
+
+test("a server's passing failure reading from a token is a failure, not a forgotten token: nothing is read again whole", async () => {
+  const { key, server } = account();
+  server.state.failToken = "tok-9";
+  await assert.rejects(carddav.contactChanges(key, { bookId: BOOK, syncToken: "tok-9" }), /answered 500/u);
 });
