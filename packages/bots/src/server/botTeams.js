@@ -28,7 +28,7 @@ export function createBotTeams({ records, botList, templates, onboarding, notice
   const { bots, chats, newBots } = records;
   const { personOf } = createCallerReaders();
 
-  /** A team by the id a request names, or 400. */
+  /** A team by the id a request names, or 404. */
   function knownTeam(teamId) {
     const team = teamById(String(teamId ?? ""));
     if (!team) throw new BotsError(404, "There's no ready-made set by that name.", { code: "bots_team_unknown" });

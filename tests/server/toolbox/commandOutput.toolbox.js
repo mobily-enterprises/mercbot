@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { seedChat } from "../../support/chatFixtures.mjs";
 import { startShell } from "../../support/ownedHandles.mjs";
 import { connectTestDatabase } from "../../support/testDatabase.mjs";
-import { createFileStore } from "../../../packages/files/src/server/fileStore.js";
+import { buildTools } from "../../../packages/bots/src/server/botTools.js";
 import { __testables } from "../../../packages/files/src/server/shell.js";
+import { turnDoubles } from "../../support/botDoubles.mjs";
+import { fileStoreIn, tempFolder } from "../../support/tempFolder.mjs";
 import { toolboxSkip } from "../../support/toolbox.mjs";
 
 const { LIMITS } = __testables;
@@ -22,27 +23,25 @@ assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a dispos
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /** A home with bot Outie in two Public chats with the first user: `{ homeId, botId, userId, mine, other }`. */
-async function twoChats(knex, context, dir) {
+async function twoChats(knex, context) {
   const userId = String((await knex("users").first())?.id);
   const [home] = await knex("workspaces").insert({ slug: `output-${Date.now()}`, name: "Output test", owner_user_id: userId, is_personal: false }).returning("id");
-  const homeId = String(home.id ?? home);
+  const homeId = String(home.id);
   const [bot] = await knex("bots").insert({ made_by: userId, workspace_id: homeId, name: "Outie", color: "#1E86FC" }).returning("id");
-  const botId = String(bot.id ?? bot);
+  const botId = String(bot.id);
   const mine = await seedChat(knex, { homeId, kind: "public", people: [userId], bots: [botId] });
   const other = await seedChat(knex, { homeId, kind: "public", title: "Other", people: [userId], bots: [botId] });
   context.after(async () => {
     await knex("workspaces").where({ id: homeId }).del();
     await knex.destroy();
-    await fs.rm(dir, { recursive: true, force: true });
   });
   return { homeId, botId, userId, mine, other };
 }
 
 test("a cut command output is kept whole at /runs and read only by its own bot in its chat", { skip: SKIP }, async (context) => {
   const knex = await connectTestDatabase();
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-output-test-"));
-  const { homeId, botId, userId, mine, other } = await twoChats(knex, context, dir);
-  const store = createFileStore({ root: "", fallback: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  const { homeId, botId, userId, mine, other } = await twoChats(knex, context);
+  const store = fileStoreIn(await tempFolder(context, "mercbot-output-test-"));
   const { shell, commandOutput, inHome } = await startShell(knex, context, { store, limits: LIMITS });
   const seatOf = (chat) => chat.chatBotIds.get(botId);
   const go = (chat, script) => shell.start({
@@ -79,12 +78,9 @@ test("a cut command output is kept whole at /runs and read only by its own bot i
 // The bot's own tools on it, run_command and read_command_output (packages/bots commandTools.js), which page through
 // the whole output.
 test("read_command_output reads a cut output in parts, from its own chat only", { skip: SKIP }, async (context) => {
-  const { buildTools } = await import("../../../packages/bots/src/server/botTools.js");
-  const { turnDoubles } = await import("../../support/botDoubles.mjs");
   const knex = await connectTestDatabase();
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-output-tools-"));
-  const { homeId, botId, userId, mine, other } = await twoChats(knex, context, dir);
-  const store = createFileStore({ root: "", fallback: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  const { homeId, botId, userId, mine, other } = await twoChats(knex, context);
+  const store = fileStoreIn(await tempFolder(context, "mercbot-output-tools-"));
   const { shell, commandOutput, inHome } = await startShell(knex, context, { store, limits: LIMITS });
   const files = { store, shell, commandOutput, apps: { session: () => ({ close() {} }) } };
   // A turn's tools are the bot's in one chat, its seat there (chat_bot_id), and read and write with their turn's call

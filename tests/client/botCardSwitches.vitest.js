@@ -5,6 +5,7 @@ import { useBotInstructions } from "../../src/components/mercbot/useBotInstructi
 import { useBotLibrary } from "../../src/components/mercbot/useBotLibrary.js";
 import { useBotRoutines } from "../../src/components/mercbot/useBotRoutines.js";
 import { useNewBot } from "../../src/components/mercbot/useNewBot.js";
+import { nextTurn } from "./settle.js";
 
 // A bot's card read again for another bot before an answer for the one before arrives (a quick switch in Details), and
 // a new bot refused: the late answer never shows on the other bot's card, and the refusal is said in the server's words.
@@ -32,7 +33,6 @@ function held(value) {
   const promise = new Promise((resolve) => { release = () => resolve(value); });
   return { answer: () => promise, release };
 }
-const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 const chef = { id: "7", name: "Chef" };
 const shopper = { id: "8", name: "Shopper" };
 
@@ -49,11 +49,11 @@ describe("a bot's card switched to another bot before an answer arrives", () => 
     answers.byUrl.set("GET /api/w/casa/bots/8/routines", { routines: [{ id: "2", name: "Shopper's", botId: "8", enabled: true }] });
     const shown = ref(chef);
     const card = useBotRoutines({ bot: () => shown.value, chat: () => null, tab: computed(() => "details"), onEdit: () => {}, onFailure: () => {}, onNotify: () => {} });
-    await settled();
+    await nextTurn();
     shown.value = shopper;
-    await settled();
+    await nextTurn();
     chefs.release();
-    await settled();
+    await nextTurn();
     expect(card.routines.value.map((routine) => routine.name)).toEqual(["Shopper's"]);
     expect(card.routinesLoaded.value).toBe(true);
   });
@@ -68,15 +68,15 @@ describe("a bot's card switched to another bot before an answer arrives", () => 
     const card = useBotInstructions({
       bot: () => shown.value, tab: computed(() => "details"), activity: () => null, onSaved: (bot) => changed.push(bot.id), onFailure: () => {}
     });
-    await settled();
+    await nextTurn();
     await card.editAdditions();
     card.additionsDraft.value = "Be very brief.";
     const saving = card.saveAdditions();
     shown.value = shopper;
-    await settled();
+    await nextTurn();
     saved.release();
     await saving;
-    await settled();
+    await nextTurn();
     expect(card.instructions.value.additions).toBe("Buy local.");
     expect(changed, "the bot whose additions were saved is still told of").toEqual(["7"]);
   });
@@ -89,14 +89,14 @@ describe("a bot's card switched to another bot before an answer arrives", () => 
     answers.byUrl.set("POST /api/w/casa/bots/7/library/pin", pinned.answer);
     const shown = ref(chef);
     const card = useBotLibrary({ bot: () => shown.value, tab: computed(() => "library"), activity: () => null, onFailure: () => {}, onMessages: () => {} });
-    await settled();
+    await nextTurn();
     const button = { getBoundingClientRect: () => ({ left: 0, bottom: 0 }) };
     card.openItemMenu({ type: "click", currentTarget: button }, card.libraryItems.value[0]);
     card.itemMenu.value.items.find((entry) => entry.title === "Pin").run();
     shown.value = shopper;
-    await settled();
+    await nextTurn();
     pinned.release();
-    await settled();
+    await nextTurn();
     expect(card.libraryItems.value.map((entry) => entry.path)).toEqual(["list.txt"]);
   });
 });

@@ -145,7 +145,7 @@ test("the budget: a test past its 5 seconds stops, and the run past its 60 stops
   const outcome = await timed(2600).run(ctx, { slug: "pantry", only: "A slow one" });
   assert.deepEqual(outcome.results, [{ name: "A slow one", ok: false, step: 3, why: 'Test "A slow one", step 3: it took longer than its 5 seconds, so it was stopped before this step: keep a test to one thing.' }]);
   clock = 0;
-  const whole = await timed(4900).run(ctx, { slug: "pantry", tests: tests });
+  const whole = await timed(4900).run(ctx, { slug: "pantry", tests });
   assert.equal(whole.passed, false);
   assert.equal(whole.ran, 13);
   assert.equal(whole.stopped, "Stopped after 60 seconds: 13 of 15 tests ran, and the rest didn't.");

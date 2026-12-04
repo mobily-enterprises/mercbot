@@ -23,8 +23,3 @@ export function mentionParts(text, mentions = [], skills = [], people = []) {
   if (at < String(text || "").length) parts.push({ text: text.slice(at) });
   return parts;
 }
-
-export function plainMentions(text, mentions = [], skills = [], people = []) {
-  const plain = (part) => (part.bot ? `@${part.bot.name}` : part.person ? `@${part.person.name}` : part.app ? `@${part.app}` : part.skill ? `/${part.skill}` : "@everyone");
-  return mentionParts(text, mentions, skills, people).map((part) => part.text ?? plain(part)).join("");
-}

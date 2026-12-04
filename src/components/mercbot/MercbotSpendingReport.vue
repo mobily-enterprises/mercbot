@@ -2,6 +2,7 @@
 import { computed, defineAsyncComponent, ref, watch } from "vue";
 import { accountApi, nanoMoney, saidByServer } from "./accountApi.js";
 import { homeChanges } from "./homesApi.js";
+import MercbotPill from "./MercbotPill.vue";
 import MercbotSettingsSelect from "./MercbotSettingsSelect.vue";
 import { PERIODS, barWidths, daysKeptFrom, isoDay, kindAmount, kindRows, periodRange, rangeProblem, stepPeriod } from "./spendingView.js";
 
@@ -86,9 +87,9 @@ defineExpose({ load });
           <button type="button" class="mb-report__step" aria-label="Later" :disabled="atLatest" @click="step(1)"><v-icon icon="$chevronRight" size="18" /></button>
         </template>
         <span class="mb-report__spacer" />
-        <a v-if="csvUrl" class="mb-set-pill mb-report__csv" :href="csvUrl" download data-testid="spending-csv">
+        <MercbotPill v-if="csvUrl" class="mb-report__csv" :href="csvUrl" download data-testid="spending-csv">
           <v-icon icon="$download" size="14" />Download CSV
-        </a>
+        </MercbotPill>
       </div>
       <p v-if="problem" class="mb-set-row mb-report__hint" role="alert">{{ problem }}</p>
 

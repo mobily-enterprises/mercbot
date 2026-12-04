@@ -6,9 +6,8 @@
 // message are its description (`tip`), shown on hover. A bot's row shows its template's name (`detail`) after its own,
 // muted and smaller, and cut short first when there's no room. The home's everyone chat, pinned for everyone, has a pin
 // mark after its name (`pinned`, D-135).
-import MercbotTypingDots from "./MercbotTypingDots.vue";
-
 import { computed } from "vue";
+import MercbotTypingDots from "./MercbotTypingDots.vue";
 
 const props = defineProps({
   label: { type: String, required: true },

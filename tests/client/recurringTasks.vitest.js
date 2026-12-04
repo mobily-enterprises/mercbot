@@ -1,13 +1,9 @@
-import { createSSRApp, h } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
 import { nanoMoney } from "../../src/components/mercbot/accountApi.js";
 import { EVERYONE_SECTIONS } from "../../src/components/mercbot/settingsSections.js";
 import { paletteCommands } from "../../src/components/mercbot/paletteEntries.js";
 import { costWords, groupsOf, kept, summaryParts, whenWords } from "../../src/components/mercbot/recurringTasksView.js";
+import { rendered } from "./ssrRendered.js";
 
 // Settings → Recurring tasks (D-132): every routine, watch and app job the person can see, grouped by bot (apps' jobs
 // last), each with its schedule in words, its last and next run, its state and its cost; filters by kind and state, and
@@ -28,11 +24,8 @@ vi.mock("../../src/components/mercbot/botsApi.js", () => ({
 const { default: MercbotSettingsRecurringTasks } = await import("../../src/components/mercbot/MercbotSettingsRecurringTasks.vue");
 const { useSidebarCommands } = await import("../../src/components/mercbot/useSidebarCommands.js");
 
-async function rendered(props = {}) {
-  const app = createSSRApp({ render: () => h(MercbotSettingsRecurringTasks, props) });
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  return (await renderToString(app)).replaceAll("&#39;", "'").replaceAll("&quot;", "\"");
-}
+/** The section's HTML, its route read before it renders. */
+const section = async (props = {}) => (await rendered(MercbotSettingsRecurringTasks, props)).html;
 
 const scout = { id: "1", name: "Scout", color: "#1E86FC", shape: "cloud", archived: false };
 const ada = { id: "2", name: "Ada", color: "#1E86FC", shape: "cloud", archived: false };
@@ -96,7 +89,7 @@ describe("Settings → Recurring tasks", () => {
 
   it("lists the tasks grouped by bot, with their schedule, cost, state and controls", async () => {
     listed.value = { tasks: TASKS, costScope: "home", others: { count: 2, costNano: 10e6 }, notListedNano: 0 };
-    const html = await rendered();
+    const html = await section();
     expect(html).toContain("2 running · 1 paused · 1 needs attention");
     expect(html).toContain(`${nanoMoney(290e6)} in the last 30 days`);
     for (const text of ["Weather", "Digest", "New deals", "Close stale deals", "Every day at 7:00", "When Deals records are added", "Paused after firing more than 30 times in an hour", "Runs without AI", "Apps' jobs", "CRM", "Team"]) {
@@ -109,20 +102,20 @@ describe("Settings → Recurring tasks", () => {
 
   it("offers a filter chip only for what the list has", async () => {
     listed.value = { tasks: [TASKS[0], TASKS[1]], costScope: "home", others: null, notListedNano: 0 };
-    const chips = [...(await rendered()).matchAll(/mb-tasks__chip[^>]*>(?:<[^>]*>)*\s*([^<]+?)\s*</gu)].map(([, label]) => label);
+    const chips = [...(await section()).matchAll(/mb-tasks__chip[^>]*>(?:<[^>]*>)*\s*([^<]+?)\s*</gu)].map(([, label]) => label);
     expect(chips).toEqual(["All", "Routines"]);
   });
 
   it("tells a member they see their own tasks' costs", async () => {
     listed.value = { tasks: [TASKS[0]], costScope: "own", others: null, notListedNano: 0 };
-    const html = await rendered();
+    const html = await section();
     expect(html).toContain("on tasks that run as you");
     expect(html).not.toContain("in chats you can't open");
   });
 
   it("is one card with an example to ask for when there's none", async () => {
     listed.value = { tasks: [], costScope: "home", others: null, notListedNano: 0 };
-    const html = await rendered();
+    const html = await section();
     expect(html).toContain("No recurring tasks yet");
     expect(html).toContain("Check the weather every morning at 7.");
     expect(html).not.toContain("By bot");
@@ -137,7 +130,7 @@ describe("Settings → Recurring tasks", () => {
 
   it("offers every task again when a filter leaves none", async () => {
     listed.value = { tasks: TASKS, costScope: "home", others: null, notListedNano: 0 };
-    const html = await rendered({ bot: "99" });
+    const html = await section({ bot: "99" });
     expect(html).toContain("Nothing here with this filter.");
     expect(html).toContain("Show every task");
   });
@@ -145,21 +138,21 @@ describe("Settings → Recurring tasks", () => {
   it("says a running task's overdue next run is due now, not that it was", async () => {
     const overdue = new Date(Date.now() - 60 * 60 * 1000).toISOString();
     listed.value = { tasks: [task({ nextRunAt: overdue })], costScope: "home", others: null, notListedNano: 0 };
-    const html = await rendered();
+    const html = await section();
     expect(html).toContain("Next: due now");
     expect(html).not.toMatch(/Next 1 h ago/u);
   });
 
   it("says why a cost isn't shown, to everyone and to screen readers", async () => {
     listed.value = { tasks: [task({ cost: null })], costScope: "own", others: null, notListedNano: 0 };
-    const html = await rendered();
+    const html = await section();
     expect(html).toContain('aria-label="Cost not shown: it runs as someone else"');
   });
 
   it("keeps the server's words in place when the list can't load, with Try again", async () => {
     listed.error = Object.assign(new Error("Recurring tasks are resting for a minute."), { status: 503, code: "bots_routines_resting" });
     try {
-      const html = await rendered();
+      const html = await section();
       expect(html).toContain("Recurring tasks are resting for a minute.");
       expect(html).toContain("Try again");
       expect(html).not.toContain("Check your connection");
@@ -170,7 +163,7 @@ describe("Settings → Recurring tasks", () => {
 
   it("opens filtered to one bot from its card", async () => {
     listed.value = { tasks: TASKS, costScope: "home", others: null, notListedNano: 0 };
-    const html = await rendered({ bot: "1" });
+    const html = await section({ bot: "1" });
     expect(html).toContain("Only Scout");
     expect(html).toContain("1 running · 1 needs attention");
     expect(html).not.toContain("Digest");

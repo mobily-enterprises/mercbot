@@ -13,7 +13,7 @@ export async function makeHome(knex, name = "views") {
   const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const owner = (await knex("users").orderBy("id").first("id")).id;
   const [home] = await knex("workspaces").insert({ slug: `${name}-${stamp}`, name, owner_user_id: owner, is_personal: false }).returning("id");
-  const id = String(home.id ?? home);
+  const id = String(home.id);
   afterAll.get(knex).push(async () => {
     await knex("any_records").where({ tenant_id: tenantOf(id) }).del();
     await knex("any_resource_configs").where({ tenant_id: tenantOf(id) }).del();

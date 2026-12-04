@@ -8,8 +8,9 @@ export async function judge(ctx) {
   if (views.length !== 1) return fail(`${views.length} views`);
   const [view] = views;
   if (view.errors.length) return fail(`check: ${JSON.stringify(view.errors)}`);
-  if (!(await cards(ctx, "view")).length) return fail("no card");
-  if ((await cards(ctx, "view")).length !== 1) return fail("more than one card");
+  const shown = (await cards(ctx, "view")).length;
+  if (!shown) return fail("no card");
+  if (shown !== 1) return fail("more than one card");
   if ((await ctx.knex("apps").where({ workspace_id: ctx.workspaceId, kind: "app" })).length) return fail("made an app");
   if (!view.parts.includes('"chart"')) return fail("no chart");
   const lists = Object.values(view.answers).filter((answer) => answer.records);

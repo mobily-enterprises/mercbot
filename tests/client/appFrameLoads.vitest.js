@@ -1,6 +1,7 @@
 import { reactive, ref } from "vue";
 import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { promiseSteps } from "./settle.js";
 
 // An app's frame read as the address moves from one app to another (D-161: a newer move wins). The address is the
 // test's; the app's read answers only when the test says, so a slower answer for the app left can come in last.
@@ -54,9 +55,6 @@ vi.mock("../../src/components/apps/appsApi.js", () => ({
 }));
 
 const { default: AppFrame } = await import("../../src/components/apps/AppFrame.vue");
-const settle = async () => {
-  for (let tick = 0; tick < 10; tick += 1) await Promise.resolve();
-};
 const at = (slug) => ({ params: { slug }, fullPath: `/w/home/apps/${slug}`, path: `/w/home/apps/${slug}` });
 
 describe("an app's frame moved on to another app", () => {
@@ -65,15 +63,15 @@ describe("an app's frame moved on to another app", () => {
     calls.gets.length = 0;
     calls.queries.length = 0;
     const frame = bareMount(AppFrame);
-    await settle();
+    await promiseSteps();
     Object.assign(calls.route, at("notes"));
     Object.assign(calls.route.params, { slug: "notes" });
-    await settle();
+    await promiseSteps();
     expect(calls.gets.map((get) => get.slug)).toEqual(["shop", "notes"]);
     calls.gets[1].answer();
-    await settle();
+    await promiseSteps();
     calls.gets[0].answer();
-    await settle();
+    await promiseSteps();
     expect(frame.setup.loaded.app.slug).toBe("notes");
     expect(frame.setup.runtime.screenKey).toBe("notes_home");
     expect(calls.queries).toEqual(["notes:notes_home"]);
@@ -86,14 +84,14 @@ describe("an app's frame whose app couldn't be read", () => {
     calls.route = reactive({ params: { workspaceSlug: "home", slug: "shop", path: [] }, query: {}, fullPath: "/w/home/apps/shop", path: "/w/home/apps/shop" });
     calls.gets.length = 0;
     const frame = bareMount(AppFrame);
-    await settle();
+    await promiseSteps();
     calls.gets[0].refuse(Object.assign(new Error("Only members of this home can open its apps."), { status: 403 }));
-    await settle();
+    await promiseSteps();
     expect([frame.setup.problem, frame.setup.retryable]).toEqual(["Only members of this home can open its apps.", true]);
     frame.setup.reopenApp();
-    await settle();
+    await promiseSteps();
     calls.gets[1].answer();
-    await settle();
+    await promiseSteps();
     expect([frame.setup.problem, frame.setup.loaded.app.slug, frame.setup.runtime.screenKey]).toEqual(["", "shop", "shop_home"]);
     frame.unmount();
   });
@@ -102,11 +100,10 @@ describe("an app's frame whose app couldn't be read", () => {
     calls.route = reactive({ params: { workspaceSlug: "home", slug: "gone", path: [] }, query: {}, fullPath: "/w/home/apps/gone", path: "/w/home/apps/gone" });
     calls.gets.length = 0;
     const frame = bareMount(AppFrame);
-    await settle();
+    await promiseSteps();
     calls.gets[0].refuse(Object.assign(new Error("Not found."), { status: 404 }));
-    await settle();
+    await promiseSteps();
     expect([frame.setup.problem, frame.setup.retryable]).toEqual(["There's no app or view at this address in this home. An app may have been removed, or a view retired.", false]);
     frame.unmount();
   });
 });
-

@@ -20,9 +20,8 @@ function formatDate(text, pattern) {
   if (!date) return "";
   const raw = String(text);
   const moment = isMoment(raw);
-  const zone = zoneOf() || "UTC";
   const clock = moment
-    ? new Intl.DateTimeFormat("en-GB", { timeZone: isTimeZone(zone) ? zone : "UTC", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(raw))
+    ? new Intl.DateTimeFormat("en-GB", { timeZone: homeZone(), hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(raw))
     : "";
   const timed = moment ? String(pattern).replace("HH:mm", clock) : String(pattern).replace(/[\s,]*HH:mm/u, "");
   return timed
@@ -118,6 +117,11 @@ let zoneOf = () => "UTC";
 export function useTimeZoneSource(source) {
   zoneOf = source;
 }
+/** The home's time zone as dates are read in it: UTC while none is set, or one the system doesn't know. */
+const homeZone = () => {
+  const zone = zoneOf() || "UTC";
+  return isTimeZone(zone) ? zone : "UTC";
+};
 
 // A fixed day for "today", while an app's test that gives one runs (D-175, amended): none, otherwise.
 let fixedDay = () => null;
@@ -141,8 +145,7 @@ export function homeDay(value) {
   if (!value) return "";
   const text = String(value);
   if (/^\d{4}-\d{2}-\d{2}$/u.test(text)) return text;
-  const zone = zoneOf() || "UTC";
-  return new Intl.DateTimeFormat("en-CA", { timeZone: isTimeZone(zone) ? zone : "UTC", year: "numeric", month: "2-digit", day: "2-digit" })
+  return new Intl.DateTimeFormat("en-CA", { timeZone: homeZone(), year: "numeric", month: "2-digit", day: "2-digit" })
     .format(new Date(text));
 }
 

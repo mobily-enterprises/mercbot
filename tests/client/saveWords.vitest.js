@@ -4,10 +4,7 @@ import { rendered } from "./ssrRendered.js";
 // Forms say what their Save saves, and each has a way out: the vault's three New item forms (Save login, Save card,
 // Save contact info, each beside Cancel) and an app's API credentials (Save credentials). The vault's routes are
 // stand-ins; its dialog renders in place, as it does once open in a browser.
-vi.mock("vuetify/components/VDialog", async () => {
-  const { defineComponent, h } = await import("vue");
-  return { VDialog: defineComponent({ name: "VDialog", setup: (_props, { slots }) => () => h("div", { class: "v-dialog" }, slots.default?.()) }) };
-});
+vi.mock("vuetify/components/VDialog", () => import("./inPlaceDialog.js"));
 vi.mock("../../src/components/mercbot/vaultList.js", async () => {
   const { ref } = await import("vue");
   return { useVaultList: () => ({ items: ref([]), counts: ref({}), tab: ref("all"), query: ref(""), loaded: ref(true), loadingMore: ref(false), problem: ref(""), searched: ref(""), hasMore: ref(false), load: () => {}, more: () => {}, added: () => {}, removed: () => {} }) };

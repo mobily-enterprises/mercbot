@@ -21,7 +21,10 @@ function gate() {
   return { opened, open };
 }
 
-/** A home with Anna, Ben, Chef, and Garden, a public chat of theirs with Chef; `write` stands in for the digest's writer. */
+/**
+ * A home with Anna, Ben, Chef, and Garden, a public chat of theirs with Chef; `write` stands in for the digest's writer.
+ * `say(text)` is Anna's message in Garden, or `by` Ben's, or in `chatId`.
+ */
 async function gardenHome(context, write) {
   const kit = await startChatTurns(context, { writeMemory: (...args) => write(...args) });
   const { homeId, people: [anna, ben] } = await homeOfPeople(kit, ["Anna", "Ben"]);
@@ -36,7 +39,8 @@ async function gardenHome(context, write) {
   };
   const digest = () => kit.knex("rooms_memories").where({ bot_id: chef }).first();
   const due = () => kit.records.roomsMemory.ask([{ botId: chef, minutes: 0 }], {}, home);
-  return { kit, homeId, anna, ben, chef, garden, home, row, dueIn, digest, due };
+  const say = (text, { chatId = garden.id, by = "Anna" } = {}) => seedMessage(kit.knex, { homeId, chatId, userId: by === "Ben" ? ben : anna, body: { text, authorName: by } });
+  return { kit, homeId, anna, ben, chef, garden, home, row, dueIn, digest, due, say };
 }
 
 // A message whose words alone pass a refresh's threshold (ROOMS_MEMORY_LIMITS.threshold tokens of four characters).
@@ -45,7 +49,7 @@ const PAST_THRESHOLD = "We agreed: the tomatoes go in on the fourteenth, the bea
 
 test("a public chat's words ask for a refresh: soon past the threshold, else a day after the last", async (context) => {
   const f = await gardenHome(context, async () => "## Garden\n- [Garden · Anna] tomatoes");
-  const say = (text) => seedMessage(f.kit.knex, { homeId: f.homeId, chatId: f.garden.id, userId: f.anna, body: { text, authorName: "Anna" } });
+  const { say } = f;
   const near = (minutes, expected, what) => assert.ok(Math.abs(minutes - expected) < 2, `${what}: due in ${minutes} minutes, not ${expected}`);
 
   // No digest yet: a few words wait a day; words past the threshold (4,000 tokens, about 16,000 characters) are due now.
@@ -73,15 +77,14 @@ test("a public chat's words ask for a refresh: soon past the threshold, else a d
   // A private chat's words never go in a digest: they ask for nothing.
   await f.kit.knex("rooms_memory_queue").where({ bot_id: f.chef }).del();
   const plans = await seedChat(f.kit.knex, { homeId: f.homeId, kind: "private", title: "Plans", people: [f.anna, f.ben], bots: [f.chef] });
-  await seedMessage(f.kit.knex, { homeId: f.homeId, chatId: plans.id, userId: f.anna, body: { text: "A surprise for Carla ".repeat(20), authorName: "Anna" } });
+  await say("A surprise for Carla ".repeat(20), { chatId: plans.id });
   await f.kit.roomsMemory.noticed(f.homeId, plans.id);
   assert.equal(await f.row(), undefined, "a private chat asks for no refresh");
 });
 
 test("a public message asks for its bots' refreshes in the same statements with 1 bot in the room as with 10", async (context) => {
   const f = await gardenHome(context, async () => "");
-  const say = (chatId, text) => seedMessage(f.kit.knex, { homeId: f.homeId, chatId, userId: f.anna, body: { text, authorName: "Anna" } });
-  await say(f.garden.id, "Tomatoes on the fourteenth");
+  await f.say("Tomatoes on the fourteenth");
   const counted = () => queriesDuring(f.kit.knex, () => f.kit.roomsMemory.noticed(f.homeId, f.garden.id));
   // The first message of a server's life reads what it keeps for the rest (cached handles); the second is the measure.
   await counted();
@@ -117,7 +120,7 @@ test("two servers claim one refresh once, and a digest written meanwhile isn't w
     await release.opened;
     return "## Garden\n- the first server's";
   });
-  await seedMessage(f.kit.knex, { homeId: f.homeId, chatId: f.garden.id, userId: f.anna, body: { text: "Tomatoes on the fourteenth", authorName: "Anna" } });
+  await f.say("Tomatoes on the fourteenth");
   await f.kit.records.roomsMemory.saveDigest(f.chef, null, { text: "## Garden\n- older", covers: {}, upTo: null, tokens: 3 }, f.home);
   await f.due();
 
@@ -145,8 +148,8 @@ test("a deleted public chat is gone from the digest at once, and from the one ma
     return content.split("\n").filter((line) => line.startsWith("[")).join("\n");
   });
   const shed = await seedChat(f.kit.knex, { homeId: f.homeId, title: "Shed", people: [f.anna, f.ben], bots: [f.chef], madeBy: f.anna });
-  await seedMessage(f.kit.knex, { homeId: f.homeId, chatId: f.garden.id, userId: f.anna, body: { text: "Tomatoes on the fourteenth", authorName: "Anna" } });
-  await seedMessage(f.kit.knex, { homeId: f.homeId, chatId: shed.id, userId: f.ben, body: { text: "The mower's blade is blunt", authorName: "Ben" } });
+  await f.say("Tomatoes on the fourteenth");
+  await f.say("The mower's blade is blunt", { chatId: shed.id, by: "Ben" });
   await f.due();
   assert.equal(await f.kit.roomsMemory.runner.runOne(), true);
   assert.match((await f.digest()).text, /Tomatoes[\s\S]*blade|blade[\s\S]*Tomatoes/u, "both chats are remembered");
@@ -172,7 +175,7 @@ test("on a serving server, a refresh asked for now runs at once, not at its loop
   try {
     await f.kit.roomsMemory.runner.runDue();
     const shed = await seedChat(f.kit.knex, { homeId: f.homeId, title: "Shed", people: [f.anna], bots: [f.chef], madeBy: f.anna });
-    await seedMessage(f.kit.knex, { homeId: f.homeId, chatId: f.garden.id, userId: f.anna, body: { text: "Tomatoes on the fourteenth", authorName: "Anna" } });
+    await f.say("Tomatoes on the fourteenth");
     await f.kit.chats.remove(shed.id, f.kit.as(f.anna, f.homeId));
     await f.kit.drain();
     const remade = await f.digest();
@@ -214,7 +217,7 @@ test("a slow write keeps its lease, renewed past its first end, so no other serv
     }
     return "## Garden\n- slow";
   });
-  await seedMessage(f.kit.knex, { homeId: f.homeId, chatId: f.garden.id, userId: f.anna, body: { text: "Tomatoes on the fourteenth", authorName: "Anna" } });
+  await f.say("Tomatoes on the fourteenth");
   await f.due();
   assert.equal(await f.kit.roomsMemory.runner.runOne(), true);
   assert.equal(checked.held, true, "the lease was renewed past its first end");
@@ -228,7 +231,7 @@ test("a refresh that fails is tried again later, waiting longer each time", asyn
     tries += 1;
     throw new Error(`The model is down (${tries})`);
   });
-  await seedMessage(f.kit.knex, { homeId: f.homeId, chatId: f.garden.id, userId: f.anna, body: { text: "Tomatoes on the fourteenth", authorName: "Anna" } });
+  await f.say("Tomatoes on the fourteenth");
   await f.due();
   const waits = [];
   for (let attempt = 1; attempt <= 3; attempt += 1) {
@@ -266,12 +269,12 @@ test("an archived bot keeps what it remembers, and remembers nothing new until i
     writes += 1;
     return "## Garden\n- remembered";
   });
-  await seedMessage(f.kit.knex, { homeId: f.homeId, chatId: f.garden.id, userId: f.anna, body: { text: "Tomatoes on the fourteenth", authorName: "Anna" } });
+  await f.say("Tomatoes on the fourteenth");
   await f.due();
   assert.equal(await f.kit.roomsMemory.runner.runOne(), true);
   assert.equal(writes, 1);
   await f.kit.knex("bots").where({ id: f.chef }).update({ archived_at: f.kit.knex.fn.now() });
-  await seedMessage(f.kit.knex, { homeId: f.homeId, chatId: f.garden.id, userId: f.ben, body: { text: "Ben bought the stakes", authorName: "Ben" } });
+  await f.say("Ben bought the stakes", { by: "Ben" });
   await f.due();
   assert.equal(await f.kit.roomsMemory.runner.runOne(), true, "its refresh is taken");
   assert.equal(writes, 1, "and nothing is written");

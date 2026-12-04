@@ -345,24 +345,6 @@
       ]
     },
     "formulas": {
-      "shelf_group": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"Reading\" ? \"Reading now\" : status == \"Want to read\" ? \"Want to read\" : status == \"Finished\" ? \"Finished\" : status == \"Gave up\" ? \"Put down\" : \"Want to read\""
-      },
-      "status_colour": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"Reading\" ? \"teal\" : status == \"Finished\" ? \"green\" : status == \"Gave up\" ? \"grey\" : \"purple\""
-      },
-      "status_tone": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"Reading\" ? \"primary\" : status == \"Finished\" ? \"success\" : status == \"Gave up\" ? \"neutral\" : \"neutral\""
-      },
       "stars": {
         "params": [
           "rating"

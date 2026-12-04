@@ -233,14 +233,21 @@ const latestInUse = () => chats.value
   .reduce((latest, chat) => (!latest || (chat.lastActivityAt || "") > (latest.lastActivityAt || "") ? chat : latest), null)?.id || "";
 const firstChatQuery = () => (firstOpenable() ? { chat: firstOpenable() } : {});
 
+/**
+ * A direct chat the server made or found for the person, in the list, the drawer closed for it. One the list doesn't
+ * have yet is this page's own, so a list read already under way keeps it (mergeChats).
+ */
+function keepDirectChat(chat) {
+  if (store.knowsChat(String(chat.id))) store.updateChat(chat);
+  else store.addChat(chat);
+  drawerOpen.value = false;
+}
+
 /** The person's direct chat with a bot (made the first time), opened: a bot's [Message], and a link naming a bot. */
 async function openDirect(botId, replace = false) {
   try {
     const { chat } = await chatsApi.direct(botId);
-    // One the list doesn't have yet is this page's own, so a list read already under way keeps it (mergeChats).
-    if (store.knowsChat(String(chat.id))) store.updateChat(chat);
-    else store.addChat(chat);
-    drawerOpen.value = false;
+    keepDirectChat(chat);
     closeNewChat();
     await showChat(String(chat.id), { replace });
   } catch (error) {
@@ -508,9 +515,7 @@ function showChanged({ chatId, messages }) {
 async function openPerson(userId) {
   try {
     const { chat } = await chatsApi.personDirect(userId);
-    if (store.knowsChat(String(chat.id))) store.updateChat(chat);
-    else store.addChat(chat);
-    drawerOpen.value = false;
+    keepDirectChat(chat);
     await showChat(String(chat.id));
   } catch (error) {
     reportFailure("That chat didn't open. Try again.", error);

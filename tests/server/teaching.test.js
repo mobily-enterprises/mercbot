@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createBotTeaching } from "../../packages/bots/src/server/botTeaching.js";
+import { blankPasswords } from "../../packages/bots/src/server/replyChecks.js";
 import { demoHasSteps, demoLines, demoSummary } from "../../packages/bots/src/server/teaching.js";
 
 // Teach a task: what the bot reads from a recording, and its one-line summary.
@@ -29,13 +31,19 @@ test("the summary names the site and where it ended", () => {
   assert.equal(demoSummary(demo), 'You worked on example.com and ended up on "Results for kittens".');
 });
 
+test("the summary names up to three sites as a list, and the browser when no site was opened", () => {
+  const visit = (host, title) => ({ at: 1, type: "page", url: `https://${host}/`, title });
+  assert.equal(demoSummary([visit("a.example"), visit("b.example", "Basket")]), 'You worked on a.example and b.example and ended up on "Basket".');
+  assert.equal(demoSummary([visit("a.example"), visit("b.example"), visit("c.example"), visit("d.example")]), "You worked on a.example, b.example and c.example.");
+  assert.equal(demoSummary([{ at: 0, type: "input", tag: "input", label: "Search", value: "kittens" }]), "You worked in the browser.");
+});
+
 test("a still page has no steps", () => {
   assert.equal(demoHasSteps([{ at: 0, type: "page", url: "https://example.com/", title: "Example" }]), false);
   assert.equal(demoHasSteps(demo), true);
 });
 
-test("passwords a bot read on a page are blanked in its reply, other slashes are left alone", async () => {
-  const { blankPasswords } = await import("../../packages/bots/src/server/replyChecks.js");
+test("passwords a bot read on a page are blanked in its reply, other slashes are left alone", () => {
   assert.equal(blankPasswords("I signed in with tomsmith / SuperSecretPassword! on the practice page."), "I signed in with tomsmith / ••• on the practice page.");
   assert.equal(blankPasswords("The demo login is **tomsmith** / **SuperSecretPassword!**."), "The demo login is **tomsmith** / •••.");
   assert.equal(blankPasswords("The password is hunter22 for this site."), "The password is ••• for this site.");
@@ -43,7 +51,6 @@ test("passwords a bot read on a page are blanked in its reply, other slashes are
 });
 
 test("a recording with steps the bot can't make a skill of gets the too-short answer naming the bot", async () => {
-  const { createBotTeaching } = await import("../../packages/bots/src/server/botTeaching.js");
   const posted = [];
   const pending = [];
   const teaching = createBotTeaching({

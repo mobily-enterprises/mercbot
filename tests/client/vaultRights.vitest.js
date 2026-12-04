@@ -1,9 +1,5 @@
-import { createSSRApp, h } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
+import { rendered } from "./ssrRendered.js";
 
 // Settings → Vault (D-17, D-110): the home's vault, which everyone in the home shares. An item is deleted by the person
 // who added it or the home's owners and admins, as the server allows (accountService.js deleteVaultItem), so only their
@@ -33,11 +29,7 @@ vi.mock("../../src/components/mercbot/MercbotVaultPhoto.vue", () => ({ default: 
 const { default: MercbotSettingsVault } = await import("../../src/components/mercbot/MercbotSettingsVault.vue");
 const { vaultName } = await import("../../src/components/mercbot/accountApi.js");
 
-async function vault(props) {
-  const app = createSSRApp({ render: () => h(MercbotSettingsVault, { homeName: "Rossi family", ...props }) });
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  return renderToString(app);
-}
+const vault = async (props) => (await rendered(MercbotSettingsVault, { homeName: "Rossi family", ...props })).html;
 const deletable = (html) => [...html.matchAll(/aria-label="Delete ([^"]*)"/gu)].map(([, label]) => label);
 
 describe("the home's vault", () => {

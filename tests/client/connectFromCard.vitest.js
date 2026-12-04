@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { reactive } from "vue";
+import { nextTurn } from "./settle.js";
 
 // Signing in from a bot's connect card in a chat (D-110, D-112): the explainer ends in the same Add account step as
 // Connect apps, whose answer makes the account (the home's, D-111: only a label is sent, never who uses it), then signs
@@ -52,7 +53,7 @@ describe("signing in from a connect card", () => {
     await apps.explainConnect(card("waiting"));
     expect(apps.explainerOpen.value).toBe(true);
     await apps.continueConnect({ plugin: apps.explainerPlugin.value, label: "Work" });
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await nextTurn();
     expect(apps.explainerOpen.value).toBe(false);
     expect(server.calls).toEqual(['add google-drive "Work"', "tell chat 8 card 41", "sign in google-drive account 77", "chat told"]);
     expect(failures).toEqual([]);
@@ -90,7 +91,7 @@ describe("signing in from a connect card", () => {
     const failing = connecting();
     await failing.apps.explainConnect(card("connecting"));
     await failing.apps.continueConnect({ plugin: failing.apps.explainerPlugin.value, label: "" });
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await nextTurn();
     expect(failing.failures).toEqual(["Your bot won't carry on by itself after you sign in. Ask it once you're connected."]);
   });
 });

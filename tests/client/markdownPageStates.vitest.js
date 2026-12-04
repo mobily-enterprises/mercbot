@@ -1,10 +1,6 @@
-import { createSSRApp, h } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
 import { bareMount } from "./bareMount.js";
+import { rendered } from "./ssrRendered.js";
 
 // An old Markdown page (D-74) while it loads and when it can't be shown: lines in the shape of a document until its
 // text comes; the server's own sentence when it refused with one; otherwise a plain sentence, never the browser's or a
@@ -44,9 +40,7 @@ describe("an old Markdown page that can't be shown", () => {
 
 describe("an old Markdown page while its text is on its way", () => {
   it("shows lines in the shape of a document, said to be loading", async () => {
-    const app = createSSRApp({ render: () => h(MercbotMarkdownPage, PROPS) });
-    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-    const html = await renderToString(app);
+    const { html } = await rendered(MercbotMarkdownPage, PROPS);
     expect(html).toMatch(/<div class="mb-md-page__loading"[^>]* aria-busy="true" aria-label="Loading the page"[^>]*>/u);
     expect(html).toContain("v-skeleton-loader__heading");
   });

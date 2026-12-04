@@ -4,6 +4,7 @@ import extensions from "./extensions.js";
 import { fileUrl, isHomePage, isHtmlPage, previewUrl } from "./filesApi.js";
 import WEBSITE_PARTS from "./websiteParts.js";
 import MercbotDialogFrame from "./MercbotDialogFrame.vue";
+import MercbotPill from "./MercbotPill.vue";
 
 // A page's Share (D-74), from the page's viewer or the Library. Who can open it is where it's kept (D-112 R6, D13): a
 // page in a chat's folder, everyone who can open that chat; one in the bot's folder or the home's, everyone in the
@@ -74,12 +75,12 @@ async function copyText() {
       </template>
 
       <div v-else class="mb-page-share__actions mb-page-share__actions--even">
-        <button type="button" class="mb-set-pill mb-page-share__button" @click="copyText">
+        <MercbotPill class="mb-page-share__button" @click="copyText">
           <v-icon icon="$contentCopy" size="16" /> Copy text
-        </button>
-        <a class="mb-set-pill mb-page-share__button" :href="fileUrl(botId, path, { chat: chatId })" :download="`${title}.md`">
+        </MercbotPill>
+        <MercbotPill class="mb-page-share__button" :href="fileUrl(botId, path, { chat: chatId })" :download="`${title}.md`">
           <v-icon icon="$download" size="16" /> Download
-        </a>
+        </MercbotPill>
       </div>
     </section>
   </MercbotDialogFrame>

@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { ACTIONS } from "../../packages/bots/src/server/botActions.js";
@@ -8,6 +7,7 @@ import { sendOrSimulate } from "../../packages/bots/src/server/connectedApps.js"
 import { SEDNA_ACTIONS } from "../../packages/bots/src/server/sednaActions.js";
 import { startFakeSedna } from "../support/fakeSedna.mjs";
 import { accessOf } from "../support/appKey.mjs";
+import { tempFolder } from "../support/tempFolder.mjs";
 
 // Mercbot's own sends follow APP_ENV (D-69, D-87): the live copy (`production`) sends them; any other copy, a
 // test copy, logs each one and answers as if it went out. Reads, and changes that reach nobody, run in both.
@@ -328,11 +328,8 @@ test("only production sends; development, test and staging log it; a missing APP
 
 test("every Sedna change is made only from the live copy; a test copy checks it, logs it and changes nothing in Sedna", async (context) => {
   const fake = await startFakeSedna();
-  const folder = await mkdtemp(path.join(tmpdir(), "sedna-copy-"));
-  context.after(async () => {
-    await fake.close();
-    await rm(folder, { recursive: true, force: true });
-  });
+  context.after(() => fake.close());
+  const folder = await tempFolder(context, "sedna-copy-");
   await writeFile(path.join(folder, "notes.txt"), "Laycan notes");
   const form = new URLSearchParams({ grant_type: "client_credentials", client_id: fake.clientId, client_secret: fake.clientSecret });
   const key = (await (await fetch(`${fake.url}/acme/platform/oauth/token`, { method: "POST", body: form })).json()).access_token;

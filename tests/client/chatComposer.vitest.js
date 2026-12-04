@@ -1,6 +1,7 @@
 import { nextTick, ref } from "vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { composerPlaceholder } from "../../src/components/mercbot/composerPlaceholder.js";
+import { nextTurn } from "./settle.js";
 
 // The composer's helpers in a chat (D-112): its placeholder, the @ and "/" menus by who's in the chat, and a voice
 // conversation, offered only in a direct chat and counted where it was made. The skills and apps routes are stand-ins:
@@ -32,8 +33,6 @@ const SHOPPER = { chatBotId: "80", botId: "8", name: "Shopper", color: "#2E7D32"
 const PULSE = { chatBotId: "90", botId: "9", name: "Pulse", color: "#1565C0", shape: "rain", archived: true };
 const chatOf = (people, bots) => ({ id: "5", people: people.map((name, at) => ({ userId: String(at + 1), name })), bots });
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-
 /** The composer's tokens for `chat`, with a stand-in field whose caret sits at the end of what's typed. */
 function composer(chat) {
   const draft = ref("");
@@ -51,7 +50,7 @@ function composer(chat) {
     draft.value = text;
     field.selectionStart = field.selectionEnd = text.length;
     tokens.updateMention();
-    await settle();
+    await nextTurn();
   };
   // Typing on the test's clock: nothing waits.
   const press = (text) => {

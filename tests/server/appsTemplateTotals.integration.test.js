@@ -5,13 +5,12 @@ import { appsHome } from "../support/appsHome.mjs";
 import { startBotRecords } from "../support/botRecords.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
+import { asOwner, day } from "../support/templateTests.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 // Pocket money's balances, Budget's month and Habits' week on the real store (appsTemplateTotals.test.js runs the same
 // scripts in the sandbox): each adds up in the database, so a screen of them sends as many statements over a long
 // history as over a few records, and a balance past a page of records is still every record's.
-const day = (days) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
-
 async function homeWith(context, slug, templateKey) {
   // Today stands still while the test runs: the records' days and the screens' "today", "this week" and "this month" agree.
   context.mock.timers.enable({ apis: ["Date"], now: Date.now() });
@@ -19,17 +18,16 @@ async function homeWith(context, slug, templateKey) {
   const knex = await connectTestDatabase();
   cleanup.after(() => knex.destroy());
   const home = await appsHome(cleanup, { slug, knex, records: await startBotRecords(knex, cleanup), extras: { inputs: { "mercbot.app-connected": NO_CONNECTED_APPS } } });
-  await knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: home.userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
-  const ctx = home.ctx({ type: "person", id: String(home.userId), name: "Pat" });
+  const ctx = await asOwner(home);
   const { app } = await home.apps.installTemplate(ctx, templateKey);
   await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
   const tables = await home.apps.registry.loadTables(home.options);
   const ids = (table) => Object.fromEntries(tables.find((entry) => entry.key === table).fields.map((field) => [field.key, field.id]));
   /** `count` rows of `table` at once, each from `make(index)` by field key, as a spreadsheet's cells ("1.00" is $1.00). */
-  const add = (table, count, make) => home.apps.gate.importRecords(ctx, table, Array.from({ length: count }, (_, index) => {
+  const add = (table, count, make) => {
     const id = ids(table);
-    return Object.fromEntries(Object.entries(make(index)).map(([key, value]) => [id[key], value]));
-  }));
+    return home.apps.gate.importRecords(ctx, table, Array.from({ length: count }, (_, index) => Object.fromEntries(Object.entries(make(index)).map(([key, value]) => [id[key], value]))));
+  };
   const query = async (screen, name) => (await home.apps.runtime.query(ctx, { slug: app.slug, screen, query: name })).records;
   const counted = (screen, name) => queriesDuring(knex, () => query(screen, name));
   return { gate: home.apps.gate, ctx, add, query, counted };

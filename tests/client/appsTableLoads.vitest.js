@@ -1,6 +1,12 @@
-import { reactive } from "vue";
+import { createSSRApp, h, reactive } from "vue";
+import { renderToString } from "vue/server-renderer";
+import { createVuetify } from "vuetify";
+import { VLayout } from "vuetify/components/VLayout";
+import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
+import { theme } from "../../src/theme/index.js";
 import { bareMount } from "./bareMount.js";
+import { promiseSteps } from "./settle.js";
 
 // The Data tab's table (D-35) as the person moves from one table to another (a Related or links chip): the records shown
 // are the table it's at, whichever read answers last, and the new table starts at its first page. The records route
@@ -33,9 +39,6 @@ vi.mock("../../src/components/apps/appsApi.js", () => ({
 }));
 
 const { default: AppsTable } = await import("../../src/components/apps/AppsTable.vue");
-const settle = async () => {
-  for (let tick = 0; tick < 10; tick += 1) await Promise.resolve();
-};
 
 describe("the Data tab moved on to another table", () => {
   it("shows the table it's at, even when the one it left answers last", async () => {
@@ -43,14 +46,14 @@ describe("the Data tab moved on to another table", () => {
     calls.reads.length = 0;
     const page = bareMount(AppsTable);
     calls.route.params.table = "todos";
-    await settle();
+    await promiseSteps();
     calls.route.params.table = "events";
-    await settle();
+    await promiseSteps();
     expect(calls.reads.map((read) => read.key)).toEqual(["todos", "events"]);
     calls.reads[1].answer();
-    await settle();
+    await promiseSteps();
     calls.reads[0].answer();
-    await settle();
+    await promiseSteps();
     expect(page.setup.table.key).toBe("events");
     expect(page.setup.records.map((record) => record.id)).toEqual(["events-1"]);
     expect(page.setup.loading).toBe(false);
@@ -62,9 +65,9 @@ describe("the Data tab moved on to another table", () => {
     calls.reads.length = 0;
     const page = bareMount(AppsTable);
     page.setup.onOptions({ page: 3, itemsPerPage: 25, sortBy: [{ key: "f_contacts_name", order: "desc" }] });
-    await settle();
+    await promiseSteps();
     calls.route.params.table = "todos";
-    await settle();
+    await promiseSteps();
     expect(calls.reads.map((read) => [read.key, read.params.page, read.params.sort])).toEqual([["contacts", 3, "f_contacts_name"], ["todos", 1, undefined]]);
     page.unmount();
   });
@@ -91,11 +94,11 @@ describe("the Data tab when a read fails or finds nothing", () => {
     const page = bareMount(AppsTable);
     page.setup.load();
     calls.reads[0].refuse(Object.assign(new Error("Only the people this table's owners chose can see its records."), { status: 403 }));
-    await settle();
+    await promiseSteps();
     expect([page.setup.problem, page.setup.noData]).toEqual(["Only the people this table's owners chose can see its records.", ""]);
     page.setup.load();
     calls.reads[1].answer();
-    await settle();
+    await promiseSteps();
     expect([page.setup.problem, page.setup.records.map((record) => record.id)]).toEqual(["", ["salaries-1"]]);
     page.unmount();
   });
@@ -124,17 +127,10 @@ describe("the Data tab when a read fails or finds nothing", () => {
   });
 });
 
-
 // A record's picture in the Data tab that couldn't load (its file gone, or the network down) says so in its 32px box,
 // still the link to its file, named for a screen reader, never an empty box (the person's standing rule, 3 Dec).
 describe("a record's picture that couldn't load", () => {
   it("shows the picture icon in the thumbnail's box, named for the picture; the other record's picture stays", async () => {
-    const { createSSRApp, h } = await import("vue");
-    const { VLayout } = await import("vuetify/components/VLayout");
-    const { renderToString } = await import("vue/server-renderer");
-    const { createVuetify } = await import("vuetify");
-    const { createMaterialVuetifyOptions } = await import("@jskit-ai/material-web/client");
-    const { theme } = await import("../../src/theme/index.js");
     calls.route = reactive({ params: { table: "plants" } });
     const fern = { path: "/files/db/plants/1/fern.jpg", name: "fern.jpg" };
     // The page's drawers take their place in the shell's layout.

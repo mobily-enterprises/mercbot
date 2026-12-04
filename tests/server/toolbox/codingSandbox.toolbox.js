@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { appendFile, mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -9,6 +9,7 @@ import { FOLLOW_LOG } from "../../../packages/computer/src/server/codingRuns.js"
 import { CODING_LIMITS, __testables, startCodingSandbox } from "../../../packages/computer/src/server/codingSandbox.js";
 import { folderMount, runSandboxed, sandboxPlace, sandboxSpec, toolsDir } from "../../../packages/files/src/server/gvisor.js";
 import { moduleClock } from "../../support/moduleClock.mjs";
+import { tempFolder } from "../../support/tempFolder.mjs";
 import { toolboxSkip } from "../../support/toolbox.mjs";
 import { testServerEnv } from "../../support/testEnv.mjs";
 
@@ -24,8 +25,7 @@ const skip = toolboxSkip(["gvisor", "coding"]);
 /** A project, a computer's browser profile with its sign-in and a site's cookies, and another folder. */
 async function folders(context) {
   // Link-free, as the folders a coding sandbox is given always are.
-  const root = await realpath(await mkdtemp(path.join(os.tmpdir(), "mb-coding-sandbox-")));
-  context.after(() => rm(root, { recursive: true, force: true }));
+  const root = await realpath(await tempFolder(context, "mb-coding-sandbox-"));
   const project = path.join(root, "project");
   const profile = path.join(root, "profile");
   await mkdir(project);
@@ -225,8 +225,7 @@ test("a tool's sign-in runs in a sandbox of its own, on a terminal, with no proj
 test("a run's window follows the log this server writes into a sandbox from outside", { skip }, async (context) => {
   // As a run's window does in the computer's sandbox: the log is in a folder the sandbox is given,
   // and what this server adds once the window has started shows too.
-  const dir = await realpath(await mkdtemp(path.join(os.tmpdir(), "mb-follow-")));
-  context.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await realpath(await tempFolder(context, "mb-follow-"));
   await writeFile(path.join(dir, "run.log"), "first\n");
   let output = "";
   let added = false;

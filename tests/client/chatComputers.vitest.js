@@ -1,11 +1,8 @@
-import { createSSRApp, h } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
 import { computerLine, resetComputersLine } from "../../src/components/mercbot/chatView.js";
 import { MERCBOT_CHAT_KEY } from "../../src/components/mercbot/shellChat.js";
+import { nextTurn } from "./settle.js";
+import { rendered, textOf } from "./ssrRendered.js";
 
 // A chat's computer (D14, D16, D-197; the owner: "The UI needs to be clear about this, and users must be able to take
 // over still"): each chat has one, "This chat's computer", run by the chat's leader bot; who can watch it and use
@@ -37,24 +34,17 @@ const { default: MercbotChatComputer } = await import("../../src/components/merc
 const { default: MercbotChatComputers } = await import("../../src/components/mercbot/MercbotChatComputers.vue");
 const { default: MercbotLiveView } = await import("../../src/components/mercbot/MercbotLiveView.vue");
 
-const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 /**
- * A component's HTML, rendered with the app's Vuetify, its apostrophes and quotes as written, without scoped styles'
- * marks. A server renders a component once, as it starts; with `afterReads`, it renders once what that component (and
- * only it) asked for as it started has come, as a browser shows it a moment later.
+ * A component's HTML in its chat, rendered with the app's Vuetify. A server renders a component once, as it starts; with
+ * `afterReads`, it renders once what the component asked for as it started has come, as a browser shows it a moment later.
  */
-async function rendered(component, props, { afterReads = null } = {}) {
-  const app = createSSRApp({ render: () => h(component, props) });
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  app.provide(MERCBOT_CHAT_KEY, { appendMessages: () => {}, reportFailure: () => {} });
-  if (afterReads) app.mixin({ serverPrefetch() { return this.$.type === afterReads ? settled() : undefined; } });
-  return (await renderToString(app)).replaceAll("&#39;", "'").replaceAll("&quot;", "\"").replace(/ data-v-[0-9a-f]+/gu, "");
+async function drawn(component, props, { afterReads = false } = {}) {
+  const chat = { appendMessages: () => {}, reportFailure: () => {} };
+  return (await rendered(component, props, afterReads ? nextTurn : undefined, { provide: { [MERCBOT_CHAT_KEY]: chat } })).html;
 }
-/** The words on screen, without tags, spaces collapsed. */
-const text = (html) => html.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim();
 /** Each button, in order: its words and whether it's disabled. */
 const buttons = (html) => [...html.matchAll(/<button([^>]*)>([\s\S]*?)<\/button>/gu)]
-  .map(([, attributes, inside]) => ({ text: text(inside), disabled: /\sdisabled(?=[\s>=]|$)/u.test(attributes) }));
+  .map(([, attributes, inside]) => ({ text: textOf(inside), disabled: /\sdisabled(?=[\s>=]|$)/u.test(attributes) }));
 const button = (html, words) => buttons(html).find((entry) => entry.text === words);
 const CHEF = { chatBotId: "70", botId: "7", name: "Chef", color: "#E65100", shape: "cloud", archived: false };
 const SHOPPER = { chatBotId: "80", botId: "8", name: "Shopper", color: "#2E7D32", shape: "storm", archived: false };
@@ -70,7 +60,7 @@ beforeEach(() => {
 });
 
 describe("a chat's computer", () => {
-  const computers = (props, options) => rendered(MercbotChatComputers, { me: "2", homeName: "Rossi family", ...props }, options);
+  const computers = (props, options) => drawn(MercbotChatComputers, { me: "2", homeName: "Rossi family", ...props }, options);
   const nameIn = (html) => [...html.matchAll(/mb-chat-computer__name">([^<]*)</gu)].map(([, name]) => name);
   const leaderIn = (html) => /mb-chat-computer__leader">([^<]*)</u.exec(html)?.[1];
 
@@ -87,13 +77,13 @@ describe("a chat's computer", () => {
 
   it("says a chat with no bots doesn't use its computer, and reads nothing", async () => {
     const html = await computers({ chat: { ...KITCHEN, bots: [], leaderBotId: null } });
-    expect(text(html)).toBe("No bots in this chat, so its computer isn't used.");
+    expect(textOf(html)).toBe("No bots in this chat, so its computer isn't used.");
     expect(computer.reads).toEqual([]);
   });
 
   it("says Loading… until its status comes, with Watch and Take over held", async () => {
     const html = await computers({ chat: KITCHEN });
-    expect(text(html)).toContain("Loading…");
+    expect(textOf(html)).toContain("Loading…");
     expect(html).not.toContain("Signed in on it");
     expect(button(html, "Take over")).toEqual({ text: "Take over", disabled: true });
     expect(button(html, "Watch")).toEqual({ text: "Watch", disabled: false });
@@ -101,19 +91,19 @@ describe("a chat's computer", () => {
 
   it("shows its status once it comes, with Take over ready while nobody has control", async () => {
     computer.answers.set("9", status({ signIns: [{ label: "Google", kind: "site" }] }));
-    const html = await computers({ chat: KITCHEN }, { afterReads: MercbotChatComputers });
+    const html = await computers({ chat: KITCHEN }, { afterReads: true });
     expect(html).toContain("Awake");
     expect(html).not.toContain("Loading…");
     expect(button(html, "Take over")).toEqual({ text: "Take over", disabled: false });
-    expect(text(html)).toContain("Signed in on it Google");
+    expect(textOf(html)).toContain("Signed in on it Google");
   });
 
   it("says when its status didn't load, holds Take over, and passes the failure on", async () => {
     const down = Object.assign(new Error("down"), { status: 503 });
     computer.answers.set("9", down);
     const failures = [];
-    const html = await computers({ chat: KITCHEN, onFailure: (error) => failures.push(error) }, { afterReads: MercbotChatComputers });
-    expect(text(html)).toContain("Its status didn't load.");
+    const html = await computers({ chat: KITCHEN, onFailure: (error) => failures.push(error) }, { afterReads: true });
+    expect(textOf(html)).toContain("Its status didn't load.");
     expect(html).not.toContain("Loading…");
     expect(button(html, "Take over")).toEqual({ text: "Take over", disabled: true });
     expect(failures).toEqual([down]);
@@ -121,7 +111,7 @@ describe("a chat's computer", () => {
 
   it("offers Try again when its status didn't load", async () => {
     computer.answers.set("9", Object.assign(new Error("down"), { status: 503 }));
-    const html = await computers({ chat: KITCHEN }, { afterReads: MercbotChatComputers });
+    const html = await computers({ chat: KITCHEN }, { afterReads: true });
     expect(button(html, "Try again")).toEqual({ text: "Try again", disabled: false });
   });
 });
@@ -130,19 +120,19 @@ describe("an archived chat's computer", () => {
   // An archived chat is read-only (D-101), its computer too: the server refuses waking, taking over and resetting it,
   // so the entry offers only Watch, and Hand back while someone has it, and says why.
   const ARCHIVED = { ...KITCHEN, madeBy: "2", archivedAt: "2026-11-21T10:00:00.000Z" };
-  const shown = (props) => rendered(MercbotChatComputer, { chat: ARCHIVED, me: "2", homeName: "Rossi family", canReset: true, ...props });
+  const shown = (props) => drawn(MercbotChatComputer, { chat: ARCHIVED, me: "2", homeName: "Rossi family", canReset: true, ...props });
 
   it("offers Watch only, and says it can only be watched", async () => {
     const html = await shown({ status: status() });
     expect(buttons(html).map((entry) => entry.text)).toEqual(["Watch"]);
-    expect(text(html)).toContain("This chat is archived, so its computer can only be watched.");
+    expect(textOf(html)).toContain("This chat is archived, so its computer can only be watched.");
   });
 
   it("while someone has control, offers Hand back to its leader, not Take over", async () => {
     const html = await shown({ status: status({ control: { userId: "1", name: "Anna Rossi", since: "2026-11-22T10:00:00Z" } }) });
     expect(buttons(html).map((entry) => entry.text)).toEqual(["Watch", "Hand back"]);
-    expect(text(html)).toContain("Anna has control of this chat's computer. You can hand it back to Shopper.");
-    expect(text(html)).not.toContain("take it over");
+    expect(textOf(html)).toContain("Anna has control of this chat's computer. You can hand it back to Shopper.");
+    expect(textOf(html)).not.toContain("take it over");
   });
 });
 
@@ -157,7 +147,7 @@ describe("Settings' Reset of your chats' computers", () => {
 });
 
 describe("resetting a chat's computer", () => {
-  const computers = (props) => rendered(MercbotChatComputers, { me: "2", homeName: "Rossi family", ...props }, { afterReads: MercbotChatComputers });
+  const computers = (props) => drawn(MercbotChatComputers, { me: "2", homeName: "Rossi family", ...props }, { afterReads: true });
   const reset = (html) => button(html, "Reset")?.disabled ?? "none";
 
   it("is for the chat's maker and the home's owners and admins, and in a direct chat for its person", async () => {
@@ -175,7 +165,7 @@ describe("resetting a chat's computer", () => {
   it("says beside it what it does", async () => {
     computer.answers.set("9", status());
     const html = await computers({ chat: { ...KITCHEN, madeBy: "2" } });
-    expect(html.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ")).toContain("Reset signs this computer out of everything and closes its pages; the chat and its files stay.");
+    expect(textOf(html)).toContain("Reset signs this computer out of everything and closes its pages; the chat and its files stay.");
     expect(await computers({ chat: KITCHEN })).not.toContain("Reset signs this computer out");
   });
 
@@ -186,7 +176,7 @@ describe("resetting a chat's computer", () => {
 });
 
 describe("a chat's computer, as it's shown", () => {
-  const shown = (props) => rendered(MercbotChatComputer, { chat: KITCHEN, me: "2", homeName: "Rossi family", ...props });
+  const shown = (props) => drawn(MercbotChatComputer, { chat: KITCHEN, me: "2", homeName: "Rossi family", ...props });
   const lineIn = (html) => /mb-chat-computer__line">([^<]*)</u.exec(html)?.[1];
 
   it("says it belongs to the chat, and who can watch it and use what's signed in on it", async () => {
@@ -202,12 +192,12 @@ describe("a chat's computer, as it's shown", () => {
     const signedIn = await shown({ status: status({ signIns: [{ label: "Google", kind: "site" }, { label: "GitHub", kind: "coding" }] }) });
     expect([...signedIn.matchAll(/<li>([^<]*)<\/li>/gu)].map(([, label]) => label)).toEqual(["Google", "GitHub (coding)"]);
     expect(signedIn).not.toContain("Nothing yet.");
-    expect(text(await shown({ status: status() }))).toContain("Signed in on it Nothing yet.");
+    expect(textOf(await shown({ status: status() }))).toContain("Signed in on it Nothing yet.");
   });
 
   it("while you have control, says so and offers Hand back in place of Take over", async () => {
     const html = await shown({ status: status({ control: { userId: "2", name: "Ben Rossi", since: "2026-11-22T10:00:00Z" } }) });
-    expect(text(html)).toContain("Awake · You have control");
+    expect(textOf(html)).toContain("Awake · You have control");
     expect(button(html, "Hand back")).toEqual({ text: "Hand back", disabled: false });
     expect(button(html, "Take over")).toBeUndefined();
     expect(html).not.toContain("Wait until");
@@ -215,7 +205,7 @@ describe("a chat's computer, as it's shown", () => {
 
   it("while someone else has control, says who and offers Take over from them and Hand back to its leader, as the server allows", async () => {
     const html = await shown({ status: status({ control: { userId: "1", name: "Anna Rossi", since: "2026-11-22T10:00:00Z" } }) });
-    expect(text(html)).toContain("Anna has control of this chat's computer. You can still take it over, or hand it back to Shopper.");
+    expect(textOf(html)).toContain("Anna has control of this chat's computer. You can still take it over, or hand it back to Shopper.");
     expect(button(html, "Take over")).toEqual({ text: "Take over", disabled: false });
     expect(button(html, "Hand back")).toEqual({ text: "Hand back", disabled: false });
     expect(button(html, "Watch")).toEqual({ text: "Watch", disabled: false });
@@ -224,7 +214,7 @@ describe("a chat's computer, as it's shown", () => {
 
 describe("the live view of a chat's computer", () => {
   const whose = `Run by Shopper · ${computerLine(KITCHEN, "Rossi family")}`;
-  const live = (props) => rendered(MercbotLiveView, { bot: { id: "8", name: "Shopper", color: "#2E7D32", shape: "storm" }, chatId: "9", whose, ...props });
+  const live = (props) => drawn(MercbotLiveView, { bot: { id: "8", name: "Shopper", color: "#2E7D32", shape: "storm" }, chatId: "9", whose, ...props });
 
   it("is headed by the chat's computer, who runs it and whose it is", async () => {
     const html = await live({});
@@ -235,24 +225,24 @@ describe("the live view of a chat's computer", () => {
 
   it("while you have control, says its leader waits until you hand it back, with Hand back", async () => {
     const html = await live({ inControl: true });
-    expect(text(html)).toContain("You have control. Shopper waits until you hand it back.");
+    expect(textOf(html)).toContain("You have control. Shopper waits until you hand it back.");
     expect(button(html, "Hand back")).toEqual({ text: "Hand back", disabled: false });
     expect(button(html, "Take over")).toBeUndefined();
   });
 
   it("in a chat with no leader, says its bots wait until you hand it back", async () => {
-    expect(text(await live({ bot: null, inControl: true }))).toContain("You have control. Its bots wait until you hand it back.");
+    expect(textOf(await live({ bot: null, inControl: true }))).toContain("You have control. Its bots wait until you hand it back.");
   });
 
   it("in an archived chat, says it's only watched, with no Take over", async () => {
     const html = await live({ archived: true });
-    expect(text(html)).toContain("Watching · this chat is archived");
+    expect(textOf(html)).toContain("Watching · this chat is archived");
     expect(button(html, "Take over")).toBeUndefined();
   });
 
   it("while you watch, offers Take over", async () => {
     const html = await live({});
-    expect(text(html)).toContain("Watching");
+    expect(textOf(html)).toContain("Watching");
     // Held until its screen has connected (as it never does on the server), so a press reaches a screen.
     expect(button(html, "Take over")).toEqual({ text: "Take over", disabled: true });
     expect(button(html, "Hand back")).toBeUndefined();

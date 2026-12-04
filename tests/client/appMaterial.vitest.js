@@ -1,15 +1,12 @@
-import { createSSRApp, h, reactive } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
+import { reactive } from "vue";
 import { describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
 import { APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
 import AppList from "../../src/components/apps/AppList.vue";
 import AppChips from "../../src/components/apps/AppChips.vue";
 import AppNode from "../../src/components/apps/AppNode.vue";
 import { itemTap, lineCount, opensScreen, tickPlace } from "../../src/components/apps/appListItems.js";
 import { MOVES, belowTop } from "../../src/components/apps/appNavigation.js";
+import { rendered } from "./ssrRendered.js";
 
 // On the server Vuetify's overlays render nothing: a dialog here renders its content in place, as it does once open.
 vi.mock("vuetify/components/VDialog", async () => {
@@ -56,10 +53,7 @@ function screenRuntime(rows = ROWS) {
   });
 }
 async function render(component, props, { runtime = screenRuntime(), width = 1280 } = {}) {
-  const app = createSSRApp({ render: () => h(component, props) });
-  app.provide(APP_SCREEN_KEY, runtime);
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: { clientWidth: width, clientHeight: 800 } }));
-  return renderToString(app);
+  return (await rendered(component, props, undefined, { clientWidth: width, clientHeight: 800, provide: { [APP_SCREEN_KEY]: runtime } })).html;
 }
 const text = (html) => html.replace(/<!--.*?-->/gsu, "").replace(/<[^>]+>/gu, " ").replace(/\s+/gu, " ").trim();
 const checklist = { type: "list", rows: "=data.all", title: "=row.name", leading: { checkbox: { checked: "=row.done", do: [{ notify: "Got it" }], undo: [{ notify: "Not got" }] } } };
@@ -280,11 +274,11 @@ describe("a dialog holding a form", () => {
     const { default: AppForm } = await import("../../src/components/apps/AppForm.vue");
     const { APP_DIALOG_KEY } = await import("../../src/components/apps/screenKeys.js");
     let offered = null;
-    const app = createSSRApp({ render: () => h(AppForm, { node: dialog.content[0], path: "content/2/content/0" }) });
-    app.provide(APP_SCREEN_KEY, Object.assign(runtime(), { busy: { value: true } }));
-    app.provide(APP_DIALOG_KEY, { fullscreen: { value: true }, offer: (next) => { offered = next; } });
-    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: { clientWidth: 390, clientHeight: 800 } }));
-    await renderToString(app);
+    await rendered(AppForm, { node: dialog.content[0], path: "content/2/content/0" }, undefined, {
+      clientWidth: 390,
+      clientHeight: 800,
+      provide: { [APP_SCREEN_KEY]: Object.assign(runtime(), { busy: { value: true } }), [APP_DIALOG_KEY]: { fullscreen: { value: true }, offer: (next) => { offered = next; } } }
+    });
     expect([offered?.label, offered?.disabled, offered?.pending]).toEqual(["Add", false, true]);
   });
 

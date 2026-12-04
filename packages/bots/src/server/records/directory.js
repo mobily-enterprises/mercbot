@@ -1,6 +1,6 @@
 import { passedOn } from "@jskit-ai/resource-core/shared/callOptions";
 import { leaderIn } from "./leader.js";
-import { isId } from "./recordRows.js";
+import { idOrNull, isId } from "./recordRows.js";
 
 // The bots' read-only directory for the features that need a bot, a chat or a bot in a chat but not the rest of the
 // bots (apps, computer, files, account, integrations). Every method reads through the bots' handles in the caller's
@@ -30,7 +30,6 @@ const BOT_FIELDS = Object.freeze(["name", "color", "shape", "madeBy", "archivedA
  */
 export function createBotDirectory(resources) {
   const { bots, conversations, chatBots } = resources;
-  const idOrNull = (value) => (value == null ? null : String(value));
   /** @returns {DirectoryBot | null} */
   function asBot(record) {
     if (!record) return null;
@@ -237,7 +236,7 @@ export function createBotDirectory(resources) {
     return records.map((record) => ({
       id: String(record.id),
       botId: String(record.botId),
-      readsFrom: record.readsFromMessageId == null ? null : String(record.readsFromMessageId),
+      readsFrom: idOrNull(record.readsFromMessageId),
       ...(withHome ? { workspaceId: String(record.workspaceId) } : {})
     }));
   }

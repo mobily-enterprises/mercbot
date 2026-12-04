@@ -54,7 +54,17 @@ export const ICON_PATHS = {
   idea: appGlyph("lightbulb")
 };
 
+/** A query's rows or record named whole ("=data.<query>"). */
 const DATA_REFERENCE = /^=data\.(\w+)$/u;
+
+/**
+ * The record a setting reading one field of a query's record ("=data.<query>.<field>") reads, with its query's name and
+ * table; null for any other setting.
+ */
+export function recordSource(runtime, setting) {
+  const name = /^=data\.(\w+)\.\w+$/u.exec(String(setting || ""))?.[1];
+  return name ? { record: runtime.data[name], table: runtime.queryTable(name), name } : null;
+}
 
 // Field references, removed fields, formula records and how values show are shared with the server,
 // which shows a tried draft so (trial.js).
@@ -170,7 +180,7 @@ export function recordTrouble(screen, attention) {
   const walk = (value) => {
     if (Array.isArray(value)) value.forEach(walk);
     else if (value && typeof value === "object") {
-      const name = value.type === "form" ? /^=data\.(\w+)$/u.exec(String(value.record || ""))?.[1] : null;
+      const name = value.type === "form" ? DATA_REFERENCE.exec(String(value.record || ""))?.[1] : null;
       if (name) formShows.add(name);
       Object.values(value).forEach(walk);
     }
@@ -221,8 +231,6 @@ export function screenLocation(screens, base, key, params = {}) {
   return { path, query: Object.fromEntries(names.slice(1).filter((name) => params[name]).map((name) => [name, params[name]])) };
 }
 
-const DATA_ROWS = /^=data\.(\w+)$/u;
-
 /**
  * The queries of a screen that only calendars and timelines read (each one's `rows`, and nothing else of the screen
  * names it), each with the days its parts open on, by the fields they place records by (partDays.js openingDays).
@@ -232,7 +240,7 @@ export function windowedQueries(screen, today = homeDay(new Date().toISOString()
   const walk = (value) => {
     if (Array.isArray(value)) return value.forEach(walk);
     if (!value || typeof value !== "object") return;
-    const name = ["calendar", "timeline"].includes(value.type) ? DATA_ROWS.exec(String(value.rows ?? ""))?.[1] : null;
+    const name = ["calendar", "timeline"].includes(value.type) ? DATA_REFERENCE.exec(String(value.rows ?? ""))?.[1] : null;
     if (name) parts.set(name, [...(parts.get(name) || []), value]);
     Object.values(value).forEach(walk);
   };

@@ -118,12 +118,12 @@ export function useChatEvents({ store, work, team, onDropped, onComputer, onRoom
     if (working) work.workStarted(chatId);
     work.botWorking(chatId, botId, working, forUserId);
     const alreadyWorking = ["attention", "thinking", "working"].includes(work.moodByChat.value[chatId]);
-    if (!working && !(work.speakersByChat.value[chatId] || []).length) work.playMood(chatId, [["happy", 5000], ["settled", 3000]]);
+    const stillWorking = (work.speakersByChat.value[chatId] || []).length > 0;
+    if (!working && !stillWorking) work.playMood(chatId, [["happy", 5000], ["settled", 3000]]);
     else if (working && !alreadyWorking) work.playMood(chatId, [["attention", 500], ["thinking", 1500], ["working", Infinity]]);
     // The step a working bot is on (stepLine.js), or background work's own words such as learning a taught task: every
     // page of everyone in the chat shows it (R9). Until the bot names its first step, a page shows general wording,
     // until the last working bot stops.
-    const stillWorking = (work.speakersByChat.value[chatId] || []).length > 0;
     if (status && working) work.setWork(chatId, status, at);
     else if (working && !work.workByChat.value[chatId]) work.setWork(chatId, "Thinking it over");
     else if (!working && !stillWorking) work.setWork(chatId, "");

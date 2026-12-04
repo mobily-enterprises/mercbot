@@ -1,4 +1,4 @@
-import { HOME, connectTestDb, deleteBot, expect, homeApi, openShell, shell, skipPause, test, type Page } from "./harness";
+import { HOME, answered, connectTestDb, deleteBot, expect, homeApi, openShell, shell, skipPause, test, type Page } from "./harness";
 
 // Add bots (D-109, which was New bot) as a person first meets it (D-112): from the + of the sidebar's Bots, it
 // opens on two ways to choose, and One bot's templates are calm: an area menu, no featured cards, no byline, and no
@@ -9,11 +9,11 @@ import { HOME, connectTestDb, deleteBot, expect, homeApi, openShell, shell, skip
 test.use({ apiGuard: true });
 
 const newBotDialog = (page: Page) => page.getByRole("dialog", { name: "Add bots" });
-const created = (page: Page) => page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === `/api${HOME}/bots`);
+const created = (page: Page) => answered(page, "POST", `/api${HOME}/bots`);
 // The person's direct chat with a bot, as the page opens it after making the bot.
 const directOpened = (page: Page) => page.waitForResponse((response) =>
   response.request().method() === "POST" && new RegExp(`^/api${HOME}/bots/\\d+/direct$`, "u").test(new URL(response.url()).pathname));
-const teamRead = (page: Page) => page.waitForResponse((response) => response.request().method() === "GET" && new URL(response.url()).pathname === `/api${HOME}/bots`);
+const teamRead = (page: Page) => answered(page, "GET", `/api${HOME}/bots`);
 const chatNamed = (chatId: string) => new RegExp(`[?&]chat=${chatId}(&|$)`, "u");
 
 // Add bots, from the + of the sidebar's Bots.

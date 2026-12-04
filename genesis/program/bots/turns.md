@@ -489,6 +489,9 @@ chat (`chatId`).
 - `tests/client/discussionCard.vitest.js`
 - `tests/server/findInChat.integration.test.js`
 - `tests/server/botRequests.integration.test.js`
+- `tests/server/botRequestLimits.integration.test.js`
+- `tests/server/botRequestCancels.integration.test.js`
+- `tests/server/botRequestServers.integration.test.js`
 - `tests/server/workStops.integration.test.js`
 - `tests/client/stopWork.vitest.js`
 - `tests/e2e/stop-work.spec.ts`

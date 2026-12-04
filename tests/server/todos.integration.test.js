@@ -12,42 +12,49 @@ import { memberOptions } from "../support/botRecords.mjs";
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
-test("the to-do card is made, ticked off in place, remembered, and replaced for the next job", async (context) => {
+/**
+ * A bot (named from `name`) in the test person's chat with it, whose turns `reply` answers, and `ask`: the person says
+ * `text` and the bot's reply runs to its end.
+ */
+async function setup(context, name, reply) {
   const knex = await connectTestDatabase();
   const userId = (await knex("users").first())?.id;
-  const bot = await testBot(knex, userId, { name: `Todo ${Date.now().toString(36)}` });
+  const bot = await testBot(knex, userId, { name: `${name} ${Date.now().toString(36)}` });
   context.after(async () => {
     await knex("bots").where({ id: bot.id }).del();
     await knex.destroy();
   });
-  const turns = [];
   const as = (person) => memberOptions({ userId: person, homeId: bot.workspace_id });
-  const { turns: service, drain } = await startChatTurns(context, {
-    reply: async (_bot, _history, tools, state) => {
-      turns.push({ state, tools });
-      const n = turns.length;
-      if (n === 1) {
-        const made = await tools.updateTodos.execute({ items: [{ text: "Read the CRM", status: "doing" }, { text: "Add the field", status: "todo" }, { text: "Test it", status: "todo" }] });
-        assert.equal(made.status, "saved");
-        const refused = await tools.updateTodos.execute({ items: [{ text: "A", status: "doing" }, { text: "B", status: "doing" }] });
-        assert.match(refused.error, /Only one item can be doing/u);
-        await tools.updateTodos.execute({ items: [{ text: "Read the CRM", status: "done" }, { text: "Add the field", status: "doing" }, { text: "Test it", status: "todo" }] });
-        return { text: "Working on it.", transcript: [] };
-      }
-      if (n === 2) {
-        const last = await tools.updateTodos.execute({ items: [{ text: "Read the CRM", status: "done" }, { text: "Add the field", status: "done" }, { text: "Test it", status: "done" }] });
-        assert.match(last.note, /Everything on the list is done/u);
-        return { text: "All done.", transcript: [] };
-      }
-      await tools.updateTodos.execute({ items: [{ text: "Plan the trip", status: "doing" }] });
-      return { text: "Started.", transcript: [] };
-    }
-  });
+  const { turns: service, drain } = await startChatTurns(context, { reply });
   const ask = async (text) => {
     const sent = await service.chat.sendMessage(bot.conversation_id, { text, clientId: `t-${Date.now()}-${Math.random()}` }, as(userId));
     await service.chat.reply(bot.conversation_id, { afterMessageId: sent.messages[0].id }, undefined, as(userId));
     await drain(10000);
   };
+  return { knex, bot, ask };
+}
+
+test("the to-do card is made, ticked off in place, remembered, and replaced for the next job", async (context) => {
+  const turns = [];
+  const { knex, bot, ask } = await setup(context, "Todo", async (_bot, _history, tools, state) => {
+    turns.push({ state, tools });
+    const n = turns.length;
+    if (n === 1) {
+      const made = await tools.updateTodos.execute({ items: [{ text: "Read the CRM", status: "doing" }, { text: "Add the field", status: "todo" }, { text: "Test it", status: "todo" }] });
+      assert.equal(made.status, "saved");
+      const refused = await tools.updateTodos.execute({ items: [{ text: "A", status: "doing" }, { text: "B", status: "doing" }] });
+      assert.match(refused.error, /Only one item can be doing/u);
+      await tools.updateTodos.execute({ items: [{ text: "Read the CRM", status: "done" }, { text: "Add the field", status: "doing" }, { text: "Test it", status: "todo" }] });
+      return { text: "Working on it.", transcript: [] };
+    }
+    if (n === 2) {
+      const last = await tools.updateTodos.execute({ items: [{ text: "Read the CRM", status: "done" }, { text: "Add the field", status: "done" }, { text: "Test it", status: "done" }] });
+      assert.match(last.note, /Everything on the list is done/u);
+      return { text: "All done.", transcript: [] };
+    }
+    await tools.updateTodos.execute({ items: [{ text: "Plan the trip", status: "doing" }] });
+    return { text: "Started.", transcript: [] };
+  });
   const cards = () => knex("messages").where({ conversation_id: bot.conversation_id, kind: "todos" }).orderBy("id");
 
   await ask("Add a Due date field to the CRM");
@@ -70,28 +77,14 @@ test("the to-do card is made, ticked off in place, remembered, and replaced for 
 });
 
 test("job notes are kept for the bot, shown at the next turn, and cleared", async (context) => {
-  const knex = await connectTestDatabase();
-  const userId = (await knex("users").first())?.id;
-  const bot = await testBot(knex, userId, { name: `Notes ${Date.now().toString(36)}` });
-  context.after(async () => {
-    await knex("bots").where({ id: bot.id }).del();
-    await knex.destroy();
-  });
   const states = [];
-  const as = (person) => memberOptions({ userId: person, homeId: bot.workspace_id });
-  const { turns: service, drain } = await startChatTurns(context, {
-    reply: async (_bot, _history, tools, state) => {
-      states.push(state);
-      if (states.length === 1) assert.equal((await tools.keepNotes.execute({ notes: ["The CRM table is contacts", "Due date goes after Stage"] })).status, "saved");
-      if (states.length === 2) assert.equal((await tools.keepNotes.execute({ notes: [] })).status, "cleared");
-      return { text: "OK.", transcript: [] };
-    }
+  const { knex, bot, ask } = await setup(context, "Notes", async (_bot, _history, tools, state) => {
+    states.push(state);
+    if (states.length === 1) assert.equal((await tools.keepNotes.execute({ notes: ["The CRM table is contacts", "Due date goes after Stage"] })).status, "saved");
+    if (states.length === 2) assert.equal((await tools.keepNotes.execute({ notes: [] })).status, "cleared");
+    return { text: "OK.", transcript: [] };
   });
-  for (const text of ["Start the CRM change", "Carry on", "Anything else?"]) {
-    const sent = await service.chat.sendMessage(bot.conversation_id, { text, clientId: `n-${Date.now()}-${Math.random()}` }, as(userId));
-    await service.chat.reply(bot.conversation_id, { afterMessageId: sent.messages[0].id }, undefined, as(userId));
-    await drain(10000);
-  }
+  for (const text of ["Start the CRM change", "Carry on", "Anything else?"]) await ask(text);
   assert.doesNotMatch(states[0], /Your notes/u);
   assert.match(states[1], /Your notes for the job in hand[\s\S]*- The CRM table is contacts\n- Due date goes after Stage/u, "shown at the next turn");
   assert.doesNotMatch(states[2], /Your notes/u, "and gone once cleared");

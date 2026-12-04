@@ -3,6 +3,8 @@
 // page draws it while its chats load (src/pages/w/[workspaceSlug]/index.vue), so a page that comes before it (the start
 // page, a home's gate) never stands blank and nothing jumps on the way to the shell. `label` is what a screen reader hears.
 // A read that failed (`problem`) is said on the same look, with Try again (`retry`), and it no longer says it's loading.
+import MercbotPill from "./MercbotPill.vue";
+
 defineProps({
   label: { type: String, required: true },
   problem: { type: String, default: "" }
@@ -15,7 +17,7 @@ const emit = defineEmits(["retry"]);
     <div class="mb-shell-loading__sidebar" />
     <div v-if="problem" class="mb-shell-loading__problem" role="alert">
       <p>{{ problem }}</p>
-      <button type="button" class="mb-set-pill" @click="emit('retry')">Try again</button>
+      <MercbotPill @click="emit('retry')">Try again</MercbotPill>
     </div>
     <span v-else class="d-sr-only">{{ label }}</span>
   </div>

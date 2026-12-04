@@ -68,15 +68,19 @@ async function talk(chat, text) {
   }
 }
 
-test("a bot's reply records what each AI call cost at its provider, and however much the home has used, nothing is refused", async () => {
-  const base = `/api/w/${person.home}`;
+/** A new bot of the person's from the library, and its direct chat with them, which the page opens next (D-112). */
+async function botAndChat(base) {
   const added = await person.request("POST", `${base}/bots/from-template`, { json: { slug: "brand-voice-editor" } });
   assert.equal(added.status, 200, JSON.stringify(added.body));
   const { bot } = added.body;
-  // The bot's direct chat with the person, which the page opens next (D-112).
   const direct = await person.request("POST", `${base}/bots/${bot.id}/direct`);
   assert.equal(direct.status, 200, JSON.stringify(direct.body));
-  const chat = `${base}/chats/${direct.body.chat.id}`;
+  return { bot, chatId: direct.body.chat.id, chat: `${base}/chats/${direct.body.chat.id}` };
+}
+
+test("a bot's reply records what each AI call cost at its provider, and however much the home has used, nothing is refused", async () => {
+  const base = `/api/w/${person.home}`;
+  const { bot, chat } = await botAndChat(base);
   const calls = () => knex("usage_events").where({ bot_id: bot.id }).orderBy("id");
 
   const first = await talk(chat, "Hello! Our brand is calm, plain and friendly.");
@@ -108,14 +112,10 @@ test("a bot's reply records what each AI call cost at its provider, and however 
 });
 
 test("a bot's reply keeps what it thought at each step, in its chat, outside production (D-178)", async () => {
-  const base = `/api/w/${person.home}`;
-  const added = await person.request("POST", `${base}/bots/from-template`, { json: { slug: "brand-voice-editor" } });
-  assert.equal(added.status, 200, JSON.stringify(added.body));
-  const direct = await person.request("POST", `${base}/bots/${added.body.bot.id}/direct`);
-  assert.equal(direct.status, 200, JSON.stringify(direct.body));
-  const replied = await talk(`${base}/chats/${direct.body.chat.id}`, "Hello! Our brand is warm and short.");
+  const { bot, chatId, chat } = await botAndChat(`/api/w/${person.home}`);
+  const replied = await talk(chat, "Hello! Our brand is warm and short.");
   assert.deepEqual(replied.map((message) => [message.role, message.kind]), [["bot", "text"]], "the bot replied");
-  const kept = await knex("bot_thoughts").where({ bot_id: added.body.bot.id }).orderBy("step");
+  const kept = await knex("bot_thoughts").where({ bot_id: bot.id }).orderBy("step");
   assert.equal(kept.length, 2, "each of its two steps' thoughts was kept");
-  assert.deepEqual(kept.map((row) => [Number(row.step), String(row.chat_id), row.text]), kept.map((_, index) => [index + 1, String(direct.body.chat.id), THINKING]));
+  assert.deepEqual(kept.map((row) => [Number(row.step), String(row.chat_id), row.text]), kept.map((_, index) => [index + 1, String(chatId), THINKING]));
 });

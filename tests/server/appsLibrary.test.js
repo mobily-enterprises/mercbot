@@ -4,11 +4,11 @@ import { checkApp } from "../../packages/apps/src/shared/check.js";
 import { toIds, toNames } from "../../packages/apps/src/shared/definitions.js";
 import { expandApp } from "../../packages/apps/src/shared/library.js";
 import { NO_PARENT } from "../../packages/apps/src/shared/screenShape.js";
+import { field } from "../support/appFields.mjs";
 
 // The library of ready-made pieces (D-177): a records piece shows a table's records in one of nine kinds, checked by
 // names before it's expanded (its kind's settings, and whether the kind fits the table), and runs as the parts it
 // stands for; the Builder is refused a free part a piece would do, with the piece written out.
-const field = (id, key, type, options = {}) => ({ id, key, label: key, type, options, obsolete: false });
 const tables = [{
   id: "t_items",
   key: "items",
@@ -31,6 +31,11 @@ const app = (content, data = {}) => ({
 const messages = (definition, options, given = tables) => checkApp(definition, given, options).map((error) => `${error.path}: ${error.message}`);
 const piece = (extra = {}) => ({ type: "records", kind: "list", from: "items", name: "item", title: "=row.name", supporting: "=row.aisle", empty: "Nothing yet.", ...extra });
 const at = "screens.list.content[0]";
+/** The app with a records piece on its list, and `item` as its record's page. */
+const withItem = (item) => ({ ...app([piece()]), screens: { ...app([piece()]).screens, item } });
+/** A script's rows ticked by its steps: a source that answers them, and the actions that tick and untick one. */
+const SCRIPTS = [{ key: "due", kind: "source", params: [], writes: false }, { key: "done", kind: "action", params: [], writes: true }, { key: "undone", kind: "action", params: [], writes: true }];
+const run = (script) => [{ runScript: { script, input: { id: "=row.id" } } }];
 
 test("a records piece of each kind that fits its table is saved", () => {
   for (const extra of [
@@ -182,10 +187,8 @@ test("the Builder's second main screen over the records another shows is refused
 });
 
 test("a piece shows the rows a script works out, still its table's records, ticked by steps that Undo takes back", () => {
-  const scripts = [{ key: "due", kind: "source", params: [], writes: false }, { key: "done", kind: "action", params: [], writes: true }, { key: "undone", kind: "action", params: [], writes: true }];
-  const run = (script) => [{ runScript: { script, input: { id: "=row.id" } } }];
   const due = (extra = {}) => piece({ rows: { script: "due", input: { only: "due" } }, supporting: "=row.words", tick: { checked: "=row.today == true", do: run("done"), undo: run("undone") }, ...extra });
-  const saved = (definition) => checkApp(definition, tables, { scripts }).map((error) => `${error.path}: ${error.message}`);
+  const saved = (definition) => messages(definition, { scripts: SCRIPTS });
   assert.deepEqual(saved(app([due()])), []);
   const screen = expandApp(app([due()]), tables).screens.list;
   assert.deepEqual(screen.data.items_shown, { script: "due", input: { only: "due" } });
@@ -212,9 +215,8 @@ test("a record page piece runs as its record's head, focal value, notices, chips
     ...app([]).screens.item,
     content: [{ type: "record", from: "items", name: "item", subtitle: "=row.aisle", focus: { value: "=row.qty", label: "Left", tone: "=row.qty < 1.0 ? \"danger\" : \"primary\"" }, fields: ["aisle", { field: "bought_on", icon: "clock" }, { value: "=row.qty * 2.0", label: "Twice" }], chips: [{ value: "=row.status", tone: "success" }], notices: [{ text: "Nothing left.", tone: "warning", showIf: "=row.qty < 1.0" }], remove: true, ...extra }]
   });
-  const definition = (screen) => ({ ...app([piece()]), screens: { ...app([piece()]).screens, item: screen } });
-  assert.deepEqual(messages(definition(page())), []);
-  const shown = expandApp(definition(page()), tables).screens.item;
+  assert.deepEqual(messages(withItem(page())), []);
+  const shown = expandApp(withItem(page()), tables).screens.item;
   // The page's own query of its record is the one the piece reads (one read a page), never a second of its own.
   assert.deepEqual([shown.data.item, shown.data.items_record], [{ record: "items", id: "=params.id" }, undefined]);
   assert.deepEqual(shown.content.map((part) => part.type), ["header", "focus", "notice", "row", "grid", "actions", "dialog"]);
@@ -224,28 +226,25 @@ test("a record page piece runs as its record's head, focal value, notices, chips
   assert.deepEqual(shown.content[5].content.map((button) => [button.label, button.confirm ?? null]), [["Edit", null], ["Remove", null]], "Remove asks nothing: Undo follows (D-232)");
   assert.deepEqual(shown.content[6].content[0].fields, ["aisle", "bought_on"], "its edit form asks for the table fields it shows");
   // Its names go to ids and back with the rest, and a misspelt one is named at the piece.
-  assert.deepEqual(toIds(definition(page()), tables).errors, []);
-  assert.deepEqual(messages(definition(page({ fields: ["asile"] }))), ['screens.item.content[0].fields[0]: items has no field "asile". Did you mean "aisle"?']);
+  assert.deepEqual(toIds(withItem(page()), tables).errors, []);
+  assert.deepEqual(messages(withItem(page({ fields: ["asile"] }))), ['screens.item.content[0].fields[0]: items has no field "asile". Did you mean "aisle"?']);
   // Remove goes back to the screen listing the records; a page without its id or a field list is refused.
   const { parent: _parent, ...orphan } = page();
-  assert.deepEqual(messages(definition(orphan)), ['screens.item.content[0].remove: Remove goes back to the screen listing the records: give the screen its "parent".', `screens.item.parent: ${NO_PARENT}`]);
-  assert.deepEqual(messages(definition(page({ fields: [] }))), [`screens.item.content[0].fields: lists what the page shows, each a field's name, { "field", "label"?, "icon"? }, or { "value": "=row.…", "label", "icon"? }.`]);
+  assert.deepEqual(messages(withItem(orphan)), ['screens.item.content[0].remove: Remove goes back to the screen listing the records: give the screen its "parent".', `screens.item.parent: ${NO_PARENT}`]);
+  assert.deepEqual(messages(withItem(page({ fields: [] }))), [`screens.item.content[0].fields: lists what the page shows, each a field's name, { "field", "label"?, "icon"? }, or { "value": "=row.…", "label", "icon"? }.`]);
 });
 
 test("the Builder's tick as a row button over a script's rows is refused for a records piece's tick; a records piece over a script counts as that script's screen", () => {
-  const scripts = [{ key: "due", kind: "source", params: [], writes: false }, { key: "done", kind: "action", params: [], writes: true }, { key: "undone", kind: "action", params: [], writes: true }];
-  const run = (script) => [{ runScript: { script, input: { id: "=row.id" } } }];
   const button = { type: "list", rows: "=data.due", title: "=row.name", trailing: { button: { label: "Watered", icon: "done", do: run("done"), undo: run("undone") } }, empty: "None." };
   const free = app([button], { due: { script: "due", input: {} } });
-  const refused = checkApp(free, tables, { scripts, before: null }).map((error) => `${error.path}: ${error.message}`);
-  assert.deepEqual(refused, [
+  assert.deepEqual(messages(free, { scripts: SCRIPTS, before: null }), [
     `${at}.trailing.button: does something to each row that Undo takes back: that's ticking it off, a checkbox, never a button (D-177). Show these rows with a records piece over the script's rows and its tick: { "type": "records", "kind": "list", "from": "<the table its rows are records of>", "rows": { "script": "…", "input": { … } }, "title": "…", "tick": { "checked": "=row.<done today, true or false>", "do": [{"runScript":{"script":"done","input":{"id":"=row.id"}}}], "undo": [{"runScript":{"script":"undone","input":{"id":"=row.id"}}}] }, "empty": "…" }.`
   ]);
-  assert.deepEqual(checkApp(free, tables, { scripts }).map((error) => error.path), [], "a template keeps its own");
+  assert.deepEqual(checkApp(free, tables, { scripts: SCRIPTS }).map((error) => error.path), [], "a template keeps its own");
   // Two main screens, one a records piece over the script, the other a free list of the same script's rows: one too many.
   const due = piece({ rows: { script: "due" }, tick: { checked: "=row.today == true", do: run("done"), undo: run("undone") } });
   const two = { ...app([due]), navigation: { items: [{ screen: "list", label: "Plants", icon: "check" }, { screen: "today", label: "Due", icon: "box" }] }, screens: { ...app([due]).screens, today: { data: { due: { script: "due", input: { only: "today" } } }, content: [{ type: "list", rows: "=data.due", title: "=row.name", empty: "None." }] } } };
-  assert.deepEqual(checkApp(two, tables, { scripts, before: null }).map((error) => `${error.path}: ${error.message}`), [
+  assert.deepEqual(messages(two, { scripts: SCRIPTS, before: null }), [
     "screens.today: shows the script due again, as the main screen list does: one main screen shows them, a second view of the same records (what's due, the same grouped another way) is that screen's supporting pane ({ \"type\": \"supporting\", ... }) or its headings (\"groupBy\"), never a second main screen in the navigation."
   ]);
 });
@@ -253,7 +252,7 @@ test("the Builder's tick as a row button over a script's rows is refused for a r
 test("a record page's own actions go in its top bar before Edit and Remove, their steps on the shown record", () => {
   const actions = [{ label: "Watered", icon: "done", do: [{ update: { record: "=row", set: { done: true } } }], showIf: "=row.done != true" }];
   const screen = (extra) => ({ ...app([]).screens.item, content: [{ type: "record", from: "items", name: "item", fields: ["aisle"], remove: true, ...extra }] });
-  const definition = (extra) => ({ ...app([piece()]), screens: { ...app([piece()]).screens, item: screen(extra) } });
+  const definition = (extra) => withItem(screen(extra));
   assert.deepEqual(messages(definition({ actions })), []);
   const bar = expandApp(definition({ actions }), tables).screens.item.content.find((part) => part.type === "actions").content;
   assert.deepEqual(bar.map((button) => button.label), ["Watered", "Edit", "Remove"]);
@@ -268,7 +267,7 @@ test("a record page's own actions go in its top bar before Edit and Remove, thei
 test("a record page takes 4 actions of its own in its bar, never 5", () => {
   const step = (label) => ({ label, icon: "done", do: [{ update: { record: "=row", set: { done: true } } }] });
   const screen = (actions) => ({ ...app([]).screens.item, content: [{ type: "record", from: "items", name: "item", fields: ["aisle"], remove: true, actions }] });
-  const definition = (actions) => ({ ...app([piece()]), screens: { ...app([piece()]).screens, item: screen(actions) } });
+  const definition = (actions) => withItem(screen(actions));
   const four = ["Paid", "Packed", "Shipped", "Delivered"].map(step);
   assert.deepEqual(messages(definition(four)), []);
   assert.deepEqual(expandApp(definition(four), tables).screens.item.content.find((part) => part.type === "actions").content.map((button) => button.label), ["Paid", "Packed", "Shipped", "Delivered", "Edit", "Remove"]);
@@ -278,7 +277,7 @@ test("a record page takes 4 actions of its own in its bar, never 5", () => {
 // A record's page may show only its head, focal value, chips and notices: with no rows of fields, it has no grid.
 test("a record piece without fields shows its record without a grid", () => {
   const item = { ...app([]).screens.item, content: [{ type: "record", from: "items", name: "item", focus: { value: "=row.qty", label: "Left" } }] };
-  const definition = { ...app([piece()]), screens: { ...app([piece()]).screens, item } };
+  const definition = withItem(item);
   assert.deepEqual(messages(definition), []);
   const parts = expandApp(definition, tables).screens.item.content.map((part) => part.type);
   assert.deepEqual(parts, ["header", "focus"]);
@@ -306,15 +305,15 @@ test("a records piece on a record's page adds records already linked to it (pres
     { type: "record", from: "items", name: "item", fields: ["aisle"], chips: [{ value: "Out", tone: "danger", showIf: "=row.qty < 1.0" }] },
     { type: "records", kind: "list", from: "notes", where: "=item == params.id", preset: { item: "=params.id" }, name: "note", title: "=row.text", label: "Notes", icon: "notes", open: false, empty: "No notes." }
   ] };
-  const definition = { ...app([piece()]), screens: { ...app([piece()]).screens, item: page } };
-  assert.deepEqual(checkApp(definition, linked).map((error) => `${error.path}: ${error.message}`), []);
+  const definition = withItem(page);
+  assert.deepEqual(messages(definition, undefined, linked), []);
   const shown = expandApp(definition, linked).screens.item.content;
   const add = shown.find((part) => part.type === "dialog" && part.key === "add_notes").content[0];
   assert.deepEqual([add.fields, add.buttons[0].do[0].create.preset], [["text"], { item: "=params.id" }], "the link isn't asked for, it's given");
   assert.equal(shown.find((part) => part.type === "row").content[0].showIf, "=data.item.qty < 1.0");
   assert.deepEqual(toIds(definition, linked).errors, []);
   const wrong = { ...definition, screens: { ...definition.screens, item: { ...page, content: [page.content[0], { ...page.content[1], preset: { iten: "=params.id" } }] } } };
-  assert.deepEqual(checkApp(wrong, linked).map((error) => `${error.path}: ${error.message}`), [
+  assert.deepEqual(messages(wrong, undefined, linked), [
     'screens.item.content[1].preset.iten: notes has no field "iten". Did you mean "item"?',
     'screens.item.content[1].preset: is what every record added here is given, by field: { "<link field>": "=params.id" } on a record\'s page, so a new one belongs to it.'
   ]);

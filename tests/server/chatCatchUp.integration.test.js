@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
-import { plansDuring, queriesDuring, statementsDuring } from "../support/queryCount.mjs";
+import { plansDuring, queriesAndAnswer, statementsDuring } from "../support/queryCount.mjs";
 import { createBotsService } from "../../packages/bots/src/server/botsService.js";
 import { testBot, testHome } from "./testHome.js";
 import { serviceDoubles } from "../support/botDoubles.mjs";
@@ -77,10 +77,7 @@ test("a catch-up reads what's new, and costs the same at 10 messages as at 200",
     assert.equal(newest.length, Math.min(total, 100), "without a cursor, the chat's newest page");
     assert.match(cursor, /^\d+$/u, "and a cursor to catch up from");
     const fresh = await say(knex, row, `News at ${total}`);
-    let caught = null;
-    const count = await queriesDuring(knex, async () => {
-      caught = await service.chat.messages(row.conversation_id, { since: cursor }, as(owner));
-    });
+    const { answer: caught, queries: count } = await queriesAndAnswer(knex, () => service.chat.messages(row.conversation_id, { since: cursor }, as(owner)));
     assert.ok(caught.messages.some((message) => message.id === fresh), `the new message arrives at ${total}`);
     assert.equal(caught.messages.at(-1).id, fresh, "in order, last");
     assert.match(caught.cursor, /^\d+$/u);
@@ -233,14 +230,8 @@ test("one chat's row and the chat list cost the same at 10 messages as at 200", 
     await fill(knex, inChat(row, owner), total);
     const latest = `Latest at ${total}`;
     await say(knex, row, latest);
-    let listed = null;
-    let list = null;
-    const one = await queriesDuring(knex, async () => {
-      listed = (await service.chats.get(row.conversation_id, as(owner))).chat;
-    });
-    const all = await queriesDuring(knex, async () => {
-      list = await service.chats.list({}, as(owner));
-    });
+    const { answer: { chat: listed }, queries: one } = await queriesAndAnswer(knex, () => service.chats.get(row.conversation_id, as(owner)));
+    const { answer: list, queries: all } = await queriesAndAnswer(knex, () => service.chats.list({}, as(owner)));
     assert.equal(listed.latest?.preview, latest, "the chat's preview is its latest message");
     assert.deepEqual(list.chats.find((entry) => entry.id === listed.id), listed, "the same as the list shows it");
     return { one, all };

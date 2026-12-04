@@ -1,23 +1,14 @@
-import { createSSRApp, h } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it } from "vitest";
-import { theme } from "../../src/theme/index.js";
 import { APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
 import AppNode from "../../src/components/apps/AppNode.vue";
 import AppCelebration from "../../src/components/apps/AppCelebration.vue";
+import { rendered } from "./ssrRendered.js";
 
 // A progress bar (D-143): its value out of its most, as a whole percentage the bar and its words show, kept between 0
 // and 100 whatever the numbers; nothing done yet (or nothing to do) is 0%.
 const runtime = { data: {}, loading: new Set(), evaluate: (value) => (typeof value === "string" ? Number(value.replace(/^=/u, "")) : value), queryTable: () => null };
 
-async function render(component, props) {
-  const app = createSSRApp({ render: () => h(component, props) });
-  app.provide(APP_SCREEN_KEY, runtime);
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  return renderToString(app);
-}
+const render = async (component, props) => (await rendered(component, props, undefined, { provide: { [APP_SCREEN_KEY]: runtime } })).html;
 const percentOf = (html) => /aria-valuenow="(\d+)"/u.exec(html)?.[1];
 
 describe("an app's progress bar", () => {

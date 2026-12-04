@@ -3,10 +3,10 @@ import test from "node:test";
 import { checkApp } from "../../packages/apps/src/shared/check.js";
 import { toIds, toNames } from "../../packages/apps/src/shared/definitions.js";
 import { expandLines } from "../../packages/apps/src/shared/lines.js";
+import { field } from "../support/appFields.mjs";
 
 // Line items (D-140): one part stands for a list of the shown record's child records with Edit and Remove, an add form
 // linked to the record and an edit dialog; the save check names what a lines part needs, and names and ids translate.
-const field = (id, key, type, options = {}) => ({ id, key, label: key, type, options, obsolete: false });
 const tables = [
   { id: "t_inv", key: "invoices", label: "Invoices", obsolete: false, titleFieldId: "f_no", fields: [field("f_no", "number", "text"), field("f_client", "client", "text")] },
   {

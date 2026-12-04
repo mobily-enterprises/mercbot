@@ -55,7 +55,7 @@ test("Gmail: sorting several emails is one change for them all, the bin one a me
     "/batchModify": [204, null],
     "/trash": [200, {}]
   });
-  const context_ = {
+  const turn = {
     integrations: {
       reachableAccounts: async () => [{ id: "1", pluginId: "gmail", status: "connected", label: "pat@example.com", userId: "5" }],
       connections: { accessToken: async () => accessOf("token") }
@@ -63,15 +63,15 @@ test("Gmail: sorting several emails is one change for them all, the bin one a me
     call: {}
   };
   const ids = Array.from({ length: 30 }, (_, index) => `m${index}`);
-  const moved = await MAIL_ACTIONS["organise_email.move"].run(context_, { action: "move", ids, label: "Receipts" });
+  const moved = await MAIL_ACTIONS["organise_email.move"].run(turn, { action: "move", ids, label: "Receipts" });
   assert.deepEqual([moved.body.text, moved.result], ["Moved to Receipts: 30 emails", { ids }]);
   const posts = () => calls.filter((call) => call.method === "POST").map((call) => [call.url.replace(/^.*\/gmail\/v1\/users\/me/u, ""), call.body]);
   assert.deepEqual(posts(), [["/messages/batchModify", { ids, addLabelIds: ["Label_7"], removeLabelIds: ["INBOX"] }]], "one request for 30 emails");
   calls.length = 0;
-  await MAIL_ACTIONS["organise_email.archive"].run(context_, { action: "archive", ids: ["m1", "m2"], undo: true });
+  await MAIL_ACTIONS["organise_email.archive"].run(turn, { action: "archive", ids: ["m1", "m2"], undo: true });
   assert.deepEqual(posts(), [["/messages/batchModify", { ids: ["m1", "m2"], addLabelIds: ["INBOX"], removeLabelIds: [] }]]);
   calls.length = 0;
-  await MAIL_ACTIONS["organise_email.bin"].run(context_, { action: "bin", ids: ["m1", "m2"] });
+  await MAIL_ACTIONS["organise_email.bin"].run(turn, { action: "bin", ids: ["m1", "m2"] });
   assert.deepEqual(posts().map(([url]) => url), ["/messages/m1/trash", "/messages/m2/trash"], "Gmail bins a message at a time");
 });
 

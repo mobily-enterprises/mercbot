@@ -12,8 +12,8 @@ import { GATEWAY_INSIDE, PROXY_ENV, START_FORWARDER, sandboxGateway, startGatewa
 import { internetLimits } from "./internetUsage.js";
 import { secretMask } from "./secretMask.js";
 import {
-  ensureMountPoints, everyFreeTick, folderMount, platformFlags, runSandboxed, runsc, sandboxMemory, sandboxPlace, sandboxSpec,
-  shellAvailable, sweepSandboxes, toolsDir
+  everyFreeTick, folderMount, removeSandbox, runCommand, runSandboxed, runsc, sandboxMemory, sandboxPlace, sandboxSpec,
+  shellAvailable, sweepSandboxes, toolsDir, writeBundle
 } from "./gvisor.js";
 
 const run = promisify(execFile);
@@ -154,6 +154,18 @@ function withNotes(text, notes) {
   return notes.length ? [text.replace(/\s+$/u, ""), notes.join("\n")].filter(Boolean).join("\n\n") : text;
 }
 
+/**
+ * What a command's result says of its output once it has ended, each with its gateway's notes after it (withNotes): the
+ * text shown, whether it was cut, and the whole of it when it was (outputBuffer's `full`).
+ */
+function endedOutput(output, notes) {
+  return {
+    output: withNotes(output.text, notes),
+    truncated: output.truncated,
+    full: output.full === null ? null : withNotes(output.full, notes)
+  };
+}
+
 /** Keeps the first and the last part of a long output, and the whole of it up to `outputFull`. */
 function outputBuffer(limits) {
   let head = "";
@@ -247,12 +259,7 @@ function execute({ env, dirs, script, maxSeconds, limits, readOnly, gateway: sta
     })
     .then((result) => {
       output.add(mask.flush());
-      return {
-        ...result,
-        output: withNotes(output.text, notes),
-        truncated: output.truncated,
-        full: output.full === null ? null : withNotes(output.full, notes)
-      };
+      return { ...result, ...endedOutput(output, notes) };
     });
   return { done, kill: (reason) => started.then((job) => job.kill(reason), () => {}), output };
 }
@@ -265,23 +272,11 @@ function execute({ env, dirs, script, maxSeconds, limits, readOnly, gateway: sta
  */
 export async function gvisorProcess({ runtimeEnv, dirs, args, cwd, env, mounts, readOnly }) {
   await sweepSandboxes(runtimeEnv);
-  const { id, dir: runDir, state } = sandboxPlace("app");
+  const place = sandboxPlace("app");
   const spec = bundle({ runtimeEnv, dirs, args, cwd, env, mounts, readOnly, limits: LIMITS, rootReadOnly: true });
-  await ensureMountPoints(spec, () => fs.rm(runDir, { recursive: true, force: true }));
-  await fs.mkdir(state, { recursive: true });
-  await fs.writeFile(path.join(runDir, "config.json"), JSON.stringify(spec));
-  const [command, runArgs] = runsc(runtimeEnv, [
-    "--rootless", "--network=none", "--ignore-cgroups", "--overlay2=root:memory", ...platformFlags(runtimeEnv),
-    "--root", state, "run", "--bundle", runDir, id
-  ]);
-  return {
-    command,
-    args: runArgs,
-    async stop() {
-      await run(...runsc(runtimeEnv, ["--root", state, "delete", "-force", id]), { timeout: 30000 }).catch(() => {});
-      await fs.rm(runDir, { recursive: true, force: true }).catch(() => {});
-    }
-  };
+  await writeBundle(place, spec, () => fs.rm(place.dir, { recursive: true, force: true }));
+  const [command, runArgs] = runCommand(runtimeEnv, place);
+  return { command, args: runArgs, stop: () => removeSandbox(runtimeEnv, place) };
 }
 
 // How the session's tmux looks: no status bar, and each pane titled.
@@ -347,14 +342,7 @@ function executeIn(session, { env, script, why, maxSeconds, limits }) {
       if (!killed && exitCode === 137 && seconds >= maxSeconds - 1) killed = "time";
       const notes = session.gateway.notes();
       session.gateway.begin();
-      resolve({
-        exitCode,
-        output: withNotes(output.text, notes),
-        truncated: output.truncated,
-        full: output.full === null ? null : withNotes(output.full, notes),
-        seconds: Math.round(seconds * 10) / 10,
-        killed
-      });
+      resolve({ exitCode, ...endedOutput(output, notes), seconds: Math.round(seconds * 10) / 10, killed });
     };
     child.on("error", (error) => {
       output.add(`\n${error.message}`);
@@ -719,7 +707,8 @@ export function createShell({
     let dirs = await store.prepare(place);
     dirs = { ...dirs, runs: await store.runsFolder(key), work: await store.work.folder(key) };
     await sweepSandboxes(env);
-    const { id, dir: runDir, state } = sandboxPlace("session");
+    const sandbox = sandboxPlace("session");
+    const { id, dir: runDir, state } = sandbox;
     // Its gateway (D-126) serves the bot's commands in it and the person's shell, until the session ends, within the
     // commands' internet limits, counted for the bot and its home (D-127).
     const gatewayDir = path.join(runDir, "gateway");
@@ -729,14 +718,9 @@ export function createShell({
     });
     const spec = bundle({ runtimeEnv: env, dirs, script: SESSION, limits, term: "xterm-256color", label, gateway: gatewayDir });
     // Refused, the session leaves nothing open: its gateway closes and its folder goes.
-    await ensureMountPoints(spec, () => Promise.allSettled([sessionGateway.close(), fs.rm(runDir, { recursive: true, force: true })]));
-    await fs.mkdir(state, { recursive: true });
-    await fs.writeFile(path.join(runDir, "config.json"), JSON.stringify(spec));
+    await writeBundle(sandbox, spec, () => Promise.allSettled([sessionGateway.close(), fs.rm(runDir, { recursive: true, force: true })]));
     await new Promise((resolve) => {
-      const child = spawn(...runsc(env, [
-        "--rootless", "--network=none", "--ignore-cgroups", "--overlay2=root:memory", "--host-uds=open", ...platformFlags(env),
-        "--root", state, "run", "--detach", "--bundle", runDir, id
-      ]), { stdio: "ignore" });
+      const child = spawn(...runCommand(env, sandbox, { flags: ["--host-uds=open"], detach: true }), { stdio: "ignore" });
       child.on("error", resolve);
       child.on("close", resolve);
     });

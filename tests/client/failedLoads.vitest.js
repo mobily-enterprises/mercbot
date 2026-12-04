@@ -1,9 +1,5 @@
-import { createSSRApp, h } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
+import { PLACE_ALERT as ALERT, rendered } from "./ssrRendered.js";
 
 // A settings section whose read failed says so where it would have been, in the server's words when it refused, with
 // Try again: never a blank area that waits forever, nor the words of an empty list. Its read stands in (`api`).
@@ -20,19 +16,12 @@ const { default: MercbotSettingsTemplates } = await import("../../src/components
 /** The section's words once its read has failed, and the failures it handed the shell. */
 async function failedSection(component, { settled, start = () => {} }) {
   const failures = [];
-  const app = createSSRApp({ render: () => h(component, { onFailure: (error) => failures.push(error) }) });
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  app.mixin({
-    async serverPrefetch() {
-      if (this.$.type !== component) return;
-      start(this.$.setupState);
-      await vi.waitFor(() => expect(settled(this.$.setupState)).toBe(true));
-    }
+  const { html, text } = await rendered(component, { onFailure: (error) => failures.push(error) }, async (setup) => {
+    start(setup);
+    await vi.waitFor(() => expect(settled(setup)).toBe(true));
   });
-  const html = (await renderToString(app)).replaceAll("&#39;", "'");
-  return { html, text: html.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim(), failures };
+  return { html, text, failures };
 }
-const ALERT = /class="v-alert[^"]*v-alert--density-compact[^"]*v-alert--variant-tonal/u;
 const OFFLINE = Object.assign(new TypeError("Failed to fetch"), { status: 0 });
 const refused = (message) => Object.assign(new Error(message), { status: 403 });
 

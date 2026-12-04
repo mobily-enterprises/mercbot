@@ -9,10 +9,10 @@ import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { promisify } from "node:util";
-import { createFileStore } from "../../../packages/files/src/server/fileStore.js";
 import { startGateway } from "../../../packages/files/src/server/gateway.js";
 import { __testables, createShell } from "../../../packages/files/src/server/shell.js";
 import { moduleClock } from "../../support/moduleClock.mjs";
+import { fileStoreIn } from "../../support/tempFolder.mjs";
 import { toolboxSkip } from "../../support/toolbox.mjs";
 import { testServerEnv } from "../../support/testEnv.mjs";
 
@@ -143,7 +143,7 @@ before(async () => {
     ["db.example.test:5432", { address: "127.0.0.1", port: tcpPort }],
     ["mail.example.test:587", { address: "127.0.0.1", port: mailPort }]
   ]);
-  const store = createFileStore({ root: "", fallback: path.join(dir, "files"), ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  const store = fileStoreIn(path.join(dir, "files"));
   const rows = new Map();
   const runs = {
     begin: async (workspaceId, fields) => {

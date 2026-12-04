@@ -3,7 +3,7 @@ import test, { after } from "node:test";
 import { createBotLibrary } from "../../packages/bots/src/server/botLibrary.js";
 import { memberOptions } from "../support/botRecords.mjs";
 import { seedChat, seedMessage } from "../support/chatFixtures.mjs";
-import { queriesDuring, statementsDuring } from "../support/queryCount.mjs";
+import { queriesAndAnswer, queriesDuring, statementsDuring } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { seedHome, startSurfaces } from "./surfaceKit.mjs";
 
@@ -253,8 +253,7 @@ test("typed search answers the 20 routines whose letters come earliest, in the s
   })));
   await grow(0, 3);
   const searched = async () => {
-    let answer;
-    const statements = await queriesDuring(knex, async () => { answer = await kit.library.search("rpt", as("anna")); });
+    const { answer, queries: statements } = await queriesAndAnswer(knex, () => kit.library.search("rpt", as("anna")));
     return { names: answer.routines.map((entry) => entry.name), statements };
   };
   const few = await searched();

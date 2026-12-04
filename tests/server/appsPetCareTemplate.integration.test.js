@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { appsHome } from "../support/appsHome.mjs";
-import { oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
+import { asOwner, day, oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
 
 // Pet care, remade on the ready-made pieces: an app made from the old template (pets in a table, care in a table and a
 // calendar) takes the new version with Has updates and keeps every record exactly as it was, each now in the right
@@ -10,10 +10,9 @@ import { oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
 const BEFORE = await templateBefore("petCareTemplateBefore.json");
 
 test("an app on the old Pet care takes the new one and keeps its pets and care, each where it belongs", async (context) => {
-  const { home, ctx, app, takeUpdate } = await oldTemplateApp(context, { key: "pet_care", slug: "pet-care-update", before: BEFORE });
+  const { home, ctx, app, takeUpdate, records } = await oldTemplateApp(context, { key: "pet_care", slug: "pet-care-update", before: BEFORE });
   const { gate } = home.apps;
   const weighed = (days) => new Date(Date.now() + days * 86400000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-  const day = (days) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
   const rex = await gate.create(ctx, "pets", { name: "Rex", species: "Dog", breed: "Collie", birthday: "2019-04-02", microchip: "985112000000001" });
   await gate.create(ctx, "pets", { name: "Mittens", species: "Cat" });
   await gate.create(ctx, "pet_care_events", { pet: rex.id, on: day(-33), kind: "Flea and worm", next_due: day(-3), cost: 1800 });
@@ -21,7 +20,7 @@ test("an app on the old Pet care takes the new one and keeps its pets and care, 
   await gate.create(ctx, "pet_care_events", { pet: rex.id, on: day(-120), kind: "Medicine", next_due: day(-60) });
   await gate.create(ctx, "pet_care_events", { pet: rex.id, on: day(-20), kind: "Weigh-in", weight_kg: 21.5 });
   await gate.create(ctx, "pet_care_events", { pet: rex.id, on: day(-5), kind: "Weigh-in", weight_kg: 22 });
-  const before = { pets: (await gate.read(ctx, "pets")).records, care: (await gate.read(ctx, "pet_care_events")).records };
+  const before = await records(["pets", "pet_care_events"]);
 
   const result = await takeUpdate();
   assert.deepEqual(result, { updated: true, forked: false }, JSON.stringify(result));
@@ -29,8 +28,8 @@ test("an app on the old Pet care takes the new one and keeps its pets and care, 
   const events = (await home.apps.registry.loadTables(home.options)).find((table) => table.key === "pet_care_events");
   const kept = { [events.fields.find((field) => field.key === "due_before").id]: null };
   assert.deepEqual(
-    { pets: (await gate.read(ctx, "pets")).records, care: (await gate.read(ctx, "pet_care_events")).records },
-    { pets: before.pets, care: before.care.map((record) => ({ ...record, ...kept })) },
+    await records(["pets", "pet_care_events"]),
+    { pets: before.pets, pet_care_events: before.pet_care_events.map((record) => ({ ...record, ...kept })) },
     "every record exactly as it was"
   );
   const query = async (screen, name, params = {}) => home.apps.runtime.query(ctx, { slug: app.slug, screen, query: name, params });
@@ -59,14 +58,12 @@ test("an app on the old Pet care takes the new one and keeps its pets and care, 
 // the date the tick cleared, on each screen a reminder is ticked on.
 test("unticking a reminder puts back the date its tick cleared", async (context) => {
   const home = await appsHome(context, { slug: "pet-care-untick" });
-  await home.knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: home.userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
-  const ctx = home.ctx({ type: "person", id: String(home.userId), name: "Pat" });
+  const ctx = await asOwner(home);
   const { app } = await home.apps.installTemplate(ctx, "pet_care");
   await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
   const { gate, runtime, registry } = home.apps;
   const dueId = (await registry.loadTables(home.options)).find((table) => table.key === "pet_care_events").fields.find((field) => field.key === "next_due").id;
   const rex = await gate.create(ctx, "pets", { name: "Rex", species: "Dog" });
-  const day = (days) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
   for (const [screen, place, params] of [["care", "content/0", {}], ["pet", "content/7", { id: String(rex.id) }], ["pets", "content/2/content/1", {}]]) {
     const care = await gate.create(ctx, "pet_care_events", { pet: rex.id, on: day(-355), kind: "Vaccination", next_due: day(10) });
     const press = (part) => runtime.action(ctx, { slug: app.slug, version: "live", screen, path: `${place}/leading/checkbox/${part}`, row: care.id, params });

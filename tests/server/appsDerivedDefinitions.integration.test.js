@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { performance } from "node:perf_hooks";
 import { appsHome } from "../support/appsHome.mjs";
+import { ownerMember } from "../support/homeMembers.mjs";
 
 // What a screen request works out from its app's version (the speed pass, apps.js createDerivedDefinitions): the
 // definition by names and as its screens run is worked out once per server while the version's row and the home's
@@ -13,7 +14,7 @@ assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match 
 
 test("a version's running definition is worked out once while it and the home's tables stay the same", async (context) => {
   const home = await appsHome(context, { slug: "derived-defs" });
-  await home.knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: home.userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
+  await ownerMember(home);
   const ctx = home.ctx({ type: "person", id: String(home.userId), name: "Pat" });
   const { apps, registry } = home.apps;
   const { app, errors } = await home.apps.installTemplate(ctx, "learn_to_program", {});

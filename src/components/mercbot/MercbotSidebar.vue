@@ -52,7 +52,6 @@ const railLabel = (item) => `${railName(item)}${item.unread ? ", unread" : ""}`;
 // The footer: the account's avatar, a square Skills button and a wide Connect apps pill with its name and app icons,
 // always: a name shown only on hover is never seen on a touch screen (UX pass). The name always shows whole: the icons
 // leave when the pill is too narrow for both (D-242). The account's name is in its menu.
-const appsWide = true;
 const appIcons = ["$calendarToday", "$mail", "$description"];
 // The person's pinned apps, the list's Apps section above People (the person, 28 Nov: not in the top row, which keeps
 // the home's name its room).
@@ -61,7 +60,6 @@ const { pinned: pinnedApps, open: openApp, press: pressApp, letGo: letGoApp } = 
 // The Apps heading's + goes to BotApp Center's Get BotApps (D-202).
 const router = useRouter();
 const paths = usePaths();
-
 </script>
 
 <template>
@@ -145,7 +143,7 @@ const paths = usePaths();
         :display-name="displayName"
         :initials="initials"
         :picture="picture"
-        :collapsed="appsWide"
+        collapsed
         @shortcuts="emit('command', { name: 'openShortcuts' })"
         @about="emit('command', { name: 'openAbout' })"
         @settings="emit('command', { name: 'openSettings' })"
@@ -160,21 +158,11 @@ const paths = usePaths();
       </MercbotTooltip>
       <MercbotTooltip text="Connect apps">
         <template #default="{ props: tooltipProps }">
-          <button
-            v-bind="tooltipProps"
-            type="button"
-            class="mb-apps"
-            :class="appsWide ? 'mb-apps--named' : 'mb-apps--square'"
-            aria-label="Connect apps"
-            @click="emit('connect-apps')"
-          >
-            <template v-if="appsWide">
-              <span class="mb-apps__label">Connect apps</span>
-              <span class="mb-apps__icons">
-                <v-icon v-for="icon in appIcons" :key="icon" :icon="icon" size="12" />
-              </span>
-            </template>
-            <v-icon v-else icon="$dashboardCustomize" size="16" />
+          <button v-bind="tooltipProps" type="button" class="mb-apps mb-apps--named" aria-label="Connect apps" @click="emit('connect-apps')">
+            <span class="mb-apps__label">Connect apps</span>
+            <span class="mb-apps__icons">
+              <v-icon v-for="icon in appIcons" :key="icon" :icon="icon" size="12" />
+            </span>
           </button>
         </template>
       </MercbotTooltip>
@@ -426,10 +414,6 @@ const paths = usePaths();
   padding: 0;
   border-radius: 8px;
   color: rgb(var(--v-theme-on-surface-variant));
-}
-
-.mb-apps--square + .mb-apps--square {
-  margin-left: 0;
 }
 
 /* Connect apps measures itself, so its icons leave before its name is cut (at the default sidebar width). */

@@ -2,14 +2,13 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { SETTLE_MS } from "../../packages/files/src/server/fileMoves.js";
 import { FILE_MOVES, passTestPreviewTimeout } from "../support/testPreviewClock.mjs";
-import { connectTestDb, expect, expectRefusal, openShell, test, type Page, keepShot } from "./harness";
+import { HOME, connectTestDb, expect, expectRefusal, openShell, settingsFromPalette, test, type Page, keepShot } from "./harness";
 
 // A home's files kept in Google Drive (D-80), on the Test Preview target, whose Google is a local stand-in
 // (tests/support/fakeDrive.mjs): from Settings → Files the owner connects a Google Drive account in Connect apps and
 // moves the home's files there; once the account needs signing in again, Settings and the Files page say so, and
 // Sign in again brings it back. The mount itself, and a refused renewal signing the account out, are proven in the
 // server and toolbox tests (driveStorage.integration.test.js, tests/server/toolbox/driveMount.toolbox.js).
-const HOME = "/w/you";
 const ACCOUNT = "pat@example.com";
 // Every move runs rclone, which the Test Preview takes from the toolbox, else from PATH (remoteMounts.js): without it a
 // move stops at once ("couldn't read the files where they are now"), so this test waits for a host with it, as
@@ -21,9 +20,7 @@ test.describe.configure({ mode: "serial" });
 test.use({ apiGuard: true });
 
 async function openFilesSettings(page: Page) {
-  await page.keyboard.press("Control+k");
-  await page.keyboard.type("Settings: Files");
-  await page.keyboard.press("Enter");
+  await settingsFromPalette(page, "Files");
   const settings = page.getByRole("dialog", { name: "Settings" });
   await expect(settings.getByText("Where this home keeps its files")).toBeVisible();
   return settings;

@@ -1,6 +1,7 @@
-import { h, provide, reactive } from "vue";
+import { reactive } from "vue";
 import { describe, expect, it, vi } from "vitest";
-import { bareMount } from "./bareMount.js";
+import { bareMountChild } from "./bareMount.js";
+import { promiseSteps } from "./settle.js";
 import { MERCBOT_CHAT_KEY } from "../../src/components/mercbot/shellChat.js";
 
 // A chat's computer in its details and in a direct chat's bot card (D14, D16, D-197) reads its status again each time the
@@ -17,21 +18,12 @@ vi.mock("../../src/components/mercbot/computerApi.js", () => ({
 vi.mock("../../src/components/mercbot/MercbotChatComputer.vue", () => ({ default: { render: () => null } }));
 
 const { default: MercbotChatComputers } = await import("../../src/components/mercbot/MercbotChatComputers.vue");
-const settle = async () => {
-  for (let tick = 0; tick < 10; tick += 1) await Promise.resolve();
-};
 const CHEF = { chatBotId: "70", botId: "7", name: "Chef", color: "#E65100", shape: "cloud", archived: false };
 
 /** The computer's part mounted with props the test changes as the shell would; `part()` is its own refs. */
 function mountPart(props) {
-  let instance = null;
-  const mounted = bareMount({
-    setup() {
-      provide(MERCBOT_CHAT_KEY, { appendMessages: () => {}, reportFailure: () => {} });
-      return () => h(MercbotChatComputers, { ...props, ref: (found) => { if (found) instance = found.$; } });
-    }
-  });
-  return { part: () => instance.setupState, unmount: mounted.unmount };
+  const mounted = bareMountChild(MercbotChatComputers, () => props, { [MERCBOT_CHAT_KEY]: { appendMessages: () => {}, reportFailure: () => {} } });
+  return { part: mounted.state, unmount: mounted.unmount };
 }
 
 describe("a chat's computer read again", () => {
@@ -40,12 +32,12 @@ describe("a chat's computer read again", () => {
     const props = reactive({ chat: { id: "9", people: [], bots: [CHEF] }, me: "2", computerNews: {} });
     const computer = mountPart(props);
     props.computerNews = { 9: 1 };
-    await settle();
+    await promiseSteps();
     expect(reads.map((read) => read.chatId)).toEqual(["9", "9"]);
     reads[1].answer({ state: "awake", control: { userId: "2", name: "Ben" }, signIns: [] });
-    await settle();
+    await promiseSteps();
     reads[0].answer({ state: "asleep", control: null, signIns: [] });
-    await settle();
+    await promiseSteps();
     expect(computer.part().status).toEqual({ state: "awake", control: { userId: "2", name: "Ben" }, signIns: [] });
     computer.unmount();
   });
@@ -55,12 +47,12 @@ describe("a chat's computer read again", () => {
     resets.length = 0;
     const props = reactive({ chat: { id: "9", people: [], bots: [CHEF] }, me: "2", computerNews: {} });
     const computer = mountPart(props);
-    await settle();
+    await promiseSteps();
     const resetting = computer.part().reset();
     reads[0].answer({ state: "awake", control: { userId: "1", name: "Anna" }, signIns: [] });
     resets[0].answer({ state: "asleep", control: null, signIns: [] });
     await resetting;
-    await settle();
+    await promiseSteps();
     expect(computer.part().status).toEqual({ state: "asleep", control: null, signIns: [] });
     computer.unmount();
   });
@@ -70,12 +62,12 @@ describe("a chat's computer read again", () => {
     resets.length = 0;
     const props = reactive({ chat: { id: "9", people: [], bots: [CHEF] }, me: "2", computerNews: {} });
     const computer = mountPart(props);
-    await settle();
+    await promiseSteps();
     const resetting = computer.part().reset();
     resets[0].answer({ state: "asleep", control: null, signIns: [] });
     await resetting;
     reads[0].answer({ state: "awake", control: { userId: "1", name: "Anna" }, signIns: [] });
-    await settle();
+    await promiseSteps();
     expect(computer.part().status).toEqual({ state: "asleep", control: null, signIns: [] });
     computer.unmount();
   });

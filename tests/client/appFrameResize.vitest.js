@@ -1,6 +1,7 @@
 import { reactive, ref } from "vue";
 import { expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { promiseSteps } from "./settle.js";
 
 // An app's frame as the window crosses the expanded width (a tablet turned, a window narrowed to a phone's): the list
 // pane and the supporting pane come and go (D-170), and the screen on show stays the same screen, so a dialog open on it
@@ -71,24 +72,21 @@ vi.mock("../../src/components/apps/appsApi.js", () => ({
 }));
 
 const { default: AppFrame } = await import("../../src/components/apps/AppFrame.vue");
-const settle = async () => {
-  for (let tick = 0; tick < 10; tick += 1) await Promise.resolve();
-};
 
 it("keeps the screen on show, and its open add form, as the window crosses a phone's width and back", async () => {
   calls.route = reactive({ params: { workspaceSlug: "home", slug: "todos", path: [] }, query: {}, fullPath: "/w/home/apps/todos", path: "/w/home/apps/todos" });
   const frame = bareMount(AppFrame);
-  await settle();
+  await promiseSteps();
   const shown = frame.setup.runtime;
   shown.dialogs["dialog:add"] = true;
   const drawn = frame.setup.runs;
   calls.queries.length = 0;
   calls.width.value = 390;
   calls.smAndDown.value = true;
-  await settle();
+  await promiseSteps();
   calls.width.value = 1280;
   calls.smAndDown.value = false;
-  await settle();
+  await promiseSteps();
   expect([frame.setup.runtime === shown, frame.setup.runs, shown.dialogs["dialog:add"], calls.queries]).toEqual([true, drawn, true, []]);
   frame.unmount();
 });

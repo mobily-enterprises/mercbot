@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { nextTurn } from "./settle.js";
 
 // Reads that failed and say so, with Try again, which reads again: Settings → Spending's card, a template's page and a
 // shared bot's page. A template that isn't there (a 404) says so, with nothing to try again. The routes are stand-ins
@@ -31,14 +32,13 @@ vi.mock("../../src/components/mercbot/MercbotAvatar.vue", () => none);
 const { default: AccountSettingsUsageSection } = await import("../../src/components/account/settings/AccountSettingsUsageSection.vue");
 const { default: TemplatePage } = await import("../../src/components/templates/TemplatePage.vue");
 const { default: TemplateShare } = await import("../../src/components/templates/TemplateShare.vue");
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** `component` mounted with its first read failing with `status`; its refs once that failure is in. */
 async function failedOnce(component, status) {
   server.fails = [status];
   server.reads = 0;
   const mounted = bareMount(component);
-  await settle();
+  await nextTurn();
   return mounted;
 }
 

@@ -419,8 +419,7 @@ export function buildTools({
       signedIn
     })
     : null;
-  if (signIns) Object.assign(tools, signIns.tools);
-  if (signIns) Object.assign(tools, buildCodingTools({ computer, computerId, before, inTime, untrusted, signedIn, userId }));
+  if (signIns) Object.assign(tools, signIns.tools, buildCodingTools({ computer, computerId, before, inTime, untrusted, signedIn, userId }));
   // A room with others the bot proposes on a card (D-122): only in the person's own turn, who answers it.
   if (theirOwnTurn) Object.assign(tools, buildRoomTools({ records, seat, call, attempt, builderId }));
   Object.assign(

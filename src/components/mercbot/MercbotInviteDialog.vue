@@ -1,6 +1,5 @@
 <script setup>
 import { computed, ref, watch } from "vue";
-import { useDisplay } from "vuetify";
 import SelectField from "@jskit-ai/http-web/client/components/SelectField";
 import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotPill from "./MercbotPill.vue";
@@ -8,6 +7,7 @@ import { chatTitle } from "./chatView.js";
 import { inviteChoices } from "./chatMenus.js";
 import { initialsOf } from "./messageAuthors.js";
 import { useReturnFocus } from "./useReturnFocus.js";
+import { usePhone } from "./usePhone.js";
 
 // Invite (plan 4.6), from a room's header and right after a private room is made: the home's people and bots not in it
 // yet, picked as chips in one field that filters as the person types. A room's people invite people and bots ("Invite"):
@@ -27,8 +27,7 @@ const props = defineProps({
 });
 const emit = defineEmits(["add"]);
 
-const display = useDisplay();
-const phone = computed(() => display.width.value < 600);
+const phone = usePhone();
 const picked = ref([]);
 watch(open, (value) => {
   if (value) picked.value = [];

@@ -9,10 +9,11 @@ import { ownedHandles, startIntegrations } from "../support/ownedHandles.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { testBot } from "./testHome.js";
 import { startBotsService, turnDoubles } from "../support/botDoubles.mjs";
-import { claimedWork, memberOptions, startBotParts, startBotRecordsWithAccount } from "../support/botRecords.mjs";
+import { claimedWork, memberOptions, startBotParts } from "../support/botRecords.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { accessOf } from "../support/appKey.mjs";
 import { setTestSettings, testFeatureEnv, testServerEnv } from "../support/testEnv.mjs";
+import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
 
 // Disposable machines (D-19), against the disposable test database: a bot's browser state comes
 // back on another machine, and repeated sends and replies don't double up. Each test's bot is in its direct chat with
@@ -25,8 +26,9 @@ const { createBrowserState } = await import("../../packages/computer/src/server/
 const { toModelHistory } = await import("../../packages/bots/src/server/botAgent.js");
 const { COMPUTER_OWNS } = await import("../../packages/computer/src/server/ComputerFeature.js");
 const { createComputerRecords } = await import("../../packages/computer/src/server/computerRecords.js");
-const { createFileStore } = await import("../../packages/files/src/server/fileStore.js");
 const { PICTURES_NOT_SET_UP } = await import("../../packages/bots/src/server/pictureMaker.js");
+const { buildTools } = await import("../../packages/bots/src/server/botTools.js");
+const { saveLogin } = await import("../../packages/bots/src/server/vaultLogins.js");
 
 async function setup(context) {
   const knex = await connectTestDatabase();
@@ -42,7 +44,11 @@ async function setup(context) {
   const parts = await startBotParts(knex, cleanup);
   /** The person's request in the bot's home, as the bots routes make its options. */
   const as = (person) => memberOptions({ userId: person, homeId: bot.workspace_id });
-  return { knex, parts, as, userId, bot, cleanup, seat: seatOf(bot, userId) };
+  /** The bots service on these parts, every action allowed and every reply "ok" unless `options` says otherwise. */
+  const start = (options = {}) => startBotsService(cleanup, { knex, ...parts, approvals: { decide: async () => "allow" }, reply: async () => ({ text: "ok", transcript: [] }), ...options });
+  /** A message the bot posts in its chat (a card, a line it said), as its row. */
+  const botPosts = async (kind, body) => (await knex("messages").insert({ workspace_id: bot.workspace_id, conversation_id: bot.conversation_id, author_bot_id: bot.id, role: "bot", kind, body }).returning("*"))[0];
+  return { knex, parts, as, userId, bot, cleanup, seat: seatOf(bot, userId), start, botPosts };
 }
 
 /** The bot's seat in its direct chat, as a turn's tools are given it, working for `userId`. */
@@ -74,8 +80,8 @@ async function connectAppsReads(knex, context, catalogue) {
 test("a bot's browser profile and newer cookies come back on another machine", async (context) => {
   const { knex, bot, cleanup } = await setup(context);
   // The saved browser is sealed files on the shared volume, never in the database (D-50).
-  const volume = await mkdtemp(path.join(os.tmpdir(), "mercbot-volume-"));
-  const store = createFileStore({ root: "", fallback: volume, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  const volume = await tempFolder(context, "mercbot-volume-");
+  const store = fileStoreIn(volume);
   // The saved browsers' records as the computers keep them, in the bot's home.
   const { resources, systemContext } = (await ownedHandles(knex, cleanup, { "mercbot.computer": COMPUTER_OWNS })).features["mercbot.computer"];
   const records = createComputerRecords({
@@ -84,9 +90,8 @@ test("a bot's browser profile and newer cookies come back on another machine", a
     homeOf: async () => String(bot.workspace_id)
   });
   const state = createBrowserState({ records, env: testFeatureEnv, folderOf: (id) => store.computerFolder(id), settle: (id) => store.settleComputer(id) });
-  const machineA = await mkdtemp(path.join(os.tmpdir(), "mercbot-a-"));
-  const machineB = await mkdtemp(path.join(os.tmpdir(), "mercbot-b-"));
-  context.after(() => Promise.all([machineA, machineB, volume].map((dir) => rm(dir, { recursive: true, force: true }))));
+  const machineA = await tempFolder(context, "mercbot-a-");
+  const machineB = await tempFolder(context, "mercbot-b-");
   const folder = path.join(volume, "rooms", String(bot.conversation_id));
   await mkdir(path.join(machineA, "Default", "Cache"), { recursive: true });
   await writeFile(path.join(machineA, "Default", "Cookies"), "signed-in");
@@ -124,8 +129,7 @@ test("a bot's browser profile and newer cookies come back on another machine", a
 
   // A file that isn't the one recorded is ignored rather than restored.
   await writeFile(path.join(folder, "cookies.sealed"), "tampered");
-  const machineC = await mkdtemp(path.join(os.tmpdir(), "mercbot-c-"));
-  context.after(() => rm(machineC, { recursive: true, force: true }));
+  const machineC = await tempFolder(context, "mercbot-c-");
   assert.deepEqual((await state.restore(String(bot.conversation_id), machineC)).cookies, []);
 
   await state.forget(String(bot.conversation_id));
@@ -134,12 +138,9 @@ test("a bot's browser profile and newer cookies come back on another machine", a
 });
 
 test("a repeated send stores one message, and a repeated reply returns the first answer", async (context) => {
-  const { knex, parts, as, userId, bot, cleanup } = await setup(context);
+  const { knex, as, userId, bot, start } = await setup(context);
   let replies = 0;
-  const bots = startBotsService(cleanup, {
-    knex,
-    ...parts,
-    approvals: { decide: async () => "allow" },
+  const bots = start({
     reply: async () => {
       replies += 1;
       return { text: `Answer ${replies}`, transcript: [] };
@@ -160,16 +161,13 @@ test("a repeated send stores one message, and a repeated reply returns the first
 
 // A bot always finishes a reply with a message, and never runs two at once.
 test("two requests at once make one reply, and a failed reply still posts a message", async (context) => {
-  const { knex, parts, as, userId, bot, cleanup } = await setup(context);
+  const { knex, as, userId, bot, start } = await setup(context);
   let replies = 0;
   let failure = null;
   // The first reply runs until the other request has been answered: the second request comes while it runs.
   let release;
   const running = new Promise((resolve) => (release = resolve));
-  const bots = startBotsService(cleanup, {
-    knex,
-    ...parts,
-    approvals: { decide: async () => "allow" },
+  const bots = start({
     reply: async () => {
       replies += 1;
       if (replies === 1) await running;
@@ -206,11 +204,8 @@ test("two requests at once make one reply, and a failed reply still posts a mess
 });
 
 test("a reply whose server stopped is taken over by the next request", async (context) => {
-  const { knex, parts, as, userId, bot, cleanup } = await setup(context);
-  const bots = startBotsService(cleanup, {
-    knex,
-    ...parts,
-    approvals: { decide: async () => "allow" },
+  const { knex, as, userId, bot, start } = await setup(context);
+  const bots = start({
     reply: async () => ({ text: "Taken over", transcript: [] })
   });
   const sent = await bots.chat.sendMessage(bot.conversation_id, { text: "Hello", clientId: "pending-c" }, as(userId));
@@ -223,14 +218,11 @@ test("a reply whose server stopped is taken over by the next request", async (co
 });
 
 test("a bot that says it handed its screen over without doing it is sent back to do it", async (context) => {
-  const { knex, parts, as, userId, bot, cleanup } = await setup(context);
+  const { as, userId, bot, start } = await setup(context);
   const calls = [];
   const computer = { status: async () => ({ state: "awake", url: "https://example.com/login" }), screenshot: async () => null, hold: async () => {} };
-  const bots = startBotsService(cleanup, {
-    knex,
-    ...parts,
+  const bots = start({
     computer,
-    approvals: { decide: async () => "allow" },
     reply: async (_bot, _history, tools, _state, prompt) => {
       calls.push(prompt || "");
       if (!prompt.includes("Check from Mercbot")) return { text: "I'm handing the screen over now — you'll see the card below.", transcript: [] };
@@ -248,14 +240,11 @@ test("a bot that says it handed its screen over without doing it is sent back to
 // D-187: one live screen of a bot's computer in a chat. A new hand-over replaces the bot's open one, which the bot reads
 // as replaced, unanswered.
 test("a bot's new hand-over replaces its open one in the chat", async (context) => {
-  const { knex, parts, as, userId, bot, cleanup } = await setup(context);
+  const { knex, as, userId, bot, start } = await setup(context);
   const computer = { status: async () => ({ state: "awake", url: "https://example.com/" }), screenshot: async () => null, hold: async () => {} };
   const tasks = ["Make the first post", "Post the second one"];
-  const bots = startBotsService(cleanup, {
-    knex,
-    ...parts,
+  const bots = start({
     computer,
-    approvals: { decide: async () => "allow" },
     reply: async (_bot, _history, tools) => {
       await tools.askForHelp.execute({ task: tasks.shift() });
       return { text: "The screen is yours.", transcript: [] };
@@ -273,11 +262,8 @@ test("a bot's new hand-over replaces its open one in the chat", async (context) 
 });
 
 test("a one-off routine runs once and then removes itself", async (context) => {
-  const { knex, parts, userId, bot, cleanup } = await setup(context);
-  const bots = startBotsService(cleanup, {
-    knex,
-    ...parts,
-    approvals: { decide: async () => "allow" },
+  const { knex, userId, bot, start } = await setup(context);
+  const bots = start({
     reply: async (_bot, _history, _tools, _state, prompt) => ({ text: prompt.includes("one-off") ? "Time to call Rui!" : "?", transcript: [] })
   });
   // The routine as its runner claims it (records.work), in the bot's home.
@@ -293,17 +279,14 @@ test("a one-off routine runs once and then removes itself", async (context) => {
 });
 
 test("a message that arrives while a reply is running gets its own reply afterwards", async (context) => {
-  const { knex, parts, as, userId, bot, cleanup } = await setup(context);
+  const { knex, as, userId, bot, start } = await setup(context);
   let release;
   const gate = new Promise((resolve) => { release = resolve; });
   // The second message is sent once the first reply has read the chat, however long that takes on a busy machine.
   let read;
   const firstRead = new Promise((resolve) => { read = resolve; });
   const seen = [];
-  const bots = startBotsService(cleanup, {
-    knex,
-    ...parts,
-    approvals: { decide: async () => "allow" },
+  const bots = start({
     reply: async (_bot, history) => {
       const last = [...history].reverse().find((message) => message.role === "user");
       seen.push(last.body.text);
@@ -332,13 +315,11 @@ test("a message that arrives while a reply is running gets its own reply afterwa
 });
 
 test("a secure form fills the bot's page, can save to the vault, and closing it means no", async (context) => {
-  const { knex, as, userId, bot, cleanup } = await setup(context);
+  const { knex, as, userId, bot, start, botPosts } = await setup(context);
   const filled = [];
   const computer = { fill: async (_botId, values) => { filled.push(values); return { filled: ["username", "password"], url: values.url || "", screenshot: "s" }; } };
-  // The login is saved through the account feature, in the person's own Vault.
-  const { records, account } = await startBotRecordsWithAccount(knex, cleanup);
-  const bots = startBotsService(cleanup, { knex, records, account, computer, approvals: { decide: async () => "allow" }, reply: async () => ({ text: "ok", transcript: [] }) });
-  const [card] = await knex("messages").insert({ workspace_id: bot.workspace_id, conversation_id: bot.conversation_id, author_bot_id: bot.id, kind: "secure_form", role: "bot", body: { site: "practice.example", form: "login", status: "pending", url: "https://practice.example/login" } }).returning("*");
+  const bots = start({ computer });
+  const card = await botPosts("secure_form", { site: "practice.example", form: "login", status: "pending", url: "https://practice.example/login" });
   const result = await bots.chat.settleSecureForm(bot.conversation_id, card.id, { action: "submit", username: "tester", password: "s3cret!", save: true }, as(userId));
   assert.equal(result.messages[0].body.status, "submitted");
   assert.equal(filled[0].password, "s3cret!");
@@ -350,14 +331,14 @@ test("a secure form fills the bot's page, can save to the vault, and closing it 
   await assert.rejects(bots.chat.settleSecureForm(bot.conversation_id, card.id, { action: "submit", username: "x", password: "y" }, as(userId)), /already been dealt/);
   await knex("vault_items").where({ id: saved.id }).del();
 
-  const [second] = await knex("messages").insert({ workspace_id: bot.workspace_id, conversation_id: bot.conversation_id, author_bot_id: bot.id, kind: "secure_form", role: "bot", body: { site: "practice.example", form: "login", status: "pending" } }).returning("*");
+  const second = await botPosts("secure_form", { site: "practice.example", form: "login", status: "pending" });
   const closed = await bots.chat.settleSecureForm(bot.conversation_id, second.id, { action: "close" }, as(userId));
   assert.equal(closed.messages[0].body.status, "closed");
   assert.equal(filled.length, 1, "closing fills nothing");
 });
 
 test("a secure form pressed twice at once is filled once: the second press is refused", async (context) => {
-  const { knex, as, userId, bot, cleanup } = await setup(context);
+  const { as, userId, bot, start, botPosts } = await setup(context);
   let release;
   let bothFilling;
   const gate = new Promise((resolve) => { release = resolve; });
@@ -370,9 +351,8 @@ test("a secure form pressed twice at once is filled once: the second press is re
       return { filled: ["username", "password"], url: "", screenshot: "s" };
     }
   };
-  const { records, account } = await startBotRecordsWithAccount(knex, cleanup);
-  const bots = startBotsService(cleanup, { knex, records, account, computer, approvals: { decide: async () => "allow" }, reply: async () => ({ text: "ok", transcript: [] }) });
-  const [card] = await knex("messages").insert({ workspace_id: bot.workspace_id, conversation_id: bot.conversation_id, author_bot_id: bot.id, kind: "secure_form", role: "bot", body: { site: "practice.example", form: "login", status: "pending" } }).returning("*");
+  const bots = start({ computer });
+  const card = await botPosts("secure_form", { site: "practice.example", form: "login", status: "pending" });
   const press = () => bots.chat.settleSecureForm(bot.conversation_id, card.id, { action: "submit", username: "tester", password: "s3cret!" }, as(userId))
     .then((answer) => ({ answer }), (error) => ({ error }));
   // Both presses read the card on connections of their own, so either may claim it first: the one second to its claim
@@ -387,13 +367,12 @@ test("a secure form pressed twice at once is filled once: the second press is re
 });
 
 test("a secure form whose fill fails is open again for another try", async (context) => {
-  const { knex, as, userId, bot, cleanup } = await setup(context);
+  const { knex, as, userId, bot, start, botPosts } = await setup(context);
   let fails = true;
   const logged = context.mock.method(console, "error", () => {});
   const computer = { fill: async () => { if (fails) throw new Error("the page went away"); return { filled: ["code"], url: "", screenshot: "s" }; } };
-  const { records, account } = await startBotRecordsWithAccount(knex, cleanup);
-  const bots = startBotsService(cleanup, { knex, records, account, computer, approvals: { decide: async () => "allow" }, reply: async () => ({ text: "ok", transcript: [] }) });
-  const [card] = await knex("messages").insert({ workspace_id: bot.workspace_id, conversation_id: bot.conversation_id, author_bot_id: bot.id, kind: "secure_form", role: "bot", body: { site: "practice.example", form: "code", status: "pending" } }).returning("*");
+  const bots = start({ computer });
+  const card = await botPosts("secure_form", { site: "practice.example", form: "code", status: "pending" });
   // The computer's own failure is the log's, never the person's: the form says only that it went wrong, and what to do.
   await assert.rejects(bots.chat.settleSecureForm(bot.conversation_id, card.id, { action: "submit", code: "123456" }, as(userId)), {
     statusCode: 409,
@@ -408,12 +387,11 @@ test("a secure form whose fill fails is open again for another try", async (cont
 
 // The computer's refusal (a page not on the form's site) is in words for the person, so the form shows it as it is.
 test("a secure form whose page isn't on its site says so, and is open again", async (context) => {
-  const { knex, as, userId, bot, cleanup } = await setup(context);
+  const { knex, as, userId, bot, start, botPosts } = await setup(context);
   const offSite = Object.assign(new Error("The page open on the computer isn't on practice.example."), { statusCode: 409, code: "computer_page_off_site" });
   const computer = { fill: async () => { throw offSite; } };
-  const { records, account } = await startBotRecordsWithAccount(knex, cleanup);
-  const bots = startBotsService(cleanup, { knex, records, account, computer, approvals: { decide: async () => "allow" }, reply: async () => ({ text: "ok", transcript: [] }) });
-  const [card] = await knex("messages").insert({ workspace_id: bot.workspace_id, conversation_id: bot.conversation_id, author_bot_id: bot.id, kind: "secure_form", role: "bot", body: { site: "practice.example", form: "login", status: "pending" } }).returning("*");
+  const bots = start({ computer });
+  const card = await botPosts("secure_form", { site: "practice.example", form: "login", status: "pending" });
   await assert.rejects(bots.chat.settleSecureForm(bot.conversation_id, card.id, { action: "submit", username: "pat", password: "s3cret!" }, as(userId)), {
     statusCode: 409,
     code: "bots_form_fill_failed",
@@ -423,9 +401,9 @@ test("a secure form whose page isn't on its site says so, and is open again", as
 });
 
 test("a draft card's Send and Discard pressed at once: only one settles it, the other is refused", async (context) => {
-  const { knex, parts, as, userId, bot, cleanup } = await setup(context);
-  const bots = startBotsService(cleanup, { knex, ...parts, approvals: { decide: async () => "allow" }, reply: async () => ({ text: "ok", transcript: [] }) });
-  const [card] = await knex("messages").insert({ workspace_id: bot.workspace_id, conversation_id: bot.conversation_id, author_bot_id: bot.id, kind: "draft", role: "bot", body: { to: "Team", via: "Slack", text: "Hello", status: "pending" } }).returning("*");
+  const { knex, as, userId, bot, start, botPosts } = await setup(context);
+  const bots = start();
+  const card = await botPosts("draft", { to: "Team", via: "Slack", text: "Hello", status: "pending" });
   const presses = await Promise.allSettled([
     bots.chat.settleDraft(bot.conversation_id, card.id, { action: "send", text: "Hello all" }, as(userId)),
     bots.chat.settleDraft(bot.conversation_id, card.id, { action: "discard" }, as(userId))
@@ -437,8 +415,8 @@ test("a draft card's Send and Discard pressed at once: only one settles it, the 
 });
 
 test("the Library lists what the bot made, newest version once, and keeps pins; search finds files", async (context) => {
-  const { knex, parts, as, userId, bot, cleanup } = await setup(context);
-  const bots = startBotsService(cleanup, { knex, ...parts, approvals: { decide: async () => "allow" }, reply: async () => ({ text: "ok", transcript: [] }) });
+  const { knex, as, userId, bot, start } = await setup(context);
+  const bots = start();
   const tag = `lib${Date.now()}`;
   await knex("messages").insert([
     { workspace_id: bot.workspace_id, conversation_id: bot.conversation_id, author_bot_id: bot.id, kind: "files", role: "bot", body: { files: [{ path: `/files/chat/${tag}-sales.xlsx`, name: `${tag}-sales.xlsx`, size: 4000 }] } },
@@ -457,12 +435,9 @@ test("the Library lists what the bot made, newest version once, and keeps pins; 
 });
 
 test("a message that arrived while a reply was running is named to the bot when the page asks for its reply", async (context) => {
-  const { knex, parts, as, userId, bot, cleanup } = await setup(context);
+  const { as, userId, bot, start, botPosts } = await setup(context);
   const prompts = [];
-  const bots = startBotsService(cleanup, {
-    knex,
-    ...parts,
-    approvals: { decide: async () => "allow" },
+  const bots = start({
     reply: async (_bot, _history, _tools, _state, prompt) => {
       prompts.push(prompt);
       return { text: "Answered", transcript: [] };
@@ -473,14 +448,7 @@ test("a message that arrived while a reply was running is named to the bot when 
   const second = await bots.chat.sendMessage(bot.conversation_id, { text: "Second", clientId: "pending-w2" }, as(userId));
   // A reply that read the chat before Second arrived (one after a card, say) posts after it, so the chat's last words
   // are the bot's own; then the page asks for Second's reply (once that reply has ended, or asking again on pending).
-  await knex("messages").insert({
-    workspace_id: bot.workspace_id,
-    conversation_id: bot.conversation_id,
-    author_bot_id: bot.id,
-    role: "bot",
-    kind: "text",
-    body: { text: "Done.", answers: Number(first.messages[0].id) }
-  });
+  await botPosts("text", { text: "Done.", answers: Number(first.messages[0].id) });
   await bots.chat.reply(bot.conversation_id, { afterMessageId: second.messages[0].id }, undefined, as(userId));
   assert.equal(prompts[0], "", "a reply to the chat's last message needs no note");
   assert.match(prompts[1] || "", /^\(The message "Second" arrived while you were busy with the one before/u, "as answerWaiting names it");
@@ -488,12 +456,9 @@ test("a message that arrived while a reply was running is named to the bot when 
 });
 
 test("a page's reply request sets no prompt of its own: only its message, its time zone and language, and after a card", async (context) => {
-  const { knex, parts, as, userId, bot, cleanup } = await setup(context);
+  const { as, userId, bot, start } = await setup(context);
   const prompts = [];
-  const bots = startBotsService(cleanup, {
-    knex,
-    ...parts,
-    approvals: { decide: async () => "allow" },
+  const bots = start({
     reply: async (_bot, _history, _tools, _state, prompt) => {
       prompts.push(prompt);
       return { text: "Answered", transcript: [] };
@@ -512,16 +477,15 @@ test("a page's reply request sets no prompt of its own: only its message, its ti
 });
 
 test("asking again after a card was answered returns the same reply instead of starting new ones", async (context) => {
-  const { knex, parts, as, userId, bot, cleanup } = await setup(context);
+  const { as, userId, bot, start, botPosts } = await setup(context);
   let replies = 0;
-  const bots = startBotsService(cleanup, { knex, ...parts, approvals: { decide: async () => "allow" }, reply: async () => ({ text: `Reply ${++replies}`, transcript: [] }) });
+  const bots = start({ reply: async () => ({ text: `Reply ${++replies}`, transcript: [] }) });
   const sent = await bots.chat.sendMessage(bot.conversation_id, { text: "Sign me in", clientId: "pending-card" }, as(userId));
   await bots.chat.reply(bot.conversation_id, { afterMessageId: sent.messages[0].id }, undefined, as(userId));
   // The bot's hand-over card, done on the web page, and a line the bot said under it: the page asks for the reply after
   // its newest message (afterCard), then asks again.
-  const said = { workspace_id: bot.workspace_id, conversation_id: bot.conversation_id, author_bot_id: bot.id, role: "bot" };
-  await knex("messages").insert({ ...said, kind: "handover", body: { task: "Sign in", status: "done" } });
-  const [line] = await knex("messages").insert({ ...said, kind: "text", body: { text: "Tell me once you're in.", answers: Number(sent.messages[0].id) } }).returning("*");
+  await botPosts("handover", { task: "Sign in", status: "done" });
+  const line = await botPosts("text", { text: "Tell me once you're in.", answers: Number(sent.messages[0].id) });
   const afterCard = await bots.chat.reply(bot.conversation_id, { afterMessageId: line.id, afterCard: true }, undefined, as(userId));
   const again = await bots.chat.reply(bot.conversation_id, { afterMessageId: line.id, afterCard: true }, undefined, as(userId));
   const third = await bots.chat.reply(bot.conversation_id, { afterMessageId: line.id, afterCard: true }, undefined, as(userId));
@@ -531,10 +495,9 @@ test("asking again after a card was answered returns the same reply instead of s
 });
 
 test("a vault password never shows in a bot's reply", async (context) => {
-  const { knex, parts, as, userId, bot, cleanup } = await setup(context);
-  const { saveLogin } = await import("../../packages/bots/src/server/vaultLogins.js");
+  const { knex, parts, as, userId, bot, start } = await setup(context);
   const saved = await saveLogin(parts.account, testFeatureEnv, "secret-test.example", "tester", "Zebra-Quartz-77", as(userId));
-  const bots = startBotsService(cleanup, { knex, ...parts, approvals: { decide: async () => "allow" }, reply: async () => ({ text: "Signed in as tester with Zebra-Quartz-77.", transcript: [] }) });
+  const bots = start({ reply: async () => ({ text: "Signed in as tester with Zebra-Quartz-77.", transcript: [] }) });
   const sent = await bots.chat.sendMessage(bot.conversation_id, { text: "Sign me in", clientId: "pending-secret" }, as(userId));
   const result = await bots.chat.reply(bot.conversation_id, { afterMessageId: sent.messages[0].id }, undefined, as(userId));
   assert.equal(result.messages.find((message) => message.kind === "text").body.text, "Signed in as tester with •••.");
@@ -543,7 +506,6 @@ test("a vault password never shows in a bot's reply", async (context) => {
 
 test("a bot only types a password the person gave it, and sign-in clicks never wait for approval", async (context) => {
   const { knex, parts, as, userId, bot, seat } = await setup(context);
-  const { buildTools } = await import("../../packages/bots/src/server/botTools.js");
   const acted = [];
   const computer = { act: async (_botId, instruction) => { acted.push(instruction); return { success: true, message: "", url: "", title: "", screenshot: "s" }; }, screenshot: async () => "s" };
   let asked = 0;
@@ -561,12 +523,10 @@ test("a bot only types a password the person gave it, and sign-in clicks never w
 // D-187: a web step waiting for the person's yes keeps the computer awake on its page, as a hand-over does, so the step
 // runs on the page it was asked for.
 test("a reply that asks to approve a web step holds its computer awake", async (context) => {
-  const { knex, parts, as, userId, bot, cleanup } = await setup(context);
+  const { as, userId, bot, start } = await setup(context);
   const holds = [];
   const computer = { status: async () => ({ state: "awake" }), screenshot: async () => null, hold: async (computerId, held) => holds.push([String(computerId), held]) };
-  const bots = startBotsService(cleanup, {
-    knex,
-    ...parts,
+  const bots = start({
     computer,
     approvals: { decide: async () => "ask" },
     reply: async (_bot, _history, tools) => {
@@ -581,14 +541,14 @@ test("a reply that asks to approve a web step holds its computer awake", async (
 });
 
 test("a draft card sends only what the person approved, and Discard sends nothing", async (context) => {
-  const { knex, parts, as, userId, bot, cleanup } = await setup(context);
-  const bots = startBotsService(cleanup, { knex, ...parts, approvals: { decide: async () => "allow" }, reply: async () => ({ text: "ok", transcript: [] }) });
-  const [card] = await knex("messages").insert({ workspace_id: bot.workspace_id, conversation_id: bot.conversation_id, author_bot_id: bot.id, kind: "draft", role: "bot", body: { to: "Landlord", via: "Gmail", text: "Hi, the boiler is broken.", status: "pending" } }).returning("*");
+  const { as, userId, bot, start, botPosts } = await setup(context);
+  const bots = start();
+  const card = await botPosts("draft", { to: "Landlord", via: "Gmail", text: "Hi, the boiler is broken.", status: "pending" });
   const sent = await bots.chat.settleDraft(bot.conversation_id, card.id, { action: "send", text: "Hi Ana, the boiler is broken again." }, as(userId));
   assert.equal(sent.messages[0].body.status, "send");
   assert.equal(sent.messages[0].body.text, "Hi Ana, the boiler is broken again.");
   await assert.rejects(bots.chat.settleDraft(bot.conversation_id, card.id, { action: "discard" }, as(userId)), /already been dealt/);
-  const [other] = await knex("messages").insert({ workspace_id: bot.workspace_id, conversation_id: bot.conversation_id, author_bot_id: bot.id, kind: "draft", role: "bot", body: { to: "Team", via: "Slack", text: "Hello", status: "pending" } }).returning("*");
+  const other = await botPosts("draft", { to: "Team", via: "Slack", text: "Hello", status: "pending" });
   const discarded = await bots.chat.settleDraft(bot.conversation_id, other.id, { action: "discard", text: "changed" }, as(userId));
   assert.equal(discarded.messages[0].body.status, "discarded");
   assert.equal(discarded.messages[0].body.text, "Hello");
@@ -597,9 +557,8 @@ test("a draft card sends only what the person approved, and Discard sends nothin
 // Seeing pictures: a picture attached to the message being answered reaches the model
 // as an image; an older one stays a note to look again with read_file.
 test("a picture attached to the latest message is shown to the model", async (context) => {
-  const { knex, parts, as, userId, bot, cleanup } = await setup(context);
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-picture-"));
-  context.after(() => rm(dir, { recursive: true, force: true }));
+  const { as, userId, bot, start } = await setup(context);
+  const dir = await tempFolder(context, "mb-picture-");
   const picture = Buffer.from("not really a png");
   await writeFile(path.join(dir, "receipt.png"), picture);
   const files = {
@@ -607,8 +566,8 @@ test("a picture attached to the latest message is shown to the model", async (co
     apps: { session: () => ({ close() {} }) }
   };
   const seen = [];
-  const bots = startBotsService(cleanup, {
-    knex, ...parts, files, approvals: { decide: async () => "allow" },
+  const bots = start({
+    files,
     reply: async (_bot, history) => {
       seen.push(history.filter((message) => message.kind === "text" && message.role === "user").map((message) => message.body.attachments?.[0]?.picture?.data.toString() ?? null));
       return { text: "ok", transcript: [] };
@@ -625,7 +584,7 @@ test("a picture attached to the latest message is shown to the model", async (co
 // Bots using a connected Google Calendar (D-31): an event with an invitation waits on the
 // approval card, and "Go ahead" adds it with the person's own key.
 test("a calendar event with guests waits for approval, then goes on the connected calendar", async (context) => {
-  const { knex, parts, as, userId, bot, cleanup } = await setup(context);
+  const { knex, as, userId, bot, cleanup, start } = await setup(context);
   const [account] = await knex("plugin_accounts").insert({ user_id: userId, workspace_id: bot.workspace_id, plugin_id: "google-calendar", name: "", status: "connected", label: "pat@example.com" }).returning("*");
   const posted = [];
   const original = globalThis.fetch;
@@ -640,8 +599,8 @@ test("a calendar event with guests waits for approval, then goes on the connecte
       skills: async () => []
     };
     let state = "";
-    const bots = startBotsService(cleanup, {
-      knex, ...parts, integrations, env: live(),
+    const bots = start({
+      integrations, env: live(),
       approvals: { decide: async (_action, { reversible }) => (reversible ? "allow" : "ask") },
       reply: async (_bot, _history, tools, note) => {
         state = note;
@@ -670,7 +629,7 @@ test("a calendar event with guests waits for approval, then goes on the connecte
 // An email draft from a connected mailbox goes straight out on Send (D-31), once, exactly as
 // edited; a failure leaves the card waiting so it can be tried again.
 test("Send on an email draft sends it from the connected mailbox, once", async (context) => {
-  const { knex, parts, as, userId, bot, cleanup } = await setup(context);
+  const { knex, as, userId, bot, cleanup, start, botPosts } = await setup(context);
   const [account] = await knex("plugin_accounts").insert({ user_id: userId, workspace_id: bot.workspace_id, plugin_id: "gmail", name: "", status: "connected", label: "pat@example.com" }).returning("*");
   const sends = [];
   let fail = true;
@@ -683,8 +642,8 @@ test("Send on an email draft sends it from the connected mailbox, once", async (
   };
   try {
     const integrations = { reachableAccounts: await connectedAccounts(knex, cleanup), connections: { accessToken: async () => accessOf("key") } };
-    const bots = startBotsService(cleanup, { knex, ...parts, integrations, env: live(), approvals: { decide: async () => "allow" }, reply: async () => ({ text: "ok", transcript: [] }) });
-    const [card] = await knex("messages").insert({ workspace_id: bot.workspace_id, conversation_id: bot.conversation_id, author_bot_id: bot.id, kind: "draft", role: "bot", body: { to: "Ana <ana@example.com>", via: "Gmail", from: "pat@example.com", subject: "Lunch", text: "1pm?", status: "pending" } }).returning("*");
+    const bots = start({ integrations, env: live() });
+    const card = await botPosts("draft", { to: "Ana <ana@example.com>", via: "Gmail", from: "pat@example.com", subject: "Lunch", text: "1pm?", status: "pending" });
     await assert.rejects(bots.chat.settleDraft(bot.conversation_id, card.id, { action: "send", text: "1pm Tuesday?" }, as(userId)), /It wasn't sent: Backend Error/u);
     assert.equal((await knex("messages").where({ id: card.id }).first()).body.status, "pending");
     fail = false;
@@ -704,10 +663,10 @@ test("Send on an email draft sends it from the connected mailbox, once", async (
 // The mailbox a draft comes from was disconnected since the bot wrote it: Send says so and how to send it, and the card
 // waits, never the words a bot is told about connecting an account.
 test("Send on an email draft whose mailbox isn't connected any more says so in the person's words, and keeps the card", async (context) => {
-  const { knex, parts, as, userId, bot, cleanup } = await setup(context);
+  const { knex, as, userId, bot, start, botPosts } = await setup(context);
   const integrations = { reachableAccounts: async () => [], connections: { accessToken: async () => accessOf("key") } };
-  const bots = startBotsService(cleanup, { knex, ...parts, integrations, env: live(), approvals: { decide: async () => "allow" }, reply: async () => ({ text: "ok", transcript: [] }) });
-  const [card] = await knex("messages").insert({ workspace_id: bot.workspace_id, conversation_id: bot.conversation_id, author_bot_id: bot.id, kind: "draft", role: "bot", body: { to: "Ana <ana@example.com>", via: "Gmail", from: "pat@example.com", subject: "Lunch", text: "1pm?", status: "pending" } }).returning("*");
+  const bots = start({ integrations, env: live() });
+  const card = await botPosts("draft", { to: "Ana <ana@example.com>", via: "Gmail", from: "pat@example.com", subject: "Lunch", text: "1pm?", status: "pending" });
   await assert.rejects(bots.chat.settleDraft(bot.conversation_id, card.id, { action: "send" }, as(userId)), {
     statusCode: 409,
     code: "bots_draft_mailbox_gone",
@@ -719,7 +678,7 @@ test("Send on an email draft whose mailbox isn't connected any more says so in t
 // A test copy (APP_ENV not production, D-69, D-87) sends nothing from a connected mailbox: Send logs the
 // email by sender, recipients and subject, and the card ends sent, as it would in the live copy.
 test("a test copy's Send on an email draft is logged and marked sent, and nothing reaches the mailbox", async (context) => {
-  const { knex, parts, as, userId, bot, cleanup } = await setup(context);
+  const { knex, as, userId, bot, cleanup, start, botPosts } = await setup(context);
   const [account] = await knex("plugin_accounts").insert({ user_id: userId, workspace_id: bot.workspace_id, plugin_id: "gmail", name: "", status: "connected", label: "pat@example.com" }).returning("*");
   const calls = [];
   const original = globalThis.fetch;
@@ -729,8 +688,8 @@ test("a test copy's Send on an email draft is logged and marked sent, and nothin
   };
   try {
     const integrations = { reachableAccounts: await connectedAccounts(knex, cleanup), connections: { accessToken: async () => accessOf("key") } };
-    const bots = startBotsService(cleanup, { knex, ...parts, integrations, env: { ...testServerEnv(), APP_ENV: "test" }, approvals: { decide: async () => "allow" }, reply: async () => ({ text: "ok", transcript: [] }) });
-    const [card] = await knex("messages").insert({ workspace_id: bot.workspace_id, conversation_id: bot.conversation_id, author_bot_id: bot.id, kind: "draft", role: "bot", body: { to: "Ana <ana@example.com>", via: "Gmail", from: "pat@example.com", subject: "Lunch", text: "1pm?", status: "pending" } }).returning("*");
+    const bots = start({ integrations, env: { ...testServerEnv(), APP_ENV: "test" } });
+    const card = await botPosts("draft", { to: "Ana <ana@example.com>", via: "Gmail", from: "pat@example.com", subject: "Lunch", text: "1pm?", status: "pending" });
     const logged = context.mock.method(console, "info", () => {});
     const sent = await bots.chat.settleDraft(bot.conversation_id, card.id, { action: "send", text: "1pm Tuesday?" }, as(userId));
     logged.mock.restore();
@@ -749,7 +708,7 @@ test("a test copy's Send on an email draft is logged and marked sent, and nothin
 // A reply draft is filled from the email it answers: From is the mailbox that got it,
 // To its reply-to address, and it goes into the same thread; "send it" in words sends the card.
 test("a reply draft answers from the receiving mailbox to the reply-to address, in its thread", async (context) => {
-  const { knex, parts, as, userId, bot, cleanup } = await setup(context);
+  const { knex, as, userId, bot, cleanup, start } = await setup(context);
   const [account] = await knex("plugin_accounts").insert({ user_id: userId, workspace_id: bot.workspace_id, plugin_id: "gmail", name: "", status: "connected", label: "pat@example.com" }).returning("*");
   const calls = [];
   const original = globalThis.fetch;
@@ -767,8 +726,8 @@ test("a reply draft answers from the receiving mailbox to the reply-to address, 
   try {
     const integrations = { reachableAccounts: await connectedAccounts(knex, cleanup), connections: { accessToken: async () => accessOf("key") }, skills: async () => [] };
     const results = [];
-    const bots = startBotsService(cleanup, {
-      knex, ...parts, integrations, env: live(), approvals: { decide: async () => "allow" },
+    const bots = start({
+      integrations, env: live(),
       reply: async (_bot, history, tools) => {
         if (/send it/u.test(history.at(-1).body.text)) results.push(await tools.sendDraft.execute({}));
         else results.push(await tools.showDraft.execute({ replyTo: { emailId: "m7" }, cc: "kim@example.com", text: "Hi Ms Reed,\n\nThanks, we'll be there.\n\nPat Example" }));
@@ -798,7 +757,7 @@ test("a reply draft answers from the receiving mailbox to the reply-to address, 
 // A task needing an app that isn't connected shows a card to connect it, and an app
 // whose connection isn't built yet sends the bot to its website instead.
 test("a task for an unconnected app shows a connect card, and one Mercbot can't connect yet a card that asks for it", async (context) => {
-  const { knex, parts, as, userId, bot, cleanup } = await setup(context);
+  const { knex, as, userId, bot, cleanup, start } = await setup(context);
   const integrations = {
     ...await connectAppsReads(knex, cleanup, [
       { id: "google-drive", name: "Google Drive", logo: "googledrive", color: "#4285F4", icon: "folder", oauth: {} },
@@ -814,8 +773,8 @@ test("a task for an unconnected app shows a connect card, and one Mercbot can't 
   // A computer, so the check on a claimed screen hand-over is active: "card below" about a connect
   // card isn't one.
   const computer = { status: async () => ({ state: "awake" }), screenshot: async () => null, hold: async () => {} };
-  const bots = startBotsService(cleanup, {
-    knex, ...parts, integrations, computer, approvals: { decide: async () => "allow" },
+  const bots = start({
+    integrations, computer,
     reply: async (_bot, history, tools, _state, prompt) => {
       prompts.push(prompt);
       const asked = history.at(-1).body.text;
@@ -842,6 +801,18 @@ test("a task for an unconnected app shows a connect card, and one Mercbot can't 
   assert.equal(results[2].status, "card shown, not connectable yet");
   const soon = await knex("messages").where({ conversation_id: bot.conversation_id, kind: "connect" }).orderBy("id", "desc").first();
   assert.deepEqual([soon.body.app, soon.body.button, soon.body.soon], ["Todoist", "Ask for it", true]);
+});
+
+/** The files a turn reads and writes, in the folder `dir` (a picture made is kept there), with no apps of its own. */
+const filesIn = (dir) => ({
+  store: {
+    resolve: async (_place, virtualPath) => path.join(dir, virtualPath),
+    existingFile: async (_place, virtualPath) => ({ real: path.join(dir, virtualPath), stat: await stat(path.join(dir, virtualPath)) }),
+    settle: async () => {},
+    list: async () => ({ mine: [], shared: [] }),
+    placeFor: () => ({})
+  },
+  apps: { session: () => ({ close() {} }) }
 });
 
 /**
@@ -872,7 +843,6 @@ test("a feature a test makes takes no key from the test process", async (context
   });
   const { parts, seat } = await setup(context);
   await assert.rejects(parts.account.readVaultPhoto({ data: Buffer.from("photo"), type: "image/png" }), { statusCode: 503, code: "account_vault_photo_unavailable" });
-  const { buildTools } = await import("../../packages/bots/src/server/botTools.js");
   const made = await buildTools(turnDoubles({ computer: null, seat, post: async () => {} })).tools.makePicture.execute({ acknowledgement: "I'll draw it now.", prompt: "A cake", title: "Cake", caption: "A cake" });
   assert.equal(made.error, PICTURES_NOT_SET_UP);
   assert.deepEqual(asked, []);
@@ -881,7 +851,7 @@ test("a feature a test makes takes no key from the test process", async (context
 // Making pictures: two variants become one row under the reply, an edit sends the
 // earlier picture along, each is kept in the Pictures folder, and the Library lists them.
 test("pictures are made, edited from an earlier one, shown in a row and listed in the Library", async (context) => {
-  const { knex, parts, as, userId, bot, cleanup, seat } = await setup(context);
+  const { knex, as, userId, bot, seat, start } = await setup(context);
   const dir = await mkdtemp(path.join(os.tmpdir(), "mb-pictures-"));
   const requests = [];
   const original = globalThis.fetch;
@@ -904,7 +874,6 @@ test("pictures are made, edited from an earlier one, shown in a row and listed i
       },
       apps: { session: () => ({ close() {} }) }
     };
-    const { buildTools } = await import("../../packages/bots/src/server/botTools.js");
     const posted = [];
     const fresh = () => buildTools(turnDoubles({ approvals: { decide: async () => "allow" }, computer: null, files, seat, post: async (messages) => posted.push(...messages) }));
     let run = fresh();
@@ -925,7 +894,7 @@ test("pictures are made, edited from an earlier one, shown in a row and listed i
     assert.deepEqual(shown.map((message) => message.body.images.length), [2, 1]);
     const refused = await fresh().tools.makePicture.execute({ acknowledgement: "One moment.", prompt: "A portrait of Taylor Swift", title: "Portrait", caption: "A portrait" });
     assert.match(refused.error, /couldn't be made \(IMAGE_SAFETY\)/u);
-    const bots = startBotsService(cleanup, { knex, ...parts, approvals: { decide: async () => "allow" }, reply: async () => ({ text: "ok", transcript: [] }) });
+    const bots = start();
     await knex("messages").insert(shown.map((message) => ({ workspace_id: bot.workspace_id, conversation_id: bot.conversation_id, author_bot_id: bot.id, role: "bot", ...message })));
     const library = await bots.library(bot.id, as(userId));
     assert.deepEqual(library.items.filter((item) => item.kind === "picture").map((item) => item.name), ["Purple cake", "Birthday cake", "Birthday cake (2)"]);
@@ -948,16 +917,16 @@ test("pictures are made, edited from an earlier one, shown in a row and listed i
 
 // A reply that says a picture is there without making one is sent back once.
 test("a reply that claims a picture without making one is sent back to make it", async (context) => {
-  const { knex, parts, as, userId, bot, cleanup } = await setup(context);
+  const { knex, as, userId, bot, start } = await setup(context);
   const restoreImages = setImagesKind();
   const original = globalThis.fetch;
   globalThis.fetch = async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: "cG5n" } }] } }] }), { status: 200 });
   const dir = await mkdtemp(path.join(os.tmpdir(), "mb-claims-"));
   try {
-    const files = { store: { resolve: async (_place, p) => path.join(dir, p), existingFile: async (_place, p) => ({ real: path.join(dir, p), stat: await stat(path.join(dir, p)) }), settle: async () => {}, list: async () => ({ mine: [], shared: [] }), placeFor: () => ({}) }, apps: { session: () => ({ close() {} }) } };
+    const files = filesIn(dir);
     const prompts = [];
-    const bots = startBotsService(cleanup, {
-      knex, ...parts, files, approvals: { decide: async () => "allow" },
+    const bots = start({
+      files,
       reply: async (_bot, _history, tools, _state, prompt) => {
         prompts.push(prompt);
         if (!prompt) return { text: "Here's the cartoony picture of the cake. (Pictures shown: a cake)", transcript: [] };
@@ -981,13 +950,13 @@ test("a reply that claims a picture without making one is sent back to make it",
 // "Want me to make it 45 minutes?" isn't about a picture, so the next reply isn't checked as one,
 // and isn't sent back to be redone.
 test("a bot's offer to make a meeting longer doesn't make the next reply a picture claim", async (context) => {
-  const { knex, parts, as, userId, bot, cleanup } = await setup(context);
+  const { as, userId, bot, start } = await setup(context);
   const restoreImages = setImagesKind();
   try {
     const files = { store: { placeFor: () => ({}) }, apps: { session: () => ({ close() {} }) } };
     const prompts = [];
-    const bots = startBotsService(cleanup, {
-      knex, ...parts, files, approvals: { decide: async () => "allow" },
+    const bots = start({
+      files,
       reply: async (_bot, history, _tools, _state, prompt) => {
         prompts.push(prompt);
         const asked = history.at(-1).body.text;
@@ -1007,14 +976,14 @@ test("a bot's offer to make a meeting longer doesn't make the next reply a pictu
 // On a copy without the images kind of AI (D-72), a reply saying pictures aren't available isn't sent back to make
 // one, whatever its words: make_picture would only say pictures aren't set up.
 test("a copy that can't make pictures doesn't send a reply back for the picture it didn't make", async (context) => {
-  const { knex, parts, as, userId, bot, cleanup } = await setup(context);
+  const { as, userId, bot, start } = await setup(context);
   const restoreImages = setImagesKind();
   testFeatureEnv.AI_IMAGES_API_KEY = "";
   try {
     const files = { store: { placeFor: () => ({}) }, apps: { session: () => ({ close() {} }) } };
     const prompts = [];
-    const bots = startBotsService(cleanup, {
-      knex, ...parts, files, approvals: { decide: async () => "allow" },
+    const bots = start({
+      files,
       reply: async (_bot, _history, _tools, _state, prompt) => {
         prompts.push(prompt);
         return { text: "Picture making isn't available on this copy of Mercbot, sorry.", transcript: [] };
@@ -1031,16 +1000,16 @@ test("a copy that can't make pictures doesn't send a reply back for the picture 
 // A picture made in the reply isn't checked again, and a refusal that only
 // offers an alternative is sent back to draw it.
 test("a picture made in the reply isn't questioned, and a refusal draws its alternative", async (context) => {
-  const { knex, parts, as, userId, bot, cleanup } = await setup(context);
+  const { knex, as, userId, bot, start } = await setup(context);
   const restoreImages = setImagesKind();
   const original = globalThis.fetch;
   globalThis.fetch = async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: "cG5n" } }] } }] }), { status: 200 });
   const dir = await mkdtemp(path.join(os.tmpdir(), "mb-refusal-"));
   try {
-    const files = { store: { resolve: async (_place, p) => path.join(dir, p), existingFile: async (_place, p) => ({ real: path.join(dir, p), stat: await stat(path.join(dir, p)) }), settle: async () => {}, list: async () => ({ mine: [], shared: [] }), placeFor: () => ({}) }, apps: { session: () => ({ close() {} }) } };
+    const files = filesIn(dir);
     const prompts = [];
-    const bots = startBotsService(cleanup, {
-      knex, ...parts, files, approvals: { decide: async () => "allow" },
+    const bots = start({
+      files,
       reply: async (_bot, history, tools, _state, prompt) => {
         prompts.push(prompt);
         const asked = history.at(-1).body.text;
@@ -1069,7 +1038,7 @@ test("a picture made in the reply isn't questioned, and a refusal draws its alte
 // "Added" is only said once the event was really added: a claim without the tool is sent
 // back, and one event goes in one calendar even with two connected.
 test("a calendar claim without the tool is sent back, and an event goes in one calendar", async (context) => {
-  const { knex, parts, as, userId, bot, cleanup } = await setup(context);
+  const { knex, as, userId, bot, cleanup, start, botPosts } = await setup(context);
   const accounts = await knex("plugin_accounts").insert([
     { user_id: userId, workspace_id: bot.workspace_id, plugin_id: "google-calendar", name: "", status: "connected", label: "pat@example.com" },
     { user_id: userId, workspace_id: bot.workspace_id, plugin_id: "google-calendar", name: "family", status: "connected", label: "kim@example.com" }
@@ -1091,8 +1060,8 @@ test("a calendar claim without the tool is sent back, and an event goes in one c
     let lastSeen = null;
     let claim = "I've added it to both calendars: Lunch with Ana, Tue 3 Nov at 13:00.";
     const computer = { status: async () => ({ state: "awake" }), screenshot: async () => null, hold: async () => {} };
-    const bots = startBotsService(cleanup, {
-      knex, ...parts, integrations, computer, approvals: { decide: async () => "allow" },
+    const bots = start({
+      integrations, computer,
       reply: async (_bot, history, tools, _state, prompt) => {
         prompts.push(prompt);
         lastSeen = history.at(-1);
@@ -1139,11 +1108,7 @@ test("a calendar claim without the tool is sent back, and an event goes in one c
 
     // Their pick on that card is the answer: the calendar they picked is used at once.
     await bots.drain(10000);
-    const { conversation_id: conversationId } = await knex("messages").where({ id: work.messages[0].id }).first("conversation_id");
-    const [card] = await knex("messages").insert({
-      workspace_id: bot.workspace_id, author_bot_id: bot.id, conversation_id: conversationId, role: "bot", kind: "choice",
-      body: { purpose: "question", question: "Which calendar?", options: ["Google Calendar: pat@example.com", "Connect another"], multi: false, chosen: null }
-    }).returning("*");
+    const card = await botPosts("choice", { purpose: "question", question: "Which calendar?", options: ["Google Calendar: pat@example.com", "Connect another"], multi: false, chosen: null });
     await bots.chat.answerChoice(bot.conversation_id, card.id, ["Google Calendar: pat@example.com"], as(userId));
     results.length = 0;
     await bots.chat.reply(bot.conversation_id, { afterMessageId: Number(card.id), afterCard: true }, undefined, as(userId));
@@ -1179,7 +1144,7 @@ test("a calendar claim without the tool is sent back, and an event goes in one c
 // "My calendar" is the account whose address is the person's own: one hour by default,
 // a status line first, a link back; an invite the person asked for in so many words needs no card.
 test("my calendar is the person's own account, and an explicit invite goes ahead", async (context) => {
-  const { knex, parts, as, userId, bot, cleanup } = await setup(context);
+  const { knex, as, userId, bot, cleanup, start } = await setup(context);
   const { email } = await knex("users").where({ id: userId }).first("email");
   const accounts = await knex("plugin_accounts").insert([
     { user_id: userId, workspace_id: bot.workspace_id, plugin_id: "google-calendar", name: "family", status: "connected", label: "kim@example.com" },
@@ -1204,8 +1169,8 @@ test("my calendar is the person's own account, and an explicit invite goes ahead
     };
     let state = "";
     const results = [];
-    const bots = startBotsService(cleanup, {
-      knex, ...parts, integrations, env: live(),
+    const bots = start({
+      integrations, env: live(),
       approvals: { decide: async (_action, { reversible }) => (reversible ? "allow" : "ask") },
       reply: async (_bot, _history, tools, note) => {
         state = note;
@@ -1239,9 +1204,9 @@ test("my calendar is the person's own account, and an explicit invite goes ahead
 
 // A new bot's "what first?" card is skipped when the person has already written.
 test("a new bot's first-task card isn't posted after the person has already written", async (context) => {
-  const { knex, parts, as, userId, bot, cleanup } = await setup(context);
+  const { knex, as, userId, bot, start } = await setup(context);
   await knex("conversations").where({ id: bot.conversation_id }).update({ onboarding_step: "intro-ask" });
-  const bots = startBotsService(cleanup, { knex, ...parts, approvals: { decide: async () => "allow" }, reply: async () => ({ text: "ok", transcript: [] }) });
+  const bots = start();
   await bots.chat.sendMessage(bot.conversation_id, { text: "Draw me a cake" }, as(userId));
   const result = await bots.chat.advanceOnboarding(bot.conversation_id, "intro-ask", { displayName: "Pat" }, as(userId));
   assert.equal(result.messages.length, 0);

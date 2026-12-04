@@ -4,8 +4,8 @@ import { useShellWindowSizeClass } from "@jskit-ai/shell-web/client/composables/
 import { homeDay } from "@local/apps/shared";
 import AppBoardCard from "./AppBoardCard.vue";
 import { APP_SCREEN_KEY } from "./screenKeys.js";
-import { monthDays } from "./partDays.js";
-import { addDay, daysApart, mondayOf, useBoardCards } from "./useBoardCards.js";
+import { addDay, daysApart, mondayOf, monthDays } from "./partDays.js";
+import { useBoardCards } from "./useBoardCards.js";
 
 // A calendar (D-140): a month of weeks (or one week, `span`), each record a card on the day of its date, in the home's
 // time zone. A card dragged to another day, or moved with its menu, moves its date (and its end) by as many days. A

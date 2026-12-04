@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { appsHome } from "../support/appsHome.mjs";
+import { BOTH_FINISHED, deletedWhileStopped, outcome, stoppedAtInsert } from "../support/homeDelete.mjs";
 
 // Every transaction that changes a home's apps takes the home's row first, as its delete does (D-130): restoring a
 // version, removing a field and turning public screens off too, not only publishing. Each is stopped part way, holding
@@ -8,18 +9,6 @@ import { appsHome } from "../support/appsHome.mjs";
 // delete waits. Taking the app before the home would deadlock the two, and PostgreSQL would break one off.
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
-
-async function waitingOn(knex, statement) {
-  for (const until = Date.now() + 10_000; Date.now() < until;) {
-    const { rows: [row] } = await knex.raw(
-      "SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE ?",
-      [`${statement}%`]
-    );
-    if (row.n) return;
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-  assert.fail(`nothing waited on a lock running ${statement}`);
-}
 
 /** A home with a published Sales app (two versions) on a deals table, and the operation to stop part way. */
 async function homeWithSales(context, slug) {
@@ -40,41 +29,24 @@ async function homeWithSales(context, slug) {
   return { ...home, person, status: deals.fields.find((field) => field.key === "status") };
 }
 
-async function deletedWhileHeld(home, operation) {
-  const { knex, workspaceId } = home;
-  const held = await knex.transaction();
-  await held.raw("LOCK TABLE audit_events IN SHARE MODE");
-  let working = null;
-  try {
-    working = operation().then((value) => ({ value }), (error) => ({ error: error.message }));
-    await waitingOn(knex, 'insert into "audit_events"');
-    const deleting = knex("workspaces").where({ id: workspaceId }).del().then((count) => ({ count }), (error) => ({ error: error.message }));
-    await waitingOn(knex, 'delete from "workspaces"');
-    await held.commit();
-    assert.deepEqual(await deleting, { count: 1 }, "the home is deleted");
-  } finally {
-    if (!held.isCompleted()) await held.rollback();
-  }
-  const done = await working;
-  // It held the home, so it finished before the delete took the home; never broken off as a deadlock.
-  assert.equal(done.error, undefined, `the operation finished: ${done.error}`);
-}
-
 test("restoring a version takes the home first, so a delete of the home never deadlocks with it", async (context) => {
   const home = await homeWithSales(context, "apps-lock-restore");
   const { apps: { apps }, options, person } = home;
   const [, first] = (await apps.versions("sales", {}, options)).versions;
-  await deletedWhileHeld(home, () => apps.restore(person, "sales", first.id, {}, options));
+  const result = await deletedWhileStopped(home, { ...stoppedAtInsert("audit_events"), operation: () => apps.restore(person, "sales", first.id, {}, options) });
+  assert.deepEqual(outcome(result), BOTH_FINISHED);
 });
 
 test("removing a field takes the home first, so a delete of the home never deadlocks with it", async (context) => {
   const home = await homeWithSales(context, "apps-lock-field");
   const { apps: { apps }, options, person, status } = home;
-  await deletedWhileHeld(home, () => apps.removeField(person, status.id, options));
+  const result = await deletedWhileStopped(home, { ...stoppedAtInsert("audit_events"), operation: () => apps.removeField(person, status.id, options) });
+  assert.deepEqual(outcome(result), BOTH_FINISHED);
 });
 
 test("turning an app's public screens off takes the home first, so a delete of the home never deadlocks with it", async (context) => {
   const home = await homeWithSales(context, "apps-lock-public");
   const { apps: { apps }, options, person } = home;
-  await deletedWhileHeld(home, () => apps.setPublic(person, "sales", false, options));
+  const result = await deletedWhileStopped(home, { ...stoppedAtInsert("audit_events"), operation: () => apps.setPublic(person, "sales", false, options) });
+  assert.deepEqual(outcome(result), BOTH_FINISHED);
 });

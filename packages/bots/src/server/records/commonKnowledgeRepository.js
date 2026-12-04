@@ -1,5 +1,5 @@
 import { passedOn } from "@jskit-ai/resource-core/shared/callOptions";
-import { createCallerReaders, isId } from "./recordRows.js";
+import { createCallerReaders, idOrNull, isId } from "./recordRows.js";
 
 /** @typedef {import("@jskit-ai/resource-runtime/server/types").ResourceCallOptions} CallOptions */
 /**
@@ -32,7 +32,6 @@ const ENTRY_FIELDS = Object.freeze(["text", "byUserId", "viaBotId", "fromConvers
 export function createCommonKnowledgeRepository(resources) {
   const { commonKnowledge, messages } = resources;
   const { personOf } = createCallerReaders();
-  const idOrNull = (value) => (value == null ? null : String(value));
 
   /** @returns {CommonKnowledgeEntry} */
   const asEntry = (record) => ({

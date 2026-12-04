@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
+import MercbotPill from "./MercbotPill.vue";
 import MercbotVncScreen from "./MercbotVncScreen.vue";
 import { screenshotUrl, useComputerStream } from "./computerApi.js";
 
@@ -54,10 +55,10 @@ function settle(outcome) {
     <div v-if="pending" class="mb-handover__actions">
       <p v-if="!mine" class="mb-handover__waiting">Waiting for {{ message.body.for.name }}</p>
       <template v-else>
-        <button v-pending="Boolean(settling)" type="button" class="mb-set-pill" @click="settle('skipped')">{{ settling === "skipped" ? "Skipping…" : "Skip" }}</button>
-        <button v-pending="Boolean(settling)" type="button" class="mb-set-pill" @click="settle('done')">{{ settling === "done" ? "Handing back…" : "I'm done" }}</button>
+        <MercbotPill v-pending="Boolean(settling)" @click="settle('skipped')">{{ settling === "skipped" ? "Skipping…" : "Skip" }}</MercbotPill>
+        <MercbotPill v-pending="Boolean(settling)" @click="settle('done')">{{ settling === "done" ? "Handing back…" : "I'm done" }}</MercbotPill>
       </template>
-      <button type="button" class="mb-set-pill mb-set-pill--dark" @click="emit('take-over')">Take over</button>
+      <MercbotPill tone="dark" @click="emit('take-over')">Take over</MercbotPill>
     </div>
     <button v-if="!shownLive" type="button" class="mb-handover__collapse" aria-label="Collapse" @click="expanded = false">
       <v-icon icon="$collapse" size="16" />

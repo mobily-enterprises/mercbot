@@ -15,6 +15,14 @@ export function pictureKind(head) {
   return null;
 }
 
+/** The picture a file is, by the start of its bytes (pictureKind), or null. */
+export async function pictureKindOf(source) {
+  const handle = await open(source, "r");
+  const head = Buffer.alloc(16);
+  await handle.read(head, 0, 16, 0).finally(() => handle.close());
+  return pictureKind(head);
+}
+
 // Files read as they are, as text (D-143): the rest go to the office apps.
 const PLAIN_TEXT = /\.(?:txt|text|md|markdown|csv)$/iu;
 
@@ -52,10 +60,7 @@ export function createRecordFiles({ impl, homeOf, tableFor, tableAs, get, update
   async function store(ctx, table, recordId, field, upload) {
     let type = String(upload.type || "");
     if (field.type === "image") {
-      const handle = await open(upload.source, "r");
-      const head = Buffer.alloc(16);
-      await handle.read(head, 0, 16, 0).finally(() => handle.close());
-      type = pictureKind(head);
+      type = await pictureKindOf(upload.source);
       if (!type) {
         throw new GateError(400, `${field.label}: must be a picture (PNG, JPEG, GIF or WebP).`, {
           code: "apps_image_not_picture",

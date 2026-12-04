@@ -1,6 +1,4 @@
-import path from "node:path";
-import type { TestInfo } from "@playwright/test";
-import { connectTestDb, expect, homeWithBen, openShell, seedChat, seedMessage, test, type Page, keepShot } from "./harness";
+import { connectTestDb, expect, homeWithBen, lightAndDarkShots, openShell, seedChat, seedMessage, test } from "./harness";
 
 // Stop on the working line (D-172), on the page: in a room where Chef works, the owner sees Stop only while Chef works
 // for them, not while it works for Ben; it is a button reached from the keyboard and named for Chef, and pressing it
@@ -12,18 +10,6 @@ import { connectTestDb, expect, homeWithBen, openShell, seedChat, seedMessage, t
 test.use({ apiGuard: true });
 
 const CHANNEL = "mercbot_notices";
-
-/** Where a screenshot goes: SHOTS_DIR when a run collects them, else the test's own output folder. */
-const shotPath = (info: TestInfo, name: string) => (process.env.SHOTS_DIR ? path.join(process.env.SHOTS_DIR, name) : info.outputPath(name));
-
-async function shots(page: Page, testInfo: TestInfo, name: string) {
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-    await expect(page.locator(".v-application")).toHaveClass(new RegExp(`\\bv-theme--(workspace-)?${scheme}\\b`, "u"));
-    await keepShot(page, shotPath(testInfo, `${name}-${scheme}.png`), { animations: "disabled" });
-  }
-  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
-}
 
 test("Stop shows on the working line only for the person the bot works for, from the keyboard, and asks its run to stop", async ({ page }, testInfo) => {
   const knex = connectTestDb();
@@ -60,7 +46,7 @@ test("Stop shows on the working line only for the person the bot works for, from
       return stop.count();
     }).toBe(1);
     await expect(status).toHaveText("Writing the reply…");
-    await shots(page, testInfo, "stop-on-working-line");
+    await lightAndDarkShots(page, testInfo, "stop-on-working-line");
 
     // From the keyboard: Stop takes focus, and Enter presses it.
     await stop.focus();

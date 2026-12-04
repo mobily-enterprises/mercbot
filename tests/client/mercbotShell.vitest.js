@@ -44,25 +44,24 @@ describe("shell geometry", () => {
     expect(computeShellGeometry({ ...open, viewportWidth: 983 }).detailsVisible).toBe(false);
   });
 });
+
 // Apps kept open beside the chats (D-185): the panel sits between the chat and the details, the chat keeping its least
 // width; where it can't, the panel floats over the chat.
 describe("the open apps' panel beside the chats", () => {
-  const base = { compact: false, sidebarWidth: 280, detailsOpen: false, detailsWidth: 320 };
   it("takes its width beside the chat, never squeezing the chat past its least width", () => {
-    expect(computeShellGeometry({ ...base, viewportWidth: 1440, dockOpen: true, dockWidth: 440 })).toMatchObject({ dockVisible: true, dockWidth: 440, chatWidth: 720 });
-    expect(computeShellGeometry({ ...base, viewportWidth: 1200, dockOpen: true, dockWidth: 700 })).toMatchObject({ dockVisible: true, dockWidth: 496, chatWidth: 424 });
-    expect(computeShellGeometry({ ...base, viewportWidth: 1440, dockOpen: true, dockWidth: 9999 })).toMatchObject({ dockWidth: 736 }, "the chat keeps its least width before the panel its widest");
+    expect(computeShellGeometry({ ...defaults, viewportWidth: 1440, dockOpen: true, dockWidth: 440 })).toMatchObject({ dockVisible: true, dockWidth: 440, chatWidth: 720 });
+    expect(computeShellGeometry({ ...defaults, viewportWidth: 1200, dockOpen: true, dockWidth: 700 })).toMatchObject({ dockVisible: true, dockWidth: 496, chatWidth: 424 });
+    expect(computeShellGeometry({ ...defaults, viewportWidth: 1440, dockOpen: true, dockWidth: 9999 }), "the chat keeps its least width before the panel its widest").toMatchObject({ dockWidth: 736 });
   });
   it("floats over the chat where both can't fit, and takes nothing when closed or on a phone", () => {
-    expect(computeShellGeometry({ ...base, viewportWidth: 1000, dockOpen: true, dockWidth: 440 })).toMatchObject({ dockVisible: false, dockWidth: 0, chatWidth: 720 });
-    expect(computeShellGeometry({ ...base, viewportWidth: 1440, dockOpen: false, dockWidth: 440 })).toMatchObject({ dockVisible: false, dockWidth: 0 });
-    expect(computeShellGeometry({ ...base, viewportWidth: 400, dockOpen: true, dockWidth: 440 })).toMatchObject({ phone: true, dockVisible: false, dockWidth: 0 });
+    expect(computeShellGeometry({ ...defaults, viewportWidth: 1000, dockOpen: true, dockWidth: 440 })).toMatchObject({ dockVisible: false, dockWidth: 0, chatWidth: 720 });
+    expect(computeShellGeometry({ ...defaults, viewportWidth: 1440, dockOpen: false, dockWidth: 440 })).toMatchObject({ dockVisible: false, dockWidth: 0 });
+    expect(computeShellGeometry({ ...defaults, viewportWidth: 400, dockOpen: true, dockWidth: 440 })).toMatchObject({ phone: true, dockVisible: false, dockWidth: 0 });
   });
   it("leaves the details their place beside it", () => {
-    expect(computeShellGeometry({ ...base, viewportWidth: 1600, detailsOpen: true, dockOpen: true, dockWidth: 440 })).toMatchObject({ detailsWidth: 320, dockWidth: 440, chatWidth: 560 });
+    expect(computeShellGeometry({ ...defaults, viewportWidth: 1600, detailsOpen: true, dockOpen: true, dockWidth: 440 })).toMatchObject({ detailsWidth: 320, dockWidth: 440, chatWidth: 560 });
   });
 });
-
 
 describe("accent", () => {
   // The inverse surfaces of Mercbot's light and dark schemes.

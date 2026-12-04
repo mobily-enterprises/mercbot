@@ -36,25 +36,25 @@ async function configOf(args, settings = {}) {
 }
 
 // JSKIT's own bound for a whole browser run (browserTestConfig()): 80 worker-minutes, never under 20 minutes.
-const bound = (_config, workers) => Math.max(20 * 60_000, Math.ceil((80 * 60_000) / workers));
+const bound = (workers) => Math.max(20 * 60_000, Math.ceil((80 * 60_000) / workers));
 
 test("the whole run's bound is JSKIT's: 80 worker-minutes, never under 20 minutes", async () => {
   const one = await configOf(["--workers=1"]);
-  assert.deepEqual([one.default.workers, one.default.globalTimeout], [1, bound(one, 1)]);
+  assert.deepEqual([one.default.workers, one.default.globalTimeout], [1, bound(1)]);
   const four = await configOf(["-j", "4"]);
-  assert.deepEqual([four.default.workers, four.default.globalTimeout], [4, bound(four, 4)]);
+  assert.deepEqual([four.default.workers, four.default.globalTimeout], [4, bound(4)]);
 });
 
 test("without --workers, the bound follows the workers JSKIT gives the run", async () => {
   // Half the budget, or fewer where the last run's servers' memory says the machine holds fewer (JSKIT's).
   const budget = await configOf([], { V64_TEST_CONCURRENCY: "6" });
-  assert.equal(budget.default.globalTimeout, bound(budget, budget.default.workers));
+  assert.equal(budget.default.globalTimeout, bound(budget.default.workers));
   assert.ok(budget.default.workers >= 1 && budget.default.workers <= 3, `${budget.default.workers} workers`);
   // 26 Nov: on a host of 8 threads, a run holding all 3 of its heavy slots took the CPU budget of all 8 as its browser
   // workers, each a browser and a Test Preview, and every test took 6 to 7 times its time alone. The host's runner names
   // the browser workers, one per heavy slot the run holds, and they and the bound follow it.
   const held = await configOf([], { PLAYWRIGHT_WORKERS: "3", V64_TEST_CONCURRENCY: "8" });
-  assert.deepEqual([held.default.workers, held.default.globalTimeout], [3, bound(held, 3)], "the runner's browser workers, and the bound for them");
+  assert.deepEqual([held.default.workers, held.default.globalTimeout], [3, bound(3)], "the runner's browser workers, and the bound for them");
   const managed = await configOf([], { PLAYWRIGHT_BASE_URL: "http://127.0.0.1:9", V64_TEST_CONCURRENCY: "3" });
-  assert.deepEqual([managed.default.workers, managed.default.globalTimeout], [1, bound(managed, 1)]);
+  assert.deepEqual([managed.default.workers, managed.default.globalTimeout], [1, bound(1)]);
 });

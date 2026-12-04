@@ -1,10 +1,7 @@
-import { readFileSync } from "node:fs";
-import { createSSRApp, h } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
+import { nextTurn } from "./settle.js";
+import { rendered, textOf } from "./ssrRendered.js";
+import { rule, stylesOf } from "./componentStyles.js";
 
 // The file browser's states (D-47): a folder or the places that couldn't load say so in Mercbot's words when the
 // transport failed, and in the server's own when it refused; an empty folder says what goes there and offers Upload; a
@@ -42,18 +39,12 @@ beforeEach(() => {
 
 /** The browser's words once `ready(setup)` holds, after `work(setup)` runs. */
 async function browserText(props = {}, { ready = (setup) => Boolean(setup.current || setup.failure), work = async () => {} } = {}) {
-  const app = createSSRApp({ render: () => h(FileBrowser, props) });
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: { clientWidth: 1280 } }));
-  app.mixin({
-    async serverPrefetch() {
-      if (this.$.type !== FileBrowser) return;
-      await vi.waitFor(() => expect(ready(this.$.setupState)).toBe(true));
-      await work(this.$.setupState);
-    }
-  });
-  return (await renderToString(app)).replaceAll("&#39;", "'").replace(/ data-v-[0-9a-f]+/gu, "");
+  const { html } = await rendered(FileBrowser, props, async (setup) => {
+    await vi.waitFor(() => expect(ready(setup)).toBe(true));
+    await work(setup);
+  }, { clientWidth: 1280 });
+  return html;
 }
-const words = (html) => html.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim();
 /** The words of the problem's alert (a tonal error v-alert, docs/ui-style.md section 9), its Try again included. */
 function problem(html) {
   const start = html.lastIndexOf("<div", html.indexOf("mb-files__problem"));
@@ -61,7 +52,7 @@ function problem(html) {
   let depth = 0;
   for (const tag of html.slice(start).matchAll(/<\/?div\b[^>]*>/gu)) {
     depth += tag[0].startsWith("</") ? -1 : 1;
-    if (!depth) return words(html.slice(start, start + tag.index + tag[0].length));
+    if (!depth) return textOf(html.slice(start, start + tag.index + tag[0].length));
   }
   return "";
 }
@@ -98,31 +89,27 @@ describe("a folder or the places that couldn't load", () => {
 
 describe("a folder while it loads", () => {
   // The rows' geometry: a row is its More button's 32px (Vuetify's x-small icon button) beside a 13px name in 6px 8px.
-  const css = readFileSync(new URL("../../src/components/files/FileBrowser.css", import.meta.url), "utf8");
-  const rule = (selector) => {
-    const found = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].find(([, selectors]) => selectors.split(",").map((part) => part.trim()).includes(selector));
-    return Object.fromEntries((found?.[2] || "").split(";").map((line) => line.split(":").map((part) => part.trim())).filter(([name]) => name));
-  };
+  const css = stylesOf("components/files/FileBrowser.css");
 
   it("shows three skeleton rows where its rows will be, each a row's 32px with its name's inset, so nothing jumps", async () => {
     api.list = () => new Promise(() => {});
     const html = await browserText({}, { ready: (setup) => Boolean(setup.place) });
     const skeleton = /<div class="v-skeleton-loader[^"]*mb-files__skeleton[\s\S]*?<\/section>/u.exec(html)?.[0] || "";
     expect(skeleton.match(/\bv-skeleton-loader__list-item\b/gu)?.length).toBe(3);
-    expect(rule(".mb-files__skeleton :deep(.v-skeleton-loader__list-item)")).toEqual({ height: "32px", margin: "0", padding: "0 8px" });
+    expect(rule(css, ".mb-files__skeleton :deep(.v-skeleton-loader__list-item)")).toEqual({ height: "32px", margin: "0", padding: "0 8px" });
   });
 });
 
 describe("an empty folder", () => {
   it("says what goes in a place with nothing yet, and offers Upload files", async () => {
     const html = await browserText();
-    expect(words(/<p class="mb-files__empty"[\s\S]*?<\/p>/u.exec(html)?.[0] || "")).toBe("Nothing here yet. Upload files or make a folder to keep them here. Upload files");
+    expect(textOf(/<p class="mb-files__empty"[\s\S]*?<\/p>/u.exec(html)?.[0] || "")).toBe("Nothing here yet. Upload files or make a folder to keep them here. Upload files");
   });
 
   it("offers no Upload in an archived chat, which takes nothing new", async () => {
     const oldTrip = { id: "21", title: "Old trip", kind: "private", bots: [], people: [], archivedAt: "2026-01-01T00:00:00Z" };
     const html = await browserText({ chat: oldTrip });
-    const empty = [...html.matchAll(/<p class="mb-files__empty"[\s\S]*?<\/p>/gu)].map(([found]) => words(found));
+    const empty = [...html.matchAll(/<p class="mb-files__empty"[\s\S]*?<\/p>/gu)].map(([found]) => textOf(found));
     expect(empty).toEqual(["This chat is archived: nothing new can go in it.", "Nothing here yet."]);
   });
 });
@@ -194,7 +181,7 @@ describe("a folder's tools", () => {
 
   it("names New folder and Upload in words", async () => {
     api.list = async () => FILES;
-    const html = words(await browserText());
+    const html = textOf(await browserText());
     expect(html).toContain("New folder Upload");
   });
 
@@ -204,7 +191,7 @@ describe("a folder's tools", () => {
       work: async (setup) => {
         setup.uploadChosen({ target: { files: [new File(["a"], "menu.md"), new File(["b"], "list.md")], value: "x" } });
         await vi.waitFor(() => expect(setup.uploads).toEqual([]));
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        await nextTurn();
       }
     });
     expect(api.reported).toEqual(["Uploaded 2 files to Home files."]);

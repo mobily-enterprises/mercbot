@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
+import MercbotPill from "./MercbotPill.vue";
 import { botFace, computerLine, controlLine, leaderLine, leaderOf } from "./chatView.js";
 import { COMPUTER_GREY } from "@/theme/palettes.js";
 
@@ -71,27 +72,14 @@ const signInName = (signIn) => (signIn.kind === "coding" ? `${signIn.label} (cod
         <p v-else class="mb-chat-computer__none">Nothing yet.</p>
       </template>
       <div class="mb-chat-computer__actions">
-        <button type="button" class="mb-set-pill" @click="emit('open-live', { ...where, control: false })"><v-icon icon="$visibility" size="16" /> Watch</button>
-        <button v-if="failed" type="button" class="mb-set-pill" @click="emit('retry')"><v-icon icon="$refresh" size="16" /> Try again</button>
-        <button
-          v-if="!mine && !archived"
-          type="button"
-          class="mb-set-pill mb-set-pill--dark"
-          :disabled="!status"
-          @click="emit('open-live', { ...where, control: true })"
-        >
+        <MercbotPill @click="emit('open-live', { ...where, control: false })"><v-icon icon="$visibility" size="16" /> Watch</MercbotPill>
+        <MercbotPill v-if="failed" @click="emit('retry')"><v-icon icon="$refresh" size="16" /> Try again</MercbotPill>
+        <MercbotPill v-if="!mine && !archived" tone="dark" :disabled="!status" @click="emit('open-live', { ...where, control: true })">
           Take over
-        </button>
-        <button
-          v-if="control"
-          v-pending="handingBack"
-          type="button"
-          class="mb-set-pill"
-          :class="{ 'mb-set-pill--dark': mine }"
-          @click="emit('hand-back', where)"
-        >
+        </MercbotPill>
+        <MercbotPill v-if="control" v-pending="handingBack" :tone="mine ? 'dark' : 'neutral'" @click="emit('hand-back', where)">
           {{ handingBack ? "Handing back…" : "Hand back" }}
-        </button>
+        </MercbotPill>
         <v-btn
           v-if="canReset && !archived"
           size="small"

@@ -2,6 +2,7 @@ import { computed } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 import { PLACE_ALERT, buttonNamed, elements, keepsFocus, rendered } from "./ssrRendered.js";
+import { nextTurn } from "./settle.js";
 
 // Settings' Vault, Files, Website and Templates, a page's place on the home's website, and New home, while they're read
 // and when they couldn't be: their shape while they load, a failed read said in place with Try again (never a blank, nor
@@ -24,10 +25,7 @@ vi.mock("../../src/components/mercbot/homesApi.js", async (original) => ({
 vi.mock("vuetify", async (original) => ({ ...(await original()), useDisplay: () => ({ width: { value: 1280 } }) }));
 vi.mock("vue-router", () => ({ useRoute: () => ({ query: {} }), useRouter: () => ({ push: async () => {}, replace: async () => {} }) }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => path }) }));
-vi.mock("vuetify/components/VDialog", async () => {
-  const { defineComponent, h } = await import("vue");
-  return { VDialog: defineComponent({ name: "VDialog", setup: (_props, { slots }) => () => h("div", { class: "v-dialog" }, slots.default?.()) }) };
-});
+vi.mock("vuetify/components/VDialog", () => import("./inPlaceDialog.js"));
 const none = vi.hoisted(() => ({ default: { render: () => null } }));
 vi.mock("../../src/components/mercbot/MercbotVaultImport.vue", () => none);
 vi.mock("../../src/components/mercbot/MercbotSettingsSelect.vue", () => none);
@@ -52,7 +50,6 @@ const { default: MercbotNewHomeDialog } = await import("../../src/components/mer
 
 const OFFLINE = Object.assign(new TypeError("Failed to fetch"), { status: 0 });
 const refused = (message) => Object.assign(new Error(message), { status: 403 });
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const PAGE = { botId: "7", path: "/files/bot/Pages/plan.html" };
 
 /** A place rendered after `drive`, with the failures it handed the shell. */
@@ -166,9 +163,9 @@ describe("the Vault's contact photo", () => {
     api.photoFromFile = async () => new Blob(["photo"]);
     const photo = bareMount(MercbotVaultPhoto);
     photo.setup.chooseFile({ target: { files: [new Blob(["a"])], value: "a.jpg" } });
-    await settle();
+    await nextTurn();
     photo.setup.chooseFile({ target: { files: [new Blob(["b"])], value: "b.jpg" } });
-    await settle();
+    await nextTurn();
     photo.setup.startCamera();
     expect([reads, photo.setup.camera]).toEqual([1, false]);
     photo.unmount();

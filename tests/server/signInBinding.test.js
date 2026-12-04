@@ -4,6 +4,7 @@ import { Script } from "node:vm";
 import { registerRoutes } from "../../packages/integrations/src/server/registerRoutes.js";
 import { cookieName, cookieOptions, newBinding, sameBrowser } from "../../packages/integrations/src/server/signInBinding.js";
 import { SIGN_IN_PAGE_SCRIPT, signInPage } from "../../packages/integrations/src/server/signInPage.js";
+import { registeredRoutes } from "../support/routeStandIn.mjs";
 
 // A sign-in belongs to the browser that started it (D-97): the cookie it is given, what its sign-in keeps, and the
 // Connect apps routes that set the cookie, hand it to the callback and clear it.
@@ -60,14 +61,11 @@ test("the sign-in page runs no inline script: its buttons' script is served from
 
 /** The Connect apps routes registered on a stand-in router, with `connections` standing in for the sign-ins. */
 function routes(connections, env = { APP_PUBLIC_URL: "https://mercbot.example" }) {
-  const registered = new Map();
-  const http = { router: { register: (method, path, _meta, handler) => registered.set(`${method} ${path}`, handler) } };
-  registerRoutes(http, { integrations: { connections }, catalogue: [], env });
-  return registered;
+  return registeredRoutes((http) => registerRoutes(http, { integrations: { connections }, catalogue: [], env }));
 }
 
-/** Calls a route handler as Fastify would, with `request`'s fields; answers what it sent and the cookies it set. */
-async function call(handler, request) {
+/** Calls a route as Fastify would, with `request`'s fields; answers what it sent and the cookies it set. */
+async function call({ handler }, request) {
   const reply = { status: 200, headers: {}, set: [], cleared: [], body: undefined };
   const fake = {
     code(status) { reply.status = status; return this; },

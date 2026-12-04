@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { appsHome } from "../support/appsHome.mjs";
+import { ownerMember } from "../support/homeMembers.mjs";
 import { statementsDuring } from "../support/queryCount.mjs";
 
 // What a screen's requests read of its app (the speed pass): a screen's query, button, move or link choices reads the
@@ -18,7 +19,7 @@ const wholeVersion = ({ sql }) => /"app_versions"\.\*|select \* from "app_versio
 /** A home with Takings installed from its template and published, as its owner, and the owner's browser. */
 async function takingsHome(context, slug) {
   const home = await appsHome(context, { slug });
-  await home.knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: home.userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
+  await ownerMember(home);
   const ctx = home.ctx({ type: "person", id: String(home.userId), name: "Pat" });
   const { app, errors } = await home.apps.installTemplate(ctx, "takings", {});
   assert.deepEqual(errors, []);

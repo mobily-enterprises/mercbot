@@ -1,6 +1,7 @@
 import { retryLostInsertRace } from "@jskit-ai/database-runtime/shared";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { ConnectionError } from "./oauth.js";
+import { managesHome } from "@local/account/manages-home";
 
 // Who each of a home's people is at an app connected with the home's API credentials (D-93), such as Sedna, whose one
 // key reads, and later acts for, the whole organisation. A person is only ever themselves there: the user with their
@@ -38,7 +39,7 @@ export function createAppPeople({ accounts, links, kindOf, keyFor, homePeople, e
   /** The account, for the home's owners and admins only: the people its credentials reach are theirs to look after. */
   async function forManagers(accountId, options, params = {}) {
     const account = await accounts.reachableAccount(accountId, options, params);
-    if (!accounts.managesHome(options)) {
+    if (!managesHome(options.context)) {
       throw new ConnectionError(403, "Only the home's owners and admins can say who its people are at this app.", {
         code: "integrations_app_people_forbidden"
       });
@@ -126,7 +127,7 @@ export function createAppPeople({ accounts, links, kindOf, keyFor, homePeople, e
     }
     const chosen = await kind.personById({ values, access, id: String(appUserId ?? "") });
     if (!chosen) throw new ConnectionError(404, `${kind.name} has no such user.`, { code: "integrations_app_user_unknown", params: { app: kind.name } });
-    const confirmed = accounts.managesHome(options);
+    const confirmed = managesHome(options.context);
     await retryLostInsertRace(options, () => links.withTransaction(passedOn(options), async (txOptions) => {
       await refuseSomeoneElses(app, chosen, userId, txOptions);
       await links.deleteWhere({ accountId: String(account.id), userId }, { ...passedOn(txOptions), returning: "none" });

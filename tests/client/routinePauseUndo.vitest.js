@@ -1,6 +1,7 @@
 import { ref } from "vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { nextTurn } from "./settle.js";
 
 // A routine paused, on its bot's card or in Settings → Recurring tasks, says so in the snackbar with Undo, which resumes
 // it, as the other things that can be put back do (D-237). Resuming is its maker's alone (canResume), so Undo is offered
@@ -21,7 +22,6 @@ vi.mock("../../src/components/mercbot/botsApi.js", () => ({ botsApi: { recurring
 const { useBotRoutines } = await import("../../src/components/mercbot/useBotRoutines.js");
 const { default: MercbotSettingsRecurringTasks } = await import("../../src/components/mercbot/MercbotSettingsRecurringTasks.vue");
 
-const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 afterEach(() => {
   sent.switches = [];
 });
@@ -33,7 +33,7 @@ async function card(routine) {
     bot: () => ({ id: "7" }), chat: () => ({ id: "9" }), tab: ref("details"), news: () => null, onEdit: () => {}, onFailure: () => {},
     onNotify: (message, action) => said.push([message, action])
   });
-  await settled();
+  await nextTurn();
   return { routines, said };
 }
 
@@ -65,7 +65,7 @@ describe("pausing a routine in Settings → Recurring tasks", () => {
     sent.tasks = [weather(true)];
     const said = [];
     const page = bareMount(MercbotSettingsRecurringTasks, { onNotify: (message, action) => said.push([message, action]) });
-    await settled();
+    await nextTurn();
     await page.setup.toggle(page.setup.list.tasks[0]);
     expect(said.map(([message, action]) => [message, action?.label])).toEqual([["Paused “Weather”", "Undo"]]);
     await said[0][1].handler();
@@ -78,7 +78,7 @@ describe("pausing a routine in Settings → Recurring tasks", () => {
     sent.tasks = [weather(false)];
     const said = [];
     const page = bareMount(MercbotSettingsRecurringTasks, { onNotify: (message, action) => said.push([message, action]) });
-    await settled();
+    await nextTurn();
     await page.setup.toggle(page.setup.list.tasks[0]);
     expect(said).toEqual([["Paused “Weather”", undefined]]);
     page.unmount();

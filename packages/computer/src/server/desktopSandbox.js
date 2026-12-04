@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { FORWARDER, PROXY_ENV, startGateway } from "@local/files/gateway";
 import {
-  DESKTOP_GRAPHICS, ensureMountPoints, folderMount, platformFlags, runsc, sandboxUser, storeMounts, toolboxRoot, toolsDir
+  DESKTOP_GRAPHICS, folderMount, runCommand, runsc, sandboxUser, storeMounts, toolboxRoot, toolsDir, writeBundle
 } from "@local/files/gvisor";
 import { quote } from "./shellQuote.js";
 
@@ -62,10 +62,9 @@ export function desktopSandboxAvailable(env) {
  * debugPort, cdpSocket, exec(argv) (a script line running a program in it), shared(name) (a file of
  * this server's it sees in /io), freeze() and thaw() (every program in it stopped where it is, and started again),
  * stop() }. On a host whose programs come from a store (MERCBOT_TOOLBOX_STORE),
- * the sandbox sees the store too, where the toolbox's links lead.
- * `runtimeEnv` is the server's env; `env` adds variables inside the sandbox.
+ * the sandbox sees the store too, where the toolbox's links lead. `runtimeEnv` is the server's env.
  */
-export async function startDesktopSandbox({ runtimeEnv, computerId, display, profile, folders, env: extraEnv = [] }) {
+export async function startDesktopSandbox({ runtimeEnv, computerId, display, profile, folders }) {
   await sweep(runtimeEnv);
   const id = `mb-desktop-${computerId}-${randomBytes(4).toString("hex")}`;
   const dir = path.join(os.tmpdir(), `mbd-${process.pid}-${randomBytes(4).toString("hex")}`);
@@ -90,8 +89,7 @@ export async function startDesktopSandbox({ runtimeEnv, computerId, display, pro
     `HOME=${home}`, `DISPLAY=:${display}`, "LANG=C.UTF-8", "LC_ALL=C.UTF-8",
     "XDG_CACHE_HOME=/tmp/.cache", `XDG_CONFIG_HOME=${folders?.chat ? "/files/chat/.apps" : "/tmp/.config"}`,
     ...PROXY_ENV,
-    `VK_ICD_FILENAMES=${DESKTOP_GRAPHICS.vulkan}`, `__EGL_VENDOR_LIBRARY_FILENAMES=${DESKTOP_GRAPHICS.egl}`,
-    ...extraEnv
+    `VK_ICD_FILENAMES=${DESKTOP_GRAPHICS.vulkan}`, `__EGL_VENDOR_LIBRARY_FILENAMES=${DESKTOP_GRAPHICS.egl}`
   ];
   const spec = {
     ociVersion: "1.0.0",
@@ -131,15 +129,11 @@ export async function startDesktopSandbox({ runtimeEnv, computerId, display, pro
     linux: { namespaces: [{ type: "pid" }, { type: "network" }, { type: "ipc" }, { type: "uts" }, { type: "mount" }] }
   };
   // Refused, the desktop leaves nothing behind: its gateway closes and its folder goes.
-  await ensureMountPoints(spec, () => Promise.allSettled([gateway.close(), rm(dir, { recursive: true, force: true })]));
-  await writeFile(path.join(dir, "config.json"), JSON.stringify(spec));
+  await writeBundle({ dir, state }, spec, () => Promise.allSettled([gateway.close(), rm(dir, { recursive: true, force: true })]));
   const [runscCommand, runscArgs] = runsc(runtimeEnv, ["--root", state]);
   const inSandbox = [runscCommand, ...runscArgs];
   await new Promise((resolve) => {
-    const child = spawn(...runsc(runtimeEnv, [
-      "--rootless", "--network=none", "--ignore-cgroups", "--overlay2=root:memory", "--host-uds=all", ...platformFlags(runtimeEnv),
-      "--root", state, "run", "--detach", "--bundle", dir, id
-    ]), { stdio: "ignore" });
+    const child = spawn(...runCommand(runtimeEnv, { id, dir, state }, { flags: ["--host-uds=all"], detach: true }), { stdio: "ignore" });
     child.on("error", resolve);
     child.on("close", resolve);
   });

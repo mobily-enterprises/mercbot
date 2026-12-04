@@ -33,6 +33,11 @@ function close() {
     closeRefused.value = true;
   }, 300);
 }
+// Why the sign-in can't start, said with Close, which goes back to where it began in Mercbot.
+function refuse(text) {
+  problem.value = text;
+  wayBack.value = takeWayBack() || "/";
+}
 const lent = computed(() => String(route.query.lent || ""));
 const lentApp = ref("");
 const plugin = computed(() => plugins.value.find((entry) => entry.id === route.query.plugin));
@@ -54,8 +59,7 @@ onMounted(async () => {
   }
   // The home the sign-in was started in (D-37): its accounts are reached through it, so a link without one can't start.
   if (!route.query.home) {
-    problem.value = "This sign-in link isn't complete. Close this and start again from Connect apps.";
-    wayBack.value = takeWayBack() || "/";
+    refuse("This sign-in link isn't complete. Close this and start again from Connect apps.");
     return;
   }
   setCurrentHome(route.query.home);
@@ -65,21 +69,18 @@ onMounted(async () => {
     const account = route.query.account || plugin.value?.accounts.find((entry) => entry.status !== "connected")?.id;
     // An app this copy doesn't have (a Try again kept from before it was removed): said, never a blank page.
     if (!plugin.value) {
-      problem.value = "That app isn't one this copy of Mercbot connects. Close this and choose it again in Connect apps.";
-      wayBack.value = takeWayBack() || "/";
+      refuse("That app isn't one this copy of Mercbot connects. Close this and choose it again in Connect apps.");
       return;
     }
     if (!account) {
-      problem.value = `Add an account of ${plugin.value.name} in Connect apps first, then sign in from there.`;
-      wayBack.value = takeWayBack() || "/";
+      refuse(`Add an account of ${plugin.value.name} in Connect apps first, then sign in from there.`);
       return;
     }
     const { url } = await pluginsApi.connect(account);
     // A hand-off page: the provider takes its place, so Back from there doesn't start the sign-in again.
     leaveApp(url, { replace: true });
   } catch (error) {
-    problem.value = saidByServer(error, "Signing in didn't start. Try again from Connect apps.");
-    wayBack.value = takeWayBack() || "/";
+    refuse(saidByServer(error, "Signing in didn't start. Try again from Connect apps."));
   }
 });
 </script>

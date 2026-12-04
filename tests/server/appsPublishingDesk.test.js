@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { templateTables } from "../../packages/apps/src/server/appCatalogue.js";
 import { createScriptChecks } from "../../packages/apps/src/server/scriptChecks.js";
 import { createScriptPool } from "../../packages/apps/src/server/scriptPool.js";
 import { __testables } from "../../packages/apps/src/server/templates.js";
@@ -52,28 +53,15 @@ test("a post's day is the day its time falls on in the home's time zone: the day
   assert.deepEqual(due.value, [], "its time is tomorrow in Perth");
 });
 
-// The desk's tables as an installed app has them, for a script run against fake records (as saving runs a script's tests).
-const tables = () => desk().tables.map(({ key, fields }) => ({
-  id: `t_${key}`,
-  key,
-  label: key,
-  obsolete: false,
-  fields: fields.map((field) => ({
-    id: `f_${key}_${field.key}`,
-    key: field.key,
-    label: field.label || field.key,
-    type: field.type,
-    options: { required: field.required, choices: field.choices, target: field.target && `t_${field.target}`, ...(field.rollup ? { rollup: field.rollup } : {}) },
-    obsolete: false
-  }))
-}));
-
-/** One run of `key` with a test of its own: whether it gave `expect`, and its record calls. */
+/**
+ * One run of `key` with a test of its own, on the desk's tables as an installed app has them (as saving runs a script's
+ * tests): whether it gave `expect`, and its record calls.
+ */
 async function run(pool, key, scriptTest) {
   const calls = [];
   const counting = { run: (options) => pool.run({ ...options, call: (group, name, args) => (calls.push([group, name, args]), options.call(group, name, args)) }) };
   const { runTests } = createScriptChecks({ pool: counting, ready: null });
-  const [result] = await runTests({ ...desk().scripts.find((script) => script.key === key), tests: [{ name: key, ...scriptTest }] }, tables());
+  const [result] = await runTests({ ...desk().scripts.find((script) => script.key === key), tests: [{ name: key, ...scriptTest }] }, templateTables(desk()));
   return { result, records: calls.filter(([group]) => group === "records") };
 }
 

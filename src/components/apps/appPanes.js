@@ -5,9 +5,9 @@
 import { belowTop } from "./appNavigation.js";
 
 /** The part holding a screen's secondary content: a pane beside it on an expanded window, under it otherwise. */
-export const SUPPORTING = "supporting";
+const SUPPORTING = "supporting";
 /** The part holding a screen's actions, drawn in its top app bar: icon buttons, the rest in the bar's overflow menu. */
-export const BAR_ACTIONS = "actions";
+const BAR_ACTIONS = "actions";
 
 /**
  * Material 3's pane widths in px: the list pane of list-detail 320 on an expanded window (840 to 1199), narrower than
@@ -57,7 +57,7 @@ function listsIn(nodes, found = []) {
 }
 
 /** Whether a screen lists what the screen `key` shows: a list whose item, or a table whose row, opens it. */
-export function listsTo(screen, key) {
+function listsTo(screen, key) {
   return listsIn(screen?.content).some((node) => goIn(openSteps(node))?.screen === key);
 }
 

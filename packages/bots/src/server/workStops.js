@@ -1,9 +1,9 @@
-import { resolveActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
 import { BotsError } from "./botsError.js";
 import { RunTakenOver } from "./runLease.js";
+import { signedInId } from "./records/recordRows.js";
 
 /** What a turn stopped by its person's Stop ends with (D-172), told apart from a hand-over (RunTakenOver) and a failure. */
-export class WorkStopped extends Error {
+class WorkStopped extends Error {
   /** @param {string} what the work, e.g. Bot 12's work in chat 34 */
   constructor(what) {
     super(`${what} was stopped by the person it works for.`);
@@ -136,7 +136,7 @@ export function createWorkStops({ records, runs, jobs, say, goals }) {
    * @returns {Promise<{ stopped: number }>}
    */
   async function stop(chatId, options) {
-    const me = String(resolveActorId(options.context) ?? "");
+    const me = signedInId(options);
     const chat = await records.chats.get(String(chatId), options);
     const seats = (await records.chats.bots(chat.id, options)).map((bot) => String(bot.chat_bot_id));
     if (!me || !seats.length) return { stopped: 0 };
@@ -175,7 +175,7 @@ export function createWorkStops({ records, runs, jobs, say, goals }) {
  * @param {Record<string, { execute: Function }>} tools
  * @param {AbortSignal} signal
  */
-export function stopWithTurn(tools, signal) {
+function stopWithTurn(tools, signal) {
   return Object.fromEntries(Object.entries(tools).map(([name, tool]) => [name, {
     ...tool,
     execute: (input, context) => {

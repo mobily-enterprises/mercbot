@@ -15,13 +15,26 @@ import { HEARTBEAT_MS, HEARTBEAT_TIMEOUT_MS, RECONNECT_MS, createNotices } from 
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
-/** Resolves once `heard` holds `count` events, failing past a coarse bound (a notice that never arrives). */
-async function hearing(heard, count) {
+/** Waits until `ready()` holds, failing past a coarse bound. */
+async function until(ready, what) {
   const deadline = Date.now() + 10_000;
-  while (heard.length < count) {
-    if (Date.now() > deadline) throw new Error(`heard ${heard.length} of ${count} notices`);
-    await new Promise((resolve) => setTimeout(resolve, 10));
+  while (!(await ready())) {
+    if (Date.now() > deadline) throw new Error(`never: ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 20));
   }
+}
+
+/** Resolves once `heard` holds `count` events, failing past a coarse bound (a notice that never arrives). */
+const hearing = (heard, count) => until(() => heard.length >= count, `${count} notices heard`);
+
+/** Waits until `listener` hears what `sender` publishes: its listening connection connects in the background. */
+async function listening(sender, listener) {
+  let ready = false;
+  listener.subscribe("bots", "ready", () => (ready = true));
+  await until(async () => {
+    if (!ready) await sender.publish("bots", "ready", {});
+    return ready;
+  }, "the listening connection hearing");
 }
 
 test("news for many people goes out in one statement and reaches each of them", async (context) => {
@@ -36,16 +49,7 @@ test("news for many people goes out in one statement and reaches each of them", 
   });
   // Notifications stay within one database, and each test file has its own.
   const topic = "bots";
-
-  // The listening connection connects in the background: wait until it hears something.
-  let ready = false;
-  elsewhere.subscribe(topic, "ready", () => (ready = true));
-  const readyBy = Date.now() + 10_000;
-  while (!ready) {
-    if (Date.now() > readyBy) throw new Error("the notices connection never listened");
-    await sender.publish(topic, "ready", {});
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
+  await listening(sender, elsewhere);
 
   const tellEveryone = async (count) => {
     const people = Array.from({ length: count }, (_, index) => `${count}-${index}`);
@@ -63,15 +67,6 @@ test("news for many people goes out in one statement and reaches each of them", 
   assert.equal(many, few, `telling 40 people took ${many} queries, 3 took ${few}`);
   assert.equal(await queriesDuring(knex, () => sender.publishEach(topic, [], {})), 0, "nobody to tell costs nothing");
 });
-
-/** Waits until `ready()` holds, failing past a coarse bound. */
-async function until(ready, what) {
-  const deadline = Date.now() + 10_000;
-  while (!(await ready())) {
-    if (Date.now() > deadline) throw new Error(`never: ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-}
 
 // Notices' own pauses (a check every 30 s, 10 s for it to come back, 2 s before a dropped connection connects again)
 // pass on a clock the tests move (moduleClock), at their real length: the tests below wait only for the database.
@@ -322,13 +317,7 @@ test("a listener that throws doesn't stop the others hearing the notice, or the 
     await elsewhere.close();
     await knex.destroy();
   });
-  let ready = false;
-  elsewhere.subscribe("bots", "ready", () => (ready = true));
-  for (const deadline = Date.now() + 10_000; !ready;) {
-    if (Date.now() > deadline) throw new Error("the listening connection never heard");
-    await sender.publish("bots", "ready", {});
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
+  await listening(sender, elsewhere);
   const heard = [];
   const warn = context.mock.method(console, "warn", () => {});
   elsewhere.subscribe("bots", "pat", () => {

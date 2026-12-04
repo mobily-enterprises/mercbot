@@ -5,6 +5,7 @@ import { NO_CONNECTED_APPS } from "../support/appsFeatures.mjs";
 import { appsHome } from "../support/appsHome.mjs";
 import { startBotRecords } from "../support/botRecords.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { asOwner } from "../support/templateTests.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 // The ready-made public apps hold their visitors to what each page is for (D-66): the Contact form and Visitor sign-in
@@ -25,8 +26,7 @@ test("the public templates' visitors reach only what each page is for", async (c
     records: await startBotRecords(knex, cleanup),
     extras: { inputs: { "mercbot.app-connected": NO_CONNECTED_APPS } }
   });
-  await knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: home.userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
-  const ctx = home.ctx({ type: "person", id: String(home.userId), name: "Pat" });
+  const ctx = await asOwner(home);
   const { gate, apps, runtime, registry } = home.apps;
 
   /** The template's app, published, and a visitor of it (`email` signed in, else signed out). */

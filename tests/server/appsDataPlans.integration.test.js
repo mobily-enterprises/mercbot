@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { appsHome } from "../support/appsHome.mjs";
+import { cleanupStack } from "../support/cleanupStack.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { plansDuring } from "../support/queryCount.mjs";
 import { createAppsRepository } from "../../packages/apps/src/server/appsRepository.js";
@@ -16,20 +17,24 @@ assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match 
 
 const TABLES = ["t_plansaaaaaaaaaaaa", "t_plansbbbbbbbbbbbb", "t_plansccccccccccccc", "t_plansdddddddddddd"];
 
-/** appsHome on a connection of the test's own, closed once every other cleanup of the test has run. */
+/**
+ * appsHome on a connection of the test's own, closed once every other cleanup of the test has run: those on `cleanup`,
+ * which runs newest first.
+ */
 async function plansHome(context, slug) {
+  const cleanup = cleanupStack(context);
   const knex = await connectTestDatabase();
-  const h = await appsHome(context, { slug, knex });
-  return { ...h, close: () => context.after(() => knex.destroy()) };
+  cleanup.after(() => knex.destroy());
+  return { ...(await appsHome(cleanup, { slug, knex })), cleanup };
 }
 
 /** Another home of the test database's first person, gone when the test ends. */
-async function otherHome(context, h, slug) {
+async function otherHome(h, slug) {
   const [row] = await h.knex("workspaces")
     .insert({ slug: `${slug}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, name: "Other", owner_user_id: h.userId, is_personal: false })
     .returning("id");
-  const id = String(row.id ?? row);
-  context.after(() => h.knex("workspaces").where({ id }).del());
+  const id = String(row.id);
+  h.cleanup.after(() => h.knex("workspaces").where({ id }).del());
   return id;
 }
 
@@ -76,9 +81,8 @@ test("the home's Activity reads its newest 50 entries, and a table's, in the row
   const few = await read();
   await addAudits(h.knex, h.workspaceId, 20000, h.userId);
   // A busier home's entries, written since: newer than every one of this home's.
-  await addAudits(h.knex, await otherHome(context, h, "apps-plans-busy"), 100000, h.userId);
+  await addAudits(h.knex, await otherHome(h, "apps-plans-busy"), 100000, h.userId);
   const many = await read();
-  h.close();
   assert.ok(noMore(many, few), `at 20,000 entries the reads read ${many.rows} by ${many.indexes}, at 240 ${few.rows}:\n${many.sql}`);
   assert.deepEqual(many.indexes, ["ix_audit_events_home", "ix_audit_events_table"]);
 });
@@ -95,7 +99,7 @@ test("a home's tables and fields are read in the rows it has, whatever 1,000 oth
   });
 
   const few = await read();
-  const other = await otherHome(context, h, "apps-plans-fields-other");
+  const other = await otherHome(h, "apps-plans-fields-other");
   const ids = Array.from({ length: 1000 }, (_, index) => `t_plans${String(index).padStart(12, "0")}`);
   await h.knex("app_tables").insert(ids.map((id, index) => ({ id, workspace_id: other, key: `t${index}`, label: `T ${index}` })));
   for (let start = 0; start < ids.length; start += 100) {
@@ -105,7 +109,6 @@ test("a home's tables and fields are read in the rows it has, whatever 1,000 oth
   }
   await h.knex.raw("analyze app_tables, app_fields");
   const many = await read();
-  h.close();
   assert.ok(noMore(many, few), `among 20,000 other fields the reads read ${many.rows}, alone ${few.rows}`);
   assert.deepEqual(many.indexes, ["ix_app_fields_home"]);
 });
@@ -138,7 +141,6 @@ test("an app's Logic tab reads each script's newest 5 coding-loop rounds in the 
   // Another app's rounds, the Builder's since: newer than every one of this app's.
   await addRounds(other.id, 5000);
   const many = await read();
-  h.close();
   assert.deepEqual(keys.map((key) => rounds.get(key).length), [5, 5, 5, 5, 5, 5, 5, 5]);
   assert.deepEqual(rounds.get("old").map((round) => round.round), [6, 5, 4, 3, 2]);
   assert.deepEqual(rounds.get("s3").map((round) => round.round), [4994, 4987, 4980, 4973, 4966]);

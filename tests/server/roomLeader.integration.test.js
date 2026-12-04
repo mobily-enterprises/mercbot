@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import test, { after } from "node:test";
-import { createChatMembers } from "../../packages/bots/src/server/chatMembers.js";
 import { createChatRoutines } from "../../packages/bots/src/server/chatRoutines.js";
 import { memberOptions, startChatRecords } from "../support/botRecords.mjs";
+import { chatService } from "../support/chatService.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 // A chat's leader (D-197): the bot that alone uses the chat's computer and runs its routines. The first bot in the chat
@@ -27,22 +27,6 @@ async function home(context) {
   ]);
   const bot = async (name) => String((await knex("bots").insert({ workspace_id: homeId, made_by: anna, name, color: "#1E86FC" }).returning("id"))[0].id);
   return { homeId, anna, ben, carla, chef: await bot("Chef"), pulse: await bot("Pulse"), otto: await bot("Otto") };
-}
-
-function chatService({ records, systemContext }) {
-  const heard = [];
-  const chats = createChatMembers({
-    records,
-    systemContext,
-    notices: {
-      publishEach: async (_topic, keys, event) => heard.push(event),
-      publishMany: async (_topic, news) => news.forEach(({ event }) => heard.push(event))
-    },
-    computer: { chatRemoved: async () => {} },
-    pauseWork: async () => {},
-    forget: async () => {}
-  });
-  return { chats, heard };
 }
 
 test("the first bot leads; another chosen leads and the chat says so; the chosen one taken out, the next leads", async (context) => {

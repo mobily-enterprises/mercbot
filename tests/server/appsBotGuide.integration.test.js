@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
+import { templateDescription } from "../../packages/apps/src/server/templates.js";
 import { appsHome, botsOf } from "../support/appsHome.mjs";
 import { membersOn } from "../support/appsFeatures.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
@@ -83,7 +84,7 @@ test("an app's chat is with its own bot, else the home's main bot, and an app wi
   assert.deepEqual(answered.bot, { id: ids.otto, name: "Otto", color: "#1E86FC", shape: "cloud" }, "no bot of its own: the main bot");
   assert.deepEqual(asked, [{ appId: app.id, botId: ids.otto, title: app.name }], "the person's chat with it, named after the app");
   const { brief } = await appBots.forTurn(app.id, home.options);
-  assert.equal(brief, `You're the bot of the app "${app.name}", which is for this: ${(await import("../../packages/apps/src/server/templates.js")).templateDescription(PLAIN.key)}. ` +
+  assert.equal(brief, `You're the bot of the app "${app.name}", which is for this: ${templateDescription(PLAIN.key)}. ` +
     "Help the person with what they're doing in it: answer questions about what's on their screen, explain how the app works, and look up or change its records for them when they ask.");
 
   await knex("apps").where({ id: app.id }).update({ bot_id: ids.coach });

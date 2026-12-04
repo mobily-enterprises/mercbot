@@ -1,13 +1,5 @@
 import type { Knex } from "knex";
-import type { Locator, TestInfo } from "@playwright/test";
-import { connectTestDb, expect, homeApi, openShell, shell, sidebarEntry, skipPause, test, type Page, keepShot } from "./harness";
-
-/** What Add N bots says once they're added: each by name, and where they are (useNewBot.js). */
-function addedNote(body: { bots: Array<{ id: string, name: string }>, added: string[] }) {
-  const names = body.added.map((id) => body.bots.find((bot) => String(bot.id) === String(id))?.name);
-  const list = names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-  return `Added ${list}. ${names.length === 1 ? "It's" : "They're"} under Bots in the sidebar.`;
-}
+import { addedNote, answered, connectTestDb, expect, homeApi, newHome, noApps, openShell, shell, shots, sidebarEntry, skipPause, test, type Page } from "./harness";
 
 // A person's first visit to a new home (plan 4.1, D4, D-109, D-112), on the Test Preview target, in a home of the test's
 // own. Their welcome chat is made at once: their direct chat with the home's main bot, Mercbot, made with it, Private,
@@ -26,9 +18,6 @@ function addedNote(body: { bots: Array<{ id: string, name: string }>, added: str
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
 
-const answered = (page: Page, method: string, path: RegExp) =>
-  page.waitForResponse((response) => response.request().method() === method && path.test(new URL(response.url()).pathname));
-
 /** The choice card asking `question`, and its option buttons. */
 function card(page: Page, question: string) {
   const found = shell.chat(page).locator(".mb-choice").filter({ has: page.locator(".mb-choice__question", { hasText: question }) });
@@ -36,14 +25,8 @@ function card(page: Page, question: string) {
 }
 
 /** A home of the test's own, made as New home makes it, with no chats and no bots; `remove` deletes it and all in it. */
-async function newHome(page: Page, knex: Knex) {
-  const { csrfToken } = await (await page.request.get("/api/session")).json();
-  const made = await page.request.post("/api/workspaces", {
-    headers: { "csrf-token": csrfToken, "content-type": "application/vnd.api+json", accept: "application/vnd.api+json" },
-    data: JSON.stringify({ data: { type: "workspaces", attributes: { name: `Lakeside ${Date.now().toString(36)}` } } })
-  });
-  expect(made.ok(), await made.text()).toBe(true);
-  const slug = String((await made.json()).data.attributes.slug);
+async function lakesideHome(page: Page, knex: Knex) {
+  const { slug } = await newHome(page, `Lakeside ${Date.now().toString(36)}`);
   const home = await knex("workspaces").where({ slug }).first();
   const homeId = String(home.id);
   const remove = async () => {
@@ -58,34 +41,14 @@ async function newHome(page: Page, knex: Knex) {
   return { slug, path: `/w/${slug}`, homeId, owner: String(home.owner_user_id), remove };
 }
 
-/** Light and dark, then light at a phone's width (390 by 844) once `atPhone` has shown the screen there. */
-async function shots(page: Page, testInfo: TestInfo, name: string, atPhone?: () => Promise<unknown>) {
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-    await expect(page.locator(".v-application")).toHaveClass(new RegExp(`\\bv-theme--(workspace-)?${scheme}\\b`, "u"));
-    await keepShot(page, testInfo.outputPath(`${name}-${scheme}.png`), { animations: "disabled" });
-  }
-  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
-  const size = page.viewportSize();
-  await page.setViewportSize({ width: 390, height: 844 });
-  await atPhone?.();
-  await keepShot(page, testInfo.outputPath(`${name}-phone.png`), { animations: "disabled" });
-  if (size) await page.setViewportSize(size);
-}
-
-/** Leaves every app a team screen offers to set up unticked, once the apps it works with are read. */
-async function noApps(dialog: Locator) {
-  for (const box of await dialog.getByRole("checkbox", { name: /^Also set up its .+ app/u }).all()) await box.uncheck();
-}
-
 test("a new home's welcome chat names its main bot, picks a ready-made set, and a bot's row in Bots opens its direct chat", async ({ page }, testInfo) => {
   const knex = connectTestDb();
-  let home: Awaited<ReturnType<typeof newHome>> | null = null;
+  let home: Awaited<ReturnType<typeof lakesideHome>> | null = null;
   // Someone who has met Mercbot in another home gets a short welcome (D-238): the person meets it here for the first
   // time, so their welcome chats in other homes are put back before their naming card while the test runs.
   let met: Array<{ id: string, onboarding_step: string | null }> = [];
   try {
-    home = await newHome(page, knex);
+    home = await lakesideHome(page, knex);
     met = await knex("conversations as c").join("bots as b", "b.id", "c.direct_bot_id")
       .where({ "c.direct_user_id": home.owner, "b.is_main": true }).whereNot("c.workspace_id", home.homeId)
       .select("c.id", "c.onboarding_step");

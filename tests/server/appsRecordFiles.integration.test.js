@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { readFile, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
-import { createFileStore } from "../../packages/files/src/server/fileStore.js";
+import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
 import { buildAppTools } from "../../packages/bots/src/server/appTools.js";
 import { compile } from "../../packages/apps/src/server/visitorAccess.js";
 
@@ -20,9 +19,8 @@ const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0
 
 async function setup(context) {
   const home = await appsHome(context, { slug: "apps-files" });
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mercbot-record-files-"));
-  context.after(() => rm(dir, { recursive: true, force: true }));
-  const store = createFileStore({ root: "", fallback: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  const dir = await tempFolder(context, "mercbot-record-files-");
+  const store = fileStoreIn(dir);
   const { registry, gate, watches, views } = appsParts(home, { recordFiles: {
     write: store.writeRecordFile,
     remove: store.removeRecordFile,
@@ -132,7 +130,7 @@ test("a bot puts one of its files on a record as the record's own copy, and read
   const poster = await gate.create(ctx, "graphics", { title: "Poster" });
   const place = store.homePlace(home.workspaceId);
   const { source } = await sourceFile("logo.png", PNG);
-  const shared = `/files/shared/logo.png`;
+  const shared = "/files/shared/logo.png";
   await writeFile(path.join((await store.prepare(place)).shared, "logo.png"), await readFile(source));
   const tools = buildAppTools({
     ...turnOf(home, { registry, gate, watches, views }, store, place),
@@ -235,8 +233,7 @@ test("a member not chosen to change a private table adds no file to Database fil
   await registry.createTable(owner, { key: "contracts", fields: [{ key: "label", type: "text" }, { key: "scan", type: "file" }] }, home.options);
   await registry.chooseAccess(owner, "contracts", { read: "everyone", change: "managers" }, home.options);
   const lease = await gate.create(home.ctx(owner), "contracts", { label: "Lease" });
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mercbot-record-files-private-"));
-  cleanup.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempFolder(cleanup, "mercbot-record-files-private-");
   await writeFile(path.join(dir, "lease.pdf"), "%PDF-1.7");
   const asKim = { options: home.memberOptions(kim, workspace, { role: "member", permissions: [] }), actor: { type: "person", id: kim, name: "Kim" }, via: { kind: "data" } };
   await assert.rejects(

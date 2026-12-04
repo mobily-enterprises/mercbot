@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { createServer } from "../../server.js";
 import { PICTURE, browser } from "../support/browser.mjs";
+import { tempFolder } from "../support/tempFolder.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 
 // Profile pictures on the real server (D-19): JSKIT's avatar routes save and read them on Mercbot's
@@ -16,8 +16,7 @@ import { testServerEnv } from "../support/testEnv.mjs";
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 
 test("profile pictures are saved and shown from the files volume, and old ones move there", async (t) => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-pictures-"));
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const dir = await tempFolder(t, "mercbot-pictures-");
   const files = path.join(dir, "files");
   const jskitStorage = path.join(dir, "storage");
   await fs.mkdir(files);

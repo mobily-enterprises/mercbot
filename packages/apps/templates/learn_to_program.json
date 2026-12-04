@@ -2623,13 +2623,6 @@
           "who"
         ],
         "formula": "=who == \"You\" ? \"blue\" : \"teal\""
-      },
-      "state_of": {
-        "params": [
-          "lessons",
-          "key"
-        ],
-        "formula": "=lessons.exists(l, l.key == key) ? lessons.filter(l, l.key == key)[0].state : \"✨ New\""
       }
     },
     "screens": {

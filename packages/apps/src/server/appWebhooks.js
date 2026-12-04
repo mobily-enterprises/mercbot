@@ -63,7 +63,7 @@ export function bodyTypeRefusal(contentType) {
  * @param {Record<string, string>} headers lowercase names
  * @param {string} body
  */
-export function callKey(headers, body) {
+function callKey(headers, body) {
   if (headers["x-goog-channel-id"] && headers["x-goog-message-number"]) return `goog:${headers["x-goog-channel-id"]}:${headers["x-goog-message-number"]}`;
   const given = headers["x-request-id"] || headers["x-github-delivery"] || headers["x-delivery-id"];
   if (given) return `id:${String(given).slice(0, 190)}`;
@@ -71,7 +71,7 @@ export function callKey(headers, body) {
 }
 
 /** The headers a call's record keeps, as one JSON text. */
-export function keptHeaders(headers) {
+function keptHeaders(headers) {
   const kept = Object.entries(headers || {})
     .filter(([name]) => KEPT_HEADER.test(name) && !SECRET_HEADER.test(name))
     .map(([name, value]) => [name, String(value).slice(0, 500)]);

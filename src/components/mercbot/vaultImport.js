@@ -147,7 +147,8 @@ export function itemsFrom(kind, rows, columns, saved = new Set()) {
   const items = [];
   const skipped = [];
   rows.forEach((cells, index) => {
-    if (saved.has(index + 2)) return;
+    const row = index + 2;
+    if (saved.has(row)) return;
     const data = {};
     for (const field of VAULT_FIELDS[kind]) {
       const cell = columns[field] >= 0 ? String(cells[columns[field]] ?? "") : "";
@@ -155,7 +156,6 @@ export function itemsFrom(kind, rows, columns, saved = new Set()) {
       if (value) data[field] = field === "website" ? siteOf(value) : field === "expiry" ? expiryOf(value) : value;
     }
     if (!Object.keys(data).length) return;
-    const row = index + 2;
     const problem = vaultProblem(kind, data);
     if (problem) skipped.push({ row, problem: problem.message });
     else items.push({ row, data });

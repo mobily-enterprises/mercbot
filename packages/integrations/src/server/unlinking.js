@@ -1,4 +1,5 @@
 import { resolveActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
+import { managesHome } from "@local/account/manages-home";
 
 // Unlinking this copy from its hub (D-31), beside connections.js: who may, and what the home's Activity trail records.
 
@@ -9,13 +10,12 @@ import { resolveActorId } from "@jskit-ai/kernel/server/actions/actionContributo
  * @param {{ linkedBy?: string | null }} row the bridge_link row
  * @param {object} options the call's options
  * @param {object} rules
- * @param {(options: object) => boolean} rules.managesHome whether the call's person is an owner or admin of its home
  * @param {(homeId: string, userId: string, options: object) => Promise<boolean>} rules.isMember
  */
-export async function mayUnlink(row, options, { managesHome, isMember }) {
+export async function mayUnlink(row, options, { isMember }) {
   if (row.linkedBy && String(row.linkedBy) === String(resolveActorId(options.context))) return true;
   const homeId = options.context?.workspace?.id;
-  if (!homeId || !managesHome(options)) return false;
+  if (!homeId || !managesHome(options.context)) return false;
   return !row.linkedBy || isMember(String(homeId), String(row.linkedBy), options);
 }
 

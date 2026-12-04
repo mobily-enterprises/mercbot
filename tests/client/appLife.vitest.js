@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { createSSRApp, h, reactive } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { createVuetify } from "vuetify";
@@ -11,6 +12,7 @@ import { DEFAULT_THEME, __testables } from "../../packages/apps/src/shared/theme
 import AppTheme from "../../src/components/apps/AppTheme.vue";
 import AppList from "../../src/components/apps/AppList.vue";
 import { lifeLeft, lifeScale } from "../../src/components/apps/appLife.js";
+import { lineCount, listEntries, rowMoves, undoWords } from "../../src/components/apps/appListItems.js";
 
 // On the server a snackbar renders nothing: here it renders in place, as it does once open.
 vi.mock("vuetify/components/VSnackbar", async () => {
@@ -173,6 +175,8 @@ describe("a list item's life indicator", () => {
     return { html, colors: vuetify.theme.themes.value[`app-${dark ? "dark" : "light"}-0b7a5b-soft`].colors };
   }
   const items = (html) => html.split('class="v-list-item ').slice(1);
+  /** AppList.vue's own source, for its styles and template, which the client tests don't draw. */
+  const listSource = () => readFile(new URL("../../src/components/apps/AppList.vue", import.meta.url), "utf8");
   const text = (html) => html.replace(/<!--.*?-->/gsu, "").replace(/<[^>]+>/gu, " ").replace(/\s+/gu, " ").trim();
 
   it("leads each item with a ring in its colour, how much of its life is left drawn as its arc", async () => {
@@ -194,7 +198,6 @@ describe("a list item's life indicator", () => {
   });
 
   it("is a two-line item even without supporting text", async () => {
-    const { lineCount } = await import("../../src/components/apps/appListItems.js");
     expect(lineCount({ title: "=row.item", life: { used: "=row.used", label: "=row.life" } })).toBe("two");
   });
 
@@ -226,8 +229,7 @@ describe("a list item's life indicator", () => {
   it("starts the words 16px after its 40px leading part, nothing added", async () => {
     const { html } = await render();
     for (const item of items(html)) expect(/<div class="v-list-item__prepend"[^>]*>([\s\S]*?)<div class="v-list-item__spacer"/u.exec(item)?.[1]).not.toMatch(/\bm[es]-\d/u);
-    const { readFile } = await import("node:fs/promises");
-    const source = await readFile(new URL("../../src/components/apps/AppList.vue", import.meta.url), "utf8");
+    const source = await listSource();
     const prepend = /<template v-if="node.leading \|\| node.life \|\| keepsSlot" #prepend>([\s\S]*?)<\/template>\n\s*<div v-if="node.overline/u.exec(source)?.[1] ?? "";
     expect(prepend).toContain("<AppLife");
     expect(prepend).not.toMatch(/class="me-4"/u);
@@ -244,8 +246,7 @@ describe("a list item's life indicator", () => {
   it("gives each trailing button a 48px target, 8px apart", async () => {
     const { html } = await render();
     expect(html).toMatch(/<span class="app-list__actions d-flex align-center ga-2"/u);
-    const { readFile } = await import("node:fs/promises");
-    const source = await readFile(new URL("../../src/components/apps/AppList.vue", import.meta.url), "utf8");
+    const source = await listSource();
     expect(/\.app-list__action::after \{([^}]*)\}/u.exec(source)?.[1].replace(/\s+/gu, " ").trim()).toBe('content: ""; position: absolute; inset: -4px;');
     // Material 3's icon button: a 24px icon in its 40px button (Vuetify's small button drew 18px).
     expect(/\.app-list__action :deep\(\.v-icon\) \{([^}]*)\}/u.exec(source)?.[1].replace(/\s+/gu, " ").trim()).toBe("font-size: 24px;");
@@ -262,8 +263,7 @@ describe("a list item's life indicator", () => {
   // Rows keep one height (Material 3's two-line item): the life words lead the second line and always show; the rest of
   // it ends in an ellipsis rather than wrapping into a taller row beside a phone's buttons.
   it("keeps its second line to one line, its life words first", async () => {
-    const { readFile } = await import("node:fs/promises");
-    const source = await readFile(new URL("../../src/components/apps/AppList.vue", import.meta.url), "utf8");
+    const source = await listSource();
     expect(/\.v-list-item--two-line \.app-list__supporting--life \{([^}]*)\}/u.exec(source)?.[1].replace(/\s+/gu, " ").trim()).toBe("-webkit-line-clamp: 1; line-clamp: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;");
     expect(source.indexOf(".v-list-item--two-line .app-list__supporting--life {")).toBeGreaterThan(source.indexOf(".v-list-item--two-line .app-list__supporting {"));
     const [milk] = items((await render()).html);
@@ -273,7 +273,6 @@ describe("a list item's life indicator", () => {
   // A row that changes group moves there (Vue's FLIP): its headings and rows are one keyed run, so a row keeps its
   // place (and its ring, whose arc then runs) as it moves from Unopened to Open.
   it("keeps its headings and rows in one keyed run, so a row moves between groups", async () => {
-    const { listEntries } = await import("../../src/components/apps/appListItems.js");
     const before = listEntries([{ heading: "Open", rows: [ROWS[0]] }, { heading: "Unopened", rows: [ROWS[2]] }]);
     const after = listEntries([{ heading: "Open", rows: [ROWS[0], ROWS[2]] }]);
     expect(before.map((entry) => entry.key)).toEqual(["heading:Open", "row:1", "heading:Unopened", "row:3"]);
@@ -288,7 +287,6 @@ describe("a list item's life indicator", () => {
   // after, each row that moved sliding from where it was. Vue's TransitionGroup measured after a second render in the
   // same flush, so a row opened in the Kitchen jumped; it keeps only the fades of rows coming and going.
   it("slides each row that moved from where it was, and leaves the rest", async () => {
-    const { rowMoves } = await import("../../src/components/apps/appListItems.js");
     const before = new Map([["heading:Open", 0], ["row:1", 56], ["heading:Unopened", 128], ["row:3", 184]]);
     const after = new Map([["heading:Open", 0], ["row:1", 56], ["row:3", 128], ["heading:Unopened", 200]]);
     expect(rowMoves(before, after)).toEqual([["row:3", 56], ["heading:Unopened", -72]]);
@@ -297,8 +295,7 @@ describe("a list item's life indicator", () => {
   });
 
   it("moves and leaves with motion, and without it under reduced motion", async () => {
-    const { readFile } = await import("node:fs/promises");
-    const source = await readFile(new URL("../../src/components/apps/AppList.vue", import.meta.url), "utf8");
+    const source = await listSource();
     expect(source).toMatch(/<TransitionGroup name="app-list-row" move-class="app-list-row-still">/u);
     expect(source).toMatch(/:data-row-key="entry\.key"/u);
     expect(source).toContain('{ duration: 300, easing: "cubic-bezier(0.2, 0, 0, 1)" }');
@@ -310,7 +307,6 @@ describe("a list item's life indicator", () => {
 
   // The Undo snackbar says what happened: the step's own notify, else the action and its item.
   it("says what happened in its Undo snackbar: its steps' notify, else the action and its item", async () => {
-    const { undoWords } = await import("../../src/components/apps/appListItems.js");
     expect(undoWords({ effects: [{ notify: "Milk marked used up" }] }, "Used up", "Milk")).toBe("Milk marked used up");
     expect(undoWords({ effects: [] }, "Used up", "Milk")).toBe("Used up: Milk");
     expect(undoWords({ effects: [{ go: { screen: "x" } }] }, "Opened", "")).toBe("Opened");

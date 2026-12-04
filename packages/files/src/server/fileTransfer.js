@@ -1,4 +1,5 @@
 import path from "node:path";
+import { CHAT_ARCHIVED } from "./chatArchived.js";
 import { BOT, CHAT, DB, FilesError, SHARED } from "./fileStore.js";
 
 // Copy to… and Move to… between any two places a person can open in a home (D-120): the home's files, a bot's files and
@@ -18,8 +19,10 @@ const PLACES_CHATS = 30;
 // The most chats of one name a transfer card's room is looked for among: more than one is refused as ambiguous anyway.
 const NAMED_MOST = 20;
 
-const notFound = () => new FilesError(404, "That chat or bot isn't here.", { code: "files_place_not_found" });
-const archived = () => new FilesError(409, "This chat is archived. Unarchive it to continue.", { code: "bots_chat_archived" });
+/** A place the caller can't open, here and in the file routes (registerRoutes.js placeOf). */
+export const placeNotFound = () => new FilesError(404, "That chat or bot isn't here.", { code: "files_place_not_found" });
+/** An archived chat's files, which are read and copied out but never changed, here and in the file routes. */
+export const chatArchived = () => new FilesError(CHAT_ARCHIVED.status, CHAT_ARCHIVED.message, { code: CHAT_ARCHIVED.code });
 const invalid = (message) => new FilesError(400, message, { code: "files_transfer_invalid" });
 
 /** A chat row of the records (snake_case) as the places name a chat. */
@@ -147,13 +150,13 @@ export function createFileTransfer({ files, records }) {
     if (kind === "bot") {
       const botId = String(given.botId ?? "");
       const bot = ID.test(botId) ? await records.directory.findBot(botId, options) : null;
-      if (!bot) throw notFound();
+      if (!bot) throw placeNotFound();
       return { kind, key: `bot:${botId}`, botId, place: store.botPlace({ homeId, botId }), root: BOT, words: `${bot.name}'s files` };
     }
     if (kind === "chat") {
       const chatId = String(given.chatId ?? "");
       const row = ID.test(chatId) ? await records.chats.find(chatId, options) : null;
-      if (!row) throw notFound();
+      if (!row) throw placeNotFound();
       const chat = asChat(row);
       const words = await chatWords(chat, userId, options);
       const place = store.widened(store.placeFor({ homeId, chatId, chatKind: chat.kind }));
@@ -203,7 +206,7 @@ export function createFileTransfer({ files, records }) {
     const folder = underRoot(to?.folder, destination.root, { folder: true });
     if (!fromPath) throw new FilesError(400, `Name a file or folder in ${source.root}.`, { code: "files_path_outside" });
     if (!folder) throw new FilesError(400, `Name a folder in ${destination.root}.`, { code: "files_path_outside" });
-    if (destination.chat?.archivedAt || (mode === "move" && source.chat?.archivedAt)) throw archived();
+    if (destination.chat?.archivedAt || (mode === "move" && source.chat?.archivedAt)) throw chatArchived();
     if (!confirmed && await widens(source, destination, options)) {
       const place = destination.words;
       throw new FilesError(409, `Everyone who can open ${place} will see this file. Continue?`, {

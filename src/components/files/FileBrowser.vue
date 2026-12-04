@@ -40,9 +40,9 @@ const errorRuntime = useShellWebErrorRuntime();
 const report = (error, fallback) => {
   errorRuntime.report({ source: "mercbot.files", message: saidByServer(error, fallback), cause: error, intent: "action-feedback", severity: "error" });
 };
-/** Said in the shared snackbar: what was done, and where. */
-const say = (message) => {
-  errorRuntime.report({ source: "mercbot.files", message, intent: "action-feedback", severity: "success" });
+/** Said in the shared snackbar: what was done, and where, with an `action` such as Open to go there. */
+const say = (message, action = null) => {
+  errorRuntime.report({ source: "mercbot.files", message, intent: "action-feedback", severity: "success", ...(action ? { action } : {}) });
 };
 const chatBotId = () => props.botId ?? (props.chat?.bots?.[0]?.botId == null ? null : String(props.chat.bots[0].botId));
 const { places, more: morePlaces, searching, problem: placesProblem, load: loadPlaces, search: searchPlaces } = useFilePlaces({
@@ -150,7 +150,7 @@ const uploadInput = ref(null);
 const entries = computed(() => current.value?.entries || []);
 // The folder's files found by the letters typed (its name), on screen; a new folder starts unfiltered.
 const filter = ref("");
-watch(() => at.value, () => {
+watch(at, () => {
   filter.value = "";
 });
 const shownEntries = computed(() => {
@@ -169,14 +169,14 @@ const when = (iso) => {
     : date.toLocaleDateString([], { day: "numeric", month: "short", year: date.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
 };
 
-async function act(work, failureText) {
+async function act(work, fallback) {
   busy.value = true;
   try {
     await work();
     await reload();
     return true;
   } catch (error) {
-    report(error, failureText);
+    report(error, fallback);
     return false;
   } finally {
     busy.value = false;
@@ -208,8 +208,8 @@ async function sendUploads() {
   let sent = 0;
   let lastSent = null;
   try {
-    for (let next = uploads.value.find((upload) => !upload.going && !upload.problem); next; next = uploads.value.find((upload) => !upload.going && !upload.problem)) {
-      const upload = next;
+    const waiting = () => uploads.value.find((upload) => !upload.going && !upload.problem);
+    for (let upload = waiting(); upload; upload = waiting()) {
       Object.assign(upload, { going: true, percent: null, stop: new AbortController() });
       try {
         await sendToFolder(upload.item.botId, upload.file, upload.folder, upload.item.chat, {
@@ -278,13 +278,8 @@ async function send(request) {
   if (!(await transfer(request))) return;
   await reload();
   // A copy, or a move to another folder, shows nothing new here: it says what went where, with Open to go there.
-  errorRuntime.report({
-    source: "mercbot.files",
-    message: `${request.mode === "copy" ? "Copied" : "Moved"} ${nameOf(request.path)} to ${whereTo(request)}.`,
-    intent: "action-feedback",
-    severity: "success",
-    action: { label: "Open", handler: () => go(request.to, request.folder) }
-  });
+  const done = request.mode === "copy" ? "Copied" : "Moved";
+  say(`${done} ${nameOf(request.path)} to ${whereTo(request)}.`, { label: "Open", handler: () => go(request.to, request.folder) });
 }
 const picked = ({ to, folder }) => send({ mode: picker.mode, from: picker.from, path: picker.path, to, folder });
 

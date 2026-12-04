@@ -1,13 +1,11 @@
 import { routinesTakenOver } from "./chatLeader.js";
 import { BotsError } from "./botsError.js";
+import { listInWords } from "@local/account/list-in-words";
 import { ADD_LIMIT } from "./records/chatRepository.js";
 import { BOT_WINDOW } from "./records/seatWindows.js";
 import { createCallerReaders } from "./records/recordRows.js";
 
 const { personOf } = createCallerReaders();
-
-/** Names as a line lists them: "Kim", "Kim and Ada", "Kim, Lee and Ada". */
-const listed = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
 /**
  * People of the home and bots (not an archived bot, D-108) added to a room at once, Invite's picks: people by someone
@@ -49,7 +47,7 @@ export function memberAdder({ records, notices, openChat, requireInChat, require
       const [names, botNames] = await Promise.all([chats.names([adder, ...newPeople], txOptions), seats.length ? botsIn() : new Map()]);
       const adderName = names.get(adder) || "Someone";
       const who = [...newPeople.map((id) => names.get(id) || "someone"), ...seats.map((seat) => botNames.get(String(seat.id)) || "a bot")];
-      const addedLine = { kind: "event", role: "user", body: { event: "members_added", text: `${adderName} added ${listed(who)}.`, authorName: adderName } };
+      const addedLine = { kind: "event", role: "user", body: { event: "members_added", text: `${adderName} added ${listInWords(who)}.`, authorName: adderName } };
       const windowLine = (seat) => `${botNames.get(String(seat.id)) || "The bot"} joined. It reads the last ${BOT_WINDOW} messages; ask it to read further back.`;
       const windows = windowed ? seats.map((seat) => ({ kind: "event", role: "system", body: { event: "bot_window", text: windowLine(seat) } })) : [];
       await messages.append(chat.id, [addedLine, ...windows], txOptions);

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { addMember, ownerMember } from "../support/homeMembers.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
 
@@ -26,19 +27,10 @@ const MANAGERS_ONLY = { message: "Only owners and admins approve claims." };
 test("scripts know who acted, from the home, never from the browser", async (context) => {
   const cleanup = cleanupStack(context);
   const home = await appsHome(cleanup, { slug: "apps-who" });
-  const { knex, userId, workspaceId, workspace } = home;
-  const stamp = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
-  const person = async (name, role) => {
-    const id = String((await knex("users").insert({
-      auth_provider: "test", auth_provider_user_sid: `${name}-${stamp}`, email: `${name}-${stamp}@example.com`, username: `${name}${stamp}`, display_name: name
-    }).returning("id"))[0].id);
-    await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: id, role_sid: role, status: "active" });
-    cleanup.after(() => knex("users").where({ id }).del());
-    return id;
-  };
-  await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
-  const kim = await person("Kim", "member");
-  const lee = await person("Lee", "admin");
+  const { userId, workspace } = home;
+  await ownerMember(home);
+  const kim = await addMember(home, cleanup, "Kim", "member");
+  const lee = await addMember(home, cleanup, "Lee", "admin");
   let scripts = null;
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, {
     trustMs: Infinity,

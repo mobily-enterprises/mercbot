@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import test from "node:test";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
-import { plansDuring, queriesDuring } from "../support/queryCount.mjs";
+import { plansDuring, queriesAndAnswer, queriesDuring } from "../support/queryCount.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 import { newId } from "../../packages/apps/src/server/registry.js";
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
@@ -26,7 +26,6 @@ const DEALS = {
 async function home(context, slug) {
   const started = await appsHome(context, { slug });
   const lookUpRules = () => started.knex.raw("select 1");
-  let scripts = null;
   const parts = appsParts(started, {
     trustMs: Infinity,
     beforeSave: async (_ctx, _table, _action, values) => (await lookUpRules(), values),
@@ -34,7 +33,7 @@ async function home(context, slug) {
   });
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = parts;
   const web = createWebAccess({ resources, env: { MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") } });
-  scripts = createScripts({ roleOf, resources, repository, systemContext, notices: started.notices, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), web });
+  const scripts = createScripts({ roleOf, resources, repository, systemContext, notices: started.notices, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), web });
   context.after(() => scripts.close());
   const person = { type: "person", id: started.userId, name: "Pat" };
   await registry.createTable(person, { key: "contacts", fields: [{ key: "name", type: "text", required: true }] }, started.options);
@@ -90,10 +89,7 @@ test("changing 10 records and 200 sends the same statements, each change written
     ? { id, obsolete: true }
     : { id, values: { [amount]: "12.50", [contact]: index % 2 ? "Ana" : "Ben" } }));
   const change = async (from, size) => {
-    let result = null;
-    const sent = await queriesDuring(knex, async () => {
-      result = await gate.changeRecords(ctx, "deals", rows(from, size));
-    });
+    const { answer: result, queries: sent } = await queriesAndAnswer(knex, () => gate.changeRecords(ctx, "deals", rows(from, size)));
     assert.deepEqual(result, { changed: size * 0.8, obsolete: size * 0.2, errors: [] });
     return sent;
   };

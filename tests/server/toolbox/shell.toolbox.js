@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { seedChat } from "../../support/chatFixtures.mjs";
+import { cleanupStack } from "../../support/cleanupStack.mjs";
 import { moduleClock } from "../../support/moduleClock.mjs";
 import { startShell } from "../../support/ownedHandles.mjs";
+import { fileStoreIn, tempFolder } from "../../support/tempFolder.mjs";
 import { connectTestDatabase } from "../../support/testDatabase.mjs";
-import { createFileStore } from "../../../packages/files/src/server/fileStore.js";
 import { __testables } from "../../../packages/files/src/server/shell.js";
 import { refuseWork } from "../../../packages/account/src/server/meter.js";
 import { toolboxSkip } from "../../support/toolbox.mjs";
@@ -39,17 +39,16 @@ before(async () => {
   if (SKIP) return;
   const knex = await connectTestDatabase();
   teardown.push(() => knex.destroy());
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-shell-test-"));
-  teardown.push(() => fs.rm(dir, { recursive: true, force: true }));
+  const dir = await tempFolder({ after: (work) => teardown.push(work) }, "mercbot-shell-test-");
   const userId = String((await knex("users").first())?.id);
   const [home] = await knex("workspaces").insert({ slug: `shell-${Date.now()}`, name: "Shell test", owner_user_id: userId, is_personal: false }).returning("id");
-  const workspaceId = String(home.id ?? home);
+  const workspaceId = String(home.id);
   teardown.push(() => knex("workspaces").where({ id: workspaceId }).del());
   const [bot] = await knex("bots").insert({ made_by: userId, workspace_id: workspaceId, name: "Shelly", color: "#1E86FC" }).returning("id");
-  const botId = String(bot.id ?? bot);
+  const botId = String(bot.id);
   const chat = await seedChat(knex, { homeId: workspaceId, kind: "public", people: [userId], bots: [botId] });
   const chatBotId = chat.chatBotIds.get(botId);
-  const store = createFileStore({ root: "", fallback: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  const store = fileStoreIn(dir);
   // The whole sandbox's memory under one program's here, so that one program can go past it.
   const limits = { ...LIMITS, fileSize: 10 * 1024 * 1024, sandboxMemory: 1024 ** 3 };
   const { shell, inHome } = await startShell(knex, { after: (work) => teardown.push(work) }, { store, limits });
@@ -259,28 +258,25 @@ test("a background run whose server stopped heartbeating is marked stopped, once
   const [stale] = await knex("shell_runs").insert({ workspace_id: workspaceId, chat_bot_id: chatBotId, script: "sleep 999", server: "gone:1", background: true, heartbeat_at: knex.raw("now() - interval '5 minutes'") }).returning("id");
   await shell.sweep();
   await shell.sweep();
-  assert.equal((await knex("shell_runs").where({ id: stale.id ?? stale }).first()).status, "stopped");
+  assert.equal((await knex("shell_runs").where({ id: stale.id }).first()).status, "stopped");
   assert.deepEqual(ended.map((row) => row.status), ["stopped"]);
 });
 
 /** A home of its own with bot Shelly in `chats` Public chats with the first user, and a command line on `meter`. */
 async function ownHome(context, { slug, chats = 1, meter, limits = LIMITS }) {
+  const cleanup = cleanupStack(context);
   const knex = await connectTestDatabase();
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), `mercbot-${slug}-`));
+  cleanup.after(() => knex.destroy());
+  const store = fileStoreIn(await tempFolder(cleanup, `mercbot-${slug}-`));
   const userId = String((await knex("users").first())?.id);
   const [home] = await knex("workspaces").insert({ slug: `${slug}-${Date.now()}`, name: "Shell test", owner_user_id: userId, is_personal: false }).returning("id");
-  const workspaceId = String(home.id ?? home);
+  const workspaceId = String(home.id);
+  cleanup.after(() => knex("workspaces").where({ id: workspaceId }).del());
   const [bot] = await knex("bots").insert({ made_by: userId, workspace_id: workspaceId, name: "Shelly", color: "#1E86FC" }).returning("id");
-  const botId = String(bot.id ?? bot);
+  const botId = String(bot.id);
   const seats = [];
   for (let made = 0; made < chats; made += 1) seats.push(await seedChat(knex, { homeId: workspaceId, kind: "public", people: [userId], bots: [botId] }));
-  context.after(async () => {
-    await knex("workspaces").where({ id: workspaceId }).del();
-    await knex.destroy();
-    await fs.rm(dir, { recursive: true, force: true });
-  });
-  const store = createFileStore({ root: "", fallback: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
-  const { shell } = await startShell(knex, context, { store, limits, ...(meter ? { meter } : {}) });
+  const { shell } = await startShell(knex, cleanup, { store, limits, ...(meter ? { meter } : {}) });
   const placeOf = (chat) => store.placeFor({ homeId: workspaceId, chatId: chat.id, chatKind: "public", botId });
   const go = (chat, script) => shell.start({ place: placeOf(chat), workspaceId, botId, chatBotId: chat.chatBotIds.get(botId), userId, why: "test", script, maxSeconds: 60 });
   return { knex, workspaceId, botId, userId, chats: seats, store, shell, placeOf, go };

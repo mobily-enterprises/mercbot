@@ -1,13 +1,10 @@
-import { createSSRApp, h, reactive } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
+import { reactive } from "vue";
 import { describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
 import { APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
 import AppList from "../../src/components/apps/AppList.vue";
 import AppNode from "../../src/components/apps/AppNode.vue";
 import { tickPlace, tickSnackbar } from "../../src/components/apps/appListItems.js";
+import { rendered } from "./ssrRendered.js";
 
 // A snackbar renders what it holds, as it does once open (an overlay renders nothing on the server).
 vi.mock("vuetify/components/VSnackbar", async () => {
@@ -48,17 +45,7 @@ function screenRuntime(rows = ROWS) {
 }
 // `after` works the rendered component's own state before it is drawn (a tick, as a tap does).
 async function render(component, props, after = null, rows = ROWS) {
-  const app = createSSRApp({ render: () => h(component, props) });
-  app.provide(APP_SCREEN_KEY, screenRuntime(rows));
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: { clientWidth: 1280, clientHeight: 800 } }));
-  if (after) {
-    app.mixin({
-      async serverPrefetch() {
-        if (this.$.type === component) await after(this.$.setupState);
-      }
-    });
-  }
-  return renderToString(app);
+  return (await rendered(component, props, after || undefined, { clientWidth: 1280, clientHeight: 800, provide: { [APP_SCREEN_KEY]: screenRuntime(rows) } })).html;
 }
 const text = (html) => html.replace(/<!--.*?-->/gsu, "").replace(/<[^>]+>/gu, " ").replace(/\s+/gu, " ").trim();
 const snackbarOf = (html) => /<div class="v-snackbar app-snackbar"[^>]*>[\s\S]*$/u.exec(html)?.[0] ?? "";

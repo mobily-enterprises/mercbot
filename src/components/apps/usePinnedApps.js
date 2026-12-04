@@ -4,6 +4,15 @@ import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import { appsApi } from "./appsApi.js";
 import { useOpenApp, useOpenApps } from "./useOpenApps.js";
 
+/** The page's news that the home's apps changed, on which the sidebar reads them again. */
+const APPS_CHANGED = "mercbot:apps-changed";
+
+/**
+ * Tells the page the home's apps changed: one pinned, renamed, removed or brought back, its picture or its update, a view
+ * retired.
+ */
+export const appsChanged = () => window.dispatchEvent(new CustomEvent(APPS_CHANGED));
+
 /**
  * The sidebar's Apps section: the person's pinned apps in their order, then the apps whose bot they talk to (D-147), the
  * newest chat first, one row an app, with its chat's news (its id and whether it's unread). A row opens the app the one
@@ -56,7 +65,7 @@ function readApps() {
 /**
  * The person's pinned apps (D-35), in their pin order, and the apps whose bot they talk to (D-147), for the sidebar: its
  * Apps section (MercbotChatList) and the compact rail. Read as the sidebar opens and again whenever the home's apps
- * change (mercbot:apps-changed).
+ * change (appsChanged).
  * @param {{ appChats: () => object[] }} chats the person's app chats as the sidebar has them (chatDirectory's appChats),
  *   none for the rail, which shows pinned apps only
  */
@@ -97,8 +106,8 @@ export function usePinnedApps({ appChats }) {
 
   onMounted(() => {
     load();
-    window.addEventListener("mercbot:apps-changed", load);
+    window.addEventListener(APPS_CHANGED, load);
   });
-  onBeforeUnmount(() => window.removeEventListener("mercbot:apps-changed", load));
+  onBeforeUnmount(() => window.removeEventListener(APPS_CHANGED, load));
   return { pinned, open, press, letGo };
 }

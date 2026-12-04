@@ -38,14 +38,6 @@ const STATIC_GLOBAL_UI_PATHS = Object.freeze([
   "/app-screens"
 ]);
 
-function isApiPath(pathname) {
-  return matchesPathPrefix(pathname, API_BASE_PATH);
-}
-
-function hasFileExtension(pathname) {
-  return path.extname(normalizePathname(pathname)) !== "";
-}
-
 /**
  * Whether a path names a file rather than a page: one with an extension, anything under /assets/ (Vite's built files)
  * and anything below a root file such as /robots.txt. No page route starts there, so such a path is a built file or a
@@ -54,16 +46,9 @@ function hasFileExtension(pathname) {
  * @param {string} pathname
  */
 function namesFile(pathname) {
-  const [first = ""] = normalizePathname(pathname).replace(/^\/+/u, "").split("/");
-  return hasFileExtension(pathname) || first === "assets" || path.extname(first) !== "";
-}
-
-function buildGlobalUiPaths(runtimeGlobalUiPaths) {
-  const paths = new Set(runtimeGlobalUiPaths);
-  for (const staticPath of STATIC_GLOBAL_UI_PATHS) {
-    paths.add(staticPath);
-  }
-  return [...paths];
+  const normalized = normalizePathname(pathname);
+  const [first = ""] = normalized.replace(/^\/+/u, "").split("/");
+  return path.extname(normalized) !== "" || first === "assets" || path.extname(first) !== "";
 }
 
 function toStaticFilePath(pathname) {
@@ -137,7 +122,7 @@ function pageFallback({ distRoot, spaDocument }) {
   return async (request, reply) => {
     const pathname = toRequestPathname(request?.url);
     const method = String(request?.method || "GET").trim().toUpperCase();
-    if (isApiPath(pathname) || (method !== "GET" && method !== "HEAD")) {
+    if (matchesPathPrefix(pathname, API_BASE_PATH) || (method !== "GET" && method !== "HEAD")) {
       return notFound(reply, method, pathname);
     }
     if (namesFile(pathname)) {
@@ -247,7 +232,7 @@ async function createServerWith({ runtimeEnv: givenEnv, providers, gate = true, 
     fastify: app,
     surfaceRuntime,
     serverSurface: runtimeEnv.SERVER_SURFACE,
-    globalUiPaths: buildGlobalUiPaths(runtime.globalUiPaths)
+    globalUiPaths: [...new Set([...(runtime.globalUiPaths || []), ...STATIC_GLOBAL_UI_PATHS])]
   });
 
   if (!hasWebBuild && serverRole === "web") {
@@ -355,4 +340,4 @@ function reportStartFailure(error) {
   if (error instanceof Error && error.cause) console.error("Its cause:", error.cause);
 }
 
-export { createServer, createServerWith, pageFallback, serve, serveBuild, startServer, trustedProxies };
+export { createServer, createServerWith, serve, serveBuild, startServer, trustedProxies };

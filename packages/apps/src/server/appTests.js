@@ -1,5 +1,5 @@
 import { checkAppTests, sameValue, setsOf, testKey } from "../shared/appTests.js";
-import { GateError } from "./validate.js";
+import { GateError, isRefusal } from "./validate.js";
 import { onDay } from "./homeZone.js";
 
 // An app's own tests, replayed (D-175). A test is the Builder's tryouts (trial.js, D-71) kept: its steps are app_try's
@@ -39,9 +39,6 @@ export function shownTexts(shown) {
 const madeOf = (saved) => (saved.action === "update"
   ? Object.fromEntries(Object.entries(saved.changed ?? {}).map(([key, change]) => [key, Array.isArray(change) ? change[1] : change]))
   : saved.values ?? {});
-
-/** Whether an error is a refusal (a 4xx, with words for the person), rather than the server's own failure. */
-const refused = (error) => Number.isInteger(error?.statusCode) && error.statusCode < 500;
 
 /** A test's starting records that can't be made as it says: the test fails, in these words. */
 class SeedFailed extends Error {}
@@ -129,7 +126,7 @@ export function createAppTests({ apps, trial, gate, practices, now = () => perfo
         const record = await gate.create(pctx, table.key, values);
         made.set(table.key, [...(made.get(table.key) ?? []), { values, id: String(record.id) }]);
       } catch (error) {
-        if (!refused(error)) throw error; // the server's own failure stays itself
+        if (!isRefusal(error)) throw error; // the server's own failure stays itself
         throw new SeedFailed(`${at} couldn't be added: ${error.message}`);
       }
     }
@@ -179,7 +176,7 @@ export function createAppTests({ apps, trial, gate, practices, now = () => perfo
         }, { prepared });
       } catch (error) {
         // A refusal fails the test in its words; the server's own failure (the database gone) is no failing test.
-        if (!refused(error)) throw error;
+        if (!isRefusal(error)) throw error;
         return failed(place, error.message);
       }
       const { pressed, shown } = result;

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { promiseSteps } from "./settle.js";
 
 // A home whose files are in Google Drive that needs signing in again (D-80): the file browser reads who can sign it in
 // again each time a folder's read says so. What it shows is the answer to the latest of those reads: an older one,
@@ -24,25 +25,22 @@ vi.mock("../../src/components/mercbot/MercbotFileViewer.vue", () => none);
 vi.mock("../../src/components/apps/UploadCard.vue", () => none);
 vi.mock("../../src/components/files/MercbotPlacePicker.vue", () => none);
 const { default: FileBrowser } = await import("../../src/components/files/FileBrowser.vue");
-const settle = async () => {
-  for (let tick = 0; tick < 10; tick += 1) await Promise.resolve();
-};
 const signInAgain = () => Object.assign(new Error("Sign in to Google Drive again."), { code: "files_storage_sign_in_again" });
 
 describe("the file browser's Sign in again", () => {
   it("shows the latest read's answer, when an older read answers after it", async () => {
     reads.length = 0;
     const browser = bareMount(FileBrowser, {});
-    await settle();
+    await promiseSteps();
     browser.setup.failure = signInAgain();
-    await settle();
+    await promiseSteps();
     browser.setup.failure = signInAgain();
-    await settle();
+    await promiseSteps();
     expect(reads).toHaveLength(2);
     reads[1]({ canSignIn: false });
-    await settle();
+    await promiseSteps();
     reads[0]({ canSignIn: true });
-    await settle();
+    await promiseSteps();
     expect(browser.setup.signIn).toBe("ask");
     browser.unmount();
   });
@@ -50,13 +48,13 @@ describe("the file browser's Sign in again", () => {
   it("shows nothing once a folder reads again, when the read before answers after it", async () => {
     reads.length = 0;
     const browser = bareMount(FileBrowser, {});
-    await settle();
+    await promiseSteps();
     browser.setup.failure = signInAgain();
-    await settle();
+    await promiseSteps();
     browser.setup.failure = null;
-    await settle();
+    await promiseSteps();
     reads[0]({ canSignIn: true });
-    await settle();
+    await promiseSteps();
     expect(browser.setup.signIn).toBe("");
     browser.unmount();
   });

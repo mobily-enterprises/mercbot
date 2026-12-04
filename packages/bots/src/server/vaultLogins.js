@@ -1,10 +1,9 @@
 import { getDomain } from "tldts";
 import { seal, unseal, vaultKey } from "@local/account/vault-crypto";
 
-/**
- * Logins in the home's vault (D-17, D8), for filling into a bot's browser without the bot ever
- * seeing the password.
- */
+// Logins in the home's vault (D-17, D8), for filling into a bot's browser without the bot ever seeing the password.
+
+/** A site as a login names it: its host, lowercase, without scheme, "www." or path. */
 const siteOf = (value) => String(value || "").trim().toLowerCase()
   .replace(/^https?:\/\//u, "").replace(/^www\./u, "").split(/[/?#]/u)[0];
 

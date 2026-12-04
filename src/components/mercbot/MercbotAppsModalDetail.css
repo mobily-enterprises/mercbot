@@ -315,23 +315,9 @@
   border-top: 0;
 }
 
-.mb-detail__item-name,
-.mb-detail__item-sub {
-  display: block;
-}
-
 .mb-detail__item-name {
+  display: block;
   font-size: 13px;
-}
-
-.mb-detail__item-name--mono {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 13px;
-}
-
-.mb-detail__item-sub {
-  font-size: 12px;
-  color: rgb(var(--v-theme-on-surface-variant));
 }
 
 /* A long value (a website, a developer's name) wraps in its column, never pushing the dialog sideways. */

@@ -13,11 +13,7 @@ export async function testHome(knex, userId) {
 
 // A bot in the test home, made by the test person, with their direct chat with it: Private, theirs alone (D-112). `conversation_id` is the chat, `chat_bot_id` the bot's seat in it.
 export async function testBot(knex, userId, fields = {}) {
-  const workspaceId = await testHome(knex, userId);
-  const { onboarding_step: onboarding = null, ...rest } = fields;
-  const [bot] = await knex("bots").insert({ made_by: userId, workspace_id: workspaceId, name: "Disposable", color: "#1E86FC", ...rest }).returning("*");
-  const chat = await seedChat(knex, { homeId: workspaceId, direct: { userId, botId: bot.id }, onboardingStep: onboarding });
-  return { ...bot, conversation_id: chat.id, chat_bot_id: chat.chatBotIds.get(String(bot.id)) };
+  return botIn(knex, await testHome(knex, userId), userId, fields);
 }
 
 /**

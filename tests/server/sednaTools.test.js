@@ -162,7 +162,6 @@ test("reads stay in the person's own teams: lists ask Sedna for them, a message 
   assert.equal(paced.sent, calls.length, "every request to Sedna went through the account's paced fetch");
 });
 
-
 // Recent mail (D-225): Sedna's feed fails read from its beginning and can't be read back from its newest event, so the
 // person's first ask starts at the newest event and keeps their place; the next ask reads on from it; a place unused for
 // over a week starts again at the newest. A read Sedna fails is reported in Sedna's own words.
@@ -202,6 +201,7 @@ test("a read Sedna fails is reported in Sedna's own words", async (context) => {
   assert.equal(failed.error, 'Sedna answered 500, saying "HTTP 500 Internal Server Error". Try again in a few minutes.');
   assert.equal(places.size, 0, "no place is kept from a read that failed");
 });
+
 test("a message whose answer doesn't name its teams is checked against Sedna's list of them", async (context) => {
   const calls = fakeSedna(context, {
     "GET /message/1002": [200, { data: message("1002", null, "Bunkers at Rotterdam") }],

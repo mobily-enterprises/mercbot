@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { turnPerson } from "../../packages/bots/src/server/connectedApps.js";
 import { memberOptions } from "../support/botRecords.mjs";
-import { queriesDuring } from "../support/queryCount.mjs";
+import { queriesAndAnswer } from "../support/queryCount.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
 
@@ -224,8 +224,7 @@ test("a bot's repositories a person allowed are listed in the same statements fo
     workspace_id: f.homeId, bot_id: f.ada, user_id: f.anna, repository_id: 1000 + from + index, full_name: `anna/repo-${from + index}`
   })));
   const list = async () => {
-    let listed = [];
-    const sent = await queriesDuring(f.kit.knex, async () => { listed = await f.kit.records.githubRepos.listFor(f.ada, f.as(f.anna)); });
+    const { answer: listed, queries: sent } = await queriesAndAnswer(f.kit.knex, () => f.kit.records.githubRepos.listFor(f.ada, f.as(f.anna)));
     return { sent, listed: listed.length };
   };
   await allow(0, 2);

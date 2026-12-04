@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { hasPermission } from "@jskit-ai/kernel/shared/support";
 import { checkRouteVisibility } from "@jskit-ai/kernel/shared/support/visibility";
 import { IntegrationsError } from "./accounts.js";
 import { logoSvg, tileLogoSvg } from "./catalogue.js";
@@ -9,6 +8,7 @@ import { homePart } from "./integrationsService.js";
 import { ConnectionError, isLocal } from "./oauth.js";
 import { cookieName, cookieOptions } from "./signInBinding.js";
 import { SIGN_IN_PAGE_SCRIPT, signInPage } from "./signInPage.js";
+import { managesHome } from "@local/account/manages-home";
 
 const SIGNED_IN = Object.freeze({ auth: "required", visibility: checkRouteVisibility("user") });
 // Connect apps belongs to a home (D-37): JSKIT checks the person is in it and fills their rights.
@@ -71,6 +71,13 @@ export function registerRoutes(http, { integrations, catalogue, env }) {
   /** A change's handler whose answer carries the list, answered as the page asked (asAsked). */
   const listing = (work) => handle(async (request, options, reply) => asAsked(request, await work(request, options, reply)));
 
+  /** The catalogue's entry of the app a public route names, or undefined. */
+  const namedPlugin = (request) => catalogue.find((entry) => entry.id === request.params.pluginId);
+
+  /** A page the server writes itself (a sign-in's end, the GitHub App's setup), never kept. */
+  const sendPage = (reply, page) =>
+    reply.code(200).header("content-type", "text/html; charset=utf-8").header("cache-control", "no-store").send(page);
+
   /**
    * Connect apps' list (D-31, D-111): the whole catalogue with the home's state of each app. `installed=1` answers only
    * the apps on the home's list, without skills (the composer's @ and the search palette); `state=1` only the home's
@@ -84,7 +91,7 @@ export function registerRoutes(http, { integrations, catalogue, env }) {
     return {
       ...answer,
       pasteSignIn: isLocal(env),
-      managesHome: hasPermission(request.permissions, "workspace.settings.update")
+      managesHome: managesHome(request)
     };
   }
 
@@ -138,7 +145,7 @@ export function registerRoutes(http, { integrations, catalogue, env }) {
    * its skills and every action the bots can take with it.
    */
   async function pluginSource(request, reply) {
-    const entry = catalogue.find((plugin) => plugin.id === request.params.pluginId);
+    const entry = namedPlugin(request);
     if (!entry) {
       reply.code(404).send({ error: "No such app." });
       return;
@@ -164,7 +171,7 @@ export function registerRoutes(http, { integrations, catalogue, env }) {
 
   /** App logos (D-33): public marks, cached by the browser. */
   async function pluginLogo(request, reply) {
-    const slug = catalogue.find((entry) => entry.id === request.params.pluginId)?.logo;
+    const slug = namedPlugin(request)?.logo;
     const svg = await (request.query?.tile === "1" ? tileLogoSvg(slug) : logoSvg(slug));
     if (!svg) {
       reply.code(404).send({ error: "No logo." });
@@ -175,7 +182,7 @@ export function registerRoutes(http, { integrations, catalogue, env }) {
 
   /** A maker's own site icon (D-34), as a PNG the server made itself. */
   async function pluginLogoImage(request, reply) {
-    const entry = catalogue.find((found) => found.id === request.params.pluginId);
+    const entry = namedPlugin(request);
     const file = entry?.logoImage ? path.resolve(process.cwd(), "plugins", "logos", `${entry.id}.png`) : "";
     const image = file ? await readFile(file).catch(() => null) : null;
     if (!image) {
@@ -256,7 +263,7 @@ export function registerRoutes(http, { integrations, catalogue, env }) {
         ? signInPage("Your organisation needs to approve Mercbot", error.message, { approval: error.approval })
         : signInPage("Couldn't connect", didNotConnect);
     }
-    reply.code(200).header("content-type", "text/html; charset=utf-8").header("cache-control", "no-store").send(page);
+    sendPage(reply, page);
   }
 
   /**
@@ -271,7 +278,7 @@ export function registerRoutes(http, { integrations, catalogue, env }) {
       "Your bots can ask to use the repositories you chose, and each one asks you first. You can change them on GitHub at any time.",
       { connected: true }
     );
-    reply.code(200).header("content-type", "text/html; charset=utf-8").header("cache-control", "no-store").send(page);
+    sendPage(reply, page);
   }
 
   /**

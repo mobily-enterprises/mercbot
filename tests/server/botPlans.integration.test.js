@@ -9,6 +9,7 @@ import { BOT_PALETTE } from "../../packages/bots/src/server/botPalette.js";
 import { registerRoutes } from "../../packages/bots/src/server/registerRoutes.js";
 import { createTemplateDrafts } from "../../packages/bots/src/server/templateDrafts.js";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
+import { callRoute, registeredRoutes } from "../support/routeStandIn.mjs";
 import { seedHome, startSurfaces } from "./surfaceKit.mjs";
 
 // Add bots' suggestions (D-109) on chats (D-112), against the disposable test database, each test in homes of its own:
@@ -291,29 +292,14 @@ test("a paused home's plan is refused with its message, before the model is aske
   const { kit, newHome, calls } = await setup(context);
   const { homeId, anna } = await newHome();
   const paused = "This home's work is paused, so I can't start anything new.";
-  const routes = new Map();
-  registerRoutes(
-    { router: { register: (method, path, _options, handler) => routes.set(`${method} ${path}`, handler) } },
-    {
-      bots: { proposeBots: kit.plans.propose },
-      approvals: {},
-      notices: {},
-      meter: { pausedMessage: async () => paused, track: (_who, work) => work() },
-      records: kit.records,
-      streams: new Set()
-    }
-  );
-  const answer = {};
-  const reply = {
-    code(status) {
-      answer.status = status;
-      return reply;
-    },
-    send(sent) {
-      answer.body = sent;
-      return reply;
-    }
-  };
+  const routes = registeredRoutes((http) => registerRoutes(http, {
+    bots: { proposeBots: kit.plans.propose },
+    approvals: {},
+    notices: {},
+    meter: { pausedMessage: async () => paused, track: (_who, work) => work() },
+    records: kit.records,
+    streams: new Set()
+  }));
   const request = {
     params: { workspaceSlug: `home-${homeId}` },
     body: { describe: "help with my shop" },
@@ -323,7 +309,7 @@ test("a paused home's plan is refused with its message, before the model is aske
     permissions: ["workspace.settings.update"]
   };
   request.callOptions = async () => requestContextOptions(request);
-  await routes.get("POST /api/w/:workspaceSlug/bots/plan")(request, reply);
+  const answer = await callRoute(routes.get("POST /api/w/:workspaceSlug/bots/plan").handler, request);
   assert.equal(answer.status, 402);
   assert.deepEqual([answer.body.code, answer.body.error], ["work_paused", paused]);
   assert.equal(calls.plans.length, 0, "the model isn't asked");

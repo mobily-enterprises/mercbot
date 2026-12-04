@@ -1,7 +1,7 @@
 import Fastify from "fastify";
 import { registerSecurityHeaders } from "@jskit-ai/kernel/server/http";
 import { config } from "../../config/server.js";
-import { HOME, deleteBot, expect, homeApi, makeBot, openShell, shell, test, type Page } from "./harness";
+import { HOME, deleteBot, expect, homeApi, makeBot, openShell, settingsFromPalette, shell, test, type Page } from "./harness";
 
 // Staging and production enforce Mercbot's content policy (config/server.js): the browser runs only Mercbot's own
 // scripts and connects only to Mercbot. The Test Preview runs as a test server, which sends no policy, so each of
@@ -81,9 +81,7 @@ test("production's content policy blocks nothing Mercbot's own screens do", asyn
 
   // Settings, every section.
   await openShell(page);
-  await page.keyboard.press("Control+k");
-  await page.keyboard.type("Settings: General");
-  await page.keyboard.press("Enter");
+  await settingsFromPalette(page, "General");
   const sections = page.getByRole("navigation", { name: "Settings sections" });
   await expect(sections.getByRole("button", { name: "General" })).toBeVisible();
   for (const section of await sections.getByRole("button").allTextContents()) {

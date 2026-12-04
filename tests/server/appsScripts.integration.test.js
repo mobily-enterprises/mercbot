@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import http from "node:http";
 import test from "node:test";
-import { queriesDuring } from "../support/queryCount.mjs";
+import { queriesAndAnswer } from "../support/queryCount.mjs";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { earlierTransactionsEnded } from "../support/testDatabase.mjs";
 import { createRuntime } from "../../packages/apps/src/server/runtime.js";
@@ -202,7 +202,7 @@ test("an app's scripts", async (context) => {
     assert.deepEqual(closeDeal.app, { slug: "sales", ...sales });
   });
   await context.test("another home sees none of this home's scripts, nor its apps", async () => {
-    // Someone in another home sees none of this home's scripts, nor its apps' names and looks.
+    // Nor its apps' names and looks.
     assert.deepEqual(await scripts.overview({}, home.memberOptions(userId, { id: String(Number(workspaceId) + 1000000), slug: "elsewhere" })), []);
   });
   await context.test("the Scripts tab lists one kind of script when asked", async () => {
@@ -212,7 +212,6 @@ test("an app's scripts", async (context) => {
   });
 
   await context.test("a script past its call budget fails in place, with a friendly message", async () => {
-    // A script past its call budget fails in place, with a friendly message.
     const budget = { ...bonus, key: "greedy", code: "async function main() { for (let i = 0; i < 60; i += 1) await records.list('deals'); return {} }", tests: [{ name: "runs", input: {}, records: {}, expect: {} }] };
     assert.deepEqual((await save(budget)).errors, []);
     await assert.rejects(scripts.runNamed("action", (await apps.find("sales", options)).id, "greedy", {}, { kind: "button" }, null, options), /Something went wrong in “Marks a deal won and logs a note”: at most 50 record calls per run/u);
@@ -272,7 +271,6 @@ test("an app's scripts", async (context) => {
     await gate.update(ctx, "deals", made.id, { title: "Globex" });
   });
   await context.test("a broken rule refuses saves rather than letting data past it", async () => {
-    // A broken rule refuses saves rather than letting data past it.
     await knex("app_scripts").where({ workspace_id: workspaceId, key: "deal_rules" }).update({ code: "function main() { return null.x }" });
     await assert.rejects(gate.create(ctx, "deals", { title: "Initech" }), {
       code: "apps_rule_failed",
@@ -424,7 +422,6 @@ test("an app's scripts", async (context) => {
     await assert.rejects(scripts.runNamed("action", appId, "ping", {}, { kind: "button" }, null, options), /isn't on this home's list/u);
   });
   await context.test("without the test switch, http and private addresses are refused even when listed", async () => {
-    // Without the test switch, http and private addresses are refused even when listed.
     const strict = createWebAccess({ resources, env: {} });
     await knex("app_web_access").insert({ workspace_id: workspaceId, origin: "https://127.0.0.1", created_by: actor });
     await assert.rejects(strict.fetch("https://127.0.0.1/x", {}, options), /private network address/u);
@@ -432,10 +429,8 @@ test("an app's scripts", async (context) => {
   });
 
   await context.test("the Logic tab's list reads every script's latest runs in the same queries however many scripts there are", async () => {
-    // ---- The Logic tab's list reads every script's latest runs at once, however many scripts there are ----
     const listed = async () => {
-      let answer = null;
-      const queries = await queriesDuring(knex, async () => { answer = await scripts.list("sales", { runs: 2 }, options); });
+      const { answer, queries } = await queriesAndAnswer(knex, () => scripts.list("sales", { runs: 2 }, options));
       return { answer, queries };
     };
     const before = await listed();

@@ -13,12 +13,17 @@ assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match 
 
 const KEY = randomBytes(32);
 
-test("each own account moves to one home: its Drive's home, else the one other home, else the first home, else it goes", async (context) => {
+/**
+ * Runs `work` with MERCBOT_VAULT_KEY set to `key` (unset when it's undefined), in a transaction rolled back after, on
+ * a schema of the test's own holding the tables the move reads and changes as the release before had them.
+ */
+async function beforeTheMove(context, key, work) {
   const knex = await connectTestDatabase();
   context.after(() => knex.destroy());
   const schema = `accounts_to_homes_${randomBytes(4).toString("hex")}`;
   const keyBefore = process.env.MERCBOT_VAULT_KEY;
-  process.env.MERCBOT_VAULT_KEY = KEY.toString("base64");
+  if (key === undefined) delete process.env.MERCBOT_VAULT_KEY;
+  else process.env.MERCBOT_VAULT_KEY = key;
   const trx = await knex.transaction();
   try {
     await trx.raw(`CREATE SCHEMA ${schema}`);
@@ -35,7 +40,16 @@ test("each own account moves to one home: its Drive's home, else the one other h
     await trx.raw("CREATE TABLE file_storage (workspace_id bigint NOT NULL, kind text NOT NULL, settings jsonb NOT NULL, move jsonb)");
     await trx.raw("CREATE TABLE connect_follow_ups (id bigint PRIMARY KEY, user_id bigint, plugin_id text, personal boolean, status text)");
     await trx.raw("CREATE INDEX ix_connect_follow_ups_person ON connect_follow_ups (user_id, plugin_id) WHERE status = 'waiting'");
+    await work(trx);
+  } finally {
+    await trx.rollback();
+    if (keyBefore === undefined) delete process.env.MERCBOT_VAULT_KEY;
+    else process.env.MERCBOT_VAULT_KEY = keyBefore;
+  }
+}
 
+test("each own account moves to one home: its Drive's home, else the one other home, else the first home, else it goes", async (context) => {
+  await beforeTheMove(context, KEY.toString("base64"), async (trx) => {
     // Ann has her own first home (1), is in Shipping (2), and was in a home since deleted (6). Ben has his own (3) and is
     // in Shipping and the Office (4). Cy has no home of his own, only Shipping. Dee is in no home. Eve's own home (5)
     // keeps its files in a Drive sealed under another key, which the move can't read.
@@ -116,31 +130,11 @@ test("each own account moves to one home: its Drive's home, else the one other h
     await assert.rejects(trx("plugin_accounts").insert({ id: 30, user_id: 1, plugin_id: "gmail" }), { code: "23502" });
     await trx.raw("ROLLBACK TO SAVEPOINT refused");
     await assert.rejects(trx("home_plugins").insert({ workspace_id: 2, plugin_id: "gmail", user_id: 3 }), /uq_home_plugins/u);
-  } finally {
-    await trx.rollback();
-    if (keyBefore === undefined) delete process.env.MERCBOT_VAULT_KEY;
-    else process.env.MERCBOT_VAULT_KEY = keyBefore;
-  }
+  });
 });
 
 test("with no vault key the Drive branch finds nothing and the rest still moves every account", async (context) => {
-  const knex = await connectTestDatabase();
-  context.after(() => knex.destroy());
-  const schema = `accounts_to_homes_${randomBytes(4).toString("hex")}`;
-  const keyBefore = process.env.MERCBOT_VAULT_KEY;
-  delete process.env.MERCBOT_VAULT_KEY;
-  const trx = await knex.transaction();
-  try {
-    await trx.raw(`CREATE SCHEMA ${schema}`);
-    await trx.raw(`SET LOCAL search_path TO ${schema}`);
-    await trx.raw("CREATE TABLE users (id bigint PRIMARY KEY)");
-    await trx.raw("CREATE TABLE workspaces (id bigint PRIMARY KEY, owner_user_id bigint, is_personal boolean NOT NULL, deleted_at timestamptz)");
-    await trx.raw("CREATE TABLE workspace_memberships (workspace_id bigint, user_id bigint, status text)");
-    await trx.raw("CREATE TABLE plugin_accounts (id bigint PRIMARY KEY, user_id bigint NOT NULL, workspace_id bigint, plugin_id varchar(64) NOT NULL, name varchar(80) NOT NULL DEFAULT '')");
-    await trx.raw("CREATE TABLE user_plugins (user_id bigint NOT NULL, plugin_id varchar(64) NOT NULL, installed_at timestamptz NOT NULL)");
-    await trx.raw("CREATE TABLE file_storage (workspace_id bigint NOT NULL, kind text NOT NULL, settings jsonb NOT NULL, move jsonb)");
-    await trx.raw("CREATE TABLE connect_follow_ups (id bigint PRIMARY KEY, user_id bigint, plugin_id text, personal boolean, status text)");
-    await trx.raw("CREATE INDEX ix_connect_follow_ups_person ON connect_follow_ups (user_id, plugin_id) WHERE status = 'waiting'");
+  await beforeTheMove(context, undefined, async (trx) => {
     await trx("users").insert([{ id: 1 }]);
     await trx("workspaces").insert([{ id: 1, owner_user_id: 1, is_personal: true }, { id: 2, owner_user_id: 1, is_personal: false }]);
     await trx("workspace_memberships").insert([{ workspace_id: 1, user_id: 1, status: "active" }, { workspace_id: 2, user_id: 1, status: "active" }]);
@@ -148,8 +142,5 @@ test("with no vault key the Drive branch finds nothing and the rest still moves 
     await trx("file_storage").insert({ workspace_id: 1, kind: "drive", settings: JSON.stringify(seal({ accountId: "1" }, KEY)) });
     await migration.up(trx);
     assert.equal(String((await trx("plugin_accounts").where({ id: 1 }).first()).workspace_id), "2", "the one other home, as no Drive could be read");
-  } finally {
-    await trx.rollback();
-    if (keyBefore !== undefined) process.env.MERCBOT_VAULT_KEY = keyBefore;
-  }
+  });
 });

@@ -52,11 +52,11 @@ const mood = computed(() => ({ listening: "attention", thinking: "thinking", spe
 
 // A call that can't start still shows "connecting" for a moment before it closes.
 const CONNECTING_MS = 750;
-function fail(problem) {
+function fail(reason) {
   if (ended) return;
   ended = true;
   stopAll();
-  setTimeout(() => emit("failed", problem), Math.max(0, CONNECTING_MS - (Date.now() - startedAt)));
+  setTimeout(() => emit("failed", reason), Math.max(0, CONNECTING_MS - (Date.now() - startedAt)));
 }
 
 function stopAll() {

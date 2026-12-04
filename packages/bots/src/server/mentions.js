@@ -52,7 +52,7 @@ export function plainMentions(text, members = [], people = []) {
 }
 
 /** Text as it reads literally in a regular expression. */
-export const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+export const escape = (text) => String(text).replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 
 /** The model's "@Name" for a member becomes that member's marker; longer names win. */
 export function mentionMarkers(text, members = []) {

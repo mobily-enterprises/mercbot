@@ -25,7 +25,7 @@ test("a script's run is all or nothing, on its own writes, within its kind's bud
     beforeSave: (...args) => scripts.beforeSave(...args)
   });
   const [made] = await knex("bots").insert({ made_by: home.userId, workspace_id: home.workspaceId, name: "Otto", color: "#7E57C2" }).returning("id");
-  const bot = { id: String(made.id ?? made), name: "Otto", archived: false, main: true };
+  const bot = { id: String(made.id), name: "Otto", archived: false, main: true };
   scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [bot] });
   cleanup.after(() => scripts.close());
   const owner = { type: "person", id: String(home.userId), name: "Pat" };

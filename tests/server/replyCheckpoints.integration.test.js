@@ -183,6 +183,15 @@ test("a reply's run gives up its steps as the reply is posted, so a server that 
 
 const RUN_LEASE_FILE = "bots/src/server/runLease.js";
 
+/** A model call that answers `ms` on, unless `signal` stops it first: then it fails with the signal's reason. */
+const modelCall = (signal, ms) => new Promise((resolve, reject) => {
+  const late = setTimeout(resolve, ms);
+  signal?.addEventListener("abort", () => {
+    clearTimeout(late);
+    reject(signal.reason);
+  }, { once: true });
+});
+
 /** Waits for `ready()`, a few milliseconds at a time, failing after `most` tries. */
 async function until(ready, what, most = 400) {
   for (let tries = 0; tries < most; tries += 1) {
@@ -208,13 +217,7 @@ test("a reply whose run another server took over, once its own server stalled pa
     if (passes.length === 1) {
       // The stalled server's reply, in its model call: its answer comes 10 s on, unless its heartbeat stops it first.
       try {
-        await new Promise((resolve, reject) => {
-          const late = setTimeout(resolve, 10_000);
-          signal?.addEventListener("abort", () => {
-            clearTimeout(late);
-            reject(signal.reason);
-          }, { once: true });
-        });
+        await modelCall(signal, 10_000);
       } catch (error) {
         stoppedBy = error;
         throw error;
@@ -267,13 +270,7 @@ test("a stopping server hands its person's replies over at once: each stops mid 
     if (passes.length === 1) {
       // The stopping server's reply, in its model call: its answer comes 10 s on, unless the stop ends the call first.
       try {
-        await new Promise((resolve, reject) => {
-          const late = setTimeout(resolve, 10_000);
-          signal?.addEventListener("abort", () => {
-            clearTimeout(late);
-            reject(signal.reason);
-          }, { once: true });
-        });
+        await modelCall(signal, 10_000);
       } catch (error) {
         stoppedBy = error;
         throw error;

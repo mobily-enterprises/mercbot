@@ -1,12 +1,7 @@
-import { readFileSync } from "node:fs";
-import { createSSRApp, h } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { parse } from "@vue/compiler-sfc";
-import { createVuetify } from "vuetify";
 import { VIcon } from "vuetify/components/VIcon";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it } from "vitest";
-import { theme } from "../../src/theme/index.js";
+import { stylesOf } from "./componentStyles.js";
+import { rendered } from "./ssrRendered.js";
 import { ICON_PATHS, appGlyph } from "../../src/components/apps/appRuntime.js";
 import { APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
 import AppNode from "../../src/components/apps/AppNode.vue";
@@ -37,9 +32,6 @@ const FIELDS = [
 const RECORD = { when: "2026-11-30", price: 1250, name: "Fern", count: 3, done: true, kind: "Herb", labels: ["home"], parent: { id: "3545", label: "Ana Ruiz" } };
 const VARIABLES = { tone: "danger", say: "Water it", first: "Basil Plant", missing: "", planets: "🪐 Solar System" };
 
-function vuetify(width = 390) {
-  return createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: { clientWidth: width, clientHeight: 800 } });
-}
 function runtimeFor({ showsPictures = true } = {}) {
   return {
     data: { one: RECORD },
@@ -55,11 +47,9 @@ function runtimeFor({ showsPictures = true } = {}) {
     }
   };
 }
-async function draw(component, props, runtime = runtimeFor()) {
-  const app = createSSRApp({ render: () => h(component, props) });
-  app.provide(APP_SCREEN_KEY, runtime);
-  app.use(vuetify());
-  return renderToString(app);
+/** `component` drawn on the screen's `runtime` in a window `width` wide. */
+async function draw(component, props, runtime = runtimeFor(), width = 390) {
+  return (await rendered(component, props, undefined, { clientWidth: width, clientHeight: 800, provide: { [APP_SCREEN_KEY]: runtime } })).html;
 }
 const part = (node) => draw(AppNode, { node, path: "content/0" });
 const field = (key, extra = {}) => part({ type: "field", label: "Shown", value: `=data.one.${key}`, ...extra });
@@ -71,7 +61,6 @@ async function glyph(name) {
 }
 const drawings = (html) => [...html.matchAll(/<path d="([^"]+)"/gu)].map((match) => match[1]);
 const words = (html) => html.replace(/<!--.*?-->/gsu, "").replace(/<[^>]+>/gu, " ").replace(/\s+/gu, " ").trim();
-const styleOf = (file) => parse(readFileSync(new URL(`../../src/components/apps/${file}`, import.meta.url), "utf8")).descriptor.styles.map((style) => style.content.replace(/\/\*[\s\S]*?\*\//gu, "")).join("\n");
 /** The declarations of every rule whose selector list holds `selector`, together. */
 function rule(css, selector) {
   const found = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].filter(([, selectors]) => selectors.split(",").some((one) => one.replace(/\s+/gu, " ").trim() === selector));
@@ -115,7 +104,7 @@ describe("a field row's icon", () => {
   it("is 24px, in on-surface-variant, with the words 16px after it, keeping the value first and Not set quiet", async () => {
     const html = await field("done");
     expect(html).toMatch(/<[a-z]+ [^>]*class="[^"]*\bv-icon\b[^"]*\btext-on-surface-variant\b[^"]*"[^>]*style="[^"]*24px/u);
-    expect(rule(styleOf("AppField.vue"), ".app-field-row")).toMatchObject({ display: "flex", "align-items": "center", gap: "16px" });
+    expect(rule(stylesOf("components/apps/AppField.vue"), ".app-field-row")).toMatchObject({ display: "flex", "align-items": "center", gap: "16px" });
     expect(words(html)).toBe("Shown Yes");
     expect(html.indexOf("Shown")).toBeLessThan(html.indexOf("Yes"));
     const empty = await field("scan");
@@ -144,9 +133,9 @@ describe("a section title's icon", () => {
     const html = await part({ type: "text", value: "Coming up", size: "title", icon: "calendar" });
     expect(drawings(html)).toEqual([await glyph("calendar")]);
     expect(words(html)).toBe("Coming up");
-    const tile = rule(styleOf("AppNode.vue"), ".app-heading__tile");
+    const tile = rule(stylesOf("components/apps/AppNode.vue"), ".app-heading__tile");
     expect([tile.width, tile.height, tile["border-radius"], tile.background, tile.color]).toEqual(["32px", "32px", "8px", role("secondary-container"), role("on-secondary-container")]);
-    expect(rule(styleOf("AppNode.vue"), ".app-heading").gap).toBe("12px");
+    expect(rule(stylesOf("components/apps/AppNode.vue"), ".app-heading").gap).toBe("12px");
   });
   it("is none without an icon, and the title is as it was", async () => {
     expect(drawings(await part({ type: "text", value: "Coming up", size: "title" }))).toEqual([]);
@@ -160,7 +149,7 @@ describe("an empty state", () => {
     expect(html).toMatch(/<span class="app-empty__circle"[^>]*><i [^>]*class="[^"]*\btext-on-primary-container\b[^"]*"[^>]*style="[^"]*40px/u);
     expect(drawings(html)).toEqual([await glyph("idea")]);
     expect(words(html)).toBe("Nothing yet");
-    expect(rule(styleOf("AppEmpty.vue"), ".app-empty__circle")).toMatchObject({ width: "72px", height: "72px", "border-radius": "50%", background: role("primary-container"), display: "flex", "align-items": "center", "justify-content": "center" });
+    expect(rule(stylesOf("components/apps/AppEmpty.vue"), ".app-empty__circle")).toMatchObject({ width: "72px", height: "72px", "border-radius": "50%", background: role("primary-container"), display: "flex", "align-items": "center", "justify-content": "center" });
   });
 });
 
@@ -187,7 +176,7 @@ describe("a notice part", () => {
   });
 
   it("is a full-width tonal banner: its tone's container, a 24px icon, 12px corners, 16px in, wrapping fully", async () => {
-    const css = styleOf("AppNotice.vue");
+    const css = stylesOf("components/apps/AppNotice.vue");
     expect(await notice("primary")).toMatch(/class="[^"]*\bv-icon\b[^"]*"[^>]*style="[^"]*24px/u);
     expect(rule(css, ".app-notice")).toMatchObject({ display: "flex", gap: "16px", padding: "16px", "border-radius": "12px", width: "100%" });
     const containers = { primary: "primary-container", success: "success-container", warning: "warning-container", danger: "error-container" };
@@ -228,7 +217,7 @@ describe("a header part", () => {
     expect(html).toMatch(/<span class="app-header__initials"[^>]*>(?:<!--\[-->)?BP/u);
     expect(html).not.toContain("<img");
     expect(words(html)).toBe("BP Basil Plant Water weekly");
-    const css = styleOf("AppHeader.vue");
+    const css = stylesOf("components/apps/AppHeader.vue");
     expect(rule(css, ".app-header__initials")).toMatchObject({ width: "56px", height: "56px", "border-radius": "50%", background: role("primary-container"), color: role("on-primary-container") });
     expect(rule(css, ".app-header")).toMatchObject({ display: "flex", "align-items": "center", gap: "16px", "padding-block": "8px" });
     expect(rule(css, ".app-header__title")).toMatchObject({ "font-size": "22px", "line-height": "28px" });
@@ -245,7 +234,7 @@ describe("a header part", () => {
     expect(html).toContain(`src="${fileUrl(null, stored.path, { download: false, chat: null }).replaceAll("&", "&amp;")}"`);
     expect(html).not.toContain("app-header__initials");
     expect(html).toMatch(/class="[^"]*\bapp-header__picture\b/u);
-    expect(rule(styleOf("AppHeader.vue"), ".app-header__picture")).toMatchObject({ width: "56px", height: "56px" });
+    expect(rule(stylesOf("components/apps/AppHeader.vue"), ".app-header__picture")).toMatchObject({ width: "56px", height: "56px" });
   });
 
   it("shows initials, not a picture, where pictures are off", async () => {
@@ -297,7 +286,7 @@ describe("a focus part", () => {
   });
 
   it("is a tile in its tone's container, 16px corners, 20px in, display-small over label-large, 360px wide at most", () => {
-    const css = styleOf("AppFocus.vue");
+    const css = stylesOf("components/apps/AppFocus.vue");
     expect(rule(css, ".app-focus")).toMatchObject({ "border-radius": "16px", padding: "20px", width: "100%", "max-width": "360px" });
     const containers = { primary: "primary-container", warning: "warning-container", danger: "error-container", neutral: "surface-container-high" };
     const on = { primary: "on-primary-container", warning: "on-warning-container", danger: "on-error-container", neutral: "on-surface" };
@@ -311,12 +300,7 @@ describe("a focus part", () => {
 // label its tooltip, as a row's swipe button is (docs/ui-style.md, section 6), so the column pinned at the table's end
 // is narrow and its other columns keep the width; wider they keep their words.
 describe("a row's action button", () => {
-  async function drawAt(width) {
-    const app = createSSRApp({ render: () => h(AppNode, { node: { type: "button", label: "Edit", icon: "edit", emphasis: "subtle", do: [] }, path: "content/0/rowActions/0", rowItem: "Milk" }) });
-    app.provide(APP_SCREEN_KEY, runtimeFor());
-    app.use(vuetify(width));
-    return renderToString(app);
-  }
+  const drawAt = (width) => draw(AppNode, { node: { type: "button", label: "Edit", icon: "edit", emphasis: "subtle", do: [] }, path: "content/0/rowActions/0", rowItem: "Milk" }, runtimeFor(), width);
   it("is an icon button named with its row in a compact window, and keeps its words wider", async () => {
     const compact = await drawAt(390);
     const wide = await drawAt(1280);

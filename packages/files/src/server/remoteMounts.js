@@ -41,7 +41,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // Drive, so `settle` doesn't wait for them; they stay here and go with a later push.
 const PUSH_EVERY_MS = 2000;
 // A mount nothing used and with nothing to send for this long sleeps: its rclone and push loop stop until its next use.
-export const IDLE_MS = 10 * 60 * 1000;
+const IDLE_MS = 10 * 60 * 1000;
 const SETTLE_MS = 30000;
 const KEY_SECONDS = 60;
 const CHECK_SECONDS = 240;
@@ -157,6 +157,8 @@ function request(socketPath, method, body = {}, timeout = 120000) {
 }
 
 const NOT_FOUND = /not found|doesn't exist|does not exist|no such/iu;
+/** Whether rclone answered that what was asked for isn't there. */
+const notFound = (error) => error instanceof RcloneError && NOT_FOUND.test(error.message);
 const versionOf = (item) => `${item.Size}:${item.ModTime}`;
 
 /**
@@ -177,7 +179,7 @@ function rcloneRemote(socket, fsName, refused) {
       try {
         answer = await call("operations/list", { fs: at(prefix), remote: "", opt: { recurse: true } });
       } catch (error) {
-        if (error instanceof RcloneError && NOT_FOUND.test(error.message)) return [];
+        if (notFound(error)) return [];
         throw error;
       }
       const under = (rel) => (prefix ? `${prefix}/${rel}` : rel);
@@ -192,7 +194,7 @@ function rcloneRemote(socket, fsName, refused) {
       try {
         await call("operations/copyfile", { srcFs: fsName, srcRemote: rel, dstFs: path.dirname(file), dstRemote: path.basename(file) });
       } catch (error) {
-        if (error instanceof RcloneError && NOT_FOUND.test(error.message)) return null;
+        if (notFound(error)) return null;
         throw error;
       }
       return "";
@@ -204,7 +206,7 @@ function rcloneRemote(socket, fsName, refused) {
     },
     async remove(rel) {
       await call("operations/deletefile", { fs: fsName, remote: rel }).catch((error) => {
-        if (!(error instanceof RcloneError && NOT_FOUND.test(error.message))) throw error;
+        if (!notFound(error)) throw error;
       });
     },
     makeDir: (rel) => call("operations/mkdir", { fs: fsName, remote: rel }).then(() => {}),

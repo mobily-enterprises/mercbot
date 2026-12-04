@@ -68,7 +68,7 @@ export function buildCalendarTools({
       .then((keys) => Promise.all(keys.map((entry) => google.listCalendars(entry.key).catch(unlessBusy([])))))
       .then(
         (lists) =>
-          lists.flat().find((calendar) => calendar.primary && calendar.timeZone && !/^(Etc\/)?(UTC|GMT)$/iu.test(calendar.timeZone))
+          lists.flat().find((calendar) => calendar.primary && calendar.timeZone && !google.onUtc(calendar.timeZone))
             ?.timeZone
       )
       .catch(unlessBusy(undefined));

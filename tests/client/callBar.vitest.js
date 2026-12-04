@@ -1,6 +1,7 @@
-import { h, reactive } from "vue";
+import { reactive } from "vue";
 import { describe, expect, it, vi } from "vitest";
-import { bareMount } from "./bareMount.js";
+import { bareMountChild } from "./bareMount.js";
+import { promiseSteps } from "./settle.js";
 
 // A voice conversation's call bar (useDictation's canCall): it checks the microphone, then takes turns, listening and
 // reading the bot's reply aloud. The microphone check answers when the test says; listening and speaking are stand-ins
@@ -35,16 +36,12 @@ vi.mock("../../src/components/mercbot/MercbotAvatar.vue", () => ({ default: { re
 vi.mock("../../src/components/mercbot/MercbotTooltip.vue", () => ({ default: { render: () => null } }));
 
 const { default: MercbotCallBar } = await import("../../src/components/mercbot/MercbotCallBar.vue");
-const settle = async () => {
-  for (let tick = 0; tick < 10; tick += 1) await Promise.resolve();
-};
 const BOT = { id: "7", name: "Chef", color: "#E65100", shape: "cloud" };
 
 /** The call bar mounted with props the test changes as the chat would; `bar()` is its own functions and refs. */
 function mountBar(props) {
-  let instance = null;
-  const mounted = bareMount({ render: () => h(MercbotCallBar, { ...props, ref: (found) => { if (found) instance = found.$; } }) });
-  return { bar: () => instance.setupState, unmount: mounted.unmount };
+  const mounted = bareMountChild(MercbotCallBar, () => props);
+  return { bar: mounted.state, unmount: mounted.unmount };
 }
 
 function reset() {
@@ -61,7 +58,7 @@ describe("the call bar", () => {
     call.bar().end();
     call.unmount();
     voice.checks[0].resolve();
-    await settle();
+    await promiseSteps();
     expect(voice.listeners).toEqual([]);
     expect(voice.sessions).toEqual([]);
   });
@@ -71,13 +68,13 @@ describe("the call bar", () => {
     const props = reactive({ bot: BOT, messages: [] });
     const call = mountBar(props);
     voice.checks[0].resolve();
-    await settle();
+    await promiseSteps();
     expect(call.bar().phase).toBe("listening");
     voice.sessions[0].onEnd("What's for dinner?");
     expect(call.bar().phase).toBe("thinking");
     call.bar().toggleMute();
     props.messages = [{ id: "41", kind: "text", authorBotId: "7", body: { text: "Pasta." } }];
-    await settle();
+    await promiseSteps();
     expect(voice.speeches.map((speech) => speech.text)).toEqual(["Pasta."]);
     voice.speeches[0].onEnd();
     expect(call.bar().statusText).toBe("Muted");
@@ -97,7 +94,7 @@ describe("the call bar when the bot's reply fails", () => {
     const props = reactive({ bot: BOT, messages });
     const call = mountBar(props);
     voice.checks[0].resolve();
-    await settle();
+    await promiseSteps();
     voice.sessions[0].onEnd("What's for dinner?");
     expect(call.bar().statusText).toBe("Chef is thinking");
     return { props, call };
@@ -106,7 +103,7 @@ describe("the call bar when the bot's reply fails", () => {
   it("says the server's reason and listens again when the reply comes back as an error line", async () => {
     const { props, call } = await thinking();
     props.messages = [...props.messages, { id: "error-1", kind: "error", role: "system", body: { text: "This home's plan has no hours left this month." } }];
-    await settle();
+    await promiseSteps();
     expect([call.bar().phase, call.bar().statusText, voice.sessions.length]).toEqual(["listening", "Chef couldn't answer: This home's plan has no hours left this month. Listening", 2]);
     call.unmount();
   });
@@ -114,7 +111,7 @@ describe("the call bar when the bot's reply fails", () => {
   it("says only that the bot couldn't answer when the error line has no reason of its own", async () => {
     const { props, call } = await thinking();
     props.messages = [...props.messages, { id: "error-1", kind: "error", role: "system", body: { text: "Couldn't get a reply." } }];
-    await settle();
+    await promiseSteps();
     expect([call.bar().phase, call.bar().statusText]).toEqual(["listening", "Chef couldn't answer. Listening"]);
     call.unmount();
   });
@@ -123,10 +120,10 @@ describe("the call bar when the bot's reply fails", () => {
     const { props, call } = await thinking();
     const pending = { id: "pending-1", kind: "text", role: "user", body: { text: "What's for dinner?" }, pending: true, failed: false };
     props.messages = [pending];
-    await settle();
+    await promiseSteps();
     expect(call.bar().phase).toBe("thinking");
     props.messages = [{ ...pending, pending: false, failed: true }];
-    await settle();
+    await promiseSteps();
     expect([call.bar().phase, call.bar().statusText]).toEqual(["listening", "What you said didn't send. Listening"]);
     call.unmount();
   });
@@ -135,7 +132,7 @@ describe("the call bar when the bot's reply fails", () => {
     const old = { id: "error-0", kind: "error", role: "system", body: { text: "Couldn't get a reply." } };
     const { props, call } = await thinking([old]);
     props.messages = [old, { id: "error-1", kind: "error", role: "system", body: { text: "Couldn't get a reply." } }];
-    await settle();
+    await promiseSteps();
     expect(call.bar().statusText).toBe("Chef couldn't answer. Listening");
     voice.sessions[1].onEnd("And for lunch?");
     expect(call.bar().statusText).toBe("Chef is thinking");

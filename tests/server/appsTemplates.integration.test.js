@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { forkChanged } from "../../migrations/20261207120000_apps_forked.cjs";
+import { unforkUnchanged } from "../../migrations/20261211120000_apps_unforked.cjs";
+import { linkTemplateApps } from "../../migrations/20261214120000_apps_template_linked.cjs";
+import { withTemplateState } from "../../packages/apps/src/server/templateFollow.js";
+import { __testables } from "../../packages/apps/src/server/templates.js";
 import { appsHome } from "../support/appsHome.mjs";
+import { cleanupStack } from "../support/cleanupStack.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
+import { asOwner } from "../support/templateTests.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 // Installing ready-made apps (D-35, stage 3): tables reused or added, never removed; the app is a
@@ -280,8 +287,12 @@ test("an app from a template knows when the template has improved, and is brough
 // Installing a template costs what its own tables, app and sample cost, never what the home already has: the same
 // statements in a home with 2 other apps and tables as in one with 30.
 test("installing a template costs the same in a full home as in a nearly empty one", async (context) => {
-  const installCost = async (slug, others, knex) => {
-    const home = await appsHome(context, { slug, knex });
+  // One connection for both homes, closed once both have cleaned up.
+  const cleanup = cleanupStack(context);
+  const knex = await connectTestDatabase();
+  cleanup.after(() => knex.destroy());
+  const installCost = async (slug, others) => {
+    const home = await appsHome(cleanup, { slug, knex });
     const { apps: capability, userId, ctx: ctxOf, options } = home;
     const ctx = ctxOf({ type: "person", id: String(userId), name: "Pat" });
     for (let index = 0; index < others; index += 1) {
@@ -297,16 +308,8 @@ test("installing a template costs the same in a full home as in a nearly empty o
       context.mock.timers.reset();
     }
   };
-  // One connection for both homes, closed after both have cleaned up (hooks run in the order they're added).
-  const knex = await connectTestDatabase();
-  let few;
-  let many;
-  try {
-    few = await installCost("apps-tpl-cost-few", 2, knex);
-    many = await installCost("apps-tpl-cost-many", 30, knex);
-  } finally {
-    context.after(() => knex.destroy());
-  }
+  const few = await installCost("apps-tpl-cost-few", 2);
+  const many = await installCost("apps-tpl-cost-many", 30);
   assert.equal(many, few);
 });
 
@@ -320,8 +323,6 @@ test("an app takes its template's update only when asked, and a fork is compared
   const { knex, apps: capability, userId, workspaceId, options, ctx: ctxOf } = home;
   const { apps, scripts } = capability;
   const ctx = ctxOf({ type: "person", id: String(userId), name: "Pat" });
-  const { withTemplateState } = await import("../../packages/apps/src/server/templateFollow.js");
-  const { forkChanged } = await import("../../migrations/20261207120000_apps_forked.cjs");
   const state = async (slug) => withTemplateState((await apps.get(slug, {}, options)).app);
   const live = async (slug) => (await apps.get(slug, {}, options)).version.number;
   // The template "improves": the app's recorded version is an older one.
@@ -377,7 +378,6 @@ test("an app takes its template's update only when asked, and a fork is compared
   assert.deepEqual(lacking.newFields.map((entry) => [entry.table, entry.fields.map((field) => field.key)]), [["contacts", ["website"]]]);
 
   // So does a change to its scripts.
-  const { __testables } = await import("../../packages/apps/src/server/templates.js");
   const [script] = __testables.TEMPLATES.find((template) => template.key === "canary").scripts;
   assert.deepEqual((await scripts.save(ctx.actor, "canary", { ...script, summary: "Mine now" }, options)).errors, []);
   assert.equal((await state("canary")).forked, true);
@@ -401,8 +401,6 @@ test("the repair unforks a template app with no change of its own, and keeps a c
   const { apps, scripts } = capability;
   const ctx = ctxOf({ type: "person", id: String(userId), name: "Pat" });
   const builder = { type: "bot", id: "1", name: "Mercbot" };
-  const { unforkUnchanged } = await import("../../migrations/20261211120000_apps_unforked.cjs");
-  const { __testables } = await import("../../packages/apps/src/server/templates.js");
   const scriptOf = (key) => __testables.TEMPLATES.find((template) => template.key === key).scripts[0];
   // Updated from its template and published, then marked forked by an update that failed.
   for (const key of ["habits", "budget"]) {
@@ -438,15 +436,12 @@ test("the repair unforks a template app with no change of its own, and keeps a c
 // takes it with every record; one changed since is linked as a fork; an app the Builder made is left alone.
 test("the repair links apps made from a template before links, so they offer its update", async (context) => {
   const home = await appsHome(context, { slug: "apps-tpl-link" });
-  const { knex, apps: capability, userId, workspaceId, options, ctx: ctxOf } = home;
+  const { knex, apps: capability, workspaceId, options } = home;
   const { apps } = capability;
   // Pat, who presses Update, is in the home, as anyone who can press it is: To-dos' tests add a to-do as theirs (its
   // Assignee is who adds it, D-241), and an update runs them as Pat.
-  await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: userId, role_sid: "owner", status: "active" });
-  const ctx = ctxOf({ type: "person", id: String(userId), name: "Pat" });
+  const ctx = await asOwner(home);
   const builder = { type: "bot", id: "1", name: "Mercbot" };
-  const { linkTemplateApps } = await import("../../migrations/20261214120000_apps_template_linked.cjs");
-  const { withTemplateState } = await import("../../packages/apps/src/server/templateFollow.js");
   for (const key of ["todos", "crm", "invoices"]) await capability.installTemplate(ctx, key);
   await apps.createApp(builder, { name: "Contacts" }, options);
   // Made before the link: no template recorded; Invoices installed under its old name.

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { promiseSteps } from "./settle.js";
 
 // Teaching a task in the live view of a chat's computer: Start recording asks the server to start, and the view may
 // close while it's still answering. A recording the closed view started is thrown away at once, and nothing goes on
@@ -31,9 +32,6 @@ vi.mock("../../src/browser.js", () => ({
 }));
 
 const { default: MercbotLiveView } = await import("../../src/components/mercbot/MercbotLiveView.vue");
-const settle = async () => {
-  for (let tick = 0; tick < 10; tick += 1) await Promise.resolve();
-};
 
 beforeEach(() => {
   teach.starts = [];
@@ -55,7 +53,7 @@ describe("teaching a task on a chat's computer", () => {
     live.unmount();
     teach.starts[0]();
     await started;
-    await settle();
+    await promiseSteps();
     expect(teach.stops).toEqual([["9", "8", true]]);
     expect(vi.getTimerCount()).toBe(0);
   });

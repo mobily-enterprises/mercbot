@@ -14,6 +14,7 @@ import {
   appWebhookResource,
   auditEventResource
 } from "./tableResources.js";
+import { likeLiteral } from "@local/account/like-literal";
 
 // The apps platform's own filters, beside each resource's `search: true` fields. Like every filter,
 // they only narrow the rows the call's context reaches.
@@ -67,7 +68,7 @@ const appSearch = Object.freeze({
   nameHas: {
     type: "string",
     applyFilter(query, text, { column }) {
-      query.whereILike(column("name"), `%${String(text).replace(/[\\%_]/gu, (char) => `\\${char}`)}%`);
+      query.whereILike(column("name"), `%${likeLiteral(text)}%`);
     }
   }
 });

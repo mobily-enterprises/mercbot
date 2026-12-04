@@ -1,16 +1,14 @@
-import { open } from "node:fs/promises";
 import { isAppIcon } from "../shared/appIcons.js";
+import { HEX_COLOUR } from "../shared/theme/index.js";
 import { homeIdOf } from "./callOptions.js";
-import { pictureKind } from "./recordFiles.js";
+import { pictureKindOf } from "./recordFiles.js";
 import { RegistryError } from "./registry.js";
 
-// An app's picture and colour (D-141), and its name (D-180): the tile it wears on the Apps home, the Templates tab, its own bar and the
-// sidebar. Anyone in the home who can change an app's screens can change them; each change is in the activity trail.
-// A bot can also draw the app a picture of its own, kept with the home's Database files and shown in place of the set
-// picture until a set picture is chosen again.
-const COLOUR = /^#[0-9a-f]{6}$/iu;
-
 /**
+ * An app's picture and colour (D-141), and its name (D-180): the tile it wears on the Apps home, the Templates tab, its
+ * own bar and the sidebar. Anyone in the home who can change an app's screens can change them; each change is in the
+ * activity trail. A bot can also draw the app a picture of its own, kept with the home's Database files and shown in
+ * place of the set picture until a set picture is chosen again.
  * @param {object} dependencies
  * @param {Record<string, import("@jskit-ai/resource-runtime/server/types").ResourceHandle>} dependencies.resources
  *   AppsFeature's handles: apps and auditEvents
@@ -49,10 +47,7 @@ export function createAppIcon({ resources, apps, files }) {
    */
   async function putPicture(actor, slugOrId, upload, options) {
     checkColour(upload.color);
-    const head = Buffer.alloc(16);
-    const handle = await open(upload.source, "r");
-    await handle.read(head, 0, 16, 0).finally(() => handle.close());
-    if (!pictureKind(head)) throw new RegistryError(400, "An app's picture must be a PNG, JPEG, GIF or WebP picture.", { code: "apps_icon_not_picture" });
+    if (!(await pictureKindOf(upload.source))) throw new RegistryError(400, "An app's picture must be a PNG, JPEG, GIF or WebP picture.", { code: "apps_icon_not_picture" });
     const writer = files();
     if (!writer) throw new RegistryError(503, "Pictures can't be kept right now.", { code: "apps_files_unavailable" });
     const app = await apps.find(slugOrId, options);
@@ -87,7 +82,7 @@ export function createAppIcon({ resources, apps, files }) {
 
   /** A colour, when given, is #RRGGBB (400 `apps_color_invalid`). */
   function checkColour(color) {
-    if (color !== undefined && !COLOUR.test(String(color))) {
+    if (color !== undefined && !HEX_COLOUR.test(String(color))) {
       throw new RegistryError(400, "A colour is written #RRGGBB, such as #1E5BD8.", { code: "apps_color_invalid" });
     }
   }

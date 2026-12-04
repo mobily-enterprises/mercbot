@@ -19,19 +19,28 @@ const at = (day, minutes) => new Date(Date.parse(`${day}T09:00:00Z`) + minutes *
 const number = (index) => String(index).padStart(3, "0");
 const CHANNELS = Array.from({ length: 101 }, (_, index) => `Channel ${number(index + 1)}`);
 
-test("the Publishing desk's scripts read every record they act on at a busy desk's size", async (context) => {
-  // Today stands still at noon, the day every post is dated from, which the scripts' today() is too.
-  context.mock.timers.enable({ apis: ["Date"], now: Date.parse(`${TODAY}T12:00:00Z`) });
-  const home = await appsHome(context, { slug: "publishing-desk-data" });
-  const { gate, apps, registry, scripts } = home.apps;
+/**
+ * A home whose person, its owner, installed the Publishing desk and published it: the home, their gate ctx (as Pat),
+ * the app and its fields' ids by "table.field".
+ */
+async function deskHome(context, slug) {
+  const home = await appsHome(context, { slug });
   await home.knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: home.userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
   const ctx = home.ctx({ type: "person", id: String(home.userId), name: "Pat" });
   const { app, errors } = await home.apps.installTemplate(ctx, "content_calendar");
   assert.deepEqual(errors, []);
-  await apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
+  await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
+  const ids = Object.fromEntries((await home.apps.registry.loadTables(home.options)).flatMap((table) => table.fields.map((field) => [`${table.key}.${field.key}`, field.id])));
+  return { home, ctx, app, ids };
+}
+
+test("the Publishing desk's scripts read every record they act on at a busy desk's size", async (context) => {
+  // Today stands still at noon, the day every post is dated from, which the scripts' today() is too.
+  context.mock.timers.enable({ apis: ["Date"], now: Date.parse(`${TODAY}T12:00:00Z`) });
+  const { home, ctx, app, ids } = await deskHome(context, "publishing-desk-data");
+  const { gate, apps, scripts } = home.apps;
   const appId = (await apps.find(app.slug, home.options)).id;
   const run = (kind, key, input = {}) => scripts.runNamed(kind, appId, key, input, { kind: "button" }, null, home.options);
-  const ids = Object.fromEntries((await registry.loadTables(home.options)).flatMap((table) => table.fields.map((field) => [`${table.key}.${field.key}`, field.id])));
   // Rows as a sheet gives them, by the fields' ids, links by their records' names: 500 at a time, every one taken.
   const load = async (table, rows) => {
     for (let start = 0; start < rows.length; start += 500) {
@@ -106,14 +115,8 @@ test("the Publishing desk's scripts read every record they act on at a busy desk
 // the posts not yet out are saved again with the new ones, a queued post the change no longer lets through keeps its
 // old ones (it's refused, as a person saving it would be), and posts already out keep what they went out as.
 test("the Publishing desk's posts not yet out follow a change to their channel's brand or kind, or to its kind", async (context) => {
-  const home = await appsHome(context, { slug: "publishing-follow" });
-  const { gate, apps, registry, scripts, watches } = home.apps;
-  await home.knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: home.userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
-  const ctx = home.ctx({ type: "person", id: String(home.userId), name: "Pat" });
-  const { app, errors } = await home.apps.installTemplate(ctx, "content_calendar");
-  assert.deepEqual(errors, []);
-  await apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
-  const ids = Object.fromEntries((await registry.loadTables(home.options)).flatMap((table) => table.fields.map((field) => [`${table.key}.${field.key}`, field.id])));
+  const { home, ctx, ids } = await deskHome(context, "publishing-follow");
+  const { gate, scripts, watches } = home.apps;
   const lantern = await gate.create(ctx, "publishing_brands", { name: "Lantern Coffee" });
   const harbour = await gate.create(ctx, "publishing_brands", { name: "Harbour Dental" });
   const short = await gate.create(ctx, "publishing_kinds", { name: "X post", family: "Social", max_characters: 280 });
@@ -148,11 +151,7 @@ test("the Publishing desk's posts not yet out follow a change to their channel's
 // The Insights screen's This week list shows the rows of the screen's own channel_week query (data.week), which its
 // "Channels on track" figure reads too: the script runs once for the screen, not once for each part.
 test("the Publishing desk's Insights screen works out each channel's week once", async (context) => {
-  const home = await appsHome(context, { slug: "publishing-insights" });
-  await home.knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: home.userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
-  const ctx = home.ctx({ type: "person", id: String(home.userId), name: "Pat" });
-  const { app } = await home.apps.installTemplate(ctx, "content_calendar");
-  await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
+  const { home, app } = await deskHome(context, "publishing-insights");
   const screen = (await home.apps.apps.get(app.slug, { version: "live", botNames: false, running: true }, home.options)).definition.screens.insights;
   const weeks = Object.entries(screen.data).filter(([, query]) => query.script === "channel_week").map(([name, query]) => [name, query.input.week]);
   assert.deepEqual(weeks, [["week", "this"], ["publishing_channels_shown", "next"]]);

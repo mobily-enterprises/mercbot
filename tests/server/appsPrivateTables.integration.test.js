@@ -21,23 +21,32 @@ import { earlierTransactionsEnded } from "../support/testDatabase.mjs";
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
+/** The home's first person made one of its owners, who choose who may read and change a table. */
+const ownerIn = (home) => home.knex("workspace_memberships")
+  .insert({ workspace_id: home.workspaceId, user_id: home.userId, role_sid: "owner", status: "active" })
+  .onConflict(["workspace_id", "user_id"])
+  .merge();
+
+/** A new person called `name` in the home as `role`, gone when the test ends: their id. */
+async function personIn(home, cleanup, name, role) {
+  const { knex } = home;
+  const stamp = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
+  const id = String((await knex("users").insert({
+    auth_provider: "test", auth_provider_user_sid: `${name}-${stamp}`, email: `${name}-${stamp}@example.com`, username: `${name}${stamp}`, display_name: name
+  }).returning("id"))[0].id);
+  cleanup.after(() => knex("users").where({ id }).del());
+  await knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: id, role_sid: role, status: "active" });
+  return id;
+}
+
 test("a private table's records reach only whom its owners chose, every way in", async (context) => {
   const cleanup = cleanupStack(context);
   const home = await appsHome(cleanup, { slug: "apps-private" });
   const { knex, userId, workspaceId, workspace, options } = home;
-  const stamp = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
-  const member = async (name, role) => {
-    const id = String((await knex("users").insert({
-      auth_provider: "test", auth_provider_user_sid: `${name}-${stamp}`, email: `${name}-${stamp}@example.com`, username: `${name}${stamp}`, display_name: name
-    }).returning("id"))[0].id);
-    await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: id, role_sid: role, status: "active" });
-    cleanup.after(() => knex("users").where({ id }).del());
-    return id;
-  };
-  await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
-  const kim = await member("Kim", "member");
-  const ann = await member("Ann", "member");
-  const lee = await member("Lee", "admin");
+  await ownerIn(home);
+  const kim = await personIn(home, cleanup, "Kim", "member");
+  const ann = await personIn(home, cleanup, "Ann", "member");
+  const lee = await personIn(home, cleanup, "Lee", "admin");
   let scripts = null;
   const { resources, repository, registry, gate, apps, practices, systemContext, roleOf } = appsParts(home, {
     trustMs: Infinity,
@@ -186,8 +195,8 @@ test("a private table's records reach only whom its owners chose, every way in",
 test("a job watching a private table hears its changes as its person, who may read them", async (context) => {
   const cleanup = cleanupStack(context);
   const home = await appsHome(cleanup, { slug: "apps-private-watch" });
-  const { knex, workspaceId, userId, options } = home;
-  await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
+  const { knex, userId, options } = home;
+  await ownerIn(home);
   let scripts = null;
   const parts = appsParts(home, { trustMs: Infinity, beforeSave: (...args) => scripts.beforeSave(...args) });
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = parts;
@@ -228,14 +237,9 @@ test("a member not chosen to change a private table who sends a record's file is
     }
   };
   const home = await appsHome(cleanup, { slug: "apps-private-upload", extras: { inputs: { "runtime.uploads": uploads } } });
-  const { knex, workspaceId, workspace, userId, options } = home;
-  await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
-  const stamp = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
-  const kim = String((await knex("users").insert({
-    auth_provider: "test", auth_provider_user_sid: `kim-${stamp}`, email: `kim-${stamp}@example.com`, username: `kim${stamp}`, display_name: "Kim"
-  }).returning("id"))[0].id);
-  cleanup.after(() => knex("users").where({ id: kim }).del());
-  await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: kim, role_sid: "member", status: "active" });
+  const { workspace, userId, options } = home;
+  await ownerIn(home);
+  const kim = await personIn(home, cleanup, "Kim", "member");
   // The files feature's reader, plugged in as the server's is: it would read every byte sent.
   home.apps.useRecordFiles({ limit: 25 * 1024 * 1024, receive: async () => reads.push("received") });
   const owner = { type: "person", id: String(userId), name: "Pat" };

@@ -6,10 +6,12 @@ import { changeRefusal, mayChangeBot } from "./botAdditions.js";
 import { greetingWith, templateOf } from "./botTemplate.js";
 import { behaviourFingerprint, lastCheck, readResults, resultsFileFor, testedOn } from "./templateResults.js";
 import { CATEGORIES, GALLERY, GENERAL, LIBRARY, LIBRARY_TAGS, TAG, TEAM, details, forNewBots, freeTag, oneLine, setupNeeds, setupSkillOf, summary } from "./templates.js";
-import { checkedDraft, manageRefusal, managesTemplates, takenTags } from "./templateDrafts.js";
+import { checkedDraft, manageRefusal, takenTags } from "./templateDrafts.js";
+import { managesHome } from "@local/account/manages-home";
 import { templateBody } from "../shared/templateBody.js";
 import { TEAMS, teamSummary } from "./teams.js";
 import { cleanName, isId } from "./botRows.js";
+import { listInWords } from "@local/account/list-in-words";
 import { lookOf } from "./botList.js";
 import { createCallerReaders } from "./records/recordRows.js";
 
@@ -339,6 +341,10 @@ export function createBotTemplates({ records, profiles, integrations, env, templ
     return change ? { date: new Date(change.changed_at).toISOString(), text: change.summary } : null;
   }
 
+  /** How many of the home's bots use one of its templates: one aggregate. */
+  const usedCount = async (templateId, options) =>
+    (await records.homeTemplates.usedBy([templateId], options)).get(String(templateId)) || 0;
+
   /** One of the home's templates as its list shows it, used by `usedBy` of its bots. */
   const listed = (template, usedBy) => ({
     id: String(template.id),
@@ -356,7 +362,7 @@ export function createBotTemplates({ records, profiles, integrations, env, templ
     const list = await records.homeTemplates.list(options);
     const used = await records.homeTemplates.usedBy(list.map((template) => template.id), options);
     const templates = list.map((template) => listed(template, used.get(String(template.id)) || 0));
-    return { templates, canManage: managesTemplates(options) };
+    return { templates, canManage: managesHome(options?.context) };
   }
 
   /** One of the home's templates by its id from a request, or 404: another home's is none. */
@@ -373,9 +379,8 @@ export function createBotTemplates({ records, profiles, integrations, env, templ
    */
   async function homeTemplate(templateId, options) {
     const template = await ownTemplate(templateId, options);
-    const used = await records.homeTemplates.usedBy([template.id], options);
     return {
-      ...listed(template, used.get(String(template.id)) || 0),
+      ...listed(template, await usedCount(template.id, options)),
       greeting: template.greeting || "",
       instructions: template.instructions,
       skills: (template.skills || []).map(({ name, description, instructions }) => ({ name, description, instructions }))
@@ -403,7 +408,7 @@ export function createBotTemplates({ records, profiles, integrations, env, templ
 
   /** "Instructions and getting started changed by Ada", as each bot using the template shows it, dated. */
   function changeLine(parts, who) {
-    const named = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0];
+    const named = listInWords(parts);
     return `${named.charAt(0).toUpperCase()}${named.slice(1)} changed by ${who}`.slice(0, 200);
   }
 
@@ -416,7 +421,7 @@ export function createBotTemplates({ records, profiles, integrations, env, templ
    * @param {object} options
    */
   async function editHomeTemplate(templateId, { draft, updatedAt } = {}, options) {
-    if (!managesTemplates(options)) throw manageRefusal();
+    if (!managesHome(options?.context)) throw manageRefusal();
     // A lost race for a tag (the home's unique tags) runs it again, when the tag is then taken.
     return retryLostInsertRace(passedOn(options), () => chats.withTransaction(passedOn(options), async (txOptions) => {
       const before = await ownTemplate(templateId, txOptions, { lock: true });
@@ -434,8 +439,7 @@ export function createBotTemplates({ records, profiles, integrations, env, templ
         const change = { summary: changeLine(parts, name), changed_by: person, changed_at: now };
         await records.homeTemplates.addChange(before.id, change, txOptions);
       }
-      const used = await records.homeTemplates.usedBy([before.id], txOptions);
-      return { template: listed(after, used.get(String(before.id)) || 0), changed: parts };
+      return { template: listed(after, await usedCount(before.id, txOptions)), changed: parts };
     }));
   }
 
@@ -444,7 +448,7 @@ export function createBotTemplates({ records, profiles, integrations, env, templ
    * (409 while one does, which the bots' foreign key, ON DELETE RESTRICT, backs), with what changed in it.
    */
   async function deleteHomeTemplate(templateId, options) {
-    if (!managesTemplates(options)) throw manageRefusal();
+    if (!managesHome(options?.context)) throw manageRefusal();
     const inUse = (tag, count) =>
       new BotsError(409, `${count === 1 ? "A bot uses" : `${count} bots use`} ${tag}. Change their template first.`, {
         code: "bots_template_in_use",
@@ -452,7 +456,7 @@ export function createBotTemplates({ records, profiles, integrations, env, templ
       });
     return chats.withTransaction(passedOn(options), async (txOptions) => {
       const template = await ownTemplate(templateId, txOptions, { lock: true });
-      const count = (await records.homeTemplates.usedBy([template.id], txOptions)).get(String(template.id)) || 0;
+      const count = await usedCount(template.id, txOptions);
       if (count) throw inUse(template.tag, count);
       try {
         await records.homeTemplates.remove(template.id, txOptions);

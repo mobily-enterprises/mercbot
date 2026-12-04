@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { promiseSteps } from "./settle.js";
 
 // The audit trail (D-35) as its filters change: what it shows is the last filter's answer, whichever answers last, and a
 // read that fails says so rather than "No changes yet.". The activity route answers only when the test says.
@@ -18,26 +19,23 @@ vi.mock("../../src/components/apps/appsApi.js", () => ({
 }));
 
 const { default: AppsActivity } = await import("../../src/components/apps/AppsActivity.vue");
-const settle = async () => {
-  for (let tick = 0; tick < 10; tick += 1) await Promise.resolve();
-};
 
 describe("the activity list as its filters change", () => {
   it("shows the last filter's changes, even when an earlier filter answers last", async () => {
     calls.reads.length = 0;
     const list = bareMount(AppsActivity);
-    await settle();
+    await promiseSteps();
     calls.reads[0].answer("first");
-    await settle();
+    await promiseSteps();
     list.setup.filterTable = "contacts";
-    await settle();
+    await promiseSteps();
     list.setup.filterTable = "todos";
-    await settle();
+    await promiseSteps();
     expect(calls.reads.map((read) => read.filters.table)).toEqual([null, "contacts", "todos"]);
     calls.reads[2].answer("todos-event");
-    await settle();
+    await promiseSteps();
     calls.reads[1].answer("contacts-event");
-    await settle();
+    await promiseSteps();
     expect(list.setup.events.map((event) => event.id)).toEqual(["todos-event"]);
     list.unmount();
   });
@@ -45,9 +43,9 @@ describe("the activity list as its filters change", () => {
   it("says the changes couldn't load when the read fails, never that there are none", async () => {
     calls.reads.length = 0;
     const list = bareMount(AppsActivity);
-    await settle();
+    await promiseSteps();
     calls.reads[0].fail();
-    await settle();
+    await promiseSteps();
     expect(list.setup.problem).toBe("The changes couldn't load. Try again.");
     expect(list.setup.loading).toBe(false);
     list.unmount();
@@ -55,7 +53,7 @@ describe("the activity list as its filters change", () => {
 
   it("names a change made in the home's My data tab by that tab's name", async () => {
     const list = bareMount(AppsActivity);
-    await settle();
+    await promiseSteps();
     expect(list.setup.where({ via: { kind: "data" } })).toBe("My data");
     list.unmount();
   });
@@ -63,7 +61,7 @@ describe("the activity list as its filters change", () => {
   // An app's update made a table everyone shared each person's own (D-145; the review's Q20, Journal and Workouts).
   it("says a table was made each person's own", async () => {
     const list = bareMount(AppsActivity);
-    await settle();
+    await promiseSteps();
     expect(list.setup.summary({ action: "schema", tableId: "t", changes: { madePersonal: { id: "f", key: "whose", table: "Journal entries" } } })).toBe("made Journal entries each person's own");
     list.unmount();
   });

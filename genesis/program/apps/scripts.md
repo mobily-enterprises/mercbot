@@ -220,6 +220,7 @@ everything they read or write goes through the data gate, audited as the script.
 - `tests/server/appsDocs.test.js`
 - `tests/server/appsDocs.integration.test.js`
 - `tests/server/appsStudy.integration.test.js`
+- `tests/server/appsStudyJobs.integration.test.js`
 - `tests/server/toolbox/appsComputer.toolbox.js`
 - `tests/server/appsPersonalTables.integration.test.js`
 - `tests/server/toolbox/appsLlmCourse.toolbox.js`

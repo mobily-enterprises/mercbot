@@ -61,9 +61,9 @@ function startWorker({ online = true, windows = [], changing = [], worker = sour
       return undefined;
     } },
     fetch: async (request) => {
-      fetched.push(new URL(typeof request === "string" ? request : request.url, ORIGIN).pathname);
-      if (!online) throw new TypeError("Failed to fetch");
       const path = new URL(typeof request === "string" ? request : request.url, ORIGIN).pathname;
+      fetched.push(path);
+      if (!online) throw new TypeError("Failed to fetch");
       const built = path.startsWith("/assets/") && !changing.includes(path);
       return new Response("from the network", { status: 200, headers: built ? { "cache-control": "public, max-age=31536000, immutable" } : {} });
     },

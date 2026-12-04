@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { nextTurn } from "./settle.js";
 
 // BotApp Center's tabs when what they show couldn't be read or nothing matches: Get BotApps and Look say they couldn't
 // load, in place, with Try again, never "No templates match" or the default look shown as the home's; Activity with
@@ -29,13 +30,12 @@ globalThis.Intl.supportedValuesOf ??= () => ["UTC"];
 const { default: AppsTemplates } = await import("../../src/components/apps/AppsTemplates.vue");
 const { default: AppsLook } = await import("../../src/components/apps/AppsLook.vue");
 const { default: AppsActivity } = await import("../../src/components/apps/AppsActivity.vue");
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("Get BotApps when the templates couldn't be read", () => {
   it("says so with Try again, and shows them once it reads them", async () => {
     server.failing = true;
     const tab = bareMount(AppsTemplates);
-    await settle();
+    await nextTurn();
     expect([tab.setup.problem, tab.setup.loading]).toEqual(["The templates couldn't load.", false]);
     server.failing = false;
     await tab.setup.load();
@@ -48,7 +48,7 @@ describe("Look when the home's look couldn't be read", () => {
   it("says so with Try again rather than the default look as the home's, and shows it once it reads it", async () => {
     server.failing = true;
     const tab = bareMount(AppsLook);
-    await settle();
+    await nextTurn();
     expect([tab.setup.loadProblem, tab.setup.loading]).toEqual(["The look couldn't load.", false]);
     server.failing = false;
     await tab.setup.load();
@@ -61,13 +61,13 @@ describe("Activity whose filters find nothing", () => {
   it("says nothing matches them, and clearing them reads every change again", async () => {
     server.events = [];
     const list = bareMount(AppsActivity);
-    await settle();
+    await nextTurn();
     expect([list.setup.filtered, list.setup.emptyText]).toEqual([false, "No changes yet."]);
     list.setup.filterFrom = "2026-12-01";
-    await settle();
+    await nextTurn();
     expect([list.setup.filtered, list.setup.emptyText]).toEqual([true, "No changes match these filters."]);
     list.setup.clearFilters();
-    await settle();
+    await nextTurn();
     expect([list.setup.filtered, list.setup.filterFrom]).toEqual([false, ""]);
     list.unmount();
   });

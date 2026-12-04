@@ -1,6 +1,5 @@
-import path from "node:path";
 import type { TestInfo } from "@playwright/test";
-import { connectTestDb, expect, homeWithBen, keepShot, openShell, seedChat, seedMessage, test, type Page } from "./harness";
+import { connectTestDb, expect, homeWithBen, keepShot, openShell, seedChat, seedMessage, shotPath, test, type Page } from "./harness";
 
 // The person's requests of 2026-12-03 on the page. A tiny bot is a cloud with big manga eyes (D-229): the "seen" mark a
 // bot put on Ben's message, the bot mentioned in a reply and the React button's icon. A bot thinking it over plays
@@ -10,8 +9,6 @@ import { connectTestDb, expect, homeWithBen, keepShot, openShell, seedChat, seed
 // Screenshots at 390 and 1280px, and the tiny clouds drawn large and at their sizes, for the eyes to be checked by eye.
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/tiny-bots.spec.ts
 test.use({ apiGuard: true });
-
-const shotPath = (info: TestInfo, name: string) => (process.env.SHOTS_DIR ? path.join(process.env.SHOTS_DIR, name) : info.outputPath(name));
 
 async function shot(page: Page, testInfo: TestInfo, name: string) {
   await keepShot(page, shotPath(testInfo, name));

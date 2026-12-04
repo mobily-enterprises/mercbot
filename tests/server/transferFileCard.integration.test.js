@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { createFileStore } from "../../packages/files/src/server/fileStore.js";
 import { createFileTransfer } from "../../packages/files/src/server/fileTransfer.js";
 import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
 import { memberOptions } from "../support/botRecords.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
+import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
 
 // A bot's transfer_file (D-120): copying or moving a file to another place is always a card for the person the bot works
 // for, and nothing changes until they say yes; then it's the same transfer as the file browser's, as them and
@@ -17,9 +16,7 @@ assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a dispos
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("transfer_file asks on a card, changes nothing until its person says yes, and is answered by nobody else", async (context) => {
-  const volume = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-transfer-card-"));
-  context.after(() => fs.rm(volume, { recursive: true, force: true }));
-  const store = createFileStore({ root: "", fallback: volume, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  const store = fileStoreIn(await tempFolder(context, "mercbot-transfer-card-"));
   // The transfer is built on the turns' own records once they're started.
   const real = {};
   const transfer = {

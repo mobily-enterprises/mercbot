@@ -9,7 +9,7 @@ import MercbotPill from "./MercbotPill.vue";
 import MercbotTemplateDraft from "./MercbotTemplateDraft.vue";
 import MercbotTemplateTag from "./MercbotTemplateTag.vue";
 import { addLabel, appOf, appsFor } from "./teamChoice.js";
-import { firstNeeds } from "./useBotPlan.js";
+import { firstNeeds, toggled } from "./useBotPlan.js";
 
 // Add bots' Suggested bots (D-109): the plan for what the person described, before anything is added. Mercbot's
 // library bots first, each with why, Read it all (everything it's told) and, for someone who may set up apps, the app it works
@@ -36,12 +36,6 @@ const GROUPS = [
 const groups = computed(() => GROUPS.map((group) => ({ ...group, bots: bots.value.filter(group.has) })).filter((group) => group.bots.length));
 const tagOf = (bot) => ({ template: { tag: bot.tag, source: bot.library ? "library" : "home", description: bot.description } });
 const ticked = (bot) => !bot.inHome && !unticked.value.has(bot.key);
-/** A copy of `set` with `key` taken out if it was in, else put in. */
-function toggled(set, key) {
-  const next = new Set(set);
-  if (!next.delete(key)) next.add(key);
-  return next;
-}
 
 // A library bot's whole template, read when Read it all is pressed: "loading", "failed" or the template.
 const viewing = ref({});

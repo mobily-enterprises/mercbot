@@ -1,9 +1,9 @@
 import { generateOnce } from "@jskit-ai/agent/server";
-import { resolveActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
-import { hasPermission } from "@jskit-ai/kernel/shared/support";
-import { BotsError } from "./botsError.js";
+import { managesHome } from "@local/account/manages-home";
+import { BotsError, botNotFound } from "./botsError.js";
 import { changeRefusal, mayChangeBot } from "./botAdditions.js";
 import { templateOf } from "./botTemplate.js";
+import { isId, signedInId } from "./records/recordRows.js";
 import { LIBRARY, LIBRARY_TAGS, TAG, oneLine, spreadsheetProblems } from "./templates.js";
 import { PLAN_LIMITS } from "./botPlans.js";
 import { templateBody, templateProblems } from "../shared/templateBody.js";
@@ -186,10 +186,7 @@ export function checkedDraft(value, taken) {
   return draft;
 }
 
-/** Whether the call's person is one of the home's owners and admins, who edit and delete its templates. */
-export const managesTemplates = (options) => hasPermission(options?.context?.permissions || [], "workspace.settings.update");
-
-/** The refusal for anyone else. */
+/** The refusal for anyone but the home's owners and admins (managesHome), who edit and delete its templates. */
 export const manageRefusal = () =>
   new BotsError(403, "Only the home's owners and admins can change or delete its templates.", { code: "bots_template_manage_forbidden" });
 
@@ -228,9 +225,9 @@ export function createTemplateDrafts({ records, meter, summaryOf, write }) {
    */
   async function fromBot(input, options) {
     const botId = String(input.botId ?? "");
-    if (!/^[1-9]\d{0,18}$/u.test(botId)) throw new BotsError(404, "Bot not found.", { code: "bots_bot_not_found" });
+    if (!isId(botId)) throw botNotFound();
     const row = await records.bots.get(botId, options);
-    if (!mayChangeBot(row.made_by, String(resolveActorId(options.context) ?? ""), options)) {
+    if (!mayChangeBot(row.made_by, signedInId(options), options)) {
       throw new BotsError(403, changeRefusal(row.name), { code: "bots_template_forbidden" });
     }
     const template = await templateOf(row, records.homeTemplates, options);
@@ -251,7 +248,7 @@ export function createTemplateDrafts({ records, meter, summaryOf, write }) {
   async function fromDraft(input, options) {
     let own = null;
     if (input.templateId !== undefined && input.templateId !== null) {
-      if (!managesTemplates(options)) throw manageRefusal();
+      if (!managesHome(options?.context)) throw manageRefusal();
       own = /^\d+$/u.test(String(input.templateId)) ? await records.homeTemplates.find(String(input.templateId), options) : null;
       if (!own) throw new BotsError(404, "There's no bot template at that link.", { code: "bots_template_not_found" });
     }

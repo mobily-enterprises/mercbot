@@ -4,7 +4,7 @@ import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { earlierTransactionsEnded } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
-import { queriesDuring } from "../support/queryCount.mjs";
+import { queriesAndAnswer } from "../support/queryCount.mjs";
 import { WEBHOOK_LIMITS, createAppWebhooks } from "../../packages/apps/src/server/appWebhooks.js";
 import { createAppRemoval } from "../../packages/apps/src/server/appRemoval.js";
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
@@ -235,17 +235,11 @@ test("an address takes 2,000 calls a day, each read the same few times however m
   const token = tokenOf(await press("open"));
   const [{ id: webhookId }] = await knex("app_webhooks").select("id");
   const call = (n) => webhooks.receive({ token, headers: { "x-request-id": `day-${n}` }, body: { n } });
-  let first = 0;
-  const statementsOfFirst = await queriesDuring(home.knex, async () => {
-    first = (await call(1)).statusCode;
-  });
+  const { answer: { statusCode: first }, queries: statementsOfFirst } = await queriesAndAnswer(home.knex, () => call(1));
   assert.equal(first, 202);
   // 1,998 calls before it in the day, two a minute.
   await seed(webhookId, WEBHOOK_LIMITS.day - 2, 30_000);
-  let last = 0;
-  const statementsOfLast = await queriesDuring(home.knex, async () => {
-    last = (await call(2000)).statusCode;
-  });
+  const { answer: { statusCode: last }, queries: statementsOfLast } = await queriesAndAnswer(home.knex, () => call(2000));
   assert.deepEqual([last, statementsOfLast], [202, statementsOfFirst], "the 2,000th call reads as often as the first");
   await assert.rejects(call(2001), BUSY);
   assert.equal((await calls()).length, WEBHOOK_LIMITS.day);

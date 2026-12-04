@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { seedChat } from "../support/chatFixtures.mjs";
-import { queriesDuring } from "../support/queryCount.mjs";
+import { queriesAndAnswer } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { seedHome, startSurfaces } from "./surfaceKit.mjs";
 
@@ -37,8 +37,7 @@ test("a bot's Library reads the same statements for 410 made things as for 1,200
     }));
   };
   const read = async () => {
-    let items = null;
-    const statements = await queriesDuring(knex, async () => { ({ items } = await kit.library.library(chef, as("ben"))); });
+    const { answer: { items }, queries: statements } = await queriesAndAnswer(knex, () => kit.library.library(chef, as("ben")));
     return { statements, items };
   };
   await read();
@@ -60,8 +59,7 @@ test("a chat's routines read the same statements for 1 routine of 1 bot as for 4
   const routine = (columns, index) => ({ workspace_id: homeId, name: `Routine ${index}`, schedule: "Daily", made_by: anna, ...columns });
   await knex("bot_routines").insert(routine({ chat_bot_id: kitchenChat.chatBotIds.get(chef) }, 0));
   const read = async () => {
-    let routines = null;
-    const statements = await queriesDuring(knex, async () => { ({ routines } = await kit.routines.routinesIn(kitchenChat.id, as("ben"))); });
+    const { answer: { routines }, queries: statements } = await queriesAndAnswer(knex, () => kit.routines.routinesIn(kitchenChat.id, as("ben")));
     return { statements, routines };
   };
   await read();

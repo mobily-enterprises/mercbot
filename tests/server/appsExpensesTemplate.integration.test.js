@@ -1,36 +1,26 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
+import { asMember, day, oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
 
 // Expense claims, remade on the ready-made pieces: an app made from the old template takes the new version with Has
 // updates and keeps every record exactly as it was, each in its place on the new screens.
 const BEFORE = await templateBefore("expensesTemplateBefore.json");
 
-/** A member of the home beside its owner (`name`), and their gate ctx. */
-async function memberIn(home, knex, cleanup, name) {
-  const stamp = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
-  const [row] = await knex("users").insert({ auth_provider: "test", auth_provider_user_sid: `${name}-${stamp}`, email: `${name.toLowerCase()}-${stamp}@example.com`, username: `${name.toLowerCase()}${stamp}`, display_name: name }).returning("id");
-  const id = String(row.id ?? row);
-  cleanup.after(() => knex("users").where({ id }).del());
-  await knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: id, role_sid: "member", status: "active" });
-  return { options: home.memberOptions(id, home.workspace, { role: "member", permissions: [] }), actor: { type: "person", id, name }, via: { kind: "data" } };
-}
+const refused = (message) => ({ statusCode: 400, code: "apps_rule_refused", message });
+/** A bot's work for the home, as `ctx`'s. */
+const botOf = (ctx) => ({ ...ctx, actor: { type: "bot", id: "7", name: "Tally" } });
 
 test("an app on the old Expense claims takes the new template and keeps every record where it belongs", async (context) => {
-  const { home, ctx, app, takeUpdate } = await oldTemplateApp(context, { key: "expenses", slug: "expenses-update", before: BEFORE });
+  const { home, ctx, takeUpdate, records, shown } = await oldTemplateApp(context, { key: "expenses", slug: "expenses-update", before: BEFORE });
   const { gate } = home.apps;
-  const day = (days) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
   const lyon = await gate.create(ctx, "expense_claims", { title: "Lyon", submitted: day(-2), status: "Submitted" });
   await gate.create(ctx, "expense_items", { claim: lyon.id, spent_on: day(-4), category: "Travel", description: "Train", amount: 12800 });
   await gate.create(ctx, "expense_claims", { title: "Offsite", status: "Draft" });
-  const read = async () => Object.fromEntries(await Promise.all(["expense_claims", "expense_items"].map(async (table) => [table, (await gate.read(ctx, table)).records])));
-  const before = await read();
+  const before = await records(["expense_claims", "expense_items"]);
 
   const result = await takeUpdate();
   assert.deepEqual(result, { updated: true, forked: false }, JSON.stringify(result));
-  assert.deepEqual(await read(), before, "every record exactly as it was");
-  const query = async (screen, name, params = {}) => (await home.apps.runtime.query(ctx, { slug: app.slug, screen, query: name, params })).records;
-  const shown = async (screen, name, field, params = {}) => (await query(screen, name, params)).map((row) => row[field]);
+  assert.deepEqual(await records(["expense_claims", "expense_items"]), before, "every record exactly as it was");
   assert.deepEqual((await shown("claims", "expense_claims_shown", "title")).sort(), ["Lyon", "Offsite"]);
   assert.deepEqual(await shown("claims", "expense_claims_shown_2", "title"), ["Lyon"]);
 });
@@ -38,12 +28,11 @@ test("an app on the old Expense claims takes the new template and keeps every re
 // A claimant could approve or mark paid their own claim, though an approver decides it: a rule on saving now keeps
 // approving, rejecting and paying (and taking one back) to the home's owners and admins (D-66, amended 2026-12-02).
 test("on Expense claims only an owner or admin decides a claim", async (context) => {
-  const { cleanup, knex, home, ctx, takeUpdate } = await oldTemplateApp(context, { key: "expenses", slug: "expenses-deciding", before: BEFORE });
+  const { cleanup, home, ctx, takeUpdate } = await oldTemplateApp(context, { key: "expenses", slug: "expenses-deciding", before: BEFORE });
   assert.deepEqual(await takeUpdate(), { updated: true, forked: false });
   const { gate } = home.apps;
-  const sam = await memberIn(home, knex, cleanup, "Sam");
-  const bot = { ...ctx, actor: { type: "bot", id: "7", name: "Tally" } };
-  const refused = (message) => ({ statusCode: 400, code: "apps_rule_refused", message });
+  const sam = await asMember(home, cleanup, "Sam");
+  const bot = botOf(ctx);
   const deciding = refused("Only an owner or admin of this home approves, rejects or pays a claim.");
   const sams = await gate.create(sam, "expense_claims", { title: "Lyon", claimant: sam.actor.id, status: "Submitted" });
   for (const status of ["Approved", "Rejected", "Paid"]) {
@@ -76,12 +65,11 @@ test("the home's only owner approves their own claim and marks it paid", async (
 // raised what was approved: once it's Approved or Paid, only the home's owners and admins add, change or move its items,
 // never a bot or a job (D-66, amended 2026-12-02).
 test("on Expense claims an approved or paid claim's items change only by an owner or admin", async (context) => {
-  const { cleanup, knex, home, ctx, takeUpdate } = await oldTemplateApp(context, { key: "expenses", slug: "expenses-settled-items", before: BEFORE });
+  const { cleanup, home, ctx, takeUpdate } = await oldTemplateApp(context, { key: "expenses", slug: "expenses-settled-items", before: BEFORE });
   assert.deepEqual(await takeUpdate(), { updated: true, forked: false });
   const { gate } = home.apps;
-  const sam = await memberIn(home, knex, cleanup, "Sam");
-  const bot = { ...ctx, actor: { type: "bot", id: "7", name: "Tally" } };
-  const refused = (message) => ({ statusCode: 400, code: "apps_rule_refused", message });
+  const sam = await asMember(home, cleanup, "Sam");
+  const bot = botOf(ctx);
   const item = (claim, amount) => ({ claim: claim.id, spent_on: "2026-11-17", category: "Travel", description: "Train", amount });
   const lyon = await gate.create(sam, "expense_claims", { title: "Lyon", claimant: sam.actor.id, status: "Submitted" });
   const train = await gate.create(sam, "expense_items", item(lyon, 12800));

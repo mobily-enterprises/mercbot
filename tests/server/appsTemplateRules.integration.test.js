@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
+import { asOwner } from "../support/templateTests.mjs";
 
 // Rules a ready-made app keeps in its data (D-140): what the template says there's one of is refused through the data
 // gate, however the record is written (a screen's form, the Data tab, a bot's record tools), with words the person can
@@ -11,8 +12,7 @@ assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match 
 /** A home with `key`'s app installed and published, its person (Pat) a member, and Pat's gate ctx. */
 async function homeWithApp(context, key) {
   const home = await appsHome(context, { slug: `tpl-rules-${key}`.slice(0, 40) });
-  await home.knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: home.userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
-  const ctx = home.ctx({ type: "person", id: String(home.userId), name: "Pat" }, { kind: "data" });
+  const ctx = await asOwner(home);
   const { app, errors } = await home.apps.installTemplate(ctx, key);
   assert.deepEqual(errors, []);
   await home.apps.publishDraft(ctx, app.slug, { canManage: true });

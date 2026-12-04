@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
-import { createFileStore } from "../../packages/files/src/server/fileStore.js";
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
 
 // A record's document (D-140): a button's script fills a template from an invoice and its lines and makes it a PDF in the
@@ -31,9 +30,7 @@ const MAKE = `async function main(input) {
 async function invoicesHome(context, slug) {
   const cleanup = cleanupStack(context);
   const home = await appsHome(cleanup, { slug });
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mercbot-docs-"));
-  cleanup.after(() => rm(dir, { recursive: true, force: true }));
-  const store = createFileStore({ root: "", fallback: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  const store = fileStoreIn(await tempFolder(cleanup, "mercbot-docs-"));
   const pages = [];
   let installed = true;
   let scripts = null;
@@ -127,9 +124,8 @@ const READ = `async function main(input) {
 test("a button's script reads a record's file as text: plain text as it is, a PDF through the office apps", async (context) => {
   const cleanup = cleanupStack(context);
   const home = await appsHome(cleanup, { slug: "apps-docs-text" });
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mercbot-docs-text-"));
-  cleanup.after(() => rm(dir, { recursive: true, force: true }));
-  const store = createFileStore({ root: "", fallback: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  const dir = await tempFolder(cleanup, "mercbot-docs-text-");
+  const store = fileStoreIn(dir);
   let scripts = null;
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, {
     trustMs: Infinity,

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import test, { after } from "node:test";
-import { createChatMembers } from "../../packages/bots/src/server/chatMembers.js";
 import { memberOptions, startChatRecords } from "../support/botRecords.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
+import { chatService } from "../support/chatService.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 // The sections of a person's chat list (PATCH, POST …/move and DELETE /chat-sections/:sectionId, through
@@ -31,15 +31,7 @@ async function start(context) {
     ]);
     return homeId;
   };
-  const { records, systemContext } = await startChatRecords(knex, context);
-  const chats = createChatMembers({
-    records,
-    systemContext,
-    notices: { publishEach: async () => {} },
-    computer: { chatRemoved: async () => {} },
-    pauseWork: async () => {},
-    forget: async () => {}
-  });
+  const { chats } = chatService(await startChatRecords(knex, context));
   return { anna, ben, homeOf, chats };
 }
 

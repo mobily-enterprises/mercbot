@@ -1,6 +1,4 @@
-import path from "node:path";
-import type { TestInfo } from "@playwright/test";
-import { connectTestDb, deleteBot, expect, homeApi, makeBot, makeChat, openShell, shell, test, textContrast, type MadeBot, type Page, keepShot } from "./harness";
+import { connectTestDb, deleteBot, expect, homeApi, makeBot, makeChat, openShell, say, shell, shotPath, test, textContrast, type MadeBot, type Page, keepShot } from "./harness";
 
 // What a bot knows (D-107): the Knowledge section of its card's Details tab (beside its direct chat,
 // D-112), under its Instructions. Each test makes its own bot in the owner's fixture home, its direct chat with no
@@ -15,8 +13,6 @@ const card = (page: Page, bot: MadeBot) => shell.details(page, `${bot.name}'s ca
 const section = (page: Page, bot: MadeBot) => card(page, bot).getByRole("region", { name: "Knowledge" });
 const piece = (page: Page, bot: MadeBot, title: string) => section(page, bot).locator(`[data-knowledge="${title}"]`);
 const editor = (page: Page) => page.getByRole("dialog").filter({ has: page.locator(".mb-kedit") });
-/** Where a screenshot goes: SHOTS_DIR when a run collects them, else the test's own output folder. */
-const shot = (info: TestInfo, name: string) => (process.env.SHOTS_DIR ? path.join(process.env.SHOTS_DIR, name) : info.outputPath(name));
 
 // A long guide, past what's kept in mind (40,000 characters), with one line about Fremantle in its last section.
 const GUIDE = [
@@ -37,15 +33,6 @@ async function showKnowledge(page: Page, bot: MadeBot) {
   // Loaded: its sentence while it knows nothing, else the list of what it knows (dfc16f7).
   await expect(section(page, bot).locator(".mb-knowledge__sentence, .mb-knowledge__list")).toBeVisible();
   await section(page, bot).scrollIntoViewIfNeeded();
-}
-
-/** Sends `text` in the bot's direct chat and resolves once the bot's reply is in. */
-async function say(page: Page, bot: MadeBot, text: string) {
-  const composer = shell.chat(page).getByRole("textbox", { name: `Message ${bot.name}` });
-  const replied = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname.endsWith(`/chats/${bot.chatId}/reply`));
-  await composer.fill(text);
-  await composer.press("Enter");
-  await replied;
 }
 
 /** Pastes a piece of text in the editor and adds it. */
@@ -189,7 +176,7 @@ test("Knowledge looks like the rest of the app, on a desktop and a phone, light 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.emulateMedia({ colorScheme: "light" });
     await openKnowledge(page, bot);
-    await keepShot(page, shot(info, "knowledge-empty-desktop-light.png"));
+    await keepShot(page, shotPath(info, "knowledge-empty-desktop-light.png"));
     const api = await homeApi(page);
     for (const data of [{ title: "Opening hours", text: "We open at 9am on Saturdays." }, { title: "Shop guide", text: GUIDE }]) {
       await api.post(`/bots/${bot.id}/knowledge`, data);
@@ -209,13 +196,13 @@ test("Knowledge looks like the rest of the app, on a desktop and a phone, light 
         expect(await textContrast(summary), `the summary reads clearly (${device}, ${scheme})`).toBeGreaterThanOrEqual(4.5);
         const box = await section(page, bot).boundingBox();
         expect(box && box.x >= 0 && box.x + box.width <= width + 1, `the section fits the ${device}'s width`).toBe(true);
-        await keepShot(page, shot(info, `knowledge-${device}-${scheme}.png`));
+        await keepShot(page, shotPath(info, `knowledge-${device}-${scheme}.png`));
         await section(page, bot).getByRole("button", { name: "Add text" }).click();
         await editor(page).getByRole("textbox", { name: "Text" }).fill("Our returns policy: 30 days with a receipt.");
         // The shot is of the editor where it settles, its opening transition (the dialog's and its scrim's) over.
         const opening = page.locator(".v-overlay--active").filter({ has: page.locator(".mb-kedit") });
         await expect.poll(() => opening.evaluate((overlay) => overlay.getAnimations({ subtree: true }).filter((one) => one.playState === "running").length)).toBe(0);
-        await keepShot(page, shot(info, `knowledge-editor-${device}-${scheme}.png`));
+        await keepShot(page, shotPath(info, `knowledge-editor-${device}-${scheme}.png`));
         // Escape doesn't lose what was typed: it asks first, and only Discard lets it go.
         await page.keyboard.press("Escape");
         await page.getByRole("dialog", { name: "Discard this text?" }).getByRole("button", { name: "Discard", exact: true }).click();

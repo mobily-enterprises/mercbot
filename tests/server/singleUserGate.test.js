@@ -12,6 +12,7 @@ import Fastify from "fastify";
 import { buildLoggerOptions } from "../../server/lib/loggerOptions.js";
 import { checkSingleUserHost, cookieOf, refusalOf, singleUserServer } from "../../packages/single-user/src/server/gate.js";
 import { keyFile, keyMatches, loadKey } from "../../packages/single-user/src/server/key.js";
+import { within } from "../support/within.mjs";
 
 // A person's own copy (D-81): every request passes the gate before anything else sees it. Each rule, broken.
 const key = randomBytes(32).toString("hex");
@@ -272,11 +273,7 @@ test("a refused websocket its page resets ends alone, never the server", async (
   // Refused as not from Mercbot's own page: it names none.
   assert.match(answer, /^HTTP\/1\.1 403 /u);
   // Node's test runner fails the test on the unhandled error a reset with no listener raises.
-  let timer;
-  const ended = await Promise.race([
-    new Promise((resolve) => sockets[0].once("close", () => resolve("closed"))),
-    new Promise((resolve) => (timer = setTimeout(resolve, 2000, "still open")))
-  ]).finally(() => clearTimeout(timer));
+  const ended = await within(new Promise((resolve) => sockets[0].once("close", () => resolve("closed"))), 2000, "still open");
   assert.equal(ended, "closed");
 });
 

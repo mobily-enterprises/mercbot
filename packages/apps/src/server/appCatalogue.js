@@ -2,7 +2,7 @@ import variant from "@jitl/quickjs-wasmfile-release-sync";
 import { newQuickJSWASMModuleFromVariant } from "quickjs-emscripten-core";
 import { checkApp } from "../shared/check.js";
 import { scriptWrites } from "../shared/listParts.js";
-import { CATALOG, needsOf } from "./tableCatalog.js";
+import { CATALOG, catalogTablesUsed } from "./tableCatalog.js";
 import { upgradesProblems } from "./dataUpgrades.js";
 import { sampleDayProblems } from "./sampleDays.js";
 import { createScriptChecks } from "./scriptChecks.js";
@@ -30,13 +30,7 @@ export function repositoryOf(config) {
 
 /** The tables an app is checked on: the shared ones it uses with those they need, its own, as installing makes them. */
 export function templateTables(template) {
-  const shared = new Set();
-  const add = (key) => {
-    if (shared.has(key) || !CATALOG.has(key)) return;
-    shared.add(key);
-    needsOf(CATALOG.get(key)).forEach(add);
-  };
-  (template.uses || []).forEach(add);
+  const shared = catalogTablesUsed(template);
   const sharedTables = [...shared].map((key) => CATALOG.get(key)).map((entry) => {
     const extra = template.tables.find((table) => table.key === entry.key);
     if (!extra) return entry;

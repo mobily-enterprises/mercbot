@@ -1,6 +1,7 @@
-import { h, reactive } from "vue";
+import { reactive } from "vue";
 import { describe, expect, it, vi } from "vitest";
-import { bareMount } from "./bareMount.js";
+import { bareMountChild } from "./bareMount.js";
+import { promiseSteps } from "./settle.js";
 
 // Opening a chat reads its newest page (100 messages) and shows its end. The first scroll to that end jumps there: a
 // glide from the top would pass within 600 px of it, where the panel reads the page before (readOlder), and every open of
@@ -19,9 +20,6 @@ vi.mock("../../src/components/mercbot/useSelectionPill.js", async () => {
 vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
 
 const { default: MercbotChatPanel } = await import("../../src/components/mercbot/MercbotChatPanel.vue");
-const settle = async () => {
-  for (let tick = 0; tick < 10; tick += 1) await Promise.resolve();
-};
 
 const ANNA = { userId: "1", name: "Anna Rossi" };
 const room = { id: "9", kind: "private", title: "Kitchen reno", everyone: false, directBotId: null, directPerson: null, archivedAt: null, visiting: false, madeBy: "1", people: [ANNA], bots: [] };
@@ -30,22 +28,18 @@ const page = (from, count) => Array.from({ length: count }, (_, at) => ({ id: St
 describe("opening a chat with older messages", () => {
   it("reads its newest page alone: no page before while its end is first shown; a message after glides", async () => {
     const shell = reactive({ messages: [], olderReads: 0 });
-    let instance = null;
-    const mounted = bareMount({
-      render: () => h(MercbotChatPanel, {
-        chat: room,
-        draft: "",
-        messages: shell.messages,
-        me: "1",
-        columnWidth: 640,
-        hasOlder: true,
-        loadOlder: async () => { shell.olderReads += 1; },
-        findOlder: async () => ({}),
-        loadThrough: async () => {},
-        ref: (found) => { if (found) instance = found.$; }
-      })
-    });
-    const panel = () => instance.setupState;
+    const mounted = bareMountChild(MercbotChatPanel, () => ({
+      chat: room,
+      draft: "",
+      messages: shell.messages,
+      me: "1",
+      columnWidth: 640,
+      hasOlder: true,
+      loadOlder: async () => { shell.olderReads += 1; },
+      findOlder: async () => ({}),
+      loadThrough: async () => {}
+    }));
+    const panel = mounted.state;
     const scrolls = [];
     const scroller = {
       scrollTop: 0,
@@ -64,10 +58,10 @@ describe("opening a chat with older messages", () => {
     };
     panel().scroller = scroller;
     shell.messages = page(101, 100);
-    await settle();
+    await promiseSteps();
     expect([shell.olderReads, scrolls.at(-1), scroller.scrollTop]).toEqual([0, "auto", 6000]);
     shell.messages = [...shell.messages, ...page(201, 1)];
-    await settle();
+    await promiseSteps();
     expect([shell.olderReads, scrolls.at(-1), scroller.scrollTop]).toEqual([0, "smooth", 6060]);
     mounted.unmount();
   });

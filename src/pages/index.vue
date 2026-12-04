@@ -16,6 +16,7 @@ import { onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import MercbotPill from "@/components/mercbot/MercbotPill.vue";
 import MercbotShellLoading from "@/components/mercbot/MercbotShellLoading.vue";
+import { lastHome } from "@/components/mercbot/homeApi.js";
 import { useHomes } from "@/components/mercbot/homesApi.js";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import { config } from "../../config/public.js";
@@ -32,24 +33,17 @@ const route = useRoute();
 const { load } = useHomes();
 const state = ref("loading");
 
-function lastHome() {
-  try {
-    return localStorage.getItem("mercbot.lastHome") || "";
-  } catch {
-    return "";
-  }
-}
-
 async function open() {
   state.value = "loading";
   try {
     const homes = await load({ fresh: true });
     const target = homes.find((home) => home.slug === lastHome()) || homes[0];
-    // A shared bot's link (?template=) carries on into the home, where its preview opens.
     if (!target) {
       state.value = "none";
       return;
     }
+    // ?go=files goes on to the home's Files page; every other address carries on into the home with its query, a shared
+    // bot's link (?template=) too, whose preview opens there.
     const { go, ...rest } = route.query;
     const params = { workspaceSlug: target.slug };
     if (go === "files") router.replace({ path: paths.page("/files", { surface: "home", params }), query: rest });

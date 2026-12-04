@@ -1,7 +1,7 @@
 import { generateOnce } from "@jskit-ai/agent/server";
-import { resolveActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
 import { BotsError, archivedBotRefusal } from "./botsError.js";
 import { plainText, previewOf } from "./botRows.js";
+import { signedInId } from "./records/recordRows.js";
 
 // "Continue with others…" (D-114, B3): a direct chat goes on in a new chat with more people and bots. The direct chat's
 // bot writes a hand-over note from what was said there, the person reads and changes it in New chat's composer, and
@@ -77,7 +77,7 @@ export function createHandOverNotes({ records, meter, write }) {
    * @param {object} options the call's options: the person and the home
    */
   async function handOverNote(chatId, options) {
-    const me = String(resolveActorId(options.context) ?? "");
+    const me = signedInId(options);
     const chat = await records.chats.get(String(chatId), options);
     if (!chat.direct_bot_id) {
       throw new BotsError(409, "Only a direct chat with a bot is continued with others. Add people to this chat instead.", {

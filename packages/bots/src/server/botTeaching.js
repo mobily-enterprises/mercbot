@@ -4,6 +4,9 @@ import { refusalOf } from "@local/account/meter";
 import { demoHasSteps, demoLines, demoSummary } from "./teaching.js";
 import { BotsError } from "./botsError.js";
 
+/** Who the call is for: its person, or for work done for someone, the person it acts for; null for no one. */
+const callerOf = (options) => resolveAuditActorId(options?.context) ?? resolveUserScopeValue(options?.context);
+
 /**
  * Teaching a bot a task from a recorded demonstration, in a chat: the person takes over the chat's computer there
  * (D16) and records themselves on it. Only the chat's leader uses that computer (D-197), so only it is taught there.
@@ -37,7 +40,7 @@ export function createBotTeaching({ records, computer, integrations, notices, ba
   /** The chat's people, and whoever is teaching, hear of it on any server; a failure leaves it to their next read. */
   async function notify(chatId, event, options) {
     const people = (await records.chats.people(chatId, options)).map((person) => String(person.user_id));
-    const teacher = resolveAuditActorId(options?.context) ?? resolveUserScopeValue(options?.context);
+    const teacher = callerOf(options);
     const to = [...new Set([...people, ...(teacher ? [String(teacher)] : [])])];
     await notices.publishEach("bots", to, { ...event, chatId: String(chatId) })
       .catch((error) => console.warn("Telling people about a demonstration failed; they see it on their next read.", error));
@@ -64,7 +67,7 @@ export function createBotTeaching({ records, computer, integrations, notices, ba
     // Anyone who can open the chat hands its computer back (discard), but only the person in control, who is recording,
     // turns the recording into a skill: theirs, under their name. Refused before the recording stops, so it goes on.
     if (!discard) {
-      const me = resolveAuditActorId(options?.context) ?? resolveUserScopeValue(options?.context);
+      const me = callerOf(options);
       const control = (await computer.status(String(chatId)))?.control;
       if (!me || String(control?.userId ?? "") !== String(me)) {
         throw new BotsError(403, "Only the person recording this demonstration can finish it. You can hand the computer back instead.", {

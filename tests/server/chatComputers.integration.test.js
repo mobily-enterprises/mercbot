@@ -1,18 +1,16 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
 import test, { after } from "node:test";
 import { resolveAuditActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
 import { createMeter } from "../../packages/account/src/server/meter.js";
 import { createComputers, PLACE_HERE } from "../../packages/computer/src/server/computers.js";
 import { registerRoutes } from "../../packages/computer/src/server/registerRoutes.js";
 import { createBotTeaching } from "../../packages/bots/src/server/botTeaching.js";
-import { createFileStore } from "../../packages/files/src/server/fileStore.js";
 import { memberOptions, startChatRecords } from "../support/botRecords.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
+import { callRoute, registeredRoutes } from "../support/routeStandIn.mjs";
 import { FREE_RECORDER } from "../support/freeRecorder.mjs";
+import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 
@@ -115,10 +113,7 @@ async function startComputers(context, { paused = null } = {}) {
     publishEach: async (topic, keys, event) => told.push({ topic, keys: keys.map(String), event }),
     subscribe: () => () => {}
   };
-  const volume = await mkdtemp(path.join(os.tmpdir(), "mercbot-chat-computers-"));
-  context.after(() => rm(volume, { recursive: true, force: true }));
-  const store = createFileStore({ root: "", fallback: volume, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
-  const files = { store, media: { on: false }, shell: { available: () => false } };
+  const files = { store: fileStoreIn(await tempFolder(context, "mercbot-chat-computers-")), media: { on: false }, shell: { available: () => false } };
   const computers = createComputers({
     resources,
     systemContext,
@@ -134,34 +129,20 @@ async function startComputers(context, { paused = null } = {}) {
   });
   await computers.register({ address: "127.0.0.1", port: 9 });
   context.after(() => computers.shutdown());
-  const routes = new Map();
-  const http = { router: { register: (method, route, _options, handler) => routes.set(`${method} ${route}`, handler) } };
-  registerRoutes(http, { computer: computers, files, records, streams: new Set(), meter: { pausedMessage: async () => paused } });
+  const routes = registeredRoutes((http) => registerRoutes(http, { computer: computers, files, records, streams: new Set(), meter: { pausedMessage: async () => paused } }));
   return { records, computers, routes, log, told, notices };
 }
 
-/** A person's request to a computer route, answered: { status, body }. `manages`: they're one of the home's owners and admins. */
-async function ask(routes, method, route, { homeId, userId, chatId, body = {}, manages = false, params = {} }) {
+/**
+ * A person's request to the computer route `key` ("METHOD path"), answered: { status, body }. `manages`: they're one of
+ * the home's owners and admins.
+ */
+async function answer(routes, key, { homeId, userId, params = {}, body = {}, manages = false }) {
   const permissions = manages ? ["workspace.settings.update"] : [];
-  const handler = routes.get(`${method} /api/w/:workspaceSlug/chats/:chatId${route}`);
-  assert.ok(handler, `the route ${method} ${route} is registered`);
-  const reply = {
-    statusCode: 200,
-    body: undefined,
-    code(status) {
-      this.statusCode = status;
-      return this;
-    },
-    send(sent) {
-      this.body = sent;
-      return this;
-    },
-    header() {
-      return this;
-    }
-  };
+  const route = routes.get(key);
+  assert.ok(route, `the route ${key} is registered`);
   const request = {
-    params: { workspaceSlug: `home-${homeId}`, chatId: String(chatId), ...params },
+    params: { workspaceSlug: `home-${homeId}`, ...params },
     query: {},
     body,
     workspace: { id: homeId },
@@ -169,8 +150,13 @@ async function ask(routes, method, route, { homeId, userId, chatId, body = {}, m
     permissions,
     callOptions: async () => memberOptions({ userId, homeId, role: manages ? "owner" : "member", permissions })
   };
-  await handler(request, reply);
-  return { status: reply.statusCode, body: reply.body };
+  const { status, body: answered } = await callRoute(route.handler, request, { status: 200 });
+  return { status, body: answered };
+}
+
+/** A person's request to a route of a chat's computer, `route` under the chat's path, answered as `answer` does. */
+function ask(routes, method, route, { chatId, params = {}, ...asked }) {
+  return answer(routes, `${method} /api/w/:workspaceSlug/chats/:chatId${route}`, { ...asked, params: { chatId: String(chatId), ...params } });
 }
 
 test("anyone who can open a chat takes over its computer and hands it back, and its leader waits meanwhile", async (context) => {
@@ -305,22 +291,7 @@ test("Settings → Reset starts fresh the computers of every chat the person is 
   const used = [alone[110], alone[3], alone[50]];
   await knex("chat_browser_state").insert({ conversation_id: used[0], workspace_id: homeId });
   await knex("chat_computers").insert([used[1], used[2], alone[60], kitchen.id].map((id) => ({ conversation_id: id, workspace_id: homeId, server_id: "gone", state: "asleep" })));
-  const handler = routes.get("POST /api/w/:workspaceSlug/computers/reset");
-  const reply = {
-    statusCode: 200,
-    body: undefined,
-    code(status) {
-      this.statusCode = status;
-      return this;
-    },
-    send(sent) {
-      this.body = sent;
-      return this;
-    }
-  };
-  const options = memberOptions({ userId: carla, homeId });
-  await handler({ params: { workspaceSlug: `home-${homeId}` }, body: {}, query: {}, workspace: { id: homeId }, user: { id: carla }, permissions: [], callOptions: async () => options }, reply);
-  assert.deepEqual({ status: reply.statusCode, body: reply.body }, { status: 200, body: { reset: 3 } });
+  assert.deepEqual(await answer(routes, "POST /api/w/:workspaceSlug/computers/reset", { homeId, userId: carla }), { status: 200, body: { reset: 3 } });
   assert.deepEqual([...log].sort(), used.map((id) => `reset ${id}`).sort(), "every computer in a chat she's alone in, not the archived one's nor Kitchen's");
 });
 

@@ -111,8 +111,8 @@
             "image": "=row.for_whom",
             "colour": "=occasion_colour(row.occasion)",
             "chip": {
-              "value": "=gift_status(row.status)",
-              "tone": "=status_tone(gift_status(row.status))"
+              "value": "=status_of(row.status)",
+              "tone": "=status_tone(status_of(row.status))"
             },
             "open": "gift",
             "preset": {
@@ -179,8 +179,8 @@
             },
             "chips": [
               {
-                "value": "=gift_status(row.status)",
-                "tone": "=status_tone(gift_status(row.status))"
+                "value": "=status_of(row.status)",
+                "tone": "=status_tone(status_of(row.status))"
               },
               {
                 "value": "=row.occasion",
@@ -192,7 +192,7 @@
               {
                 "tone": "warning",
                 "text": "It's soon and not bought yet.",
-                "showIf": "=gift_status(row.status) == \"Idea\" && row.when != \"\" && daysBetween(today(), row.when) >= 0 && daysBetween(today(), row.when) <= 14"
+                "showIf": "=status_of(row.status) == \"Idea\" && row.when != \"\" && daysBetween(today(), row.when) >= 0 && daysBetween(today(), row.when) <= 14"
               }
             ],
             "fields": [
@@ -220,7 +220,7 @@
               {
                 "label": "Mark as bought",
                 "icon": "cart",
-                "showIf": "=gift_status(row.status) == \"Idea\"",
+                "showIf": "=status_of(row.status) == \"Idea\"",
                 "do": [
                   {
                     "update": {
@@ -231,7 +231,7 @@
                     }
                   },
                   {
-                    "notify": "=row.idea + \" is \" + \"bought\""
+                    "notify": "=row.idea + \" is bought\""
                   }
                 ]
               },
@@ -249,7 +249,7 @@
                     }
                   },
                   {
-                    "notify": "=row.idea + \" is \" + \"wrapped\""
+                    "notify": "=row.idea + \" is wrapped\""
                   }
                 ]
               },
@@ -267,7 +267,7 @@
                     }
                   },
                   {
-                    "notify": "=row.idea + \" is \" + \"given\""
+                    "notify": "=row.idea + \" is given\""
                   }
                 ]
               }
@@ -454,7 +454,7 @@
         ],
         "formula": "=formatMoney(double(cents))"
       },
-      "gift_status": {
+      "status_of": {
         "params": [
           "status"
         ],
@@ -464,7 +464,7 @@
         "params": [
           "status"
         ],
-        "formula": "=status == \"Given\" ? \"success\" : status == \"Wrapped\" ? \"primary\" : status == \"Bought\" ? \"primary\" : \"neutral\""
+        "formula": "=status == \"Given\" ? \"success\" : status == \"Bought\" || status == \"Wrapped\" ? \"primary\" : \"neutral\""
       },
       "occasion_colour": {
         "params": [

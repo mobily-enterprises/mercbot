@@ -52,11 +52,10 @@ const RESULT_LIMIT = 12000;
 const READ_ONLY = ["chat", "bot", "shared"];
 
 /**
- * `argv` in the gVisor sandbox with the place's folders (`readOnly` names folders it may only
- * read) and `out`, a scratch folder of this server's, at /out. Resolves to its output. `env` is the
- * server's.
+ * The output of `argv`, run to its end in the gVisor sandbox with the place's folders (`readOnly` names folders it may
+ * only read) and `out`, a scratch folder of this server's, at /out. `env` is the server's.
  */
-async function runSandboxed(env, dirs, argv, { out = null, readOnly = [], timeout, input = null, maxBuffer = 8 * 1024 * 1024 } = {}) {
+async function sandboxOutput(env, dirs, argv, { out = null, readOnly = [], timeout } = {}) {
   const box = await gvisorProcess({
     runtimeEnv: env,
     dirs,
@@ -67,10 +66,10 @@ async function runSandboxed(env, dirs, argv, { out = null, readOnly = [], timeou
   });
   try {
     return await new Promise((resolve, reject) => {
-      const child = execFile(box.command, box.args, { timeout, maxBuffer, killSignal: "SIGKILL" }, (error, stdout) => (
+      const child = execFile(box.command, box.args, { timeout, maxBuffer: 8 * 1024 * 1024, killSignal: "SIGKILL" }, (error, stdout) => (
         error ? reject(error) : resolve(stdout)
       ));
-      child.stdin.end(input ?? "");
+      child.stdin.end();
     });
   } finally {
     await box.stop();
@@ -228,7 +227,7 @@ export function createOfficeApps({ store, env }) {
         " --out /out/page-$n.png >/dev/null 2>&1; do n=$((n+1)); done"
     ].join("\n");
     return inScratch("mercbot-preview-", async (out) => {
-      await runSandboxed(env, dirs, ["/usr/bin/sh", "-c", script, "preview", virtualPath], { out, readOnly: READ_ONLY, timeout: 90000 });
+      await sandboxOutput(env, dirs, ["/usr/bin/sh", "-c", script, "preview", virtualPath], { out, readOnly: READ_ONLY, timeout: 90000 });
       const pages = [];
       for (let n = 1; n <= PREVIEW_PAGES; n += 1) {
         const page = await fs.readFile(path.join(out, `page-${n}.png`)).catch(() => null);
@@ -255,7 +254,7 @@ export function createOfficeApps({ store, env }) {
     if (!script || !await available()) return null;
     const dirs = await store.prepare(place, { reading: true });
     return inScratch("mercbot-read-", (out) =>
-      runSandboxed(env, dirs, ["/usr/bin/sh", "-c", script, "read", virtualPath], { out, readOnly: READ_ONLY, timeout: 60000 }));
+      sandboxOutput(env, dirs, ["/usr/bin/sh", "-c", script, "read", virtualPath], { out, readOnly: READ_ONLY, timeout: 60000 }));
   }
 
   /**
@@ -273,7 +272,7 @@ export function createOfficeApps({ store, env }) {
     const script = `${deck} run --cmd "$2" --cmd "$3" --cmd "$4" --cmd "$5" --save /out/chart.deckcraft >/dev/null` +
       ` && ${deck} render /out/chart.deckcraft --scale 1.5 "$1" >/dev/null`;
     await inScratch("mercbot-chart-", (out) =>
-      runSandboxed(env, dirs, ["/usr/bin/sh", "-c", script, "chart", virtualPath, ...commands], { out, timeout: 90000 }));
+      sandboxOutput(env, dirs, ["/usr/bin/sh", "-c", script, "chart", virtualPath, ...commands], { out, timeout: 90000 }));
     return virtualPath;
   }
 
@@ -287,7 +286,7 @@ export function createOfficeApps({ store, env }) {
     await inScratch("mercbot-document-", async (out) => {
       await fs.writeFile(path.join(out, "document.html"), html);
       const script = `${cli("word")} convert /out/document.html /out/document.pdf >/dev/null`;
-      await runSandboxed(env, dirs, ["/usr/bin/sh", "-c", script, "document"], { out, readOnly: READ_ONLY, timeout: 90000 });
+      await sandboxOutput(env, dirs, ["/usr/bin/sh", "-c", script, "document"], { out, readOnly: READ_ONLY, timeout: 90000 });
       await fs.copyFile(path.join(out, "document.pdf"), target);
     });
   }

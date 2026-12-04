@@ -25,6 +25,7 @@ import { serviceDoubles } from "../tests/support/botDoubles.mjs";
 import { memberOptions, startBotParts } from "../tests/support/botRecords.mjs";
 import { seedChat } from "../tests/support/chatFixtures.mjs";
 import { startShell } from "../tests/support/ownedHandles.mjs";
+import { median } from "./evalMedian.mjs";
 
 if (!process.env.TEST_DB_NAME || process.env.DB_NAME !== process.env.TEST_DB_NAME) throw new Error("Run with DB_NAME=$TEST_DB_NAME: evaluations use the test database only.");
 const args = process.argv.slice(2);
@@ -310,7 +311,6 @@ try {
       writeFileSync(path.join(OUT, "results.json"), JSON.stringify(results, null, 2));
     }
   }
-  const median = (list) => list.filter((value) => value !== undefined).sort((a, b) => a - b)[Math.floor(list.length / 2)];
   const lines = ["| case | passed | median s | median model calls | median tool calls | median $ |", "|---|---|---|---|---|---|"];
   for (const name of names) {
     const mine = results.filter((result) => result.name === name);

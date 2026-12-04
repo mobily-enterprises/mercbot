@@ -20,6 +20,9 @@ const ROOTS = Object.freeze({ home: "/files/shared", bot: "/files/bot", chat: "/
 export const nameOf = (filePath) => String(filePath).split("/").pop();
 export const parentOf = (filePath) => String(filePath).slice(0, String(filePath).lastIndexOf("/"));
 
+/** A place as a list of places names it on its own: a bot's files as "<Bot>'s files", the rest by their column label. */
+export const pickerLabel = (item) => (item.kind === "bot" ? item.title : item.label);
+
 const chatIcon = (place) => {
   if (place.direct === "bot") return "$smartToy";
   if (place.direct === "person") return "$person";
@@ -246,6 +249,3 @@ export function useFolderListing() {
   });
   return { at, current, failure, crumbs, go, reload };
 }
-
-/** A place as a list of places names it on its own: a bot's files as "<Bot>'s files", the rest by their column label. */
-export const pickerLabel = (item) => (item.kind === "bot" ? item.title : item.label);

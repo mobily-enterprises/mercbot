@@ -14,7 +14,23 @@ import { composerFits, connectTestDb, expect, homeWithBen, openShell, seedChat, 
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true, launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
 
-type Home = Awaited<ReturnType<typeof homeWithBen>>;
+/**
+ * Runs `body` with the home's shell open on a room of a home of the test's own (homeWithBen), Workshop, with the owner,
+ * Ben and Chef in it; deletes the home after.
+ */
+async function inWorkshop(page: Page, body: () => Promise<void>) {
+  const knex = connectTestDb();
+  let home: Awaited<ReturnType<typeof homeWithBen>> | null = null;
+  try {
+    home = await homeWithBen(page, knex);
+    const room = await seedChat(knex, { homeId: home.homeId, title: `Workshop ${home.stamp}`, people: [home.owner, home.ben], bots: [home.chef] });
+    await openShell(page, `?chat=${room.id}`, home.path);
+    await body();
+  } finally {
+    await home?.remove();
+    await knex.destroy();
+  }
+}
 
 /**
  * How the composer draws its text, two frames after the last change (the layer behind it follows the field's scroll a
@@ -178,12 +194,7 @@ async function typeAcross(page: Page) {
 }
 
 test("a mention of a person or a bot, and a skill, are drawn once in the composer, each character where the field has it", async ({ page }, testInfo) => {
-  const knex = connectTestDb();
-  let home: Home | null = null;
-  try {
-    home = await homeWithBen(page, knex);
-    const room = await seedChat(knex, { homeId: home.homeId, title: `Workshop ${home.stamp}`, people: [home.owner, home.ben], bots: [home.chef] });
-    await openShell(page, `?chat=${room.id}`, home.path);
+  await inWorkshop(page, async () => {
     const composer = shell.composer(page);
     await composer.click();
 
@@ -222,19 +233,11 @@ test("a mention of a person or a bot, and a skill, are drawn once in the compose
     await composer.evaluate((field: HTMLTextAreaElement) => { field.scrollTop = 0; });
     await expectDrawnOnce(page, "more lines than it shows, at the start");
     await composerShots(page, testInfo, "composer-tokens-lines");
-  } finally {
-    await home?.remove();
-    await knex.destroy();
-  }
+  });
 });
 
 test("the composer stacks its text the moment it no longer fits beside the buttons, never showing a scrolled line", async ({ page }) => {
-  const knex = connectTestDb();
-  let home: Home | null = null;
-  try {
-    home = await homeWithBen(page, knex);
-    const room = await seedChat(knex, { homeId: home.homeId, title: `Workshop ${home.stamp}`, people: [home.owner, home.ben], bots: [home.chef] });
-    await openShell(page, `?chat=${room.id}`, home.path);
+  await inWorkshop(page, async () => {
     for (const [where, size] of [["a wide window", { width: 1440, height: 900 }], ["a phone", { width: 390, height: 844 }]] as const) {
       await page.setViewportSize(size);
       const { clipped, crossings } = await typeAcross(page);
@@ -245,8 +248,5 @@ test("the composer stacks its text the moment it no longer fits beside the butto
           `on ${where}, ${JSON.stringify(text)} is where the text stops fitting beside the buttons, ${width.toFixed(2)} px wide`).toEqual([true, false]);
       }
     }
-  } finally {
-    await home?.remove();
-    await knex.destroy();
-  }
+  });
 });

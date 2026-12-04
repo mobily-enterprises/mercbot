@@ -6,6 +6,7 @@ import { AppsFeature } from "../../packages/apps/src/server/AppsFeature.js";
 import { requestContextOptions } from "./requestContextOptions.mjs";
 import { NoticesFeature } from "../../packages/notices/src/server/NoticesFeature.js";
 import { homeIdOf } from "../../packages/apps/src/server/callOptions.js";
+import { keepingHandles } from "./keepingHandles.mjs";
 
 // The apps feature as the server starts it (AppsFeature, with mercbot.notices and the workspaces records it
 // requires), on the test's own Knex and without HTTP, for the apps' integration tests. The tests call the
@@ -60,25 +61,6 @@ export const membersOn = (knex) => Object.freeze({
   // An app's page reads the person's chat with its bot (D-147): a home of this stand-in has no app chats.
   appBotChatNews: async () => null
 });
-
-/**
- * `feature` as defined, keeping the handles the resource runtime gives it for the tables it owns in `kept.handles`, so
- * a test can check what its paths reach (expectScoped) through the same handles.
- */
-export function keepingHandles(feature, kept) {
-  return Object.freeze({
-    ...feature,
-    setup(dependencies, context) {
-      const runtime = dependencies.resourceRuntime;
-      const resourceRuntime = new Proxy({}, {
-        get: (_target, name) => (name === "own" ? async (featureId, owns, options) => (kept.handles = await runtime.own(featureId, owns, options)) : runtime[name])
-      });
-      // Copied by property descriptors, so a late requirement stays the runtime's getter, read at call time.
-      const copied = Object.defineProperties({}, { ...Object.getOwnPropertyDescriptors(dependencies), resourceRuntime: { value: resourceRuntime, enumerable: true } });
-      return feature.setup(copied, context);
-    }
-  });
-}
 
 /** "GET /api/w/:workspaceSlug/apps/:slug" → a matcher of a request's path that answers its params, or null. */
 function routeMatcher(path) {

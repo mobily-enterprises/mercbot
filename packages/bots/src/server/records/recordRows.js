@@ -1,4 +1,4 @@
-import { resolveAuditActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
+import { resolveActorId, resolveAuditActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
 import { toCamelCase, toSnakeCase } from "@jskit-ai/kernel/shared/support/stringCase";
 import { resolveUserScopeValue, resolveWorkspaceScopeValue } from "@jskit-ai/resource-runtime/server";
 
@@ -25,6 +25,15 @@ export const isId = (value) => {
   const text = String(value ?? "");
   return /^[1-9]\d{0,18}$/u.test(text) && BigInt(text) <= LARGEST_ID;
 };
+
+/** An id as text, or null where there is none (a person whose account went, a chat with no bot of its own). */
+export const idOrNull = (value) => (value == null ? null : String(value));
+
+/**
+ * The signed-in person's id, or "" for work nobody signed in to (a job, even one done for someone: personOf names them).
+ * @param {CallOptions} options
+ */
+export const signedInId = (options) => String(resolveActorId(options.context) ?? "");
 
 /**
  * Columns as a record's fields, for what callers give in the rows' own names.

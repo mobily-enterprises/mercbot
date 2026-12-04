@@ -1,17 +1,9 @@
-import { createSSRApp, h } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it } from "vitest";
-import { theme } from "../../src/theme/index.js";
 import MercbotTodoCard from "../../src/components/mercbot/MercbotTodoCard.vue";
+import { rendered } from "./ssrRendered.js";
 
 // A bot's to-do list (D-48): while it works, every item with how many are done; once all are, one folded line.
-async function card(items) {
-  const app = createSSRApp({ render: () => h(MercbotTodoCard, { message: { id: "5", kind: "todos", body: { items } } }) });
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  return renderToString(app);
-}
+const card = async (items) => (await rendered(MercbotTodoCard, { message: { id: "5", kind: "todos", body: { items } } })).html;
 const texts = (html) => [...html.matchAll(/class="mb-todos__text"[^>]*>([^<]*)</gu)].map((match) => match[1]);
 
 describe("a to-do card", () => {

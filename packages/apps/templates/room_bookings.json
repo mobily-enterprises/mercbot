@@ -369,9 +369,9 @@
             "name": "booking",
             "title": "=row.title",
             "overline": "=row.room",
-            "supporting": "=hours(row.starts, row.ends) + (row.booked_by != \"\" ? \" · \" + row.booked_by : \"\")",
+            "supporting": "=booking_line(row.starts, row.ends, row.booked_by)",
             "open": "booking",
-            "groupBy": "=day_group(row.starts) == \"This week\" || day_group(row.starts) == \"Later\" ? formatDate(row.starts, \"d MMM\") : day_group(row.starts)",
+            "groupBy": "=day_group(row.starts)",
             "image": "=row.room",
             "preset": {
               "booked_by": "=me.id"
@@ -544,7 +544,7 @@
             "name": "booking",
             "title": "=row.title",
             "overline": "=row.room",
-            "supporting": "=hours(row.starts, row.ends) + (row.booked_by != \"\" ? \" · \" + row.booked_by : \"\")",
+            "supporting": "=booking_line(row.starts, row.ends, row.booked_by)",
             "open": "booking",
             "label": "Coming up",
             "icon": "calendar",
@@ -579,7 +579,7 @@
         "params": [
           "d"
         ],
-        "formula": "=daysBetween(today(), d) < 0 ? \"Earlier\" : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : daysBetween(today(), d) <= 7 ? \"This week\" : \"Later\""
+        "formula": "=daysBetween(today(), d) < 0 ? \"Earlier\" : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : formatDate(d, \"d MMM\")"
       },
       "hours": {
         "params": [
@@ -594,6 +594,14 @@
           "screen"
         ],
         "formula": "=(seats > 0.0 ? string(int(seats)) + \" seats\" : \"\") + (screen ? \" · screen\" : \"\")"
+      },
+      "booking_line": {
+        "params": [
+          "starts",
+          "ends",
+          "booked_by"
+        ],
+        "formula": "=hours(starts, ends) + (booked_by != \"\" ? \" · \" + booked_by : \"\")"
       }
     },
     "tests": [

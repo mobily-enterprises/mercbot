@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { plainPath } from "./syncedTree.js";
 
 const CHAT_ID = /^\d+$/u;
 
@@ -49,8 +50,7 @@ export function createComputerFolders({ base, bucket, available, unavailable, bu
    */
   async function settleComputer(computerId, name = "") {
     const rel = computerRel(computerId);
-    const parts = String(name).split("/");
-    if (name && !parts.every((part) => part && part !== "." && part !== "..")) throw new Error(`A computer's file has a plain name: got ${name}.`);
+    if (name && !plainPath(String(name))) throw new Error(`A computer's file has a plain name: got ${name}.`);
     return pushFolder(name ? `${rel}/${name}` : rel);
   }
 

@@ -1,7 +1,4 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
 import test from "node:test";
 import { MockLanguageModelV4 } from "ai/test";
 import { appsHome, appsParts, botsOf } from "../support/appsHome.mjs";
@@ -9,12 +6,12 @@ import { cleanupStack } from "../support/cleanupStack.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { accessOf } from "../support/appKey.mjs";
 import { PICTURE } from "../support/browser.mjs";
+import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
 import { createAppJobs } from "../../packages/apps/src/server/appJobs.js";
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
 import { createWatches } from "../../packages/apps/src/server/watches.js";
 import { createAppAiWork } from "../../packages/bots/src/server/appAiWork.js";
 import { createAppConnected } from "../../packages/bots/src/server/appConnected.js";
-import { createFileStore } from "../../packages/files/src/server/fileStore.js";
 import gmail from "../../plugins/gmail/plugin.json" with { type: "json" };
 import { testServerEnv } from "../support/testEnv.mjs";
 
@@ -88,9 +85,7 @@ test("the Canary app: new mail read as the job's person, judged by the main bot 
   const home = await appsHome(cleanup, { slug: "apps-canary", knex: testKnex, records });
   const { knex, userId, workspaceId, options } = home;
   const asked = standIns(context);
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-canary-"));
-  cleanup.after(() => rm(dir, { recursive: true, force: true }));
-  const store = createFileStore({ root: "", fallback: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  const store = fileStoreIn(await tempFolder(cleanup, "mb-canary-"));
   const ottoId = String((await knex("bots").insert({ workspace_id: workspaceId, made_by: userId, name: "Otto", color: "#1E86FC" }).returning("id"))[0].id);
 
   // The home's Gmail, as integrations gives it: one account, connected.

@@ -482,7 +482,7 @@
         "params": [
           "status"
         ],
-        "formula": "=status == \"New\" ? \"grey\" : status == \"Paid\" ? \"blue\" : status == \"Packed\" ? \"purple\" : status == \"Shipped\" ? \"teal\" : status == \"Delivered\" ? \"green\" : status == \"Cancelled\" ? \"red\" : \"grey\""
+        "formula": "=status == \"Paid\" ? \"blue\" : status == \"Packed\" ? \"purple\" : status == \"Shipped\" ? \"teal\" : status == \"Delivered\" ? \"green\" : status == \"Cancelled\" ? \"red\" : \"grey\""
       },
       "status_tone": {
         "params": [

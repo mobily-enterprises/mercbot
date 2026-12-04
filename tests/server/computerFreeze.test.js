@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import test from "node:test";
 import { createComputerManager } from "../../packages/computer/src/server/computerManager.js";
+import { tempFolder } from "../support/tempFolder.mjs";
 
 // D-199: an awake computer nobody uses is frozen, its sandbox stopped where it is and using no CPU, once its bot hasn't
 // acted for a minute and nobody watches its screen; anything that uses it thaws it first. Each computer here starts on
@@ -244,8 +242,7 @@ test("a computer whose sandbox can't be frozen stays awake as it was, and isn't 
 });
 
 test("a chat's computer (D-197), by its chat's id, is frozen like any other; a take-over's wake and Settings → Reset each thaw it first", async (context) => {
-  const dataDir = await mkdtemp(path.join(tmpdir(), "mercbot-freeze-"));
-  context.after(() => rm(dataDir, { recursive: true, force: true }));
+  const dataDir = await tempFolder(context, "mercbot-freeze-");
   const { manager, log, at, state } = managerOn(context, { dataDir });
   const chatId = "42";
   await manager.wake(chatId);

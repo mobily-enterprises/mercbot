@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { wherePlan } from "../../packages/bots/src/server/bulkData.js";
 import { LIBRARY } from "../../packages/bots/src/server/templates.js";
+import { templateFile } from "../support/templateFile.mjs";
 
 // How many reads a template's words ask a bot for (D-130): each data_query is a tool call inside a model turn, so a
 // check made one item at a time costs a round trip per issue or review, and a read of a whole table grows with every
@@ -21,8 +22,7 @@ const wordsOf = (slug) => {
 
 /** A shared table's (D-130) or an app's table definition, as a template's own table is written. */
 const catalogTable = (key) => JSON.parse(readFileSync(new URL(`../../packages/apps/catalog/${key}.json`, import.meta.url), "utf8"));
-const appTable = (app, key) =>
-  JSON.parse(readFileSync(new URL(`../../packages/apps/templates/${app}.json`, import.meta.url), "utf8")).tables.find((table) => table.key === key);
+const appTable = (app, key) => templateFile(app).tables.find((table) => table.key === key);
 
 /** A template's own table, or the shared or app table it uses, as the registry has it, fields by id. */
 function tableOf(slug, key, table = LIBRARY.get(slug).tables.find((entry) => typeof entry === "object" && entry.key === key) || catalogTable(key)) {

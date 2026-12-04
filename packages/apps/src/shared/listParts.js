@@ -1,10 +1,9 @@
-import { isObject } from "./definitions.js";
+import { DATA_REFERENCE, isObject } from "./definitions.js";
 import { celSchema } from "./formulas.js";
 import { COLOUR_NAMES } from "./theme/index.js";
 
 // Lists with headings, swipe and Undo, and quick add, for every app (D-165): the save check of a table's swipe and of
 // a quick-add box (an input with `onEnter`), with the screen check's own report and step check (check.js).
-const DATA_REFERENCE = /^=data\.(\w+)$/u;
 
 /**
  * A row's left swipe, also a button on the row for a mouse or keyboard: `do` runs on the row, and Undo, for a few
@@ -16,7 +15,7 @@ export function checkSwipe(path, swipe, { report, checkSteps, rowVariables, icon
     return;
   }
   for (const key of Object.keys(swipe)) if (!["label", "icon", "do", "undo"].includes(key)) report(`${path}.${key}`, "swipe has only label, icon, do and undo.");
-  if (typeof swipe.label !== "string" || !/^[^=\s].{0,39}$/su.test(swipe.label)) {
+  if (typeof swipe.label !== "string" || !PLAIN_WORDS.test(swipe.label)) {
     report(`${path}.label`, 'is the action\'s name in plain words, 1 to 40 characters, such as "Remove".');
   }
   if (swipe.icon !== undefined && !icons.includes(swipe.icon)) report(`${path}.icon`, `must be one of: ${icons.join(", ")}.`);

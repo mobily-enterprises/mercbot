@@ -8,6 +8,7 @@ import MercbotPill from "./MercbotPill.vue";
 import MercbotTemplateTag from "./MercbotTemplateTag.vue";
 import { botsApi } from "./botsApi.js";
 import { TEAM_INTRO, addLabel, appOf, appsFor, botsToAdd, teamGroups } from "./teamChoice.js";
+import { toggled } from "./useBotPlan.js";
 
 // Teams (D-105), as Add bots' A ready-made set shows them (D-109): first Mercbot's teams as cards under For home and
 // life and For work, each a situation with its line, its bots' faces and how many, and "Want one made to fit?", which
@@ -71,19 +72,12 @@ watch(teamId, (id) => {
   else if (!gallery.value) loadTeams();
 }, { immediate: true });
 
-/** The set with slug taken out if it was in, added if it wasn't, as a new Set, so what reads it updates. */
-function flipped(set, slug) {
-  const next = new Set(set);
-  if (!next.delete(slug)) next.add(slug);
-  return next;
-}
-
 function tick(slug) {
-  unticked.value = flipped(unticked.value, slug);
+  unticked.value = toggled(unticked.value, slug);
 }
 
 function tickApp(slug) {
-  withoutApp.value = flipped(withoutApp.value, slug);
+  withoutApp.value = toggled(withoutApp.value, slug);
 }
 
 function back() {
@@ -114,7 +108,7 @@ defineExpose({ back, add });
       </button>
       <div v-if="listFailed" class="mb-ctemp__state" role="alert">
         <p>The sets couldn't be loaded.</p>
-        <button type="button" class="mb-set-pill" @click="loadTeams">Try again</button>
+        <MercbotPill @click="loadTeams">Try again</MercbotPill>
       </div>
       <div v-else-if="!gallery" class="mb-ctemp__loading" aria-busy="true" aria-label="Loading the sets">
         <v-skeleton-loader v-for="row in 3" :key="row" type="list-item-avatar-two-line" />
@@ -142,7 +136,7 @@ defineExpose({ back, add });
     <template v-else>
       <div v-if="teamFailed" class="mb-ctemp__state" role="alert">
         <p>That set couldn't be loaded.</p>
-        <button type="button" class="mb-set-pill" @click="loadTeam(teamId)">Try again</button>
+        <MercbotPill @click="loadTeam(teamId)">Try again</MercbotPill>
       </div>
       <div v-else-if="!team" class="mb-ctemp__loading" aria-busy="true" aria-label="Loading the set">
         <v-skeleton-loader v-for="row in 3" :key="row" type="list-item-avatar-two-line" />

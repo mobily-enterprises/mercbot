@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { chatsApi } from "../../src/components/mercbot/chatsApi.js";
 import { useChatEvents } from "../../src/components/mercbot/useChatEvents.js";
 import { useChatMessages } from "../../src/components/mercbot/useChatMessages.js";
+import { nextTurn } from "./settle.js";
+import { FakeEvents } from "./fakeEvents.js";
 
 // What the open page reads from the chat routes when news comes (D-15, D-112): a chat's news reads that chat alone, its
 // messages only from where they were read up to, and only messages in a chat the page doesn't know yet bring the whole
@@ -16,21 +18,6 @@ vi.mock("../../src/components/mercbot/homesApi.js", async () => {
   return { homeChanges: vueRef(0), useHomes: () => ({ current: vueRef(null), load: async () => {} }) };
 });
 
-class FakeEvents {
-  static opened = [];
-  constructor(url) {
-    this.url = url;
-    this.handlers = new Map();
-    FakeEvents.opened.push(this);
-  }
-  addEventListener(type, handler) {
-    this.handlers.set(type, handler);
-  }
-  close() {}
-  send(type, data) {
-    return this.handlers.get(type)({ data: JSON.stringify(data) });
-  }
-}
 vi.stubGlobal("EventSource", FakeEvents);
 
 /**
@@ -73,9 +60,6 @@ function listening(chatIds, rows, archivedCount = 0) {
   return { ...page, dropped, computers, rooms, computerNews, events: FakeEvents.opened.at(-1) };
 }
 
-/** What the news started finishes. */
-const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
-
 beforeEach(() => {
   vi.clearAllMocks();
   FakeEvents.opened.length = 0;
@@ -87,7 +71,7 @@ describe("news of a chat's messages (D-15)", () => {
     // Chat 4's messages are loaded here: its catch-up brings the row as the chat route answers it (useChatMessages.js).
     store.catchUp.mockResolvedValueOnce({ id: "4", title: "Kitchen", place: null });
     events.send("messages", { chatId: 4 });
-    await settled();
+    await nextTurn();
     expect(store.catchUp.mock.calls).toEqual([["4", { withChat: true }]]);
     expect(chatsApi.get).not.toHaveBeenCalled();
     expect(chatsApi.list).not.toHaveBeenCalled();
@@ -96,7 +80,7 @@ describe("news of a chat's messages (D-15)", () => {
 
     chatsApi.get.mockResolvedValue({ chat: { id: "5", title: "Shed", place: null } });
     events.send("messages", { chatId: 5 });
-    await settled();
+    await nextTurn();
     expect(store.catchUp, "chat 5's messages aren't loaded here").toHaveBeenCalledTimes(1);
     expect(chatsApi.get.mock.calls).toEqual([["5"]]);
     expect(store.updateChat).toHaveBeenCalledWith({ id: "5", title: "Shed", place: null });
@@ -106,7 +90,7 @@ describe("news of a chat's messages (D-15)", () => {
     chatsApi.list.mockResolvedValue({ chats: [{ id: "7", title: "New" }], sections: [], startedAt: 12, archivedCount: 3 });
     const { store, events, archived } = listening(["4"]);
     events.send("messages", { chatId: "7" });
-    await settled();
+    await nextTurn();
     expect(chatsApi.list, "archived chats left out").toHaveBeenCalledWith({ hidden: true });
     expect(archived.counted, "and counted").toHaveBeenCalledWith(3);
     expect(chatsApi.get).not.toHaveBeenCalled();
@@ -120,7 +104,7 @@ describe("news that a chat changed (D-112)", () => {
     chatsApi.get.mockResolvedValue({ chat: { id: "4", title: "Renamed", place: null } });
     const { store, dropped, events } = listening(["4", "5"]);
     events.send("chat", { chatId: 4, change: "renamed" });
-    await settled();
+    await nextTurn();
     expect(chatsApi.get.mock.calls).toEqual([["4"]]);
     expect(chatsApi.list).not.toHaveBeenCalled();
     expect(store.updateChat).toHaveBeenCalledWith({ id: "4", title: "Renamed", place: null });
@@ -129,13 +113,13 @@ describe("news that a chat changed (D-112)", () => {
     // Taken out of a private chat: reading it is refused.
     chatsApi.get.mockRejectedValue(Object.assign(new Error("Not found"), { status: 404 }));
     events.send("chat", { chatId: "5", change: "members" });
-    await settled();
+    await nextTurn();
     expect([store.dropChat.mock.calls, dropped]).toEqual([[["5"]], ["5"]]);
 
     // A read that failed for any other reason leaves the chat where it is.
     chatsApi.get.mockRejectedValue(Object.assign(new Error("Bad gateway"), { status: 502 }));
     events.send("chat", { chatId: "4", change: "renamed" });
-    await settled();
+    await nextTurn();
     expect(store.dropChat).toHaveBeenCalledTimes(1);
   });
 
@@ -145,7 +129,7 @@ describe("news that a chat changed (D-112)", () => {
     events.send("chat", { chatId: "4", change: "deleted" });
     expect([store.dropChat.mock.calls, dropped]).toEqual([[["4"]], ["4"]]);
     events.send("chat", { chatId: "8", change: "created" });
-    await settled();
+    await nextTurn();
     expect(chatsApi.get.mock.calls).toEqual([["8"]]);
     expect(chatsApi.list, "not the person's whole list").not.toHaveBeenCalled();
     expect(store.updateChat).toHaveBeenCalledWith({ id: "8", title: "Plans", place: { pinPosition: null } });
@@ -159,7 +143,7 @@ describe("news that a chat changed (D-112)", () => {
     events.send("chat", { chatId: "4", change: "renamed" });
     events.send("chat", { chatId: "60", change: "created" });
     events.send("chat", { chatId: "61", change: "deleted" });
-    await settled();
+    await nextTurn();
     expect(rooms, "no whole read of the rooms").toEqual([["61", null], ["4", renamed], ["60", made]]);
     expect(store.updateChat.mock.calls, "a room the person isn't in stays off their list").toEqual([[renamed]]);
   });
@@ -172,15 +156,15 @@ describe("news that one of the person's chats was archived, unarchived or delete
     events.send("chat", { chatId: "4", change: "archived" });
     events.send("chat", { chatId: "60", change: "archived" });
     events.send("chat", { chatId: "4", change: "renamed" });
-    await settled();
+    await nextTurn();
     expect(archived.changed, "the person's own chat archived").toHaveBeenCalledTimes(1);
     events.send("chat", { chatId: "5", change: "unarchived" });
     events.send("chat", { chatId: "5", change: "deleted" });
-    await settled();
+    await nextTurn();
     expect(archived.changed, "and unarchived, and an archived chat deleted").toHaveBeenCalledTimes(3);
     events.send("chat", { chatId: "4", change: "deleted" });
     events.send("chat", { chatId: "61", change: "deleted" });
-    await settled();
+    await nextTurn();
     expect(archived.changed, "a chat in use, or one unknown while they have no archived chats").toHaveBeenCalledTimes(3);
   });
 });
@@ -209,7 +193,7 @@ describe("news of a bot a listed chat holds", () => {
     events.send("bot", { botId: 9, change: "updated" });
     events.send("bot", { botId: 12, change: "archived" });
     events.send("bot", { botId: 30, change: "updated" });
-    await settled();
+    await nextTurn();
     expect([chatsApi.list.mock.calls, store.takeChats.mock.calls, store.mergeChats.mock.calls.length]).toEqual([
       [[{ hidden: true, ids: ["4"] }], [{ hidden: true, ids: ["5"] }]], [[[]], [[]]], 0
     ]);
@@ -254,9 +238,9 @@ describe("news of one chat read twice, answered out of order", () => {
     events.send("chat", { chatId: "4", change: "archived" });
     events.send("chat", { chatId: "4", change: "renamed" });
     answers[1]({ chat: { id: "4", title: "Pantry", place: {}, archivedAt: "2026-12-01T10:00:00Z" } });
-    await settled();
+    await nextTurn();
     answers[0]({ chat: { id: "4", title: "Kitchen", place: {}, archivedAt: null } });
-    await settled();
+    await nextTurn();
     expect(store.updateChat.mock.calls).toEqual([[{ id: "4", title: "Pantry", place: {}, archivedAt: "2026-12-01T10:00:00Z" }]]);
     expect(rooms).toEqual([["4", { id: "4", title: "Pantry", place: {}, archivedAt: "2026-12-01T10:00:00Z" }]]);
     expect(archived.changed).toHaveBeenCalledTimes(1);

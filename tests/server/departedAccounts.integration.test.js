@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { createServer } from "../../server.js";
+import { browser } from "../support/browser.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 
@@ -26,37 +27,14 @@ const runtimeEnv = {
   PORT: "3001",
   SERVER_SURFACE: "all"
 };
-const JSON_API = "application/vnd.api+json";
 const PASSWORD = "Departed-accounts-test-password-2026!";
-
-/** A browser's session with the app: its cookies and CSRF token, kept between requests. */
-function createSession(app) {
-  const cookies = new Map();
-  let csrfToken;
-  return async function request(method, url, payload, contentType = "application/json") {
-    const response = await app.inject({
-      method,
-      url,
-      payload,
-      headers: {
-        ...(payload ? { "content-type": contentType } : {}),
-        cookie: [...cookies].map(([name, value]) => `${name}=${value}`).join("; "),
-        ...(csrfToken ? { "x-csrf-token": csrfToken } : {})
-      }
-    });
-    for (const cookie of response.cookies) cookies.set(cookie.name, cookie.value);
-    const body = response.body ? response.json() : null;
-    if (body?.csrfToken) csrfToken = body.csrfToken;
-    return { status: response.statusCode, body };
-  };
-}
 
 /** Someone registered and signed in: their session, email and id. */
 async function person(app, knex, label) {
-  const request = createSession(app);
+  const request = browser(app);
   const email = `${label}-${randomUUID()}@example.test`;
   assert.equal((await request("GET", "/api/session")).status, 200);
-  const registered = await request("POST", "/api/register", { email, password: PASSWORD });
+  const registered = await request("POST", "/api/register", { json: { email, password: PASSWORD } });
   assert.equal(registered.status, 201, JSON.stringify(registered.body));
   return { request, email, id: String((await knex("users").where({ email }).first()).id) };
 }
@@ -76,7 +54,10 @@ test("someone removed from a home takes the accounts they connected there, and t
   const cy = await person(app, knex, "cy");
 
   // Ann makes a home, as New home does; Ben and Cy are its members.
-  const created = await ann.request("POST", "/api/workspaces", { data: { type: "workspaces", attributes: { name: "Shop team" } } }, JSON_API);
+  const created = await ann.request("POST", "/api/workspaces", {
+    json: { data: { type: "workspaces", attributes: { name: "Shop team" } } },
+    headers: { "content-type": "application/vnd.api+json" }
+  });
   assert.equal(created.status, 200, JSON.stringify(created.body));
   const slug = created.body.data.attributes.slug;
   const homeId = String(created.body.data.id);

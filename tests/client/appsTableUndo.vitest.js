@@ -1,6 +1,7 @@
 import { reactive } from "vue";
 import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { promiseSteps } from "./settle.js";
 
 // The Data tab's table (D-35) as a person uses it: marking a record obsolete can be taken back, so it happens at once and
 // its snackbar offers Undo, which restores the record; and its Fields list names each field's type in words, never the
@@ -35,9 +36,6 @@ vi.mock("../../src/components/apps/appsApi.js", () => ({
 }));
 
 const { default: AppsTable } = await import("../../src/components/apps/AppsTable.vue");
-const settle = async () => {
-  for (let tick = 0; tick < 10; tick += 1) await Promise.resolve();
-};
 
 describe("a table's records", () => {
   it("marks a record obsolete at once and offers Undo, which restores it", async () => {
@@ -48,7 +46,7 @@ describe("a table's records", () => {
     expect(calls.obsolete).toEqual(["contacts/12"]);
     expect([page.setup.snackbar.text, page.setup.snackbar.action?.label]).toEqual(["Ann Lee is marked obsolete. It's hidden, not deleted.", "Undo"]);
     await page.setup.snackbar.action.run();
-    await settle();
+    await promiseSteps();
     expect(calls.restored).toEqual(["contacts/12"]);
     expect([page.setup.snackbar.text, page.setup.snackbar.action]).toEqual(["Ann Lee is back.", null]);
     page.unmount();
@@ -56,7 +54,7 @@ describe("a table's records", () => {
 
   it("names each field's type in words in its Fields list, never its stored key", async () => {
     const page = bareMount(AppsTable);
-    await settle();
+    await promiseSteps();
     expect(orders.fields.map((field) => page.setup.fieldWords(field))).toEqual([
       "Date",
       "Yes or no",

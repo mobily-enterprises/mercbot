@@ -1,5 +1,4 @@
-import { createSSRApp, h, ref } from "vue";
-import { renderToString } from "vue/server-renderer";
+import { ref } from "vue";
 import { describe, expect, it, vi } from "vitest";
 import { rendered } from "./ssrRendered.js";
 
@@ -12,13 +11,9 @@ const { default: MercbotSettingsFiles } = await import("../../src/components/mer
 
 /** The page's HTML once it shows `storage`, as the storage route answered it. */
 async function page(storage) {
-  const app = createSSRApp({ render: () => h(MercbotSettingsFiles) });
-  app.mixin({
-    serverPrefetch() {
-      if (this.$.type === MercbotSettingsFiles) this.$.setupState.show(storage);
-    }
-  });
-  return (await renderToString(app)).replaceAll("&#39;", "'").replace(/ data-v-[0-9a-f]+/gu, "");
+  return (await rendered(MercbotSettingsFiles, {}, (setup) => {
+    setup.show(storage);
+  })).html;
 }
 
 describe("WebDAV storage in Settings → Files", () => {
@@ -36,7 +31,8 @@ describe("WebDAV storage in Settings → Files", () => {
     expect(html).toContain('<input checked type="radio" value="webdav">');
     expect(html).toContain("This copy of Mercbot no longer offers it. The files stay there until you choose another place.");
     expect(html).not.toContain("Address");
-    expect(html).toMatch(/<button[^>]*disabled[^>]*>\s*Save\s*<\/button>/u);
+    // Its words end the button, whether or not Vue marks a slot's edges (<!--[-->, <!--]-->) around them.
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>(?:<!--[[\]]-->)*\s*Save\s*(?:<!--[[\]]-->)*<\/button>/u);
   });
 });
 
@@ -47,7 +43,7 @@ describe("Settings → Files' Save", () => {
       setup.show(storage);
       setup.kind = kind;
     });
-    return /<div class="mb-files-set__actions"[^>]*>[\s\S]*?<button[^>]*>\s*([^<]*?)\s*<\/button>/u.exec(html)?.[1];
+    return /<div class="mb-files-set__actions"[^>]*>[\s\S]*?<button[^>]*>(?:<!--[[\]]-->)*\s*([^<]*?)\s*(?:<!--[[\]]-->)*<\/button>/u.exec(html)?.[1];
   }
   const ON_MERCBOT = { kind: "mercbot", driveAccounts: [{ id: "4", label: "pat@example.com" }], move: null, webdav: true };
 

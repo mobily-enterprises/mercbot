@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { loadCatalogue } from "../../packages/integrations/src/server/catalogue.js";
 import { bareMount } from "./bareMount.js";
+import { nextTurn } from "./settle.js";
 
 // Connect apps (the Apps modal, the connect page, an app's explainer) shows the release's catalogue of hundreds of apps
 // with the home's state of each. It reads the catalogue once a page, by its version (GET /api/plugins/catalogue?v=, which
@@ -36,7 +37,6 @@ const { default: MercbotAppsModal } = await import("../../src/components/mercbot
 
 const catalogue = await loadCatalogue();
 const VERSION = "release-catalogue";
-const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** The home's apps: Gmail on its list with an account, everything else as the catalogue has it. */
 function startServer() {
@@ -81,7 +81,7 @@ describe("Connect apps reads the release's catalogue once a page and the home's 
     setCurrentHome("rossi");
     const { whole } = startServer();
     const page = bareMount(MercbotAppsModal, { modelValue: true, onFailure: () => {} });
-    await settled();
+    await nextTurn();
     const first = since(0);
     expect(first.requests).toEqual(["GET /api/w/rossi/plugins?state=1", `GET /api/plugins/catalogue?v=${VERSION}`]);
     expect(page.setup.plugins).toEqual(whole());
@@ -99,7 +99,7 @@ describe("Connect apps reads the release's catalogue once a page and the home's 
     setCurrentHome("rossi");
     const { whole } = startServer();
     const page = bareMount(MercbotAppsModal, { modelValue: true, onFailure: () => {} });
-    await settled();
+    await nextTurn();
     const from = server.sent.length;
     await page.setup.install(page.setup.plugins.find((plugin) => plugin.id === "notion"));
     const change = since(from);

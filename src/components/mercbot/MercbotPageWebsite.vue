@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { errorText } from "@/components/apps/appsApi.js";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
+import MercbotPill from "./MercbotPill.vue";
 import { currentTimeZone } from "./shellPreferences.js";
 import { websitesApi } from "./websitesApi.js";
 
@@ -118,15 +119,14 @@ async function copyAddress() {
           {{ !website ? "Not set up" : publication ? `Published ${when}, without its scripts` : "Not published" }}
         </span>
       </span>
-      <button
+      <MercbotPill
         v-if="website && !publication && canPublish"
-        type="button"
-        class="mb-set-pill mb-set-pill--dark"
+        tone="dark"
         :aria-disabled="busy ? 'true' : undefined"
         @click="publish()"
       >
         {{ busy ? "Publishing…" : "Publish" }}
-      </button>
+      </MercbotPill>
     </div>
     <p v-if="state && !website" class="mb-page-site__aside">
       Set one up in <button type="button" class="mb-page-site__link" @click="openWebsiteSettings">Settings → Website</button> to publish pages there.
@@ -135,10 +135,10 @@ async function copyAddress() {
     <div v-if="publication" class="mb-page-site__place">
       <input class="mb-page-site__address" :value="publication.url" readonly aria-label="Address on your website" @focus="$event.target.select()">
       <div class="mb-page-site__actions">
-        <button type="button" class="mb-set-pill" @click="copyAddress"><v-icon icon="$contentCopy" size="16" /> Copy</button>
-        <a class="mb-set-pill" :href="publication.url" target="_blank" rel="noopener noreferrer"><v-icon icon="$openInNew" size="16" /> Open</a>
-        <button v-if="canPublish" type="button" class="mb-set-pill" :aria-disabled="busy ? 'true' : undefined" @click="publish()">Publish again</button>
-        <button type="button" class="mb-set-pill" :aria-disabled="busy ? 'true' : undefined" @click="unpublish">Unpublish</button>
+        <MercbotPill @click="copyAddress"><v-icon icon="$contentCopy" size="16" /> Copy</MercbotPill>
+        <MercbotPill :href="publication.url" target="_blank" rel="noopener noreferrer"><v-icon icon="$openInNew" size="16" /> Open</MercbotPill>
+        <MercbotPill v-if="canPublish" :aria-disabled="busy ? 'true' : undefined" @click="publish()">Publish again</MercbotPill>
+        <MercbotPill :aria-disabled="busy ? 'true' : undefined" @click="unpublish">Unpublish</MercbotPill>
       </div>
     </div>
     <p v-if="warning" class="mb-page-site__problem" role="alert">{{ warning }}</p>

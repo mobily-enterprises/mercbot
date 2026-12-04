@@ -3,23 +3,27 @@ import { randomBytes } from "node:crypto";
 import test from "node:test";
 import { ACCOUNT_OWNS } from "../../packages/account/src/server/AccountFeature.js";
 import { createAccountService } from "../../packages/account/src/server/accountService.js";
+import { cleanupStack } from "../support/cleanupStack.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 // What the Vault's and Connect apps' tables may hold (D-17, D-31), kept by the database as well as by the code that
 // writes them: a row the code would never write is refused there too.
 
-/** A home of its own with its owner. */
+/** A home of its own with its owner, both gone when the test ends. */
 async function setup(context) {
   const knex = await connectTestDatabase();
-  context.after(() => knex.destroy());
+  const cleanup = cleanupStack(context);
+  cleanup.after(() => knex.destroy());
   const stamp = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
   const [owner] = await knex("users")
     .insert({ auth_provider: "test", auth_provider_user_sid: `ack-${stamp}`, email: `ack-${stamp}@example.com`, username: `ack${stamp}`, display_name: "Olive" })
     .returning("id");
+  cleanup.after(() => knex("users").where({ id: owner.id }).del());
   const [home] = await knex("workspaces").insert({ slug: `ack-${stamp}`, name: `Kinds ${stamp}`, owner_user_id: owner.id, is_personal: false }).returning("id");
+  cleanup.after(() => knex("workspaces").where({ id: home.id }).del());
   await knex("workspace_memberships").insert({ workspace_id: home.id, user_id: owner.id, role_sid: "owner", status: "active" });
-  return { knex, ownerId: String(owner.id), homeId: String(home.id) };
+  return { knex, cleanup, ownerId: String(owner.id), homeId: String(home.id) };
 }
 
 /** Whether a row is refused by the database, naming the check that refused it. */
@@ -29,8 +33,8 @@ async function refusedBy(knex, table, row) {
 }
 
 test("the Vault keeps only logins, cards and contact info: another kind is refused, by the Vault and by the database", async (context) => {
-  const { knex, ownerId, homeId } = await setup(context);
-  const { features } = await ownedHandles(knex, context, { "mercbot.account": ACCOUNT_OWNS });
+  const { knex, cleanup, ownerId, homeId } = await setup(context);
+  const { features } = await ownedHandles(knex, cleanup, { "mercbot.account": ACCOUNT_OWNS });
   const { resources, systemContext } = features["mercbot.account"];
   const account = createAccountService({ resources, env: { MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") }, copyRunners: null });
   const inHome = { context: systemContext("the Vault's kinds, for its test").forWorkspace(homeId, { actorId: ownerId }) };

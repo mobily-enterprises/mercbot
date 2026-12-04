@@ -79,8 +79,6 @@ async function setup(context, { before = async () => null, ...more } = {}) {
     seat,
     otherServer,
     mine,
-    reply,
-    integrations,
     /** `person`'s Stop through `turns` (this server's unless given), timed from now. */
     stop: (person, turns = kit.turns) => {
       seen.stopAt = performance.now();

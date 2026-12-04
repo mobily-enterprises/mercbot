@@ -273,6 +273,43 @@ export function sandboxPlace(kind = "") {
 }
 
 /**
+ * Writes a sandbox's bundle in its place (sandboxPlace): its spec as config.json beside its state folder, its mount
+ * points made first (ensureMountPoints, which runs `undo` before it refuses).
+ * @param {{ dir: string, state: string }} place
+ * @param {object} spec
+ * @param {() => Promise<unknown>} [undo]
+ */
+export async function writeBundle({ dir, state }, spec, undo) {
+  await ensureMountPoints(spec, undo);
+  await fs.mkdir(state, { recursive: true });
+  await fs.writeFile(path.join(dir, "config.json"), JSON.stringify(spec));
+}
+
+/**
+ * `[command, args]` that start the sandbox whose bundle is in `place` (writeBundle): rootless, with no network but what
+ * `flags` add, and the toolbox's changes in memory; `detach` returns once it runs.
+ * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} env
+ * @param {{ id: string, dir: string, state: string }} place
+ * @param {{ flags?: string[], detach?: boolean }} [how]
+ */
+export function runCommand(env, { id, dir, state }, { flags = [], detach = false } = {}) {
+  return runsc(env, [
+    "--rootless", "--network=none", "--ignore-cgroups", "--overlay2=root:memory", ...flags, ...platformFlags(env),
+    "--root", state, "run", ...(detach ? ["--detach"] : []), "--bundle", dir, id
+  ]);
+}
+
+/**
+ * Removes a sandbox and its folder, however far it got: what's gone already is fine.
+ * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} env
+ * @param {{ id: string, dir: string, state: string }} place
+ */
+export async function removeSandbox(env, { id, dir, state }) {
+  await run(...runsc(env, ["--root", state, "delete", "-force", id]), { timeout: 30000 }).catch(() => {});
+  await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
+}
+
+/**
  * Runs the sandbox `spec` describes (sandboxSpec) in `place` (sandboxPlace) to its end, rootless,
  * with no network but what `flags` add and the toolbox's changes in memory. Its output goes to
  * `onOutput`; its whole memory is watched from outside (sandboxMemory) and it's killed past
@@ -294,30 +331,20 @@ export function sandboxPlace(kind = "") {
 export async function runSandboxed({ env, place, spec, flags = [], maxSeconds, memory, onOutput = () => {}, wrap, input = false }) {
   const started = Date.now();
   await sweepSandboxes(env);
-  const runscIn = (...args) => run(...runsc(env, ["--root", place.state, ...args]), { timeout: 30000 }).catch(() => null);
-  const remove = async () => {
-    await runscIn("delete", "-force", place.id);
-    await fs.rm(place.dir, { recursive: true, force: true }).catch(() => {});
-  };
   try {
-    await ensureMountPoints(spec);
-    await fs.mkdir(place.state, { recursive: true });
-    await fs.writeFile(path.join(place.dir, "config.json"), JSON.stringify(spec));
+    await writeBundle(place, spec);
   } catch (error) {
-    await remove();
+    await removeSandbox(env, place);
     throw error;
   }
-  const [command, args] = runsc(env, [
-    "--rootless", "--network=none", "--ignore-cgroups", "--overlay2=root:memory", ...flags, ...platformFlags(env),
-    "--root", place.state, "run", "--bundle", place.dir, place.id
-  ]);
+  const [command, args] = runCommand(env, place, { flags });
   const [program, ...programArgs] = (wrap || ((argv) => argv))(["nice", "-n", "10", command, ...args]);
   const child = spawn(program, programArgs, { stdio: [input ? "pipe" : "ignore", "pipe", "pipe"] });
   let killed = null;
   const kill = async (reason) => {
     if (killed) return;
     killed = reason;
-    await runscIn("kill", place.id, "KILL");
+    await run(...runsc(env, ["--root", place.state, "kill", place.id, "KILL"]), { timeout: 30000 }).catch(() => {});
     child.kill("SIGKILL");
   };
   child.stdin?.on("error", () => {});
@@ -336,7 +363,7 @@ export async function runSandboxed({ env, place, spec, flags = [], maxSeconds, m
   }).then(async (exitCode) => {
     clearTimeout(timer);
     clearInterval(watchdog);
-    await remove();
+    await removeSandbox(env, place);
     return { exitCode, seconds: Math.round((Date.now() - started) / 100) / 10, killed };
   });
   return { done, kill, stdin: child.stdin };
@@ -361,9 +388,7 @@ export async function sweepSandboxes(env) {
     const pid = Number(/^(\d+)-mb-/u.exec(name)?.[1]);
     if (!pid || alive(pid)) continue;
     const dir = path.join(parent, name);
-    const id = name.slice(String(pid).length + 1);
-    await run(...runsc(env, ["--root", path.join(dir, "state"), "delete", "-force", id]), { timeout: 30000 }).catch(() => {});
-    await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
+    await removeSandbox(env, { id: name.slice(String(pid).length + 1), dir, state: path.join(dir, "state") });
   }
 }
 

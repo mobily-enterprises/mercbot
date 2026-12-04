@@ -1,6 +1,7 @@
 import { ref } from "vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { nextTurn } from "./settle.js";
 
 // Settings' actions pressed twice while the first request runs are sent once: a recurring task's switch, Send a test
 // notification, a device's Remove, Reset your chats' computers, an app's API credentials' Save and an account's request
@@ -58,19 +59,18 @@ const { default: MercbotRequestPace } = await import("../../src/components/mercb
 afterEach(() => {
   held.calls = [];
 });
-const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 const names = () => held.calls.map((call) => call.name);
 
 describe("a recurring task's switch pressed twice", () => {
   it("pauses it once, and takes the next press once the answer came", async () => {
     const page = bareMount(MercbotSettingsRecurringTasks, { onFailure: () => {}, onNotify: () => {} });
-    await settled();
+    await nextTurn();
     const weather = page.setup.list.tasks[0];
     page.setup.toggle(weather);
     page.setup.toggle(weather);
     expect(names()).toEqual(["switchRoutine"]);
     held.calls[0].reject(Object.assign(new Error("down"), { status: 503 }));
-    await settled();
+    await nextTurn();
     page.setup.toggle(weather);
     expect(names()).toEqual(["switchRoutine", "switchRoutine"]);
     page.unmount();
@@ -80,7 +80,7 @@ describe("a recurring task's switch pressed twice", () => {
 describe("Notifications' actions pressed twice", () => {
   async function opened() {
     const page = bareMount(MercbotSettingsNotifications, { onNotify: () => {} });
-    await settled();
+    await nextTurn();
     return page;
   }
 
@@ -90,7 +90,7 @@ describe("Notifications' actions pressed twice", () => {
     page.setup.test();
     expect([names(), page.setup.testing]).toEqual([["testNotification"], true]);
     held.calls[0].resolve(true);
-    await settled();
+    await nextTurn();
     page.setup.test();
     expect([names(), page.setup.testing]).toEqual([["testNotification", "testNotification"], true]);
     page.unmount();
@@ -103,7 +103,7 @@ describe("Notifications' actions pressed twice", () => {
     page.setup.forget(phone);
     expect([names(), page.setup.forgetting]).toEqual([["removePushDevice"], "d2"]);
     held.calls[0].reject(Object.assign(new Error("down"), { status: 503 }));
-    await settled();
+    await nextTurn();
     expect(page.setup.forgetting).toBe("");
     page.unmount();
   });
@@ -116,7 +116,7 @@ describe("Reset your chats' computers asked twice", () => {
     page.setup.reset();
     expect(names()).toEqual(["resetComputers"]);
     held.calls[0].resolve({ reset: 2 });
-    await settled();
+    await nextTurn();
     page.setup.reset();
     expect(names()).toEqual(["resetComputers", "resetComputers"]);
     page.unmount();
@@ -143,7 +143,7 @@ describe("an app's credentials and request pace pressed twice", () => {
     expect(held.calls.map((call) => call.args)).toEqual([["4", "fast"]]);
     expect(page.setup.choosing).toBe("4:fast");
     held.calls[0].resolve({ plugins: [] });
-    await settled();
+    await nextTurn();
     page.setup.choose(account, "normal");
     expect(held.calls.map((call) => call.args)).toEqual([["4", "fast"], ["4", "normal"]]);
     page.unmount();

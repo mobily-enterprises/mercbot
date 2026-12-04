@@ -1,26 +1,25 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import http from "node:http";
-import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { FREE_RECORDER } from "../support/freeRecorder.mjs";
-import { startChatRecords } from "../support/botRecords.mjs";
-import { requestContextOptions } from "../support/requestContextOptions.mjs";
+import { memberOptions, startChatRecords } from "../support/botRecords.mjs";
+import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { createNotices } from "../../packages/notices/src/server/notices.js";
 import { createMeter, refusalOf, refuseWork } from "../../packages/account/src/server/meter.js";
 import { createComputerRecords } from "../../packages/computer/src/server/computerRecords.js";
 import { createComputers, PLACE_HERE } from "../../packages/computer/src/server/computers.js";
 import { createMediaGuard } from "../../packages/account/src/server/mediaCheck.js";
-import { createFileStore } from "../../packages/files/src/server/fileStore.js";
 import { createMediaChecks } from "../../packages/files/src/server/mediaChecks.js";
 import { separateHome, testBot } from "./testHome.js";
 import { moduleClock } from "../support/moduleClock.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
+import { within } from "../support/within.mjs";
 
 // A copy that checks no pictures (Mercbot's own): nothing is queued.
 const NO_CHECKS = createMediaChecks({ guard: createMediaGuard(null), mediaChecks: null, systemContext: null, store: null, records: null, notices: null });
@@ -170,17 +169,25 @@ async function startServer(knex, context, name, log, store, { placement = PLACE_
 
 /** The files store on a volume of the test's own, removed when it ends. */
 async function volumeFor(context) {
-  const volume = await mkdtemp(path.join(os.tmpdir(), "mercbot-volume-"));
-  context.after(() => rm(volume, { recursive: true, force: true }));
-  return { volume, store: createFileStore({ root: "", fallback: volume, ownStorage: async () => null, settle: async () => {}, explain: async () => {} }) };
+  const volume = await tempFolder(context, "mercbot-volume-");
+  return { volume, store: fileStoreIn(volume) };
+}
+
+/** A server's files without a command line: its store, no pictures checked, and no shell to detach. */
+const filesWithoutShell = (store) => ({ store, media: NO_CHECKS, shell: { available: () => false, detach: async () => {} } });
+
+/** The test database's first user, who makes each test's bots. */
+async function firstUser(knex) {
+  const userId = (await knex("users").first())?.id;
+  assert.ok(userId, "the test database needs a user row");
+  return userId;
 }
 
 test("two servers share one bot computer through the database", async (context) => {
   const knex = await connectTestDatabase();
   const log = [];
   // The servers share one files volume, as they do in production.
-  const volume = await mkdtemp(path.join(os.tmpdir(), "mercbot-volume-"));
-  const store = createFileStore({ root: "", fallback: volume, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  const { volume, store } = await volumeFor(context);
   // A copy that checks pictures (D-90) checks only the screenshots a reply shows, queued once its turn is over
   // (botTools.js), so a computer queues none as it keeps them.
   const queued = [];
@@ -192,8 +199,7 @@ test("two servers share one bot computer through the database", async (context) 
   };
   const a = await startServer(knex, context, "integration-A", log, store, { media });
   const b = await startServer(knex, context, "integration-B", log, store, { media });
-  const userId = (await knex("users").first())?.id;
-  assert.ok(userId, "the test database needs a user row");
+  const userId = await firstUser(knex);
   const bot = await testBot(knex, userId, { name: "Shared" });
   const other = await testBot(knex, userId, { name: "Other" });
   // A computer is its chat's (D-197): its id is the chat's.
@@ -204,7 +210,6 @@ test("two servers share one bot computer through the database", async (context) 
     await knex("bots").whereIn("id", [bot.id, other.id]).del();
     await knex("mercbot_servers").whereIn("id", ["integration-A", "integration-B"]).del();
     await knex.destroy();
-    await rm(volume, { recursive: true, force: true });
   });
 
   // Both servers ask at once: the computer runs on one of them, and both see it awake.
@@ -287,8 +292,7 @@ async function awakeComputer(context, name) {
   const log = [];
   const { store } = await volumeFor(context);
   const server = await startServer(knex, context, name, log, store);
-  const userId = (await knex("users").first())?.id;
-  assert.ok(userId, "the test database needs a user row");
+  const userId = await firstUser(knex);
   const bot = await testBot(knex, userId, { name: "Screens" });
   const computerId = String(bot.conversation_id);
   context.after(async () => {
@@ -333,7 +337,7 @@ test("a screen's ticket drives the computer only for the person in control, neve
     await knex("mercbot_servers").where({ id: "driving-A" }).del();
     await knex.destroy();
   });
-  const as = (userId) => requestContextOptions({ user: { id: userId }, workspace: { id: homeId, slug: `home-${homeId}` }, membership: { roleSid: "member" } });
+  const as = (userId) => memberOptions({ userId, homeId });
   const computers = server.computers;
   await listening(server.notices);
   const screenFor = async (userId) => computers.findScreen(await computers.issueTicket(computerId, userId));
@@ -374,8 +378,7 @@ test("a deleted chat's computers go to sleep on whichever server runs them, and 
   const { volume, store } = await volumeFor(context);
   const a = await startServer(knex, context, "removed-A", log, store);
   const b = await startServer(knex, context, "removed-B", log, store);
-  const userId = (await knex("users").first())?.id;
-  assert.ok(userId, "the test database needs a user row");
+  const userId = await firstUser(knex);
   const bot = await testBot(knex, userId, { name: "Gone" });
   const kept = await testBot(knex, userId, { name: "Kept" });
   const computerId = String(bot.conversation_id);
@@ -418,8 +421,7 @@ test("several deleted chats' computers go to sleep with one notice to every serv
   const { volume, store } = await volumeFor(context);
   const a = await startServer(knex, context, "removed-many-A", log, store);
   const b = await startServer(knex, context, "removed-many-B", log, store);
-  const userId = (await knex("users").first())?.id;
-  assert.ok(userId, "the test database needs a user row");
+  const userId = await firstUser(knex);
   const gone = [];
   for (const name of ["One", "Two", "Three", "Four"]) gone.push(await testBot(knex, userId, { name: `Gone ${name}` }));
   context.after(async () => {
@@ -477,7 +479,7 @@ test("a person who takes over a chat's computer holds its bot off until it's han
     await knex("mercbot_servers").where({ id: "control-A" }).del();
     await knex.destroy();
   });
-  const as = (userId) => requestContextOptions({ user: { id: userId }, workspace: { id: homeId, slug: `home-${homeId}` }, membership: { roleSid: "member" } });
+  const as = (userId) => memberOptions({ userId, homeId });
   const computers = server.computers;
   const heard = [];
   server.notices.subscribe("bots", priya, (event) => heard.push(event));
@@ -571,11 +573,9 @@ test("what signs in on a computer is listed with it, newest first: a site a pass
   const knex = await connectTestDatabase();
   const log = [];
   const { store } = await volumeFor(context);
-  const profile = await mkdtemp(path.join(os.tmpdir(), "mb-profile-"));
-  context.after(() => rm(profile, { recursive: true, force: true }));
+  const profile = await tempFolder(context, "mb-profile-");
   const server = await startServer(knex, context, "signins-A", log, store, { profile });
-  const userId = (await knex("users").first())?.id;
-  assert.ok(userId, "the test database needs a user row");
+  const userId = await firstUser(knex);
   const bot = await testBot(knex, userId, { name: "Signer" });
   const computerId = String(bot.conversation_id);
   context.after(async () => {
@@ -630,7 +630,7 @@ test("what signs in on a computer is listed with it, newest first: a site a pass
 // first (computerManager's teardown), keeps the refusal as the reason.
 test("refused, a coding run doesn't start: its computer can't open its time", async (context) => {
   const knex = await connectTestDatabase();
-  const volume = await mkdtemp(path.join(os.tmpdir(), "mercbot-volume-"));
+  const { store } = await volumeFor(context);
   const notices = createNotices({ knex });
   const opened = [];
   const PAUSED = "This home's work is paused.";
@@ -641,17 +641,12 @@ test("refused, a coding run doesn't start: its computer can't open its time", as
       throw refuseWork(PAUSED, { code: "work_paused" });
     }
   };
-  const files = {
-    store: createFileStore({ root: "", fallback: volume, ownStorage: async () => null, settle: async () => {}, explain: async () => {} }),
-    shell: { available: () => false, detach: async () => {} },
-    media: NO_CHECKS
-  };
   const computers = createComputers({
-    ...(await computerParts(knex, context)), env: { ...testServerEnv(), MERCBOT_SERVER_ID: "integration-refused" }, notices, files, meter: createMeter({ recorder }), placement: PLACE_HERE
+    ...(await computerParts(knex, context)), env: { ...testServerEnv(), MERCBOT_SERVER_ID: "integration-refused" }, notices, files: filesWithoutShell(store),
+    meter: createMeter({ recorder }), placement: PLACE_HERE
   });
   await computers.register({ address: "127.0.0.1", port: 9 });
-  const userId = (await knex("users").first())?.id;
-  assert.ok(userId, "the test database needs a user row");
+  const userId = await firstUser(knex);
   const bot = await testBot(knex, userId, { name: "Coder" });
   const computerId = String(bot.conversation_id);
   context.after(async () => {
@@ -660,7 +655,6 @@ test("refused, a coding run doesn't start: its computer can't open its time", as
     await knex("bots").where({ id: bot.id }).del();
     await knex("mercbot_servers").where({ id: "integration-refused" }).del();
     await knex.destroy();
-    await rm(volume, { recursive: true, force: true });
   });
 
   const start = { action: "start", tool: "claude-code", folder: "/files/chat/website", brief: "Fix the menu on small screens." };
@@ -669,7 +663,7 @@ test("refused, a coding run doesn't start: its computer can't open its time", as
   // Its state is recorded as it changes, without the wake waiting for the write: the row the claim made reads asleep
   // already, so this waits for the refusal's reason, written after waking.
   const recorded = () => knex("chat_computers").where({ conversation_id: computerId }).first("state", "error");
-  for (const deadline = Date.now() + 5000; (await recorded())?.error !== PAUSED && Date.now() < deadline;) await new Promise((resolve) => setTimeout(resolve, 50));
+  await until(async () => (await recorded())?.error === PAUSED, "The refusal's reason recorded");
   assert.deepEqual(await recorded(), { state: "asleep", error: PAUSED }, "it stays asleep, saying why");
 });
 
@@ -708,14 +702,13 @@ test("a computer's time awake is recorded for its chat's leader as each block re
       shutdown: async () => {}
     };
   };
-  const files = { store: (await volumeFor(context)).store, media: NO_CHECKS, shell: { available: () => false, detach: async () => {} } };
+  const { store } = await volumeFor(context);
   const computers = createComputers({
-    ...(await computerParts(knex, context)), env: { ...testServerEnv(), MERCBOT_SERVER_ID: "integration-time" }, notices, files,
+    ...(await computerParts(knex, context)), env: { ...testServerEnv(), MERCBOT_SERVER_ID: "integration-time" }, notices, files: filesWithoutShell(store),
     meter: createMeter({ recorder }), placement: PLACE_HERE, createManager: desktops
   });
   await computers.register({ address: "127.0.0.1", port: 9 });
-  const userId = (await knex("users").first())?.id;
-  assert.ok(userId, "the test database needs a user row");
+  const userId = await firstUser(knex);
   const [slept, left] = [await testBot(knex, userId, { name: "Sleeper" }), await testBot(knex, userId, { name: "Stayer" })];
   context.after(async () => {
     await computers.shutdown();
@@ -740,7 +733,7 @@ test("a computer's time awake is recorded for its chat's leader as each block re
 
 test("a server shut down while it registers starts nothing after: it hears no notices, keeps no timer and leaves no row", async (context) => {
   const knex = await connectTestDatabase();
-  const volume = await mkdtemp(path.join(os.tmpdir(), "mercbot-volume-"));
+  const { store } = await volumeFor(context);
   const real = createNotices({ knex });
   const subscribed = [];
   const notices = {
@@ -751,19 +744,14 @@ test("a server shut down while it registers starts nothing after: it hears no no
     }
   };
   const clock = moduleClock(context, "computer/src/server/computers.js");
-  const files = {
-    store: createFileStore({ root: "", fallback: volume, ownStorage: async () => null, settle: async () => {}, explain: async () => {} }),
-    shell: { available: () => false, detach: async () => {} },
-    media: NO_CHECKS
-  };
   const computers = createComputers({
-    ...(await computerParts(knex, context)), env: { ...testServerEnv(), MERCBOT_SERVER_ID: "integration-closing" }, notices, files, meter: createMeter({ recorder: FREE_RECORDER }), placement: PLACE_HERE
+    ...(await computerParts(knex, context)), env: { ...testServerEnv(), MERCBOT_SERVER_ID: "integration-closing" }, notices, files: filesWithoutShell(store),
+    meter: createMeter({ recorder: FREE_RECORDER }), placement: PLACE_HERE
   });
   context.after(async () => {
     await real.close();
     await knex("mercbot_servers").where({ id: "integration-closing" }).del();
     await knex.destroy();
-    await rm(volume, { recursive: true, force: true });
   });
 
   // Closed soon after it listened: its shutdown starts while register waits on its first query, as an async function
@@ -780,21 +768,16 @@ test("a server shut down while it registers starts nothing after: it hears no no
 // process for the pool's minute (a test file's process outlived its last test so).
 test("a server's shutdown waits for the registration it cut short, so none of its writes outlives the server", async (context) => {
   const knex = await connectTestDatabase();
-  const volume = await mkdtemp(path.join(os.tmpdir(), "mercbot-volume-"));
+  const { store } = await volumeFor(context);
   const notices = createNotices({ knex });
-  const files = {
-    store: createFileStore({ root: "", fallback: volume, ownStorage: async () => null, settle: async () => {}, explain: async () => {} }),
-    shell: { available: () => false, detach: async () => {} },
-    media: NO_CHECKS
-  };
   const computers = createComputers({
-    ...(await computerParts(knex, context)), env: { ...testServerEnv(), MERCBOT_SERVER_ID: "integration-waiting" }, notices, files, meter: createMeter({ recorder: FREE_RECORDER }), placement: PLACE_HERE
+    ...(await computerParts(knex, context)), env: { ...testServerEnv(), MERCBOT_SERVER_ID: "integration-waiting" }, notices, files: filesWithoutShell(store),
+    meter: createMeter({ recorder: FREE_RECORDER }), placement: PLACE_HERE
   });
   context.after(async () => {
     await notices.close();
     await knex("mercbot_servers").where({ id: "integration-waiting" }).del();
     await knex.destroy();
-    await rm(volume, { recursive: true, force: true });
   });
 
   // Another session holds the computers' table, so register waits where it puts this server's computers to sleep.
@@ -807,7 +790,7 @@ test("a server's shutdown waits for the registration it cut short, so none of it
   assert.equal(await waiting(), 1, "register waits on the table");
   const shut = computers.shutdown().then(() => order.push("shut"));
   // A shutdown that doesn't wait ends meanwhile; one that waits can't.
-  await Promise.race([shut, new Promise((resolve) => setTimeout(resolve, 500))]);
+  await within(shut, 500);
   await holder.commit();
   await Promise.all([registering, shut]);
   assert.deepEqual(order, ["registered", "shut"], "the shutdown ends after the registration it cut short");
@@ -820,8 +803,7 @@ test("a server's shutdown waits for the registration it cut short, so none of it
 test("a computer's states are recorded in the order they change, even when the first write is slowest", async (context) => {
   const knex = await connectTestDatabase();
   const { resources, systemContext } = await computerParts(knex, context);
-  const userId = (await knex("users").first())?.id;
-  assert.ok(userId, "the test database needs a user row");
+  const userId = await firstUser(knex);
   const bot = await testBot(knex, userId, { name: "Ordered" });
   context.after(async () => {
     await knex("bots").where({ id: bot.id }).del();
@@ -856,8 +838,7 @@ test("a computer's states are recorded in the order they change, even when the f
 test("a copy that says where computers run passes them to the servers it chooses", async (context) => {
   const knex = await connectTestDatabase();
   const log = [];
-  const volume = await mkdtemp(path.join(os.tmpdir(), "mercbot-volume-"));
-  const store = createFileStore({ root: "", fallback: volume, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  const { store } = await volumeFor(context);
   const hosts = new Set(["placement-A", "placement-B"]);
   let open = true;
   const placement = {
@@ -872,7 +853,7 @@ test("a copy that says where computers run passes them to the servers it chooses
   const web = await startServer(knex, context, "placement-web", log, store, { placement, events: listener });
   const a = await startServer(knex, context, "placement-A", log, store, { placement });
   const b = await startServer(knex, context, "placement-B", log, store, { placement });
-  const userId = (await knex("users").first())?.id;
+  const userId = await firstUser(knex);
   const first = await testBot(knex, userId, { name: "Placed" });
   const second = await testBot(knex, userId, { name: "Placed too" });
   context.after(async () => {
@@ -880,7 +861,6 @@ test("a copy that says where computers run passes them to the servers it chooses
     await knex("bots").whereIn("id", [first.id, second.id]).del();
     await knex("mercbot_servers").whereIn("id", ["placement-web", "placement-A", "placement-B"]).del();
     await knex.destroy();
-    await rm(volume, { recursive: true, force: true });
   });
   const holder = async (bot) => (await knex("chat_computers").where({ conversation_id: String(bot.conversation_id) }).first())?.server_id;
 
@@ -1000,7 +980,7 @@ test("a refusal on the server running a computer reaches the server that asked w
   const placement = { secret: "refusal-secret-for-the-integration-test", choose: async () => "refusal-A" };
   const web = await startServer(knex, context, "refusal-web", log, store, { placement });
   const a = await startServer(knex, context, "refusal-A", log, store, { placement });
-  const userId = (await knex("users").first())?.id;
+  const userId = await firstUser(knex);
   const bot = await testBot(knex, userId, { name: "Refuses" });
   const computerId = String(bot.conversation_id);
   context.after(async () => {

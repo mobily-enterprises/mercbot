@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { appsHome } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
-import { oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
+import { asMember, asOwner, oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
 
 // Learn to program, remade on the ready-made pieces with Make your own LLM folded in: an app made from the old template
 // (one screen of courses, its own styled lesson and quiz pages) takes the new version with Has updates and keeps every
@@ -11,7 +11,7 @@ import { oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
 const BEFORE = await templateBefore("learnToProgramTemplateBefore.json");
 
 test("an app on the old Learn to program takes the new one, keeps its courses and progress, and gains the LLM course", async (context) => {
-  const { home, ctx, app, takeUpdate } = await oldTemplateApp(context, { key: "learn_to_program", slug: "l2p-update", before: BEFORE });
+  const { home, ctx, takeUpdate, records, query } = await oldTemplateApp(context, { key: "learn_to_program", slug: "l2p-update", before: BEFORE });
   const { gate } = home.apps;
   const course = await gate.create(ctx, "prog_courses", { goal: "Make a quiz game", title: "Python for games", language: "Python", status: "Ready", started: "2026-06-01" });
   const unit = await gate.create(ctx, "prog_units", { course: course.id, position: 1, title: "Basics" });
@@ -20,13 +20,11 @@ test("an app on the old Learn to program takes the new one, keeps its courses an
   await gate.create(ctx, "prog_progress", { course: course.id, lesson: first.id, code: "x = 1", done: true, tries: 2, finished: "2026-06-02T10:00:00.000Z" });
   const question = await gate.create(ctx, "prog_questions", { lesson: second.id, position: 1, question: "What repeats?", choice_a: "A loop", choice_b: "A name", answer: "A", why: "A loop runs again." });
   const tables = ["prog_courses", "prog_units", "prog_lessons", "prog_progress", "prog_questions"];
-  const read = async () => Object.fromEntries(await Promise.all(tables.map(async (table) => [table, (await gate.read(ctx, table)).records])));
-  const before = await read();
+  const before = await records(tables);
 
   const result = await takeUpdate();
   assert.deepEqual(result, { updated: true, forked: false }, JSON.stringify(result));
-  assert.deepEqual(await read(), before, "every course, lesson and progress exactly as it was");
-  const query = async (screen, name, params = {}) => (await home.apps.runtime.query(ctx, { slug: app.slug, screen, query: name, params })).records;
+  assert.deepEqual(await records(tables), before, "every course, lesson and progress exactly as it was");
   // Courses: each with the lessons done, and where to carry on: the first lesson not done.
   assert.deepEqual((await query("learn", "prog_courses_shown")).map((row) => [row.title, row.done, row.lessons]), [["Python for games", 1, 2]]);
   assert.deepEqual((await query("learn", "carry")).map((row) => [row.title, row.course_title]), [["Loops", "Python for games"]]);
@@ -42,24 +40,13 @@ test("an app on the old Learn to program takes the new one, keeps its courses an
   assert.deepEqual([lessons[0].title, lessons[0].unit, lessons[0].state], ["Lists and loops", "Code basics", "New"]);
 });
 
-/** Kim, a member of the home beside its owner, and her gate ctx. */
-async function kimIn(home, cleanup) {
-  const stamp = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
-  const [kim] = await home.knex("users").insert({ auth_provider: "test", auth_provider_user_sid: `kim-${stamp}`, email: `kim-${stamp}@example.com`, username: `kim${stamp}`, display_name: "Kim" }).returning("id");
-  const kimId = String(kim.id ?? kim);
-  cleanup.after(() => home.knex("users").where({ id: kimId }).del());
-  await home.knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: kimId, role_sid: "member", status: "active" });
-  return { options: home.memberOptions(kimId, home.workspace, { role: "member", permissions: [] }), actor: { type: "person", id: kimId, name: "Kim" }, via: { kind: "data" } };
-}
-
 // A person has one progress in a lesson and one answer to a question (each person's own, D-145), so two taps at once on
 // a lesson or an answer, both finding none yet, make one: the lesson and the question are unique among each person's own
 // (D-218), and another person's are theirs.
 test("Learn to program keeps one progress in a lesson and one answer to a question for each person, however fast they tap", async (context) => {
   const cleanup = cleanupStack(context);
   const home = await appsHome(cleanup, { slug: "l2p-once" });
-  await home.knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: home.userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
-  const ctx = home.ctx({ type: "person", id: String(home.userId), name: "Pat" });
+  const ctx = await asOwner(home);
   const { app } = await home.apps.installTemplate(ctx, "learn_to_program");
   await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
   const { gate } = home.apps;
@@ -74,7 +61,7 @@ test("Learn to program keeps one progress in a lesson and one answer to a questi
 
   assert.deepEqual(outcome(await twice(ctx, "prog_progress", progress)), ["apps_link_unique_taken: Lesson: that record already has one, and it can have only one.", "made"]);
   assert.deepEqual(outcome(await twice(ctx, "prog_answers", answer)), ["apps_link_unique_taken: Question: that record already has one, and it can have only one.", "made"]);
-  const kim = await kimIn(home, cleanup);
+  const kim = await asMember(home, cleanup, "Kim");
   assert.deepEqual(outcome(await twice(kim, "prog_progress", progress)), ["apps_link_unique_taken: Lesson: that record already has one, and it can have only one.", "made"]);
   assert.deepEqual([(await gate.read(ctx, "prog_progress")).records.length, (await gate.read(kim, "prog_progress")).records.length], [1, 1]);
 });

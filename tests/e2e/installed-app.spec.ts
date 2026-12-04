@@ -38,6 +38,13 @@ async function standInPush(page: Page, permission: "default" | "granted" = "defa
   }, permission);
 }
 
+/** The home's shell, reloaded until its service worker serves the page. */
+async function shellUnderWorker(page: Page) {
+  await openShell(page);
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+}
+
 /** Settings → Notifications, a section of its own (UX pass). */
 async function openNotifications(page: Page) {
   await openShell(page, "?settings=notifications");
@@ -269,9 +276,7 @@ test.describe("notifications", () => {
 
 test("a notification opens its chat, in the window already open", async ({ page, context }) => {
   const chat = await directChat(page, String((await (await homeApi(page)).get("/bots")).bots[0].id));
-  await openShell(page);
-  await page.reload();
-  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+  await shellUnderWorker(page);
   const worker = context.serviceWorkers()[0] ?? await context.waitForEvent("serviceworker");
   // The worker's notificationclick, as the device calls it when the person opens the notification.
   await worker.evaluate((url) => {
@@ -286,9 +291,7 @@ test("a notification opens its chat, in the window already open", async ({ page,
 test("what another app shares goes to the chat chosen, in its message box", async ({ page }) => {
   const bot = (await (await homeApi(page)).get("/bots")).bots[0];
   const chat = await directChat(page, String(bot.id));
-  await openShell(page);
-  await page.reload();
-  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+  await shellUnderWorker(page);
   // Another app's share: a form posted to /share, as the device sends it to the installed app.
   await page.evaluate(() => {
     const form = Object.assign(document.createElement("form"), { method: "POST", action: "/share", enctype: "multipart/form-data" });

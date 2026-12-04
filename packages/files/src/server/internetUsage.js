@@ -191,6 +191,14 @@ export function createInternetUsage({ internetDays, internetMinutes, systemConte
     const usedToday = (day) => (known?.day === day ? known.bytes : 0) + inFlight + waitingBytes();
 
     const anyWaiting = () => Boolean(waitingBytes() || waiting.connections);
+    /** The bot's minute is spent: the connection is refused, saying when it may try again. */
+    const minuteRefusal = (at) => ({ status: "429 Too Many Requests", key: "minute", message: minuteMessage(limits.perMinute, at) });
+
+    /** What's waiting is written now once `flushBytes` have gathered (unless writes are pausing after a failure), else later. */
+    function writeSoon() {
+      if (waitingBytes() >= flushBytes && !pausing) write();
+      else later();
+    }
 
     /** Writes what's waiting, one write at a time: resolves to whether it was written. */
     function write() {
@@ -215,8 +223,7 @@ export function createInternetUsage({ internetDays, internetMinutes, systemConte
       }).finally(() => {
         writing = null;
         inFlight = 0;
-        if (waitingBytes() >= flushBytes && !pausing) write();
-        else later();
+        writeSoon();
       });
       return writing;
     }
@@ -245,7 +252,7 @@ export function createInternetUsage({ internetDays, internetMinutes, systemConte
         if (usedToday(day) >= limits.homeDay) return { status: "403 Forbidden", key: "day", message: dayMessage(limits.homeDay, at, "refused") };
         if (bot) {
           const minute = Math.floor(at.getTime() / MINUTE_MS);
-          if (refusedIn === minute) return { status: "429 Too Many Requests", key: "minute", message: minuteMessage(limits.perMinute, at) };
+          if (refusedIn === minute) return minuteRefusal(at);
           if (lease.minute !== minute) lease = { minute, left: 0, size: 0 };
           if (!lease.left) {
             const wanted = Math.min(LEASE_MOST, Math.max(1, lease.size * 2));
@@ -255,7 +262,7 @@ export function createInternetUsage({ internetDays, internetMinutes, systemConte
             });
             if (!got) {
               refusedIn = minute;
-              return { status: "429 Too Many Requests", key: "minute", message: minuteMessage(limits.perMinute, at) };
+              return minuteRefusal(at);
             }
             if (lease.minute === minute) {
               lease.left += got;
@@ -272,8 +279,7 @@ export function createInternetUsage({ internetDays, internetMinutes, systemConte
       add(bytesIn, bytesOut) {
         waiting.bytesIn += bytesIn;
         waiting.bytesOut += bytesOut;
-        if (waitingBytes() >= flushBytes && !pausing) write();
-        else later();
+        writeSoon();
         const at = now();
         return known?.day === dayOf(at) && usedToday(known.day) > limits.homeDay ? dayMessage(limits.homeDay, at, "ended") : null;
       },

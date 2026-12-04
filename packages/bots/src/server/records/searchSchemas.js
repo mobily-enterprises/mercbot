@@ -1,3 +1,4 @@
+import { likeLiteral } from "@local/account/like-literal";
 // The filters the bots' repositories read by beyond each table's own search fields (records/tableResources.js): id
 // lists, id bounds and the few values kept inside a message body. Server-only: they go in BotRecordsFeature's owns.
 
@@ -26,7 +27,7 @@ const bodyText = (compare) => Object.freeze({
 });
 
 /** Text as LIKE matches it as written: its own wildcards (and the escape) match themselves. */
-const likeText = (text) => String(text).trim().replace(/[\\%_]/gu, (char) => `\\${char}`);
+const likeText = (text) => likeLiteral(String(text).trim());
 
 /**
  * The chats whose name matches `patternOf(text)` (ILIKE, in any case) as a person sees it: a room by its title, a direct
@@ -126,7 +127,7 @@ export const CHAT_PERSON_SEARCH = Object.freeze({
   }),
   // Places in chats whose title has the typed letters in order, in any case (the search palette's loose match).
   inTitled: inChats("string", (chats, column, text) => {
-    const letters = [...String(text).trim()].map((letter) => letter.replace(/[\\%_]/gu, "\\$&"));
+    const letters = [...String(text).trim()].map(likeLiteral);
     chats.whereRaw("?? ilike ?", [column("title"), `%${letters.join("%")}%`]);
   }),
   userIds: idList("userId"),

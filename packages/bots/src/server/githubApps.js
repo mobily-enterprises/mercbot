@@ -1,4 +1,4 @@
-import { ConnectedAppError, cappedBody } from "./connectedApps.js";
+import { ConnectedAppError, cappedBody, hasDotSegment } from "./connectedApps.js";
 
 // Bots using the person's connected GitHub account (D-31): finding and reading issues and pull
 // requests, with their comments, reviews and test results, and commenting once approved. Real
@@ -16,12 +16,11 @@ const headersFor = (key) => ({
 });
 
 /**
- * A path in the API, refused when a segment of it is "." or ".." (a repository, file path or id the model gave): the
- * address would resolve it away and reach another of the account's endpoints with its key.
+ * A path in the API, refused when a segment of it is "." or ".." (a repository, file path or id the model gave: hasDotSegment).
  * @param {string} path
  */
 function apiUrl(path) {
-  if (/(^|\/)(\.|%2e){1,2}(\/|$)/iu.test(String(path).split(/[?#]/u)[0])) {
+  if (hasDotSegment(path)) {
     throw new ConnectedAppError("A repository, path or id can't be \".\" or \"..\".");
   }
   return `${API}${path}`;

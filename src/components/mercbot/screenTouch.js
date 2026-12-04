@@ -4,11 +4,11 @@
 // view zooms by growing the box noVNC fits the desktop into, inside a viewport that scrolls, so a tap at any zoom lands
 // where noVNC reckons it does (a CSS transform would move the picture but not its sums).
 
+import { clamp } from "./shellGeometry.js";
+
 export const MAX_ZOOM = 4;
 const TAP_MOVE = 10;
 const LONG_PRESS_MS = 600;
-
-const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 
 /**
  * The zoom and scroll a pinch gives: the point under the fingers' middle when it started stays under their middle now.

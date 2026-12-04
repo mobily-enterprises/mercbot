@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, readFile, readdir, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { createSyncedTree } from "../../packages/files/src/server/syncedTree.js";
+import { tempFolder } from "../support/tempFolder.mjs";
 
 // A working copy kept in step with remote storage (syncedTree.js, D-91) holds the links a bot's command made there
 // (`ln -s ../../2/shared /files/shared/away`), which lead on this server wherever their text says: another home's folder.
@@ -40,8 +40,7 @@ function memoryRemote(files) {
 }
 
 test("a pull never fetches a file or makes a folder through a link in the working copy, and fetches the rest", async (context) => {
-  const root = await mkdtemp(path.join(os.tmpdir(), "mercbot-synced-links-"));
-  context.after(() => rm(root, { recursive: true, force: true }));
+  const root = await tempFolder(context, "mercbot-synced-links-");
   const other = path.join(root, "homes", "2", "shared");
   await mkdir(path.join(root, "homes", "1", "shared"), { recursive: true });
   await mkdir(other, { recursive: true });

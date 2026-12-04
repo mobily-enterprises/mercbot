@@ -5,12 +5,18 @@ import { scriptWrites } from "../../packages/apps/src/shared/listParts.js";
 import { evaluateFormula, useDaySource } from "../../packages/apps/src/shared/formulas.js";
 import { withNamedFormulas } from "../../packages/apps/src/shared/namedFormulas.js";
 import { __testables, templateSummaries } from "../../packages/apps/src/server/templates.js";
-import { CATALOG, needsOf } from "../../packages/apps/src/server/tableCatalog.js";
+import { CATALOG, catalogTablesUsed } from "../../packages/apps/src/server/tableCatalog.js";
 import { expandApp } from "../../packages/apps/src/shared/library.js";
 import { readFileSync, readdirSync } from "node:fs";
 import { APP_ICON_NAMES } from "../../packages/apps/src/shared/appIcons.js";
 
 const { TEMPLATES } = __testables;
+const templateNamed = (key) => TEMPLATES.find((template) => template.key === key);
+/** Each template's summary, as the Templates tab gets it, by its key. */
+const summaryOf = (key) => templateSummaries().find((entry) => entry.key === key);
+/** Every object in a definition's tree (or a part of it), each before those inside it. */
+const objectsIn = (node) => (Array.isArray(node) ? node.flatMap(objectsIn)
+  : node && typeof node === "object" ? [node, ...Object.values(node).flatMap(objectsIn)] : []);
 
 // Every ready-made app passes the same save check as the Builder's apps, against its own tables and the shared tables
 // it uses (D-130) with those they link to, and its sample records only use those tables' fields, each link to another of
@@ -25,13 +31,8 @@ test("each template is a valid app on its own tables", () => {
     assert.ok(APP_ICON_NAMES.includes(template.glyph), `${template.key}: glyph ${template.glyph}`);
     assert.ok(template.audiences?.length && template.audiences.every((key) => AUDIENCES.includes(key)), `${template.key}: audiences`);
     assert.deepEqual(template.audiences, AUDIENCES.filter((key) => template.audiences.includes(key)), `${template.key}: audiences in order`);
-    const shared = new Set();
-    const add = (key) => {
-      if (shared.has(key)) return;
-      shared.add(key);
-      needsOf(CATALOG.get(key)).forEach(add);
-    };
-    (template.uses || []).forEach(add);
+    assert.deepEqual((template.uses || []).filter((key) => !CATALOG.has(key)), [], `${template.key}: uses only catalog tables`);
+    const shared = catalogTablesUsed(template);
     // A table of the template's own with a shared table's key adds its fields to that table, as installing does.
     const sharedTables = [...shared].map((key) => CATALOG.get(key)).map((entry) => {
       const extra = template.tables.find((table) => table.key === entry.key);
@@ -120,42 +121,40 @@ test("each template that has a natural bot in the library comes with it", () => 
 // scripts are, so a template that gains one has a new version; one without a bot keeps the version it had.
 test("a template's version changes when it comes with a bot, and stays the same without one", () => {
   const { templateVersionOf } = __testables;
-  const budget = TEMPLATES.find((template) => template.key === "budget");
+  const budget = templateNamed("budget");
   const { bot: _bot, ...before } = budget;
   assert.notEqual(templateVersionOf(budget), templateVersionOf(before));
   assert.equal(templateVersionOf({ ...budget, bot: "money-check-in" }), templateVersionOf(budget));
-  const journal = TEMPLATES.find((template) => template.key === "journal");
+  const journal = templateNamed("journal");
   assert.equal(templateVersionOf(journal), templateVersionOf({ ...journal, bot: undefined }));
 });
 
 // The Templates tab, and a copy's first-run screens, learn the bot each template comes with (D-148).
 test("each template's summary names the bot it comes with, or none", () => {
-  const byKey = Object.fromEntries(templateSummaries().map((entry) => [entry.key, entry]));
-  assert.deepEqual([byKey.meal_planner.bot, byKey.recipes.bot, byKey.journal.bot], ["weekly-meal-planner", "weekly-meal-planner", null]);
+  assert.deepEqual(["meal_planner", "recipes", "journal"].map((key) => summaryOf(key).bot), ["weekly-meal-planner", "weekly-meal-planner", null]);
 });
 
 // Get BotApps' cards name a template's tables as the home will see them, never their keys (UX pass).
 test("each template's summary names its tables by the names the home will see", () => {
-  const byKey = Object.fromEntries(templateSummaries().map((entry) => [entry.key, entry]));
-  assert.deepEqual(byKey.budget.tableNames, ["Budget categories", "Transactions"]);
-  assert.deepEqual(byKey.todos.tableNames, ["Departments", "To-do lists", "To-dos"]);
+  assert.deepEqual(summaryOf("budget").tableNames, ["Budget categories", "Transactions"]);
+  assert.deepEqual(summaryOf("todos").tableNames, ["Departments", "To-do lists", "To-dos"]);
 });
 
 // The Templates tab learns each template's picture, kinds of use and what its screens do (D-141).
 test("each template's summary carries its picture, kinds of use and what its screens do", () => {
-  const byKey = Object.fromEntries(templateSummaries().map((entry) => [entry.key, entry]));
-  assert.deepEqual([byKey.invoices.icon, byKey.invoices.audiences], ["receipt", ["business"]]);
-  assert.deepEqual(byKey.invoices.abilities, ["lines"], "invoices add up their lines");
-  assert.deepEqual(byKey.event_signups.abilities, ["public", "sends"], "a public page that sends");
-  assert.deepEqual(byKey.staff.abilities, ["private"], "staff records keep salaries in a table meant to be private");
-  assert.ok(templateSummaries().every((entry) => entry.icon !== "star" || TEMPLATES.find((template) => template.key === entry.key).glyph === "star"), "no template falls back to the star");
+  const invoices = summaryOf("invoices");
+  assert.deepEqual([invoices.icon, invoices.audiences], ["receipt", ["business"]]);
+  assert.deepEqual(invoices.abilities, ["lines"], "invoices add up their lines");
+  assert.deepEqual(summaryOf("event_signups").abilities, ["public", "sends"], "a public page that sends");
+  assert.deepEqual(summaryOf("staff").abilities, ["private"], "staff records keep salaries in a table meant to be private");
+  assert.ok(templateSummaries().every((entry) => entry.icon !== "star" || templateNamed(entry.key).glyph === "star"), "no template falls back to the star");
 });
 
 // A course's unit, lesson and quiz are opened by their own ids, which aren't their course's or unit's, so they sit under
 // the app's first screen (D-211), where the rail and the Builder find them; the shell's Up still follows the trail.
 test("Study's and Learn to program's units, lessons and quizzes sit under the first screen", () => {
   const parents = (key, screens) => {
-    const { definition } = TEMPLATES.find((template) => template.key === key);
+    const { definition } = templateNamed(key);
     return Object.fromEntries(screens.map((screen) => [screen, definition.screens[screen].parent]));
   };
   assert.deepEqual(parents("study", ["course", "unit", "lesson", "quiz"]), { course: "learn", unit: "learn", lesson: "learn", quiz: "learn" });
@@ -165,7 +164,7 @@ test("Study's and Learn to program's units, lessons and quizzes sit under the fi
 // Every app has a bot to talk to (D-147): the courses tell theirs how to help, and the most-used templates offer
 // questions on their main screens; the save check above holds each to plain words, at most 4 a screen of 80 characters.
 test("the courses brief their bot, and the most-used templates suggest questions on their main screens", () => {
-  const named = (key) => TEMPLATES.find((template) => template.key === key).definition;
+  const named = (key) => templateNamed(key).definition;
   for (const key of ["study", "learn_to_program"]) {
     assert.ok(named(key).brief?.includes("hint before an answer"), `${key}: its bot gives hints before answers`);
   }
@@ -189,7 +188,7 @@ test("the courses brief their bot, and the most-used templates suggest questions
 
 // Study's bookshelf says where each book is: a book whose file is in but not read yet says so, never that it waits for one.
 test("Study tells a book waiting for its file from one whose file is being opened", () => {
-  const study = TEMPLATES.find((template) => template.key === "study");
+  const study = templateNamed("study");
   const functions = withNamedFormulas(study.definition.formulas, null);
   const state = (status, file) => evaluateFormula({}, `=book_state("${status}", 0.0, 0.0, "${file}")`, {}, functions);
   assert.equal(state("Waiting", ""), "Waiting for its file");
@@ -205,7 +204,7 @@ test("Study tells a book waiting for its file from one whose file is being opene
 // list opening its thing's page or dialog and adding from a FAB. Its bot's tools are the functions its screens run, so
 // the app and Pantry say the same. Its screens are the platform's layouts (D-170): Running low and Got today in the
 // list's supporting pane, an item's and a shop's Edit and Remove in the bar's actions.
-const shoppingTemplate = () => TEMPLATES.find((template) => template.key === "shopping_list");
+const shoppingTemplate = () => templateNamed("shopping_list");
 /** Shopping as it runs: its records and record pieces as the parts they stand for (D-177). */
 const shoppingRunning = () => ({ ...shoppingTemplate(), definition: expandApp(shoppingTemplate().definition, [...CATALOG.values()]) });
 /** Every part of a list of parts, those inside others (a row, the supporting pane, the bar's actions) included. */
@@ -360,14 +359,7 @@ test("Shopping's fields name themselves, their examples in hints and their units
   const { definition } = shoppingRunning();
   const add = partOf(definition.screens.list, (part) => part.type === "input");
   assert.deepEqual([add.label, add.hint], ["Add to the list", 'Like "2 milk" or "milk x2"']);
-  const entries = [];
-  const walk = (node) => {
-    if (Array.isArray(node)) return node.forEach(walk);
-    if (!node || typeof node !== "object") return;
-    if (node.type === "form") for (const entry of node.fields || []) if (typeof entry === "object") entries.push(entry);
-    Object.values(node).forEach(walk);
-  };
-  walk(definition.screens);
+  const entries = objectsIn(definition.screens).filter((node) => node.type === "form").flatMap((form) => (form.fields || []).filter((entry) => typeof entry === "object"));
   const of = (field) => [...new Set(entries.filter((entry) => entry.field === field).map((entry) => JSON.stringify([entry.label, entry.hint, entry.suffix])))];
   assert.deepEqual(of("distance"), [JSON.stringify(["Distance to the tills", undefined, "m"])]);
   assert.deepEqual(of("preference"), [JSON.stringify(["Preference", "1 is your first choice", undefined])]);
@@ -412,7 +404,7 @@ test("Shopping's style leaves width and margins to the platform", () => {
 // Scripts know the home's day (D-166, amended): Shopping's and Meal planner's read today(), and their tests give theirs.
 test("Shopping's and Meal planner's scripts read the home's day from today(), never from their input", () => {
   for (const key of ["shopping_list", "meal_planner"]) {
-    const template = TEMPLATES.find((entry) => entry.key === key);
+    const template = templateNamed(key);
     for (const script of template.scripts) {
       assert.ok(!/input\.today|todayOf|new Date\(\)/u.test(script.code), `${key}.${script.key} reads today()`);
       for (const check of script.tests) assert.ok(!Object.hasOwn(check.input || {}, "today"), `${key}.${script.key}: ${check.name}`);
@@ -422,7 +414,7 @@ test("Shopping's and Meal planner's scripts read the home's day from today(), ne
 });
 
 test("Meal planner adds to Shopping's list, finding or making the item by name", () => {
-  const meals = TEMPLATES.find((template) => template.key === "meal_planner");
+  const meals = templateNamed("meal_planner");
   assert.deepEqual(meals.uses, ["shopping_wants", "shopping_purchases"]);
   assert.deepEqual(meals.tables.find((table) => table.key === "shopping_wants").fields, [{ key: "meal", type: "link", label: "For meal", target: "meals" }]);
   const onMeal = meals.definition.screens.meal.content.find((part) => part.type === "input");
@@ -443,7 +435,7 @@ test("Meal planner adds to Shopping's list, finding or making the item by name",
 // started today, and Budget's month a category, as their Settings screens do; Contact form's inbox, empty, says what
 // fills it rather than that every enquiry is answered.
 const homeOf = (key) => {
-  const template = TEMPLATES.find((entry) => entry.key === key);
+  const template = templateNamed(key);
   const tables = template.tables.map((table) => ({ id: table.key, key: table.key, label: table.key, obsolete: false, fields: table.fields.map((field) => ({ id: field.key, key: field.key, label: field.label || field.key, type: field.type, options: field, obsolete: false })) }));
   return expandApp(template.definition, tables).screens[template.definition.home];
 };
@@ -472,11 +464,8 @@ test("Contact form's inbox, before anyone has written, says what fills it", () =
 // the end: a booking dragged to another day without it would end on the day it was first booked.
 test("a calendar of things with a start and an end names both, so moving one moves the whole of it", () => {
   const ENDS = { starts: "ends", start: "end", from: "to", start_date: "end_date" };
-  const calendars = (node) => (Array.isArray(node) ? node.flatMap(calendars) : node && typeof node === "object"
-    ? [...(node.kind === "calendar" ? [node] : []), ...Object.values(node).flatMap(calendars)]
-    : []);
   for (const template of TEMPLATES) {
-    for (const calendar of calendars(template.definition)) {
+    for (const calendar of objectsIn(template.definition).filter((node) => node.kind === "calendar")) {
       const table = template.tables.find((entry) => entry.key === calendar.from) || CATALOG.get(calendar.from);
       const end = ENDS[calendar.date];
       if (end && table?.fields.some((field) => field.key === end)) assert.equal(calendar.end, end, `${template.key}: its ${calendar.from} calendar ends at ${end}`);
@@ -490,7 +479,7 @@ test("Car log and Supplier orders say how far off a date is as part of their sen
   useDaySource(() => "2026-06-08");
   context.after(() => useDaySource(() => null));
   const said = (key, screen, row) => {
-    const { definition } = TEMPLATES.find((template) => template.key === key);
+    const { definition } = templateNamed(key);
     const functions = withNamedFormulas(definition.formulas, null);
     const notices = partOf(definition.screens[screen], (part) => part.notices).notices;
     return notices
@@ -506,7 +495,7 @@ test("Car log and Supplier orders say how far off a date is as part of their sen
     "Service 1 day overdue.",
     "Insurance renewal due today."
   ]);
-  const car = TEMPLATES.find((template) => template.key === "car_log").definition;
+  const car = templateNamed("car_log").definition;
   const next = (service, insurance, tax) => evaluateFormula({}, `=next_thing("${service}", "${insurance}", "${tax}")`, {}, withNamedFormulas(car.formulas, null));
   assert.deepEqual([next("2027-01-20", "", "2026-06-20"), next("2026-06-05", "2026-06-09", "")], ["Tax due in 12 days", "Service 3 days overdue"]);
   const late = { status: "Ordered" };
@@ -519,11 +508,11 @@ test("Car log and Supplier orders say how far off a date is as part of their sen
 // A ready-made app promises only what it does: Appointments sends no email when a booking is confirmed (the client sees
 // it confirmed under My appointments), and Visitor sign-in tells the home's owners and admins, not the host.
 test("Appointments and Visitor sign-in promise only the notices they send", () => {
-  const appointments = TEMPLATES.find((template) => template.key === "appointments");
+  const appointments = templateNamed("appointments");
   assert.equal(appointments.description, "Clients sign in with their email, book a service on a public page and see their own appointments; you see what's coming up and confirm, and they see it confirmed there.");
   const request = appointments.definition.screens.book.content.find((node) => node.type === "form").buttons.find((button) => button.label === "Request appointment");
   assert.deepEqual(request.do.filter((step) => step.notify).map((step) => step.notify), ["Thanks: your request is in. It shows as confirmed here once we've confirmed the time."]);
-  const visitors = TEMPLATES.find((template) => template.key === "visitor_log");
+  const visitors = templateNamed("visitor_log");
   assert.equal(visitors.description, "A sign-in page for the reception tablet: visitors say who they're seeing, and the home's owners and admins are told.");
   assert.deepEqual(visitors.definition.screens.welcome.content.filter((node) => node.type === "text").map((node) => node.value), [
     "Thanks, you're signed in.",
@@ -534,18 +523,10 @@ test("Appointments and Visitor sign-in promise only the notices they send", () =
 // A course can stay at Writing for good when the AI fails after its lessons were queued (the review's Q24), so Plan again
 // is pressable while it writes, a lesson still being written perhaps written twice; only while it plans is it off.
 test("Study's Plan again can be pressed while the course is writing, and not while it plans", () => {
-  const study = TEMPLATES.find((template) => template.key === "study");
+  const study = templateNamed("study");
   const functions = withNamedFormulas(study.definition.formulas, null);
   // Wherever it sits (on the course's Change the course tab), the one button so named.
-  const found = [];
-  const walk = (value) => {
-    if (Array.isArray(value)) value.forEach(walk);
-    else if (value && typeof value === "object") {
-      if (value.type === "button" && value.label === "Plan again") found.push(value);
-      Object.values(value).forEach(walk);
-    }
-  };
-  walk(study.definition.screens);
+  const found = objectsIn(study.definition.screens).filter((node) => node.type === "button" && node.label === "Plan again");
   assert.equal(found.length, 1);
   const [button] = found;
   const off = (status) => evaluateFormula({ form: "map", data: "map" }, button.disabled, { form: { valid: true }, data: { course: { status } } }, functions);
@@ -567,7 +548,7 @@ const valuesOf = (node, key, found = []) => {
 // table do, the status hint says what leaving it empty does, and no suggestion asks its bot to approve, which only a
 // person may.
 test("Publishing desk's buttons say what they do, copying has one name, and no suggestion asks the bot to approve", () => {
-  const desk = TEMPLATES.find((template) => template.key === "content_calendar");
+  const desk = templateNamed("content_calendar");
   const labels = valuesOf(desk.definition, "label");
   for (const label of ["Draft this week's newsletter", "Copy to another channel", "Kinds of channel", "Character limit"]) assert.ok(labels.includes(label), label);
   for (const label of ["Gather the week", "Copy to a channel", "Kinds", "Characters"]) assert.ok(!labels.includes(label), label);
@@ -582,7 +563,7 @@ test("Publishing desk's buttons say what they do, copying has one name, and no s
 // words, not the sandbox's. The Change the course dialog's Plan it again stays apart from the notice's Plan again, which
 // the same screen shows: two buttons of one name there are one too many for its tests.
 test("Learn to program names each action once, and its needs in plain words", () => {
-  const course = TEMPLATES.find((template) => template.key === "learn_to_program");
+  const course = templateNamed("learn_to_program");
   const labels = valuesOf(course.definition, "label");
   for (const label of ["Continue", "Stop"]) assert.ok(!labels.includes(label), label);
   assert.deepEqual(labels.filter((label) => ["Carry on", "Stop the quiz"].includes(label)).sort(), ["Carry on", "Carry on", "Carry on", "Stop the quiz"]);
@@ -596,7 +577,7 @@ test("Learn to program names each action once, and its needs in plain words", ()
 // start due and valid for 30 days (as Make the invoice and Tender do), Drafts and All say what they hold, and making an
 // invoice from a quote says what it made and what's next.
 test("Quotes and invoices start with their 30 days, say what each button does, and say what Make the invoice made", () => {
-  const invoices = TEMPLATES.find((template) => template.key === "invoices");
+  const invoices = templateNamed("invoices");
   const { screens } = invoices.definition;
   const labels = valuesOf(invoices.definition, "label");
   assert.ok(labels.includes("Mark as accepted") && !labels.includes("Accepted"));
@@ -612,7 +593,7 @@ test("Quotes and invoices start with their 30 days, say what each button does, a
 // The UX pass: an event added on Today or Agenda starts now, so it shows there; a Google calendar is added with what
 // linking needs in one go; Remove names the event it removes; and the linking message counts in words.
 test("Calendar's events start now, a Google calendar is added whole, and Remove names the event", () => {
-  const calendar = TEMPLATES.find((template) => template.key === "calendar");
+  const calendar = templateNamed("calendar");
   const { screens } = calendar.definition;
   for (const screen of ["day", "upcoming"]) assert.equal(partOf(screens[screen], (part) => part.type === "records").preset.starts, "=now()", screen);
   const calendars = partOf(screens.calendars, (part) => part.type === "records");
@@ -625,28 +606,18 @@ test("Calendar's events start now, a Google calendar is added whole, and Remove 
 // The UX pass: Canary's buttons say what they do (it judges only the mail still waiting, and draws a canary), and its
 // empty lists promise nothing Canary doesn't do.
 test("Canary's buttons say what they do and its empty lists promise only what it does", () => {
-  const canary = TEMPLATES.find((template) => template.key === "canary");
+  const canary = templateNamed("canary");
   const labels = valuesOf(canary.definition, "label");
   for (const label of ["Judge waiting mail", "Draw a canary"]) assert.ok(labels.includes(label), label);
   assert.deepEqual(valuesOf(canary.definition, "empty"), ["Nothing urgent right now: urgent mail shows here within the hour.", "No mail yet: Canary reads your unread Gmail every hour and lists it here."]);
 });
 
 /** A screen part's actions (a record's bar), each with the values its steps set. */
-const actionsIn = (definition) => {
-  const found = [];
-  const walk = (node) => {
-    if (Array.isArray(node)) return node.forEach(walk);
-    if (!node || typeof node !== "object") return;
-    for (const action of Array.isArray(node.actions) ? node.actions : []) {
-      const sets = [];
-      JSON.stringify(action.do || [], (key, value) => (key === "set" && value && typeof value === "object" ? (sets.push(...Object.values(value)), value) : value));
-      found.push({ label: action.label, sets: sets.filter((value) => typeof value === "string" && !value.startsWith("=")) });
-    }
-    Object.values(node).forEach(walk);
-  };
-  walk(definition);
-  return found;
-};
+const actionsIn = (definition) => objectsIn(definition).flatMap((node) => (Array.isArray(node.actions) ? node.actions : [])).map((action) => {
+  const sets = [];
+  JSON.stringify(action.do || [], (key, value) => (key === "set" && value && typeof value === "object" ? (sets.push(...Object.values(value)), value) : value));
+  return { label: action.label, sets: sets.filter((value) => typeof value === "string" && !value.startsWith("=")) };
+});
 
 // The UX pass: a record's buttons sit in its bar as icons named by their labels and in its ⋮ menu, where a bare state
 // ("Paid", "Shipped", "Answered") reads as what the record is, not what the button does. Each says what it does, a
@@ -659,14 +630,13 @@ const REVIEWED = ["appointments", "assets", "budget", "calendar", "canary", "car
 
 test("a ready-made app's record buttons say what they do, never the bare state they set, marking as Mark as", () => {
   for (const key of REVIEWED) {
-    for (const { label, sets } of actionsIn(TEMPLATES.find((template) => template.key === key).definition)) {
+    for (const { label, sets } of actionsIn(templateNamed(key).definition)) {
       assert.ok(!sets.some((value) => value.toLowerCase() === label.toLowerCase()), `${key}: "${label}" is the state it sets`);
       assert.doesNotMatch(label, /^Mark (?!as )|^Cancel it$|^Request it$|^Signed out$|^Not answered$|^Planning it$|^Contacted today$|^Being repaired$|^Gave up$/u, `${key}: "${label}"`);
     }
   }
 });
 
-const templateNamed = (key) => TEMPLATES.find((template) => template.key === key);
 const recordsNames = (key) => valuesOf(templateNamed(key).definition.screens, "name");
 
 // The UX pass: one name for each thing, so the add button and Remove's question say the name the rest of the app does
@@ -715,7 +685,7 @@ test("ready-made apps' words say what's there, and their defaults are what the s
 // due_now hands a publishing bot every approved post (Queued or Typed in) due today or before; a sample's post is
 // someone else's words, so the sample's unposted posts wait as Drafts for the person's tick and never come due.
 test("Content calendar's sample has no approved post, so due_now never hands a publishing bot a sample", () => {
-  const calendar = TEMPLATES.find((template) => template.key === "content_calendar");
+  const calendar = templateNamed("content_calendar");
   const counts = {};
   for (const post of calendar.sample.publishing_posts) counts[post.status] = (counts[post.status] || 0) + 1;
   assert.deepEqual(counts, { Posted: 25, Failed: 1, Draft: 13 });
@@ -727,7 +697,7 @@ test("help's list of ready-made apps says what each app's card says", () => {
   const help = readFileSync(new URL("../../help/apps-templates.md", import.meta.url), "utf8");
   const rows = [...help.matchAll(/^\| \*\*(.+?)\*\* \| (.+?) \| (?:.+?) \|$/gmu)].map(([, name, text]) => [name, text]);
   assert.deepEqual(rows.map(([name]) => name).sort(), TEMPLATES.map((template) => template.name).sort(), "every app once");
-  assert.deepEqual(rows.filter(([name, text]) => templateNamed(TEMPLATES.find((template) => template.name === name).key).description !== text).map(([name]) => name), []);
+  assert.deepEqual(rows.filter(([name, text]) => TEMPLATES.find((template) => template.name === name).description !== text).map(([name]) => name), []);
 });
 
 // Home maintenance's card names its button as the app has it: Done today, not Done.
@@ -771,14 +741,10 @@ test("each section title of a ready-made app's own screens carries its icon", ()
   for (const template of TEMPLATES) {
     for (const [key, screen] of Object.entries(template.definition.screens)) {
       if (screen.public) continue;
-      const walk = (node) => {
-        if (Array.isArray(node)) return node.forEach(walk);
-        if (!node || typeof node !== "object") return;
+      for (const node of objectsIn(screen.content)) {
         if (node.type === "text" && node.size === "title" && !node.icon) bare.push(`${template.key}.${key}: "${node.value}"`);
         if (node.type === "records" && node.label && !node.icon) bare.push(`${template.key}.${key}: records "${node.label}"`);
-        Object.values(node).forEach(walk);
-      };
-      walk(screen.content);
+      }
     }
   }
   assert.deepEqual(bare, []);

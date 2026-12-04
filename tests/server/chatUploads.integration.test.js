@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { text } from "node:stream/consumers";
 import test, { after } from "node:test";
-import { createFileStore } from "../../packages/files/src/server/fileStore.js";
 import { registerRoutes } from "../../packages/files/src/server/registerRoutes.js";
 import { memberOptions, startChatRecords } from "../support/botRecords.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
+import { callRoute, registeredRoutes } from "../support/routeStandIn.mjs";
+import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { xlsxParts, zipOf } from "../support/zipArchive.mjs";
 
@@ -33,7 +33,7 @@ const NOT_HERE = Object.freeze({ status: 404, code: "files_place_not_found" });
 const PICTURE = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(600, 1)]);
 const NOTE = Buffer.from("Bring the oak samples.\n- [ ] call the joiner\n");
 
-/** A home with Anna (owner), Ben and Carla, and its bot Chef; `made` is removed after the test. */
+/** A home with Anna (owner), Ben and Carla, and its bot Chef; the home is removed after the test. */
 async function rossiHome(context) {
   const [anna, ben, carla] = (await knex("users").orderBy("id").limit(3).pluck("id")).map(String);
   assert.ok(carla, "the test database needs three users");
@@ -51,9 +51,7 @@ async function rossiHome(context) {
  */
 async function filesRoutes(context) {
   const { records } = await startChatRecords(knex, context);
-  const volume = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-chat-uploads-"));
-  context.after(() => fs.rm(volume, { recursive: true, force: true }));
-  const store = createFileStore({ root: "", fallback: volume, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  const store = fileStoreIn(await tempFolder(context, "mercbot-chat-uploads-"));
   const checked = [];
   const checker = { verdict: "allow" };
   const media = {
@@ -70,32 +68,15 @@ async function filesRoutes(context) {
       return { fileName: request.upload.name, mimeType: request.upload.type, stream };
     }
   };
-  const routes = new Map();
-  const http = { router: { register: (method, url, _options, handler) => routes.set(`${method} ${url.replace("/api/w/:workspaceSlug/files", "")}`, handler) } };
   const pages = { pathChanged: async () => {} };
   const apps = { pagesOf: async () => ({ pages: [], more: false }) };
-  registerRoutes(http, { files: { store, apps, storage: null, pages, media }, records, uploads });
+  const routes = registeredRoutes((http) => registerRoutes(http, { files: { store, apps, storage: null, pages, media }, records, uploads }));
+  /** A person's request to the files route `route` (its path after /api/w/:workspaceSlug/files): its status and body. */
   async function call(method, route, { homeId, userId, query = {}, body = undefined, upload = undefined }) {
-    const reply = {
-      statusCode: 200,
-      body: undefined,
-      code(status) {
-        this.statusCode = status;
-        return this;
-      },
-      send(sent) {
-        this.body = sent;
-        return this;
-      },
-      header() {
-        return this;
-      }
-    };
     const request = { params: { workspaceSlug: `home-${homeId}` }, query, body, upload, workspace: { id: homeId }, user: { id: userId }, callOptions: async () => memberOptions({ userId, homeId }) };
-    await routes.get(`${method} ${route}`)(request, reply);
-    return { status: reply.statusCode, body: reply.body };
+    return callRoute(routes.get(`${method} /api/w/:workspaceSlug/files${route}`).handler, request, { status: 200 });
   }
-  return { call, store, checked, checker, volume };
+  return { call, store, checked, checker };
 }
 
 test("a person's upload in a chat with others goes in the chat's folder, through the picture check, for everyone there", async (context) => {
@@ -179,8 +160,7 @@ test("an upload never writes through a link a bot's command left in the folder: 
   const { homeId, anna } = await rossiHome(context);
   const talk = await seedChat(knex, { homeId, kind: "public", title: "Talk", people: [anna] });
   // A link a command made (`ln -s`), to a file outside the home's folders that isn't there yet.
-  const outside = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-upload-outside-"));
-  context.after(() => fs.rm(outside, { recursive: true, force: true }));
+  const outside = await tempFolder(context, "mercbot-upload-outside-");
   const uploads = await store.resolve(store.placeFor({ homeId, chatId: talk.id, chatKind: "public" }), "/files/chat/Uploads");
   await fs.mkdir(uploads, { recursive: true });
   await fs.symlink(path.join(outside, "planted.md"), path.join(uploads, "note.md"));

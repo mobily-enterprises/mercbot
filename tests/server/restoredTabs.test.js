@@ -68,43 +68,54 @@ function standInTab(url, front, { done, followed }, { history = [url], name = ur
  * each browser saved as it's put away keeps besides the profile is noted in `saved`, when `noted` has it.
  */
 function wakingWith(tabs, saved, noted) {
-  const pptr = {
-    pages: async () => tabs,
-    newPage: async () => {
-      noted.done.push("new tab");
-      return standInTab("about:blank", 0, noted, { name: "the new tab" });
+  return managerWith({
+    state: { save: async (_computerId, _profile, _url, kept) => noted.saved?.push(kept) },
+    startBrowser: async (computer) => {
+      computer.profile = `/data/computers/bot-${computer.computerId}`;
+      return { cdpUrl: "ws://browser", extensionCdpUrl: "ws://inside", saved };
     },
-    on: () => {},
-    target: () => ({
-      createCDPSession: async () => ({
-        send: async (method, params) => {
-          if (method === "Storage.setCookies") noted.done.push(`cookies ${params.cookies.map((cookie) => cookie.name).join(" ")}`);
-          return { cookies: [] };
-        }
-      })
-    }),
-    close: async () => {},
-    disconnect: () => {}
-  };
+    puppeteer: {
+      pages: async () => tabs,
+      newPage: async () => {
+        noted.done.push("new tab");
+        return standInTab("about:blank", 0, noted, { name: "the new tab" });
+      },
+      on: () => {},
+      target: () => ({
+        createCDPSession: async () => ({
+          send: async (method, params) => {
+            if (method === "Storage.setCookies") noted.done.push(`cookies ${params.cookies.map((cookie) => cookie.name).join(" ")}`);
+            return { cookies: [] };
+          }
+        })
+      }),
+      close: async () => {},
+      disconnect: () => {}
+    }
+  });
+}
+
+/**
+ * A computer manager on stand-ins, with the test's own `state`, `startBrowser` and the browser Puppeteer connects to
+ * (`puppeteer`), and the office apps open now (`openNow`).
+ */
+function managerWith({ state, startBrowser, puppeteer, openNow = async () => [] }) {
   return createComputerManager({
     env: {},
     changed: () => {},
     store: async () => "",
-    state: { save: async (_computerId, _profile, _url, kept) => noted.saved?.push(kept) },
-    apps: { launchers: async () => [], closed: async () => {}, command: async () => [], openNow: async () => [], openAgain: () => null },
+    state,
+    apps: { launchers: async () => [], closed: async () => {}, command: async () => [], openNow, openAgain: () => null },
     browser: async () => null,
     cdp: { route: () => ({ browserUrl: async () => "", close: () => {} }) },
     coding: { stop: async () => {}, running: () => false },
     withTime: (_computerId, start) => start(),
     noted: () => {},
-    startBrowser: async (computer) => {
-      computer.profile = `/data/computers/bot-${computer.computerId}`;
-      return { cdpUrl: "ws://browser", extensionCdpUrl: "ws://inside", saved };
-    },
+    startBrowser,
     libraries: async () => ({
       localBrowser: { connect: async () => ({ close: async () => {} }) },
       Stagehand: { create: async () => ({ close: async () => {} }) },
-      puppeteer: { connect: async () => pptr }
+      puppeteer: { connect: async () => puppeteer }
     })
   });
 }
@@ -224,10 +235,7 @@ test("an awake computer's cookies, open tabs, open apps and the bot's tab are sn
   const noted = { done: [], followed: [] };
   const snapshots = [];
   const tabs = [standInTab("https://ads.example/reports", 2, noted)];
-  const manager = createComputerManager({
-    env: {},
-    changed: () => {},
-    store: async () => "",
+  const manager = managerWith({
     state: {
       save: async () => {},
       snapshot: async (computerId, taken) => {
@@ -235,35 +243,18 @@ test("an awake computer's cookies, open tabs, open apps and the bot's tab are sn
         return `held-${snapshots.length}`;
       }
     },
-    apps: {
-      launchers: async () => [],
-      closed: async () => {},
-      command: async () => [],
-      openNow: async () => [{ app: "word", file: "/files/chat/notes.docx" }],
-      openAgain: () => null
-    },
-    browser: async () => null,
-    cdp: { route: () => ({ browserUrl: async () => "", close: () => {} }) },
-    coding: { stop: async () => {}, running: () => false },
-    withTime: (_computerId, start) => start(),
-    noted: () => {},
+    openNow: async () => [{ app: "word", file: "/files/chat/notes.docx" }],
     startBrowser: async (computer) => {
       computer.profile = "/data/computers/bot-8";
       return { cdpUrl: "ws://browser", extensionCdpUrl: "ws://inside", saved: { cookies: [], url: "" } };
     },
-    libraries: async () => ({
-      localBrowser: { connect: async () => ({ close: async () => {} }) },
-      Stagehand: { create: async () => ({ close: async () => {} }) },
-      puppeteer: {
-        connect: async () => ({
-          pages: async () => tabs,
-          on: () => {},
-          target: () => ({ createCDPSession: async () => ({ send: async () => ({ cookies: [{ name: "session", value: "1" }] }) }) }),
-          close: async () => {},
-          disconnect: () => {}
-        })
-      }
-    })
+    puppeteer: {
+      pages: async () => tabs,
+      on: () => {},
+      target: () => ({ createCDPSession: async () => ({ send: async () => ({ cookies: [{ name: "session", value: "1" }] }) }) }),
+      close: async () => {},
+      disconnect: () => {}
+    }
   });
   context.after(() => manager.shutdown());
   await manager.wake("8");

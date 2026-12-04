@@ -5,6 +5,7 @@ import { createVuetify } from "vuetify";
 import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
+import { textOf } from "./ssrRendered.js";
 
 // A template's page and its share page (D-43): while the template is read they hold its shape, so nothing jumps when it
 // comes; a template that isn't there says so with the way to the gallery; and the Mercbot team's mark beside "by
@@ -32,12 +33,11 @@ async function render(page, state = {}) {
   app.mixin({ serverPrefetch() { if (this.$.type === page) Object.assign(this.$.setupState, state); } });
   return (await renderToString(app)).replaceAll("&#39;", "'").replace(/ data-v-[0-9a-f]+|<!--[[\]]*-->/gu, "");
 }
-const words = (html) => html.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim();
 
 describe("a template's page", () => {
   it("holds the template's shape while it's read, and says what's loading to a screen reader", async () => {
     const html = await render(TemplatePage);
-    expect([words(html), /<div[^>]*v-skeleton-loader[^>]*aria-?label="Loading the template"/u.test(html), html.includes("Loading…")])
+    expect([textOf(html), /<div[^>]*v-skeleton-loader[^>]*aria-?label="Loading the template"/u.test(html), html.includes("Loading…")])
       .toEqual(["Mercbot", true, false]);
   });
 
@@ -52,7 +52,7 @@ describe("a template's page", () => {
   it("names what the bot may use from outside Mercbot Connected apps, never Apps, the home's own apps' name", async () => {
     const html = await render(TemplatePage, { template: PANTRY });
     const menu = /<nav class="mb-tcontents__menu"[\s\S]*?<\/nav>/u.exec(html)?.[0] || "";
-    expect(words(menu)).toBe("Instructions What it's told to do Skills Playbooks it can run Routines Jobs it runs on its own Connected apps What it can use");
+    expect(textOf(menu)).toBe("Instructions What it's told to do Skills Playbooks it can run Routines Jobs it runs on its own Connected apps What it can use");
   });
 
   // Its Add opens Mercbot with the template chosen, where Add bots shows all of it and the note that it may act on the
@@ -67,7 +67,7 @@ describe("a template's page", () => {
   it("says a template that isn't there isn't, with the way to every template", async () => {
     const html = await render(TemplatePage, { failed: "There's no bot template here." });
     const main = /<main[\s\S]*<\/main>/u.exec(html)?.[0] || "";
-    expect([words(main), main.includes('href="/templates"')]).toEqual(["There's no bot template here. See every bot template", true]);
+    expect([textOf(main), main.includes('href="/templates"')]).toEqual(["There's no bot template here. See every bot template", true]);
   });
 });
 
@@ -81,7 +81,7 @@ describe("a template's share page", () => {
   // card offers Add to Mercbot and nothing that leads nowhere (UX pass).
   it("offers adding the bot, with no account to create and no terms of use, which a person's own copy hasn't", async () => {
     const html = await render(TemplateShare, { template: PANTRY });
-    expect(words(html)).toBe([
+    expect(textOf(html)).toBe([
       "Mercbot Pantry Plans the week's dinners. Made by the Mercbot team. Once added, it may act on your behalf with the apps you",
       "connect, and it always asks before sending anything. You'll see everything it's told to do before you add it. Add to Mercbot"
     ].join(" "));
@@ -90,6 +90,6 @@ describe("a template's share page", () => {
 
   it("says a bot that isn't at the link isn't, with the way to the gallery, and no invitation to come back to it", async () => {
     const html = await render(TemplateShare, { failed: "There's no bot at this link. It may have been removed." });
-    expect([words(html), html.includes('href="/templates"')]).toEqual(["Mercbot There's no bot at this link. It may have been removed. Browse bot templates", true]);
+    expect([textOf(html), html.includes('href="/templates"')]).toEqual(["Mercbot There's no bot at this link. It may have been removed. Browse bot templates", true]);
   });
 });

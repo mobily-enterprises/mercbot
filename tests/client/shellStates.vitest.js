@@ -67,6 +67,8 @@ const { default: MercbotShell } = await import("../../src/components/mercbot/Mer
 const refused = (status, message, code = null) => Object.assign(new Error(message), { status, code, params: {} });
 const fallback = "That chat didn't open. Try again.";
 let shell;
+/** The shell rendered whole once, as the server draws it, with `initialChats`: its HTML. */
+const renderedShell = (initialChats) => renderToString(createSSRApp({ render: () => h(MercbotShell, { initialChats }) }));
 
 beforeEach(() => {
   world.reports = [];
@@ -158,7 +160,7 @@ describe("a refused request, reported by the shell", () => {
 describe("a failure the chat panel reports", () => {
   // The panel's handler as the shell's template gives it (a rendered shell; the panel stood in).
   const reported = async (...args) => {
-    await renderToString(createSSRApp({ render: () => h(MercbotShell, { initialChats: [] }) }));
+    await renderedShell([]);
     world.reports = [];
     world.panelAttrs.onFailure(...args);
     return world.reports.map((report) => report.message);
@@ -202,7 +204,7 @@ describe("the shell as it opens, while the home's people and bots load", () => {
     const bots = new Promise((resolve) => { release = resolve; });
     answering({ bots: () => bots });
     // The chat panel as the shell's template gives it its props, before anything answers.
-    await renderToString(createSSRApp({ render: () => h(MercbotShell, { initialChats: [WITH_CHEF] }) }));
+    await renderedShell([WITH_CHEF]);
     expect([world.panel.loading, world.panel.chat, world.panel.hasChats]).toEqual([true, null, true]);
     shell = bareMount(MercbotShell, { initialChats: [WITH_CHEF] });
     expect([shell.setup.sidebarModel.members, shell.setup.membersLoading, shell.setup.currentChat]).toEqual(["loading", true, null]);
@@ -228,13 +230,13 @@ describe("the shell as it opens, while the home's people and bots load", () => {
 describe("the chat panel told whether the person has chats", () => {
   it("is told the person has none when they have no chats", async () => {
     answering();
-    await renderToString(createSSRApp({ render: () => h(MercbotShell, { initialChats: [] }) }));
+    await renderedShell([]);
     expect(world.panel.hasChats).toBe(false);
   });
 
   it("is told the person has chats when they have some, though none is open", async () => {
     answering();
-    await renderToString(createSSRApp({ render: () => h(MercbotShell, { initialChats: [WITH_CHEF] }) }));
+    await renderedShell([WITH_CHEF]);
     expect([world.panel.chat, world.panel.hasChats]).toEqual([null, true]);
   });
 });
@@ -243,7 +245,7 @@ describe("the chat panel told whether the person has chats", () => {
 // words, as a status, and takes it away when the connection is back; nothing else changes.
 describe("the shell while the browser is offline", () => {
   const NOTICE = /<div class="mb-shell__offline" role="status">You're offline\. Mercbot reconnects by itself when you're back\.<\/div>/u;
-  const html = async () => (await renderToString(createSSRApp({ render: () => h(MercbotShell, { initialChats: [] }) }))).replaceAll("&#39;", "'").replace(/ data-v-[0-9a-f]+/gu, "");
+  const html = async () => (await renderedShell([])).replaceAll("&#39;", "'").replace(/ data-v-[0-9a-f]+/gu, "");
 
   it("says the person is offline when the page opens offline, and nothing while online", async () => {
     expect(await html()).not.toMatch(/mb-shell__offline/u);

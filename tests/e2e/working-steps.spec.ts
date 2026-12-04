@@ -1,6 +1,4 @@
-import path from "node:path";
-import type { TestInfo } from "@playwright/test";
-import { connectTestDb, expect, homeWithBen, openShell, seedChat, seedMessage, test, type Page, keepShot } from "./harness";
+import { connectTestDb, expect, homeWithBen, lightAndDarkShots, openShell, seedChat, seedMessage, test } from "./harness";
 
 // R9 on the page: a bot working in a room shows the step its run is on (stepLine.js) on the status line of everyone in
 // the room, here the owner, who didn't ask: opened a minute into the run, the room reads the step with the chat (its
@@ -13,18 +11,6 @@ import { connectTestDb, expect, homeWithBen, openShell, seedChat, seedMessage, t
 test.use({ apiGuard: true });
 
 const CHANNEL = "mercbot_notices";
-
-/** Where a screenshot goes: SHOTS_DIR when a run collects them, else the test's own output folder. */
-const shotPath = (info: TestInfo, name: string) => (process.env.SHOTS_DIR ? path.join(process.env.SHOTS_DIR, name) : info.outputPath(name));
-
-async function shots(page: Page, testInfo: TestInfo, name: string) {
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-    await expect(page.locator(".v-application")).toHaveClass(new RegExp(`\\bv-theme--(workspace-)?${scheme}\\b`, "u"));
-    await keepShot(page, shotPath(testInfo, `${name}-${scheme}.png`), { animations: "disabled" });
-  }
-  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
-}
 
 test("a room opened while its bot works shows the step it's on to someone who didn't ask, and each next step as it changes", async ({ page }, testInfo) => {
   const knex = connectTestDb();
@@ -48,7 +34,7 @@ test("a room opened while its bot works shows the step it's on to someone who di
 
     await openShell(page, `?chat=${chat.id}`, home.path);
     await expect(status).toHaveText("Still waiting for facebook.com to open (1 min)…");
-    await shots(page, testInfo, "working-step-opened-mid-run");
+    await lightAndDarkShots(page, testInfo, "working-step-opened-mid-run");
 
     // The page opened, read the room and listens: the next step reaches it as the server tells it.
     const step = async (words: string | null) => {
@@ -63,7 +49,7 @@ test("a room opened while its bot works shows the step it's on to someone who di
       await step("Reading the page…");
       return status.textContent();
     }).toBe("Reading the page…");
-    await shots(page, testInfo, "working-step-changed");
+    await lightAndDarkShots(page, testInfo, "working-step-changed");
     await step("Writing the reply…");
     await expect(status).toHaveText("Writing the reply…");
     await step(null);

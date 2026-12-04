@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { registerRoutes as registerAppsRoutes } from "../../packages/apps/src/server/registerRoutes.js";
 import { registerRoutes as registerFilesRoutes } from "../../packages/files/src/server/registerRoutes.js";
+import { callRoute, registeredRoutes } from "../support/routeStandIn.mjs";
 
 // The home's settings that only its owners and admins choose (workspace.settings.update), refused in the route itself
 // before anything is changed, or read beyond the app a route is for: a member is told why with the refusal's code, and an owner's request reaches the
@@ -11,20 +12,12 @@ const OWNER = ["workspace.settings.update"];
 
 /** The handlers `register` adds, called as Ben, a member (`permissions` []), or an owner. */
 function handlersOf(register) {
-  const handlers = new Map();
-  register({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } });
+  const routes = registeredRoutes(register);
   return async function call(key, { params = {}, body = {}, permissions = [] } = {}) {
-    const handler = handlers.get(key);
-    assert.ok(handler, `${key} is a route`);
-    const answered = { status: 200 };
-    const reply = {
-      code(status) { answered.status = status; return reply; },
-      send(sent) { answered.body = sent; return reply; },
-      header() { return reply; }
-    };
+    const route = routes.get(key);
+    assert.ok(route, `${key} is a route`);
     const request = { workspace: { id: "3", slug: "home-3" }, user: { id: "2", displayName: "Ben" }, permissions, params, body, query: {}, callOptions: async () => ({}) };
-    await handler(request, reply);
-    return answered;
+    return { status: 200, ...await callRoute(route.handler, request) };
   };
 }
 

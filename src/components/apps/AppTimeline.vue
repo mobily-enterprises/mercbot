@@ -4,8 +4,8 @@ import { useShellWindowSizeClass } from "@jskit-ai/shell-web/client/composables/
 import { homeDay, showValue } from "@local/apps/shared";
 import AppBoardCard from "./AppBoardCard.vue";
 import { APP_SCREEN_KEY } from "./screenKeys.js";
-import { TIMELINE_DAYS } from "./partDays.js";
-import { addDay, daysApart, mondayOf, useBoardCards } from "./useBoardCards.js";
+import { TIMELINE_DAYS, addDay, daysApart, mondayOf } from "./partDays.js";
+import { useBoardCards } from "./useBoardCards.js";
 
 // A timeline (D-140): four weeks of days, each record a row with its title on the left and a bar from its start to its
 // end (in the home's time zone), in lanes by `groupBy` when it's set. A bar dragged to another day, or moved with its

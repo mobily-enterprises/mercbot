@@ -5,6 +5,7 @@ import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import MercbotBlockedPeople from "./MercbotBlockedPeople.vue";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
 import MercbotHomeName from "./MercbotHomeName.vue";
+import MercbotPill from "./MercbotPill.vue";
 import MercbotSettingsSelect from "./MercbotSettingsSelect.vue";
 import MercbotSwitch from "./MercbotSwitch.vue";
 import { accountApi } from "./accountApi.js";
@@ -143,17 +144,15 @@ onMounted(async () => {
             </button>
           </span>
         </span>
-        <button type="button" class="mb-set-pill" @click="router.push(paths.page('/', { surface: 'account' }))">Account details</button>
-        <button
+        <MercbotPill @click="router.push(paths.page('/', { surface: 'account' }))">Account details</MercbotPill>
+        <MercbotPill
           v-for="action in extensions.generalActions"
           :key="action.title"
           v-pending="running === action.title"
-          type="button"
-          class="mb-set-pill"
           @click="act(action)"
         >
           {{ action.title }}
-        </button>
+        </MercbotPill>
       </div>
     </div>
 

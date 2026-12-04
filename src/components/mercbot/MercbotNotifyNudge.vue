@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import MercbotDialogFrame from "./MercbotDialogFrame.vue";
 import MercbotIconButton from "./MercbotIconButton.vue";
+import MercbotPill from "./MercbotPill.vue";
 import { accountApi } from "./accountApi.js";
 import { notificationsOutcome, useAppInstall } from "./appInstall.js";
 import {
@@ -118,9 +119,9 @@ onBeforeUnmount(() => {
   <div v-if="nudge.bar" class="mb-notify-bar bg-error-container" role="status" data-testid="notify-bar">
     <p class="mb-notify-bar__words mb-text-13">{{ words }}</p>
     <div class="mb-notify-bar__actions">
-      <button v-if="nudge.what === 'turnOn'" v-pending="busy" type="button" class="mb-set-pill mb-set-pill--dark" @click="turnOn">{{ busy ? "Turning on…" : "Turn on" }}</button>
-      <button v-else-if="nudge.what === 'install'" type="button" class="mb-set-pill mb-set-pill--dark" @click="showHow">Show me how</button>
-      <button v-else-if="nudge.what === 'blocked'" type="button" class="mb-set-pill mb-set-pill--dark" data-testid="notify-unblock" @click="app.openUnblockGuide()">Show me how</button>
+      <MercbotPill v-if="nudge.what === 'turnOn'" v-pending="busy" tone="dark" @click="turnOn">{{ busy ? "Turning on…" : "Turn on" }}</MercbotPill>
+      <MercbotPill v-else-if="nudge.what === 'install'" tone="dark" @click="showHow">Show me how</MercbotPill>
+      <MercbotPill v-else-if="nudge.what === 'blocked'" tone="dark" data-testid="notify-unblock" @click="app.openUnblockGuide()">Show me how</MercbotPill>
       <MercbotIconButton icon="$close" label="Remind me in an hour" tone="bare" size="small" @click="putAway" />
     </div>
   </div>
@@ -139,9 +140,9 @@ onBeforeUnmount(() => {
       Without notifications, you won't know until you open Mercbot.
     </p>
     <template #actions>
-      <button type="button" class="mb-set-pill" @click="notNow">Not now</button>
-      <button v-if="nudge.what === 'install'" type="button" class="mb-set-pill mb-set-pill--dark" @click="showHow">Show me how</button>
-      <button v-else v-pending="busy" type="button" class="mb-set-pill mb-set-pill--dark" @click="turnOn">{{ busy ? "Turning on…" : "Turn on" }}</button>
+      <MercbotPill @click="notNow">Not now</MercbotPill>
+      <MercbotPill v-if="nudge.what === 'install'" tone="dark" @click="showHow">Show me how</MercbotPill>
+      <MercbotPill v-else v-pending="busy" tone="dark" @click="turnOn">{{ busy ? "Turning on…" : "Turn on" }}</MercbotPill>
     </template>
   </MercbotDialogFrame>
 </template>

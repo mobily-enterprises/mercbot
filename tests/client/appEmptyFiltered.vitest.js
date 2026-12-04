@@ -1,13 +1,10 @@
-import { createSSRApp, h, reactive } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
+import { reactive } from "vue";
 import { describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
 import { APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
 import { createScreenRuntime, emptyOf } from "../../src/components/apps/appRuntime.js";
 import AppNode from "../../src/components/apps/AppNode.vue";
 import AppList from "../../src/components/apps/AppList.vue";
+import { rendered } from "./ssrRendered.js";
 
 // A list or table with nothing to show (D-167), as a person meets it: one the screen's search box or filter narrowed
 // says nothing matches and offers to clear them, which a first use's "Nothing here yet." doesn't; a table's empty state
@@ -51,12 +48,7 @@ function emptyRuntime(narrowed = []) {
     evaluate: (setting) => setting
   });
 }
-async function render(component, props, runtime) {
-  const app = createSSRApp({ render: () => h(component, props) });
-  app.provide(APP_SCREEN_KEY, runtime);
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: { clientWidth: 390, clientHeight: 800 } }));
-  return renderToString(app);
-}
+const render = async (component, props, runtime) => (await rendered(component, props, undefined, { clientWidth: 390, clientHeight: 800, provide: { [APP_SCREEN_KEY]: runtime } })).html;
 const table = { type: "table", rows: "=data.all", columns: [{ label: "Name", value: "=row.name" }, { label: "Email", value: "=row.email" }] };
 const list = { type: "list", rows: "=data.all", title: "=row.name" };
 

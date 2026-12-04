@@ -24,7 +24,6 @@ const partsOf = (value, found = []) => {
   }
   return found;
 };
-const actionLabels = (key, screen) => partsOf(app(key).definition.screens[screen]).flatMap((part) => (Array.isArray(part.actions) ? part.actions.map((action) => action.label) : []));
 
 test("Bisect, Mile Marker, Sieve and Patchwork send the person to Connect apps when GitHub isn't connected", () => {
   for (const slug of ["failed-build-investigator", "release-notes-writer", "bug-triage-helper", "pull-request-digest"]) {
@@ -78,6 +77,9 @@ test("a ready-made app's record buttons say what they do, never the bare state t
     }
   }
 });
+
+/** The labels of a ready-made app's screen's record buttons. */
+const actionLabels = (key, screen) => actionsIn(app(key).definition.screens[screen]).map((action) => action.label);
 
 test("a lead's and a deal's buttons mark them, and an event's page cancels it with Cancel event", () => {
   assert.deepEqual(actionLabels("crm", "lead"), ["Mark as qualified", "Mark as customer", "Mark as lost"]);

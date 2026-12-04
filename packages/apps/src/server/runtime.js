@@ -12,6 +12,7 @@ import {
   plainValue
 } from "../shared/formulas.js";
 import { pageParamOf } from "../shared/check.js";
+import { DATA_REFERENCE, formFieldKey } from "../shared/definitions.js";
 import { isFixedPreset } from "../shared/visitorAccess.js";
 import { withPresets } from "./visitorAccess.js";
 import { expandLines } from "../shared/lines.js";
@@ -32,7 +33,6 @@ import { GateError } from "./validate.js";
 const DATA_STEPS = new Set(["create", "update", "markObsolete"]);
 const PAGE_SIZE = 100;
 const STATE_DEFAULTS = { string: "", double: 0, bool: false };
-const DATA_REFERENCE = /^=data\.(\w+)$/u;
 const DAY_TEXT = /^\d{4}-\d{2}-\d{2}$/u;
 // A step refused on a row a script or a totals query worked out (scriptRowRefusal), in the person's words.
 const WORKED_OUT_ROW = "That row is worked out, not a record of its own, so this button can't change it: ask the Builder to fix the button.";
@@ -147,6 +147,13 @@ function reachOf(ctx) {
   return ctx.chatReaders ? { ...own, chatReaders: ctx.chatReaders } : own;
 }
 
+// A visitor's page reads `visitor`; a member's reads `me`, who they are in the home.
+const withVisitor = (page, visitor, actor = null) => {
+  if (visitor) return { variables: { ...page.variables, visitor: VISITOR }, values: { ...page.values, visitor } };
+  const me = { id: String(actor?.type === "person" ? actor.id : ""), name: String(actor?.name || "") };
+  return { variables: { ...page.variables, me: ME }, values: { ...page.values, me } };
+};
+
 // The kinds of field a list's search box looks in.
 const SEARCHED = new Set(["text", "email", "phone", "choice", "longtext", "url"]);
 
@@ -189,6 +196,16 @@ function rowWhere(table, row) {
 }
 
 /**
+ * A create step's presets (values the app sets, fixed or like "=today()") that apply over what its form sent (D-231):
+ * a field the person's add form shows starts at its preset and keeps what they typed there, so only a field they left
+ * empty, or one the form doesn't show, takes it. `typed` is the form's values on a member's add form, else {}: on a
+ * public form every preset wins over anything sent, a fixed one written past the visitor fence (D-66, amended
+ * 2026-12-02), so the visitor rules never list it in write and no visitor's request sets it; a page's param
+ * ("=params.id") is still held to them.
+ */
+const presetsOver = (typed, presets) => Object.fromEntries(Object.entries(presets).filter(([key]) => [null, undefined, ""].includes(typed[key])));
+
+/**
  * The records a group of data steps updates (the row, a single-record query), read again in its transaction under their
  * locks, into `scope`: a change worked out from the record (Stock's "=row.quantity - 1") starts from it as it is now, so
  * two presses at once each count, the second from what the first wrote. A visitor's update sets only what their form
@@ -199,16 +216,6 @@ function rowWhere(table, row) {
  * @param {{ referenced: Function, scope: object, txOptions: object }} at the step's records, the formulas' scope and the
  *   group's transaction
  */
-/**
- * A create step's presets (values the app sets, fixed or like "=today()") that apply over what its form sent (D-231):
- * a field the person's add form shows starts at its preset and keeps what they typed there, so only a field they left
- * empty, or one the form doesn't show, takes it. `typed` is the form's values on a member's add form, else {}: on a
- * public form every preset wins over anything sent, a fixed one written past the visitor fence (D-66, amended
- * 2026-12-02), so the visitor rules never list it in write and no visitor's request sets it; a page's param
- * ("=params.id") is still held to them.
- */
-const presetsOver = (typed, presets) => Object.fromEntries(Object.entries(presets).filter(([key]) => [null, undefined, ""].includes(typed[key])));
-
 async function readLocked(gate, actx, group, { referenced, scope, txOptions }) {
   const references = new Set(group.filter((step) => step.update).map((step) => String(step.update.record)));
   for (const reference of references) {
@@ -435,13 +442,6 @@ export function createRuntime({ apps, gate, scripts, practices }) {
     return runQuery(actx, app, page, name, Math.max(1, Math.trunc(Number(pageNumber)) || 1), { sort, search, pages, windows, testRow });
   }
 
-  // A visitor's page reads `visitor`; a member's reads `me`, who they are in the home.
-  const withVisitor = (page, visitor, actor = null) => {
-    if (visitor) return { variables: { ...page.variables, visitor: VISITOR }, values: { ...page.values, visitor } };
-    const me = { id: String(actor?.type === "person" ? actor.id : ""), name: String(actor?.name || "") };
-    return { variables: { ...page.variables, me: ME }, values: { ...page.values, me } };
-  };
-
   /**
    * A script's row as its steps read it (D-166): the fields the browser sent, plain values only (a text cut at 2,000
    * characters), at most 50 of them; anything else isn't a row.
@@ -599,7 +599,7 @@ export function createRuntime({ apps, gate, scripts, practices }) {
       }
       if (!target) throw new GateError(404, "This form's record is missing.", { code: "apps_form_record_missing" });
       // Only the fields this form shows can be written through it; a calculated one only shows (D-78).
-      const shown = new Set((formNode.fields || []).map((entry) => (typeof entry === "string" ? entry : entry.field)));
+      const shown = new Set((formNode.fields || []).map(formFieldKey));
       const allowed = live(target.table).filter((field) => shown.has(field.key) && !isWorkedOut(field));
       formValues = Object.fromEntries(
         allowed.filter((field) => Object.hasOwn(values || {}, field.key)).map((field) => [field.key, values[field.key]])
@@ -645,7 +645,7 @@ export function createRuntime({ apps, gate, scripts, practices }) {
         const presetIds = fixed.map(([name]) => live(table).find((field) => field.key === name)?.id);
         const writer = publicOnly ? withPresets(actx, table, presetIds) : actx;
         const made = await gate.create(writer, table.id, input, { txOptions });
-        const shown = formNode?.table === table.key ? (formNode.fields || []).map((entry) => (typeof entry === "string" ? entry : entry?.field)) : [];
+        const shown = formNode?.table === table.key ? (formNode.fields || []).map(formFieldKey) : [];
         const files = live(table).filter((field) => isFileField(field) && shown.includes(field.key)).map((field) => field.key);
         created.push({ table: table.key, id: String(made.id), values: input, ...(files.length ? { files } : {}) });
       } else {
@@ -775,7 +775,7 @@ export function createRuntime({ apps, gate, scripts, practices }) {
   async function linkChoices(ctx, { slug, version, screen: screenKey, path, field: fieldKey, search = "", state, params, loaded: given = null }) {
     const { loaded, actx } = await screenFor(ctx, slug, version, screenKey, given);
     const node = nodeAt(loaded.screen, path);
-    const shown = (node?.type === "form" ? node.fields || [] : []).map((entry) => (typeof entry === "string" ? entry : entry?.field));
+    const shown = (node?.type === "form" ? node.fields || [] : []).map(formFieldKey);
     // A create form names its table; an edit form its record, one of the screen's data ({ record: table, id }).
     const recordQuery = loaded.screen.data?.[String(node?.record || "").replace(/^=data\./u, "")];
     const table = node?.type === "form" ? loaded.tableNamed(node.table || recordQuery?.record) : null;
@@ -787,7 +787,7 @@ export function createRuntime({ apps, gate, scripts, practices }) {
     const { table: target } = await gate.tableFor(field.options?.target, actx.options);
     const text = String(search || "").trim().toLowerCase().slice(0, 100);
     // Choices from one of the screen's lists (D-144): what that query reads with the page's values, searched as a list is.
-    const entry = (node.fields || []).find((item) => (typeof item === "string" ? item : item?.field) === key);
+    const entry = (node.fields || []).find((item) => formFieldKey(item) === key);
     const list = DATA_REFERENCE.exec(String(entry?.choices || ""))?.[1];
     if (list) {
       const page = withVisitor(pageValues(loaded.screen, state, params), ctx.visitor, ctx.actor);

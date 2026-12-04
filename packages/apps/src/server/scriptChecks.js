@@ -23,7 +23,9 @@ export const LIMITS = {
   job: { cpuMs: 5000, wallMs: 60000, memory: 32 * 1024 * 1024, data: 200, web: 5, connected: 5 },
   test: { cpuMs: 1000, wallMs: 10000, memory: 32 * 1024 * 1024 }
 };
-export const PAGE = 100;
+const PAGE = 100;
+/** How many records a script's records.list answers (its `limit`, 1 to PAGE, PAGE without one), a live run's and a test's alike. */
+export const listSize = (options) => Math.min(Math.max(Number(options.limit) || PAGE, 1), PAGE);
 const EVERY = ["15min", "hour", "day", "week", "month"];
 export const ON = { create: ["create"], update: ["update"], any: ["create", "update"] };
 // `query` is the grouped query a screen has, how often included (D-164): it only reads.
@@ -42,7 +44,7 @@ const CALENDAR_CALLS = Object.freeze(Object.fromEntries(["available", "link", "u
 const DAY = /^\d{4}-\d{2}-\d{2}$/u;
 
 // An app's function as its bot's tool (D-164): what a tool's inputs may be, and how many.
-export const TOOL_TYPES = ["string", "number", "boolean", "list"];
+const TOOL_TYPES = ["string", "number", "boolean", "list"];
 const TOOL_SETTINGS = ["description", "input", "writes"];
 const TOOL_INPUT = /^[a-z][a-z0-9_]{0,39}$/u;
 const MAX_TOOL_INPUTS = 10;
@@ -167,9 +169,8 @@ function scriptValue(field, value) {
 }
 
 /** A record's links' titles by field key (D-166), `titleOf(field)` giving each link field's. */
-export const linkTitlesOf = (table, titleOf) =>
+const linkTitlesOf = (table, titleOf) =>
   Object.fromEntries(table.fields.filter((field) => !field.obsolete && field.type === "link").map((field) => [field.key, titleOf(field) ?? null]));
-
 
 /** The where of records.list/totals: a formula over the table's fields, with `params` for values. */
 export function whereFor(table, where, params) {
@@ -383,7 +384,7 @@ export function createScriptChecks({ pool, ready }) {
           const sign = sort.startsWith("-") ? -1 : 1;
           found = [...found].sort((a, b) => (a[field] > b[field] ? sign : a[field] < b[field] ? -sign : 0));
         }
-        const size = Math.min(Math.max(Number(options.limit) || PAGE, 1), PAGE);
+        const size = listSize(options);
         const page = Math.max(Number(options.page) || 1, 1);
         return found.slice((page - 1) * size, page * size).map(titled);
       },

@@ -3,6 +3,7 @@ import { computed, ref, watch } from "vue";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { appsApi, errorText } from "./appsApi.js";
+import { appsChanged } from "./usePinnedApps.js";
 import { useReturnFocus } from "../mercbot/useReturnFocus.js";
 import MercbotDialogFrame from "../mercbot/MercbotDialogFrame.vue";
 import MercbotPill from "../mercbot/MercbotPill.vue";
@@ -38,7 +39,7 @@ async function rename() {
   saving.value = true;
   try {
     const renamed = await appsApi.renameApp(props.app.slug, trimmed.value);
-    window.dispatchEvent(new CustomEvent("mercbot:apps-changed"));
+    appsChanged();
     emit("renamed", renamed.name);
   } catch (error) {
     refused.value = { for: trimmed.value, why: errorText(error, "The app couldn't be renamed. Try again.") };

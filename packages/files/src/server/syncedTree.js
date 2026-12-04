@@ -52,8 +52,8 @@ async function eachAtMost(items, limit, work) {
 
 const inside = (rel, prefix) => prefix === "" || rel === prefix || rel.startsWith(`${prefix}/`);
 const depth = (rel) => rel.split("/").length;
-/** A remote path that stays inside the tree: no empty, "." or ".." parts, nothing absolute. */
-const safe = (rel) => Boolean(rel) && rel.split("/").every((part) => part && part !== "." && part !== "..");
+/** A relative path that stays where it is put: some name, with no empty, "." or ".." parts, nothing absolute. */
+export const plainPath = (rel) => Boolean(rel) && rel.split("/").every((part) => part && part !== "." && part !== "..");
 
 /**
  * @param {object} options
@@ -121,7 +121,7 @@ export function createSyncedTree({ root, remote, now = Date.now, oneScope = fals
     // Shallow: only what's straight in the folder (a computer's saved browser, not its screenshots).
     const level = (rel) => !shallow || !rel.slice(prefix ? prefix.length + 1 : 0).includes("/");
     const listed = await remote.list(prefix, { shallow });
-    const entries = listed.filter((entry) => safe(entry.path) && inside(entry.path, prefix) && level(entry.path));
+    const entries = listed.filter((entry) => plainPath(entry.path) && inside(entry.path, prefix) && level(entry.path));
     const seen = new Set(entries.map((entry) => entry.path));
     for (const entry of entries.filter((each) => each.dir)) {
       if (!(await linkFree(entry.path))) continue;
@@ -265,7 +265,7 @@ export function createSyncedTree({ root, remote, now = Date.now, oneScope = fals
    */
   function removeTree(prefix, { keepFolder = false } = {}) {
     return exclusive(prefix, async () => {
-      const entries = (await remote.list(prefix)).filter((entry) => safe(entry.path) && inside(entry.path, prefix));
+      const entries = (await remote.list(prefix)).filter((entry) => plainPath(entry.path) && inside(entry.path, prefix));
       const files = entries.filter((entry) => !entry.dir).map((entry) => entry.path);
       const dirs = entries.filter((each) => each.dir).map((entry) => entry.path).sort((a, b) => depth(b) - depth(a));
       if (remote.removeMany) {
@@ -289,7 +289,7 @@ export function createSyncedTree({ root, remote, now = Date.now, oneScope = fals
   async function children(prefix) {
     const names = new Set();
     for (const entry of await remote.list(prefix, { shallow: true })) {
-      if (!safe(entry.path) || !entry.path.startsWith(`${prefix}/`)) continue;
+      if (!plainPath(entry.path) || !entry.path.startsWith(`${prefix}/`)) continue;
       names.add(entry.path.slice(prefix.length + 1).split("/")[0]);
     }
     return [...names];
@@ -300,7 +300,7 @@ export function createSyncedTree({ root, remote, now = Date.now, oneScope = fals
    * the remote hasn't it either.
    */
   function fetch(rel) {
-    if (!safe(rel)) return Promise.resolve(null);
+    if (!plainPath(rel)) return Promise.resolve(null);
     return exclusive(rel, async () => {
       const file = local(rel);
       if (!(await linkFree(rel))) return null;
@@ -315,7 +315,7 @@ export function createSyncedTree({ root, remote, now = Date.now, oneScope = fals
 
   /** What the remote holds under the folder `prefix`, every level: `{ path, dir, size, modified }`. */
   async function entries(prefix) {
-    return (await remote.list(prefix)).filter((entry) => safe(entry.path) && inside(entry.path, prefix) && entry.path !== prefix);
+    return (await remote.list(prefix)).filter((entry) => plainPath(entry.path) && inside(entry.path, prefix) && entry.path !== prefix);
   }
 
   /** Removes one file, remotely and here. */

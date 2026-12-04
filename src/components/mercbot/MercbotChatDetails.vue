@@ -8,7 +8,7 @@ import MercbotChatComputers from "./MercbotChatComputers.vue";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
 import MercbotIconButton from "./MercbotIconButton.vue";
 import MercbotSwitch from "./MercbotSwitch.vue";
-import { chatQuestion, chatRights, chatWord, leaveLabel } from "./chatMenus.js";
+import { QUESTION_COMMANDS, chatQuestion, chatRights, chatWord, leaveLabel } from "./chatMenus.js";
 import { botFace, chatTitle, kindIcon, kindLabel, kindMeaning, leaderOf } from "./chatView.js";
 import { chatsApi } from "./chatsApi.js";
 import { shellPreferences } from "./shellPreferences.js";
@@ -138,9 +138,8 @@ async function deleteRoutine() {
 // Leave, Archive and Delete ask first.
 const asking = ref("");
 const question = computed(() => (asking.value ? chatQuestion(asking.value, props.chat, title.value) : null));
-const ASKED = { archive: "archiveChat", leave: "leaveChat", remove: "deleteChat" };
 function confirmAsked() {
-  command(ASKED[asking.value], { chatId: props.chat.id });
+  command(QUESTION_COMMANDS[asking.value], { chatId: props.chat.id });
   asking.value = "";
 }
 </script>
@@ -370,14 +369,10 @@ function confirmAsked() {
   cursor: pointer;
 }
 
+.mb-chat-details__edit:focus-visible,
+.mb-chat-details__rename:focus-visible,
 .mb-chat-details__remove:focus-visible,
 .mb-chat-details__lead:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: 2px;
-}
-
-.mb-chat-details__edit:focus-visible,
-.mb-chat-details__rename:focus-visible {
   outline: 2px solid rgb(var(--v-theme-secondary));
   outline-offset: 2px;
 }

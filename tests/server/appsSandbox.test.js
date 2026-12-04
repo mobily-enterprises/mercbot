@@ -6,13 +6,13 @@ import { newQuickJSWASMModuleFromVariant } from "quickjs-emscripten-core";
 import { runFunction, runScript } from "../../packages/apps/src/shared/sandbox.js";
 import { createScriptPool } from "../../packages/apps/src/server/scriptPool.js";
 import { __testables as webAccessTestables, createWebAccess } from "../../packages/apps/src/server/webAccess.js";
-import { __testables as scriptsTestables } from "../../packages/apps/src/server/scripts.js";
+import { nextSlot } from "../../packages/apps/src/server/scriptSchedule.js";
+import { isPrivateAddress } from "../../packages/account/src/server/publicAddress.js";
 import { createScriptChecks } from "../../packages/apps/src/server/scriptChecks.js";
 import { jobSchedule } from "../../packages/apps/src/shared/schedules.js";
 import { moduleClock } from "../support/moduleClock.mjs";
 
-const { isPrivateAddress, originOf } = webAccessTestables;
-const { nextSlot } = scriptsTestables;
+const { originOf } = webAccessTestables;
 // The pool's wall clock (scriptPool.js) runs on a clock the test moves; the sandbox's own CPU limit on the real one.
 const POOL = "apps/src/server/scriptPool.js";
 /** A host call's stand-in that never answers, and a promise of its first call. */
@@ -23,6 +23,9 @@ function unanswered() {
   });
   return { called, call: () => (heard(), new Promise(() => {})) };
 }
+
+/** Scripts' web access on a home whose web list's rows are `rows`, with `options` (env, insecure) over an empty env. */
+const webAccessOn = (rows, options = {}) => createWebAccess({ resources: { appWebAccess: { queryAll: async () => rows }, auditEvents: {} }, env: {}, ...options });
 
 // The script sandbox (D-35): runaway scripts are stopped without affecting the server, only JSON
 // crosses, host calls are answered one at a time, and the pool keeps working afterwards.
@@ -103,8 +106,7 @@ test("a host call's answer whose then getter keeps running is stopped at the scr
 
 test("a script's call to a listed IPv6 address of the private network is refused before connecting", async () => {
   // Each origin is on the home's list, so only the private address check stands in the way.
-  const resources = { appWebAccess: { queryAll: async () => [{ headers: null }] }, auditEvents: {} };
-  const web = createWebAccess({ resources, env: {} });
+  const web = webAccessOn([{ headers: null }]);
   for (const [address, host] of [["https://[::1]/x", "::1"], ["https://[::ffff:127.0.0.1]/x", "::ffff:7f00:1"], ["https://[fe80::1]/x", "fe80::1"]]) {
     await assert.rejects(web.fetch(address, {}, {}), { message: `${host} is a private network address` }, address);
   }
@@ -114,20 +116,18 @@ test("the home's web list still lists its addresses without the vault key, each 
   // A header sealed under some key: without MERCBOT_VAULT_KEY its names can't be read, but the Scripts tab still loads.
   const sealed = { v: 1, iv: "AAAAAAAAAAAAAAAA", tag: "AAAAAAAAAAAAAAAAAAAAAA==", data: "AA==" };
   const rows = [{ origin: "https://a.example", headers: sealed }, { origin: "https://b.example", headers: null }];
-  const resources = { appWebAccess: { queryAll: async () => rows }, auditEvents: {} };
-  const web = createWebAccess({ resources, env: {} });
+  const web = webAccessOn(rows);
   assert.deepEqual(await web.list({}), [
     { origin: "https://a.example", secretHeaders: [], secretHeadersUnavailable: true },
     { origin: "https://b.example", secretHeaders: [] }
   ]);
   // Sealed under another key than the server's now: the same.
-  const otherKey = createWebAccess({ resources, env: { MERCBOT_VAULT_KEY: Buffer.alloc(32, 7).toString("base64") } });
+  const otherKey = webAccessOn(rows, { env: { MERCBOT_VAULT_KEY: Buffer.alloc(32, 7).toString("base64") } });
   assert.deepEqual((await otherKey.list({}))[0], { origin: "https://a.example", secretHeaders: [], secretHeadersUnavailable: true });
 });
 
 test("the Scripts tab's address list is refused with what to do next: too many, a header name, secret headers without the vault", async () => {
-  const resources = { appWebAccess: { queryAll: async () => [] }, auditEvents: {} };
-  const web = createWebAccess({ resources, env: {} });
+  const web = webAccessOn([]);
   const many = Array.from({ length: 51 }, (_, index) => ({ origin: `https://a${index}.example` }));
   await assert.rejects(web.set({}, many, {}), { message: "Scripts may call at most 50 addresses: remove one you no longer use first." });
   await assert.rejects(web.set({}, [{ origin: "https://a.example", headers: { X_API_KEY: "s" } }], {}), {
@@ -153,8 +153,7 @@ test("a script's call to an address that keeps answering a byte at a time ends a
     for (const socket of sockets) socket.destroy();
     server.close();
   });
-  const resources = { appWebAccess: { queryAll: async () => [{ headers: null }] }, auditEvents: {} };
-  const web = createWebAccess({ resources, env: {}, insecure: true });
+  const web = webAccessOn([{ headers: null }], { insecure: true });
   const asked = new Promise((resolve) => server.once("request", resolve));
   const call = web.fetch(`http://127.0.0.1:${server.address().port}/drip`, {}, {}).then(
     () => "answered",

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { nextTurn } from "./settle.js";
 
 // Settings → Recurring tasks (D-132) reads its list as it opens and again after each change: two reads can be out at
 // once, and the server can answer them in either order. The route is a stand-in that answers each read only when the
@@ -12,7 +13,6 @@ vi.mock("../../src/components/mercbot/botsApi.js", () => ({
 }));
 const { default: MercbotSettingsRecurringTasks } = await import("../../src/components/mercbot/MercbotSettingsRecurringTasks.vue");
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const listOf = (name) => ({ tasks: [], costScope: "home", others: null, notListedNano: 0, name });
 
 describe("Settings → Recurring tasks' reads", () => {
@@ -27,7 +27,7 @@ describe("Settings → Recurring tasks' reads", () => {
     reads[1].resolve(listOf("newer"));
     await reread;
     reads[0].resolve(listOf("older"));
-    await settle();
+    await nextTurn();
     expect(page.setup.list.name).toBe("newer");
     page.unmount();
   });
@@ -38,7 +38,7 @@ describe("Settings → Recurring tasks' reads", () => {
     reads[1].resolve(listOf("newer"));
     await reread;
     reads[0].reject(Object.assign(new Error("Recurring tasks are resting for a minute."), { status: 503 }));
-    await settle();
+    await nextTurn();
     expect([page.setup.list.name, page.setup.failed]).toEqual(["newer", ""]);
     page.unmount();
   });

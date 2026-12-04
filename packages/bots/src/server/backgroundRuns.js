@@ -1,6 +1,6 @@
 import { BotsError, archivedBotRefusal } from "./botsError.js";
 import { isModelFailure, modelFailure } from "./modelFailures.js";
-import { RUN_LEASE, RunTakenOver, jobCheckpoint, routineCheckpoint } from "./runLease.js";
+import { RunTakenOver, givenUpError, jobCheckpoint, routineCheckpoint } from "./runLease.js";
 
 /**
  * A bot's background runs (D-35, D-59): a scheduled routine's run and a task Apps queued, each an ordinary reply
@@ -106,7 +106,7 @@ export function createBackgroundRuns({ records, systemContext, meter, seats, job
       // Whether it only said why it can't run (a paused home, or work refused, D-73): that isn't a run, so a one-off stays.
       let paused = false;
       try {
-        if (held?.givenUp) throw new Error(`its server stopped ${RUN_LEASE.attempts} times while it ran`);
+        if (held?.givenUp) throw givenUpError();
         appended = await respond(seat, {
           timeZone: routine.timezone,
           prompt: routinePrompt(routine),
@@ -246,7 +246,7 @@ export function createBackgroundRuns({ records, systemContext, meter, seats, job
           ], call);
         }
         try {
-          if (held?.givenUp) throw new Error(`its server stopped ${RUN_LEASE.attempts} times while it ran`);
+          if (held?.givenUp) throw givenUpError();
           // A watch run reads its own last few runs, as a routine does; a finished command the chat's latest words (D-60).
           await respond(seat, {
             prompt: job.prompt,

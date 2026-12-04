@@ -1,6 +1,9 @@
-import { BotsError, archivedBotRefusal } from "./botsError.js";
+import { BotsError, archivedBotRefusal, archivedRefusal } from "./botsError.js";
 import { nextRunAt } from "./routineSchedule.js";
 import { createCallerReaders } from "./records/recordRows.js";
+
+/** A routine the person can't reach through its chat, or one that's gone: 404. */
+const routineNotFound = () => new BotsError(404, "Routine not found.", { code: "bots_routine_not_found" });
 
 /**
  * Routines as people see and switch them (D-112, R11): each belongs to a bot in a chat (`chat_bot_id`), the chat's
@@ -122,7 +125,7 @@ export function createChatRoutines({ records }) {
     const routine = await work.routine(routineId, options);
     if (routine && routine.chatBotId == null) return { routine, seat: { botId: null, chatId: String(routine.conversationId) } };
     const seat = routine && await chats.chatBot(routine.chatBotId, options);
-    if (!seat) throw new BotsError(404, "Routine not found.", { code: "bots_routine_not_found" });
+    if (!seat) throw routineNotFound();
     return { routine, seat: { botId: String(seat.bot_id), chatId: String(seat.conversation_id) } };
   }
 
@@ -144,12 +147,12 @@ export function createChatRoutines({ records }) {
       }
       const [bot, chat] = await Promise.all([bots.get(seat.botId, options), chats.get(seat.chatId, options)]);
       if (bot.archived_at) throw archivedBotRefusal(bot);
-      if (chat.archived_at) throw new BotsError(409, "This chat is archived. Unarchive it to continue.", { code: "bots_chat_archived" });
+      if (chat.archived_at) throw archivedRefusal();
       changes.failures = 0;
       if (routine.cron) changes.nextRunAt = nextRunAt(routine.cron, routine.timezone);
     }
     const changed = await work.changeRoutine(routine.id, changes, options);
-    if (!changed) throw new BotsError(404, "Routine not found.", { code: "bots_routine_not_found" });
+    if (!changed) throw routineNotFound();
     const [shownRoutine] = await shown([changed], new Map(changed.chatBotId == null ? [] : [[String(changed.chatBotId), seat]]), options);
     return { routine: shownRoutine };
   }
@@ -157,9 +160,7 @@ export function createChatRoutines({ records }) {
   /** A routine deleted, by anyone who can open its chat. */
   async function deleteRoutine(routineId, options) {
     const { routine } = await reachable(routineId, options);
-    if (!(await work.deleteRoutine(routine.id, routine.chatBotId, options))) {
-      throw new BotsError(404, "Routine not found.", { code: "bots_routine_not_found" });
-    }
+    if (!(await work.deleteRoutine(routine.id, routine.chatBotId, options))) throw routineNotFound();
     return { deleted: String(routine.id) };
   }
 

@@ -4,7 +4,8 @@ import { buildTools } from "../../packages/bots/src/server/botTools.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
 
 // Bots asking bots (D-46, O22), one turn's tools on their own: what an asked bot does is never the person's own request.
-// The requests' steps on the database are botRequests.integration.test.js's.
+// The requests' steps on the database are in botRequests, botRequestLimits, botRequestCancels and botRequestServers
+// (.integration.test.js).
 
 test("work another bot asked for never counts as the person's own request", async () => {
   const seen = [];

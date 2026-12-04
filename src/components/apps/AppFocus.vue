@@ -1,6 +1,6 @@
 <script setup>
 import { computed, inject } from "vue";
-import { FIELD_REFERENCE, ICON_PATHS, dayText, isDay, showValue } from "./appRuntime.js";
+import { FIELD_REFERENCE, ICON_PATHS, dayText, isDay, recordSource, showValue } from "./appRuntime.js";
 import { APP_SCREEN_KEY } from "./screenKeys.js";
 
 // A `focus` part: the screen's one focal point, a tile in its tone's Material 3 container (primary by default; warning
@@ -21,11 +21,10 @@ const tone = computed(() => {
 });
 // A plain reference to a record's field shows by the field's type (money as money), anything else as it evaluates.
 const value = computed(() => {
-  const match = /^=data\.(\w+)\.\w+$/u.exec(String(props.node.value || ""));
+  const source = recordSource(runtime, props.node.value);
   const key = FIELD_REFERENCE.exec(String(props.node.value || ""))?.[1];
-  const record = match ? runtime.data[match[1]] : null;
-  const field = key && record ? runtime.queryTable(match[1])?.fields.find((entry) => entry.key === key) : null;
-  if (field) return showValue(field, record[key]);
+  const field = key && source?.record ? source.table?.fields.find((entry) => entry.key === key) : null;
+  if (field) return showValue(field, source.record[key]);
   const result = runtime.evaluate(props.node.value, props.scope);
   if (result === undefined || result === null || result === "") return "—";
   return isDay(result) ? dayText(result) : String(result);

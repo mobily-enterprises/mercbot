@@ -19,6 +19,8 @@ const ALL = Object.freeze({
   AI_IMAGES_API_KEY: "images-secret"
 });
 const SECRETS = ["premium-secret", "economy-secret", "images-secret"];
+/** The premium and economy AI set up, and no images. */
+const { AI_IMAGES_PROVIDER: _type, AI_IMAGES_API_KEY: _key, ...TWO_KINDS } = ALL;
 const realFetch = globalThis.fetch;
 afterEach(() => {
   globalThis.fetch = realFetch;
@@ -53,8 +55,7 @@ test("what a kind of AI still needs is its type and its key, or only the one mis
 });
 
 test("a kind of AI left out, or without its key, is off", () => {
-  const { AI_IMAGES_PROVIDER: _type, AI_IMAGES_API_KEY: _key, ...twoKinds } = ALL;
-  assert.equal(aiReady(twoKinds, "images"), false);
+  assert.equal(aiReady(TWO_KINDS, "images"), false);
   assert.equal(aiReady({ ...ALL, AI_IMAGES_API_KEY: " " }, "images"), false);
   assert.equal(aiReady(ALL, "images"), true);
 });
@@ -79,7 +80,7 @@ test("startup stops only for a type a kind of AI doesn't accept, naming it, neve
   ]);
 });
 
-test("bots are off, saying which settings to add, until the premium and economy AI are both set up", async () => {
+test("bots are off, saying which settings to add, until the premium and economy AI are both set up", () => {
   assert.equal(
     botsAiOff({}),
     "Bots can't work on this copy of Mercbot yet: its AI isn't set up. Whoever runs it sets AI_PREMIUM_PROVIDER, AI_PREMIUM_API_KEY, AI_ECONOMY_PROVIDER and AI_ECONOMY_API_KEY, then starts it again."
@@ -88,8 +89,7 @@ test("bots are off, saying which settings to add, until the premium and economy 
     botsAiOff({ ...ALL, AI_ECONOMY_API_KEY: "" }),
     "Bots can't work on this copy of Mercbot yet: its AI isn't set up. Whoever runs it sets AI_ECONOMY_API_KEY, then starts it again."
   );
-  const { AI_IMAGES_PROVIDER: _type, AI_IMAGES_API_KEY: _key, ...twoKinds } = ALL;
-  assert.equal(botsAiOff(twoKinds), "", "images isn't needed for bots to work");
+  assert.equal(botsAiOff(TWO_KINDS), "", "images isn't needed for bots to work");
   assert.equal(botsAiOff({ AI_PREMIUM_PROVIDER: "together", AI_ECONOMY_PROVIDER: "deepinfra", MERCBOT_TEST_AI_URL: "http://127.0.0.1:4999", APP_ENV: "test" }), "", "the stand-in needs no key");
 });
 

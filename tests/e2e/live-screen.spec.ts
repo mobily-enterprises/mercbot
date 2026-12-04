@@ -1,13 +1,14 @@
 import { existsSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
 import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
-import net from "node:net";
+import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { chromium, expect, test, type Page } from "@playwright/test";
 import puppeteer from "puppeteer-core";
 import { createComputerManager } from "../../packages/computer/src/server/computerManager.js";
 import { attachVncBridge } from "../../packages/computer/src/server/vncBridge.js";
+import { freePort } from "../support/freePort.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 
 // A chat's computer's live view (D-13, D-197) on a real screen. The computer manager wakes a computer as on a server, through its own
@@ -88,14 +89,6 @@ function tcpListening(pid: number) {
       .filter((fields) => fields[3] === "0A" && sockets.has(fields[9])).map((fields) => `${table} ${fields[1]}`));
 }
 
-const freePort = () =>
-  new Promise<number>((resolve, reject) => {
-    const probe = net.createServer().once("error", reject).listen(0, "127.0.0.1", () => {
-      const { port } = probe.address() as net.AddressInfo;
-      probe.close(() => resolve(port));
-    });
-  });
-
 let dir = "";
 let server: Server | undefined;
 let closeBridge: (() => void) | undefined;
@@ -124,7 +117,7 @@ test.beforeAll(async () => {
     }
   });
   await new Promise<void>((resolve) => server!.listen(0, "127.0.0.1", resolve));
-  site = `http://127.0.0.1:${(server.address() as net.AddressInfo).port}`;
+  site = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   manager = createComputerManager({
     env: { ...testServerEnv(), MERCBOT_XVFB: XVFB, MERCBOT_X11VNC: X11VNC, MERCBOT_TOOLS_DIR: path.join(dir, "tools") },
     dataDir: path.join(dir, "data"),

@@ -104,7 +104,8 @@ const refusal = (message, code) => new AccountError(400, message, { code });
 /** A device whose push address isn't a known push service's (PUSH_SERVICES): most often a browser that has none of them. */
 const NOT_A_PUSH_SERVICE = "This browser's notification service isn't one Mercbot can send to. Turn notifications on in Chrome, Edge, Firefox or Safari.";
 /** A device that isn't the person's: removed already, often from another page still showing it. */
-const NO_SUCH_DEVICE = "That device isn't on your list any more: it was already removed.";
+const noSuchDevice = () =>
+  new AccountError(404, "That device isn't on your list any more: it was already removed.", { code: "account_push_device_missing" });
 
 /**
  * @param {object} dependencies
@@ -219,10 +220,10 @@ export function createPush({ resources, systemContext, env, sendNotification = w
 
   /** Forgets one of a person's devices (only theirs). */
   async function removeDevice(userId, deviceId) {
-    if (!/^\d+$/u.test(String(deviceId))) throw new AccountError(404, NO_SUCH_DEVICE, { code: "account_push_device_missing" });
+    if (!/^\d+$/u.test(String(deviceId))) throw noSuchDevice();
     const options = system("forget one of a person's notification devices for them");
     const removed = await pushDevices.deleteWhere({ id: [String(deviceId)], userId: Number(userId) }, { ...options, returning: "count" });
-    if (!removed) throw new AccountError(404, NO_SUCH_DEVICE, { code: "account_push_device_missing" });
+    if (!removed) throw noSuchDevice();
     return mine(userId);
   }
 

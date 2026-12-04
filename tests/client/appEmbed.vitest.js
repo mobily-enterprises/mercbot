@@ -11,8 +11,8 @@ describe("where an app page runs", () => {
   it("is a panel only in a frame, on its own screen above the bar or beside the chats; anything else is a page", () => {
     expect(embedMode({ search: "?in=panel", view: framed })).toEqual({ mode: "panel", on: "" });
     expect(embedMode({ search: "?in=panel&on=layer", view: framed })).toEqual({ mode: "panel", on: "layer" });
-    expect(embedMode({ search: "?in=panel", view: whole })).toEqual({ mode: "", on: "" }, "a panel's address opened as a page is a page");
-    expect(embedMode({ search: "?in=window", view: whole })).toEqual({ mode: "", on: "" }, "no window of its own (D-202)");
+    expect(embedMode({ search: "?in=panel", view: whole }), "a panel's address opened as a page is a page").toEqual({ mode: "", on: "" });
+    expect(embedMode({ search: "?in=window", view: whole }), "no window of its own (D-202)").toEqual({ mode: "", on: "" });
     expect(embedMode({ search: "", view: framed })).toEqual({ mode: "", on: "" });
   });
 

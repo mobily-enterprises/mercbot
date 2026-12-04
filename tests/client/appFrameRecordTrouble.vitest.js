@@ -1,6 +1,7 @@
 import { reactive, ref } from "vue";
 import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { promiseSteps } from "./settle.js";
 
 // A record screen whose record couldn't be read (D-138: its table is private; or the read failed) says so above its
 // parts, as an app's form does, rather than showing its fields "Not set" with no word why; a read that failed offers
@@ -57,9 +58,6 @@ vi.mock("../../src/components/apps/appsApi.js", () => ({
 }));
 
 const { default: AppFrame } = await import("../../src/components/apps/AppFrame.vue");
-const settle = async () => {
-  for (let tick = 0; tick < 10; tick += 1) await Promise.resolve();
-};
 const RECORD_SCREEN = { data: { contact: { record: "contacts", id: "=state.id" } }, content: [{ type: "field", record: "=data.contact", field: "name" }] };
 
 /** The frame opened on the app's record screen, its reads answered as `answers` say. */
@@ -67,7 +65,7 @@ async function openWith(answers, screen = RECORD_SCREEN) {
   calls.route = reactive({ params: { workspaceSlug: "home", slug: "people", path: [] }, query: {}, fullPath: "/w/home/apps/people", path: "/w/home/apps/people" });
   Object.assign(calls, { queries: [], answers, screen });
   const frame = bareMount(AppFrame);
-  await settle();
+  await promiseSteps();
   return frame;
 }
 
@@ -76,7 +74,7 @@ describe("a record screen whose record couldn't be read", () => {
     const frame = await openWith([Object.assign(new Error("Request failed with status 503."), { status: 503 })]);
     expect(frame.setup.recordTrouble).toEqual([{ text: "This record couldn't load.", retry: ["contact"] }]);
     frame.setup.retryRecords(["contact"]);
-    await settle();
+    await promiseSteps();
     expect([calls.queries, frame.setup.recordTrouble]).toEqual([["contact", "contact"], []]);
     frame.unmount();
   });

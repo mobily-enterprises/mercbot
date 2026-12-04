@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFileSync } from "node:fs";
 import { GUIDE_LIMIT, appGuide } from "../../packages/apps/src/shared/appGuide.js";
+import { templateFile } from "../support/templateFile.mjs";
 
 // The app guide (D-147): everything about an app in plain labelled text, written by Mercbot the same way for every app
 // from the app itself (no AI, no clock), so its bot knows it fully from the cached start of its prompt.
-
-const template = (key) => JSON.parse(readFileSync(new URL(`../../packages/apps/templates/${key}.json`, import.meta.url), "utf8"));
 
 /** A template's tables as the registry hands them out (ids, labels, options), its personal ones with their Whose. */
 function registryTables({ tables }) {
@@ -32,7 +30,7 @@ function registryTables({ tables }) {
 }
 
 const guideOf = (key, change = (definition) => definition) => {
-  const app = template(key);
+  const app = templateFile(key);
   return appGuide({ name: app.name, description: app.description, definition: change(app.definition), tables: registryTables(app), scripts: app.scripts || [] });
 };
 

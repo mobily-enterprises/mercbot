@@ -4,11 +4,11 @@ import { Readable } from "node:stream";
 import test from "node:test";
 import { registerRoutes } from "../../packages/apps/src/server/registerRoutes.js";
 import { QUIET_CATALOGUE } from "../support/quietCatalogue.mjs";
+import { callRoute, registeredRoutes } from "../support/routeStandIn.mjs";
 
 // A record's file or picture uploaded through its route (D-130): one past the files' size limit is refused before the
 // record changes, saying what the limit is, as the file browser's own upload says it.
 function uploadRoute({ truncated }) {
-  const handlers = new Map();
   const attached = [];
   const appsRuntime = {
     recordUploads: () => ({ limit: 25 * 1024 * 1024, receive: async (stream) => { for await (const chunk of stream) void chunk; } }),
@@ -21,14 +21,10 @@ function uploadRoute({ truncated }) {
       return { fileName: "huge.mov", mimeType: "video/quicktime", stream };
     }
   };
-  registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { appsRuntime, notices: {}, streams: new Set(), uploads, catalogue: QUIET_CATALOGUE });
-  async function call() {
-    const answered = {};
-    const reply = { code(status) { answered.status = status; return reply; }, send(sent) { answered.body = sent; return reply; } };
-    const request = { workspace: { id: "3", slug: "home-3" }, user: { id: "2", displayName: "Ben" }, permissions: [], params: { key: "graphics", id: "5", field: "source" }, callOptions: async () => ({}) };
-    await handlers.get("POST /api/w/:workspaceSlug/app-data/tables/:key/records/:id/files/:field")(request, reply);
-    return answered;
-  }
+  const routes = registeredRoutes((http) => registerRoutes(http, { appsRuntime, notices: {}, streams: new Set(), uploads, catalogue: QUIET_CATALOGUE }));
+  const call = () => callRoute(routes.get("POST /api/w/:workspaceSlug/app-data/tables/:key/records/:id/files/:field").handler, {
+    workspace: { id: "3", slug: "home-3" }, user: { id: "2", displayName: "Ben" }, permissions: [], params: { key: "graphics", id: "5", field: "source" }, callOptions: async () => ({})
+  });
   return { call, attached };
 }
 

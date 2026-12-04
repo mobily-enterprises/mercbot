@@ -1,5 +1,6 @@
 import { computed, nextTick, reactive, ref } from "vue";
 import { describe, expect, it, vi } from "vitest";
+import { nextTurn } from "./settle.js";
 
 // Dictation (useDictation.js) with the browser's recognition as a stand-in: the recognition reports its words a moment
 // after it's told to stop, so words heard for one message must never land after that message was sent, nor in another
@@ -83,7 +84,7 @@ describe("dictation", () => {
       dictation.toggleDictation();
       dictation.toggleDictation();
       allow();
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await nextTurn();
       expect([sessions.length - before, dictation.dictating.value]).toEqual([0, false]);
     } finally {
       microphone.gate = null;

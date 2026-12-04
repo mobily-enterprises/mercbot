@@ -1,7 +1,7 @@
-/**
- * Teach a task: the recorded demonstration as plain lines for the model, and a one-line
- * summary of what the bot saw.
- */
+import { listInWords } from "@local/account/list-in-words";
+
+// Teach a task: the recorded demonstration as plain lines for the model, and a one-line summary of what the bot saw.
+
 /** An address's host without "www." ("facebook.com/business" too, as a bot may write it), or "" for one that isn't. */
 export function hostOf(url) {
   const given = String(url ?? "").trim();
@@ -38,8 +38,7 @@ export function demoSummary(events = []) {
   const pages = events.filter((event) => event.type === "page" || event.type === "navigate");
   const sites = [...new Set(pages.map((event) => hostOf(event.url)).filter(Boolean))];
   const last = [...events].reverse().find((event) => event.type === "page" && event.title);
-  const named = sites.slice(0, 3);
-  const list = named.length > 1 ? `${named.slice(0, -1).join(", ")} and ${named[named.length - 1]}` : named[0];
+  const list = listInWords(sites.slice(0, 3));
   const where = list ? `You worked on ${list}` : "You worked in the browser";
   return last ? `${where} and ended up on "${last.title}".` : `${where}.`;
 }

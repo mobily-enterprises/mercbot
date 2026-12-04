@@ -1,7 +1,7 @@
 import { retryLostInsertRace } from "@jskit-ai/database-runtime/shared";
 import { passedOn } from "@jskit-ai/resource-core/shared/callOptions";
 import { personName } from "@local/homes/server/personName";
-import { BotsError, archivedBotRefusal, directChatRefusal } from "../botsError.js";
+import { BotsError, archivedBotRefusal, archivedRefusal, botNotFound, chatNotFound, directChatRefusal, personNotFound } from "../botsError.js";
 import { cloudShape } from "../botRows.js";
 import { createCallerReaders, fieldsOf, isId } from "./recordRows.js";
 import { builderChanger } from "./builderSeats.js";
@@ -29,12 +29,6 @@ export const ADD_LIMIT = 200;
 // A page of a person's chat list (their places, at most the resource's page limit): the page reads on while `next`.
 const LIST_PAGE = 100;
 
-/** A chat the caller can't open, as for one nobody made (404): which of the two it is stays unsaid. */
-export const chatNotFound = () => new BotsError(404, "That chat isn't there, or it's private.", { code: "bots_chat_not_found" });
-const notFound = chatNotFound;
-export const archivedRefusal = () =>
-  new BotsError(409, "This chat is archived. Unarchive it to continue.", { code: "bots_chat_archived" });
-const personNotFound = () => new BotsError(404, "That person isn't in this home.", { code: "bots_person_not_found" });
 /** Whether a chat is a direct one: a person's with a bot, or two people's. */
 export const isDirect = (chat) => Boolean(chat.direct_bot_id || chat.direct_person_id);
 
@@ -175,7 +169,7 @@ function directsMaker({ bots, conversations, chatPeople, chatBots }, asHome) {
       const missing = people.filter((userId) => !chats.has(userId));
       if (!missing.length) return chats;
       const [bot] = await bots.queryAll({ filters: { id: [String(botId)] }, fields: ["name", "archivedAt"] }, txOptions);
-      if (!bot) throw new BotsError(404, "Bot not found.", { code: "bots_bot_not_found" });
+      if (!bot) throw botNotFound();
       if (bot.archivedAt) throw archivedBotRefusal({ name: bot.name });
       const created = await conversations.createMany(
         missing.map((userId) => ({ kind: "private", madeBy: userId, directBotId: String(botId), directUserId: userId })),
@@ -262,7 +256,7 @@ export function createChatRepository({ resources, systemContext, profiles, membe
   /** One chat the caller may read, or a 404. */
   async function get(chatId, options) {
     const chat = await find(chatId, options);
-    if (!chat) throw notFound();
+    if (!chat) throw chatNotFound();
     return chat;
   }
 
@@ -271,7 +265,7 @@ export function createChatRepository({ resources, systemContext, profiles, membe
    * everyone's messages still go in), or a 404; with `writing`, an archived one is refused.
    */
   async function lock(chatId, txOptions, { writing = false } = {}) {
-    if (!isId(chatId) || !(await find(chatId, txOptions))) throw notFound();
+    if (!isId(chatId) || !(await find(chatId, txOptions))) throw chatNotFound();
     const chat = asRow(await conversations.lock(String(chatId), { ...passedOn(txOptions), lockMode: "noKeyUpdate" }), txOptions);
     if (writing && chat.archived_at) throw archivedRefusal();
     return chat;
@@ -429,7 +423,7 @@ export function createChatRepository({ resources, systemContext, profiles, membe
     const byId = new Map(found.map((bot) => [String(bot.id), bot]));
     for (const id of wanted) {
       const bot = byId.get(id);
-      if (!bot) throw new BotsError(404, "Bot not found.", { code: "bots_bot_not_found" });
+      if (!bot) throw botNotFound();
       if (bot.archivedAt) throw archivedBotRefusal({ name: bot.name });
     }
     const start = await nextBotPosition(chatBots, chatId, txOptions);
@@ -579,7 +573,7 @@ export function createChatRepository({ resources, systemContext, profiles, membe
    * @returns {Promise<{ seats: object[], windowed: boolean }>}
    */
   async function addBots(chatId, botIds, options) {
-    if (!botIds.every(isId)) throw new BotsError(404, "Bot not found.", { code: "bots_bot_not_found" });
+    if (!botIds.every(isId)) throw botNotFound();
     return conversations.withTransaction(passedOn(options), async (txOptions) => {
       await openForMembers(chatId, txOptions);
       const readsFrom = await windows.startFor(chatId, txOptions);
@@ -649,7 +643,7 @@ export function createChatRepository({ resources, systemContext, profiles, membe
     if (!Object.keys(fields).length) return place(chatId, options);
     if (fields.unread === false) fields.mentionedAt = null;
     const mine = await place(chatId, options);
-    if (!mine) throw notFound();
+    if (!mine) throw chatNotFound();
     return asRow(await chatPeople.patch(String(mine.id), fields, passedOn(options)), options);
   }
 

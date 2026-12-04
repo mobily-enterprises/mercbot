@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createSSRApp, h } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { createVuetify } from "vuetify";
@@ -5,6 +6,8 @@ import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
 import { APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
+import { nextTurn } from "./settle.js";
+import { rendered } from "./ssrRendered.js";
 
 // A live app's form with a file or picture field (D-130): a file chosen goes onto the record at once, and Remove takes it
 // away, each by the field's name, since an app's tables (the server's screenTables) come without field ids.
@@ -75,12 +78,14 @@ const runtime = {
   reloadChanged: async () => {}
 };
 
-async function render(fields = ["title", "picture"]) {
-  const app = createSSRApp({ render: () => h(AppForm, { node: { type: "form", record: "=data.poster", fields }, path: "content/0" }) });
-  app.provide(APP_SCREEN_KEY, runtime);
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  return renderToString(app);
+/** The form `node`'s HTML, rendered with the app's Vuetify on the screen `screen` (its runtime). */
+async function renderForm(node, screen = runtime) {
+  return (await rendered(AppForm, { node, path: "content/0" }, undefined, { provide: { [APP_SCREEN_KEY]: screen } })).html;
 }
+/** The form editing the poster, with `fields`. */
+const render = (fields = ["title", "picture"]) => renderForm({ type: "form", record: "=data.poster", fields });
+/** AppForm.vue's source, whose styles the client tests can't draw. */
+const FORM_SOURCE = readFileSync(new URL("../../src/components/apps/AppForm.vue", import.meta.url), "utf8");
 
 describe("a live app's form with a picture field", () => {
   it("uploads a chosen file, and takes one away, by the field's name", async () => {
@@ -142,10 +147,7 @@ describe("a form adding a record with a file", () => {
       }
     };
     calls.api = [];
-    const app = createSSRApp({ render: () => h(AppForm, { node: { type: "form", table: "graphics", fields: ["title", "picture"], buttons: [{ type: "button", label: "Add" }] }, path: "content/0" }) });
-    app.provide(APP_SCREEN_KEY, adding);
-    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-    await renderToString(app);
+    await renderForm({ type: "form", table: "graphics", fields: ["title", "picture"], buttons: [{ type: "button", label: "Add" }] }, adding);
     const form = calls.form;
     const picture = calls.fileFields.picture;
     picture["onUpdate:chosen"]({ name: "vet-nursing.pdf" });
@@ -187,10 +189,7 @@ describe("a form adding a record whose file doesn't go up", () => {
       }
     };
     calls.api = [];
-    const app = createSSRApp({ render: () => h(AppForm, { node: { type: "form", table: "graphics", fields: ["title", "picture"], buttons: [{ type: "button", label: "Add" }] }, path: "content/0" }) });
-    app.provide(APP_SCREEN_KEY, form);
-    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-    await renderToString(app);
+    await renderForm({ type: "form", table: "graphics", fields: ["title", "picture"], buttons: [{ type: "button", label: "Add" }] }, form);
     calls.fileFields.picture["onUpdate:chosen"]({ name: "poster.png" });
     return { runs, reloads: () => reloads };
   }
@@ -238,10 +237,8 @@ describe("a form's field with a hint and a suffix", () => {
 
   // A hint fills the field's message line; the next outlined field's label rides on its top edge, so the fields stand 8px
   // apart, or the two touch (seen at 390 in Shopping's Where to buy it).
-  it("keeps the next field's label clear of its hint", async () => {
-    const { readFile } = await import("node:fs/promises");
-    const source = await readFile(new URL("../../src/components/apps/AppForm.vue", import.meta.url), "utf8");
-    expect(/\.app-form :deep\(\.v-input \+ \.v-input\) \{([^}]*)\}/u.exec(source)?.[1].trim()).toBe("margin-top: 8px;");
+  it("keeps the next field's label clear of its hint", () => {
+    expect(/\.app-form :deep\(\.v-input \+ \.v-input\) \{([^}]*)\}/u.exec(FORM_SOURCE)?.[1].trim()).toBe("margin-top: 8px;");
   });
 
   it("shows a yes/no field's hint under its switch", async () => {
@@ -254,27 +251,21 @@ describe("a form's field with a hint and a suffix", () => {
   it("puts 8px under each hinted field", async () => {
     const html = await render([{ field: "title", label: "Title", hint: "Like \"Poster\"" }, { field: "framed", label: "Framed", hint: "Like fruit" }, "title"]);
     expect([...html.matchAll(/<div class="v-input [^"]*"/gu)].map((match) => match[0].includes("app-form__hinted"))).toEqual([true, true, false]);
-    const { readFile } = await import("node:fs/promises");
-    const source = await readFile(new URL("../../src/components/apps/AppForm.vue", import.meta.url), "utf8");
-    expect(/\.app-form :deep\(\.app-form__hinted\) \{([^}]*)\}/u.exec(source)?.[1].trim()).toBe("padding-bottom: 8px;");
+    expect(/\.app-form :deep\(\.app-form__hinted\) \{([^}]*)\}/u.exec(FORM_SOURCE)?.[1].trim()).toBe("padding-bottom: 8px;");
   });
 
   // A switch's label starts on the form's keyline; Vuetify insets its message line 16px, as a text field's sits inside
   // its outline. A switch has no outline, so its hint starts under its label.
-  it("starts a switch's hint under its label", async () => {
-    const { readFile } = await import("node:fs/promises");
-    const source = await readFile(new URL("../../src/components/apps/AppForm.vue", import.meta.url), "utf8");
-    expect(/\.app-form :deep\(\.v-switch \.v-input__details\) \{([^}]*)\}/u.exec(source)?.[1].trim()).toBe("padding-inline: 0;");
+  it("starts a switch's hint under its label", () => {
+    expect(/\.app-form :deep\(\.v-switch \.v-input__details\) \{([^}]*)\}/u.exec(FORM_SOURCE)?.[1].trim()).toBe("padding-inline: 0;");
   });
 
   // Vuetify sets a message at 12px/12px inside a box that hides what overflows it: a hint that wrapped to a second line
   // (a phone's dialog, seen in Plant Care's Last watered) lost its last line's foot. Helper text wraps at Material 3's
   // body-small 12/16 and its box grows with it.
   it("wraps a long hint on a second line, whole: 16px lines in a box that grows, never cuts it off", async () => {
-    const { readFile } = await import("node:fs/promises");
-    const source = await readFile(new URL("../../src/components/apps/AppForm.vue", import.meta.url), "utf8");
-    expect(/\.app-form :deep\(\.v-messages__message\) \{([^}]*)\}/u.exec(source)?.[1].replace(/\s+/gu, " ").trim()).toBe("line-height: 16px;");
-    expect(/\.app-form :deep\(\.v-input__details\) \{([^}]*)\}/u.exec(source)?.[1].replace(/\s+/gu, " ").trim()).toBe("overflow: visible;");
+    expect(/\.app-form :deep\(\.v-messages__message\) \{([^}]*)\}/u.exec(FORM_SOURCE)?.[1].replace(/\s+/gu, " ").trim()).toBe("line-height: 16px;");
+    expect(/\.app-form :deep\(\.v-input__details\) \{([^}]*)\}/u.exec(FORM_SOURCE)?.[1].replace(/\s+/gu, " ").trim()).toBe("overflow: visible;");
     const html = await render([{ field: "title", label: "Last watered", hint: "Type a day if you watered it before this app; Undo watering takes back a watering tapped by mistake" }]);
     expect(/<div class="v-messages__message"[^>]*>([^<]*)</u.exec(html)?.[1]).toBe("Type a day if you watered it before this app; Undo watering takes back a watering tapped by mistake");
   });
@@ -290,9 +281,8 @@ describe("a form's field with a hint and a suffix", () => {
 // has a 2dp outline-coloured border and its handle is the outline's colour; the outline holds 3:1 against the dialog's
 // surfaces and the track, light and dark, for every colour an app can pick.
 describe("an app's switch, off", () => {
-  it("has an outline border on its track and an outline handle", async () => {
-    const { readFile } = await import("node:fs/promises");
-    const source = await readFile(new URL("../../src/components/apps/AppTheme.vue", import.meta.url), "utf8");
+  it("has an outline border on its track and an outline handle", () => {
+    const source = readFileSync(new URL("../../src/components/apps/AppTheme.vue", import.meta.url), "utf8");
     const rule = (selector) => new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")} \\{([^}]*)\\}`, "u").exec(source)?.[1].replace(/\s+/gu, " ").trim();
     const off = ':is(.app-theme, .v-overlay[class*="v-theme--app-"]) .v-switch--inset .v-selection-control:not(.v-selection-control--dirty)';
     expect(rule(`${off} .v-switch__track`)).toBe("background-color: rgb(var(--v-theme-surface-container-highest)); box-shadow: inset 0 0 0 2px rgb(var(--v-theme-outline));");
@@ -335,10 +325,7 @@ describe("a form's remembered field", () => {
     const runs = [];
     const adding = { ...runtime, slug: "publishing", queryTable: () => posts, tableNamed: () => posts, linkChoices: async () => choices, run: async (steps, options) => { runs.push(options.formValues); return { created: [{ table: "posts", id: "9" }] }; } };
     vi.stubGlobal("window", { localStorage: storage });
-    const app = createSSRApp({ render: () => h(AppForm, { node, path: "content/0" }) });
-    app.provide(APP_SCREEN_KEY, adding);
-    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-    return { html: await renderToString(app), runs };
+    return { html: await renderForm(node, adding), runs };
   }
   const kept = () => {
     const items = { "mercbot.app.publishing.posts.channel": JSON.stringify({ value: "7", title: "Lantern on X" }) };
@@ -365,7 +352,7 @@ describe("a form's remembered field", () => {
     const storage = { items: {}, getItem: vi.fn(() => null), setItem: vi.fn() };
     try {
       const { runs } = await renderPosts({ type: "form", table: "posts", fields: ["title", { field: "channel", remember: true }], buttons: [{ type: "button", label: "Add" }] }, storage, [{ value: "7", title: "Lantern on X" }]);
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await nextTurn();
       await calls.form.submit("content/0/buttons/0/do");
       expect(runs).toEqual([{ title: null, channel: "7" }]);
     } finally {
@@ -377,7 +364,7 @@ describe("a form's remembered field", () => {
     const storage = { items: {}, getItem: vi.fn(() => null), setItem: vi.fn() };
     try {
       const { runs } = await renderPosts({ type: "form", table: "posts", fields: ["title", { field: "channel", remember: true }], buttons: [{ type: "button", label: "Add" }] }, storage, [{ value: "7", title: "Lantern on X" }, { value: "8", title: "Lantern on Instagram" }]);
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await nextTurn();
       await calls.form.submit("content/0/buttons/0/do");
       expect(runs).toEqual([{ title: null, channel: null }]);
     } finally {
@@ -424,10 +411,7 @@ describe("a form adding a record with a preset field", () => {
     };
     const preset = { day: "=today()", meal: "Dinner" };
     const node = { type: "form", table: "meals", fields: ["dish", "day", "meal"], buttons: [{ type: "button", label: "Add", do: [{ create: { table: "meals", values: "=form.values", preset } }] }] };
-    const app = createSSRApp({ render: () => h(AppForm, { node, path: "content/0" }) });
-    app.provide(APP_SCREEN_KEY, adding);
-    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-    const html = await renderToString(app);
+    const html = await renderForm(node, adding);
     expect(html).toContain('value="2026-12-03"');
     await calls.form.submit("content/0/buttons/0/do");
     expect(runs).toEqual([{ dish: null, day: "2026-12-03", meal: "Dinner" }]);

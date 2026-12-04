@@ -70,6 +70,27 @@ export function alreadyMoving() {
   return new FilesError(409, "This home's files are being moved. Wait until that's done, or cancel it.", { code: "files_storage_move_going" });
 }
 
+/** The vault key a home's storage settings are sealed with; refused on a server that has none. */
+export function storageKey(env) {
+  const key = vaultKey(env);
+  if (!key) throw new FilesError(503, "This home's storage can't be opened: this server has no vault key.", { code: "files_storage_vault_key_missing" });
+  return key;
+}
+
+/**
+ * The home's file_storage row under its lock, in the transaction `txOptions` is in, with `fields`: made first when the
+ * home has none yet (a home on Mercbot's storage may not), saying Mercbot's storage, and refused while a move of its
+ * files is going.
+ */
+export async function lockedStorageRow(fileStorage, homeId, key, txOptions, fields) {
+  await fileStorage.createMany([{ kind: "mercbot", settings: seal({}, key) }], {
+    ...txOptions, onConflict: { keys: ["workspaceId"], action: "ignore" }, returning: "none"
+  });
+  const [row] = await fileStorage.lockWhere({ workspaceId: String(homeId) }, { ...txOptions, fields });
+  if (GOING.includes(row?.moveStatus)) throw alreadyMoving();
+  return row;
+}
+
 /** Where a home's files are, as Settings → Files names it. */
 export function placeOf(settings) {
   if (settings?.kind === "drive") return { kind: "drive", label: `Google Drive (${settings.label})` };
@@ -96,12 +117,6 @@ export function createFileMoves({ fileStorage, systemContext, env, store, mounts
   const starting = [];
   let sweeper = null;
 
-  function vault() {
-    const key = vaultKey(env);
-    if (!key) throw new FilesError(503, "This home's storage can't be opened: this server has no vault key.", { code: "files_storage_vault_key_missing" });
-    return key;
-  }
-
   /**
    * Starts moving the home's files to `target` (its kind and settings, ready to save, as storageSettings.choose made
    * them): the home's row says so under its lock, so its files are read-only from then on, unless a move is going
@@ -111,14 +126,9 @@ export function createFileMoves({ fileStorage, systemContext, env, store, mounts
    * @param {object} options the request's
    */
   async function start(homeId, target, options) {
-    const key = vault();
+    const key = storageKey(env);
     await fileStorage.withTransaction({ ...inHome(homeId), retry: false }, async (txOptions) => {
-      // A home on Mercbot's storage may have no row yet; the move needs one, saying Mercbot's storage.
-      await fileStorage.createMany([{ kind: "mercbot", settings: seal({}, key) }], {
-        ...txOptions, onConflict: { keys: ["workspaceId"], action: "ignore" }, returning: "none"
-      });
-      const [row] = await fileStorage.lockWhere({ workspaceId: String(homeId) }, { ...txOptions, fields: FIELDS });
-      if (GOING.includes(row.moveStatus)) throw alreadyMoving();
+      const row = await lockedStorageRow(fileStorage, homeId, key, txOptions, FIELDS);
       const move = {
         id: randomUUID(),
         stage: "waiting",
@@ -292,7 +302,7 @@ export function createFileMoves({ fileStorage, systemContext, env, store, mounts
   }
 
   async function copyAndSwitch(job, signal) {
-    const key = vault();
+    const key = storageKey(env);
     const move = job.move;
     const source = { kind: job.kind, ...unseal(job.settings, key) };
     const target = unseal(move.target, key);
@@ -329,7 +339,7 @@ export function createFileMoves({ fileStorage, systemContext, env, store, mounts
 
   /** The switch, in one write under the home's row lock, while this server still holds the move and nobody cancelled it. */
   async function switchOver(job, source, target) {
-    const key = vault();
+    const key = storageKey(env);
     await fileStorage.withTransaction({ ...inHome(job.homeId), retry: false }, async (txOptions) => {
       const [row] = await fileStorage.lockWhere({ workspaceId: job.homeId, moveClaim: job.token }, { ...txOptions, fields: ["moveCancel"] });
       if (!row) throw new Error(LOST);
@@ -361,7 +371,7 @@ export function createFileMoves({ fileStorage, systemContext, env, store, mounts
    * After the switch the old copy goes (putAway). A step that fails is told in the log and the move still ends.
    */
   async function cleanUp(job) {
-    const source = unseal(job.move.source, vault());
+    const source = unseal(job.move.source, storageKey(env));
     await putAway(job.homeId, source, "Putting a home's old Google Drive folder in the bin failed.");
     await mounts.stop(job.homeId).catch(() => {});
     const { target: _target, source: _source, ...kept } = job.move;
@@ -396,7 +406,7 @@ export function createFileMoves({ fileStorage, systemContext, env, store, mounts
       moveLeaseUntil: null
     }, { ...inHome(job.homeId), returning: "count" });
     if (!ended) return;
-    await putAway(job.homeId, unseal(target, vault()), "Putting a stopped move's copy in Google Drive's bin failed.");
+    await putAway(job.homeId, unseal(target, storageKey(env)), "Putting a stopped move's copy in Google Drive's bin failed.");
   }
 
   /** Every server: moves whose server stopped (lease run out) are carried on here. Answers how many it found. */

@@ -1,12 +1,10 @@
-import { createSSRApp, h } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
 import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
 import { setCurrentHome } from "../../src/components/mercbot/homeApi.js";
 import { tinyCloudMarkup, tinyCloudParts } from "../../src/components/mercbot/tinyCloud.js";
 import { TINY_CLOUD_ADD_GLYPH, TINY_CLOUD_GLYPH, TINY_CLOUD_SMILE_GLYPH } from "../../src/theme/icons.js";
+import { rendered } from "./ssrRendered.js";
 
 // A tiny bot is a cloud with big manga eyes (D-229, the person's request of 2026-12-03): the "seen" mark a bot puts on
 // a message, a bot mentioned in a reply and the bot and reaction icons, never a round face with two plain eyes.
@@ -24,11 +22,7 @@ const BEN = { userId: "2", name: "Ben Rossi" };
 const KITCHEN = { id: "9", kind: "public", title: "Kitchen", directBotId: null, people: [ANNA, BEN], bots: [CHEF] };
 const message = (id, fields) => ({ id, kind: "text", createdAt: "2026-12-03T10:00:00.000Z", authorUserId: null, authorBotId: null, ...fields });
 
-async function timeline(messages) {
-  const app = createSSRApp({ render: () => h(MercbotTimeline, { me: "1", chat: KITCHEN, messages }) });
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  return (await renderToString(app)).replace(/ data-v-[0-9a-f]+/gu, "").replaceAll("&#39;", "'");
-}
+const timeline = async (messages) => (await rendered(MercbotTimeline, { me: "1", chat: KITCHEN, messages })).html;
 
 /** The SVG elements of the first tiny cloud in some HTML: each as its tag and its attributes. */
 function cloudIn(html) {
@@ -94,12 +88,7 @@ describe("a tiny bot (D-229)", () => {
 
   it("draws the intro's bots as tiny clouds with big manga eyes: the main bot meeting you and as the cursor, and the team of three", async () => {
     const { default: MercbotIntro } = await import("../../src/components/mercbot/MercbotIntro.vue");
-    const slideHtml = async (slide) => {
-      const app = createSSRApp({ render: () => h(MercbotIntro) });
-      app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-      app.mixin({ serverPrefetch() { if (this.$.type === MercbotIntro) this.$.setupState.slide = slide; } });
-      return (await renderToString(app)).replace(/ data-v-[0-9a-f]+/gu, "");
-    };
+    const slideHtml = async (slide) => (await rendered(MercbotIntro, {}, (setup) => { setup.slide = slide; })).html;
     const clouds = (html) => [...html.matchAll(/<svg class="mb-tiny-cloud" width="(\d+)"[^>]*>(.*?)<\/svg>/gsu)].map(([, size, inner]) => {
       const { parts } = cloudIn(`<svg class="mb-tiny-cloud">${inner}</svg>`);
       return [size, parts.find((part) => part.tag === "rect").fill, eyesOf(parts).whites.length];

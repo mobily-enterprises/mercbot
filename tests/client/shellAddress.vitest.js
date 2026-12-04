@@ -2,6 +2,7 @@ import { effectScope, nextTick, reactive } from "vue";
 import { describe, expect, it, vi } from "vitest";
 import { shellPreferences } from "../../src/components/mercbot/shellPreferences.js";
 import { followUnlistedChat, useShellAddress } from "../../src/components/mercbot/useShellAddress.js";
+import { nextTurn } from "./settle.js";
 
 // What the shell shows, named in the address (D-112): a member's card the address names opens in Details beside the
 // chat, from a reload or a link as from a tap; a link to a bot's files opens its direct chat with its card at Files; the
@@ -43,10 +44,10 @@ describe("the shell's address", () => {
     expect(shell.address.backToChat.value.back).toBe(true);
     shell.address.backToChat.value.onBack();
     expect(shell.router.replace.mock.calls.at(-1)).toEqual([{ query: { chat: "4" } }]);
-    expect(shell.address.backToChat.value).toEqual({}, "the card is gone, and Chat details shows with Close");
+    expect(shell.address.backToChat.value, "the card is gone, and Chat details shows with Close").toEqual({});
     shell.stop();
     const alone = shellAt({ member: "person:2" });
-    expect(alone.address.backToChat.value).toEqual({}, "no chat beside it to go back to");
+    expect(alone.address.backToChat.value, "no chat beside it to go back to").toEqual({});
     alone.stop();
   });
 
@@ -111,7 +112,7 @@ describe("a chat the address names that isn't on the list", () => {
     room.address.showChat("5");
     await nextTick();
     room.reads[0].reject(Object.assign(new Error("Not found"), { status: 404 }));
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await nextTurn();
     expect(room.unreadable).not.toHaveBeenCalled();
     room.stop();
   });

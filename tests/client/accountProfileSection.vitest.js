@@ -4,10 +4,10 @@ import { createVuetify } from "vuetify";
 import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it } from "vitest";
 import { theme } from "../../src/theme/index.js";
+import AccountSettingsProfileSection from "../../src/components/account/settings/AccountSettingsProfileSection.vue";
 
 // Account settings → Profile: the avatar's picture has words for a screen reader, the person's name with "avatar" (or
 // "Your avatar" before a name), since no name sits beside it. The settings runtime is a stand-in holding a picture.
-const { default: AccountSettingsProfileSection } = await import("../../src/components/account/settings/AccountSettingsProfileSection.vue");
 
 /** The profile section rendered for a profile named `displayName`, and the words each of its pictures is given. */
 async function rendered(displayName) {
@@ -33,14 +33,9 @@ async function rendered(displayName) {
   return { html, words };
 }
 
-/** The words each picture of a profile named `displayName` is given (v-img's `alt`, which its <img> carries). */
-async function pictureWords(displayName) {
-  return (await rendered(displayName)).words;
-}
-
 describe("the profile's avatar", () => {
   it("names its picture: the person's avatar, or Your avatar before a name is given", async () => {
-    expect([await pictureWords("Mia Rossi"), await pictureWords("")]).toEqual([["Mia Rossi's avatar"], ["Your avatar"]]);
+    expect([(await rendered("Mia Rossi")).words, (await rendered("")).words]).toEqual([["Mia Rossi's avatar"], ["Your avatar"]]);
   });
 });
 

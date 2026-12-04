@@ -33,10 +33,12 @@ async function chatOf(kit, names) {
 test("long chats are summarised in the background and replies read the summary", async (context) => {
   const seen = [];
   const summaries = [];
-  let summarizer = async ({ previous, text }) => {
+  /** Keeps what it was asked to summarise and answers SUMMARY <n>, n counting the summaries made. */
+  const numbered = async ({ previous, text }) => {
     summaries.push({ previous, text });
     return `SUMMARY ${summaries.length}`;
   };
+  let summarizer = numbered;
   const kit = await startChatTurns(context, {
     summarize: (input) => summarizer(input),
     reply: async (_bot, timeline, _tools, _state, _prompt, options = {}) => {
@@ -82,11 +84,10 @@ test("long chats are summarised in the background and replies read the summary",
   let claimed;
   const gate = new Promise((resolve) => (release = resolve));
   const summarising = new Promise((resolve) => (claimed = resolve));
-  summarizer = async ({ previous, text }) => {
+  summarizer = async (input) => {
     claimed();
     await gate;
-    summaries.push({ previous, text });
-    return `SUMMARY ${summaries.length}`;
+    return numbered(input);
   };
   const first = bots.compaction.runOne();
   await Promise.race([summarising, first]); // a run that never summarises fails below instead of waiting
@@ -127,10 +128,7 @@ test("long chats are summarised in the background and replies read the summary",
 
   // The next summary folds in the previous one.
   await knex("agent_summary_queue").where({ conversation_id: chat }).update({ run_after: knex.fn.now() });
-  summarizer = async ({ previous, text }) => {
-    summaries.push({ previous, text });
-    return `SUMMARY ${summaries.length}`;
-  };
+  summarizer = numbered;
   await bots.compaction.runOne();
   assert.equal(summaries.at(-1).previous, "SUMMARY 1");
   assert.ok(!summaries.at(-1).text.includes("My name is Ada"), "only what came after the previous summary");

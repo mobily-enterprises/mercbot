@@ -14,6 +14,7 @@ import { credentialKind, credentialValues, credentialsMissing, credentialsOnly }
 import { ConnectionError, PROVIDERS, callbackUrl, createOAuth, credentials, fresh, publicUrl } from "./oauth.js";
 import { SIGN_IN_MINUTES, newBinding, sameBrowser } from "./signInBinding.js";
 import { createTokenRenewal, ranOut } from "./tokenRenewal.js";
+import { managesHome } from "@local/account/manages-home";
 
 // A sign-in to an app that hosts its own connection point (D-34), in oauth_states.provider.
 const CONNECTOR = "connector";
@@ -336,7 +337,7 @@ export function createConnections({
     const account = await accounts.manageableAccount(accountId, options);
     const plugin = pluginOf(account.pluginId);
     const kind = credentialKind(plugin, credentialKinds);
-    if (plugin.credentials.home && !accounts.managesHome(options)) {
+    if (plugin.credentials.home && !managesHome(options.context)) {
       throw new ConnectionError(403, `Only the home's owners and admins can enter ${plugin.name}'s credentials: they're the whole home's.`, {
         code: "integrations_home_app_forbidden",
         params: { app: plugin.name }

@@ -1,10 +1,6 @@
-import { createSSRApp, h } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
 import { shellPreferences } from "../../src/components/mercbot/shellPreferences.js";
+import { rendered, textOf } from "./ssrRendered.js";
 
 // The open chat's header and composer (plan 4.4, 4.6): a private room's Invite and a public room's Invite a bot, neither
 // in a direct chat (with a bot or a person), which says it's Private, only you and the other; and a public room the
@@ -19,15 +15,12 @@ const { default: MercbotChatPanel } = await import("../../src/components/mercbot
 /** The panel's HTML for `chat`, as Anna sees it, its apostrophes and quotes as written. */
 async function panel(chat) {
   const props = { chat, messages: [], me: "1", homeName: "Rossi family", columnWidth: 640, loadOlder: async () => {}, findOlder: async () => ({}), loadThrough: async () => {} };
-  const app = createSSRApp({ render: () => h(MercbotChatPanel, props) });
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  return (await renderToString(app)).replaceAll("&#39;", "'").replaceAll("&quot;", "\"");
+  return (await rendered(MercbotChatPanel, props)).html;
 }
-const text = (html) => html.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim();
 // What a screen reader names: each aria-label, and each button named by its own words (Invite and Leave room say theirs).
 const labels = (html) => [
   ...[...html.matchAll(/aria-label="([^"]*)"/gu)].map(([, label]) => label),
-  ...[...html.matchAll(/<button\b(?![^>]*aria-label)[^>]*>([\s\S]*?)<\/button>/gu)].map(([, inner]) => text(inner)).filter(Boolean)
+  ...[...html.matchAll(/<button\b(?![^>]*aria-label)[^>]*>([\s\S]*?)<\/button>/gu)].map(([, inner]) => textOf(inner)).filter(Boolean)
 ];
 
 const ANNA = { userId: "1", name: "Anna Rossi" };
@@ -54,28 +47,28 @@ describe("the chat's header", () => {
     const withChef = await panel(room({ kind: "private", title: null, directBotId: "7", people: [ANNA] }));
     expect(labels(withChef).filter((label) => label.startsWith("Invite"))).toEqual([]);
     expect(labels(withChef)).toContain("Continue with others…");
-    expect(text(withChef)).toContain("Private · only you and Chef");
-    expect(text(withChef)).not.toContain("This room is public");
+    expect(textOf(withChef)).toContain("Private · only you and Chef");
+    expect(textOf(withChef)).not.toContain("This room is public");
     const withBen = await panel(room({ kind: "private", title: null, directPerson: { userId: "2", name: "Ben Rossi" }, bots: [] }));
     expect(labels(withBen).filter((label) => label.startsWith("Invite") || label.startsWith("Continue"))).toEqual([]);
-    expect(text(withBen)).toContain("Private · only you and Ben Rossi");
+    expect(textOf(withBen)).toContain("Private · only you and Ben Rossi");
   });
 
   it("warns a room with no bot left that its routines won't run until a bot joins, and says nothing otherwise (D-197)", async () => {
     shellPreferences.publicNoticeSeen = true;
-    expect(text(await panel(room({ bots: [], waitingRoutines: 2 })))).toContain(
+    expect(textOf(await panel(room({ bots: [], waitingRoutines: 2 })))).toContain(
       "2 routines here won't run: there's no bot in this chat. Add a bot and it takes them over, still paused."
     );
-    expect(text(await panel(room({ bots: [], waitingRoutines: 1 })))).toContain(
+    expect(textOf(await panel(room({ bots: [], waitingRoutines: 1 })))).toContain(
       "1 routine here won't run: there's no bot in this chat. Add a bot and it takes it over, still paused."
     );
-    expect(text(await panel(room({ waitingRoutines: 0 })))).not.toContain("won't run");
+    expect(textOf(await panel(room({ waitingRoutines: 0 })))).not.toContain("won't run");
   });
 
   it("opens a public room the person isn't in with the composer, and no Join", async () => {
     const html = await panel(room({ visiting: true, people: [BEN] }));
     expect(labels(html)).toContain("Message Kitchen reno");
-    expect(text(html)).not.toContain("Join");
-    expect(text(html)).not.toContain("You're reading a public chat");
+    expect(textOf(html)).not.toContain("Join");
+    expect(textOf(html)).not.toContain("You're reading a public chat");
   });
 });

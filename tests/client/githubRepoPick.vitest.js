@@ -1,9 +1,5 @@
-import { createSSRApp, h } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
+import { rendered, textOf } from "./ssrRendered.js";
 
 // Choosing another repository on a bot's GitHub card (D-128): the person's repositories that Mercbot's GitHub App
 // reaches, found by name. With nothing typed and none at all, it says the App reaches none of theirs yet; with words
@@ -17,18 +13,12 @@ const { default: MercbotGithubRepoPick } = await import("../../src/components/me
 
 async function searched(words, refusal = null) {
   route.refusal = refusal;
-  const app = createSSRApp({ render: () => h(MercbotGithubRepoPick, { proposed: { fullName: "anna/kitchen", private: true, write: true }, open: true }) });
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  app.mixin({
-    async serverPrefetch() {
-      if (this.$.type !== MercbotGithubRepoPick) return;
-      Object.assign(this.$.setupState, { searching: true, words });
-      await this.$.setupState.look();
-    }
+  const { html } = await rendered(MercbotGithubRepoPick, { proposed: { fullName: "anna/kitchen", private: true, write: true }, open: true }, async (setup) => {
+    Object.assign(setup, { searching: true, words });
+    await setup.look();
   });
-  const html = (await renderToString(app)).replaceAll("&#39;", "'");
   route.refusal = null;
-  return html.slice(html.indexOf('class="mb-github-pick__search"')).replace(/^[^>]*>/u, "").replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim();
+  return textOf(html.slice(html.indexOf('class="mb-github-pick__search"')).replace(/^[^>]*>/u, ""));
 }
 
 describe("choosing another repository", () => {

@@ -21,6 +21,14 @@ export class ConnectedAppError extends Error {
   }
 }
 
+/**
+ * Whether an address's path (before its ? or #) has a "." or ".." segment, written plainly or as %2e: an id, name or
+ * folder the model gave, put into the address, that would be resolved away and reach another of the app's endpoints with
+ * the account's key. Each app refuses it before anything is sent.
+ * @param {string} url
+ */
+export const hasDotSegment = (url) => /(^|\/)(\.|%2e){1,2}(\/|$)/iu.test(String(url).split(/[?#]/u)[0]);
+
 /** What a person reads of a connected app's refusal (ConnectedAppError's `person`, else its message). */
 export const personWords = (error) => String(error?.person || error?.message || error);
 

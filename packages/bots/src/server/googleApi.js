@@ -1,7 +1,7 @@
 // The one way bots call Google's own APIs (D-31), with the person's hourly key from Connect apps,
 // and what a refusal tells the bot. Every request goes through the account's own fetch, in its Request pace (D-96).
 
-import { ConnectedAppError } from "./connectedApps.js";
+import { ConnectedAppError, hasDotSegment } from "./connectedApps.js";
 
 /** @typedef {import("./connectedApps.js").AppKey} AppKey */
 
@@ -12,9 +12,7 @@ import { ConnectedAppError } from "./connectedApps.js";
  * @param {RequestInit} [options]
  */
 export async function call(key, url, options = {}) {
-  // An id, name or folder the model gave, put into the address: a "." or ".." segment would be resolved away and reach
-  // another of Google's endpoints with the person's key, so it's refused before anything is sent.
-  if (/(^|\/)(\.|%2e){1,2}(\/|$)/iu.test(String(url).split(/[?#]/u)[0])) {
+  if (hasDotSegment(url)) {
     throw new ConnectedAppError("An id, name or folder can't be \".\" or \"..\".");
   }
   const response = await key.fetch(url, {

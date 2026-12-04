@@ -3,6 +3,7 @@ import { ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 import { useComposerClearance } from "../../src/components/mercbot/composerClearance.js";
+import { rule, stylesOf } from "./componentStyles.js";
 
 // The shell's action feedback (JSKIT's snackbar, ShellErrorHost) and the offline notice keep clear of what a person
 // uses next. The snackbar sits at the window's foot, where an open chat's composer is: each chat panel publishes how far
@@ -10,16 +11,10 @@ import { useComposerClearance } from "../../src/components/mercbot/composerClear
 // Mercbot's stylesheet adds it to the room under a snackbar at the bottom. The rules are read from the stylesheets
 // themselves: the client tests draw no styles, and have no DOM, so the window, the page's root and the composer are
 // stand-ins.
-const withoutComments = (path) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//gu, "");
-/** The declarations of the rule in `css` whose selector is exactly `selector`, as { property: value }. */
-function rule(css, selector) {
-  const found = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].find(([, selectors]) => selectors.split(",").map((part) => part.trim()).includes(selector));
-  return Object.fromEntries((found?.[2] || "").split(";").map((line) => line.split(/:(.*)/su).slice(0, 2).map((part) => part.trim())).filter(([name]) => name));
-}
 
 describe("the shell's snackbar beside an open chat", () => {
   it("leaves the composer's clearance under it when it sits at the bottom", () => {
-    const css = withoutComments("../../src/styles/mercbot.css");
+    const css = stylesOf("styles/mercbot.css");
     expect(rule(css, ".shell-error-host__snackbar.v-snackbar--bottom")).toEqual({
       "padding-bottom": "calc(var(--v-layout-bottom) + var(--mb-composer-clearance, 0px))"
     });
@@ -114,7 +109,7 @@ describe("a composer's clearance", () => {
 
 describe("the offline notice", () => {
   it("is as wide as its words, up to the column's width less its margins, so a phone shows it in two lines, not three", () => {
-    const css = withoutComments("../../src/components/mercbot/MercbotShell.css");
+    const css = stylesOf("components/mercbot/MercbotShell.css");
     expect(rule(css, ".mb-shell__offline")).toMatchObject({ width: "max-content", "max-width": "calc(100% - 32px)" });
   });
 });

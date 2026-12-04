@@ -4,9 +4,9 @@ import { HOME, MADE_UP, botNamed, connectTestDb, directChat, expect, homeApi, ma
 // The signed-in shell around a chat (D-112), on the Test Preview target: what it shows, the actions it offers and the
 // calls they make. The fixtures give the owner's home the bots Otto and Vera; most tests use the person's direct chat
 // with Otto, which its row in the chat list opens. The target's AI is the stand-in model, so Otto answers that it runs
-// on one. Each test leaves the data as it found it, apart from the messages it sends in Otto's chat. Run with:
+// on one (tools/standInModel.mjs), as a reply says in the chat. Each test leaves the data as it found it, apart from the
+// messages it sends in Otto's chat. Run with:
 // vibe64-helper playwright --target test-app test tests/e2e/shell.spec.ts
-// The test target's AI is the stand-in model (tools/standInModel.mjs): a reply says so in the chat.
 const STAND_IN_REPLY = /runs on a stand-in model, which only plays the bot templates/u;
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
@@ -49,6 +49,13 @@ async function standInReplies(page: Page) {
   const { chat } = await ottoChat(page);
   const { messages } = await (await homeApi(page)).get(`/chats/${chat.id}/messages`);
   return messages.filter((message: { body?: { text?: string } }) => STAND_IN_REPLY.test(message.body?.text || "")).length;
+}
+
+// Deletes a chat the test made. The page is left first, so it doesn't go on reading the chat once it's gone (the API
+// guard would see that).
+async function deleteChat(page: Page, chatId: string) {
+  await page.goto("about:blank");
+  await (await homeApi(page)).del(`/chats/${chatId}`);
 }
 
 // A chat's home, as the database has it, for what a test writes straight into it.
@@ -488,9 +495,7 @@ test("a long chat opens on its newest messages, and scrolling up brings the olde
     expect(await shown(), "every message once, in order, across the page boundaries").toEqual(written);
   } finally {
     await knex.destroy();
-    // Left first, so the page doesn't go on reading the chat once it's gone (the API guard would see that).
-    await page.goto("about:blank");
-    await (await homeApi(page)).del(`/chats/${made.id}`);
+    await deleteChat(page, String(made.id));
   }
 });
 
@@ -535,9 +540,7 @@ test("find in chat counts the whole chat and brings older pages down only to the
     await expect(shell.chat(page).getByText(`Line 200 ${word}`)).toBeInViewport();
   } finally {
     await knex.destroy();
-    // Left first, so the page doesn't go on reading the chat once it's gone (the API guard would see that).
-    await page.goto("about:blank");
-    await (await homeApi(page)).del(`/chats/${made.id}`);
+    await deleteChat(page, String(made.id));
   }
 });
 
@@ -568,7 +571,7 @@ test("signing in from a connect card marks it for the bot to carry on, and a con
     // A reply's card is for the person whose message started the work (botReplies.js), who alone answers it.
     const madeBy = String((await knex("conversations").where({ id: made.id }).first()).made_by);
     const person = { id: madeBy, name: String((await knex("users").where({ id: madeBy }).first()).display_name) };
-    const card =(status: string, task: string) => seedMessage(knex, {
+    const card = (status: string, task: string) => seedMessage(knex, {
       homeId,
       chatId: String(made.id),
       kind: "connect",

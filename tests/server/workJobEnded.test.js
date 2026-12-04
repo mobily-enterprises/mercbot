@@ -15,11 +15,9 @@ const seat = { id: "36", chat_id: "31", chat_bot_id: 23 };
 
 test("a reply ends the bot's job: its working folder is emptied", async () => {
   // The engine's open goal is an active or a paused one; a complete or blocked goal is never answered as open.
-  for (const goal of [null]) {
-    const { parts, cleared } = partsWith(goal);
-    await jobEnded(parts, seat);
-    assert.deepEqual(cleared, ["23"], JSON.stringify(goal));
-  }
+  const { parts, cleared } = partsWith(null);
+  await jobEnded(parts, seat);
+  assert.deepEqual(cleared, ["23"], "no open goal");
 });
 
 test("a goal still going keeps it for its next round, paused for a card's answer too; a turn with no seat has none", async () => {

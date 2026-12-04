@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { cleanupStack } from "../support/cleanupStack.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
+import { tempFolder } from "../support/tempFolder.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { FilesError, createFileStore } from "../../packages/files/src/server/fileStore.js";
 import { FILES_OWNS } from "../../packages/files/src/server/FilesFeature.js";
@@ -19,9 +20,9 @@ assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match 
 
 async function homeWithBot(knex, userId, name) {
   const [home] = await knex("workspaces").insert({ slug: `${name}-${Date.now().toString(36)}`, name, owner_user_id: userId, is_personal: false }).returning("id");
-  const homeId = String(home.id ?? home);
+  const homeId = String(home.id);
   const [bot] = await knex("bots").insert({ made_by: userId, workspace_id: homeId, name: "Paige", color: "#1E86FC" }).returning("id");
-  return { homeId, botId: String(bot.id ?? bot) };
+  return { homeId, botId: String(bot.id) };
 }
 
 const notFound = async (work, why) => {
@@ -32,15 +33,13 @@ const frameToken = (src) => src.split("/")[3];
 
 test("a page is saved, versioned, ticked, framed, opened on its own, moved and restored", async (context) => {
   const knex = await connectTestDatabase();
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-pages-test-"));
+  const cleanup = cleanupStack(context);
+  cleanup.after(() => knex.destroy());
+  const dir = await tempFolder(cleanup, "mercbot-pages-test-");
   const userId = String((await knex("users").first())?.id);
   const { homeId, botId } = await homeWithBot(knex, userId, "pages");
   const other = await homeWithBot(knex, userId, "elsewhere");
-  context.after(async () => {
-    await knex("workspaces").whereIn("id", [homeId, other.homeId]).del();
-    await knex.destroy();
-    await fs.rm(dir, { recursive: true, force: true });
-  });
+  cleanup.after(() => knex("workspaces").whereIn("id", [homeId, other.homeId]).del());
   // While `moving`, the home's files are being moved to other storage (D-80): only reading is let through.
   let moving = false;
   const ownStorage = async (_homeId, { reading }) => {
@@ -48,7 +47,7 @@ test("a page is saved, versioned, ticked, framed, opened on its own, moved and r
     return null;
   };
   const store = createFileStore({ root: "", fallback: dir, ownStorage, settle: async () => {}, explain: async () => {} });
-  const { features } = await ownedHandles(knex, context, { "mercbot.files": FILES_OWNS });
+  const { features } = await ownedHandles(knex, cleanup, { "mercbot.files": FILES_OWNS });
   const { resources, systemContext } = features["mercbot.files"];
   const pages = createPages({ store, resources, systemContext, env: { AUTH_LOCAL_SESSION_SECRET: "pages-test-secret-0123456789abcdef" }, insecure: true });
   const inHome = (id) => ({ context: systemContext("the pages test, as a person in the home").forWorkspace(String(id)) });
@@ -84,7 +83,7 @@ test("a page is saved, versioned, ticked, framed, opened on its own, moved and r
   assert.deepEqual((await pages.versions({ ...page, path: secret }, inHome(homeId))).versions, []);
 
   // Saved again under the same title: the same page, its key kept, a second version.
-  await pages.save({ place, title: "Party", slug: "party", content: `${saved.replace("Saturday at eight.", "Saturday at nine.")}` });
+  await pages.save({ place, title: "Party", slug: "party", content: saved.replace("Saturday at eight.", "Saturday at nine.") });
   assert.equal(pageKeyOf(readPage(await fs.readFile(real, "utf8"))), key);
   let versions = (await pages.versions(page, inHome(homeId))).versions;
   assert.deepEqual(versions.map((version) => [version.kind, version.current]), [["save", true], ["save", false]]);

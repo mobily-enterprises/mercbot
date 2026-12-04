@@ -3,10 +3,10 @@ import test from "node:test";
 import { movedValues, shiftDays } from "../../packages/apps/src/shared/boards.js";
 import { checkApp } from "../../packages/apps/src/shared/check.js";
 import { toIds, toNames } from "../../packages/apps/src/shared/definitions.js";
+import { field } from "../support/appFields.mjs";
 
 // Boards, calendars and timelines (D-140): the save check names what each needs, a view only shows them, a public one
 // that moves needs visitors to be able to change what it moves, names and ids translate, and a move's values.
-const field = (id, key, type, options = {}) => ({ id, key, label: key, type, options, obsolete: false });
 const tables = [{
   id: "t_jobs",
   key: "jobs",
@@ -34,6 +34,8 @@ const app = (part, extra = {}) => ({
   ...extra.app
 });
 const errors = (definition, options) => JSON.stringify(checkApp(definition, tables, options));
+/** The jobs table with its field `key` removed. */
+const withRemoved = (key) => ({ ...tables[0], fields: tables[0].fields.map((entry) => (entry.key === key ? { ...entry, obsolete: true } : entry)) });
 
 test("each part with what it needs passes; what's wrong is named", () => {
   for (const part of Object.values(parts)) assert.deepEqual(checkApp(app(part), tables), [], part.type);
@@ -86,21 +88,21 @@ test("a move's values: a board's choice, a calendar's and a timeline's days, kep
 });
 
 test("a board whose column field was removed refuses a move with words, even to its empty column", () => {
-  const table = { ...tables[0], fields: tables[0].fields.map((entry) => (entry.key === parts.board.groupBy ? { ...entry, obsolete: true } : entry)) };
+  const table = withRemoved(parts.board.groupBy);
   const record = { id: "1", f_stage: "Open" };
   assert.throws(() => movedValues(parts.board, table, record, ""), /no longer has the field its columns are of/u);
   assert.throws(() => movedValues(parts.board, table, record, "Done"), /no longer has the field its columns are of/u);
 });
 
 test("a removed column field's refusal names the table as people see it, and says who can fix the board", () => {
-  const table = { ...tables[0], fields: tables[0].fields.map((entry) => (entry.key === parts.board.groupBy ? { ...entry, obsolete: true } : entry)) };
+  const table = withRemoved(parts.board.groupBy);
   assert.throws(() => movedValues(parts.board, table, { id: "1", f_stage: "Open" }, "Done"), {
     message: "Jobs no longer has the field its columns are of, so its cards can't move: ask the Builder to give this board another."
   });
 });
 
 test("a calendar or timeline whose date field was removed refuses a move with words, rather than moving nothing", () => {
-  const table = { ...tables[0], fields: tables[0].fields.map((entry) => (entry.key === "starts" ? { ...entry, obsolete: true } : entry)) };
+  const table = withRemoved("starts");
   const record = { id: "1", f_starts: "2026-02-27", f_ends: "2026-03-02" };
   const words = (part) => `Jobs no longer has the date field its cards are placed by, so they can't move: ask the Builder to give this ${part} another.`;
   assert.throws(() => movedValues(parts.calendar, table, record, 1), { message: words("calendar") });

@@ -1,9 +1,5 @@
-import { createSSRApp, h } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
+import { rendered } from "./ssrRendered.js";
 
 // The sidebar's BotApp Center and Home files rows (D-158): full-width rows like a chat's, named, each selected while its
 // page is open, and each opening its page.
@@ -20,9 +16,7 @@ const { default: MercbotFilesEntry } = await import("../../src/components/files/
 
 async function rowAt(component, path) {
   place.path = path;
-  const app = createSSRApp({ render: () => h(component, { row: true }) });
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  const html = (await renderToString(app)).replace(/ data-v-[0-9a-f]+/gu, "");
+  const { html } = await rendered(component, { row: true });
   const button = /<button([^>]*)>([\s\S]*?)<\/button>/u.exec(html);
   return {
     name: /aria-label="([^"]*)"/u.exec(button[1])?.[1],

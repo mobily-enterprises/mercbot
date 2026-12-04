@@ -62,7 +62,6 @@ test("the Builder's coding loop", async (context) => {
   });
 
   await context.test("a model that never gets it right stops after five rounds, saving nothing, with the last failures", async () => {
-    // A model that never gets it right: five rounds, nothing saved, the last failures returned.
     let calls = 0;
     const stubborn = async () => {
       calls += 1;
@@ -74,7 +73,6 @@ test("the Builder's coding loop", async (context) => {
     assert.equal(await knex("app_scripts").where({ workspace_id: workspaceId, key: "never" }).first(), undefined);
   });
   await context.test("an unusable answer counts as a failed round, not a crash", async () => {
-    // Unusable answers count as failed rounds, not crashes.
     const garbled = await writeScript({ ...base, key: "garbled", model: async () => {
       throw new SyntaxError("Unexpected token");
     } });
@@ -93,7 +91,6 @@ test("the Builder's coding loop", async (context) => {
   });
 
   await context.test("past 90 seconds the loop stops between rounds", async () => {
-    // Past 90 seconds it stops between rounds.
     let clock = 0;
     const slow = async () => {
       clock += 50000;

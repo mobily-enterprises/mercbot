@@ -297,7 +297,7 @@
             "from": "pets",
             "name": "pet",
             "title": "=row.name",
-            "subtitle": "=row.breed == \"\" ? row.species : row.species + \" · \" + row.breed",
+            "subtitle": "=[row.species, row.breed].filter(s, s != \"\").join(\" · \")",
             "image": "=row.photo",
             "focus": {
               "value": "=row.birthday == \"\" ? \"Not set\" : age_words(row.birthday)",
@@ -872,6 +872,37 @@
               ],
               "shows": [
                 "Weigh-in"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A pet's page without a species starts its line with the breed, never a dot",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "pets",
+            "values": {
+              "name": "Rex",
+              "breed": "Labrador"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Rex"
+            },
+            "expect": {
+              "screen": "pet",
+              "shows": [
+                "Rex",
+                "Labrador"
+              ],
+              "hides": [
+                "· Labrador"
               ]
             }
           }

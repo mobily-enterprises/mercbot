@@ -9,25 +9,20 @@ import { createViews } from "../../packages/apps/src/server/views.js";
 // isn't "No view", a starter apps' retry that couldn't be set is logged, and a form's send that failed for the server's
 // own reason doesn't show its cause to the member.
 
+/** The views on stand-ins, whose read of an app fails with `failure`. */
+const viewsFailing = (failure) => createViews({
+  resources: { apps: {}, appVersions: {}, appPins: {}, auditEvents: {} },
+  records: {},
+  systemContext: () => ({}),
+  registry: {},
+  apps: { find: async () => { throw failure; } },
+  runtime: {}
+});
+
 test("a view that couldn't be read for the server's own reason stays that failure, never \"No view\"", async () => {
   const lost = new Error("connection to the database lost at 10.0.0.4");
-  const views = createViews({
-    resources: { apps: {}, appVersions: {}, appPins: {}, auditEvents: {} },
-    records: {},
-    systemContext: () => ({}),
-    registry: {},
-    apps: { find: async () => { throw lost; } },
-    runtime: {}
-  });
-  await assert.rejects(views.get("deals", {}), lost);
-  const missing = createViews({
-    resources: { apps: {}, appVersions: {}, appPins: {}, auditEvents: {} },
-    records: {},
-    systemContext: () => ({}),
-    registry: {},
-    apps: { find: async () => { throw new GateError(404, "No app \"deals\".", { code: "apps_app_not_found" }); } },
-    runtime: {}
-  });
+  await assert.rejects(viewsFailing(lost).get("deals", {}), lost);
+  const missing = viewsFailing(new GateError(404, "No app \"deals\".", { code: "apps_app_not_found" }));
   await assert.rejects(missing.get("deals", {}), { statusCode: 404, code: "apps_view_not_found", message: "No view \"deals\"." });
 });
 

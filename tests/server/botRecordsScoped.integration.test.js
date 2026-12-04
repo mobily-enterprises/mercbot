@@ -34,7 +34,7 @@ async function setup(context) {
     const [row] = await knex("workspaces")
       .insert({ slug: `bots-scoped-${randomBytes(6).toString("hex")}`, name: "Scoped test", owner_user_id: userId, is_personal: false })
       .returning("id");
-    const homeId = String(row.id ?? row);
+    const homeId = String(row.id);
     homes.push(homeId);
     await knex("workspace_memberships").insert({ workspace_id: homeId, user_id: userId, role_sid: "owner", status: "active" });
     return { homeId, options: memberOptions({ userId, homeId }), job: { context: systemContext("seed a bots test's home").forWorkspace(homeId) } };

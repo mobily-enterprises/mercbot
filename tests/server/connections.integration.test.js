@@ -70,12 +70,23 @@ async function standInProvider(context, who, revocations = { sent: [], fail: fal
   };
 }
 
+/** People of the test's own, named in lower case; their ids, in order. The test removes them. */
+async function newPeople(knex, names) {
+  const stamp = `${Date.now()}-${process.pid}`;
+  const rows = await knex("users").insert(names.map((name) => ({
+    auth_provider: "test", auth_provider_user_sid: `${name}-${stamp}`, email: `${name}-${stamp}@example.com`, username: `${name}${stamp.replace("-", "")}`, display_name: name
+  }))).returning("id");
+  return rows.map((row) => String(row.id));
+}
+
 const catalogue = [{ id: "testmail", name: "Testmail", oauth: { provider: "test", scopes: ["mail"] } }];
 // Calls no one is signed in to: the provider sending the browser back, a linked copy calling the hub.
 const NO_ONE = requestContextOptions({});
 // A sign-in's state, and the cookies of the browser it started in, which its callback brings back (D-97).
 const stateOf = (started) => new URL(started.url).searchParams.get("state");
 const browserOf = (started) => ({ [started.cookie.name]: started.cookie.value });
+// A sign-in lent for a bridge connection (D-31), as its address names it.
+const lentOf = (started) => new URL(started.url).searchParams.get("lent");
 
 // A stand-in for the hub a copy links to (D-31): its link approved by setting `approved`, and the sign-ins it lends kept
 // in memory as the feature lending them would keep them (`lent`, mercbot.integrations.bridged-sign-ins). `forCopy` is
@@ -174,12 +185,17 @@ async function setup(context) {
 }
 
 const HUB_ENV = Object.freeze({ APP_PUBLIC_URL: "https://hub.example", TESTMAIL_CLIENT_ID: "client", TESTMAIL_CLIENT_SECRET: "secret", MERCBOT_VAULT_KEY: VAULT });
+// A copy linked to the hub, and copies signing in with an app of their own: their test app's, or the one a sign-in that
+// can't come back to 127.0.0.1 is pasted into.
+const LINKED_ENV = Object.freeze({ APP_PUBLIC_URL: "http://localhost:4000", MERCBOT_HUB_URL: "https://hub.example", MERCBOT_VAULT_KEY: VAULT });
+const OWN_APP_ENV = Object.freeze({ APP_PUBLIC_URL: "http://localhost:4000", TESTMAIL_TEST_CLIENT_ID: "client", TESTMAIL_TEST_CLIENT_SECRET: "secret", MERCBOT_VAULT_KEY: VAULT });
+const PASTED_ENV = Object.freeze({ APP_PUBLIC_URL: "http://127.0.0.1:4000", TESTMAIL_CLIENT_ID: "client", TESTMAIL_CLIENT_SECRET: "secret", MERCBOT_VAULT_KEY: VAULT });
 
 test("a copy without its own apps links to a hub and borrows its sign-in, which the hub lends", async (context) => {
   const { knex, userId, homeId, account, service, accounts, as } = await setup(context);
   const standIn = standInHub(userId);
   const hub = service(HUB_ENV, null, standIn.lent);
-  const local = service({ APP_PUBLIC_URL: "http://localhost:4000", MERCBOT_HUB_URL: "https://hub.example", MERCBOT_VAULT_KEY: VAULT }, (_url, installToken) => standIn.forCopy(hub, installToken));
+  const local = service(LINKED_ENV, (_url, installToken) => standIn.forCopy(hub, installToken));
 
   // Unlinked, it says how to fix it.
   await assert.rejects(local.connect(account.id, as), /Link it to a Mercbot account/u);
@@ -280,7 +296,7 @@ test("a sign-in lent for a bridge connection is finished only through the featur
     assert.equal(pluginId, "testmail");
     return "41";
   };
-  const lentOnce = async (lender) => new URL((await lender.startBridgedSignIn("testmail", { connectionFor, lentTo: userId }, NO_ONE)).url).searchParams.get("lent");
+  const lentOnce = async (lender) => lentOf(await lender.startBridgedSignIn("testmail", { connectionFor, lentTo: userId }, NO_ONE));
   // Lending needs the account the copy is linked to.
   const kept = [];
   const lending = { pluginOf: async () => "testmail", signedIn: async (...args) => kept.push(args) };
@@ -323,7 +339,7 @@ test("a lent sign-in a work account's admin must approve links to the approval f
     bridgedSignIns: { pluginOf: async () => "workmail", signedIn: async () => assert.fail("nothing is signed in") }
   });
   const started = await lender.startBridgedSignIn("workmail", { connectionFor: async () => "41", lentTo: userId }, NO_ONE);
-  const state = new URL(started.url).searchParams.get("lent");
+  const state = lentOf(started);
   const begun = await lender.beginLentSignIn(state, as);
   const refused = await lender.callback({ state, error: "access_denied", error_description: "AADSTS65001: The user or administrator has not consented" }, browserOf(begun), NO_ONE)
     .then(() => assert.fail("the sign-in is refused"), (error) => error);
@@ -335,7 +351,7 @@ test("a lent sign-in a work account's admin must approve links to the approval f
 
 test("a copy with its own app signs in directly", async (context) => {
   const { knex, account, service, as } = await setup(context);
-  const local = service({ APP_PUBLIC_URL: "http://localhost:4000", TESTMAIL_TEST_CLIENT_ID: "client", TESTMAIL_TEST_CLIENT_SECRET: "secret", MERCBOT_VAULT_KEY: VAULT });
+  const local = service(OWN_APP_ENV);
   const started = await local.connect(account.id, as);
   const consent = new URL(started.url);
   assert.equal(consent.searchParams.get("redirect_uri"), "http://localhost:4000/api/connections/callback");
@@ -372,7 +388,7 @@ test("connecting an app on a copy without its vault key says who sets it, and le
 // offers that (Google's revocation endpoint): a courtesy, so the account goes here even when the provider fails.
 test("removing an account withdraws its sign-in at the provider's revocation endpoint, and goes even when that fails", async (context) => {
   const { knex, account, service, accounts, as, revocations } = await setup(context);
-  const local = service({ APP_PUBLIC_URL: "http://localhost:4000", TESTMAIL_TEST_CLIENT_ID: "client", TESTMAIL_TEST_CLIENT_SECRET: "secret", MERCBOT_VAULT_KEY: VAULT });
+  const local = service(OWN_APP_ENV);
   const signIn = async (id) => {
     const started = await local.connect(id, as);
     await local.callback({ code: "good", state: stateOf(started) }, browserOf(started), NO_ONE);
@@ -395,7 +411,7 @@ test("removing an account withdraws its sign-in at the provider's revocation end
 // address the account has, and a sign-in that comes back as anyone else is refused, the account left as it was.
 test("signing in again suggests the account's address and refuses another one, keeping the account as it was", async (context) => {
   const { knex, account, service, as, who } = await setup(context);
-  const local = service({ APP_PUBLIC_URL: "http://localhost:4000", TESTMAIL_TEST_CLIENT_ID: "client", TESTMAIL_TEST_CLIENT_SECRET: "secret", MERCBOT_VAULT_KEY: VAULT });
+  const local = service(OWN_APP_ENV);
   const first = await local.connect(account.id, as);
   assert.equal(new URL(first.url).searchParams.has("login_hint"), false, "an account with no address yet suggests none");
   await local.callback({ code: "good", state: stateOf(first) }, browserOf(first), NO_ONE);
@@ -429,14 +445,14 @@ test("an account signed in again through the hub as another address keeps its ow
   const { knex, userId, account, service, as, who } = await setup(context);
   const standIn = standInHub(userId);
   const hub = service(HUB_ENV, null, standIn.lent);
-  const local = service({ APP_PUBLIC_URL: "http://localhost:4000", MERCBOT_HUB_URL: "https://hub.example", MERCBOT_VAULT_KEY: VAULT }, (_url, installToken) => standIn.forCopy(hub, installToken));
+  const local = service(LINKED_ENV, (_url, installToken) => standIn.forCopy(hub, installToken));
   await local.startLink("Pat's laptop", as);
   standIn.state.approved = true;
   await local.checkLink(as);
   await knex("plugin_accounts").where({ id: account.id }).update({ label: "pat@example.com" });
 
   who.email = "sam@example.com";
-  const lent = new URL((await local.connect(account.id, as)).url).searchParams.get("lent");
+  const lent = lentOf(await local.connect(account.id, as));
   const begun = await hub.beginLentSignIn(lent, as);
   await hub.callback({ code: "good", state: stateOf(begun) }, browserOf(begun), NO_ONE);
   assert.equal(standIn.state.rows.size, 1);
@@ -478,9 +494,8 @@ test("a sign-in finishes only in the browser it started in: from another, nothin
 
 test("a sign-in that couldn't come back is finished from the pasted address, only by its owner", async (context) => {
   const { knex, homeId, account, service, as } = await setup(context);
-  const local = service({ APP_PUBLIC_URL: "http://127.0.0.1:4000", TESTMAIL_CLIENT_ID: "client", TESTMAIL_CLIENT_SECRET: "secret", MERCBOT_VAULT_KEY: VAULT });
-  const consent = new URL((await local.connect(account.id, as)).url);
-  const state = consent.searchParams.get("state");
+  const local = service(PASTED_ENV);
+  const state = stateOf(await local.connect(account.id, as));
   await assert.rejects(local.finishPasted(`https://elsewhere.example/api/connections/callback?state=${state}&code=good`, as), /isn't the address/u);
   await assert.rejects(local.finishPasted("not an address", as), /isn't the address/u);
   await assert.rejects(local.finishPasted(`http://127.0.0.1:4000/api/connections/callback?state=${state}&code=good`, requestContextOptions({ user: { id: "999999999" }, workspace: { id: homeId } })), /expired or was already finished/u, "someone else in the home");
@@ -493,7 +508,7 @@ test("a sign-in that couldn't come back is finished from the pasted address, onl
   });
 
   // A code the provider no longer accepts gets a plain answer.
-  const late = new URL((await local.connect(account.id, as)).url).searchParams.get("state");
+  const late = stateOf(await local.connect(account.id, as));
   await assert.rejects(local.finishPasted(`http://127.0.0.1:4000/api/connections/callback?state=${late}&code=stale`, as), {
     message: "Testmail didn't accept the sign-in; it may have taken too long. Sign in again from Connect apps."
   });
@@ -503,12 +518,12 @@ test("a sign-in that couldn't come back is finished from the pasted address, onl
 // it, is never finished, by its browser's callback, a pasted address or a lent sign-in's begin.
 test("a sign-in older than its 15 minutes isn't finished, by its browser, a pasted address or a lent begin", async (context) => {
   const { knex, userId, account, service, as } = await setup(context);
-  const local = service({ APP_PUBLIC_URL: "http://127.0.0.1:4000", TESTMAIL_CLIENT_ID: "client", TESTMAIL_CLIENT_SECRET: "secret", MERCBOT_VAULT_KEY: VAULT });
+  const local = service(PASTED_ENV);
   const aged = (state) => knex("oauth_states").where({ state }).update({ created_at: knex.raw("now() - interval '16 minutes'") });
   const started = await local.connect(account.id, as);
   await aged(stateOf(started));
   await assert.rejects(local.callback({ code: "good", state: stateOf(started) }, browserOf(started), NO_ONE), { code: "integrations_sign_in_link_expired" });
-  const pasted = new URL((await local.connect(account.id, as)).url).searchParams.get("state");
+  const pasted = stateOf(await local.connect(account.id, as));
   await aged(pasted);
   await assert.rejects(
     local.finishPasted(`http://127.0.0.1:4000/api/connections/callback?state=${pasted}&code=good`, as),
@@ -517,7 +532,7 @@ test("a sign-in older than its 15 minutes isn't finished, by its browser, a past
   const row = await knex("plugin_accounts").where({ id: account.id }).first();
   assert.deepEqual([row.status, row.tokens], ["needs-auth", null], "nothing is connected");
   const lender = service(HUB_ENV, null, { pluginOf: async () => "testmail", signedIn: async () => assert.fail("nothing is signed in") });
-  const lent = new URL((await lender.startBridgedSignIn("testmail", { connectionFor: async () => "41", lentTo: userId }, NO_ONE)).url).searchParams.get("lent");
+  const lent = lentOf(await lender.startBridgedSignIn("testmail", { connectionFor: async () => "41", lentTo: userId }, NO_ONE));
   await aged(lent);
   await assert.rejects(lender.beginLentSignIn(lent, as), { code: "integrations_sign_in_link_expired" });
 });
@@ -552,18 +567,18 @@ test("unlinking signs out every account that borrowed the hub's sign-in, in ever
   const { knex, userId, homeId: here, account, service, as } = await setup(context);
   const stamp = `${Date.now()}-${process.pid}`;
   const [home] = await knex("workspaces").insert({ slug: `unlink-${stamp}`, name: "Unlink test", owner_user_id: userId, is_personal: false }).returning("id");
-  const homeId = home.id ?? home;
+  const homeId = home.id;
   const bridged = { user_id: userId, plugin_id: "testmail", status: "connected", label: "pat@example.com" };
   const seeded = await knex("plugin_accounts").insert([
     { ...bridged, workspace_id: here, name: "this home's, bridged", bridge_ref: `here-${stamp}` },
     { ...bridged, workspace_id: homeId, name: "another home's, bridged", bridge_ref: `home-${stamp}` }
   ]).returning("id");
-  const [ofHere, ofHome] = seeded.map((row) => row.id ?? row);
+  const [ofHere, ofHome] = seeded.map((row) => row.id);
   await knex("plugin_accounts").where({ id: account.id }).update({ status: "connected", label: "own@example.com" });
   await knex("bridge_link").del();
   await knex("bridge_link").insert({ hub_url: "https://hub.example", name: "Pat's laptop", linked_by: userId });
   try {
-    const local = service({ APP_PUBLIC_URL: "http://localhost:4000", MERCBOT_HUB_URL: "https://hub.example", MERCBOT_VAULT_KEY: VAULT });
+    const local = service(LINKED_ENV);
     assert.equal((await local.unlink(as)).linked, false);
     const rows = new Map((await knex("plugin_accounts").whereIn("id", [ofHere, ofHome, account.id])).map((row) => [String(row.id), row]));
     for (const id of [ofHere, ofHome]) {
@@ -585,15 +600,12 @@ test("unlinking signs out every account that borrowed the hub's sign-in, in ever
 test("the linker, and the owners and admins of a home the linker is in, may unlink; the home's Activity trail records it", async (context) => {
   const { knex, userId, connections, as } = await setup(context);
   const stamp = `${Date.now()}-${process.pid}`;
-  const people = await knex("users").insert(["lee", "kim", "sam"].map((name) => ({
-    auth_provider: "test", auth_provider_user_sid: `${name}-${stamp}`, email: `${name}-${stamp}@example.com`, username: `${name}${stamp.replace("-", "")}`, display_name: name
-  }))).returning("id");
-  const [lee, kim, sam] = people.map((row) => String(row.id ?? row));
+  const [lee, kim, sam] = await newPeople(knex, ["lee", "kim", "sam"]);
   const homes = await knex("workspaces").insert([
     { slug: `linker-${stamp}`, name: "Pat's home", owner_user_id: userId, is_personal: false },
     { slug: `elsewhere-${stamp}`, name: "Sam's home", owner_user_id: sam, is_personal: false }
   ]).returning("id");
-  const [patHome, samHome] = homes.map((row) => String(row.id ?? row));
+  const [patHome, samHome] = homes.map((row) => String(row.id));
   await knex("workspace_memberships").insert([
     { workspace_id: patHome, user_id: userId, role_sid: "owner", status: "active" },
     { workspace_id: patHome, user_id: lee, role_sid: "admin", status: "active" },
@@ -602,8 +614,7 @@ test("the linker, and the owners and admins of a home the linker is in, may unli
   ]);
   try {
     const told = [];
-    const env = { APP_PUBLIC_URL: "http://localhost:4000", MERCBOT_HUB_URL: "https://hub.example", MERCBOT_VAULT_KEY: VAULT };
-    const local = connections({ catalogue, env, providers: {}, hubFor: (url, token) => ({ unlink: async () => { told.push([url, token]); } }) });
+        const local = connections({ catalogue, env: LINKED_ENV, providers: {}, hubFor: (url, token) => ({ unlink: async () => { told.push([url, token]); } }) });
     const link = async (linkedBy) => {
       await knex("bridge_link").del();
       await knex("bridge_link").insert({ hub_url: "https://hub.example", name: "Pat's laptop", linked_by: linkedBy, token: seal("install-token", Buffer.from(VAULT, "base64")) });
@@ -653,11 +664,7 @@ test("the linker, and the owners and admins of a home the linker is in, may unli
 // their own), is refused, and nothing reaches the hub.
 test("only whoever runs this copy may start its link or claim it, not a home's admin who doesn't", async (context) => {
   const { knex, connections, runners } = await setup(context);
-  const stamp = `${Date.now()}-${process.pid}`;
-  const people = await knex("users").insert(["lee", "kim"].map((name) => ({
-    auth_provider: "test", auth_provider_user_sid: `${name}-${stamp}`, email: `${name}-${stamp}@example.com`, username: `${name}${stamp.replace("-", "")}`, display_name: name
-  }))).returning("id");
-  const [lee, kim] = people.map((row) => String(row.id ?? row));
+  const [lee, kim] = await newPeople(knex, ["lee", "kim"]);
   const homeId = await separateHome(knex, lee, [kim]);
   await knex("workspace_memberships").where({ workspace_id: homeId, user_id: kim }).update({ role_sid: "admin" });
   runners.add(lee);
@@ -673,8 +680,7 @@ test("only whoever runs this copy may start its link or claim it, not a home's a
         return { pending: true };
       }
     });
-    const env = { APP_PUBLIC_URL: "http://localhost:4000", MERCBOT_HUB_URL: "https://hub.example", MERCBOT_VAULT_KEY: VAULT };
-    const local = connections({ catalogue, env, providers: {}, hubFor });
+        const local = connections({ catalogue, env: LINKED_ENV, providers: {}, hubFor });
     const admin = requestContextOptions({ user: { id: kim }, workspace: { id: homeId } });
     const refused = { statusCode: 403, code: "integrations_link_forbidden", message: "Only someone who runs this copy can link it to a Mercbot account." };
     await knex("bridge_link").del();
@@ -698,11 +704,11 @@ test("only whoever runs this copy may start its link or claim it, not a home's a
 
 test("whoever runs the copy lists the accounts a person added in every home, and disconnects any by its id", async (context) => {
   const { knex, userId, homeId: here, account, service, accounts, as } = await setup(context);
-  const local = service({ APP_PUBLIC_URL: "http://localhost:4000", TESTMAIL_TEST_CLIENT_ID: "client", TESTMAIL_TEST_CLIENT_SECRET: "secret", MERCBOT_VAULT_KEY: VAULT });
+  const local = service(OWN_APP_ENV);
   const started = await local.connect(account.id, as);
   await local.callback({ code: "good", state: stateOf(started) }, browserOf(started), NO_ONE);
   const [home] = await knex("workspaces").insert({ slug: `across-accounts-${randomBytes(4).toString("hex")}`, name: "Across", owner_user_id: userId, is_personal: false }).returning("id");
-  const homeId = String(home.id ?? home);
+  const homeId = String(home.id);
   const [homeAccount] = await knex("plugin_accounts")
     .insert({ user_id: userId, workspace_id: homeId, plugin_id: "testmail", name: "shared", status: "connected", label: "team@example.com", connected_at: new Date() })
     .returning("*");

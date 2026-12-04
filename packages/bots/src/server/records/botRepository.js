@@ -1,5 +1,5 @@
 import { passedOn } from "@jskit-ai/resource-core/shared/callOptions";
-import { BotsError } from "../botsError.js";
+import { botNotFound } from "../botsError.js";
 import { MAIN_BOT } from "../mainBot.js";
 import { createCallerReaders, fieldsOf, isId } from "./recordRows.js";
 
@@ -28,7 +28,7 @@ export function createBotRepository({ resources, workspaces, homeTemplates }) {
   /** One bot of the home, or a 404. */
   async function get(botId, options) {
     const bot = await find(botId, options);
-    if (!bot) throw new BotsError(404, "Bot not found.", { code: "bots_bot_not_found" });
+    if (!bot) throw botNotFound();
     return bot;
   }
 

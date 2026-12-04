@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { appsHome } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
-import { oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
+import { asOwner, at, oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
 
 // To-dos, remade on the ready-made pieces (the reshape of D-174's Plant care): an app made from the old template (named
 // lists and their to-dos on the shared tables, five main screens) takes the new version with Has updates and keeps every
@@ -13,9 +13,8 @@ const BEFORE = await templateBefore("todosTemplateBefore.json");
 test("an app on the old To-dos takes the new one and keeps its to-dos, each where it belongs", async (context) => {
   // Today stands still while the test runs: the records' dates and the screens' "today" are the same day.
   context.mock.timers.enable({ apis: ["Date"], now: Date.now() });
-  const { home, ctx, app, takeUpdate } = await oldTemplateApp(context, { key: "todos", slug: "todos-update", before: BEFORE });
+  const { home, ctx, app, takeUpdate, query } = await oldTemplateApp(context, { key: "todos", slug: "todos-update", before: BEFORE });
   const { gate } = home.apps;
-  const at = (days) => new Date(Date.now() + days * 86400000).toISOString();
   const me = String(home.userId);
   const garden = await gate.create(ctx, "todo_lists", { name: "Garden", owner: me });
   await gate.create(ctx, "todo_lists", { name: "Old projects", archived: true });
@@ -29,7 +28,7 @@ test("an app on the old To-dos takes the new one and keeps its to-dos, each wher
   const result = await takeUpdate();
   assert.deepEqual(result, { updated: true, forked: false }, JSON.stringify(result));
   assert.deepEqual((await gate.read(ctx, "todos")).records, before, "every to-do exactly as it was");
-  const shown = async (screen, query, params = {}) => (await home.apps.runtime.query(ctx, { slug: app.slug, screen, query, params })).records.map((row) => row.title ?? row.name);
+  const shown = async (screen, name, params) => (await query(screen, name, params)).map((row) => row.title ?? row.name);
   // To-dos: every open one (never a subtask), soonest first, one with no status still to do; mine in the pane.
   assert.deepEqual(await shown("todos", "todos_shown"), ["Mow the lawn", "Buy bulbs", "Call the council"]);
   assert.deepEqual(await shown("todos", "todos_shown_2"), ["Mow the lawn", "Buy bulbs", "Call the council"]);
@@ -50,8 +49,7 @@ test("an app on the old To-dos takes the new one and keeps its to-dos, each wher
 test("a to-do added from To-dos with only its title is the person's own, at Normal priority", async (context) => {
   const cleanup = cleanupStack(context);
   const home = await appsHome(cleanup, { slug: "todos-add" });
-  await home.knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: home.userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
-  const ctx = home.ctx({ type: "person", id: String(home.userId), name: "Pat" });
+  const ctx = await asOwner(home);
   const { app } = await home.apps.installTemplate(ctx, "todos");
   await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
   const { definition } = await home.apps.apps.get(app.slug, { running: true, botNames: false }, home.options);

@@ -10,31 +10,35 @@ import { GateError } from "./validate.js";
 // compiled from the app's live version; the gate refuses a visitor's ctx without it, and checks
 // every call against it. Data scripts a visitor's page runs carry the same `access`. Members, bots,
 // rules on saving and jobs have no fence.
-const NONE = { plan: { kind: "value", source: "false" }, variables: {}, values: {} };
 const DOING = { list: "list", get: "open records of", create: "add to", update: "change", delete: "remove records from" };
 
-/** Whether the gate holds this ctx to visitor access: a visitor's, or a script's run for one. */
-// `vouched`, which only the data gate sets, is the one write it makes for a visitor past the fence: the file of the
-// record their submission just made (recordFiles.attach, D-140).
+/** A `where` no record matches. */
+export const NO_RECORDS = { plan: { kind: "value", source: "false" }, variables: {}, values: {} };
+
+/**
+ * Whether the gate holds this ctx to visitor access: a visitor's, or a script's run for one. `vouched`, which only the
+ * data gate sets, is the one write it makes for a visitor past the fence: the file of the record their submission just
+ * made (recordFiles.attach, D-140).
+ */
 export const isFenced = (ctx) => !ctx?.vouched && Boolean(ctx?.visitor || ctx?.actor?.type === "visitor");
 
 /** Which records of a table a visitor reaches, as a `where` for the row policy. */
 function rowsOf(rule, table, ownerId, visitor) {
   if (rule.rows === "all") return null;
   if (rule.rows === "own") {
-    if (!ownerId || !visitor?.signedIn) return NONE;
+    if (!ownerId || !visitor?.signedIn) return NO_RECORDS;
     return {
       plan: { kind: "compare", op: "=", field: { name: ownerId, lower: true }, value: "visitor.email.lowerAscii()" },
       variables: { visitor: VISITOR },
       values: { visitor }
     };
   }
-  if (typeof rule.rows !== "string" || !rule.rows.startsWith("=")) return NONE;
+  if (typeof rule.rows !== "string" || !rule.rows.startsWith("=")) return NO_RECORDS;
   try {
     const plan = planToIds(compileWhere({ ...celSchema(table), visitor: VISITOR }, rule.rows), storedFieldIds(table));
     return { plan, variables: { visitor: VISITOR }, values: { visitor } };
   } catch {
-    return NONE; // a removed field, or anything else that can't be a filter: nothing, never everything
+    return NO_RECORDS; // a removed field, or anything else that can't be a filter: nothing, never everything
   }
 }
 
@@ -170,5 +174,5 @@ export const labelled = (ctx, target) => !isFenced(ctx) || Boolean(ctx.access?.t
 export function linkedRows(ctx, target) {
   if (!isFenced(ctx)) return null;
   const entry = ctx.access?.tables?.get(target.id);
-  return entry ? entry.rows : NONE;
+  return entry ? entry.rows : NO_RECORDS;
 }

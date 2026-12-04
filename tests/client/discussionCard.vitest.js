@@ -1,9 +1,6 @@
-import { createSSRApp, h } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
+import { bareMount } from "./bareMount.js";
+import { rendered, textOf } from "./ssrRendered.js";
 
 // The Discussion card (D-115): what it says and offers as a round runs, waits or was interrupted. A round's card is
 // leased while it runs; once the lease lapses (the server running it stopped) it reads as interrupted, as the server
@@ -43,15 +40,12 @@ const card = (more) => ({
 });
 
 async function shown(message, { me = "2", manages = false } = {}) {
-  const app = createSSRApp({ render: () => h(MercbotDiscussionCard, { message, chat, me, manages }) });
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  const html = (await renderToString(app)).replaceAll("&#39;", "'").replace(/ data-v-[0-9a-f]+/gu, "");
-  const text = (part) => part.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim();
+  const { html } = await rendered(MercbotDiscussionCard, { message, chat, me, manages });
   return {
-    status: text(/mb-discussion__status[^>]*>([\s\S]*?)<\/span>/u.exec(html)?.[1] ?? ""),
-    line: text(/<p class="mb-discussion__line">([\s\S]*?)<\/p>/u.exec(html)?.[1] ?? ""),
+    status: textOf(/mb-discussion__status[^>]*>([\s\S]*?)<\/span>/u.exec(html)?.[1]),
+    line: textOf(/<p class="mb-discussion__line">([\s\S]*?)<\/p>/u.exec(html)?.[1]),
     // Its actions are the shared pills (MercbotPill), the rounds' choice being radios of its own.
-    buttons: [...html.matchAll(/<button[^>]*class="mb-set-pill[^"]*"[^>]*>([\s\S]*?)<\/button>/gu)].map(([, inside]) => text(inside))
+    buttons: [...html.matchAll(/<button[^>]*class="mb-set-pill[^"]*"[^>]*>([\s\S]*?)<\/button>/gu)].map(([, inside]) => textOf(inside))
   };
 }
 
@@ -111,14 +105,7 @@ describe("Discussion card", () => {
 describe("a press on the Discussion card that doesn't go through", () => {
   async function pressed(refusal) {
     pressing.refusal = refusal;
-    const app = createSSRApp({ render: () => h(MercbotDiscussionCard, { message: card({ status: "waiting" }), chat, me: "2" }) });
-    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-    app.mixin({
-      async serverPrefetch() {
-        if (this.$.type === MercbotDiscussionCard) await this.$.setupState.press("stop");
-      }
-    });
-    const html = (await renderToString(app)).replaceAll("&#39;", "'");
+    const { html } = await rendered(MercbotDiscussionCard, { message: card({ status: "waiting" }), chat, me: "2" }, (setup) => setup.press("stop"));
     pressing.refusal = null;
     return /<p class="mb-discussion__failure"[^>]*>([^<]*)<\/p>/u.exec(html)?.[1] ?? null;
   }
@@ -135,7 +122,6 @@ describe("a press on the Discussion card that doesn't go through", () => {
 
 // The card's clock (speed pass): only a running round's lease needs the time, so a card wakes once, as its lease lapses,
 // and a card that isn't running keeps no timer, however many of them a long chat shows.
-const { bareMount } = await import("./bareMount.js");
 describe("the Discussion card's clock", () => {
   it("keeps no timer on a card whose round isn't running", () => {
     vi.useFakeTimers();

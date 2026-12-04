@@ -1,11 +1,8 @@
-import { createSSRApp, h, ref } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
+import { ref } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
 import { setCurrentHome } from "../../src/components/mercbot/homeApi.js";
 import { useChatWork } from "../../src/components/mercbot/useChatWork.js";
+import { rendered } from "./ssrRendered.js";
 
 // Stop on the bot's working line (D-172): the person a bot works for sees Stop beside its status, a button named for
 // the bots it stops, outside the line a screen reader reads out as it changes; nobody else sees it. Pressing it asks the
@@ -35,9 +32,8 @@ beforeEach(() => {
 
 /** The status line's HTML, for Anna (person 1), without the scoped styles' marks and the fragments' comments. */
 async function statusLine(props) {
-  const app = createSSRApp({ render: () => h(MercbotTimeline, { me: "1", chat: KITCHEN, messages: [], status: "Opening facebook.com…", ...props }) });
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  const html = (await renderToString(app)).replace(/ data-v-[0-9a-f]+|<!--[[\]]-->/gu, "");
+  const { html: drawn } = await rendered(MercbotTimeline, { me: "1", chat: KITCHEN, messages: [], status: "Opening facebook.com…", ...props });
+  const html = drawn.replace(/<!--[[\]]-->/gu, "");
   return html.slice(html.indexOf('<div class="mb-status mb-timeline__item mb-timeline__item--turn"'));
 }
 const stopIn = (html) => /<button[^>]*mb-status__stop[^>]*>[^<]*<\/button>/u.exec(html)?.[0] ?? null;

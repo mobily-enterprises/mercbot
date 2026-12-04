@@ -5,6 +5,8 @@ import { setCurrentHome } from "../../src/components/mercbot/homeApi.js";
 import { useChatEvents } from "../../src/components/mercbot/useChatEvents.js";
 import { useChatMessages } from "../../src/components/mercbot/useChatMessages.js";
 import { useArchivedChats } from "../../src/components/mercbot/useArchivedChats.js";
+import { FakeEvents } from "./fakeEvents.js";
+import { nextTurn } from "./settle.js";
 
 // News that one of the home's bots changed (renamed, a new face) reaches a page whose list has 300 chats, 3 of them
 // holding that bot (Speed pass, M1-7): only those 3 are read again (GET /chats?hidden=1&ids=…), not the person's whole
@@ -33,20 +35,6 @@ vi.mock("../../src/components/mercbot/homesApi.js", async () => {
   return { homeChanges: vueRef(0), useHomes: () => ({ current: vueRef(null), load: async () => {} }) };
 });
 
-class FakeEvents {
-  static opened = [];
-  constructor() {
-    this.handlers = new Map();
-    FakeEvents.opened.push(this);
-  }
-  addEventListener(type, handler) {
-    this.handlers.set(type, handler);
-  }
-  close() {}
-  send(type, data) {
-    this.handlers.get(type)({ data: JSON.stringify(data) });
-  }
-}
 vi.stubGlobal("EventSource", FakeEvents);
 
 const HOLDING = ["7", "150", "260"];
@@ -77,7 +65,7 @@ async function renamedBot() {
   for (const id of HOLDING) world.chats.set(id, chatView(id, "Ottilie"));
   world.requests.length = 0;
   FakeEvents.opened.at(-1).send("bot", { botId: 9, change: "changed" });
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await nextTurn();
   return {
     requests: [...world.requests],
     changedRows: chats.value.filter((chat) => before.get(chat.id) !== chat).map((chat) => chat.id),

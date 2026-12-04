@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { text } from "node:stream/consumers";
 import test from "node:test";
@@ -14,6 +13,7 @@ import { createMeter, createMeteredFetch } from "../../packages/account/src/serv
 import { createTaskRuns, createUsageRecorder } from "../../packages/account/src/server/usage.js";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
+import { tempFolder } from "../support/tempFolder.mjs";
 
 // What work uses (D-56, D-73), on the database every server shares (D-15): Mercbot's own recorder counts each AI call,
 // a computer's and commands' seconds for the home, person and bot they were for, with what each cost at its
@@ -269,76 +269,70 @@ test("owners and admins see the whole home's spending; a member sees their own u
 test("a report adds up any range of days by day, kind, bot and person from the totals, and its CSV streams the same, safe to open", async (context) => {
   const { knex, resources, systemContext, profiles, recorder: make, homeId, ownerId, memberId, botId, formulaBot } = await setup(context);
   const recorder = make();
-  const home = { id: homeId };
   const owner = { userId: ownerId, manages: true };
   const member = { userId: memberId, manages: false };
   const reports = createReports({ resources, systemContext, profiles });
   await recorder.finish(await recorder.open({ userId: ownerId, botId, provider: "together" }), { state: "done", reportedCost: 0.5 });
   await recorder.finish(await recorder.open({ userId: memberId, botId: formulaBot, provider: "deepinfra" }), { state: "done", reportedCost: 0.25 });
 
-  const whole = await reports.report(home.id, owner);
+  const whole = await reports.report(homeId, owner);
   assert.equal(whole.scope, "home");
   assert.equal(whole.totalNano, 0.75 * NANO);
   assert.deepEqual(whole.byBot.map((row) => [row.name, row.spentNano]), [["Scout", 0.5 * NANO], ["=HYPERLINK(\"x\")", 0.25 * NANO]]);
   assert.deepEqual(whole.byPerson.map((row) => [row.name, row.spentNano]), [["Olive", 0.5 * NANO], ["Max", 0.25 * NANO]]);
   assert.equal(whole.byDay.length, Number(whole.to.slice(8)), "every day of the month so far");
   assert.equal(whole.byDay.at(-1).spentNano, 0.75 * NANO);
-  const own = await reports.report(home.id, member);
+  const own = await reports.report(homeId, member);
   assert.deepEqual([own.scope, own.totalNano, own.byPerson], ["own", 0.25 * NANO, []], "a member, their own use");
 
   const today = whole.to;
   assert.equal(today, new Date().toISOString().slice(0, 10), "days are UTC's");
-  const day = await reports.report(home.id, { ...owner, from: today, to: today });
+  const day = await reports.report(homeId, { ...owner, from: today, to: today });
   assert.deepEqual(day.byDay, [{ day: today, spentNano: 0.75 * NANO }]);
   // The daily totals are kept for this month and the twelve before it: any range of up to a year starting then.
   const now = new Date();
   const kept = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 12, 1));
-  const longest = await reports.report(home.id, { ...owner, from: kept.toISOString().slice(0, 10), to: new Date(kept.getTime() + 365 * 86_400_000).toISOString().slice(0, 10) });
+  const longest = await reports.report(homeId, { ...owner, from: kept.toISOString().slice(0, 10), to: new Date(kept.getTime() + 365 * 86_400_000).toISOString().slice(0, 10) });
   assert.deepEqual([longest.daysKept, longest.byDay.length], [true, 366]);
   // An older month is read whole from the monthly totals, kept for good, without its days.
   const old = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 14, 1));
   const oldMonth = old.toISOString().slice(0, 7);
   const oldLast = new Date(Date.UTC(old.getUTCFullYear(), old.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
   await knex("usage_monthly").insert({
-    workspace_id: home.id, month: `${oldMonth}-01`, bot_id: botId, user_id: ownerId, kind: "premium", bot_name: "Scout", calls: 4, cost_nano: 3 * NANO
+    workspace_id: homeId, month: `${oldMonth}-01`, bot_id: botId, user_id: ownerId, kind: "premium", bot_name: "Scout", calls: 4, cost_nano: 3 * NANO
   });
-  const archived = await reports.report(home.id, { ...owner, from: `${oldMonth}-01`, to: oldLast });
+  const archived = await reports.report(homeId, { ...owner, from: `${oldMonth}-01`, to: oldLast });
   assert.deepEqual([archived.daysKept, archived.byDay, archived.totalNano], [false, [], 3 * NANO]);
   assert.deepEqual(archived.byPerson.map((row) => [row.name, row.spentNano, row.calls]), [["Olive", 3 * NANO, 4]]);
   const tooOld = (error) => error.statusCode === 400 && error.code === "report_range_too_old";
-  await assert.rejects(reports.report(home.id, { ...owner, from: `${oldMonth}-02`, to: oldLast }), tooOld, "part of a month older than the days kept");
+  await assert.rejects(reports.report(homeId, { ...owner, from: `${oldMonth}-02`, to: oldLast }), tooOld, "part of a month older than the days kept");
   const invalid = (error) => error.statusCode === 400 && error.code === "report_range_invalid";
-  await assert.rejects(reports.report(home.id, { ...owner, from: "2026-02-02", to: "2026-02-01" }), invalid);
-  await assert.rejects(reports.report(home.id, { ...owner, from: "2024-01-01", to: "2025-01-01" }), invalid, "a year and a day at most");
-  await assert.rejects(reports.report(home.id, { ...owner, from: "2026-02-30", to: "2026-03-01" }), invalid);
+  await assert.rejects(reports.report(homeId, { ...owner, from: "2026-02-02", to: "2026-02-01" }), invalid);
+  await assert.rejects(reports.report(homeId, { ...owner, from: "2024-01-01", to: "2025-01-01" }), invalid, "a year and a day at most");
+  await assert.rejects(reports.report(homeId, { ...owner, from: "2026-02-30", to: "2026-03-01" }), invalid);
 
-  const read = async (answer) => {
-    let text = "";
-    for await (const chunk of answer.stream) text += chunk;
-    return text;
-  };
-  const csv = reports.exportCsv(home.id, { ...owner, from: today, to: today });
+  const csv = reports.exportCsv(homeId, { ...owner, from: today, to: today });
   assert.equal(csv.fileName, `mercbot-spending-${today}-to-${today}.csv`);
-  assert.deepEqual((await read(csv)).split("\r\n"), [
+  assert.deepEqual((await text(csv.stream)).split("\r\n"), [
     "Day,Bot,Person,Kind,Uses,Pictures,Seconds,Spent (USD)",
     `${today},Scout,Olive,AI,1,0,0,0.5`,
     `${today},"'=HYPERLINK(""x"")",Max,AI,1,0,0,0.25`,
     ""
   ]);
-  assert.deepEqual((await read(reports.exportCsv(home.id, { ...member, from: today, to: today }))).split("\r\n").slice(1), [
+  assert.deepEqual((await text(reports.exportCsv(homeId, { ...member, from: today, to: today }).stream)).split("\r\n").slice(1), [
     `${today},"'=HYPERLINK(""x"")",Max,AI,1,0,0,0.25`,
     ""
   ], "a member's CSV is their own use");
-  assert.deepEqual((await read(reports.exportCsv(home.id, { ...owner, from: `${oldMonth}-01`, to: oldLast }))).split("\r\n"), [
+  assert.deepEqual((await text(reports.exportCsv(homeId, { ...owner, from: `${oldMonth}-01`, to: oldLast }).stream)).split("\r\n"), [
     "Month,Bot,Person,Kind,Uses,Pictures,Seconds,Spent (USD)",
     `${oldMonth},Scout,Olive,AI,4,0,0,3`,
     ""
   ], "an older month, a line per bot, person and kind");
   // A CSV longer than a page reads every row once, in order.
   await knex("usage_daily").insert(Array.from({ length: 250 }, (_, index) => ({
-    workspace_id: home.id, day: today, bot_id: 100_000 + index, user_id: ownerId, kind: "images", bot_name: `Bot ${index}`, calls: 1, images: 1, cost_nano: NANO
+    workspace_id: homeId, day: today, bot_id: 100_000 + index, user_id: ownerId, kind: "images", bot_name: `Bot ${index}`, calls: 1, images: 1, cost_nano: NANO
   })));
-  const long = (await read(reports.exportCsv(home.id, { ...owner, from: today, to: today }))).split("\r\n").slice(3, -1);
+  const long = (await text(reports.exportCsv(homeId, { ...owner, from: today, to: today }).stream)).split("\r\n").slice(3, -1);
   assert.deepEqual(long, Array.from({ length: 250 }, (_, index) => `${today},Bot ${index},Olive,Pictures,1,1,0,1`));
   assert.deepEqual([csvDollars(1), csvDollars("123456789012"), csvDollars(-5e8), csvDollars(0)], ["0.000000001", "123.456789012", "-0.5", "0"]);
   assert.deepEqual([csvCell("+1"), csvCell("@a"), csvCell("-2"), csvCell(-2), csvCell("a,b"), csvCell(null)], ["'+1", "'@a", "'-2", "-2", "\"a,b\"", ""]);
@@ -362,9 +356,7 @@ test("the premium and the economy AI's work is one \"AI\" line in a report and i
     ["AI", 5, 0.75 * NANO],
     ["Pictures", 1, 0.125 * NANO]
   ]);
-  let text = "";
-  for await (const chunk of reports.exportCsv(homeId, owner).stream) text += chunk;
-  assert.deepEqual(text.split("\r\n"), [
+  assert.deepEqual((await text(reports.exportCsv(homeId, owner).stream)).split("\r\n"), [
     "Day,Bot,Person,Kind,Uses,Pictures,Seconds,Spent (USD)",
     `${today},Scout,Olive,Commands,0,0,42,0`,
     `${today},Scout,Olive,AI,5,0,0,0.75`,
@@ -380,16 +372,13 @@ test("the premium and the economy AI's work is one \"AI\" line in a report and i
     row("economy", 2, 0.25 * NANO, { bot_id: 200_000, bot_name: "Last" }),
     row("premium", 3, 0.5 * NANO, { bot_id: 200_000, bot_name: "Last" })
   ]);
-  text = "";
-  for await (const chunk of reports.exportCsv(homeId, owner).stream) text += chunk;
-  const lines = text.split("\r\n").slice(1, -1);
+  const lines = (await text(reports.exportCsv(homeId, owner).stream)).split("\r\n").slice(1, -1);
   assert.deepEqual([lines.length, lines.at(-1)], [size, `${today},Last,Olive,AI,5,0,0,0.75`]);
 });
 
 test("daily totals older than 13 months are archived by home range once, by servers sweeping together, then dropped", async (context) => {
   const { knex, resources, systemContext, homeId, botId, cleanup } = await setup(context);
-  const folder = await mkdtemp(path.join(os.tmpdir(), "mercbot-archive-"));
-  context.after(() => rm(folder, { recursive: true, force: true }));
+  const folder = await tempFolder(context, "mercbot-archive-");
   await writeFile(path.join(folder, ".mercbot-files"), "");
   const now = new Date();
   const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 14, 1));

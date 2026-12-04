@@ -9,7 +9,7 @@ import { AWAKE_MS, awakeBots, latestReplies, wakesBot } from "@local/bots/shared
  * every bot listens all the time.
  * @param {{ botsJoinIn?: boolean, directBotId?: string | null, people?: unknown[] } | null} chat
  */
-export const botsSleepIn = (chat) => Boolean(chat) && !chat.botsJoinIn && !chat.directBotId && (chat.people?.length || 0) > 1;
+const botsSleepIn = (chat) => Boolean(chat) && !chat.botsJoinIn && !chat.directBotId && (chat.people?.length || 0) > 1;
 
 /**
  * The ids of the chat's bots asleep at `now`, from the messages the page has.

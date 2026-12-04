@@ -92,7 +92,7 @@ test("the templates' wheres find every matching record among more than a page of
   const home = await appsHome(cleanup, { slug: "bot-template-reads", knex, records });
   const { apps, userId, workspaceId: homeId, options: call } = home;
   const [bot] = await knex("bots").insert({ made_by: userId, workspace_id: homeId, name: "Par Level", color: "#F59312" }).returning("id");
-  const botId = bot.id ?? bot;
+  const botId = bot.id;
   cleanup.after(() => knex("bots").where({ id: botId }).del());
   const chat = await seedChat(knex, { homeId, people: [userId], bots: [botId] });
   const tools = buildAppTools({ apps, directory: records.directory, call, botId, conversationId: chat.id, chatBotId: chat.chatBotIds.get(String(botId)), userId, isBuilder: false, after: [], attempted: [], via: null, postLead: async () => {}, attempt: async () => ({ status: "waiting_for_approval" }) });

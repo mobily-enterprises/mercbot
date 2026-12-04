@@ -5,6 +5,7 @@ import { retryLostInsertRace } from "@jskit-ai/database-runtime/shared";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { isPrivateAddress, publicLookup } from "@local/account/public-address";
 import { seal, unseal, vaultKey } from "@local/account/vault-crypto";
+import { listInWords } from "@local/account/list-in-words";
 import { checkAnswer } from "./answerCheck.js";
 import { createFolderSite } from "./folderSite.js";
 import { markerFile } from "./marker.js";
@@ -129,7 +130,7 @@ const NAMED_PAGES = 3;
 function stillPublished(paths, more, doing) {
   const names = paths.slice(0, NAMED_PAGES).map((pagePath) => `“${path.posix.basename(String(pagePath), ".html")}”`);
   const one = names.length === 1 && !more;
-  const listed = more ? `${names.join(", ")} and others` : names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
+  const listed = more ? `${names.join(", ")} and others` : listInWords(names);
   return new WebsiteError(409, `${one ? "The page" : "The pages"} ${listed} ${one ? "is" : "are"} published on this website. ` +
     `Unpublish ${one ? "it" : "them"} before ${doing}: open ${one ? "the" : "each"} page, select Share, then Unpublish.`, {
     code: "websites_pages_published"

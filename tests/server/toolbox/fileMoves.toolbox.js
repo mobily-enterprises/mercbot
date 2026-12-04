@@ -41,7 +41,6 @@ function withFolders(files) {
   return tree;
 }
 
-const json = (value) => JSON.stringify(value);
 const bytesOf = (files) => Object.values(files).reduce((sum, text) => sum + Buffer.byteLength(text ?? ""), 0);
 const countOf = (files) => Object.values(files).filter((text) => text !== null).length;
 /** `count` files in ten folders of the home's shared folder. */
@@ -91,7 +90,7 @@ async function setup(context) {
   const env = await filesEnv({ vault: VAULT, drive, filesDir });
   const [pat, kim] = (await knex("users").orderBy("id").limit(2)).map((user) => String(user.id));
   const [home] = await knex("workspaces").insert({ slug: `moves-${Date.now().toString(36)}-${randomBytes(3).toString("hex")}`, name: "Moving test", owner_user_id: pat, is_personal: false }).returning("id");
-  const homeId = String(home.id ?? home);
+  const homeId = String(home.id);
   await knex("workspace_memberships").insert([
     { workspace_id: homeId, user_id: pat, role_sid: "owner", status: "active" },
     { workspace_id: homeId, user_id: kim, role_sid: "admin", status: "active" }
@@ -328,7 +327,7 @@ test("a cancelled or failed move leaves the home where it was, and its copy goes
   assert.deepEqual(await treeOf(own), withFolders(files), "the home's files as they were");
   assert.equal(await server.storage.folder(homeId), null, "and writable again");
   // The move says it's cancelled, then puts its copy away (fileMoves.js end): the copy goes to the bin just after.
-  const binned = (count) => until(() => json(copies().map((copy) => copy.trashed)) === json(Array(count).fill(true)), `${count} copies in the Drive's bin`);
+  const binned = (count) => until(() => copies().length === count && copies().every((copy) => copy.trashed === true), `${count} copies in the Drive's bin`);
   await binned(1);
   assert.deepEqual(copies().map((copy) => copy.trashed), [true], "the copy went to the Drive's bin");
   await assert.rejects(server.storage.cancelMove(homeId, as(pat)), { code: "files_storage_move_none" });
@@ -353,7 +352,7 @@ test("a command started before the move is waited for, and a copy that differs i
   const files = spread(20);
   await writeTree(own, files);
   const [bot] = await knex("bots").insert({ made_by: pat, workspace_id: homeId, name: "Tess", color: "#1E86FC" }).returning("id");
-  const botId = String(bot.id ?? bot);
+  const botId = String(bot.id);
   const chat = await seedChat(knex, { homeId, kind: "public", people: [pat], bots: [botId] });
   const command = await server.runs.begin(homeId, { chatBotId: chat.chatBotIds.get(botId), userId: pat, why: "Making a report", script: "make-report", server: "elsewhere" });
 

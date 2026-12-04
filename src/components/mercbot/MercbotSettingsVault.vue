@@ -5,6 +5,7 @@ import { vaultProblem } from "@local/account/shared/vault";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
 import MercbotDialogFrame from "./MercbotDialogFrame.vue";
 import MercbotIconButton from "./MercbotIconButton.vue";
+import MercbotPill from "./MercbotPill.vue";
 import MercbotVaultImport from "./MercbotVaultImport.vue";
 import MercbotVaultPhoto from "./MercbotVaultPhoto.vue";
 import { accountApi, saidByServer, vaultName as vaultNameOf } from "./accountApi.js";
@@ -172,11 +173,11 @@ const SAVE_WORDS = { login: "Save login", card: "Save card", contact: "Save cont
       </li>
     </ul>
     <div v-if="!problem && hasMore" class="mb-vault__more">
-      <button v-pending="loadingMore" type="button" class="mb-set-pill" @click="more">{{ loadingMore ? "Loading…" : "Show more" }}</button>
+      <MercbotPill v-pending="loadingMore" @click="more">{{ loadingMore ? "Loading…" : "Show more" }}</MercbotPill>
     </div>
     <div v-else-if="!problem && loaded && !items.length" class="mb-vault__empty">
       <p>{{ emptyWords }}</p>
-      <button v-if="searched" type="button" class="mb-set-pill" @click="clearSearch">Clear search</button>
+      <MercbotPill v-if="searched" @click="clearSearch">Clear search</MercbotPill>
     </div>
     <p class="mb-vault__footnote">Your bots never see your passwords or a card's number or security code. They can use a saved login to sign in for you, seeing only its username. Cards and contact info are kept here for you; bots don't use them yet.</p>
 
@@ -266,8 +267,8 @@ const SAVE_WORDS = { login: "Save login", card: "Save card", contact: "Save cont
       </div>
       <template #actions>
         <div class="mb-item__actions">
-          <button type="button" class="mb-set-pill" @click="dialog = ''">Cancel</button>
-          <button v-pending="saving" type="submit" class="mb-set-pill mb-set-pill--dark" :disabled="!valid">{{ saving ? "Saving…" : SAVE_WORDS[shownKind] }}</button>
+          <MercbotPill @click="dialog = ''">Cancel</MercbotPill>
+          <MercbotPill v-pending="saving" type="submit" tone="dark" :disabled="!valid">{{ saving ? "Saving…" : SAVE_WORDS[shownKind] }}</MercbotPill>
         </div>
       </template>
     </MercbotDialogFrame>

@@ -1,3 +1,4 @@
+import type { Knex } from "knex";
 import { HOME, connectTestDb, deleteBot, expect, expectRefusal, homeApi, makeBot, openShell, seedMessage, shell, test } from "./harness";
 
 // Sedna connected with the home's API credentials (D-93), on the Test Preview target, whose Sedna is a local stand-in
@@ -10,14 +11,16 @@ import { HOME, connectTestDb, deleteBot, expect, expectRefusal, homeApi, makeBot
 // Any refused API call from the page, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
 
+/** Sedna gone from the test database's homes: every Sedna account, and Sedna added to a home. */
+async function clearSedna(knex: Knex) {
+  await knex("plugin_accounts").where({ plugin_id: "sedna" }).del();
+  await knex("home_plugins").where({ plugin_id: "sedna" }).del();
+}
+
 test("the owner enters Sedna's API credentials in Connect apps, then picks who they are in Sedna", async ({ page }) => {
   const knex = connectTestDb();
-  const clear = async () => {
-    await knex("plugin_accounts").where({ plugin_id: "sedna" }).del();
-    await knex("home_plugins").where({ plugin_id: "sedna" }).del();
-  };
   try {
-    await clear();
+    await clearSedna(knex);
     const homeName = String((await knex("workspaces").where({ slug: HOME.split("/").pop() }).first()).name);
     await openShell(page);
     await page.keyboard.press("Control+Shift+m");
@@ -88,21 +91,17 @@ test("the owner enters Sedna's API credentials in Connect apps, then picks who t
     await expect(modal.getByRole("form", { name: "Sedna API credentials" })).toBeVisible();
     await expect(modal.getByTestId("account-line")).toHaveCount(1);
   } finally {
-    await clear();
+    await clearSedna(knex);
     await knex.destroy();
   }
 });
 
 test("a Sedna draft card says its team and that a reply may land outside the thread; Send in a test copy only logs it", async ({ page }) => {
   const knex = connectTestDb();
-  const clear = async () => {
-    await knex("plugin_accounts").where({ plugin_id: "sedna" }).del();
-    await knex("home_plugins").where({ plugin_id: "sedna" }).del();
-  };
   const api = await homeApi(page);
   let botId = "";
   try {
-    await clear();
+    await clearSedna(knex);
     // Sedna connected and the owner picked as Sam Poe, as the first test does on screen.
     await api.post("/plugins/sedna/install", {});
     const accountId = String((await knex("plugin_accounts").where({ plugin_id: "sedna" }).first()).id);
@@ -137,7 +136,7 @@ test("a Sedna draft card says its team and that a reply may land outside the thr
     expect([saved.body.status, saved.body.simulated, saved.body.text]).toEqual(["sent", true, "Kim, laycan 3-5 Dec works for owners."]);
   } finally {
     if (botId) await deleteBot(page, botId);
-    await clear();
+    await clearSedna(knex);
     await knex.destroy();
   }
 });

@@ -3,6 +3,7 @@ import { cleanSnapshot } from "../shared/onScreen.js";
 import { plainMentions } from "./mentions.js";
 import { BotsError } from "./botsError.js";
 import { templateChipOf } from "./botTemplate.js";
+import { BOT_SHAPES } from "./botShapes.js";
 
 /**
  * A bot as the Team page lists it (D-112: a member of the home, as a person is), from a row of records.bots: its look,
@@ -102,14 +103,8 @@ export function toHistoryMessage(row) {
   return { ...toMessage(row), body };
 }
 
-// Every bot is a cloud (D-44); "cloud" is the plain cumulus every fallback uses, and "mercbot" is
-// Mercbot's own cloud, always in its orange.
-const SHAPES = new Set([
-  "cloud", "clover", "stratus", "tower", "wisp", "storm", "heart", "rain",
-  "tuft", "cluster", "lopsided", "trefoil", "thought", "billow",
-  "thunderstorm", "doublebolt", "downpour", "drizzle", "windy", "blower", "snow",
-  "hail", "sleet", "fog", "rainbow", "sunny", "night", "tornado", "mercbot"
-]);
+const SHAPES = new Set(BOT_SHAPES);
+/** A bot's shape when it is one of BOT_SHAPES, else the plain "cloud". */
 export const cloudShape = (shape) => (SHAPES.has(shape) ? shape : "cloud");
 /** The clouds any bot may have: all but Mercbot's own. */
 export const CLOUD_SHAPES = Object.freeze([...SHAPES].filter((shape) => shape !== "mercbot"));

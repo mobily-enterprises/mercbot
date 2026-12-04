@@ -7,7 +7,7 @@ import { createDepartures } from "../../packages/integrations/src/server/departu
 import { INTEGRATIONS_OWNS } from "../../packages/integrations/src/server/IntegrationsFeature.js";
 import { createIntegrationsService } from "../../packages/integrations/src/server/integrationsService.js";
 import { ownedHandles } from "../support/ownedHandles.mjs";
-import { queriesDuring } from "../support/queryCount.mjs";
+import { queriesAndAnswer, queriesDuring } from "../support/queryCount.mjs";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { separateHome } from "./testHome.js";
@@ -97,7 +97,7 @@ async function setup(context) {
   return { knex, pat, homeId, accounts, integrations, departures, withdrawn, people, connect, pick, owner: inHome(pat, homeId) };
 }
 
-test("Connect apps' list sends the same statements for 2 accounts of 1 person as for 60 of 20 people", async (context) => {
+test("Connect apps' list sends the same statements for 2 accounts of 1 person as for 59 of 20 people", async (context) => {
   const { knex, integrations, people, connect, owner } = await setup(context);
   const count = () => queriesDuring(knex, () => integrations.list(owner));
   await connect(await people(1), ["gmail", "outlook"]);
@@ -117,8 +117,7 @@ test("the accounts a person added, for whoever runs the copy, are read in the sa
     name: `Account ${from + index}`, label: `account${from + index}@example.com`, status: "connected", connected_at: new Date()
   })));
   const read = async () => {
-    let listed = [];
-    const sent = await queriesDuring(knex, async () => { listed = await accounts.addedBy(person); });
+    const { answer: listed, queries: sent } = await queriesAndAnswer(knex, () => accounts.addedBy(person));
     return { sent, listed: listed.length };
   };
   await add(0, 2);

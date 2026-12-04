@@ -333,7 +333,7 @@
         "params": [
           "severity"
         ],
-        "formula": "=severity == \"Low\" ? \"success\" : severity == \"Medium\" ? \"warning\" : severity == \"High\" ? \"danger\" : severity == \"Critical\" ? \"danger\" : \"neutral\""
+        "formula": "=severity == \"Low\" ? \"success\" : severity == \"Medium\" ? \"warning\" : severity == \"High\" || severity == \"Critical\" ? \"danger\" : \"neutral\""
       },
       "status_of": {
         "params": [

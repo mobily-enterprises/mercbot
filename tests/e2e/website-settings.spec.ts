@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { expect, test, type Page } from "./harness";
+import { expect, pastIntro, test, type Page } from "./harness";
 
 // Settings → Website (D-84) on the Test Preview target, a person's own copy: its one person runs it from its own
 // computer (`mercbot.copy-runners`), so they're offered a folder on it first, and S3-compatible storage too, and the
@@ -15,14 +15,7 @@ async function openHome(page: Page, query = "") {
   await expect(page).toHaveURL(/\/w\/[^/?]+/u);
   const home = /\/w\/[^/?]+/u.exec(new URL(page.url()).pathname)![0];
   if (query) await page.goto(`${home}${query}`);
-  const next = page.getByRole("button", { name: "Next" });
-  const shell = page.locator(".mb-shell");
-  await expect(shell.or(next).first()).toBeVisible();
-  if (await next.isVisible()) {
-    for (let slide = 0; slide < 2; slide += 1) await next.click();
-    await page.locator(".mb-intro").getByRole("button", { name: "Get started" }).click();
-  }
-  await expect(shell).toBeVisible();
+  await pastIntro(page);
   return home;
 }
 

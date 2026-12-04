@@ -84,9 +84,10 @@ test("fields and one-to-one extensions wait for the person's yes, then are made 
   assert.equal(TABLE_ACTIONS.table_extend.alwaysAsks, true);
   const made = await TABLE_ACTIONS.table_extend.run({ apps, call }, input);
   assert.deepEqual([made.result.table, made.body.detail], ["vip_details", "Added the table \"VIP details\", one row per record of Contacts."]);
-  const ann = await apps.gate.create({ options: call, actor: input.as, via: { kind: "chat" } }, "contacts", { name: "Ann" });
-  await apps.gate.create({ options: call, actor: input.as, via: { kind: "chat" } }, "vip_details", { contact: ann.id, tier: "Gold" });
-  await assert.rejects(apps.gate.create({ options: call, actor: input.as, via: { kind: "chat" } }, "vip_details", { contact: ann.id }), { code: "apps_link_unique_taken" });
+  const asTess = { options: call, actor: input.as, via: { kind: "chat" } };
+  const ann = await apps.gate.create(asTess, "contacts", { name: "Ann" });
+  await apps.gate.create(asTess, "vip_details", { contact: ann.id, tier: "Gold" });
+  await assert.rejects(apps.gate.create(asTess, "vip_details", { contact: ann.id }), { code: "apps_link_unique_taken" });
 
   assert.match((await run(tess.tools.tableExtend, { base: "contacts", key: "clients" })).error, /shared Contacts table/u);
   assert.equal(tess.asked.length, 1, "a shared table's name is refused before any card");

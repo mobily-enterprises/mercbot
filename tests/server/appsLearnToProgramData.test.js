@@ -34,11 +34,16 @@ async function run(pool, key, scriptTest) {
   const [result] = await runTests({ ...scriptOf(key), tests: [{ name: key, ...scriptTest }] }, tables());
   return { result, calls, records: calls.filter(([group]) => group === "records") };
 }
+/** A sandbox pool of one, closed when the test ends. */
+function poolFor(context) {
+  const pool = createScriptPool({ warm: 1, size: 1 });
+  context.after(() => pool.close());
+  return pool;
+}
 const changesOf = (count) => ({ changes: Array.from({ length: count }, (_, index) => ({ action: "update", changed: ["status"], record: { id: String(index + 1) } })) });
 
 test("plan_course plans every course a batch of changes names, all in the run's one ai.work", async (context) => {
-  const pool = createScriptPool({ warm: 1, size: 1 });
-  context.after(() => pool.close());
+  const pool = poolFor(context);
   const course = (goal, status) => ({ goal, language: "Python", level: "I know a little", status });
   const { result, calls } = await run(pool, "plan_course", {
     input: changesOf(3),
@@ -52,8 +57,7 @@ test("plan_course plans every course a batch of changes names, all in the run's 
 });
 
 test("write_lessons makes as many record calls for 20 lessons of a course as for 2", async (context) => {
-  const pool = createScriptPool({ warm: 1, size: 1 });
-  context.after(() => pool.close());
+  const pool = poolFor(context);
   const calls = async (count) => {
     const lessons = Array.from({ length: count }, (_, index) => ({ course: "1", unit: "1", title: `Lesson ${index + 1}`, position: 101 + index, status: "Writing" }));
     const { result, records } = await run(pool, "write_lessons", {
@@ -69,8 +73,7 @@ test("write_lessons makes as many record calls for 20 lessons of a course as for
 });
 
 test("clearing a chat longer than a press can clear puts the newest 49 away and says to press again", async (context) => {
-  const pool = createScriptPool({ warm: 1, size: 1 });
-  context.after(() => pool.close());
+  const pool = poolFor(context);
   const messages = (count) => Array.from({ length: count }, (_, index) => ({ who: index % 2 ? "Model" : "You", text: `Line ${index + 1}`, at: new Date(Date.UTC(2026, 5, 1, 10, index)).toISOString() }));
   const long = await run(pool, "llm_clear_chat", { input: null, records: { llm_messages: messages(60) }, expect: { notify: "Cleared the newest 49 messages: press Clear the chat again for the older ones." } });
   assert.equal(long.result.passed, true, JSON.stringify(long.result));
@@ -83,8 +86,7 @@ test("clearing a chat longer than a press can clear puts the newest 49 away and 
 });
 
 test("a course's lessons done are all found past a hundred done in lessons since put away", async (context) => {
-  const pool = createScriptPool({ warm: 1, size: 1 });
-  context.after(() => pool.close());
+  const pool = poolFor(context);
   // Planned again and again: 100 lessons put away, each done; the one lesson ready now is done too, its progress the last.
   const records = {
     prog_courses: [{ title: "Python for games", goal: "Games", language: "Python", status: "Ready", started: "2026-06-01" }],
@@ -106,8 +108,7 @@ test("a course's lessons done are all found past a hundred done in lessons since
 });
 
 test("build_course makes at most the 10 lessons a plan is asked for, leaving out a unit past them", async (context) => {
-  const pool = createScriptPool({ warm: 1, size: 1 });
-  context.after(() => pool.close());
+  const pool = poolFor(context);
   // The bot gave 4 units of 3 lessons, 12 in all: the first 10 are made, the last unit keeps one lesson.
   const plan = ["COURSE: 🎮 Games", ...[1, 2, 3, 4].flatMap((unit) => [`UNIT: Unit ${unit} | About ${unit}`, ...[1, 2, 3].map((lesson) => `LESSON: Lesson ${unit}.${lesson} | write f${unit}${lesson}()`)])].join("\n");
   const { result, records } = await run(pool, "build_course", {
@@ -138,8 +139,7 @@ const putAway = (lessons, each) => ({
 });
 
 test("put_away_progress puts away everyone's progress in the lessons a course's new plan put away, and no other", async (context) => {
-  const pool = createScriptPool({ warm: 1, size: 1 });
-  context.after(() => pool.close());
+  const pool = poolFor(context);
   const { result, records } = await run(pool, "put_away_progress", { input: changesOf(3), records: putAway(3, 4), expect: { progress: 12 } });
   assert.equal(result.passed, true, JSON.stringify(result));
   const away = records.filter(([, name]) => name === "markObsolete").map(([, , [table, id]]) => `${table} ${id}`);
@@ -147,8 +147,7 @@ test("put_away_progress puts away everyone's progress in the lessons a course's 
 });
 
 test("put_away_progress puts away the lessons' progress its run's 200 record calls allow, and says how many are left", async (context) => {
-  const pool = createScriptPool({ warm: 1, size: 1 });
-  context.after(() => pool.close());
+  const pool = poolFor(context);
   // 25 lessons put away, 10 people's progress in each: 19 lessons' 190 fit in 194 calls, a 20th would take 205.
   const note = "6 lessons put away keep their progress: a run puts away what its 200 record calls allow.";
   const { result, records } = await run(pool, "put_away_progress", { input: changesOf(25), records: putAway(25, 10), expect: { progress: 190, left: 6, note } });

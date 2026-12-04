@@ -6,7 +6,7 @@ import { LEAKED_MARKUP, reportsActions, stoppedShort, toolRecord, withoutClosing
 import { refusalOf } from "@local/account/meter";
 import { settledWithin } from "./backgroundWork.js";
 import { isModelFailure, modelFailure } from "./modelFailures.js";
-import { RUN_LEASE, RunTakenOver } from "./runLease.js";
+import { RunTakenOver, givenUpError } from "./runLease.js";
 import { createReplyHandover } from "./replyHandover.js";
 import { mentionMarkers, peopleNamed, withMentions } from "./mentions.js";
 import { addressedBots, addressedFor } from "./addressedBots.js";
@@ -591,7 +591,7 @@ export function createBotReplies({
       let appended;
       try {
         await working(seat, true, null, call);
-        if (held?.givenUp) throw new Error(`its server stopped ${RUN_LEASE.attempts} times while it ran`);
+        if (held?.givenUp) throw givenUpError();
         const prompt = replyPrompt(input);
         // A reply carried on after its server stopped keeps the settings it started with (D-48).
         appended = input.resume

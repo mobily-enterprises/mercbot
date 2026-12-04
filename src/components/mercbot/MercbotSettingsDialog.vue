@@ -1,13 +1,14 @@
 <script setup>
-import { useDisplay } from "vuetify";
 import { computed, defineAsyncComponent, ref, watch } from "vue";
 import { useOpenApp } from "../apps/useOpenApps.js";
 import extensions from "./extensions.js";
 import MercbotSettingsGeneral from "./MercbotSettingsGeneral.vue";
 import MercbotIconButton from "./MercbotIconButton.vue";
+import MercbotPill from "./MercbotPill.vue";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import { SETTINGS_SECTIONS, helpFor, listedSections } from "./settingsSections.js";
 import { useReturnFocus } from "./useReturnFocus.js";
+import { usePhone } from "./usePhone.js";
 
 // General, which Settings opens on, comes with it; each other section loads the first time it shows (Speed pass).
 const MercbotSettingsAbout = defineAsyncComponent(() => import("./MercbotSettingsAbout.vue"));
@@ -28,8 +29,7 @@ const MercbotSettingsVault = defineAsyncComponent(() => import("./MercbotSetting
 // outside closes it.
 // On a phone it fills the screen and shows one thing at a time: the chosen section, with a back
 // arrow to the list of sections (D-36 UX bar).
-const display = useDisplay();
-const phone = computed(() => display.width.value < 600);
+const phone = usePhone();
 const listing = ref(false);
 const open = defineModel({ type: Boolean, default: false });
 useReturnFocus(open);
@@ -121,7 +121,7 @@ const helpLink = computed(() => {
           </a>
           <v-menu v-if="section === 'vault' && !current.component" location="bottom end" :offset="4" content-class="mb-popover">
             <template #activator="{ props: newProps }">
-              <button v-bind="newProps" type="button" class="mb-set-pill mb-set-pill--dark">New item <v-icon icon="$expand" size="14" /></button>
+              <MercbotPill v-bind="newProps" tone="dark">New item <v-icon icon="$expand" size="14" /></MercbotPill>
             </template>
             <v-list density="compact" class="py-1" width="200">
               <v-list-item min-height="32" class="px-3" @click="vaultCreate = 'login'"><span class="mb-settings__menu">Login</span></v-list-item>

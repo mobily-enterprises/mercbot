@@ -17,9 +17,10 @@ const items = {
     { id: "f_status", key: "status", label: "Status", type: "choice", options: { choices: ["Open", "Done"] }, obsolete: false }
   ]
 };
-const runtimeFor = (screen) => createRuntime({
-  apps: { get: async () => ({ app: { id: "a_1", slug: "shop", name: "Shop", kind: "app" }, version: { id: "v_1", draft: false }, definition: { home: "main", screens: { main: screen } }, tables: [items] }) },
-  gate: {},
+/** The runtime of the app "Shop", whose one screen is `screen`, on `gate` (none of its own unless given); `apps` adds to its apps. */
+const runtimeFor = (screen, { gate = {}, apps = {} } = {}) => createRuntime({
+  apps: { get: async () => ({ app: { id: "a_1", slug: "shop", name: "Shop", kind: "app" }, version: { id: "v_1", draft: false }, definition: { home: "main", screens: { main: screen } }, tables: [items] }), ...apps },
+  gate,
   scripts: { functionsFor: async () => [] },
   practices: {}
 });
@@ -46,12 +47,7 @@ test("totals too many to work out tell a person viewing the screen to ask the Bu
     new GateError(400, "Total is calculated, so its sum is worked out from the records, and there are more than 5000: filter them first.", { code: "apps_calculated_totals_too_many", params: { field: "Total", max: 5000 } })
   ];
   for (const refusal of tooMany) {
-    const runtime = createRuntime({
-      apps: { get: async () => ({ app: { id: "a_1", slug: "shop", name: "Shop", kind: "app" }, version: { id: "v_1", draft: false }, definition: { home: "main", screens: { main: { data: { byStatus: { from: "items", groupBy: "status" } }, content: [] } } }, tables: [items] }) },
-      gate: { totals: async () => { throw refusal; } },
-      scripts: { functionsFor: async () => [] },
-      practices: {}
-    });
+    const runtime = runtimeFor({ data: { byStatus: { from: "items", groupBy: "status" } }, content: [] }, { gate: { totals: async () => { throw refusal; } } });
     const asked = { slug: "shop", version: "live", screen: "main", query: "byStatus" };
     await assert.rejects(runtime.query(ctx, asked), {
       statusCode: 400,
@@ -65,12 +61,7 @@ test("totals too many to work out tell a person viewing the screen to ask the Bu
 
 // An app whose table the Builder removed (AP-4): a person pressing its form's or button's, or moving a board's card, is
 // told only the Builder can fix it, naming what to ask them to fix.
-const gone = (screen) => createRuntime({
-  apps: { get: async () => ({ app: { id: "a_1", slug: "shop", name: "Shop", kind: "app" }, version: { id: "v_1", draft: false }, definition: { home: "main", screens: { main: screen } }, tables: [items] }) },
-  gate: { withTransaction: async (ctx, work) => work(null) },
-  scripts: { functionsFor: async () => [] },
-  practices: {}
-});
+const gone = (screen) => runtimeFor(screen, { gate: { withTransaction: async (ctx, work) => work(null) } });
 test("a form whose table was removed says to ask the Builder to fix the form", async () => {
   const runtime = gone({ content: [{ type: "form", table: "parcels", fields: ["name"], buttons: [{ type: "button", label: "Add", do: [{ create: { table: "parcels", values: "=form.values" } }] }] }] });
   await assert.rejects(runtime.action(ctx, { slug: "shop", version: "live", screen: "main", path: "content/0/buttons/0/do", values: { name: "Box" } }), {
@@ -96,15 +87,7 @@ test("a calendar whose table was removed names the calendar and says to ask the 
 });
 
 test("a button asking a bot that no longer exists says to ask the Builder to fix the button", async () => {
-  const runtime = createRuntime({
-    apps: {
-      get: async () => ({ app: { id: "a_1", slug: "shop", name: "Shop", kind: "app" }, version: { id: "v_1", draft: false }, definition: { home: "main", screens: { main: { content: [{ type: "button", label: "Ask", do: [{ askBot: { bot: "7", task: "Look" } }] }] } } }, tables: [items] }),
-      botOf: async () => null
-    },
-    gate: {},
-    scripts: { functionsFor: async () => [] },
-    practices: {}
-  });
+  const runtime = runtimeFor({ content: [{ type: "button", label: "Ask", do: [{ askBot: { bot: "7", task: "Look" } }] }] }, { apps: { botOf: async () => null } });
   await assert.rejects(runtime.action(ctx, { slug: "shop", version: "live", screen: "main", path: "content/0/do" }), {
     code: "apps_bot_gone",
     message: "The bot this button asks no longer exists: ask the Builder to fix the button."

@@ -1,7 +1,7 @@
 import { isPersonal } from "./tableAccess.js";
 import { calculatedFrom, isCalculated, isRollup, isWorkedOut } from "./calculated.js";
 import { BOARD_FIELDS, MOVED_FIELDS, ROW_FORMULAS, isBoard } from "./boards.js";
-import { fieldsIn, isObject } from "./definitions.js";
+import { DATA_REFERENCE, fieldsIn, formFieldKey, isObject } from "./definitions.js";
 import { VISITOR, celSchema, checkFormula, isFixedFormula, isFormula } from "./formulas.js";
 import { compileWhere } from "./where.js";
 
@@ -22,7 +22,6 @@ import { compileWhere } from "./where.js";
 // call (server/visitorAccess.js).
 export const OPERATIONS = ["list", "get", "create", "update", "delete"];
 const SETTINGS = ["can", "rows", "owner", "read", "write"];
-const DATA_REFERENCE = /^=data\.(\w+)$/u;
 // Settings of a part that hold other parts, steps or columns, walked on their own below.
 const STRUCTURE = new Set(["content", "rowActions", "buttons", "tabs", "columns", "fields", "do", "onRowClick", "onClick", "onSubmit", "swipe", "onEnter", "groupBy"]);
 
@@ -158,7 +157,7 @@ function screenUses(definition, tables) {
         const formTable = tables.find((table) => !table.obsolete && table.key === form.table);
         listOf(item.fields).forEach((entry, index) => {
           const at = `${path}.fields[${index}]`;
-          const name = typeof entry === "string" ? entry : entry?.field;
+          const name = formFieldKey(entry);
           // A calculated field (D-78) or a roll-up (D-140) only shows: worked out from what the visitor types, or read with the record.
           if (!isWorkedOut(formTable?.fields.find((field) => !field.obsolete && field.key === name))) note("write", form.table, name, at);
           if (!form.creating) note("read", form.table, name, at);

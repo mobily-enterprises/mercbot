@@ -27,18 +27,18 @@ const AXE_SOURCE = readFileSync(createRequire(import.meta.url).resolve("axe-core
 
 type Related = { target: string[]; html: string };
 /** An axe violation: each node with axe's reason (failureSummary) and the elements its checks relate to it (relatedNodes). */
-export type AxeViolation = {
+type AxeViolation = {
   id: string;
   help: string;
   nodes: Array<{ target: string[]; html: string; failureSummary?: string; any: Array<{ relatedNodes?: Related[] }>; all: Array<{ relatedNodes?: Related[] }>; none: Array<{ relatedNodes?: Related[] }> }>;
 };
 type Check = { data?: { messageKey?: string } | null; message: string; relatedNodes?: Related[] };
 /** A rule's nodes whose answer axe couldn't decide, each with its checks' reasons and the elements they relate to it. */
-export type AxeIncomplete = { id: string; nodes: Array<{ target: string[]; html: string; any: Check[] }> };
+type AxeIncomplete = { id: string; nodes: Array<{ target: string[]; html: string; any: Check[] }> };
 /** A check's texts whose contrast axe couldn't decide: those decided here below their minimum, and the rest. */
-export type UndecidedContrast = { violations: string[]; undecided: string[] };
+type UndecidedContrast = { violations: string[]; undecided: string[] };
 /** The page once injectAxe has put axe, undecidedContrast and violationLines in it. */
-export type AxePage = {
+type AxePage = {
   axe: { run: (context: unknown, options: unknown) => Promise<{ violations: AxeViolation[]; incomplete: AxeIncomplete[] }> };
   undecidedContrast: (incomplete: AxeIncomplete[]) => UndecidedContrast;
   violationLines: (violations: AxeViolation[]) => string[];
@@ -46,7 +46,7 @@ export type AxePage = {
 
 // The texts a screen may have whose contrast axe can't decide: a few, such as a text over a picture or a gradient,
 // which axe doesn't read. A screen axe can't see gives tens.
-export const UNDECIDED_CONTRAST = 3;
+const UNDECIDED_CONTRAST = 3;
 
 /**
  * Puts axe in the page's document once, with `violationLines` and `undecidedContrast`: the checks of one load, in each
@@ -63,7 +63,7 @@ export const UNDECIDED_CONTRAST = 3;
  *   outline (`bgOverlap`): Vuetify draws the outline, an absolute box, over the field's content, so axe judges no
  *   field's text however it is coloured. readable.ts measures each of them against the field's background instead.
  */
-export async function injectAxe(page: Page) {
+async function injectAxe(page: Page) {
   if (await page.evaluate(() => "axe" in window)) return;
   await injectContrastMaths(page);
   await page.evaluate(AXE_SOURCE);
@@ -181,7 +181,7 @@ export async function injectAxe(page: Page) {
  * Each text decided below its minimum (undecidedContrast), and, when the texts still undecided are more than a few, a
  * line saying so and each one.
  */
-export function undecidedContrastFindings({ violations, undecided }: UndecidedContrast): string[] {
+function undecidedContrastFindings({ violations, undecided }: UndecidedContrast): string[] {
   if (undecided.length <= UNDECIDED_CONTRAST) return [...violations];
   return [...violations, `color-contrast: ${undecided.length} texts whose contrast axe couldn't decide, more than the ${UNDECIDED_CONTRAST} a screen may have`, ...undecided];
 }

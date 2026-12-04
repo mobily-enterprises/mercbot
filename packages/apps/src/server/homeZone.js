@@ -76,12 +76,14 @@ export function createHomeZone({ resources }) {
       throw new GateError(400, `"${wanted}" isn't a time zone, such as Europe/Rome.`, { code: "apps_time_zone_invalid", params: { zone: wanted } });
     }
     await appSettings.withTransaction(options, async (txOptions) => {
+      // The audit row first: it names the home, so the home is held before the settings row is locked, the order its
+      // delete takes them (D-130); the other way round the two deadlocked.
+      await auditEvents.create({ actor, via: { kind: "app" }, action: "schema", changes: { timeZone: wanted } }, { ...txOptions, returning: "none" });
       await appSettings.createMany([{ timeZone: wanted }], {
         ...txOptions,
         onConflict: { keys: ["workspaceId"], action: "merge", merge: ["timeZone"] },
         returning: "none"
       });
-      await auditEvents.create({ actor, via: { kind: "app" }, action: "schema", changes: { timeZone: wanted } }, { ...txOptions, returning: "none" });
     });
     kept.delete(homeIdOf(options));
     return wanted || "UTC";

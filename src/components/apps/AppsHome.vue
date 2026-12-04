@@ -17,6 +17,7 @@ import AppUpdateDialog from "./AppUpdateDialog.vue";
 import { APP_COLOURS } from "@/theme/palettes.js";
 import { useAppExit } from "./useAppExit.js";
 import { opensInPlace, useOpenApp } from "./useOpenApps.js";
+import { appsChanged } from "./usePinnedApps.js";
 import { useSnackbar } from "./useSnackbar.js";
 import { useReturnFocus } from "../mercbot/useReturnFocus.js";
 
@@ -123,7 +124,7 @@ async function bringBack(tile) {
   try {
     const back = await appsApi.bringBack(tile.key);
     notify(broughtBackText(back, tile.title));
-    window.dispatchEvent(new CustomEvent("mercbot:apps-changed"));
+    appsChanged();
     if (state.retired.length === 1) showing.value = "all";
     await load();
   } catch (error) {
@@ -146,7 +147,7 @@ async function removeApp() {
   try {
     await appsApi.removeApp(app.slug);
     notify(`${app.name} is removed. Bring it back any time from Removed.`);
-    window.dispatchEvent(new CustomEvent("mercbot:apps-changed"));
+    appsChanged();
     await load();
   } catch (error) {
     notify(errorText(error, "It couldn't be removed."), "error");
@@ -158,7 +159,7 @@ const updating = ref(null);
 async function updated(message) {
   updating.value = null;
   notify(message);
-  window.dispatchEvent(new CustomEvent("mercbot:apps-changed"));
+  appsChanged();
   await load();
 }
 
@@ -193,7 +194,7 @@ async function updateAll() {
   } finally {
     updatingAll.value = false;
   }
-  if (results.length) window.dispatchEvent(new CustomEvent("mercbot:apps-changed"));
+  if (results.length) appsChanged();
   // The list again, also when nothing was left to update (another person's Update all): its Has updates and this button
   // show what is true now.
   await load();
@@ -243,7 +244,7 @@ async function saveIcon(look) {
   try {
     await appsApi.setAppIcon(picking.value.slug, look);
     picking.value = null;
-    window.dispatchEvent(new CustomEvent("mercbot:apps-changed"));
+    appsChanged();
     await load();
   } catch (error) {
     notify(errorText(error, "The picture couldn't be saved."), "error");
@@ -256,7 +257,7 @@ async function togglePin(app) {
   const next = pinned.value.has(app.id) ? state.pins.filter((id) => id !== app.id) : [...state.pins, app.id];
   try {
     state.pins = (await appsApi.setPins(next)).pins;
-    window.dispatchEvent(new CustomEvent("mercbot:apps-changed"));
+    appsChanged();
   } catch (error) {
     notify(errorText(error, "Pinning didn't work."), "error");
   }

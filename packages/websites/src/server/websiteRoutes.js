@@ -1,5 +1,5 @@
 import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
-import { hasPermission } from "@jskit-ai/kernel/shared/support";
+import { managesHome } from "@local/account/manages-home";
 import { checkRouteVisibility } from "@jskit-ai/kernel/shared/support/visibility";
 import { WebsiteError } from "./websiteError.js";
 
@@ -21,10 +21,9 @@ export function registerWebsiteRoutes(http, { websites, pages, directory, mayUse
   const home = Object.freeze({ auth: "required", contextPolicy: "required", visibility: checkRouteVisibility("workspace_user") });
   const site = "/api/w/:workspaceSlug/website";
   const pageSite = "/api/w/:workspaceSlug/bots/:botId/pages/website";
-  const manages = (request) => hasPermission(request.permissions, "workspace.settings.update");
 
   function managing(request, doing) {
-    if (!manages(request)) throw new WebsiteError(403, `Only the home's owners and admins can ${doing}.`, { code: "websites_manage_forbidden" });
+    if (!managesHome(request)) throw new WebsiteError(403, `Only the home's owners and admins can ${doing}.`, { code: "websites_manage_forbidden" });
   }
 
   /** The page a person names: in a bot of the request's home, at a page's path. */
@@ -53,7 +52,7 @@ export function registerWebsiteRoutes(http, { websites, pages, directory, mayUse
   // The website's answers say whether the person may change it, and may choose a folder on this computer.
   async function siteAnswer(request, work) {
     const options = await request.callOptions();
-    return { ...(await work(options)), canManage: manages(request), canUseFolder: await mayUseFolder(options) };
+    return { ...(await work(options)), canManage: managesHome(request), canUseFolder: await mayUseFolder(options) };
   }
 
   router.register("GET", site, home, answered((request) => siteAnswer(request, (options) => websites.describe(options))));
@@ -70,7 +69,7 @@ export function registerWebsiteRoutes(http, { websites, pages, directory, mayUse
 
   router.register("GET", pageSite, home, answered(async (request) => {
     const { page, options } = await pageOf(request, request.query?.path);
-    return { ...(await websites.state(page, options)), canPublish: manages(request) };
+    return { ...(await websites.state(page, options)), canPublish: managesHome(request) };
   }));
 
   router.register("POST", pageSite, home, answered(async (request) => {
@@ -81,6 +80,6 @@ export function registerWebsiteRoutes(http, { websites, pages, directory, mayUse
 
   router.register("DELETE", pageSite, home, answered(async (request) => {
     const { page, options } = await pageOf(request, request.query?.path);
-    return { ...(await websites.unpublish(page, options)), canPublish: manages(request) };
+    return { ...(await websites.unpublish(page, options)), canPublish: managesHome(request) };
   }));
 }

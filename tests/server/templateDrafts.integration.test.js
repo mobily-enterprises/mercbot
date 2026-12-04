@@ -8,7 +8,8 @@ import { testBot, testHome } from "./testHome.js";
 import { serviceDoubles } from "../support/botDoubles.mjs";
 import { memberOptions, startBotParts } from "../support/botRecords.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
-import { queriesDuring } from "../support/queryCount.mjs";
+import { queriesAndAnswer } from "../support/queryCount.mjs";
+import { callRoute, registeredRoutes } from "../support/routeStandIn.mjs";
 import { LIBRARY } from "../../packages/bots/src/server/templates.js";
 
 // A home's templates made and edited by drafting (D-98, amended 20 November): one billed call per draft, metered like a
@@ -85,7 +86,8 @@ async function setup(context, { answers = null } = {}) {
   };
   /** One of the home's templates, made straight in the database. */
   const homeTemplate = async (tag = freshTag("h"), workspaceId = homeId) => {
-    const [template] = await knex("home_templates").insert({ workspace_id: workspaceId, ...draftOf(tag), skills: JSON.stringify(draftOf(tag).skills), created_by: pat }).returning("*");
+    const draft = draftOf(tag);
+    const [template] = await knex("home_templates").insert({ workspace_id: workspaceId, ...draft, skills: JSON.stringify(draft.skills), created_by: pat }).returning("*");
     templates.push(template.id);
     return template;
   };
@@ -224,11 +226,11 @@ test("Save and use: New bot makes the template and the bot on it, from the draft
   const tag = freshTag();
   // A body a client claims is one of Mercbot's library: it's only ever a new home template.
   const claimed = { ...draftOf(tag), slug: "weekly-meal-planner", source: "library", creator: "the Mercbot team", tested: "2026-11-20", routines: [] };
-  const made1 = await bots.createBot({ name: "Gardener", color: "#1E86FC", template: { draft: claimed } }, as(pat));
-  made.push(made1.id);
-  assert.deepEqual(made1.template, { tag, source: "home", description: "Keeps the garden watered." });
-  assert.equal(await onboardingWith(made1.id), null, "it greets with its template's greeting instead of the general introduction");
-  const row = await knex("bots").where({ id: made1.id }).first();
+  const gardener = await bots.createBot({ name: "Gardener", color: "#1E86FC", template: { draft: claimed } }, as(pat));
+  made.push(gardener.id);
+  assert.deepEqual(gardener.template, { tag, source: "home", description: "Keeps the garden watered." });
+  assert.equal(await onboardingWith(gardener.id), null, "it greets with its template's greeting instead of the general introduction");
+  const row = await knex("bots").where({ id: gardener.id }).first();
   const kept = await knex("home_templates").where({ id: row.home_template_id }).first();
   assert.equal(row.library_template, null);
   assert.deepEqual(
@@ -237,7 +239,7 @@ test("Save and use: New bot makes the template and the bot on it, from the draft
   );
   assert.equal(bots.templateGallery().templates.some((entry) => entry.tag === tag), false, "never in Mercbot's library");
   assert.equal((await bots.templateDetails("weekly-meal-planner", as(pat))).instructions, LIBRARY.get("weekly-meal-planner").instructions, "the library's template is its file's");
-  assert.equal((await patsChatWith(made1.id)).at(-1).body.text, "Hi Test, I'll keep your garden watered.");
+  assert.equal((await patsChatWith(gardener.id)).at(-1).body.text, "Hi Test, I'll keep your garden watered.");
 
   // A library choice and a draft at once is refused; the library's own and Mercbot's general one still work.
   await assert.rejects(bots.createBot({ name: "Both", color: "#1E86FC", template: { library: "weekly-meal-planner", draft: draftOf(freshTag()) } }, as(pat)), {
@@ -349,10 +351,7 @@ test("Settings → Templates costs the same with 3 templates as with 40, and say
   };
   const measured = async (size) => {
     await grow(size);
-    let list = null;
-    const queries = await queriesDuring(knex, async () => {
-      list = await bots.homeTemplates(as(pat));
-    });
+    const { answer: list, queries } = await queriesAndAnswer(knex, () => bots.homeTemplates(as(pat)));
     const shown = new Map(list.templates.map((entry) => [entry.id, entry.usedBy]));
     assert.deepEqual(ours.map((template) => shown.get(String(template.id))), ours.map((_, index) => [2, 1, 0][(index + 1) % 3]));
     return queries;
@@ -369,29 +368,14 @@ test("a paused home's drafting is refused with its message, before the model is 
   const { parts, bots, pat, homeId, writes } = await setup(context);
   const paused = "This home's work is paused, so I can't start anything new.";
   const asked = [];
-  const routes = new Map();
-  registerRoutes(
-    { router: { register: (method, path, _options, handler) => routes.set(`${method} ${path}`, handler) } },
-    {
-      bots,
-      approvals: {},
-      notices: {},
-      meter: { pausedMessage: async (home) => (asked.push(String(home)), paused), track: (_who, work) => work() },
-      records: parts.records,
-      streams: new Set()
-    }
-  );
-  const answer = {};
-  const reply = {
-    code(status) {
-      answer.status = status;
-      return reply;
-    },
-    send(sent) {
-      answer.body = sent;
-      return reply;
-    }
-  };
+  const routes = registeredRoutes((http) => registerRoutes(http, {
+    bots,
+    approvals: {},
+    notices: {},
+    meter: { pausedMessage: async (home) => (asked.push(String(home)), paused), track: (_who, work) => work() },
+    records: parts.records,
+    streams: new Set()
+  }));
   const request = {
     params: { workspaceSlug: `home-${homeId}` },
     body: { purpose: "new", describe: "keep our garden watered" },
@@ -401,7 +385,7 @@ test("a paused home's drafting is refused with its message, before the model is 
     permissions: ["workspace.settings.update"]
   };
   request.callOptions = async () => requestContextOptions(request);
-  await routes.get("POST /api/w/:workspaceSlug/bots/templates/draft")(request, reply);
+  const answer = await callRoute(routes.get("POST /api/w/:workspaceSlug/bots/templates/draft").handler, request);
   assert.equal(answer.status, 402);
   assert.deepEqual([answer.body.code, answer.body.error], ["work_paused", paused]);
   assert.deepEqual(asked, [String(homeId)], "the home's pause is read");

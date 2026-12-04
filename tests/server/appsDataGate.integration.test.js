@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { inParallel } from "../support/inParallel.mjs";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
-import { plansDuring, queriesDuring } from "../support/queryCount.mjs";
+import { ownerMember } from "../support/homeMembers.mjs";
+import { plansDuring, queriesAndAnswer, queriesDuring } from "../support/queryCount.mjs";
 import { compileWhere } from "../../packages/apps/src/shared/where.js";
 
 // The data gate (D-35): every record change is checked by type and audited in the same
@@ -140,10 +141,7 @@ test("a page's links cost the same queries at 10 rows and at 200", async (contex
   });
 
   const page = async (size) => {
-    let records = null;
-    const count = await queriesDuring(knex, async () => {
-      records = (await gate.read(ctx, "deals", { sort: [{ field: id("title") }], page: { size } })).records;
-    });
+    const { answer: { records }, queries: count } = await queriesAndAnswer(knex, () => gate.read(ctx, "deals", { sort: [{ field: id("title") }], page: { size } }));
     assert.equal(records.length, size);
     for (const [index, record] of records.entries()) {
       const number = String(index).padStart(3, "0");
@@ -234,9 +232,9 @@ test("the Activity filter's people and one person's page read by actor, not the 
 
 test("the Activity tab names the people a person field held, in the same reads for a page of two changes or twelve", async (context) => {
   const home = await appsHome(context, { slug: "apps-gate-activity-people" });
-  const { knex, userId, workspaceId, options } = home;
+  const { knex, userId, options } = home;
   // Pat is in the home now, as a person field's value must be.
-  await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
+  await ownerMember(home);
   const { registry, gate } = appsParts(home, { trustMs: Infinity });
   const pat = { type: "person", id: String(userId), name: "Pat" };
   const ctx = home.ctx(pat, { kind: "data" });

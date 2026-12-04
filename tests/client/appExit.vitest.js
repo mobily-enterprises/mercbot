@@ -2,6 +2,7 @@ import { effectScope, nextTick, ref } from "vue";
 import { describe, expect, it, vi } from "vitest";
 import { appsAreaOf, asksBeforeLeaving, exitLabel, exitPlace, insideApp, openerOf } from "../../src/components/apps/appExit.js";
 import { useAppExit } from "../../src/components/apps/useAppExit.js";
+import { nextTurn } from "./settle.js";
 
 // The shell's navigation, as JSKIT gives it: the trail of places, the home's paths, and the bar's close (a stand-in that
 // keeps the label it's given). The chat a trail names is read through a stand-in of the chat routes.
@@ -36,6 +37,20 @@ vi.mock("@/components/mercbot/chatsApi.js", () => ({ chatsApi: { get: async (cha
 // however many of the app's places the trail holds after it, and the app's close says where it goes.
 const BASE = "/w/you/apps/contacts";
 const steps = (...paths) => paths.map((path) => ({ path, scroll: { left: 0, top: 0 } }));
+
+/**
+ * The close of `app` (an app's address, or "" for BotApp Center's), made on JSKIT's `trail` once the chat the trail
+ * names has been read; the scope it runs in, which the test stops.
+ */
+async function exitOn(trail, app) {
+  shell.trail = ref(trail);
+  shell.finished = [];
+  const scope = effectScope();
+  scope.run(() => useAppExit(() => app));
+  await nextTurn();
+  await nextTick();
+  return scope;
+}
 
 describe("leaving an app", () => {
   it("goes to the place the app was opened from, past every place opened in it", () => {
@@ -73,11 +88,7 @@ describe("leaving an app", () => {
 describe("an app's close", () => {
   /** The close's words after leaving for the app from `chatId`. */
   async function closeFrom(chatId) {
-    shell.trail = ref([{ path: `/w/you?chat=${chatId}` }, { path: "/w/you/apps/contacts" }]);
-    const scope = effectScope();
-    scope.run(() => useAppExit(() => BASE));
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    await nextTick();
+    const scope = await exitOn([{ path: `/w/you?chat=${chatId}` }, { path: "/w/you/apps/contacts" }], BASE);
     scope.stop();
     return shell.closed.label();
   }
@@ -127,12 +138,7 @@ function tab(start) {
 /** The close as `open` (an app's, given its address, or BotApp Center's) makes it on the tab's open entry: its words and
  * where it finishes. */
 async function closeOn(browser, app = "") {
-  shell.finished = [];
-  shell.trail = ref(browser.open().trail);
-  const scope = effectScope();
-  scope.run(() => useAppExit(() => app));
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  await nextTick();
+  const scope = await exitOn(browser.open().trail, app);
   const label = shell.closed.label();
   await shell.closed.close();
   scope.stop();
@@ -186,13 +192,8 @@ describe("the apps area's close", () => {
 // chat BotApp Center was opened from; an app opened from a chat goes straight back to it.
 describe("going back one level", () => {
   /** Where the close goes, and its words, with `trail` behind the page; `app` when the page is an app. */
-  async function closing(trail, app) {
-    shell.trail = ref(trail.map((path) => ({ path })));
-    shell.finished = [];
-    const scope = effectScope();
-    scope.run(() => useAppExit(() => app || ""));
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    await nextTick();
+  async function closing(trail, app = "") {
+    const scope = await exitOn(trail.map((path) => ({ path })), app);
     shell.closed.close();
     scope.stop();
     return { to: shell.finished[0], label: shell.closed.label() };
@@ -222,7 +223,6 @@ describe("leaving an app by Back", () => {
     expect(asksBeforeLeaving({ popped: false, to: "/w/you/apps", app: BASE }), "the app's own close").toBe(false);
   });
 });
-
 
 // Below an app's top level (D-167) the app gives the bar's arrow back to the shell, as its Up; on the top level it is
 // the app's close again.

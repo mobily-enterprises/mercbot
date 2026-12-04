@@ -14,6 +14,9 @@ function moveToItems(chat, sections, command) {
   ];
 }
 
+/** `items` after a divider, or nothing when there are none: a menu's last group. */
+const dividedFrom = (items) => (items.length ? [{ divider: true }, ...items] : []);
+
 /** What a chat is called on its buttons: "room" for a room (the everyone chat too), "chat" for a direct chat. */
 export const chatWord = (chat) => (isRoom(chat) ? "room" : "chat");
 /** Leave's words for a chat: "Leave room" for a room, "Leave chat" for a chat between two people. */
@@ -86,7 +89,7 @@ export function chatMenuItems({ chat, place, sections, me, manages, command, sta
     return [
       ...(may.unarchive ? [{ title: "Unarchive", icon: "$unarchive", run: () => command("unarchiveChat", { chatId: chat.id }) }, { divider: true }] : []),
       copy,
-      ...(leave.length || remove.length ? [{ divider: true }, ...leave, ...remove] : [])
+      ...dividedFrom([...leave, ...remove])
     ];
   }
   if (place === "direct") {
@@ -97,7 +100,7 @@ export function chatMenuItems({ chat, place, sections, me, manages, command, sta
       unread,
       { divider: true },
       copy,
-      ...(leave.length || remove.length ? [{ divider: true }, ...leave, ...remove] : [])
+      ...dividedFrom([...leave, ...remove])
     ];
   }
   if (place === "tile") {
@@ -107,11 +110,7 @@ export function chatMenuItems({ chat, place, sections, me, manages, command, sta
       ...rename,
       { divider: true },
       copy,
-      ...(hide.length || leave.length || archive.length || remove.length ? [{ divider: true }] : []),
-      ...hide,
-      ...leave,
-      ...archive,
-      ...remove
+      ...dividedFrom([...hide, ...leave, ...archive, ...remove])
     ];
   }
   if (place === "hidden") {
@@ -136,11 +135,7 @@ export function chatMenuItems({ chat, place, sections, me, manages, command, sta
     ...rename,
     { divider: true },
     copy,
-    ...(hide.length || leave.length || archive.length || remove.length ? [{ divider: true }] : []),
-    ...hide,
-    ...leave,
-    ...archive,
-    ...remove
+    ...dividedFrom([...hide, ...leave, ...archive, ...remove])
   ];
 }
 
@@ -178,6 +173,9 @@ export function chatQuestion(action, chat, title) {
     danger: true
   };
 }
+
+/** The shell's command a yes to chatQuestion sends for the chat: archive, leave or delete it. */
+export const QUESTION_COMMANDS = { archive: "archiveChat", leave: "leaveChat", remove: "deleteChat" };
 
 /**
  * Who Invite offers for a room (plan 4.6): in a private room, the home's people and active bots not in it yet; in a

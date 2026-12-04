@@ -1,5 +1,6 @@
 <script setup>
 import MercbotDialogFrame from "./MercbotDialogFrame.vue";
+import MercbotPill from "./MercbotPill.vue";
 
 // A centred confirmation for something that can't be undone, or (danger false) a change to agree to first, in Mercbot's
 // dialog frame (docs/ui-style.md, section 6): its question heads and names it, the confirmation the last pill at its
@@ -25,8 +26,8 @@ function confirm() {
   <MercbotDialogFrame :open="open" :title="title" :frame="{ class: 'mb-confirm' }" scrim="scrim" :opacity="dim ? 0.5 : 0.06" @close="open = false">
     <p v-if="text" class="mb-confirm__text">{{ text }}</p>
     <template #actions>
-      <button type="button" class="mb-set-pill" @click="open = false">Cancel</button>
-      <button type="button" class="mb-set-pill" :class="danger ? 'mb-set-pill--danger' : 'mb-set-pill--dark'" @click="confirm">{{ confirmLabel }}</button>
+      <MercbotPill @click="open = false">Cancel</MercbotPill>
+      <MercbotPill :tone="danger ? 'danger' : 'dark'" @click="confirm">{{ confirmLabel }}</MercbotPill>
     </template>
   </MercbotDialogFrame>
 </template>

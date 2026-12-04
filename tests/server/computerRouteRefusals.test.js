@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
 import { registerRoutes } from "../../packages/computer/src/server/registerRoutes.js";
+import { callRoute, registeredRoutes } from "../support/routeStandIn.mjs";
 
 // What a chat's computer's routes answer when they refuse: each refusal with its own code and the words that say what
 // the person can do, a refusal the computer answered with its own status and code, never flattened into another.
@@ -10,34 +11,17 @@ const FOUND = Object.freeze({ computerId: "5", chatId: "5", chatKind: "private",
 
 /** The computer's routes on stand-ins (`computer` overrides the computer's own), each answered as `{ status, body }`. */
 function routes(computer) {
-  const handlers = new Map();
-  registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, {
+  const registered = registeredRoutes((http) => registerRoutes(http, {
     computer: { status: async () => ({ state: "awake", url: "", error: "" }), ...computer },
     files: { store: { placeFor: (place) => place, existingFile: async () => ({ real: "/x", stat: {} }) } },
     records: { directory: { computerOf: async () => FOUND }, chats: {} },
     streams: new Set(),
     meter: { pausedMessage: async () => "" }
-  });
-  return async (route, { body = {}, params = {}, headers = {} } = {}) => {
-    const answered = { status: 200 };
-    const reply = {
-      code(status) {
-        answered.status = status;
-        return reply;
-      },
-      header: () => reply,
-      send(sent) {
-        answered.body = sent;
-        return reply;
-      }
-    };
-    const request = {
-      workspace: { id: "3" }, user: { id: "7" }, permissions: [], headers, body, query: {},
-      params: { chatId: "5", ...params }, callOptions: async () => ({})
-    };
-    await handlers.get(route)(request, reply);
-    return answered;
-  };
+  }));
+  return (route, { body = {}, params = {}, headers = {} } = {}) => callRoute(registered.get(route).handler, {
+    workspace: { id: "3" }, user: { id: "7" }, permissions: [], headers, body, query: {},
+    params: { chatId: "5", ...params }, callOptions: async () => ({})
+  }, { status: 200 });
 }
 
 test("a screen's ticket for a computer that's asleep is refused with its code and what to do", async () => {

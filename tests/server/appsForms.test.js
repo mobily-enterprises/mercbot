@@ -4,11 +4,11 @@ import { checkApp } from "../../packages/apps/src/shared/check.js";
 import { toIds, toNames } from "../../packages/apps/src/shared/definitions.js";
 import { limitProblem, patternProblem } from "../../packages/apps/src/shared/fieldChecks.js";
 import { cleanRecord } from "../../packages/apps/src/server/validate.js";
+import { field } from "../support/appFields.mjs";
 
 // Better forms (D-140): a field's min, max and pattern as the browser and the data gate check them, the patterns a
 // field may have, and buttons that branch (`if`) or ask first (`confirm`), checked, translated and kept to on public
 // screens.
-const field = (id, key, type, options = {}) => ({ id, key, label: key, type, options, obsolete: false });
 
 test("a field's min, max and pattern: what breaks them is said in words; empty is left to required", () => {
   const amount = field("f_a", "amount", "money", { min: 100, max: 50000 });

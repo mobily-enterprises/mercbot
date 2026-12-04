@@ -1,7 +1,6 @@
-import path from "node:path";
 import type { Knex } from "knex";
 import type { TestInfo } from "@playwright/test";
-import { connectTestDb, expect, homeWithBen, openShell, seedChat, shell, test, type Page, keepShot } from "./harness";
+import { connectTestDb, expect, homeWithShopper, openShell, seedChat, shell, shotPath, test, type Page, keepShot } from "./harness";
 
 // Bots together (D-115, D-129), on the Test Preview target, whose AI is the stand-in model (tools/standInModel.mjs): a
 // bot a message doesn't call replies when the message is a question nobody has answered yet and passes otherwise, and in
@@ -19,17 +18,7 @@ import { connectTestDb, expect, homeWithBen, openShell, seedChat, shell, test, t
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
 
-/** A home of the test's own (harness.ts homeWithBen), with Ben Rossi a member and the owner's bots Chef and Shopper. */
-async function homeWithShopper(page: Page, knex: Knex) {
-  const home = await homeWithBen(page, knex);
-  const [shopper] = await knex("bots").insert({ made_by: home.owner, workspace_id: home.homeId, name: "Shopper", color: "#1E86FC", library_template: "general" }).returning("id");
-  return { ...home, shopper: String(shopper.id) };
-}
-
 type Home = Awaited<ReturnType<typeof homeWithShopper>>;
-
-/** Where a screenshot goes: SHOTS_DIR when a run collects them, else the test's own output folder. */
-const shotPath = (info: TestInfo, name: string) => (process.env.SHOTS_DIR ? path.join(process.env.SHOTS_DIR, name) : info.outputPath(name));
 
 /** Light and dark, then light at a phone's width (390 by 844) once `atPhone` has shown the screen there. */
 async function shots(page: Page, testInfo: TestInfo, name: string, atPhone?: () => Promise<unknown>) {

@@ -1,4 +1,4 @@
-import { listInWords } from "./eventMessage.js";
+import { listInWords } from "@local/account/list-in-words";
 
 /**
  * Work paused where nobody sees it or can stop it (D-99, D-101, D-112): the routines and watches of the bots' seats

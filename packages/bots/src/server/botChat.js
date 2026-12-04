@@ -1,5 +1,4 @@
 import { refusalOf } from "@local/account/meter";
-import { resolveActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
 import { findSkill, pickable } from "./skills.js";
 import { withMentions } from "./mentions.js";
 import { mayAnswerCard } from "./botCards.js";
@@ -10,6 +9,7 @@ import { isModelFailure, modelFailure } from "./modelFailures.js";
 import { addressedBots } from "./addressedBots.js";
 import { isDirect } from "./records/chatRepository.js";
 import { createPersonBlocks } from "./personBlocks.js";
+import { signedInId } from "./records/recordRows.js";
 
 // The "/" picker shows up to 5 skills.
 const PICKED = 5;
@@ -95,7 +95,7 @@ export function createBotChat({ records, model, integrations, goals, replies, se
 
   /** The caller, who must be one of the chat's people to write in it: a public chat is joined first. */
   async function writer(chatId, options) {
-    const me = String(resolveActorId(options.context) ?? "");
+    const me = signedInId(options);
     if (!me || !(await records.chats.isPerson(chatId, me, options))) {
       throw new BotsError(403, "Join this room to write in it.", { code: "bots_chat_join_first" });
     }
@@ -108,7 +108,7 @@ export function createBotChat({ records, model, integrations, goals, replies, se
    * is a 404 before this).
    */
   async function messageWriter(chat, options) {
-    const me = String(resolveActorId(options.context) ?? "");
+    const me = signedInId(options);
     if (me && chat.kind === "public" && !isDirect(chat) && !(await records.chats.isPerson(chat.id, me, options))) {
       return { me, joining: true };
     }
@@ -237,7 +237,7 @@ export function createBotChat({ records, model, integrations, goals, replies, se
    * @param {object} options
    */
   async function skillsFor(chatId, { q = "", limit = PICKED } = {}, options) {
-    const me = String(resolveActorId(options.context) ?? "");
+    const me = signedInId(options);
     const typed = String(q ?? "").slice(0, 40);
     const shown = Math.min(PICKED, Math.max(1, Number.parseInt(String(limit), 10) || PICKED));
     const chat = chatId == null || chatId === "" ? null : await records.chats.get(String(chatId), options);
@@ -280,7 +280,7 @@ export function createBotChat({ records, model, integrations, goals, replies, se
    * send it): anyone else, a reader of a public room too, is refused, as is a bot's message.
    */
   async function describeWork(chatId, messageId, options) {
-    const me = String(resolveActorId(options.context) ?? "");
+    const me = signedInId(options);
     const message = isMessageId(String(messageId)) ? await history.messageIn(String(chatId), String(messageId), options) : null;
     if (!message) throw new BotsError(404, "Message not found.", { code: "bots_message_not_found" });
     if (!me || message.role !== "user" || String(message.author_user_id) !== me) {

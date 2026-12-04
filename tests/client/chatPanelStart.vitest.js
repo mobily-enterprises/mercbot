@@ -1,9 +1,5 @@
-import { createSSRApp, h } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
+import { rendered, textOf } from "./ssrRendered.js";
 
 // The chat panel with no chat open (D4): while the shell still reads the home's chats and members it holds the chat's
 // shape, never saying there are none; with chats, none of them open, it says to open one; and only with none at all does
@@ -18,11 +14,8 @@ const { default: MercbotChatPanel } = await import("../../src/components/mercbot
 /** The panel's HTML with no chat open, as Anna sees it, its apostrophes as written. */
 async function panel(extra = {}) {
   const props = { chat: null, messages: [], me: "1", homeName: "Rossi family", columnWidth: 640, loadOlder: async () => {}, findOlder: async () => ({}), loadThrough: async () => {}, ...extra };
-  const app = createSSRApp({ render: () => h(MercbotChatPanel, props) });
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  return (await renderToString(app)).replaceAll("&#39;", "'");
+  return (await rendered(MercbotChatPanel, props)).html;
 }
-const text = (html) => html.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim();
 
 describe("the chat panel with no chat open", () => {
   it("holds the chat's shape while the home's chats and members load, saying nothing about there being none", async () => {
@@ -32,16 +25,16 @@ describe("the chat panel with no chat open", () => {
     expect(html).toContain('aria-label="Loading your chats"');
     expect(html).toContain("v-skeleton-loader");
     expect(html).toContain('class="mb-chat__loading-composer"');
-    expect(text(html)).toBe("");
+    expect(textOf(html)).toBe("");
   });
 
   it("with chats, none of them open, says to open one rather than that there are none", async () => {
-    const said = text(await panel({ hasChats: true }));
+    const said = textOf(await panel({ hasChats: true }));
     expect(said).toBe("No chat open Open a chat in the sidebar, start a room in Rossi family, or open a person or a bot to talk with them. New room Add bots");
   });
 
   it("with no chats at all says there are none yet and offers a new room and bots", async () => {
-    const said = text(await panel());
+    const said = textOf(await panel());
     expect(said).toBe("No chats yet Start a room in Rossi family, or open a person or a bot in the sidebar to talk with them. New room Add bots");
   });
 });
@@ -65,6 +58,6 @@ describe("a room's Invite in its header", () => {
   const invite = (html) => /<button[^>]*class="[^"]*mb-chat__invite[^"]*"[^>]*>([\s\S]*?)<\/button>/u.exec(html)?.[1];
 
   it("is a labelled button reading Invite, on a computer and on a phone", async () => {
-    for (const phone of [false, true]) expect(text(invite(await panel({ chat: ROOM, phone })) ?? "")).toBe("Invite");
+    for (const phone of [false, true]) expect(textOf(invite(await panel({ chat: ROOM, phone })) ?? "")).toBe("Invite");
   });
 });

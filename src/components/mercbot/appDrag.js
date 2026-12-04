@@ -1,6 +1,6 @@
 // Dragging an open app on a computer (D-202): an icon in the bar to beside the chats, and the panel's header back down.
 // A press becomes a drag only once the pointer has moved this far, so a click stays a click.
-export const DRAG_START = 8;
+const DRAG_START = 8;
 
 /** Whether the pointer has moved far enough from where it was pressed to be a drag. */
 export const movedEnough = (from, to) => Math.hypot(to.clientX - from.x, to.clientY - from.y) >= DRAG_START;

@@ -25,7 +25,7 @@ test("a visitor's context reaches only what a public app lists, on every method 
   const userId = String((await knex("users").first()).id);
   const slug = `apps-access-${Date.now()}`;
   const [home] = await knex("workspaces").insert({ slug, name: "Access test", owner_user_id: userId, is_personal: false }).returning("id");
-  const workspaceId = home.id ?? home;
+  const workspaceId = home.id;
   const started = await startApps({ knex, env: { ...testServerEnv(), MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") } });
   const { registry, gate, apps, scripts } = started.apps;
   const member = started.memberOptions(userId, { id: workspaceId, slug });

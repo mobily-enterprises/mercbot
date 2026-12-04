@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { AI_KINDS, WORK } from "../../packages/account/src/server/providers/index.js";
@@ -26,6 +25,7 @@ import {
 } from "../../packages/bots/src/server/templates.js";
 import { loadCatalogue } from "../../packages/integrations/src/server/catalogue.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
+import { tempFolder } from "../support/tempFolder.mjs";
 
 // The static checks of every bot template (D-43, D-79, D-203): what can be read from a template's file without a model.
 // Its schema, the skills and tools it relies on, no personal details, routines offered after a first good result and made
@@ -47,6 +47,8 @@ const wordsOf = (template) => [
 ].join("\n");
 const sentencesOf = (text) => text.split(/(?<=[.!?])\s+|\n+/u).filter(Boolean);
 const templatesOfApps = appTemplates.TEMPLATES;
+// The first template as the library loads it: the start of the bad ones the checks are tried on.
+const FIRST = Object.freeze({ ...written[0].template, creator: "the Mercbot team" });
 
 test("every template file is a valid template, listed once, with no tested date of its own", () => {
   assert.ok(files.length >= 40, "about 40–60 templates (D-43)");
@@ -61,8 +63,7 @@ test("every template file is a valid template, listed once, with no tested date 
 // A template's tables (D-130): shared tables by key, and tables of its own that no shared table is for, of known types,
 // linked to shared tables or its own declared before them.
 test("a template's tables are shared tables' keys or its own, linked to what exists, and never a second shared table", () => {
-  const base = { ...written[0].template, creator: "the Mercbot team" };
-  const check = (tables) => () => checkTemplate({ ...base, tables }, "bad.json");
+  const check = (tables) => () => checkTemplate({ ...FIRST, tables }, "bad.json");
   assert.doesNotThrow(check(["contacts", { key: "plants", fields: [{ key: "name", type: "text" }, { key: "where", type: "link", target: "places" }] }]));
   assert.doesNotThrow(check([{ key: "beds", fields: [{ key: "name", type: "text" }] }, { key: "plants", fields: [{ key: "bed", type: "link", target: "beds" }] }]));
   assert.throws(check(["plantz"]), /tables: "plantz" isn't a shared table/u);
@@ -75,16 +76,15 @@ test("a template's tables are shared tables' keys or its own, linked to what exi
 });
 
 test("a template never tells its bot to keep records in a spreadsheet, only to make one when the person asks", () => {
-  const base = { ...written[0].template, creator: "the Mercbot team" };
-  const setup = setupSkillOf(base);
-  const withSkill = (instructions) => ({ ...base, skills: base.skills.map((skill) => (skill === setup ? { ...skill, instructions } : skill)) });
+  const setup = setupSkillOf(FIRST);
+  const withSkill = (instructions) => ({ ...FIRST, skills: FIRST.skills.map((skill) => (skill === setup ? { ...skill, instructions } : skill)) });
   assert.throws(() => checkTemplate(withSkill(`${setup.instructions}\n7. Create the "Plants" spreadsheet in /files/chat.`), "bad.json"), /keeps records in a spreadsheet \("Create the "Plants" spreadsheet in \/files\/chat"\)/u);
-  assert.throws(() => checkTemplate({ ...base, routines: [{ name: "Log", when: "Daily", what: "Adds the day's sales to sales.csv" }] }, "bad.json"), /keeps records in a spreadsheet/u);
+  assert.throws(() => checkTemplate({ ...FIRST, routines: [{ name: "Log", when: "Daily", what: "Adds the day's sales to sales.csv" }] }, "bad.json"), /keeps records in a spreadsheet/u);
   // A sheet or a workbook is one too (the person, 28 Nov: "the Artwork briefs sheet").
   assert.throws(() => checkTemplate(withSkill(`${setup.instructions}\n7. Keep the pieces in the "Artwork briefs" sheet.`), "bad.json"), /keeps records in a spreadsheet/u);
-  assert.throws(() => checkTemplate({ ...base, instructions: `${base.instructions}\n\nKeep a workbook of the jobs.` }, "bad.json"), /keeps records in a spreadsheet/u);
-  assert.doesNotThrow(() => checkTemplate({ ...base, instructions: `${base.instructions}\n\nOnly when the person asks for a spreadsheet or an export, build it from the table.` }, "bad.json"));
-  assert.doesNotThrow(() => checkTemplate({ ...base, changes: [{ date: "2026-11-23", text: "Keeps its records in the home's shared tables instead of a spreadsheet." }] }, "bad.json"), "its changes aren't what it tells the bot");
+  assert.throws(() => checkTemplate({ ...FIRST, instructions: `${FIRST.instructions}\n\nKeep a workbook of the jobs.` }, "bad.json"), /keeps records in a spreadsheet/u);
+  assert.doesNotThrow(() => checkTemplate({ ...FIRST, instructions: `${FIRST.instructions}\n\nOnly when the person asks for a spreadsheet or an export, build it from the table.` }, "bad.json"));
+  assert.doesNotThrow(() => checkTemplate({ ...FIRST, changes: [{ date: "2026-11-23", text: "Keeps its records in the home's shared tables instead of a spreadsheet." }] }, "bad.json"), "its changes aren't what it tells the bot");
 });
 
 // Every template has a tag (D-98): the one word a bot made from it shows beside its name. Each is one of a kind, general's
@@ -100,9 +100,9 @@ test("every template has a tag of its own, 2 to 10 lowercase letters or digits, 
   assert.equal(LIBRARY.size, written.length + 1, "every file, a template another took over too (D-212)");
   assert.ok(LIBRARY_TAGS.has("general") && LIBRARY_TAGS.has("meals"));
   for (const bad of ["Meals", "m", "1meals", "meal-plans", "elevenchars"]) {
-    assert.throws(() => checkTemplate({ ...written[0].template, tag: bad, creator: "the Mercbot team" }, "bad.json"), /tag: 2 to 10 lowercase letters or digits/u, bad);
+    assert.throws(() => checkTemplate({ ...FIRST, tag: bad }, "bad.json"), /tag: 2 to 10 lowercase letters or digits/u, bad);
   }
-  assert.throws(() => checkTemplate({ ...written[0].template, changes: [{ date: "2026-11-01", text: "Older" }, { date: "2026-11-02", text: "Newer" }], creator: "the Mercbot team" }, "bad.json"),
+  assert.throws(() => checkTemplate({ ...FIRST, changes: [{ date: "2026-11-01", text: "Older" }, { date: "2026-11-02", text: "Newer" }] }, "bad.json"),
     /changes: each with a date/u, "changes go newest first");
 });
 
@@ -394,20 +394,15 @@ test("the results file is well formed and names only Mercbot's templates", () =>
 });
 
 // A results, template or teams file that isn't JSON stops startup naming the file, not with JSON's bare "Unexpected token".
-test("a results file that isn't JSON stops startup naming the file", () => {
-  const folder = mkdtempSync(path.join(os.tmpdir(), "mercbot-results-"));
-  try {
-    const file = path.join(folder, "results.json");
-    writeFileSync(file, "{ \"results\": { ");
-    assert.throws(() => readResults(file), {
-      message: `${file} isn't well-formed JSON (Expected property name or '}' in JSON at position 15 (line 1 column 16)): put it right, then start Mercbot again.`
-    });
-  } finally {
-    rmSync(folder, { recursive: true, force: true });
-  }
+test("a results file that isn't JSON stops startup naming the file", async (context) => {
+  const file = path.join(await tempFolder(context, "mercbot-results-"), "results.json");
+  writeFileSync(file, "{ \"results\": { ");
+  assert.throws(() => readResults(file), {
+    message: `${file} isn't well-formed JSON (Expected property name or '}' in JSON at position 15 (line 1 column 16)): put it right, then start Mercbot again.`
+  });
 });
 
-test("every file the behaviour fingerprint names is there, the chat kind's providers too", () => {
+test("every file the behaviour fingerprint names is there, the chat kind's providers too", async (context) => {
   assert.deepEqual(missingBehaviourSources(), [], "a file that defines how bots behave was moved or renamed: name it again in BEHAVIOUR_SOURCES");
   assert.equal(Object.keys(BEHAVIOUR_SOURCES).length, 5, "the owner's five parts (D-79)");
   // Every provider the chat kind accepts (D-72) has its layer in the list.
@@ -416,41 +411,33 @@ test("every file the behaviour fingerprint names is there, the chat kind's provi
     assert.ok(named.has(`packages/account/src/server/providers/${id}.js`), `${id}, a provider chats can run on`);
   }
   // A path that isn't there is found: a file, an installed package's folder, or an empty folder.
-  const empty = mkdtempSync(path.join(os.tmpdir(), "mercbot-behaviour-"));
-  try {
-    const fromApp = path.relative(path.dirname(TEMPLATES_DIR), empty);
-    const missing = { gone: ["packages/bots/src/server/noSuchRules.js", "@jskit-ai/no-such-agent/src", "@jskit-ai/agent/no-such-folder", fromApp] };
-    assert.deepEqual(missingBehaviourSources(missing), missing.gone);
-    assert.deepEqual(missingBehaviourSources({ here: ["packages/bots/src/server/botAgent.js", "@jskit-ai/agent/src", "packages/bots/skills"] }), []);
-  } finally {
-    rmSync(empty, { recursive: true, force: true });
-  }
+  const empty = await tempFolder(context, "mercbot-behaviour-");
+  const fromApp = path.relative(path.dirname(TEMPLATES_DIR), empty);
+  const missing = { gone: ["packages/bots/src/server/noSuchRules.js", "@jskit-ai/no-such-agent/src", "@jskit-ai/agent/no-such-folder", fromApp] };
+  assert.deepEqual(missingBehaviourSources(missing), missing.gone);
+  assert.deepEqual(missingBehaviourSources({ here: ["packages/bots/src/server/botAgent.js", "@jskit-ai/agent/src", "packages/bots/skills"] }), []);
 });
 
-test("the behaviour fingerprint follows the content and paths of what it names, and nothing else", () => {
-  const folder = mkdtempSync(path.join(os.tmpdir(), "mercbot-behaviour-"));
-  try {
-    const fromApp = path.relative(path.dirname(TEMPLATES_DIR), folder);
-    writeFileSync(path.join(folder, "rules.js"), "export const RULE = 'ask first';\n");
-    const file = { rules: [`${fromApp}/rules.js`] };
-    const whole = { rules: [fromApp] };
-    const first = behaviourFingerprint(file);
-    assert.match(first, /^[0-9a-f]{16}$/u);
-    assert.equal(behaviourFingerprint(file), first, "the same files, the same fingerprint, whenever and wherever it's worked out");
-    assert.equal(behaviourFingerprint({ "another name": file.rules }), first, "the parts' names aren't part of it");
-    const folderFirst = behaviourFingerprint(whole);
-    writeFileSync(path.join(folder, "rules.js"), "export const RULE = 'ask first, always';\n");
-    assert.notEqual(behaviourFingerprint(file), first, "a change to a file changes it");
-    assert.notEqual(behaviourFingerprint(whole), folderFirst, "a change to a file in a folder changes it");
-    writeFileSync(path.join(folder, "rules.js"), "export const RULE = 'ask first';\n");
-    assert.equal(behaviourFingerprint(file), first, "and changing it back gives it back");
-    writeFileSync(path.join(folder, "more.js"), "");
-    assert.notEqual(behaviourFingerprint(whole), folderFirst, "a file added to a folder changes it");
-    rmSync(path.join(folder, "rules.js"));
-    assert.notEqual(behaviourFingerprint(file), first, "a missing file counts as missing, without stopping Mercbot");
-  } finally {
-    rmSync(folder, { recursive: true, force: true });
-  }
+test("the behaviour fingerprint follows the content and paths of what it names, and nothing else", async (context) => {
+  const folder = await tempFolder(context, "mercbot-behaviour-");
+  const fromApp = path.relative(path.dirname(TEMPLATES_DIR), folder);
+  writeFileSync(path.join(folder, "rules.js"), "export const RULE = 'ask first';\n");
+  const file = { rules: [`${fromApp}/rules.js`] };
+  const whole = { rules: [fromApp] };
+  const first = behaviourFingerprint(file);
+  assert.match(first, /^[0-9a-f]{16}$/u);
+  assert.equal(behaviourFingerprint(file), first, "the same files, the same fingerprint, whenever and wherever it's worked out");
+  assert.equal(behaviourFingerprint({ "another name": file.rules }), first, "the parts' names aren't part of it");
+  const folderFirst = behaviourFingerprint(whole);
+  writeFileSync(path.join(folder, "rules.js"), "export const RULE = 'ask first, always';\n");
+  assert.notEqual(behaviourFingerprint(file), first, "a change to a file changes it");
+  assert.notEqual(behaviourFingerprint(whole), folderFirst, "a change to a file in a folder changes it");
+  writeFileSync(path.join(folder, "rules.js"), "export const RULE = 'ask first';\n");
+  assert.equal(behaviourFingerprint(file), first, "and changing it back gives it back");
+  writeFileSync(path.join(folder, "more.js"), "");
+  assert.notEqual(behaviourFingerprint(whole), folderFirst, "a file added to a folder changes it");
+  rmSync(path.join(folder, "rules.js"));
+  assert.notEqual(behaviourFingerprint(file), first, "a missing file counts as missing, without stopping Mercbot");
   assert.match(behaviourFingerprint(), /^[0-9a-f]{16}$/u, "this copy's own");
   assert.equal(behaviourFingerprint(), behaviourFingerprint());
 });

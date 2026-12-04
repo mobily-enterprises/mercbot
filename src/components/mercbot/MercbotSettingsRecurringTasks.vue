@@ -9,6 +9,7 @@ import { homeChanges } from "./homesApi.js";
 import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
 import MercbotIconButton from "./MercbotIconButton.vue";
+import MercbotPill from "./MercbotPill.vue";
 import MercbotSwitch from "./MercbotSwitch.vue";
 import { FILTERS, KIND_LABELS, costWords, groupsOf, kept, summaryParts, whenWords } from "./recurringTasksView.js";
 
@@ -153,7 +154,7 @@ function menuOf(task) {
           <span class="mb-set-row__label">The recurring tasks couldn't load.</span>
           <span class="mb-set-row__description">{{ failed }}</span>
         </span>
-        <button type="button" class="mb-set-pill" @click="load">Try again</button>
+        <MercbotPill @click="load">Try again</MercbotPill>
       </div>
     </div>
 
@@ -171,9 +172,9 @@ function menuOf(task) {
         </v-chip-group>
         <v-menu location="bottom end" :offset="4" content-class="mb-popover">
           <template #activator="{ props: sortProps }">
-            <button v-bind="sortProps" type="button" class="mb-set-pill" :aria-label="`Sort: ${sort === 'cost' ? 'by cost' : 'by bot'}`">
+            <MercbotPill v-bind="sortProps" :aria-label="`Sort: ${sort === 'cost' ? 'by cost' : 'by bot'}`">
               {{ sort === "cost" ? "By cost" : "By bot" }} <v-icon icon="$expand" size="14" />
-            </button>
+            </MercbotPill>
           </template>
           <v-list density="compact" class="py-1" width="180">
             <v-list-item min-height="32" class="px-3" @click="sort = 'bot'"><span class="mb-tasks__menu">By bot</span></v-list-item>

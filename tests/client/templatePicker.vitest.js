@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { nextTurn } from "./settle.js";
+import { rendered } from "./ssrRendered.js";
 
 // The template gallery as a picker (TemplateBrowser.vue, D-98, D-109): Enter in the search box picks the first template
 // found, a library one by its slug and one of the home's own by its id; a gallery that couldn't load says so and loads
@@ -28,7 +30,6 @@ vi.mock("../../src/components/templates/templatesApi.js", () => ({
 }));
 const { default: TemplateBrowser } = await import("../../src/components/templates/TemplateBrowser.vue");
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const enter = (target) => ({ key: "Enter", target, preventDefault: vi.fn() });
 // No DOM here: nothing is an element but the search box, which the picker knows by its ref.
 vi.stubGlobal("Element", class {});
@@ -38,7 +39,7 @@ describe("the template picker", () => {
     const picked = [];
     const home = [{ id: "4", tag: "Dinner rota", description: "Who cooks which dinners.", usedBy: 2 }];
     const picker = bareMount(TemplateBrowser, { picking: true, home, onPick: (choice) => picked.push(choice) });
-    await settle();
+    await nextTurn();
     picker.setup.query = "bills";
     picker.setup.onKeydown(enter(picker.setup.search));
     picker.setup.query = "dinners";
@@ -53,7 +54,7 @@ describe("the template picker", () => {
     server.fails = 1;
     server.reads = 0;
     const picker = bareMount(TemplateBrowser, { picking: true });
-    await settle();
+    await nextTurn();
     expect([picker.setup.failed, picker.setup.gallery]).toEqual([true, null]);
     await picker.setup.load();
     expect(picker.setup.failed).toBe(false);
@@ -65,7 +66,6 @@ describe("the template picker", () => {
 
 describe("the template picker's search box", () => {
   it("says in its placeholder what it searches, as its name does", async () => {
-    const { rendered } = await import("./ssrRendered.js");
     const { html } = await rendered(TemplateBrowser, { picking: true, home: [] });
     expect(/<input[^>]*type="search"[^>]*>/u.exec(html)?.[0]).toMatch(/placeholder="Search templates"[^>]*aria-label="Search templates"/u);
   });
@@ -75,7 +75,6 @@ describe("the template picker's search box", () => {
 // everywhere else, beside how many bots use it, so it isn't read as a bot's name (UX pass).
 describe("the home's own templates in the picker", () => {
   it("show each tag as a tag chip", async () => {
-    const { rendered } = await import("./ssrRendered.js");
     const { html } = await rendered(TemplateBrowser, { picking: true, home: [{ id: "4", tag: "customers", description: "Keeps the customer list.", usedBy: 1 }] }, (setup) => setup.load());
     expect(html).toMatch(/<span class="mb-ttag mb-ttag--small mb-tbrowse__home-tag">customers<\/span>/u);
   });

@@ -4,7 +4,8 @@ import test, { after } from "node:test";
 import { createChatMembers } from "../../packages/bots/src/server/chatMembers.js";
 import { registerRoutes } from "../../packages/bots/src/server/registerRoutes.js";
 import { memberOptions, startChatRecords } from "../support/botRecords.mjs";
-import { queriesDuring } from "../support/queryCount.mjs";
+import { queriesAndAnswer } from "../support/queryCount.mjs";
+import { callRoute, registeredRoutes } from "../support/routeStandIn.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 // A card's "Show hidden and archived" (GET …/chats/shared): the caller's own hidden or archived chats that one bot or
@@ -69,32 +70,16 @@ function chatService({ records, systemContext }) {
 
 /** GET …/chats/shared as a request in the home with `options`, through the bots' routes: its status and body. */
 function sharedRoute(chats, records, options) {
-  const routes = new Map();
-  registerRoutes({ router: { register: (method, path, _options, handler) => routes.set(`${method} ${path}`, handler) } }, {
+  const route = registeredRoutes((http) => registerRoutes(http, {
     bots: { chats },
     approvals: {},
     notices: {},
     meter: { track: (_who, work) => work(), pausedMessage: async () => null },
     records,
     streams: new Set()
-  });
-  const handler = routes.get("GET /api/w/:workspaceSlug/chats/shared");
-  assert.ok(handler, "GET …/chats/shared is a route");
-  return async (query) => {
-    const answer = {};
-    const reply = {
-      code(status) {
-        answer.status = status;
-        return reply;
-      },
-      send(sent) {
-        answer.body = sent;
-        return reply;
-      }
-    };
-    await handler({ method: "GET", params: {}, query, user: {}, workspace: {}, callOptions: async () => options }, reply);
-    return answer;
-  };
+  })).get("GET /api/w/:workspaceSlug/chats/shared");
+  assert.ok(route, "GET …/chats/shared is a route");
+  return (query) => callRoute(route.handler, { method: "GET", params: {}, query, user: {}, workspace: {}, callOptions: async () => options });
 }
 
 test("only the caller's own hidden or archived chats that the bot or person is in, newest first", async (context) => {
@@ -175,8 +160,8 @@ test("is read 20 a page, every chat once, each page in the same statements at 5 
     const statements = [];
     let afterId = null;
     do {
-      let page;
-      statements.push(await queriesDuring(knex, async () => { page = await chats.sharedTuckedAway({ withBot: chef, after: afterId }, asAnna); }));
+      const { answer: page, queries } = await queriesAndAnswer(knex, () => chats.sharedTuckedAway({ withBot: chef, after: afterId }, asAnna));
+      statements.push(queries);
       if (page.next) assert.equal(page.chats.length, 20, "20 a page, all but the last");
       ids.push(...page.chats.map((chat) => chat.id));
       afterId = page.next;

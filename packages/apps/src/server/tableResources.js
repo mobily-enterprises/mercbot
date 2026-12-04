@@ -373,7 +373,6 @@ export const appPracticeResource = defineTableResource({
   }
 });
 
-/** Every table resource this feature owns, in table order. */
 /** app_webhooks
  * an address an app's script opened for another service to call (D-213, appWebhooks.js)
  */
@@ -407,6 +406,7 @@ export const appWebhookCallResource = defineTableResource({
   }
 });
 
+/** Every table resource this feature owns. */
 export const TABLE_RESOURCES = Object.freeze([
   appResource,
   appVersionResource,

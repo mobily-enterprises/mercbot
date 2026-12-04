@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { readFile, stat, writeFile } from "node:fs/promises";
 import http from "node:http";
-import { createServer as createNetServer } from "node:net";
-import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import knexLib from "knex";
 import { AI_KINDS } from "../../packages/account/src/server/providers/index.js";
 import { createServer } from "../../server.js";
+import { freePort } from "../support/freePort.mjs";
+import { tempFolder } from "../support/tempFolder.mjs";
 import { testDatabaseConfig } from "../support/testDatabase.mjs";
 import { testServerEnv, withoutOutsideSettings } from "../support/testEnv.mjs";
 
@@ -22,15 +22,6 @@ assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match 
 
 const EMAIL = "you@mercbot.localhost";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-
-/** A port nothing listens on, for the next copy. */
-const freePort = () => new Promise((resolve, reject) => {
-  const probe = createNetServer().once("error", reject);
-  probe.listen(0, "127.0.0.1", () => {
-    const { port } = probe.address();
-    probe.close(() => resolve(port));
-  });
-});
 
 /**
  * The copy, started by bin/server.js on a free loopback port, with `env`; answers its port and a stop that drains it
@@ -101,12 +92,9 @@ const websocket = (port, url, headers) => send(port, {
 });
 
 test("a person's own copy opens with its key, and refuses whatever breaks a rule", async (context) => {
-  const dataDir = await mkdtemp(path.join(os.tmpdir(), "mercbot-single-user-"));
+  const dataDir = await tempFolder(context, "mercbot-single-user-");
   const knex = knexLib(await testDatabaseConfig());
-  context.after(async () => {
-    await knex.destroy();
-    await rm(dataDir, { recursive: true, force: true });
-  });
+  context.after(() => knex.destroy());
   // As resolveRuntimeEnv resolves a start's settings, with only what this copy needs (testServerEnv).
   const env = testServerEnv({
     APP_ENV: "test",

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
 import { createMediaGuard } from "../../packages/account/src/server/mediaCheck.js";
@@ -14,8 +13,10 @@ import { createStorageSettings } from "../../packages/files/src/server/storageSe
 import { startChatRecords } from "../support/botRecords.mjs";
 import { PICTURE } from "../support/browser.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
-import { planOf, queriesDuring, statementsDuring } from "../support/queryCount.mjs";
+import { cleanupStack } from "../support/cleanupStack.mjs";
+import { planOf, queriesAndAnswer, queriesDuring, statementsDuring } from "../support/queryCount.mjs";
 import { startS3Bucket } from "../support/s3Bucket.mjs";
+import { tempFolder } from "../support/tempFolder.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 // What the files feature's sweeps cost: stopping the command runs whose server went away, a sweep of the media checks
@@ -53,15 +54,10 @@ test("stopping the runs whose server stopped heartbeating costs the same stateme
   await knex("shell_runs").insert({ workspace_id: homeId, chat_bot_id: seat, user_id: anna, script: "sleep 9", server: "here", status: "running" });
 
   await stale(3);
-  let stopped = [];
-  const few = await queriesDuring(knex, async () => {
-    stopped = await runs.stopStale(60);
-  });
-  assert.equal(stopped.length, 3);
+  const { answer: stoppedFew, queries: few } = await queriesAndAnswer(knex, () => runs.stopStale(60));
+  assert.equal(stoppedFew.length, 3);
   await stale(60);
-  const many = await queriesDuring(knex, async () => {
-    stopped = await runs.stopStale(60);
-  });
+  const { answer: stopped, queries: many } = await queriesAndAnswer(knex, () => runs.stopStale(60));
   assert.equal(stopped.length, 60);
   assert.ok(stopped.every((row) => row.status === "stopped" && row.chat_bot_id === seat && row.workspace_id === homeId));
   assert.deepEqual([few, many], [7, 7]);
@@ -141,12 +137,9 @@ test("deleting a home reads only its own command runs, however many other homes'
 test("a media sweep takes a batch: its statements are the same with 3 rows due as with 200, whether the checker answers or can't", async (context) => {
   const { systemContext, files } = await startChatRecords(knex, context);
   const { anna, homeId, seat, chat, bot } = await home(context);
-  const volume = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-media-counts-"));
+  const volume = await tempFolder(context, "mercbot-media-counts-");
   await fs.writeFile(path.join(volume, ".mercbot-files"), "");
-  context.after(async () => {
-    await knex("media_checks").where({ workspace_id: homeId }).del();
-    await fs.rm(volume, { recursive: true, force: true });
-  });
+  context.after(() => knex("media_checks").where({ workspace_id: homeId }).del());
   const store = createFileStore({ root: volume, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
   const place = store.placeFor({ homeId, chatId: chat.id, chatKind: "public", botId: bot });
   await store.prepare(place);
@@ -164,10 +157,7 @@ test("a media sweep takes a batch: its statements are the same with 3 rows due a
   const rows = () => knex("media_checks").where({ workspace_id: homeId })
     .select("attempts", knex.raw("round(extract(epoch from check_after - now()))::int as wait"));
   const sweep = async () => {
-    let taken = 0;
-    const statements = await queriesDuring(knex, async () => {
-      taken = await checks.sweep();
-    });
+    const { answer: taken, queries: statements } = await queriesAndAnswer(knex, () => checks.sweep());
     return { taken, statements };
   };
 
@@ -201,17 +191,23 @@ const keys = Object.freeze({
   }
 });
 
+/**
+ * One server's files folder of its own (named from `prefix`) and its file store on the bucket `s3`, its volume stopped
+ * and then its folder removed when the test ends.
+ */
+async function bucketStore(context, s3, prefix) {
+  const cleanup = cleanupStack(context);
+  const folder = await tempFolder(cleanup, prefix);
+  const volume = createFilesVolume({ env: { ...s3.env, MERCBOT_FILES_DIR: folder }, folder, keys, log: () => {} });
+  const store = createFileStore({ root: folder, fallback: folder, volume, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  cleanup.after(() => volume.stop());
+  assert.equal(await volume.available(), true);
+  return store;
+}
+
 test("the hourly sweep of week-old command outputs lists the bucket's runs in as many requests at 3 outputs as at 60, and removes the old one alone", async (context) => {
   const s3 = await startS3Bucket(context);
-  const folder = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-runs-counts-"));
-  const env = { ...s3.env, MERCBOT_FILES_DIR: folder };
-  const volume = createFilesVolume({ env, folder, keys, log: () => {} });
-  const store = createFileStore({ root: folder, fallback: folder, volume, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
-  context.after(async () => {
-    await volume.stop();
-    await fs.rm(folder, { recursive: true, force: true });
-  });
-  assert.equal(await volume.available(), true);
+  const store = await bucketStore(context, s3, "mercbot-runs-counts-");
   const runs = { stopStale: async () => [], removeOld: async () => 0, runningAmong: async () => new Set(), running: async () => false };
   const internet = { limits: {}, removeOld: async () => 0 };
   const weekOld = new Date(Date.now() - 8 * 86400 * 1000);
@@ -269,23 +265,11 @@ function screenshots(s3, computerId, count, from = 0) {
 
 test("a computer's folder comes from the bucket in as many list requests with 3 screenshots as with 2,500, its own files and not its screenshots", async (context) => {
   const s3 = await startS3Bucket(context);
-  /** One server's files folder and store on the bucket. */
-  const server = async () => {
-    const folder = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-rooms-counts-"));
-    const volume = createFilesVolume({ env: { ...s3.env, MERCBOT_FILES_DIR: folder }, folder, keys, log: () => {} });
-    const store = createFileStore({ root: folder, fallback: folder, volume, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
-    context.after(async () => {
-      await volume.stop();
-      await fs.rm(folder, { recursive: true, force: true });
-    });
-    assert.equal(await volume.available(), true);
-    return store;
-  };
   // One server keeps a computer's saved browser; another, waking it, pulls its folder.
-  const kept = await server();
+  const kept = await bucketStore(context, s3, "mercbot-rooms-counts-");
   await fs.writeFile(path.join(await kept.computerFolder("7"), "cookies.sealed"), "saved browser");
   await kept.settleComputer("7");
-  const waking = await server();
+  const waking = await bucketStore(context, s3, "mercbot-rooms-counts-");
 
   screenshots(s3, "7", 3);
   const few = await bucketLists(s3, () => waking.computerFolder("7", { fresh: true }));
@@ -299,14 +283,7 @@ test("a computer's folder comes from the bucket in as many list requests with 3 
 
 test("the hourly sweep names the computers' folders in the bucket in as many list requests at 3 screenshots as at 2,500", async (context) => {
   const s3 = await startS3Bucket(context);
-  const folder = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-rooms-sweep-"));
-  const volume = createFilesVolume({ env: { ...s3.env, MERCBOT_FILES_DIR: folder }, folder, keys, log: () => {} });
-  const store = createFileStore({ root: folder, fallback: folder, volume, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
-  context.after(async () => {
-    await volume.stop();
-    await fs.rm(folder, { recursive: true, force: true });
-  });
-  assert.equal(await volume.available(), true);
+  const store = await bucketStore(context, s3, "mercbot-rooms-sweep-");
   screenshots(s3, "7", 3);
   screenshots(s3, "8", 1);
   let named = [];
@@ -328,9 +305,8 @@ test("the hourly sweep names the computers' folders in the bucket in as many lis
  */
 async function storeOnTheDatabase(context, files) {
   const storage = createStorageSettings({ fileStorage: files.fileStorage, systemContext: files.systemContext, env: {}, mounts: {}, drive: {}, moves: {} });
-  const volume = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-store-counts-"));
+  const volume = await tempFolder(context, "mercbot-store-counts-");
   await fs.writeFile(path.join(volume, ".mercbot-files"), "");
-  context.after(() => fs.rm(volume, { recursive: true, force: true }));
   return createFileStore({ root: volume, ownStorage: (homeId, how) => storage.folder(homeId, how), settle: async () => {}, explain: async () => {} });
 }
 
@@ -380,31 +356,16 @@ test("opening one of a place's files reads where the home keeps its files once",
   const place = store.placeFor({ homeId, chatId: chat.id, chatKind: "public", botId: bot });
   await store.prepare(place);
   await fs.writeFile(await store.resolve(place, "/files/chat/notes.txt"), "notes");
-  let found = null;
-  const reads = await queriesDuring(knex, async () => {
-    found = await store.existingFile(place, "/files/chat/notes.txt");
-  }, { matching: STORAGE_READS });
+  const { answer: found, queries: reads } = await queriesAndAnswer(knex, () => store.existingFile(place, "/files/chat/notes.txt"), { matching: STORAGE_READS });
   assert.equal(await fs.readFile(found.real, "utf8"), "notes");
   assert.equal(reads, 1);
 });
 
 test("the file browser shows a folder from the bucket in as many requests whether a folder in it holds 3 files or 1,100", async (context) => {
   const s3 = await startS3Bucket(context);
-  /** One server's store on the bucket, in a files folder of its own. */
-  const server = async () => {
-    const folder = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-listing-counts-"));
-    const volume = createFilesVolume({ env: { ...s3.env, MERCBOT_FILES_DIR: folder }, folder, keys, log: () => {} });
-    const store = createFileStore({ root: folder, fallback: folder, volume, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
-    context.after(async () => {
-      await volume.stop();
-      await fs.rm(folder, { recursive: true, force: true });
-    });
-    assert.equal(await volume.available(), true);
-    return store;
-  };
   const homeId = "41";
   // One server writes the home's files; another, showing them, pulls them from the bucket.
-  const writer = await server();
+  const writer = await bucketStore(context, s3, "mercbot-listing-counts-");
   const place = writer.homePlace(homeId);
   const write = async (count, from) => {
     await writer.makeFolder(place, "/files/shared/Archive");
@@ -416,7 +377,7 @@ test("the file browser shows a folder from the bucket in as many requests whethe
   await write(3, 0);
   /** What showing `folder` on a server that hasn't shown it yet sends the bucket, by kind. */
   const shown = async (folder) => {
-    const reader = await server();
+    const reader = await bucketStore(context, s3, "mercbot-listing-counts-");
     const before = s3.requests.length;
     const listing = await reader.listFolder(reader.homePlace(homeId), folder);
     const sent = s3.requests.slice(before);

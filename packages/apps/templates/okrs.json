@@ -142,7 +142,7 @@
             "title": "=row.title",
             "overline": "=row.quarter != \"\" ? row.quarter + (row.year > 0.0 ? \" \" + string(int(row.year)) : \"\") : \"\"",
             "supporting": "=row.department",
-            "groupBy": "=row.status == \"\" ? \"On track\" : row.status",
+            "groupBy": "=goal_status(row.status)",
             "image": "=row.title",
             "open": "objective",
             "preset": {
@@ -222,7 +222,7 @@
             "title": "=row.title",
             "subtitle": "=row.department",
             "focus": {
-              "value": "=row.status == \"\" ? \"On track\" : row.status",
+              "value": "=goal_status(row.status)",
               "label": "=row.quarter != \"\" ? row.quarter + (row.year > 0.0 ? \" \" + string(int(row.year)) : \"\") : \"Status\"",
               "tone": "=row.status == \"Off track\" ? \"danger\" : \"primary\""
             },
@@ -366,6 +366,12 @@
           "unit"
         ],
         "formula": "=string(current + 0.0) + \" of \" + string(target + 0.0) + (unit != \"\" ? \" \" + unit : \"\")"
+      },
+      "goal_status": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"\" ? \"On track\" : status"
       }
     },
     "tests": [

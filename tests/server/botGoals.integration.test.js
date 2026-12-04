@@ -67,6 +67,10 @@ async function setup(context, reply, { onEvent = async () => {} } = {}) {
 }
 
 const goalOf = (knex, bot) => knex("agent_goals").where({ bot_id: bot.id }).orderBy("id", "desc").first();
+/** What the bot said in its chat, oldest first. */
+const botTexts = async (knex, bot) => (await knex("messages").where({ conversation_id: bot.conversation_id, kind: "text", role: "bot" }).orderBy("id")).map((message) => message.body.text);
+/** The newest line of its chat that says what happened (an event). */
+const lastEvent = (knex, bot) => knex("messages").where({ conversation_id: bot.conversation_id, kind: "event" }).orderBy("id", "desc").first();
 
 test("a bot that stops short gets another round and finishes the goal", async (context) => {
   const prompts = [];
@@ -86,15 +90,14 @@ test("a bot that stops short gets another round and finishes the goal", async (c
   const goal = await goalOf(knex, bot);
   assert.equal(goal.status, "complete");
   assert.equal(goal.rounds, 1, "one round was enough");
-  const texts = (await knex("messages").where({ conversation_id: bot.conversation_id, kind: "text", role: "bot" }).orderBy("id")).map((message) => message.body.text);
-  assert.deepEqual(texts, ["I'll start by reading the file.", "The report is made and checked."]);
+  assert.deepEqual(await botTexts(knex, bot), ["I'll start by reading the file.", "The report is made and checked."]);
   // The round's working events name the bot that's working, like a reply's (the chat's events, R9).
   const round = events.filter((event) => event.type === "working" && event.status === "Carrying on with the goal");
   assert.deepEqual(round.map((event) => [event.chatId, event.botId]), [[String(bot.conversation_id), String(bot.id)]]);
   assert.ok(events.filter((event) => event.type === "working").every((event) => event.botId === String(bot.id) && event.chatId));
 });
 
-test("blocked is refused before three rounds, and the cap ends a goal that never finishes", async (context) => {
+test("blocked is refused before three rounds of real attempts, and taken at the third", async (context) => {
   const answers = [];
   const { knex, bot, ask } = await setup(context, async (_bot, _history, tools, _state, prompt) => {
     if (!prompt) await tools.createGoal.execute({ objective: "Do something hard." });
@@ -128,7 +131,7 @@ test("the round cap stops a goal that never completes", async (context) => {
   assert.equal(goal.status, "blocked");
   assert.equal(goal.rounds, 3);
   assert.equal(goal.reason, "Goal reached its limit of 3 rounds.");
-  const line = await knex("messages").where({ conversation_id: bot.conversation_id, kind: "event" }).orderBy("id", "desc").first();
+  const line = await lastEvent(knex, bot);
   assert.equal(line.body.text, "Stopped working on the goal", "the person is told");
 });
 
@@ -183,7 +186,7 @@ test("a job stops at its cost limit and says so, its objective's own full stop n
   assert.equal(goal.status, "blocked");
   assert.equal(goal.rounds, 0, "no round after the limit");
   assert.equal(goal.reason, `Goal reached its cost limit of $${GOAL_LIMITS.costUsd}.`);
-  const line = await knex("messages").where({ conversation_id: bot.conversation_id, kind: "event" }).orderBy("id", "desc").first();
+  const line = await lastEvent(knex, bot);
   assert.equal(line.body.detail, `Stopped at the job's cost limit ($${GOAL_LIMITS.costUsd}) without finishing: A big job. Ask to carry on to continue.`);
   await knex("usage_events").where({ bot_id: bot.id }).del();
 });
@@ -220,8 +223,7 @@ test("a goal waits while its bot's question card is open, and the pick on the ca
   ]);
   const goal = await goalOf(knex, bot);
   assert.deepEqual([goal.status, goal.rounds], ["complete", 1], "the goal carried on after the answer");
-  const texts = (await knex("messages").where({ conversation_id: bot.conversation_id, kind: "text", role: "bot" }).orderBy("id")).map((message) => message.body.text);
-  assert.deepEqual(texts, ["Before I build it: which would you like?", "Its own list it is: I'm building it now.", "Pantry List is built, with its own list."]);
+  assert.deepEqual(await botTexts(knex, bot), ["Before I build it: which would you like?", "Its own list it is: I'm building it now.", "Pantry List is built, with its own list."]);
 });
 
 test("a pick made while the reply that asked is still finishing is answered once it ends", async (context) => {

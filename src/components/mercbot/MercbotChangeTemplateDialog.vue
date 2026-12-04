@@ -1,6 +1,5 @@
 <script setup>
 import { computed, nextTick, ref, shallowRef, watch } from "vue";
-import { useDisplay } from "vuetify";
 import TemplateAvatar from "../templates/TemplateAvatar.vue";
 import TemplateBrowser from "../templates/TemplateBrowser.vue";
 import TemplateTested from "../templates/TemplateTested.vue";
@@ -12,6 +11,7 @@ import MercbotTemplateTag from "./MercbotTemplateTag.vue";
 import { botsApi } from "./botsApi.js";
 import { saidByServer } from "./accountApi.js";
 import { useReturnFocus } from "./useReturnFocus.js";
+import { usePhone } from "./usePhone.js";
 
 // Change template (D-98): the picker (the home's own templates first, then Mercbot's library, as New bot shows them),
 // then a confirm showing the chosen template's instructions and skills in full and the bot's additions, which it keeps
@@ -29,8 +29,7 @@ const open = defineModel({ type: Boolean, default: false });
 useReturnFocus(open);
 const emit = defineEmits(["changed"]);
 
-const display = useDisplay();
-const phone = computed(() => display.width.value < 600);
+const phone = usePhone();
 const home = ref(null);
 // The home's own templates couldn't be read: the picker says so, with Try again, above the library it still shows.
 const homeFailed = ref(false);

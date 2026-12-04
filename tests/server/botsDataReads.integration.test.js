@@ -4,7 +4,7 @@ import { createBotHistory } from "../../packages/bots/src/server/botHistory.js";
 import { seedChat, seedMessages } from "../support/chatFixtures.mjs";
 import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
 import { memberOptions } from "../support/botRecords.mjs";
-import { plansDuring, queriesDuring } from "../support/queryCount.mjs";
+import { plansDuring, queriesAndAnswer, queriesDuring, rowsFrom } from "../support/queryCount.mjs";
 
 // What the bots' reads cost as a home and its chats grow, on the disposable test database: a read sized by the rows it
 // uses, not by the home's bots or a chat's history. Each is counted as the rows the database reads (a plan's rows
@@ -12,20 +12,11 @@ import { plansDuring, queriesDuring } from "../support/queryCount.mjs";
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
-/** How many rows the database sends back, while `work` runs, for the statements that read `table`. */
-async function rowsFrom(knex, table, work) {
-  const reads = new RegExp(`from "${table}"`, "u");
-  let rows = 0;
-  const counted = (response, query) => {
-    if (reads.test(String(query?.sql || ""))) rows += Array.isArray(response) ? response.length : response?.rows?.length ?? 0;
-  };
-  knex.on("query-response", counted);
-  try {
-    await work();
-  } finally {
-    knex.removeListener("query-response", counted);
-  }
-  return rows;
+/** A home of `people` with the first one's `bots`, on the turns' records: its first person's call options are `pats`. */
+async function homeWith(context, people, bots) {
+  const kit = await startChatTurns(context);
+  const { homeId, people: ids } = await homeOfPeople(kit, people);
+  return { kit, knex: kit.knex, homeId, people: ids, bots: await botsOf(kit, homeId, ids[0], bots), pats: memberOptions({ userId: ids[0], homeId }) };
 }
 
 /** The rows PostgreSQL reads for the reads `work` sends, summed over their plans, and the indexes they use. */
@@ -35,10 +26,7 @@ async function rowsRead(knex, work) {
 }
 
 test("a turn's history and the home's common knowledge read the bots they name: as many bot rows in a home of 3 bots as of 300", async (context) => {
-  const kit = await startChatTurns(context);
-  const { knex } = kit;
-  const { homeId, people: [pat] } = await homeOfPeople(kit, ["Pat"]);
-  const [ada, bo] = await botsOf(kit, homeId, pat, ["Ada", "Bo", "Cy"]);
+  const { kit, knex, homeId, people: [pat], bots: [ada, bo] } = await homeWith(context, ["Pat"], ["Ada", "Bo", "Cy"]);
   const chat = await seedChat(knex, { homeId, people: [pat], bots: [ada, bo] });
   await seedMessages(knex, { homeId, chatId: chat.id, rows: [
     { userId: pat, body: { text: "Plan the week" } },
@@ -82,12 +70,8 @@ test("a turn's history and the home's common knowledge read the bots they name: 
 });
 
 test("a chat's latest card of a kind and a resent message are found reading as many rows in a chat of 20 messages as of 3,000", async (context) => {
-  const kit = await startChatTurns(context);
-  const { knex } = kit;
-  const { homeId, people: [pat] } = await homeOfPeople(kit, ["Pat"]);
-  const [ada] = await botsOf(kit, homeId, pat, ["Ada"]);
+  const { kit, knex, homeId, people: [pat], bots: [ada], pats } = await homeWith(context, ["Pat"], ["Ada"]);
   const chat = await seedChat(knex, { homeId, people: [pat], bots: [ada] });
-  const pats = memberOptions({ userId: pat, homeId });
   // The chat's one choice card and Pat's first message with its client id come first: every later line is past them.
   const [choice, first] = await seedMessages(knex, { homeId, chatId: chat.id, rows: [
     { botId: ada, kind: "choice", body: { purpose: "question", options: ["Yes", "No"] } },
@@ -126,11 +110,7 @@ test("a chat's latest card of a kind and a resent message are found reading as m
 });
 
 test("a person's chat list and the public rooms they can visit read a page in the same statements for 3 chats as for 120", async (context) => {
-  const kit = await startChatTurns(context);
-  const { knex } = kit;
-  const { homeId, people: [pat, kim] } = await homeOfPeople(kit, ["Pat", "Kim"]);
-  const [ada, bo] = await botsOf(kit, homeId, pat, ["Ada", "Bo"]);
-  const pats = memberOptions({ userId: pat, homeId });
+  const { kit, knex, homeId, people: [pat, kim], bots: [ada, bo], pats } = await homeWith(context, ["Pat", "Kim"], ["Ada", "Bo"]);
   /** `count` chats of Pat's with Kim, Ada and Bo, each with a line of Ada's, and as many public rooms of Kim's alone. */
   const chats = async (count) => {
     for (let index = 0; index < count; index += 1) {
@@ -161,11 +141,7 @@ test("a person's chat list and the public rooms they can visit read a page in th
 });
 
 test("a person's chat list asked for 2 chats by id answers just those, in the same statements among 4 chats as among 120", async (context) => {
-  const kit = await startChatTurns(context);
-  const { knex } = kit;
-  const { homeId, people: [pat] } = await homeOfPeople(kit, ["Pat"]);
-  const [ada] = await botsOf(kit, homeId, pat, ["Ada"]);
-  const pats = memberOptions({ userId: pat, homeId });
+  const { kit, knex, homeId, people: [pat], bots: [ada], pats } = await homeWith(context, ["Pat"], ["Ada"]);
   const made = [];
   const chats = async (count) => {
     for (let index = 0; index < count; index += 1) {
@@ -173,10 +149,7 @@ test("a person's chat list asked for 2 chats by id answers just those, in the sa
     }
   };
   const read = async (ids) => {
-    let list;
-    const count = await queriesDuring(knex, async () => {
-      list = await kit.chats.list({ ids }, pats);
-    });
+    const { answer: list, queries: count } = await queriesAndAnswer(knex, () => kit.chats.list({ ids }, pats));
     return { count, titles: list.chats.map((chat) => chat.title) };
   };
 
@@ -190,18 +163,13 @@ test("a person's chat list asked for 2 chats by id answers just those, in the sa
 });
 
 test("a message sent costs the same statements in a chat of 10 messages as of 400", async (context) => {
-  const kit = await startChatTurns(context);
-  const { knex } = kit;
-  const { homeId, people: [pat] } = await homeOfPeople(kit, ["Pat"]);
-  const [ada] = await botsOf(kit, homeId, pat, ["Ada"]);
+  const { kit, knex, homeId, people: [pat], bots: [ada], pats } = await homeWith(context, ["Pat"], ["Ada"]);
   const chat = await seedChat(knex, { homeId, kind: "private", people: [pat], bots: [ada] });
-  const pats = memberOptions({ userId: pat, homeId });
   const lines = (from, count) => seedMessages(knex, { homeId, chatId: chat.id, rows: Array.from({ length: count }, (_, index) => index % 2
     ? { botId: ada, body: { text: `Answer ${from + index}` } }
     : { userId: pat, body: { text: `Line ${from + index}`, clientId: `line-${from + index}` } }) });
   const send = async (text) => {
-    let sent = null;
-    const count = await queriesDuring(knex, async () => { sent = await kit.turns.chat.sendMessage(chat.id, { text, clientId: `send-${text}` }, pats); });
+    const { answer: sent, queries: count } = await queriesAndAnswer(knex, () => kit.turns.chat.sendMessage(chat.id, { text, clientId: `send-${text}` }, pats));
     return { count, text: sent.messages.at(-1).body.text };
   };
 
@@ -215,12 +183,8 @@ test("a message sent costs the same statements in a chat of 10 messages as of 40
 });
 
 test("two sends of one message at once (a retry while the first is still on its way) store it once, and both answer it", async (context) => {
-  const kit = await startChatTurns(context);
-  const { knex } = kit;
-  const { homeId, people: [pat] } = await homeOfPeople(kit, ["Pat"]);
-  const [ada] = await botsOf(kit, homeId, pat, ["Ada"]);
+  const { kit, knex, homeId, people: [pat], bots: [ada], pats } = await homeWith(context, ["Pat"], ["Ada"]);
   const chat = await seedChat(knex, { homeId, kind: "private", people: [pat], bots: [ada] });
-  const pats = memberOptions({ userId: pat, homeId });
   const send = () => kit.turns.chat.sendMessage(chat.id, { text: "Book the table", clientId: "retried-send" }, pats);
 
   const answers = await Promise.all([send(), send()]);

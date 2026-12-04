@@ -3,7 +3,8 @@ import { randomBytes } from "node:crypto";
 import test from "node:test";
 import { ACCOUNT_OWNS } from "../../packages/account/src/server/AccountFeature.js";
 import { createAccountService } from "../../packages/account/src/server/accountService.js";
-import { queriesDuring } from "../support/queryCount.mjs";
+import { cleanupStack } from "../support/cleanupStack.mjs";
+import { queriesAndAnswer, queriesDuring } from "../support/queryCount.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
@@ -12,20 +13,23 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // count. Its statements are the same for a home with 20 items as for one with 3,000, which the CSV import makes in a
 // few minutes (100 at a time).
 
-/** A home of its own with its owner, and the account service on the test database. */
+/** Homes of their own with their owner, and the account service on the test database; the owner and homes gone when the test ends. */
 async function setup(context) {
   const knex = await connectTestDatabase();
-  context.after(() => knex.destroy());
+  const cleanup = cleanupStack(context);
+  cleanup.after(() => knex.destroy());
   const stamp = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
   const [owner] = await knex("users")
     .insert({ auth_provider: "test", auth_provider_user_sid: `vl-${stamp}`, email: `vl-${stamp}@example.com`, username: `vl${stamp}`, display_name: "Vera" })
     .returning("id");
+  cleanup.after(() => knex("users").where({ id: owner.id }).del());
   const home = async (name) => {
     const [made] = await knex("workspaces").insert({ slug: `vl-${name}-${stamp}`, name: `${name} ${stamp}`, owner_user_id: owner.id, is_personal: false }).returning("id");
+    cleanup.after(() => knex("workspaces").where({ id: made.id }).del());
     await knex("workspace_memberships").insert({ workspace_id: made.id, user_id: owner.id, role_sid: "owner", status: "active" });
     return String(made.id);
   };
-  const { features } = await ownedHandles(knex, context, { "mercbot.account": ACCOUNT_OWNS });
+  const { features } = await ownedHandles(knex, cleanup, { "mercbot.account": ACCOUNT_OWNS });
   const { resources, systemContext } = features["mercbot.account"];
   const account = createAccountService({ resources, env: { MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") }, copyRunners: null });
   const inHome = (homeId) => ({ context: systemContext("the Vault's list, for its test").forWorkspace(homeId, { actorId: String(owner.id) }) });
@@ -56,10 +60,7 @@ test("a page of the Vault takes the same statements for 20 items as for 3,000", 
   await seed(knex, few, ownerId, 20);
   await seed(knex, many, ownerId, 3000);
   const statements = async (homeId) => {
-    let first = null;
-    const opening = await queriesDuring(knex, async () => {
-      first = await account.vault({}, inHome(homeId));
-    });
+    const { answer: first, queries: opening } = await queriesAndAnswer(knex, () => account.vault({}, inHome(homeId)));
     const searching = await queriesDuring(knex, () => account.vault({ kind: "contact", q: "perth" }, inHome(homeId)));
     const more = first.next ? await queriesDuring(knex, () => account.vault({ after: first.next }, inHome(homeId))) : null;
     return { opening, searching, more };

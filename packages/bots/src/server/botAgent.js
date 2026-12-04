@@ -3,7 +3,7 @@ import { currentWork, refusalOf } from "@local/account/meter";
 import { GITHUB_CARD, GITHUB_NO } from "./githubCommands.js";
 import { knowledgeInstructions } from "./knowledgePrompt.js";
 import { onScreenText } from "../shared/onScreen.js";
-import { peopleNamed } from "./mentions.js";
+import { escape, peopleNamed } from "./mentions.js";
 import { catalogue } from "./skills.js";
 
 // What makes a reply a Mercbot bot's reply: its instructions and how Mercbot's messages and cards
@@ -381,15 +381,13 @@ function clippedButSkills(message) {
 
 /** A person's message (under their name, when it has one), or the reading bot's own. */
 function ownOrPerson(message) {
-  // A routine tool's acknowledgement is already in the reply's transcript, as part of the call.
-  if (message.kind === "text" && message.role === "bot" && message.body.lead) return [];
-  if (message.kind === "text" && message.role === "bot" && Array.isArray(message.body.transcript)) {
+  if (message.kind === "text" && message.role === "bot") {
+    // A routine tool's acknowledgement is already in the reply's transcript, as part of the call.
+    if (message.body.lead) return [];
+    if (!Array.isArray(message.body.transcript)) return [{ role: "assistant", content: contentOf(message) }];
     // A routine run replays the scheduler's prompt that started it.
     const transcript = message.body.transcript.map(clippedButSkills);
     return message.body.trigger ? [{ role: "user", content: message.body.trigger }, ...transcript] : transcript;
-  }
-  if (message.kind === "text" && message.role === "bot") {
-    return [{ role: "assistant", content: contentOf(message) }];
   }
   if (message.kind === "text" && message.role === "user") {
     const text = message.authorName ? `${message.authorName}: ${contentOf(message)}` : contentOf(message);
@@ -552,8 +550,6 @@ function ownOrPerson(message) {
 /** The bot's instructions as they are; the D-48 evaluations' variants pass their own change. */
 const unchangedInstructions = (instructions) => instructions;
 
-const escaped = (text) => String(text).replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-
 /**
  * One bot's reply in one chat (R5), the same builder in every chat: its instructions (identical in each of its chats,
  * so their start stays cached), the chat as it reads it (toModelHistory, with the summary), then the state note last.
@@ -625,7 +621,7 @@ export async function generateReply(
     ...modelSettings
   });
   // A bot that copies the chat's "Name (bot):" lines starts with its own name; a follow-up with nothing to add says PASS.
-  const text = String(out.text || "").replace(new RegExp(`^${escaped(bot.name)}(?: \\(bot\\))?:\\s*`, "u"), "");
+  const text = String(out.text || "").replace(new RegExp(`^${escape(bot.name)}(?: \\(bot\\))?:\\s*`, "u"), "");
   if (followUp && /^PASS\b/u.test(text.trim())) return { ...out, text: "", passed: true };
   // The provider stopped mid-reply (its length limit, or an answer that broke off): the words so far aren't the reply.
   const cut = Boolean(text.trim()) && !out.account && CUT_SHORT.has(finished);

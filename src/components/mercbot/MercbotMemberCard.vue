@@ -15,6 +15,7 @@ import MercbotContextMenu from "./MercbotContextMenu.vue";
 import MercbotGithubReposSection from "./MercbotGithubReposSection.vue";
 import MercbotKnowledgeSection from "./MercbotKnowledgeSection.vue";
 import MercbotPageShare from "./MercbotPageShare.vue";
+import MercbotPill from "./MercbotPill.vue";
 import MercbotRoomsMemorySection from "./MercbotRoomsMemorySection.vue";
 import MercbotSwitch from "./MercbotSwitch.vue";
 import MercbotTemplateTag from "./MercbotTemplateTag.vue";
@@ -342,15 +343,15 @@ async function openInstructions() {
       <h2 v-else class="mb-card__name">{{ name }}<span v-if="isMe" class="mb-card__you"> (you)</span></h2>
       <MercbotTemplateTag v-if="bot" :bot="bot" size="medium" action class="mb-card__tag" @open="openInstructions" />
       <p class="mb-card__line">{{ line }}</p>
-      <button
+      <MercbotPill
         v-if="canMessage"
-        type="button"
-        class="mb-set-pill mb-set-pill--dark mb-card__message"
+        tone="dark"
+        class="mb-card__message"
         :aria-label="`Message ${name}`"
         @click="emit('message', bot ? { kind: 'bot', bot } : { kind: 'person', person })"
       >
         <v-icon icon="$sms" size="16" /> Message
-      </button>
+      </MercbotPill>
       <v-btn
         v-if="person && !isMe"
         variant="text"
@@ -457,13 +458,13 @@ async function openInstructions() {
                   Skills: {{ template.skills.map((skill) => skill.name).join(", ") }}
                 </p>
                 <div v-if="instructions.canChange" class="mb-instructions__actions">
-                  <button type="button" class="mb-set-pill" @click="changeOpen = true">
+                  <MercbotPill @click="changeOpen = true">
                     <v-icon icon="$swapHoriz" size="16" /> Change template
-                  </button>
+                  </MercbotPill>
                 </div>
               </div>
               <div v-else-if="instructions.canChange" class="mb-instructions__actions mb-instructions__actions--start">
-                <button type="button" class="mb-set-pill" @click="changeOpen = true">Choose a template</button>
+                <MercbotPill @click="changeOpen = true">Choose a template</MercbotPill>
               </div>
 
               <p class="mb-instructions__box-label">Template Additions · only this bot</p>
@@ -481,20 +482,19 @@ async function openInstructions() {
                 <p v-if="additionsProblem" class="mb-instructions__problem" role="alert">{{ additionsProblem }}</p>
                 <div v-if="askingDiscard" class="mb-instructions__actions" role="alert">
                   <span class="mb-card__note">Discard what you typed?</span>
-                  <button type="button" class="mb-set-pill" @click="keepEditing">Keep editing</button>
-                  <button type="button" class="mb-set-pill mb-set-pill--dark" @click="cancelAdditions">Discard</button>
+                  <MercbotPill @click="keepEditing">Keep editing</MercbotPill>
+                  <MercbotPill tone="dark" @click="cancelAdditions">Discard</MercbotPill>
                 </div>
                 <div v-else class="mb-instructions__actions">
-                  <button type="button" class="mb-set-pill" :disabled="savingAdditions" @click="cancelAdditions">Cancel</button>
-                  <button
-                    type="button"
-                    class="mb-set-pill mb-set-pill--dark"
+                  <MercbotPill :disabled="savingAdditions" @click="cancelAdditions">Cancel</MercbotPill>
+                  <MercbotPill
+                    tone="dark"
                     :disabled="!additionsChanged && !savingAdditions"
                     :aria-disabled="savingAdditions ? 'true' : undefined"
                     @click="saveAdditions"
                   >
                     {{ savingAdditions ? "Saving…" : "Save additions" }}
-                  </button>
+                  </MercbotPill>
                 </div>
               </div>
               <button
@@ -695,7 +695,7 @@ async function openInstructions() {
             <li v-for="entry in [...sharedChats, ...tuckedChats]" :key="entry.id" class="mb-card__chat mb-card__chat--row">
               <v-icon :icon="kindIcon(entry)" size="16" />
               <span class="mb-card__chat-name">{{ nameOfChat(entry) }}<span class="mb-card__kind"> · {{ kindLabel(entry) }}<template v-if="leadsIn(entry)"> · {{ bot.name }} leads it</template></span></span>
-              <button type="button" class="mb-set-pill" :aria-label="`Open ${nameOfChat(entry)}`" @click="emit('open-chat', entry.id)">Open</button>
+              <MercbotPill :aria-label="`Open ${nameOfChat(entry)}`" @click="emit('open-chat', entry.id)">Open</MercbotPill>
             </li>
           </ul>
         </section>

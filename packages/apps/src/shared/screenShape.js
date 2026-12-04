@@ -6,7 +6,7 @@ import { isFormula } from "./formulas.js";
 // adding happen in dialogs. Pure, for the save check (check.js) and the frame (AppFrame.vue).
 
 /** Why a hand-made back button goes (D-167). */
-export const BACK_BUTTON = "the platform's back arrow does this: remove the button.";
+const BACK_BUTTON = "the platform's back arrow does this: remove the button.";
 /**
  * Why a definition's own screen named `settings` is refused (D-168): the platform draws the app's Settings page at
  * that address, listing the screens its navigation marks `"settings": true`.
@@ -22,7 +22,7 @@ export const SCREEN_HEADING =
   'the top app bar names the screen, so a heading never starts it (Material 3): give the screen a "title" (words, or a formula such as "=data.item.name"), which the bar shows, and remove this text. A main screen is named by its navigation item, and a list\'s headings are its groupBy.';
 
 /** The most everyday destinations an app's navigation holds (D-173): a phone's navigation bar has room for five. */
-export const MOST_DESTINATIONS = 5;
+const MOST_DESTINATIONS = 5;
 /** The longest label of an everyday destination (D-173), under its icon in the bar and the rail. */
 export const DESTINATION_LABEL_MAX = 12;
 
@@ -93,7 +93,7 @@ function goSteps(value, path, found = []) {
 }
 
 /** Whether steps open a screen (a `go`, an `if`'s branches included). */
-export const goesToAScreen = (steps) => goSteps(steps, "steps").length > 0;
+const goesToAScreen = (steps) => goSteps(steps, "steps").length > 0;
 
 /**
  * How far each screen is from the top level, following the `go`s that open screens: 0 for the top level, 1 for what
@@ -116,7 +116,7 @@ function depthsFrom(top, openers) {
 }
 
 /** For each screen, the screens whose steps open it (a `go` to it). */
-export function openersOf(screens) {
+function openersOf(screens) {
   const openers = new Map();
   for (const [key, screen] of Object.entries(isObject(screens) ? screens : {})) {
     for (const { go } of goSteps(screen?.content, "content")) {
@@ -271,7 +271,7 @@ export function checkOnePurpose(base, screen, { report }) {
 export const MOST_BAR_ACTIONS = 6;
 
 /** Whether steps put a record away (`markObsolete`, an `if`'s branches included): a destructive action. */
-export function putsAway(steps) {
+function putsAway(steps) {
   return (Array.isArray(steps) ? steps : []).some((step) => isObject(step) && ("markObsolete" in step || (isObject(step.if) && (putsAway(step.if.then) || putsAway(step.if.else)))));
 }
 
@@ -345,10 +345,13 @@ export function checkPanes(base, screen, { report, icons, placeOf = (_node, path
 /**
  * A screen's bar actions as its top app bar shows them (D-170, as the frame's `barActions`): the first two buttons that
  * put nothing away and have an icon as icon buttons, then every other one in the bar's ⋮ menu, the destructive ones
- * last. Each is `{ button, index, place: "icon" | "menu" }`, `index` its place in the part's content.
+ * last. Each is `{ button, index, place: "icon" | "menu" }`, `index` its place in the part's content. A button its
+ * `showIf` hides (`shows(button, index)` false) isn't there, and takes no icon's place.
+ * @param {unknown} buttons The `actions` part's content.
+ * @param {(button: any, index: number) => boolean} [shows]
  */
-export function barPlaces(buttons) {
-  const all = (Array.isArray(buttons) ? buttons : []).map((button, index) => ({ button, index })).filter(({ button }) => button?.type === "button");
+export function barPlaces(buttons, shows = () => true) {
+  const all = (Array.isArray(buttons) ? buttons : []).map((button, index) => ({ button, index })).filter(({ button, index }) => button?.type === "button" && shows(button, index));
   const safe = all.filter(({ button }) => !putsAway(button.do));
   const icons = safe.filter(({ button }) => typeof button.icon === "string").slice(0, 2);
   const menu = [...safe.filter((entry) => !icons.includes(entry)), ...all.filter(({ button }) => putsAway(button.do))];

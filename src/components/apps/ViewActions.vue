@@ -6,6 +6,7 @@ import { appsApi, errorText } from "./appsApi.js";
 import { askInChat } from "./askInChat.js";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import { useOpenApp } from "./useOpenApps.js";
+import { appsChanged } from "./usePinnedApps.js";
 import { useReturnFocus } from "../mercbot/useReturnFocus.js";
 import MercbotConfirmDialog from "../mercbot/MercbotConfirmDialog.vue";
 import MercbotDialogFrame from "../mercbot/MercbotDialogFrame.vue";
@@ -76,7 +77,7 @@ async function retire() {
   confirmRetire.value = false;
   try {
     await appsApi.retireView(app.value.slug);
-    window.dispatchEvent(new CustomEvent("mercbot:apps-changed"));
+    appsChanged();
     emit("retired");
   } catch (error) {
     showProblem(error, "The view couldn't be retired.");

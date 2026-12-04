@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { stripVTControlCharacters } from "node:util";
 import { __testables } from "../../packages/files/src/server/shell.js";
+import { tempFolder } from "../support/tempFolder.mjs";
 
 // A bot's command in a computer's session (shell.js IN_SESSION) is copied into the session's log, which the Terminal's
 // top pane shows, under its heading and followed by its "(exit N)" line. The copy is written by a process of its own,
@@ -32,8 +32,7 @@ async function inSession(root, name, script) {
 
 test("a session's log shows a command's output before its exit line, however late the log's copy is written", async (context) => {
   assert.ok(IN_SESSION.includes(LOG), "the session's script writes its log at /tmp/bot.log");
-  const root = await mkdtemp(path.join(os.tmpdir(), "mb-session-log-"));
-  context.after(() => rm(root, { recursive: true, force: true }));
+  const root = await tempFolder(context, "mb-session-log-");
   const head = execFileSync("bash", ["-c", "command -v head"], { encoding: "utf8" }).trim();
   await mkdir(path.join(root, "bin"));
   await writeFile(path.join(root, "bin", "head"), `#!/bin/sh\nsleep 1\nexec ${head} "$@"\n`);

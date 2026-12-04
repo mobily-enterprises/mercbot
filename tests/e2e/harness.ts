@@ -1,6 +1,7 @@
+import { join } from "node:path";
 import knexLib from "knex";
 import type { Knex } from "knex";
-import { expect, test as base, type Browser, type BrowserContext, type Locator, type Page, type Request as PageRequest, type Route } from "@playwright/test";
+import { expect, test as base, type Browser, type BrowserContext, type Locator, type Page, type Request as PageRequest, type Route, type TestInfo } from "@playwright/test";
 
 /** The header a test puts on an answer it makes up itself (route.fulfill), so the API guard leaves it alone. */
 export const MADE_UP = "x-e2e-made-up";
@@ -12,6 +13,64 @@ export const MADE_UP = "x-e2e-made-up";
 export async function keepShot(target: { screenshot: (options: Record<string, unknown>) => Promise<unknown> }, path: string, options: Record<string, unknown> = {}) {
   if (!String(process.env.SHOTS_DIR || "").trim()) return;
   await target.screenshot({ path, ...options });
+}
+
+/** Where a screenshot goes: SHOTS_DIR when a run collects them, else the test's own output folder. */
+export const shotPath = (info: TestInfo, name: string) => (process.env.SHOTS_DIR ? join(process.env.SHOTS_DIR, name) : info.outputPath(name));
+
+/** Light and dark, each once the page's theme shows it, then light at a phone's width (390 by 844) once `atPhone` has shown the screen there. */
+export async function shots(page: Page, testInfo: TestInfo, name: string, atPhone?: () => Promise<unknown>) {
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+    await expect(page.locator(".v-application")).toHaveClass(new RegExp(`\\bv-theme--(workspace-)?${scheme}\\b`, "u"));
+    await keepShot(page, testInfo.outputPath(`${name}-${scheme}.png`), { animations: "disabled" });
+  }
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await atPhone?.();
+  await keepShot(page, testInfo.outputPath(`${name}-phone.png`), { animations: "disabled" });
+  if (size) await page.setViewportSize(size);
+}
+
+/** Light and dark, each once the page's theme shows it, where shotPath puts them; no phone. */
+export async function lightAndDarkShots(page: Page, testInfo: TestInfo, name: string) {
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+    await expect(page.locator(".v-application")).toHaveClass(new RegExp(`\\bv-theme--(workspace-)?${scheme}\\b`, "u"));
+    await keepShot(page, shotPath(testInfo, `${name}-${scheme}.png`), { animations: "disabled" });
+  }
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+}
+
+/**
+ * Add bots, light, dark (transitions off), then light at phone width, 390 by 844, once the dialog fills the screen
+ * there, and `atPhone` after that picture.
+ */
+export async function addBotsShots(page: Page, testInfo: TestInfo, name: string, atPhone?: () => Promise<unknown>) {
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+    await keepShot(page, testInfo.outputPath(`${name}-${scheme}.png`));
+  }
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator(".mb-ctemp--phone")).toBeVisible();
+  await keepShot(page, testInfo.outputPath(`${name}-phone.png`));
+  await atPhone?.();
+  if (size) await page.setViewportSize(size);
+}
+
+/** What Add N bots says once they're added: each by name, and where they are (useNewBot.js). */
+export function addedNote(body: { bots: Array<{ id: string, name: string }>, added: string[] }) {
+  const names = body.added.map((id) => body.bots.find((bot) => String(bot.id) === String(id))?.name);
+  const list = names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  return `Added ${list}. ${names.length === 1 ? "It's" : "They're"} under Bots in the sidebar.`;
+}
+
+/** Leaves every app Add bots' suggestion or team screen offers to set up unticked (its apps already read). */
+export async function noApps(dialog: Locator) {
+  for (const box of await dialog.getByRole("checkbox", { name: /^Also set up its .+ app/u }).all()) await box.uncheck();
 }
 
 /** How long the API guard waits, once a test has ended, for the API calls its pages are still waiting on. */
@@ -343,21 +402,17 @@ export async function holdDraftReads(page: Page, path: string, which: (read: Rec
   };
 }
 
-/**
- * The worker's test database: its own Test Preview's copy, which JSKIT's harness puts in the worker's environment from
- * the prepare module's (tests/support/browserTestServers.mjs), a local run's and a host's alike.
- */
-export function testDatabaseName() {
-  return process.env.BROWSER_TEST_DB_NAME;
-}
-
 /** The fixtures' home: the personal home of the copy's one person (tests/support/fixtures.mjs). */
 export const HOME = "/w/you";
 
-/** The worker's test database, for what a test seeds or checks itself; `destroy()` it when the test ends. */
+/**
+ * The worker's test database, for what a test seeds or checks itself; `destroy()` it when the test ends. It is the
+ * worker's own Test Preview's copy, which JSKIT's harness names in the worker's environment from the prepare module's
+ * (tests/support/browserTestServers.mjs), a local run's and a host's alike.
+ */
 export const connectTestDb = () => knexLib({
   client: "pg",
-  connection: { host: process.env.DB_HOST, port: Number(process.env.DB_PORT) || 5432, user: process.env.DB_USER, password: process.env.DB_PASSWORD, database: testDatabaseName() }
+  connection: { host: process.env.DB_HOST, port: Number(process.env.DB_PORT) || 5432, user: process.env.DB_USER, password: process.env.DB_PASSWORD, database: process.env.BROWSER_TEST_DB_NAME }
 });
 
 type Json = Record<string, any>;
@@ -389,6 +444,13 @@ export async function homeApi(page: Page, home = HOME) {
     answer
   };
 }
+
+/** The page's next `method` call to `path` (the pathname itself, or one the pattern matches), once the server has answered it. */
+export const answered = (page: Page, method: string, path: string | RegExp) =>
+  page.waitForResponse((response) => {
+    const pathname = new URL(response.url()).pathname;
+    return response.request().method() === method && (typeof path === "string" ? pathname === path : path.test(pathname));
+  });
 
 /** The home's bot named `name` (GET /bots, the sidebar's Bots), or a failed expectation naming it. */
 export async function botNamed(page: Page, name: string, home = HOME): Promise<Json> {
@@ -447,6 +509,15 @@ export async function deleteBot(page: Page, botId: string, home = HOME) {
   await (await homeApi(page, home)).del(`/bots/${botId}`);
 }
 
+/** Sends `text` in the bot's direct chat and resolves once the bot's reply is in. */
+export async function say(page: Page, bot: MadeBot, text: string) {
+  const composer = shell.chat(page).getByRole("textbox", { name: `Message ${bot.name}` });
+  const replied = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname.endsWith(`/chats/${bot.chatId}/reply`));
+  await composer.fill(text);
+  await composer.press("Enter");
+  await replied;
+}
+
 /**
  * Skips one of the page's own timed pauses instead of waiting it out in real time: an onboarding step's (chatsApi.js's
  * ONBOARDING_TIMING, 1.5 to 2.5 s each), the phone's install banner, a few seconds in, or a snackbar's 5 s. The page's clock, installed with
@@ -467,6 +538,11 @@ export async function skipPause(page: Page, ms: number, done: () => Promise<unkn
  */
 export async function openShell(page: Page, query = "", home = HOME) {
   await page.goto(`${home}${query}`);
+  await pastIntro(page);
+}
+
+/** The shell, once it shows, past the intro slides a person sees in their first home (a second home skips them, D-36). */
+export async function pastIntro(page: Page) {
   const next = page.getByRole("button", { name: "Next" });
   const shown = page.locator(".mb-shell");
   await expect(shown.or(next).first()).toBeVisible();
@@ -475,6 +551,13 @@ export async function openShell(page: Page, query = "", home = HOME) {
     await page.locator(".mb-intro").getByRole("button", { name: "Get started" }).click();
   }
   await expect(shown).toBeVisible();
+}
+
+/** Settings opened at `section` from the search palette (Ctrl+K, "Settings: <section>", Enter), as a person opens it. */
+export async function settingsFromPalette(page: Page, section: string) {
+  await page.keyboard.press("Control+k");
+  await page.keyboard.type(`Settings: ${section}`);
+  await page.keyboard.press("Enter");
 }
 
 /** The shell's parts as a person finds them (D-112): the sidebar, a chat's row, the open chat and Details. */
@@ -515,16 +598,22 @@ export async function sidebarEntry(page: Page, section: "People" | "Bots", name:
   return row;
 }
 
-/** A home of the test's own, made as New home makes it, with Ben Rossi a member and the owner's bot Chef. */
-export async function homeWithBen(page: Page, knex: Knex) {
-  const stamp = Date.now().toString(36);
+/** A new home of the copy's one person, named `name`, made as New home makes it: its slug and address. */
+export async function newHome(page: Page, name: string) {
   const { csrfToken } = await (await page.request.get("/api/session")).json();
   const made = await page.request.post("/api/workspaces", {
     headers: { "csrf-token": csrfToken, "content-type": "application/vnd.api+json", accept: "application/vnd.api+json" },
-    data: JSON.stringify({ data: { type: "workspaces", attributes: { name: `Hilltop ${stamp}` } } })
+    data: JSON.stringify({ data: { type: "workspaces", attributes: { name } } })
   });
   expect(made.ok(), await made.text()).toBe(true);
   const slug = String((await made.json()).data.attributes.slug);
+  return { slug, path: `/w/${slug}` };
+}
+
+/** A home of the test's own, made as New home makes it, with Ben Rossi a member and the owner's bot Chef. */
+export async function homeWithBen(page: Page, knex: Knex) {
+  const stamp = Date.now().toString(36);
+  const { slug } = await newHome(page, `Hilltop ${stamp}`);
   const home = await knex("workspaces").where({ slug }).first();
   const homeId = String(home.id);
   const owner = String(home.owner_user_id);
@@ -546,6 +635,13 @@ export async function homeWithBen(page: Page, knex: Knex) {
     await knex("users").where({ id: benId }).del();
   };
   return { slug, path: `/w/${slug}`, homeId, name: String(home.name), owner, ben: benId, chef, stamp, remove };
+}
+
+/** A home of the test's own (homeWithBen), with Ben Rossi a member and two bots of the owner's, Chef and Shopper. */
+export async function homeWithShopper(page: Page, knex: Knex) {
+  const home = await homeWithBen(page, knex);
+  const [shopper] = await knex("bots").insert({ made_by: home.owner, workspace_id: home.homeId, name: "Shopper", color: "#1E86FC", library_template: "general" }).returning("id");
+  return { ...home, shopper: String(shopper.id) };
 }
 
 /**

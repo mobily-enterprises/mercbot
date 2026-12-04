@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { registerRoutes } from "../../packages/computer/src/server/registerRoutes.js";
+import { callRoute, registeredRoutes } from "../support/routeStandIn.mjs";
 
 // Settings → Reset (D14) over computers that hold their reset until the test lets them finish: the chats the person is
 // alone in come from one read (records.chats.aloneIn), and their computers are reset a few at a time, not every one at
@@ -18,20 +19,13 @@ function resetRoute(alone) {
     })
   };
   const records = { directory: {}, chats: { aloneIn: async () => alone } };
-  let handler = null;
-  registerRoutes({ router: { register: (method, path, _options, registered) => {
-    if (`${method} ${path}` === "POST /api/w/:workspaceSlug/computers/reset") handler = registered;
-  } } }, { computer, files: {}, records, streams: new Set(), meter: {} });
-  const answered = {};
-  const reply = {
-    code(status) { answered.status = status; return reply; },
-    send(sent) { answered.body = sent; return reply; }
-  };
+  const { handler } = registeredRoutes((http) => registerRoutes(http, { computer, files: {}, records, streams: new Set(), meter: {} }))
+    .get("POST /api/w/:workspaceSlug/computers/reset");
   const request = { workspace: { id: "3" }, user: { id: "2" }, permissions: [], params: {}, body: {}, query: {}, callOptions: async () => ({}) };
   /** Waits until every reset the route starts before one finishes has started: the stand-ins leave nothing else pending. */
   const settled = () => new Promise((resolve) => setImmediate(resolve));
   return {
-    run: () => handler(request, reply).then(() => ({ status: answered.status ?? 200, body: answered.body })),
+    run: () => callRoute(handler, request, { status: 200 }).then(({ status, body }) => ({ status, body })),
     started,
     finishers,
     settled

@@ -1,10 +1,7 @@
-import { createSSRApp, h } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
 import { bareMount } from "./bareMount.js";
+import { rendered } from "./ssrRendered.js";
+import { nextTurn } from "./settle.js";
 
 // Settings → Permissions: the auto-review switch and the person's own rules, what always needs their yes and what bots
 // may do without asking. A rule deleted goes at once and is said with Undo, which adds it back. The policy routes are
@@ -32,24 +29,14 @@ vi.mock("../../src/components/mercbot/botsApi.js", () => ({
 }));
 const { default: MercbotSettingsPermissions } = await import("../../src/components/mercbot/MercbotSettingsPermissions.vue");
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-/** The section's HTML once its first read has answered, as a browser shows it a moment after it opens. */
-async function rendered() {
-  const app = createSSRApp({ render: () => h(MercbotSettingsPermissions) });
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  app.mixin({
-    async serverPrefetch() {
-      if (this.$.type === MercbotSettingsPermissions) await this.$.setupState.load();
-    }
-  });
-  return (await renderToString(app)).replaceAll("&#39;", "'").replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim();
-}
+/** The section's words once its first read has answered, as a browser shows it a moment after it opens. */
+const loadedWords = async () => (await rendered(MercbotSettingsPermissions, {}, (setup) => setup.load())).text;
 
 describe("Settings → Permissions", () => {
   it("adds a rule and closes the new rule's field", async () => {
     const page = bareMount(MercbotSettingsPermissions);
-    await settle();
+    await nextTurn();
     await page.setup.startAdding("allow");
     page.setup.draft = "add events to my calendar";
     await page.setup.add();
@@ -66,7 +53,7 @@ describe("Settings → Permissions", () => {
     try {
       const failures = [];
       const page = bareMount(MercbotSettingsPermissions, { onFailure: (error) => failures.push(error) });
-      await settle();
+      await nextTurn();
       await page.setup.startAdding("ask");
       page.setup.draft = "send an email to someone new";
       await page.setup.add();
@@ -82,7 +69,7 @@ describe("Settings → Permissions", () => {
     server.calls.length = 0;
     const notes = [];
     const page = bareMount(MercbotSettingsPermissions, { onNotify: (message, action) => notes.push({ message, action }) });
-    await settle();
+    await nextTurn();
     await page.setup.remove(POLICY.rules[0]);
     expect(page.setup.policy.rules).toEqual([]);
     expect(notes.map((note) => [note.message, note.action?.label])).toEqual([["Deleted the rule “send an email to someone new” from Always ask.", "Undo"]]);
@@ -95,7 +82,7 @@ describe("Settings → Permissions", () => {
   it("says in place when the rules didn't load, with Try again", async () => {
     server.readFails = true;
     try {
-      expect(await rendered()).toBe("Your permission rules didn't load. Try again");
+      expect(await loadedWords()).toBe("Your permission rules didn't load. Try again");
     } finally {
       server.readFails = false;
     }
@@ -104,7 +91,7 @@ describe("Settings → Permissions", () => {
   it("Try again reads the rules again and shows them", async () => {
     server.readFails = true;
     const page = bareMount(MercbotSettingsPermissions);
-    await settle();
+    await nextTurn();
     expect([page.setup.policy, page.setup.loadFailed]).toEqual([null, true]);
     server.readFails = false;
     const before = server.reads;
@@ -117,11 +104,9 @@ describe("Settings → Permissions", () => {
 
 describe("Settings → Permissions while its rules load", () => {
   it("holds the shape of its cards, saying nothing yet", async () => {
-    const app = createSSRApp({ render: () => h(MercbotSettingsPermissions) });
-    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-    const html = await renderToString(app);
+    const { html, text } = await rendered(MercbotSettingsPermissions);
     expect(html).toContain('aria-busy="true"');
     expect(html).toContain("v-skeleton-loader");
-    expect(html.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim()).toBe("");
+    expect(text).toBe("");
   });
 });

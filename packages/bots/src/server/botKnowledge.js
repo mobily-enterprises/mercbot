@@ -43,6 +43,8 @@ const TEXT_TITLE = "Pasted text";
 
 const tokensOf = (chars) => Math.ceil(chars / CHARS_PER_TOKEN);
 const characters = (text) => [...text].length;
+/** How many characters some pieces hold together. @param {Array<{ chars: number }>} pieces */
+const charsOf = (pieces) => pieces.reduce((sum, piece) => sum + piece.chars, 0);
 
 /**
  * Each piece's mode, oldest first: in mind while what's in mind stays within KNOWLEDGE_LIMITS.inMind, else searched.
@@ -221,8 +223,8 @@ export function createBotKnowledge({ records, files, meter, env, systemContext }
     const row = await records.bots.get(botId, options);
     const pieces = await store.list(row.id, options);
     const modes = modesOf(pieces);
-    const inMindChars = pieces.filter((piece) => modes.get(piece.id) === "mind").reduce((sum, piece) => sum + piece.chars, 0);
-    const searchedChars = pieces.filter((piece) => modes.get(piece.id) === "searched").reduce((sum, piece) => sum + piece.chars, 0);
+    const inMindChars = charsOf(pieces.filter((piece) => modes.get(piece.id) === "mind"));
+    const searchedChars = charsOf(pieces.filter((piece) => modes.get(piece.id) === "searched"));
     const inMind = tokensOf(inMindChars);
     const searched = searchedChars ? tokensOf(EXCERPT_CHARS) : 0;
     return {
@@ -278,7 +280,7 @@ export function createBotKnowledge({ records, files, meter, env, systemContext }
     /** What it knows now and how many pieces, counted under the bot's lock with the piece's insert (whileBotHeld). */
     const known = async (txOptions) => {
       const pieces = await store.list(row.id, txOptions);
-      return { chars: pieces.reduce((sum, piece) => sum + piece.chars, 0), count: pieces.length };
+      return { chars: charsOf(pieces), count: pieces.length };
     };
     if (input?.file !== undefined) {
       const path = String(input.file || "");
@@ -330,7 +332,7 @@ export function createBotKnowledge({ records, files, meter, env, systemContext }
     const changed = await store.whileBotHeld(row.id, options, async (txOptions) => {
       if (changes.text !== undefined) {
         const others = (await store.list(row.id, txOptions)).filter((other) => other.id !== piece.id);
-        checkSize(characters(changes.text), others.reduce((sum, other) => sum + other.chars, 0), others.length + 1);
+        checkSize(characters(changes.text), charsOf(others), others.length + 1);
       }
       return store.change(row.id, id, changes, txOptions);
     });

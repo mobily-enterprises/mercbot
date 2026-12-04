@@ -1,4 +1,4 @@
-import { hasPermission } from "@jskit-ai/kernel/shared/support";
+import { managesHome } from "@local/account/manages-home";
 import { BotsError } from "./botsError.js";
 
 // A bot's additions (D-98, D-95 before them): its own rules on top of its template, for it alone, which instructionsFor
@@ -22,7 +22,7 @@ export const ADDITIONS_LIMIT = 20000;
  */
 export function mayChangeBot(creatorId, personId, options) {
   return (Boolean(personId) && String(creatorId) === String(personId)) ||
-    hasPermission(options?.context?.permissions || [], "workspace.settings.update");
+    managesHome(options?.context);
 }
 
 /** The sentence a person who may not change a bot's template or additions is given. */

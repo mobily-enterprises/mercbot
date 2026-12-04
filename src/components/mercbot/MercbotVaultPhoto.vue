@@ -2,6 +2,7 @@
 import { nextTick, onBeforeUnmount, ref } from "vue";
 import { accountApi, refusedWork, saidByServer } from "./accountApi.js";
 import { photoFrom, photoFromFile } from "./vaultPhoto.js";
+import MercbotPill from "./MercbotPill.vue";
 
 // Scan with camera and Upload a photo, on the Vault's contact form: the images AI reads the
 // contact details in a photo of a business card, a letter or another document (packages/account
@@ -109,15 +110,15 @@ async function chooseFile(event) {
     <div v-if="camera" class="mb-photo__camera">
       <video ref="video" class="mb-photo__video" autoplay playsinline muted aria-label="Camera view" />
       <div class="mb-photo__actions">
-        <button type="button" class="mb-set-pill" @click="stopCamera">Cancel</button>
-        <button type="button" class="mb-set-pill mb-set-pill--dark" @click="takePhoto"><v-icon icon="$photoCameraFilled" size="14" /> Take photo</button>
+        <MercbotPill @click="stopCamera">Cancel</MercbotPill>
+        <MercbotPill tone="dark" @click="takePhoto"><v-icon icon="$photoCameraFilled" size="14" /> Take photo</MercbotPill>
       </div>
     </div>
     <div v-else class="mb-photo__pair">
-      <button type="button" class="mb-set-pill" :aria-disabled="reading ? 'true' : undefined" @click="startCamera">
+      <MercbotPill :aria-disabled="reading ? 'true' : undefined" @click="startCamera">
         <v-icon icon="$photoCameraFilled" size="14" /> Scan with camera
-      </button>
-      <button type="button" class="mb-set-pill" :aria-disabled="reading ? 'true' : undefined" @click="pick"><v-icon icon="$image" size="14" /> Upload a photo</button>
+      </MercbotPill>
+      <MercbotPill :aria-disabled="reading ? 'true' : undefined" @click="pick"><v-icon icon="$image" size="14" /> Upload a photo</MercbotPill>
       <input ref="picker" type="file" accept="image/*" class="mb-photo__picker" aria-label="Photo to read" @change="chooseFile">
     </div>
     <p v-if="reading" class="mb-photo__note" role="status">Reading the photo…</p>

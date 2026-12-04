@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ICONS } from "@local/apps/shared";
 import { ICON_PATHS } from "../../src/components/apps/appRuntime.js";
+import { appGlyph } from "../../src/components/apps/appGlyph.js";
 
 // Every icon a part may name (check.js ICONS) is drawn: the save check never accepts a name the screen can't show.
 describe("the parts' icons", () => {
@@ -13,7 +14,6 @@ describe("the parts' icons", () => {
 // calendar, so its rail and bar showed two of the same.
 describe("the week icon", () => {
   it("is a name a part may give, drawn as Material's week view", async () => {
-    const { appGlyph } = await import("../../src/components/apps/appGlyph.js");
     expect([ICONS.includes("week"), ICON_PATHS.week]).toEqual([true, appGlyph("calendarViewWeek")]);
   });
 

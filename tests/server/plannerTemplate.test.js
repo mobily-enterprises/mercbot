@@ -63,10 +63,13 @@ test("a template another took over names one in the gallery, never a missing one
 test("every other bot that changed hands event changes to Planner with message_bot, offering Planner when the home has none", () => {
   const handOver = /Changing the calendar is Planner's job: when the person wants an event added[^.]*, ask Planner with message_bot, which makes the change and answers them; if the home has no Planner, offer to add it, and make the change yourself only if they ask you to\./u;
   assert.deepEqual(GALLERY.filter((template) => handOver.test(words(template))).map((template) => template.slug), HANDING_OVER);
+  // Only the bots whose own job spots clashes say so (templatesWords.test.js: "a bot's changes line says it reads
+  // calendars to spot clashes only when its job spots clashes").
+  const spotsClashes = new Set(["appointment-bookings", "school-admin-helper", "time-off-tracker"]);
   for (const slug of HANDING_OVER) {
     assert.deepEqual(LIBRARY.get(slug).changes[0], {
       date: "2026-12-02",
-      text: "Hands calendar changes to Planner, the home's one bot that adds, moves and removes events; it still reads calendars to spot clashes."
+      text: `Hands calendar changes to Planner, the home's one bot that adds, moves and removes events; it still reads calendars${spotsClashes.has(slug) ? " to spot clashes" : ""}.`
     }, slug);
   }
 });

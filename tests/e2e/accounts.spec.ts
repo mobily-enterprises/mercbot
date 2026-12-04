@@ -1,5 +1,5 @@
 import type { Locator } from "@playwright/test";
-import { connectTestDb, expect, openShell, test, type Page, keepShot } from "./harness";
+import { HOME, connectTestDb, expect, openShell, test, type Page, keepShot } from "./harness";
 
 // One account workflow for every app (D-110), on the Test Preview target, whose Google is a local stand-in
 // (tests/support/fakeDrive.mjs) that signs in as pat@example.com at once. In Connect apps exactly one control starts a
@@ -8,7 +8,6 @@ import { connectTestDb, expect, openShell, test, type Page, keepShot } from "./h
 // the home's (D-111): its line says in words that everyone in the home and their bots use it, and who added it, with no
 // switch; its bin, Rename and Sign in again are for the person who added it and the home's owners and admins. The page a
 // sign-in ends on has Close (or Try again) and a small Back to Mercbot. Run on Chromium, Firefox and WebKit (`--browser`).
-const HOME = "/w/you";
 const APP = "google-drive";
 const ADDRESS = "pat@example.com";
 // The controls that would start a sign-in, by what they say; the breadcrumb "Connect apps" only goes back.

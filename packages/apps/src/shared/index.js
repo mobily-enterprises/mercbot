@@ -1,5 +1,6 @@
 export { ME, homeDay, celSchema, evaluateFormula, isFileField, isFormula, isTimeZone, plainValue, formatDate, formatMoney, formulaValue, showValue, formulaRecord, progressPercent, FIELD_REFERENCE, refersToRemovedField, useDaySource, useTimeZoneSource } from "./formulas.js";
 export { ICONS, checkView, viewBody, viewDefinition } from "./check.js";
+export { DATA_REFERENCE, formFieldKey } from "./definitions.js";
 export { NeedsAttention, calculatedOrder, compileWhere, idsOnlyMatched, planToIds } from "./where.js";
 export { CALCULATED_TYPES, calculate, calculatedFormulas, calculatedUsing, checkCalculated, fieldByNames, formulaByNames, isCalculated, isRollup, isWorkedOut, ROLLUP_MEASURES, rollupByNames, storedFieldIds, withCalculated } from "./calculated.js";
 export { withNamedFormulas } from "./namedFormulas.js";

@@ -251,14 +251,15 @@ try {
       { type: "table", rows: "=data.newest", columns: [{ label: "Name", value: "=row.name" }], empty: "Nothing here yet." }
     ]
   });
-  const saveView = async (input, working) => {
-    const saved = await views.save(ctx, input, { botId: vera, ...working });
+  // Each saved by the person, working with Vera.
+  const saveView = async (input) => {
+    const saved = await views.save(ctx, input, { botId: vera, userId: user.id });
     if (saved.errors.length) throw new Error(`Fixture view: ${JSON.stringify(saved.errors)}`);
     return saved.view;
   };
-  const mine = await saveView({ title: "Contacts by stage", summary: "How many contacts at each stage", definition: byStage("bar") }, { userId: user.id });
-  const everyones = await saveView({ title: "Everyone's stages", summary: "First version", definition: byStage("bar") }, { userId: user.id });
-  await saveView({ view: everyones.key, title: "Everyone's stages", summary: "As a pie", definition: byStage("pie") }, { userId: user.id });
+  const mine = await saveView({ title: "Contacts by stage", summary: "How many contacts at each stage", definition: byStage("bar") });
+  const everyones = await saveView({ title: "Everyone's stages", summary: "First version", definition: byStage("bar") });
+  await saveView({ view: everyones.key, title: "Everyone's stages", summary: "As a pie", definition: byStage("pie") });
   const oneContact = await saveView({
     title: "One contact",
     summary: "A contact's stage",
@@ -267,7 +268,7 @@ try {
       data: { person: { record: "contacts", id: "=params.contact" } },
       content: [{ type: "field", label: "Their stage", value: "=data.person.stage" }]
     }
-  }, { userId: user.id });
+  });
   const reports = await apps.createApp(person, { name: "Reports", icon: "chart" }, options);
   check(await apps.saveDraft(person, reports.slug, {
     home: "home",

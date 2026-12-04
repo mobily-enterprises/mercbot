@@ -4,7 +4,7 @@ import { commonKnowledgeRefusal } from "../../packages/bots/src/server/botAction
 import { memberOptions } from "../support/botRecords.mjs";
 import { seedChat, seedMessage } from "../support/chatFixtures.mjs";
 import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
-import { plansDuring, queriesDuring } from "../support/queryCount.mjs";
+import { plansDuring, queriesAndAnswer } from "../support/queryCount.mjs";
 
 // The home's common knowledge (D-113; B2's test 5): an entry is written only from the always-ask card its person said
 // yes to, never with contact or card details or a password; its author and the home's owners and admins remove it,
@@ -148,12 +148,11 @@ test("listing a home's common knowledge costs the same for a few entries as for 
     workspace_id: f.homeId, text: `Entry ${index}`, by_user_id: index % 2 ? f.ben : f.anna, via_bot_id: f.chef
   })));
   await seed(3);
-  let listed = null;
-  const few = await queriesDuring(f.kit.knex, async () => { listed = await f.kit.commonKnowledge.list({}, f.as(f.ben)); });
-  assert.equal(listed.entries.length, 3);
+  const { answer: amongFew, queries: few } = await queriesAndAnswer(f.kit.knex, () => f.kit.commonKnowledge.list({}, f.as(f.ben)));
+  assert.equal(amongFew.entries.length, 3);
   await seed(45);
-  const many = await queriesDuring(f.kit.knex, async () => { listed = await f.kit.commonKnowledge.list({}, f.as(f.ben)); });
-  assert.equal(listed.entries.length, 48);
+  const { answer: amongMany, queries: many } = await queriesAndAnswer(f.kit.knex, () => f.kit.commonKnowledge.list({}, f.as(f.ben)));
+  assert.equal(amongMany.entries.length, 48);
   assert.equal(many, few, `${few} statements for 3 entries, ${many} for 48`);
   // Past a page, the rest follow from `next`.
   await seed(10);

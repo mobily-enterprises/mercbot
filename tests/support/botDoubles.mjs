@@ -22,12 +22,6 @@ import { connectTestDatabase } from "./testDatabase.mjs";
 import { testFeatureEnv, testServerEnv } from "./testEnv.mjs";
 
 /**
- * The turns' environment: a test server's (testFeatureEnv), read as it is when they read it, with what the test sets
- * (setTestSettings, for a while), as a test copy (APP_ENV=test), and nothing else of the test process's.
- */
-const TEST_ENV = testFeatureEnv;
-
-/**
  * The chat model as BotsFeature makes it, from a test server's environment (testServerEnv): no kind of AI is set up, so
  * a call that reaches it, rather than the test's stand-in reply, fails here instead of reaching a provider.
  */
@@ -199,17 +193,15 @@ const TURN = {
   workingRequestId: () => null
 };
 
-// One collaborator: the test's own members over the neutral ones (files, apps and connections one level down too).
+// The parts of a collaborator a test's own members are put over member by member too, one level down.
+const NESTED = { files: ["store", "apps", "shell", "pages"], apps: ["apps", "watches"], integrations: ["connections"] };
+
+// One collaborator: the test's own members over the neutral ones.
 function complete(name, given) {
   const base = neutral[name]();
   if (given === undefined || given === null) return base;
   const merged = { ...base, ...given };
-  for (const part of ["store", "apps", "shell", "pages"]) {
-    if (name === "files" && given[part]) merged[part] = { ...base[part], ...given[part] };
-  }
-  if (name === "apps" && given.apps) merged.apps = { ...base.apps, ...given.apps };
-  if (name === "apps" && given.watches) merged.watches = { ...base.watches, ...given.watches };
-  if (name === "integrations" && given.connections) merged.connections = { ...base.connections, ...given.connections };
+  for (const part of NESTED[name] ?? []) if (given[part]) merged[part] = { ...base[part], ...given[part] };
   return merged;
 }
 
@@ -218,8 +210,9 @@ function complete(name, given) {
  * @param {object} options
  */
 export function serviceDoubles(options) {
-  // A test server's env, the live object (tests set what they need in it), and the chat model, as the feature passes them.
-  const filled = { env: TEST_ENV, model: testModel(), templateLinks: NO_TEMPLATE_LINKS, ...options };
+  // A test server's env (testFeatureEnv: the live object, read as it is when read, with what the test sets with
+  // setTestSettings, as a test copy, and nothing else of the test process's), and the chat model, as the feature passes them.
+  const filled = { env: testFeatureEnv, model: testModel(), templateLinks: NO_TEMPLATE_LINKS, ...options };
   for (const name of SERVICE) filled[name] = complete(name, options[name]);
   // Without startBotParts (tests/support/botRecords.mjs): nobody's name, no home's name, and no background work.
   for (const [name, make] of Object.entries(serviceNeutral)) if (options[name] === undefined || options[name] === null) filled[name] = make();
@@ -248,7 +241,7 @@ export function startBotsService(cleanup, options) {
  */
 export function turnDoubles(options) {
   // The bot leads its chat, so it has the chat's computer (D-197), unless the test says it doesn't.
-  const filled = { env: TEST_ENV, model: testModel(), leadsChat: true, ...options };
+  const filled = { env: testFeatureEnv, model: testModel(), leadsChat: true, ...options };
   for (const name of ["computer", "integrations", "files", "apps"]) filled[name] = complete(name, options[name]);
   for (const [name, make] of Object.entries({ ...turnNeutral, ...TURN })) if (options[name] === undefined || options[name] === null) filled[name] = make();
   return filled;
@@ -264,15 +257,20 @@ const turnsNeutral = {
 
 /**
  * Notices as servers share them (packages/notices' LISTEN/NOTIFY), for two or more servers in one test: what any of
- * them publishes reaches every listener at once.
+ * them publishes reaches every listener at once. `published` lists the [topic, key] of each publish().
  */
 export function sharedNotices() {
   const listeners = new Map();
+  const published = [];
   const tell = (topic, key, event) => {
     for (const listener of [...(listeners.get(`${topic}:${key}`) ?? [])]) listener(event);
   };
   return {
-    publish: async (topic, key, event) => tell(topic, String(key), event),
+    published,
+    publish: async (topic, key, event) => {
+      published.push([topic, String(key)]);
+      tell(topic, String(key), event);
+    },
     publishEach: async (topic, keys, event) => keys.forEach((key) => tell(topic, String(key), event)),
     publishMany: async (topic, news) => news.forEach(({ keys, event }) => keys.forEach((key) => tell(topic, String(key), event))),
     subscribe: (topic, key, listener) => {
@@ -304,7 +302,7 @@ export async function startChatTurns(context, options = {}) {
   const knex = await connectTestDatabase();
   cleanup.after(() => knex.destroy());
   const parts = await startBotParts(knex, cleanup);
-  const filled = { env: TEST_ENV, model: testModel(), ...parts, ...options };
+  const filled = { env: testFeatureEnv, model: testModel(), ...parts, ...options };
   filled.records = options.records ? options.records(parts.records) : parts.records;
   // A recurring task's run is counted without the run waiting for it (backgroundRuns.js): each count under way is kept
   // here, for `taskRunsCounted` to wait on.

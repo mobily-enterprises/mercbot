@@ -1,6 +1,6 @@
 import type { Knex } from "knex";
 import type { TestInfo } from "@playwright/test";
-import { composerFits, connectTestDb, expect, homeApi, homeWithBen, openShell, seedChat, seedMessages, shell, test, type Page, keepShot } from "./harness";
+import { answered, composerFits, connectTestDb, expect, homeApi, homeWithBen, openShell, seedChat, seedMessages, shell, test, type Page, keepShot } from "./harness";
 
 // People in chats (D-114, B3), on the Test Preview target, in a home of each test's own with a second person, Ben
 // Rossi, and the owner's bot Chef. A person's own copy has one person who signs in (D-81), so what Ben writes is seeded
@@ -34,10 +34,16 @@ async function shots(page: Page, testInfo: TestInfo, name: string, atPhone?: () 
   if (size) await page.setViewportSize(size);
 }
 
-/** The page's next `method` call to `path` (under the home's API), once the server has answered it. */
-const answered = (page: Page, method: string, path: RegExp) =>
-  page.waitForResponse((response) => response.request().method() === method && path.test(new URL(response.url()).pathname));
 const message = (page: Page, text: string) => shell.chat(page).locator("[data-message-id]").filter({ hasText: text }).last();
+/** The owner's direct chat with Chef in the test's home, where they talked about dinner on Saturday. */
+async function dinnerWithChef(knex: Knex, home: Home) {
+  const direct = await seedChat(knex, { homeId: home.homeId, direct: { userId: home.owner, botId: home.chef } });
+  await seedMessages(knex, { homeId: home.homeId, chatId: direct.id, rows: [
+    { userId: home.owner, body: { text: "Dinner for six on Saturday" } },
+    { botId: home.chef, body: { text: "Risotto, then a lemon tart?", authorName: "Chef" } }
+  ] });
+  return direct;
+}
 const mentionedAt = async (knex: Knex, chatId: string, userId: string) =>
   (await knex("chat_people").where({ conversation_id: chatId, user_id: userId }).first("mentioned_at"))?.mentioned_at ?? null;
 
@@ -58,7 +64,7 @@ test("@ offers the chat's people; a mention shows by name and waits as the chat 
     await expect(menu.getByRole("option")).toHaveText([/Ben Rossi\s*person/u]);
     await menu.getByRole("option", { name: /Ben Rossi/u }).click();
     await expect(shell.composer(page)).toHaveValue("@Ben Rossi ");
-    const sent = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === `/api${home!.path}/chats/${garden.id}/messages`);
+    const sent = answered(page, "POST", new RegExp(`^/api${home.path}/chats/${garden.id}/messages$`, "u"));
     await shell.composer(page).pressSequentially("can you bring the tiles?");
     await shell.composer(page).press("Enter");
     const body = (await (await sent).request().postDataJSON()) as { text: string };
@@ -120,7 +126,7 @@ test("a file attached in a room with people, or in a room just made, goes in the
     await shell.section(page, "Rooms").getByRole("button", { name: "New room", exact: true }).click();
     const newRoom = page.getByRole("dialog", { name: "New room" });
     await newRoom.getByRole("textbox", { name: "Name" }).fill(`Shed ${home.stamp}`);
-    const started = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === `/api${home!.path}/chats`);
+    const started = answered(page, "POST", new RegExp(`^/api${home.path}/chats$`, "u"));
     await newRoom.getByRole("button", { name: "Create room", exact: true }).click();
     const { chat } = await (await started).json();
     await expect(page).toHaveURL(new RegExp(`[?&]chat=${chat.id}\\b`, "u"));
@@ -186,11 +192,7 @@ test("Continue with others takes a direct chat on into a new Public room, the bo
   let home: Home | null = null;
   try {
     home = await homeWithBen(page, knex);
-    const direct = await seedChat(knex, { homeId: home.homeId, direct: { userId: home.owner, botId: home.chef } });
-    await seedMessages(knex, { homeId: home.homeId, chatId: direct.id, rows: [
-      { userId: home.owner, body: { text: "Dinner for six on Saturday" } },
-      { botId: home.chef, body: { text: "Risotto, then a lemon tart?", authorName: "Chef" } }
-    ] });
+    const direct = await dinnerWithChef(knex, home);
     await openShell(page, `?chat=${direct.id}`, home.path);
 
     // A direct chat has no Invite: it goes on with others instead.
@@ -207,7 +209,7 @@ test("Continue with others takes a direct chat on into a new Public room, the bo
 
     // Create: the room, with its maker and Chef, opens with the note in its composer, which the owner adds a line to
     // and sends as their own message after the start line.
-    const started = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === `/api${home!.path}/chats`);
+    const started = answered(page, "POST", new RegExp(`^/api${home.path}/chats$`, "u"));
     await newRoom.getByRole("button", { name: "Create room", exact: true }).click();
     const { chat } = await (await started).json();
     expect([chat.kind, chat.title]).toEqual(["public", `Dinner ${home.stamp}`]);
@@ -240,11 +242,7 @@ test("on a phone, the composer is as tall as Continue with others' note needs", 
   let home: Home | null = null;
   try {
     home = await homeWithBen(page, knex);
-    const direct = await seedChat(knex, { homeId: home.homeId, direct: { userId: home.owner, botId: home.chef } });
-    await seedMessages(knex, { homeId: home.homeId, chatId: direct.id, rows: [
-      { userId: home.owner, body: { text: "Dinner for six on Saturday" } },
-      { botId: home.chef, body: { text: "Risotto, then a lemon tart?", authorName: "Chef" } }
-    ] });
+    const direct = await dinnerWithChef(knex, home);
     await openShell(page, `?chat=${direct.id}`, home.path);
     await shell.chat(page).getByRole("button", { name: "Continue with others…" }).click();
     const newRoom = page.getByRole("dialog", { name: "New room" });

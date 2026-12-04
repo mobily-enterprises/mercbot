@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
-import { createFileStore } from "../../packages/files/src/server/fileStore.js";
+import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
 import { createAppIcon } from "../../packages/apps/src/server/appIcon.js";
 
 // An app's picture and colour (D-141): anyone in the home sets them through the app's route, as they change its screens;
@@ -24,7 +23,8 @@ test("anyone in the home sets an app's picture and colour; anything else is refu
   const changed = await put({ icon: "pets", color: "#7A4E2D" });
   assert.equal(changed.status, 200, JSON.stringify(changed.body));
   assert.deepEqual(changed.body, { icon: "pets", color: "#7A4E2D", picture: null });
-  assert.deepEqual([(await capability.apps.find(made.slug, options)).icon, (await capability.apps.find(made.slug, options)).color], ["pets", "#7A4E2D"]);
+  const found = await capability.apps.find(made.slug, options);
+  assert.deepEqual([found.icon, found.color], ["pets", "#7A4E2D"]);
   assert.deepEqual((await put({ color: "#0B7A5B" })).body, { icon: "pets", color: "#0B7A5B", picture: null }, "the colour alone keeps the picture");
 
   for (const [body, code] of [[{ icon: "nope" }, "apps_icon_unknown"], [{ color: "red" }, "apps_color_invalid"], [{}, "apps_icon_nothing"]]) {
@@ -39,9 +39,8 @@ test("anyone in the home sets an app's picture and colour; anything else is refu
 // of the set picture; a new one replaces it and the old file goes; choosing a set picture again takes it away.
 test("a bot's picture goes on an app's tile, is replaced and taken away cleanly", async (context) => {
   const home = await appsHome(context, { slug: "apps-icon-picture" });
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mercbot-app-picture-"));
-  context.after(() => rm(dir, { recursive: true, force: true }));
-  const store = createFileStore({ root: "", fallback: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  const dir = await tempFolder(context, "mercbot-app-picture-");
+  const store = fileStoreIn(dir);
   const files = { write: store.writeRecordFile, remove: store.removeRecordFile };
   const { resources, apps } = appsParts(home, { recordFiles: files });
   const icons = createAppIcon({ resources, apps, files: () => files });

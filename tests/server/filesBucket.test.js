@@ -14,6 +14,7 @@ import { S3Error, createS3Bucket, s3Settings } from "../../packages/files/src/se
 import { createShell } from "../../packages/files/src/server/shell.js";
 import { PULL_FRESH_MS } from "../../packages/files/src/server/syncedTree.js";
 import { startS3Bucket } from "../support/s3Bucket.mjs";
+import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
 
 // Bots' files in an S3 bucket (D-91), with no FUSE: each server works on a copy of what it uses in its files folder,
 // pulled from the bucket before it's read and pushed once it's settled, every file sealed with a key only the
@@ -21,7 +22,7 @@ import { startS3Bucket } from "../support/s3Bucket.mjs";
 // Garage and MinIO are, and checking every request's signature.
 // Chat `chatId` in home `homeId`, a Public one, with bot `botId` at work there, as a store's placeFor makes it; that
 // needs none of a store's folders.
-const places = createFileStore({ root: "", fallback: os.tmpdir(), ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+const places = fileStoreIn(os.tmpdir());
 const at = (homeId, chatId, botId) => places.placeFor({ homeId, chatId, chatKind: "public", botId });
 // Another server sees a change at its next pull, which comes once its last is PULL_FRESH_MS old (syncedTree.js). The
 // servers here share a clock the tests move on by that much, in place of waiting it out.
@@ -174,8 +175,7 @@ test("the bucket's settings come from the environment, naming each that's missin
 
 test("without every bucket setting files stay in the files folder, the bucket is never asked, and the start says what's missing", async (context) => {
   const s3 = await startS3Bucket(context);
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mercbot-bucket-"));
-  context.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempFolder(context, "mercbot-bucket-");
   for (const name of Object.keys(s3.env)) {
     const env = { ...s3.env, [name]: "" };
     if (name === "MERCBOT_FILES_S3_ENDPOINT") continue;
@@ -385,8 +385,7 @@ test("a wrong passphrase, or a files folder holding anything else, keeps the buc
   assert.deepEqual(wrong.logs, ["The files bucket isn't available, so files can't be read or saved: MERCBOT_FILES_PASSPHRASE doesn't open the files bucket's key."]);
   await assert.rejects(wrong.store.list(at(3, 12, 7)), { code: "files_unavailable", message: "Files aren't available on this server right now." });
 
-  const folder = await mkdtemp(path.join(os.tmpdir(), "mercbot-bucket-"));
-  context.after(() => rm(folder, { recursive: true, force: true }));
+  const folder = await tempFolder(context, "mercbot-bucket-");
   await writeFile(path.join(folder, "kept.txt"), "a person's own file");
   const foreign = await server(context, s3, { folder });
   assert.equal(await foreign.volume.available(), false);
@@ -566,9 +565,7 @@ test("check_command says a run's output was cut with one list of the bot's outpu
   assert.deepEqual(await checking(40), { lists: 2, reads: 0 });
 
   // Without the bucket, the whole output's file is looked at, never read.
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mercbot-runs-"));
-  context.after(() => rm(dir, { recursive: true, force: true }));
-  const store = createFileStore({ root: "", fallback: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  const store = fileStoreIn(await tempFolder(context, "mercbot-runs-"));
   await writeFile(path.join(await store.runsFolder(9), "17.log"), "x".repeat(1024 * 1024));
   rows.set("17", { id: "17", chatBotId: "9", status: "done", output: "the first part", changed: [] });
   const local = createShell({ store, runs, env: {}, meter: {}, internet: { limits: {} } });
@@ -601,9 +598,8 @@ test("a bot's working folder reaches every server, and emptying it empties it ev
 });
 
 test("without the bucket, a bot's working folder is emptied in its files folder and listed with its newest change", async (context) => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mercbot-work-"));
-  context.after(() => rm(dir, { recursive: true, force: true }));
-  const store = createFileStore({ root: "", fallback: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  const dir = await tempFolder(context, "mercbot-work-");
+  const store = fileStoreIn(dir);
   const work = await store.work.folder(3);
   await mkdir(path.join(work, "deep", "er"), { recursive: true });
   await writeFile(path.join(work, "deep", "er", "a.csv"), "a");

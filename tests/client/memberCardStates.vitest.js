@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { shellPreferences } from "../../src/components/mercbot/shellPreferences.js";
-import { PLACE_ALERT, rendered } from "./ssrRendered.js";
+import { nextTurn } from "./settle.js";
+import { PLACE_ALERT, rendered, textOf } from "./ssrRendered.js";
 
 // A bot's card (MercbotMemberCard.vue) while its parts are read and when they couldn't be: its Instructions' shape while
 // they load, a failed read said in place with Try again (never a blank where they'd be), its Library's rows' shape while
@@ -49,7 +50,6 @@ const INSTRUCTIONS = {
   additions: "",
   template: { tag: "cook", source: "library", instructions: "Plan the week's dinners.", skills: [], tested: null, changed: null }
 };
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** Chef's card on `tab`, after `drive`, and the failures it handed the shell. */
 async function card(tab, drive = () => {}) {
@@ -77,16 +77,16 @@ describe("a bot's Instructions on its card", () => {
 
   it("say they didn't load in place, with Try again, and nothing for the shell to say", async () => {
     api.instructions = async () => { throw OFFLINE; };
-    const { html, failures } = await card("details", settle);
+    const { html, failures } = await card("details", nextTurn);
     expect(section(html)).toMatch(PLACE_ALERT);
-    expect(section(html).replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ")).toContain("Chef's instructions didn't load. Try again");
+    expect(textOf(section(html))).toContain("Chef's instructions didn't load. Try again");
     expect(failures).toEqual([]);
   });
 
   it("show once Try again reads them", async () => {
     api.instructions = async () => { throw OFFLINE; };
     const { html } = await card("details", async (setup) => {
-      await settle();
+      await nextTurn();
       api.instructions = async () => INSTRUCTIONS;
       await setup.loadInstructions();
     });
@@ -96,38 +96,37 @@ describe("a bot's Instructions on its card", () => {
 
   it("say the server's own words when it refused them", async () => {
     api.instructions = async () => { throw Object.assign(new Error("Only people in this home see its bots' instructions."), { status: 403 }); };
-    const { html } = await card("details", settle);
-    expect(section(html).replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ")).toContain("Only people in this home see its bots' instructions. Try again");
+    const { html } = await card("details", nextTurn);
+    expect(textOf(section(html))).toContain("Only people in this home see its bots' instructions. Try again");
   });
 
   it("say the template is read-only in words a screen reader reads, not in a hidden icon's label", async () => {
     api.instructions = async () => INSTRUCTIONS;
-    const { html } = await card("details", settle);
+    const { html } = await card("details", nextTurn);
     expect(html).not.toContain("aria-label=\"Read-only: the bot never changes it\"");
     expect(html).toContain("<span class=\"d-sr-only\">Read-only: the bot never changes it</span>");
   });
 });
 
 describe("a bot's additions being edited on its card", () => {
-  const words = (html) => section(html).replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ");
   it("save with a button that says what it saves", async () => {
     api.instructions = async () => INSTRUCTIONS;
     const { html } = await card("details", async (setup) => {
-      await settle();
+      await nextTurn();
       await setup.editAdditions();
     });
-    expect(words(html)).toContain("Cancel Save additions");
+    expect(textOf(section(html))).toContain("Cancel Save additions");
   });
 
   it("ask before Escape discards what was typed", async () => {
     api.instructions = async () => INSTRUCTIONS;
     const { html } = await card("details", async (setup) => {
-      await settle();
+      await nextTurn();
       await setup.editAdditions();
       setup.additionsDraft = "Never book before 9.";
       setup.escapeAdditions();
     });
-    expect(words(html)).toContain("Discard what you typed? Keep editing Discard");
+    expect(textOf(section(html))).toContain("Discard what you typed? Keep editing Discard");
   });
 });
 
@@ -138,31 +137,30 @@ describe("a bot's Library on its card", () => {
     expect(html).not.toContain("mb-card__skeleton");
   });
   // A failed read says so in place, with Try again, never the empty sentence ("Anything Chef makes… will be kept here.").
-  const words = (html) => html.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").replaceAll("&#39;", "'");
 
   it("says it didn't load in place, with Try again, never that nothing is kept there, and nothing for the shell to say", async () => {
     api.library = async () => { throw OFFLINE; };
-    const { html, failures } = await card("library", settle);
+    const { html, failures } = await card("library", nextTurn);
     expect(html).toMatch(PLACE_ALERT);
-    expect(words(html)).toContain("Chef's library didn't load. Try again");
-    expect(words(html)).not.toContain("will be kept here");
+    expect(textOf(html)).toContain("Chef's library didn't load. Try again");
+    expect(textOf(html)).not.toContain("will be kept here");
     expect(failures).toEqual([]);
   });
 
   it("says the server's own words when it refused it", async () => {
     api.library = async () => { throw Object.assign(new Error("Only people in this home see its bots' library."), { status: 403, code: "bots_not_in_home" }); };
-    const { html } = await card("library", settle);
-    expect(words(html)).toContain("Only people in this home see its bots' library. Try again");
+    const { html } = await card("library", nextTurn);
+    expect(textOf(html)).toContain("Only people in this home see its bots' library. Try again");
   });
 
   it("shows what it keeps once Try again reads it", async () => {
     api.library = async () => { throw OFFLINE; };
     const { html } = await card("library", async (setup) => {
-      await settle();
+      await nextTurn();
       api.library = async () => ({ items: [{ kind: "file", name: "menu.pdf", path: "/files/bot/menu.pdf", size: 2048, createdAt: "2026-12-01T10:00:00.000Z", pinned: false }] });
       await setup.loadLibrary();
     });
-    expect(words(html)).toContain("menu.pdf");
+    expect(textOf(html)).toContain("menu.pdf");
     expect(html).not.toMatch(PLACE_ALERT);
   });
 
@@ -171,7 +169,7 @@ describe("a bot's Library on its card", () => {
     const picture = (name) => ({ kind: "picture", name, path: `/files/bot/Pictures/${name}`, size: 2048, createdAt: "2026-12-01T10:00:00.000Z", pinned: false });
     api.library = async () => ({ items: [picture("menu.png"), picture("cake.png")] });
     const { html } = await card("library", async (setup) => {
-      await settle();
+      await nextTurn();
       setup.thumbFailed("/files/bot/Pictures/menu.png");
     });
     const row = (name) => new RegExp(`<button[^>]*aria-label="Open ${name}"[^>]*>([\\s\\S]*?)</button>`, "u").exec(html)?.[1] || "";
@@ -186,7 +184,7 @@ describe("deleting a routine from a bot's card", () => {
     const routine = { id: "1", name: "Daily plan", enabled: true, schedule: "Every day at 8:00" };
     api.routinesOf = async () => ({ routines: [routine] });
     const { html } = await card("details", async (setup) => {
-      await settle();
+      await nextTurn();
       setup.pendingRoutineDelete = routine;
       setup.pendingRoutineDelete = null;
     });
@@ -202,7 +200,7 @@ describe("a routine on a bot's card", () => {
     api.routinesOf = async () => ({ routines: [routine] });
     const opened = [];
     const { html } = await card("details", async (setup) => {
-      await settle();
+      await nextTurn();
       setup.openRoutineMenu({ type: "click", currentTarget: { getBoundingClientRect: () => ({ left: 10, bottom: 20 }) } }, routine);
       opened.push(setup.routineMenu.target, setup.routineMenu.items.filter((item) => item.title).map((item) => item.title));
     });

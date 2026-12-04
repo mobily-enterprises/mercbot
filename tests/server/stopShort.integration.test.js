@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtemp, utimes, writeFile } from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
+import { utimes, writeFile } from "node:fs/promises";
 import test from "node:test";
 import { stoppedShort } from "@jskit-ai/agent/server";
-import { createFileStore } from "../../packages/files/src/server/fileStore.js";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
+import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
 
 // A reply that stops at "I'll take a look…" carries on from where it got to (D-48): the second
 // pass sees the first one's steps instead of starting over, only its answer is shown, and the
@@ -35,9 +33,8 @@ async function setup(context, parts, names = ["Bot"]) {
   return { ...kit, homeId, pat, bots, chat, ask, said };
 }
 
-/** A file store in a folder of the test's own. */
-const fileStore = async (prefix) =>
-  createFileStore({ root: "", fallback: await mkdtemp(path.join(os.tmpdir(), prefix)), ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+/** A file store in a folder of the test's own, removed when the test ends. */
+const fileStore = async (context, prefix) => fileStoreIn(await tempFolder(context, prefix));
 
 /** The first bot's place in its chat (R6), as its turns read it. */
 const placeIn = (store, { homeId, chat, bots }) => store.placeFor({ homeId, chatId: chat, chatKind: "public", botId: bots[0] });
@@ -151,7 +148,7 @@ test("a reply with raw markup carries on once, and people never see the markup",
 
 test("a reply that claims files it didn't attach is sent back, and the person gets real cards without paths", async (context) => {
   const passes = [];
-  const store = await fileStore("mb-claims-");
+  const store = await fileStore(context, "mb-claims-");
   const kit = await setup(context, {
     files: { store, apps: { session: () => ({ close() {} }) } },
     // No computer to hand over here: ask_for_help is switched off, so "card below" is about files only.
@@ -183,7 +180,7 @@ test("\"the card below\" runs the reply once when a card really shows there, and
   let lastSeen = null;
   const { ask } = await setup(context, {
     files: {
-      store: await fileStore("mb-cards-"),
+      store: await fileStore(context, "mb-cards-"),
       apps: { session: () => ({ close() {} }) },
       // A page saved as the files feature saves it (D-74), without its folder or versions.
       pages: { save: async ({ title }) => ({ path: "/files/bot/Pages/plan.html", title, summary: "", copied: 0, removed: [] }) }
@@ -285,9 +282,8 @@ test("a reply whose approval card waits isn't sent back as stopped short, and on
 });
 
 test("reading a skill posts its acknowledgement at once, before the reply ends", async (context) => {
-  let kit = null;
   let shownWhileWorking = [];
-  kit = await setup(context, {
+  const kit = await setup(context, {
     integrations: { skillNamed: async (name) => (name.toLowerCase() === "weekly menu" ? { id: "s1", name: "Weekly menu", description: "Plans the week", instructions: "Plan seven dinners." } : null) },
     reply: async (_bot, _history, tools) => {
       const skill = await tools.readSkill.execute({ acknowledgement: "Looking at the weekly menu.", name: "Weekly menu" });
@@ -308,16 +304,13 @@ function assertPageShaped(message) {
 }
 
 test("asking for the reply again after the bot answered gives page-shaped messages, with who said them", async (context) => {
-  const { kit, ask, chat, bots, pat, homeId } = await (async () => {
-    const parts = {
-      reply: async () => ({
-        text: "Hello, Pat.",
-        transcript: [{ role: "assistant", content: [{ type: "text", text: "Hello, Pat." }] }]
-      })
-    };
-    const set = await setup(context, parts);
-    return { kit: set, ...set };
-  })();
+  const kit = await setup(context, {
+    reply: async () => ({
+      text: "Hello, Pat.",
+      transcript: [{ role: "assistant", content: [{ type: "text", text: "Hello, Pat." }] }]
+    })
+  });
+  const { ask, chat, bots, pat, homeId } = kit;
   const asked = await ask("Hello");
   const again = await kit.turns.chat.reply(chat, { afterMessageId: asked.id }, undefined, kit.as(pat, homeId));
 

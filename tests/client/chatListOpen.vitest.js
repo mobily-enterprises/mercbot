@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { rendered } from "./ssrRendered.js";
 
 // What a home's page asks the chat routes as it opens (src/pages/w/[workspaceSlug]/index.vue), counted for a person in
 // 5 chats and in 300, 200 of them archived: the chats in use a page at a time (100 to a page, as the server answers),
@@ -65,15 +66,10 @@ describe("a home's page as it opens", () => {
 // Try again, and no longer tells a screen reader it's loading.
 describe("a home's page before the shell", () => {
   async function drawn(failed) {
-    const { createSSRApp, h } = await import("vue");
-    const { renderToString } = await import("vue/server-renderer");
-    const { createVuetify } = await import("vuetify");
-    const { createMaterialVuetifyOptions } = await import("@jskit-ai/material-web/client");
-    const { theme } = await import("../../src/theme/index.js");
-    const app = createSSRApp({ render: () => h(HomePage) });
-    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-    app.mixin({ serverPrefetch() { if (failed && this.$.type === HomePage) this.$.setupState.loadFailed = true; } });
-    return (await renderToString(app)).replace(/ data-v-[0-9a-f]+/gu, "").replaceAll("&#39;", "'");
+    const { html } = await rendered(HomePage, {}, (setup) => {
+      if (failed) setup.loadFailed = true;
+    });
+    return html;
   }
 
   it("shows the shell's loading look and tells a screen reader it's loading the chats", async () => {

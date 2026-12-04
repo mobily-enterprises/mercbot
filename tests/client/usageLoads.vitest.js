@@ -1,9 +1,5 @@
-import { createSSRApp, h } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
+import { rendered } from "./ssrRendered.js";
 
 // Settings → Usage's This month and Internet today, when their read fails: each says so in its place, with Try again,
 // never a placeholder left waiting for an answer that won't come. The routes are stand-ins that fail; the spending report
@@ -22,12 +18,8 @@ vi.mock("../../src/components/account/settings/AccountSettingsUsageSection.vue",
 const { default: MercbotInternetToday } = await import("../../src/components/mercbot/MercbotInternetToday.vue");
 const { default: MercbotSettingsUsage } = await import("../../src/components/mercbot/MercbotSettingsUsage.vue");
 
-async function failed(component) {
-  const app = createSSRApp({ render: () => h(component, { onFailure: () => {} }) });
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  app.mixin({ async serverPrefetch() { if (this.$.type === component) await this.$.setupState.load(); } });
-  return (await renderToString(app)).replaceAll("&#39;", "'");
-}
+/** The part's HTML once its read has failed. */
+const failed = async (component) => (await rendered(component, { onFailure: () => {} }, (setup) => setup.load())).html;
 /** Each tonal compact alert's words, through its Try again. */
 const alerts = (html) => [...html.matchAll(/<div class="v-alert[^"]*v-alert--density-compact[^"]*v-alert--variant-tonal[^"]*"[^>]*role="alert"[^>]*>([\s\S]*?Try again)/gu)]
   .map(([, inside]) => inside.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim());

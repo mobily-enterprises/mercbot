@@ -41,6 +41,7 @@ cat "$last"`,
 
 const ENABLE = "systemctl --user --quiet enable --now mercbot.service";
 const IS_ACTIVE = "systemctl --user is-active --quiet mercbot.service";
+const USAGE = "Usage: mercbot start | stop | status | open | new-key | backup [FILE] | restore FILE | upgrade RELEASE.tar.gz";
 
 /**
  * The calls without those of start's wait: until Mercbot answers its health check, start asks systemd every second
@@ -234,6 +235,21 @@ function release(root, version, name = version) {
   return new Promise((resolve, reject) => execFile("tar", ["-czf", archive, "-C", path.dirname(folder), path.basename(folder)], (error) => (error ? reject(error) : resolve(archive))));
 }
 
+/**
+ * A backup archive made by hand in `root`, named `name`, as a Mercbot whose version file says `version` would make one,
+ * its database `dump`.
+ */
+function backupOf(root, name, version, dump) {
+  const made = path.join(root, "made");
+  mkdirSync(path.join(made, "data"), { recursive: true });
+  for (const [file, text] of [["version", `${version}\n`], ["mercbot.env", "MERCBOT_VAULT_KEY=x\n"], ["database.dump", dump]]) {
+    writeFileSync(path.join(made, file), text);
+  }
+  const archive = path.join(root, name);
+  execFileSync("tar", ["-czf", archive, "-C", made, "version", "mercbot.env", "database.dump", "data"]);
+  return archive;
+}
+
 test("upgrade prepares the new release beside the old, backs up, migrates and switches; a failed migration changes nothing", async (context) => {
   const { root, home, state, mercbot, running } = await computer(context);
   mkdirSync(path.join(home, "releases", "0.0.9"));
@@ -300,13 +316,7 @@ test("upgrade refuses a release whose version is a path, before anything changes
 
 test("restore refuses a backup whose version is a path, before anything changes", async (context) => {
   const { root, home, state, mercbot } = await computer(context);
-  const made = path.join(root, "made");
-  mkdirSync(path.join(made, "data"), { recursive: true });
-  for (const [name, text] of [["version", "..\n"], ["mercbot.env", "MERCBOT_VAULT_KEY=x\n"], ["database.dump", "another database"]]) {
-    writeFileSync(path.join(made, name), text);
-  }
-  const archive = path.join(root, "dotdot.tar.gz");
-  execFileSync("tar", ["-czf", archive, "-C", made, "version", "mercbot.env", "database.dump", "data"]);
+  const archive = backupOf(root, "dotdot.tar.gz", "..", "another database");
   const refused = await mercbot(["restore", archive]);
   assert.equal(refused.status, 1);
   assert.equal(refused.stderr, `${archive} isn't a backup of Mercbot.\n`);
@@ -324,8 +334,6 @@ test("the settings are NAME=value lines: anything else stops the command without
   assert.equal((await mercbot(["nothing"])).status, 2);
 });
 
-const USAGE = "Usage: mercbot start | stop | status | open | new-key | backup [FILE] | restore FILE | upgrade RELEASE.tar.gz";
-
 test("open while Mercbot runs but doesn't answer yet says it's starting and where to see why, not that it isn't running", async (context) => {
   const { address, server, mercbot, running } = await computer(context);
   running(true);
@@ -337,13 +345,7 @@ test("open while Mercbot runs but doesn't answer yet says it's starting and wher
 
 test("restore of a backup from a newer Mercbot names the upgrade to run first, with the release's archive", async (context) => {
   const { root, home, state, mercbot } = await computer(context);
-  const made = path.join(root, "made");
-  mkdirSync(path.join(made, "data"), { recursive: true });
-  for (const [name, text] of [["version", "0.3.0\n"], ["mercbot.env", "MERCBOT_VAULT_KEY=x\n"], ["database.dump", "0.3.0's database"]]) {
-    writeFileSync(path.join(made, name), text);
-  }
-  const archive = path.join(root, "newer.tar.gz");
-  execFileSync("tar", ["-czf", archive, "-C", made, "version", "mercbot.env", "database.dump", "data"]);
+  const archive = backupOf(root, "newer.tar.gz", "0.3.0", "0.3.0's database");
   const refused = await mercbot(["restore", archive]);
   assert.equal(refused.status, 1);
   assert.equal(refused.stderr, `${archive} comes from Mercbot 0.3.0, newer than this copy's 0.1.0. Upgrade first with: mercbot upgrade mercbot-0.3.0.tar.gz\n`);

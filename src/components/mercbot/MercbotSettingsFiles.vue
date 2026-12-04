@@ -4,6 +4,7 @@ import { saidByServer } from "./accountApi.js";
 import { storageApi } from "./filesApi.js";
 import { useHomes } from "./homesApi.js";
 import MercbotSettingsSelect from "./MercbotSettingsSelect.vue";
+import MercbotPill from "./MercbotPill.vue";
 import { driveNotices, keptIn, moveGoing, moveProgress, spaceLine } from "./storageNotices.js";
 
 // Settings → Files (D-26, D-36, D-80): where the home keeps its bots' files. Mercbot's own storage,
@@ -165,9 +166,9 @@ async function cancelMove() {
         <span class="mb-set-row__label">Moving this home's files from {{ move.from.label }} to {{ move.to.label }}</span>
         <span class="mb-set-row__description">{{ moveProgress(move) }} Until it's done they're read-only, and the bots say so.</span>
       </span>
-      <button v-if="manager && move.status === 'running'" type="button" class="mb-set-pill" @click="cancelMove">
+      <MercbotPill v-if="manager && move.status === 'running'" @click="cancelMove">
         {{ move.cancelling ? "Cancelling…" : "Cancel" }}
-      </button>
+      </MercbotPill>
     </div>
     <div v-else-if="move?.status === 'failed'" class="mb-files-set__drive-notice" role="alert">
       <span>The move to {{ move.to.label }} stopped: {{ move.error }} This home's files are still kept {{ keptIn(move.from) }}, as they were.</span>
@@ -234,29 +235,28 @@ async function cancelMove() {
           ? "The Google Drive account this home's files were kept in was removed. Choose where to keep them."
           : `Google Drive (${savedDrive.account}) needs signing in again. The files are safe there; the bots can't use them until then.` }}
       </span>
-      <button v-if="savedDrive.canSignIn" type="button" class="mb-set-pill mb-set-pill--dark" @click="emit('connect', 'google-drive')">Sign in again</button>
+      <MercbotPill v-if="savedDrive.canSignIn" tone="dark" @click="emit('connect', 'google-drive')">Sign in again</MercbotPill>
       <span v-else-if="!savedDrive.gone" class="mb-files-set__note">Ask whoever connected it to sign in again in Connect apps.</span>
     </div>
     <div v-for="notice in notices" :key="notice.key" class="mb-files-set__drive-notice" role="alert">
       <span>{{ notice.text }}</span>
-      <button v-if="manager && notice.key !== 'space'" type="button" class="mb-set-pill mb-set-pill--dark" :aria-disabled="saving ? 'true' : undefined" @click="chooseAgain">Choose again</button>
+      <MercbotPill v-if="manager && notice.key !== 'space'" tone="dark" :aria-disabled="saving ? 'true' : undefined" @click="chooseAgain">Choose again</MercbotPill>
     </div>
     <div v-if="problem" class="mb-files-set__problem" role="alert">
       <span>{{ problem }}</span>
-      <button v-if="withoutFiles" type="button" class="mb-set-pill" :aria-disabled="saving ? 'true' : undefined" @click="save(withoutFiles)">Switch without the files</button>
+      <MercbotPill v-if="withoutFiles" :aria-disabled="saving ? 'true' : undefined" @click="save(withoutFiles)">Switch without the files</MercbotPill>
     </div>
     <p v-if="!manager" class="mb-files-set__note mb-files-set__note--alone">The home's owners and admins choose this.</p>
     <div v-else class="mb-files-set__actions">
       <span class="mb-files-set__note">Saving another place moves all this home's files there, replacing what's in it.</span>
-      <button
-        type="button"
-        class="mb-set-pill mb-set-pill--dark"
+      <MercbotPill
+        tone="dark"
         :disabled="moving || (kind === 'drive' && !driveAccount) || (kind === 'webdav' && !webdavOffered)"
         :aria-disabled="saving ? 'true' : undefined"
         @click="save()"
       >
         {{ saving ? "Checking…" : movesFiles ? "Save and move the files" : "Save" }}
-      </button>
+      </MercbotPill>
     </div>
   </section>
 </template>

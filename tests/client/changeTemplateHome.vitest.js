@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { nextTurn } from "./settle.js";
 
 // Change template (D-98) lists the home's own templates before Mercbot's library. A read of the home's templates that
 // fails says so, with Try again, instead of quietly showing the library alone; Try again reads them again. The bot
@@ -33,14 +34,13 @@ vi.mock("../../src/components/mercbot/MercbotTemplateDraft.vue", () => none);
 vi.mock("../../src/components/mercbot/MercbotTemplateTag.vue", () => none);
 
 const { default: MercbotChangeTemplateDialog } = await import("../../src/components/mercbot/MercbotChangeTemplateDialog.vue");
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("Change template's home templates", () => {
   it("says the home's templates couldn't load, and lists them after Try again", async () => {
     server.fails = 1;
     server.reads = 0;
     const dialog = bareMount(MercbotChangeTemplateDialog, { modelValue: true, bot: { id: "7", name: "Chef", template: null } });
-    await settle();
+    await nextTurn();
     expect([dialog.setup.homeFailed, dialog.setup.home]).toEqual([true, []]);
     await dialog.setup.loadHome();
     expect([server.reads, dialog.setup.homeFailed, dialog.setup.homeTags]).toEqual([2, false, ["Dinner rota"]]);
@@ -54,7 +54,7 @@ describe("Change template's Change", () => {
   async function changed(failure) {
     server.changeFails = failure;
     const dialog = bareMount(MercbotChangeTemplateDialog, { modelValue: true, bot: { id: "7", name: "Chef", template: null } });
-    await settle();
+    await nextTurn();
     await dialog.setup.pick({ home: "4" });
     await dialog.setup.change();
     const said = dialog.setup.problem;

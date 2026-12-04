@@ -9,7 +9,8 @@ export const THEME_CHOICES = {
   density: ["comfortable", "compact"]
 };
 export const DEFAULT_THEME = { color: "#1C1C1C", mode: "system", font: "system", corners: "soft", density: "comfortable", logo: null };
-const HEX = /^#[0-9a-f]{6}$/iu;
+/** A colour as looks, apps and their tiles take it: #RRGGBB. */
+export const HEX_COLOUR = /^#[0-9a-f]{6}$/iu;
 const LOGO = /^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/iu;
 const LOGO_MAX_BYTES = 200 * 1024;
 
@@ -42,7 +43,7 @@ export function checkTheme(given = {}, { partial = false } = {}) {
     }
   }
   if (theme.color !== undefined && theme.color !== null) {
-    if (!HEX.test(String(theme.color))) problems.push("The colour must look like #1E86FC.");
+    if (!HEX_COLOUR.test(String(theme.color))) problems.push("The colour must look like #1E86FC.");
   } else if (!partial) {
     problems.push("Choose a colour.");
   }

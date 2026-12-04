@@ -9,9 +9,9 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 import { promisify } from "node:util";
 import { githubEnv } from "../../../packages/bots/src/server/githubCommands.js";
-import { createFileStore } from "../../../packages/files/src/server/fileStore.js";
 import { startGateway } from "../../../packages/files/src/server/gateway.js";
 import { __testables, createShell } from "../../../packages/files/src/server/shell.js";
+import { fileStoreIn } from "../../support/tempFolder.mjs";
 import { toolboxSkip } from "../../support/toolbox.mjs";
 import { testServerEnv } from "../../support/testEnv.mjs";
 
@@ -120,12 +120,11 @@ before(async () => {
     }
     seen.signedIn += 1;
     const answer = await backend(root, request, Buffer.concat(chunks));
-    const { status: _status, ...headers } = answer.headers;
-    response.writeHead(answer.status, headers).end(answer.body);
+    response.writeHead(answer.status, answer.headers).end(answer.body);
   });
   const port = await new Promise((resolve) => github.listen(0, "127.0.0.1", () => resolve(github.address().port)));
   const standIns = new Map([["github.com:443", { address: "127.0.0.1", port }]]);
-  const store = createFileStore({ root: "", fallback: path.join(dir, "files"), ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  const store = fileStoreIn(path.join(dir, "files"));
   const recorded = [];
   const rows = new Map();
   const runs = {

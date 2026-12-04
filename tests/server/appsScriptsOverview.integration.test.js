@@ -3,6 +3,7 @@ import test from "node:test";
 import { expectFlatQueries } from "@jskit-ai/resource-runtime/test";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { rowsDuring } from "../support/queryCount.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
 
@@ -17,18 +18,6 @@ const SCRIPTS_AN_APP = 5;
 const RUNS_A_SCRIPT = 3;
 const CODE_ONLY = "only-the-logic-tab-reads-this";
 const pad = (number, width) => String(number).padStart(width, "0");
-
-/** Every row each statement `work` sends answers, as JSON, with what `work` returns. */
-async function rowsDuring(knex, work) {
-  const rows = [];
-  const answered = (response) => rows.push(...(Array.isArray(response) ? response : response?.rows || []).map((row) => JSON.stringify(row)));
-  knex.on("query-response", answered);
-  try {
-    return { answer: await work(), rows };
-  } finally {
-    knex.removeListener("query-response", answered);
-  }
-}
 
 test("the Scripts tab, at 10 scripts and at 200", async (context) => {
   const cleanup = cleanupStack(context);
@@ -45,7 +34,7 @@ test("the Scripts tab, at 10 scripts and at 200", async (context) => {
   async function seed(size) {
     const stamp = `${size}${Math.random().toString(36).slice(2, 8)}`;
     const [row] = await knex("workspaces").insert({ slug: `scripts-overview-${stamp}`, name: "Scripts", owner_user_id: userId, is_personal: false }).returning("id");
-    const workspaceId = String(row.id ?? row);
+    const workspaceId = String(row.id);
     cleanup.after(() => knex("workspaces").where({ id: workspaceId }).del());
     const count = size / SCRIPTS_AN_APP;
     const live = Array.from({ length: count }, (_, index) => ({

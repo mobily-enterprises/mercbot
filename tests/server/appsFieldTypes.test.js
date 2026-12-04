@@ -23,6 +23,18 @@ const table = {
 };
 const refused = (input, code) => assert.throws(() => cleanRecord(table, input), (error) => error.code === code, JSON.stringify(input));
 
+// The query builder a where's plan is applied to; nothing connects.
+const knex = knexLib({ client: "pg" });
+/**
+ * The SQL and its values that a where's formula over `variables` becomes, on records whose fields are kept in `slots`
+ * (AnyAPI's), with `given` the variables and values a screen hands its query.
+ */
+const sqlOf = (variables, slots, given = { variables: {}, values: {} }) => (where) => knex("records")
+  .where((builder) => applyPlan(builder, compileWhere(variables, where), given, (field) => `records.${slots[field]}`, knex))
+  .toSQL().toNative();
+/** A record with each of `types`' fields empty, as a formula reads it. */
+const emptyRecord = (types) => Object.fromEntries(Object.entries(types).map(([key, type]) => [key, formulaValue({ type }, null)]));
+
 test("each new type keeps a good value as it should be stored, and refuses a bad one by its own code", () => {
   assert.deepEqual(cleanRecord(table, {
     owner: { id: "12", label: "Ana" },
@@ -52,7 +64,6 @@ test("each new type keeps a good value as it should be stored, and refuses a bad
 });
 
 test("tags are filtered with CEL's own list test, which becomes one jsonb_exists per tag", () => {
-  const knex = knexLib({ client: "pg" });
   const variables = { tags: "list<string>", state: { tag: "string" }, params: {} };
   const sql = (where, state) => {
     const plan = compileWhere(variables, where);
@@ -68,13 +79,8 @@ test("tags are filtered with CEL's own list test, which becomes one jsonb_exists
 });
 
 test("an empty field is \"\" in formulas: == \"\" finds no value, != \"\" a value, and a date and time's is only ever null", () => {
-  const knex = knexLib({ client: "pg" });
-  const variables = { parent: "string", due: "string", state: {}, params: {} };
   // AnyAPI's slots: a link in a string slot, a date and time in a date slot.
-  const slots = { parent: "string_3", due: "date_2" };
-  const sql = (where) => knex("records")
-    .where((builder) => applyPlan(builder, compileWhere(variables, where), { variables: {}, values: {} }, (field) => `records.${slots[field]}`, knex))
-    .toSQL().toNative();
+  const sql = sqlOf({ parent: "string", due: "string", state: {}, params: {} }, { parent: "string_3", due: "date_2" });
   assert.deepEqual(sql('=parent == ""'), { sql: 'select * from "records" where (("records"."string_3" is null or "records"."string_3" = $1))', bindings: [""] });
   assert.deepEqual(sql('=parent != ""'), { sql: 'select * from "records" where (("records"."string_3" is not null and "records"."string_3" <> $1))', bindings: [""] });
   assert.deepEqual(sql('=due == ""'), { sql: 'select * from "records" where (("records"."date_2" is null))', bindings: [] });
@@ -85,13 +91,9 @@ test("an empty field is \"\" in formulas: == \"\" finds no value, != \"\" a valu
 });
 
 test("a filter asks only what its field's slot can answer: a number's or a yes/no's empty is null, and only a list holds a tag", () => {
-  const knex = knexLib({ client: "pg" });
   const variables = { hours: "double", done: "bool", title: "string", tags: "list<string>", state: {}, params: {} };
   // A number's slot is a double and a yes/no's a boolean: neither can be compared with "", which PostgreSQL refuses.
-  const slots = { hours: "number_2", done: "boolean_1", title: "string_1", tags: "json_1" };
-  const sql = (where) => knex("records")
-    .where((builder) => applyPlan(builder, compileWhere(variables, where), { variables: {}, values: {} }, (field) => `records.${slots[field]}`, knex))
-    .toSQL().toNative();
+  const sql = sqlOf(variables, { hours: "number_2", done: "boolean_1", title: "string_1", tags: "json_1" });
   assert.deepEqual(sql('=hours == ""'), { sql: 'select * from "records" where (("records"."number_2" is null))', bindings: [] });
   assert.deepEqual(sql('=done != ""'), { sql: 'select * from "records" where (("records"."boolean_1" is not null))', bindings: [] });
   // An empty yes/no reads as No, as formulas read it: asking for No finds it, asking for Yes doesn't.
@@ -104,16 +106,11 @@ test("a filter asks only what its field's slot can answer: a number's or a yes/n
 });
 
 test("!= finds an empty field as formulas read it: \"\" or 0 differs from any other value, and not from itself", () => {
-  const knex = knexLib({ client: "pg" });
   const variables = { status: "string", hours: "double", done: "bool", contact: "string", state: { pick: "string" }, params: {} };
-  const slots = { status: "string_1", hours: "number_2", done: "boolean_1", contact: "string_3" };
-  const types = { status: "text", hours: "number", done: "yesno", contact: "link" };
   const values = { state: { pick: "" }, params: {} };
-  const sql = (where) => knex("records")
-    .where((builder) => applyPlan(builder, compileWhere(variables, where), { variables, values }, (field) => `records.${slots[field]}`, knex))
-    .toSQL().toNative();
+  const sql = sqlOf(variables, { status: "string_1", hours: "number_2", done: "boolean_1", contact: "string_3" }, { variables, values });
   // What the same formula says of a record with every field empty, as scripts' tests and watches work it out.
-  const empty = Object.fromEntries(Object.entries(types).map(([key, type]) => [key, formulaValue({ type }, null)]));
+  const empty = emptyRecord({ status: "text", hours: "number", done: "yesno", contact: "link" });
   const ofEmpty = (where) => evaluateFormula(variables, where, { ...values, ...empty });
 
   // A record with no status shows as New or Pending: `status != "Resolved"` keeps it, as the formula does.
@@ -145,14 +142,10 @@ test("!= finds an empty field as formulas read it: \"\" or 0 differs from any ot
 // a formula reads an empty field as neither before nor after anything, though it is 0 or "" to arithmetic and ==, so
 // "due before" lists, scripts' tests and watches agree that an undated record isn't due.
 test("an order comparison leaves an empty field out, in formulas as in SQL", () => {
-  const knex = knexLib({ client: "pg" });
   const variables = { hours: "double", due: "string", params: {} };
-  const slots = { hours: "number_2", due: "date_1" };
-  const types = { hours: "number", due: "date" };
-  const sql = (where) => knex("records")
-    .where((builder) => applyPlan(builder, compileWhere(variables, where), { variables, values: { params: {} } }, (field) => `records.${slots[field]}`, knex))
-    .toSQL().toNative().sql;
-  const empty = Object.fromEntries(Object.entries(types).map(([key, type]) => [key, formulaValue({ type }, null)]));
+  const native = sqlOf(variables, { hours: "number_2", due: "date_1" }, { variables, values: { params: {} } });
+  const sql = (where) => native(where).sql;
+  const empty = emptyRecord({ hours: "number", due: "date" });
   const ofEmpty = (where) => evaluateFormula(variables, where, { params: {}, ...empty });
   const where = (text) => `select * from "records" where ${text}`;
 
@@ -183,15 +176,11 @@ test("a 0 typed as -0 is a 0, never an empty field: it compares as any 0 does", 
 });
 
 test("a negated in, contains, comparison or tag finds an empty field as formulas read it", () => {
-  const knex = knexLib({ client: "pg" });
   const variables = { status: "string", hours: "double", due: "string", tags: "list<string>", params: {} };
-  const slots = { status: "string_1", hours: "number_2", due: "date_1", tags: "json_1" };
-  const types = { status: "text", hours: "number", due: "date", tags: "tags" };
-  const sql = (where) => knex("records")
-    .where((builder) => applyPlan(builder, compileWhere(variables, where), { variables, values: { params: {} } }, (field) => `records.${slots[field]}`, knex))
-    .toSQL().toNative().sql;
+  const native = sqlOf(variables, { status: "string_1", hours: "number_2", due: "date_1", tags: "json_1" }, { variables, values: { params: {} } });
+  const sql = (where) => native(where).sql;
   // What the same formula says of a record with every field empty ("", 0, no tags), as scripts' tests and watches work it out.
-  const empty = Object.fromEntries(Object.entries(types).map(([key, type]) => [key, formulaValue({ type }, null)]));
+  const empty = emptyRecord({ status: "text", hours: "number", due: "date", tags: "tags" });
   const ofEmpty = (where) => evaluateFormula(variables, where, { params: {}, ...empty });
   const where = (text) => `select * from "records" where ${text}`;
 
@@ -235,7 +224,6 @@ test("a negated in, contains, comparison or tag finds an empty field as formulas
 });
 
 test("only a \"\" written in the formula finds empty fields: an empty value it reads (a visitor not signed in) finds none", () => {
-  const knex = knexLib({ client: "pg" });
   const variables = { owner: "string", visitor: { signedIn: "bool", email: "string" }, me: { id: "string", name: "string" }, params: { id: "string" } };
   const values = { visitor: { signedIn: false, email: "" }, me: { id: "", name: "" }, params: { id: "" } };
   const sql = (where) => knex("records")
@@ -327,12 +315,8 @@ test("an import skips a file or picture column, which holds a file's name: files
 // formula. A field is never null in a formula, so a where comparing one with null is refused, for screens (the save
 // check's types) and for scripts' and bots' wheres (compileWhere), with what to write instead.
 test("== 0.0 finds an empty number as formulas read it, and a comparison with null is refused", () => {
-  const knex = knexLib({ client: "pg" });
   const variables = { hours: "double", status: "string", params: {} };
-  const slots = { hours: "number_2", status: "string_1" };
-  const sql = (where) => knex("records")
-    .where((builder) => applyPlan(builder, compileWhere(variables, where), { variables, values: { params: {} } }, (field) => `records.${slots[field]}`, knex))
-    .toSQL().toNative();
+  const sql = sqlOf(variables, { hours: "number_2", status: "string_1" }, { variables, values: { params: {} } });
   const ofEmpty = (where) => evaluateFormula(variables, where, { params: {}, hours: formulaValue({ type: "number" }, null), status: "" });
 
   assert.equal(ofEmpty("=hours == 0.0"), true);

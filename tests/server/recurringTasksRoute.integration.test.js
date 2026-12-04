@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { createServer } from "../../server.js";
+import { browser } from "../support/browser.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
@@ -29,34 +30,12 @@ const runtimeEnv = {
 const JSON_API = "application/vnd.api+json";
 const PASSWORD = "Recurring-tasks-route-test-password-2026!";
 
-/** A browser's session with the app: its cookies and CSRF token, kept between requests. */
-function createSession(app) {
-  const cookies = new Map();
-  let csrfToken;
-  return async function request(method, url, payload, contentType = "application/json") {
-    const response = await app.inject({
-      method,
-      url,
-      payload,
-      headers: {
-        ...(payload ? { "content-type": contentType } : {}),
-        cookie: [...cookies].map(([name, value]) => `${name}=${value}`).join("; "),
-        ...(csrfToken ? { "x-csrf-token": csrfToken } : {})
-      }
-    });
-    for (const cookie of response.cookies) cookies.set(cookie.name, cookie.value);
-    const body = response.body ? response.json() : null;
-    if (body?.csrfToken) csrfToken = body.csrfToken;
-    return { status: response.statusCode, body };
-  };
-}
-
 /** Someone registered and signed in: their session and id. */
 async function person(app, knex, label) {
-  const request = createSession(app);
+  const request = browser(app);
   const email = `${label}-${randomUUID()}@example.test`;
   assert.equal((await request("GET", "/api/session")).status, 200);
-  const registered = await request("POST", "/api/register", { email, password: PASSWORD });
+  const registered = await request("POST", "/api/register", { json: { email, password: PASSWORD } });
   assert.equal(registered.status, 201, JSON.stringify(registered.body));
   return { request, id: String((await knex("users").where({ email }).first()).id) };
 }
@@ -74,7 +53,7 @@ test("the recurring tasks route refuses outsiders and keeps a member to their ch
   const ann = await person(app, knex, "ann");
   const ben = await person(app, knex, "ben");
   const cy = await person(app, knex, "cy");
-  const created = await ann.request("POST", "/api/workspaces", { data: { type: "workspaces", attributes: { name: "Routines home" } } }, JSON_API);
+  const created = await ann.request("POST", "/api/workspaces", { json: { data: { type: "workspaces", attributes: { name: "Routines home" } } }, headers: { "content-type": JSON_API } });
   assert.equal(created.status, 200, JSON.stringify(created.body));
   const slug = encodeURIComponent(created.body.data.attributes.slug);
   const homeId = String(created.body.data.id);
@@ -97,7 +76,7 @@ test("the recurring tasks route refuses outsiders and keeps a member to their ch
   const list = (who, query = "") => who.request("GET", `/api/w/${slug}/recurring-tasks${query}`);
 
   // Signed out, or outside the home: nothing.
-  const anonymous = createSession(app);
+  const anonymous = browser(app);
   await anonymous("GET", "/api/session");
   assert.equal((await list({ request: anonymous })).status, 401);
   const outsider = await list(cy);
@@ -115,8 +94,8 @@ test("the recurring tasks route refuses outsiders and keeps a member to their ch
   assert.deepEqual((await list(ben)).body.tasks[0].can, { pause: false, resume: false, edit: false, delete: true });
 
   // The routes behind the list's controls keep their own rules: Ben can't resume Ann's routine, nor reach her diary's.
-  assert.equal((await ben.request("PATCH", `/api/w/${slug}/routines/${weather}`, { enabled: true })).status, 403);
-  assert.equal((await ben.request("PATCH", `/api/w/${slug}/routines/${diary}`, { enabled: false })).status, 404);
+  assert.equal((await ben.request("PATCH", `/api/w/${slug}/routines/${weather}`, { json: { enabled: true } })).status, 403);
+  assert.equal((await ben.request("PATCH", `/api/w/${slug}/routines/${diary}`, { json: { enabled: false } })).status, 404);
   assert.equal((await ben.request("DELETE", `/api/w/${slug}/routines/${diary}`)).status, 404);
   assert.equal(await knex("bot_routines").where({ id: diary }).first().then(Boolean), true, "her diary stays");
 

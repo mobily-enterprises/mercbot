@@ -9,8 +9,8 @@ import AppEmpty from "./AppEmpty.vue";
 import MercbotTooltip from "@/components/mercbot/MercbotTooltip.vue";
 import { groupRows } from "./appLists.js";
 import { bleedsToKeyline, initialOf, itemTap, keepsLeadingSlot, lineCount, listEntries, opensScreen, rowMoves, tickPlace, tickSnackbar, undoWords } from "./appListItems.js";
-import { FIELD_REFERENCE, ICON_PATHS, dayText, emptyOf, isDay, showValue } from "./appRuntime.js";
-import { APP_SCREEN_KEY } from "./screenKeys.js";
+import { FIELD_REFERENCE, ICON_PATHS, dayText, isDay, showValue } from "./appRuntime.js";
+import { useRecordPart } from "./appRecordParts.js";
 import { APP_PANE_KEY, NO_APP_PANE } from "./appPanes.js";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { fileUrl } from "@/components/mercbot/filesApi.js";
@@ -27,22 +27,13 @@ const props = defineProps({
   path: { type: String, required: true }
 });
 
-/** @type {import("../../types.js").ScreenRuntime} */
-const runtime = inject(APP_SCREEN_KEY);
+// The rows a screen's query read, a row's scope and what its steps are sent with, and the empty words, as the record parts
+// have them (appRecordParts.js). A list longer than what's shown (its query's page, 100 unless its limit says) ends with
+// Show more (`hasMore`), which reads the next page into it, and says how many of how many it shows, to a screen reader
+// too as each page comes in.
+const { runtime, queryName, rows, loading, list, hasMore, rowScope, sentRow, empty } = useRecordPart(props);
 /** @type {{ selected: (node: Record<string, any>, record: Record<string, any>) => boolean }} In a list pane beside the item it opens (list-detail), that item is the selected one. */
 const pane = inject(APP_PANE_KEY, NO_APP_PANE);
-const queryName = computed(() => runtime.referenced(props.node.rows));
-const rows = computed(() => (Array.isArray(runtime.data[queryName.value]) ? runtime.data[queryName.value] : []));
-const loading = computed(() => Boolean(queryName.value) && runtime.loading.has(queryName.value));
-const list = computed(() => runtime.lists?.[queryName.value] || { total: null, capped: false, extending: false });
-// A list longer than what's shown (its query's page, 100 unless its limit says) ends with Show more, which reads the next
-// page into it, and says how many of how many it shows, to a screen reader too as each page comes in.
-const hasMore = computed(() => !loading.value && Number.isInteger(list.value.total) && list.value.total > rows.value.length);
-const rowScope = (record) => runtime.rowScope(props.node.rows, record);
-const sentRow = (record) => {
-  const scope = rowScope(record);
-  return scope.table === null ? scope.record : (record?.id ?? null);
-};
 
 // A plain field reference is shown by the field's type (dates, money, links), as a table's cells are.
 function shown(setting, record) {
@@ -202,7 +193,6 @@ function undoLast() {
   undo.open = false;
   runtime.run(`${props.path}/${undo.place}`, { row: undo.row });
 }
-const empty = computed(() => emptyOf(runtime, queryName.value, props.node.empty));
 </script>
 
 <template>
@@ -357,7 +347,6 @@ const empty = computed(() => emptyOf(runtime, queryName.value, props.node.empty)
       <p class="app-list__count mb-text-12 text-on-surface-variant" role="status" aria-live="polite">{{ rows.length }} of {{ list.total }}</p>
       <v-btn variant="text" prepend-icon="$expand" class="app-list__more" v-pending="list.extending" @click="!list.extending && runtime.showMore(queryName)">Show more</v-btn>
     </div>
-    <p v-else-if="!loading && list.total !== null && list.total > rows.length" class="mb-text-12 text-on-surface-variant mt-2 mb-0">The first {{ rows.length }} of {{ list.total }}.</p>
     <p v-else-if="!loading && list.capped" class="mb-text-12 text-on-surface-variant mt-2 mb-0">There are more. Only the {{ EVERY_GROUPS }} soonest are shown.</p>
     <!-- Over the page as every app snackbar is, above a phone's navigation bar and a FAB by the frame's variable
          (--app-snackbar-bottom, useAppPanes.js), 8px clear; Vuetify keeps it clear of the home bar itself. -->
@@ -466,13 +455,13 @@ const empty = computed(() => emptyOf(runtime, queryName.value, props.node.empty)
 .app-list__action--labelled {
   padding-inline: 16px;
 }
-/* A row that comes fades in; one that leaves fades out of the flow as the rows under it close up (the list's own FLIP
-   slides them, and a row that changes group); transform and opacity only; with reduced motion each jumps. */
 /* A row stops at 840px (Material 3's widest body column), so on a wide window its actions stay near its words. */
 .app-list__items {
   position: relative;
   max-width: 840px;
 }
+/* A row that comes fades in; one that leaves fades out of the flow as the rows under it close up (the list's own FLIP
+   slides them, and a row that changes group); transform and opacity only; with reduced motion each jumps. */
 .app-list-row-enter-active,
 .app-list-row-leave-active {
   transition: opacity 200ms linear;

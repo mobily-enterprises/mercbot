@@ -30,6 +30,14 @@ const modelCall = createMeteredFetch({}, "stand-in");
 const callCosting = (nano) =>
   modelCall(`data:application/json,${encodeURIComponent(JSON.stringify({ usage: { prompt_tokens: Math.round(nano), completion_tokens: 0 } }))}`);
 const isDiscussion = (prompt) => String(prompt ?? "").startsWith("(A discussion");
+/** A promise held until its `release()`: a turn kept talking while the test does something meanwhile. */
+function holding() {
+  let release;
+  const held = new Promise((resolve) => {
+    release = resolve;
+  });
+  return { held, release };
+}
 const seatsOf = async (knex, chatId) => (await knex("chat_bots").where({ conversation_id: chatId }).orderBy("position")).map((row) => ({ id: String(row.id), botId: String(row.bot_id) }));
 
 /**
@@ -88,10 +96,14 @@ async function setup(context, { notices } = {}) {
   }
   const said = async (chatId) => (await kit.knex("messages").where({ conversation_id: chatId, role: "bot", kind: "text" }).orderBy("id"))
     .map((row) => ({ bot: String(row.author_bot_id), text: row.body.text, discussion: row.body.discussion, round: row.body.round, answers: row.body.answers }));
+  /** Until the first turn has started. */
+  const firstTurn = async () => {
+    while (!turns.length) await new Promise((resolve) => setImmediate(resolve));
+  };
   /** The card as a page reads it now: the chat's newest page, as the person reads it. */
   const shown = async (chatId, cardId, person) =>
     (await kit.records.messages.timeline(chatId, {}, as(person))).messages.find((message) => message.id === String(cardId)).body;
-  return { ...kit, other, discussions: kit.turns.discussions, meter, spent, estimates, turns, steer, homeId, pat, kim, lee, ada, bo, cy, owner, as, chatOf, chat, propose, cardOf, press, said, shown };
+  return { ...kit, other, discussions: kit.turns.discussions, meter, spent, estimates, turns, steer, homeId, pat, kim, lee, ada, bo, cy, owner, as, chatOf, chat, propose, cardOf, press, said, shown, firstTurn };
 }
 
 test("a discussion needs two bots, the chat's person and a question, and is proposed with what it may cost", async (context) => {
@@ -220,16 +232,13 @@ test("the server's cap stops it mid-round, before a turn that could pass it", as
 });
 
 test("Stop ends it for its person or a manager, and the bots then answer what was written meanwhile", async (context) => {
-  const { pat, kim, lee, ada, bo, turns, steer, as, chatOf, chat, propose, cardOf, drain, said } = await setup(context);
+  const { pat, kim, lee, ada, bo, turns, steer, as, chatOf, chat, propose, cardOf, drain, said, firstTurn } = await setup(context);
   const kitchen = await chatOf([ada, bo], [pat, kim, lee]);
   const card = await propose(kitchen, kim, "Tiles or wood?");
-  let release;
-  const held = new Promise((resolve) => {
-    release = resolve;
-  });
+  const { held, release } = holding();
   steer.script = (bot, prompt) => (bot.name === "Ada" && prompt.startsWith("(A discussion") ? held.then(() => "Ada: tiles.") : `${bot.name} here.`);
   await chat.startDiscussion(kitchen, card.id, { rounds: 2 }, as(kim));
-  while (!turns.length) await new Promise((resolve) => setImmediate(resolve));
+  await firstTurn();
 
   // Lee writes to Bo meanwhile: Bo's run is the discussion's, so the message waits.
   const sent = await chat.sendMessage(kitchen, { text: "Bo, can you check the shop's hours?" }, as(lee));
@@ -257,17 +266,14 @@ test("Stop ends it for its person or a manager, and the bots then answer what wa
 });
 
 test("a bot still answering refuses the press and keeps the others free; Cancel ends a proposed card, only its person's", async (context) => {
-  const { pat, kim, turns, steer, as, chatOf, chat, propose, cardOf, press, drain } = await setup(context);
+  const { pat, kim, turns, steer, as, chatOf, chat, propose, cardOf, press, drain, firstTurn } = await setup(context);
   const kitchen = await chatOf();
-  let release;
-  const held = new Promise((resolve) => {
-    release = resolve;
-  });
+  const { held, release } = holding();
   steer.script = (bot, prompt) => (prompt ? `${bot.name}: a point.` : held.then(() => `${bot.name} here.`));
   const card = await propose(kitchen, kim, "Repaint?");
   const sent = await chat.sendMessage(kitchen, { text: "Bo, are you there?" }, as(kim));
   const replying = chat.reply(kitchen, { afterMessageId: sent.messages.at(-1).id }, undefined, as(kim));
-  while (!turns.length) await new Promise((resolve) => setImmediate(resolve));
+  await firstTurn();
   await assert.rejects(chat.startDiscussion(kitchen, card.id, {}, as(kim)), { statusCode: 409, code: "bots_discussion_busy", message: "Bo is still answering. Try again once it has." });
   assert.equal((await cardOf(card.id)).status, "proposed", "the card waits");
   release();
@@ -285,20 +291,17 @@ test("a bot still answering refuses the press and keeps the others free; Cancel 
 });
 
 test("a discussion counts only its own turns: the person's other work with its bots meanwhile doesn't bring its cap nearer", async (context) => {
-  const { kim, ada, bo, turns, steer, spent, as, chatOf, chat, propose, cardOf, drain } = await setup(context);
+  const { kim, ada, bo, turns, steer, spent, as, chatOf, chat, propose, cardOf, drain, firstTurn } = await setup(context);
   const kitchen = await chatOf([ada, bo]);
   const elsewhere = await chatOf([ada], [kim]);
   const card = await propose(kitchen, kim, "Tiles or wood?");
   const { choices } = await cardOf(card.id);
-  let release;
-  const held = new Promise((resolve) => {
-    release = resolve;
-  });
+  const { held, release } = holding();
   // Kim's other work with Ada costs twice what the whole discussion may.
   steer.cost = (_bot, prompt) => (isDiscussion(prompt) ? 1000 : 2 * choices[0].upToNano);
   steer.script = (bot, prompt) => (bot.name === "Ada" && isDiscussion(prompt) ? held.then(() => "Ada: tiles.") : `${bot.name}: sure.`);
   await chat.startDiscussion(kitchen, card.id, { rounds: 1 }, as(kim));
-  while (!turns.length) await new Promise((resolve) => setImmediate(resolve));
+  await firstTurn();
 
   const sent = await chat.sendMessage(elsewhere, { text: "Ada, what's for dinner?" }, as(kim));
   const answer = await chat.reply(elsewhere, { afterMessageId: sent.messages.at(-1).id }, undefined, as(kim));
@@ -366,7 +369,7 @@ const HEARTBEAT_MS = RUN_LIMITS.heartbeatMs;
 const LEASE_MS = RUN_LIMITS.staleSeconds * 1000 + RUN_LIMITS.heartbeatMs;
 
 test("Stop during a turn ends it at the round's next heartbeat, which renews the card's lease while the round runs", async (context) => {
-  const { knex, kim, lee, ada, bo, turns, steer, as, chatOf, chat, propose, cardOf, drain, said, shown } = await setup(context);
+  const { knex, kim, lee, ada, bo, turns, steer, as, chatOf, chat, propose, cardOf, drain, said, shown, firstTurn } = await setup(context);
   const kitchen = await chatOf([ada, bo], [kim, lee]);
   const card = await propose(kitchen, kim, "Tiles or wood?");
   const clock = moduleClock(context, DISCUSSIONS);
@@ -395,7 +398,7 @@ test("Stop during a turn ends it at the round's next heartbeat, which renews the
     }, { once: true });
   });
   await chat.startDiscussion(kitchen, card.id, { rounds: 1 }, as(kim));
-  while (!turns.length) await new Promise((resolve) => setImmediate(resolve));
+  await firstTurn();
 
   // Three heartbeats while Ada talks: each renews the lease, a whole lease from the database's now.
   const ends = [(await cardOf(card.id)).leaseUntil];
@@ -426,7 +429,7 @@ test("Stop during a turn ends it at the round's next heartbeat, which renews the
 });
 
 test("a server that stops hands its round over: the turn in progress stops, another server carries the round on from that turn, and the card never reads as interrupted", async (context) => {
-  const { knex, kim, ada, bo, turns, steer, as, chatOf, chat, propose, cardOf, drain, said, shown, discussions, other } =
+  const { knex, kim, ada, bo, turns, steer, as, chatOf, chat, propose, cardOf, drain, said, shown, discussions, other, firstTurn } =
     await setup(context, { notices: sharedNotices() });
   const kitchen = await chatOf([ada, bo]);
   const card = await propose(kitchen, kim, "Tiles or wood?");
@@ -437,7 +440,7 @@ test("a server that stops hands its round over: the turn in progress stops, anot
   const carrying = other.turns.discussions.startCarryingOn();
   context.after(() => carrying.drain());
   await chat.startDiscussion(kitchen, card.id, { rounds: 1 }, as(kim));
-  while (!turns.length) await new Promise((resolve) => setImmediate(resolve));
+  await firstTurn();
 
   const stopping = performance.now();
   await discussions.startCarryingOn().drain();

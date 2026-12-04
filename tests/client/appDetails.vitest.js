@@ -27,39 +27,42 @@ const { default: AppDetailsPanel } = await import("../../src/components/apps/App
 
 const loaded = { app: { id: "1", slug: "orders", name: "Orders" }, definition: { screens: {} }, version: { number: 3 } };
 
+/** The panel's HTML for `loaded` in home casa, once `prefetch` (when given) has done with the panel's own state what it would. */
+function panel(props = {}, prefetch = null) {
+  const app = createSSRApp({ render: () => h(AppDetailsPanel, { loaded, home: "casa", ...props }) });
+  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+  if (prefetch) {
+    app.mixin({
+      async serverPrefetch() {
+        if (this.$.type === AppDetailsPanel) await prefetch(this.$.setupState);
+      }
+    });
+  }
+  return renderToString(app);
+}
+
 describe("an app's older versions", () => {
   it("takes away the alert of a page that didn't load once a later one does", async () => {
     api.older = [
       async () => { throw new Error("The versions couldn't be read."); },
       async () => ({ versions: [{ id: "2", number: 2 }], more: false })
     ];
-    const app = createSSRApp({ render: () => h(AppDetailsPanel, { loaded, home: "casa" }) });
-    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
     const seen = [];
-    app.mixin({
-      async serverPrefetch() {
-        if (this.$.type !== AppDetailsPanel) return;
-        const setup = this.$.setupState;
-        // The first page of versions, which the panel reads as it opens.
-        await vi.waitFor(() => expect(setup.versions.map((version) => version.id)).toEqual(["3"]));
-        await setup.olderVersions();
-        seen.push(setup.problem);
-        await setup.olderVersions();
-        seen.push(setup.problem);
-      }
+    const html = await panel({}, async (setup) => {
+      // The first page of versions, which the panel reads as it opens.
+      await vi.waitFor(() => expect(setup.versions.map((version) => version.id)).toEqual(["3"]));
+      await setup.olderVersions();
+      seen.push(setup.problem);
+      await setup.olderVersions();
+      seen.push(setup.problem);
     });
-    const html = await renderToString(app);
     expect(seen).toEqual(["The versions couldn't be read.", ""]);
     expect(html).not.toContain("couldn&#39;t be read");
   });
 });
 
 describe("an app's look", () => {
-  const rendered = (canManage) => {
-    const app = createSSRApp({ render: () => h(AppDetailsPanel, { loaded: { ...loaded, canManage }, home: "casa" }) });
-    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-    return renderToString(app);
-  };
+  const rendered = (canManage) => panel({ loaded: { ...loaded, canManage } });
 
   it("is changed by the home's owners and admins, and a member is told who can, as the server says", async () => {
     const owner = await rendered(true);
@@ -74,68 +77,42 @@ describe("an app's look", () => {
 describe("an app's details that couldn't load", () => {
   it("says so with Try again, which reads them again", async () => {
     api.first = [async () => { throw Object.assign(new Error("Request failed with status 502."), { status: 502 }); }];
-    const app = createSSRApp({ render: () => h(AppDetailsPanel, { loaded, home: "casa" }) });
-    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
     const seen = [];
-    app.mixin({
-      async serverPrefetch() {
-        if (this.$.type !== AppDetailsPanel) return;
-        const setup = this.$.setupState;
-        await vi.waitFor(() => expect(setup.problem).not.toBe(""));
-        seen.push([setup.problem, Boolean(setup.retry)]);
-        await setup.tryAgain();
-        seen.push([setup.problem, setup.versions.map((version) => version.id)]);
-      }
+    await panel({}, async (setup) => {
+      await vi.waitFor(() => expect(setup.problem).not.toBe(""));
+      seen.push([setup.problem, Boolean(setup.retry)]);
+      await setup.tryAgain();
+      seen.push([setup.problem, setup.versions.map((version) => version.id)]);
     });
-    await renderToString(app);
     expect(seen).toEqual([["Request failed with status 502.", true], ["", ["3"]]]);
   });
 
   it("shows Try again beside what didn't load", async () => {
     api.first = [async () => { throw Object.assign(new Error("Details couldn't load."), { status: 502 }); }];
-    const app = createSSRApp({ render: () => h(AppDetailsPanel, { loaded, home: "casa" }) });
-    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-    app.mixin({
-      async serverPrefetch() {
-        if (this.$.type === AppDetailsPanel) await vi.waitFor(() => expect(this.$.setupState.problem).not.toBe(""));
-      }
-    });
-    const html = await renderToString(app);
+    const html = await panel({}, (setup) => vi.waitFor(() => expect(setup.problem).not.toBe("")));
     expect(html).toMatch(/data-testid="app-details-problem"[\s\S]*Details couldn&#39;t load\.[\s\S]*Try again/u);
   });
 
   it("shows its versions' shape while they load, never an empty tab", async () => {
     api.first = [() => new Promise(() => {})];
-    const app = createSSRApp({ render: () => h(AppDetailsPanel, { loaded, home: "casa" }) });
-    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-    app.mixin({
-      serverPrefetch() {
-        if (this.$.type === AppDetailsPanel) this.$.setupState.tab = "versions";
-      }
+    const html = await panel({}, (setup) => {
+      setup.tab = "versions";
     });
-    const html = await renderToString(app);
     expect(html).toContain("v-skeleton-loader");
   });
 });
-
 
 // Pinning from the app itself (UX pass): its details offer Pin to sidebar, as BotApp Center's tile menu does, and say so.
 describe("pinning an app from its details", () => {
   it("pins it to the sidebar after the person's other pins, and says so", async () => {
     vi.stubGlobal("window", { dispatchEvent: () => true });
     const said = [];
-    const app = createSSRApp({ render: () => h(AppDetailsPanel, { loaded, home: "casa", onSaid: (message) => said.push(message) }) });
-    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
     let setupState = null;
-    app.mixin({
-      async serverPrefetch() {
-        if (this.$.type !== AppDetailsPanel) return;
-        setupState = this.$.setupState;
-        await vi.waitFor(() => expect(setupState.pins).toEqual(["9"]));
-      }
-    });
     try {
-      const html = await renderToString(app);
+      const html = await panel({ onSaid: (message) => said.push(message) }, async (setup) => {
+        setupState = setup;
+        await vi.waitFor(() => expect(setup.pins).toEqual(["9"]));
+      });
       expect(html).toContain("Pin to sidebar");
       await setupState.togglePin();
       expect([api.setPins, said]).toEqual([[["9", "1"]], ["Orders is pinned to the sidebar."]]);

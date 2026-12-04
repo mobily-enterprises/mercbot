@@ -4,6 +4,7 @@ import { createVuetify } from "vuetify";
 import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
+import { nextTurn } from "./settle.js";
 
 // BotApp Center in use (D-35): a change that fails says the page's own sentence when the connection was lost, never the
 // transport's words, and the server's when it refused; the first-use "Create an app" tile and each table of My data are
@@ -90,7 +91,7 @@ describe("BotApp Center from the keyboard", () => {
     server.tables = [{ id: "t1", key: "orders", label: "Orders", fields: [], count: 3, usedBy: [] }];
     const html = await page("data", async (setup) => {
       setup.loadTables();
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await nextTurn();
     });
     expect(html).toMatch(/<a[^>]*href="\/w\/home\/apps\/data\/orders"[^>]*>Orders<\/a>/u);
   });

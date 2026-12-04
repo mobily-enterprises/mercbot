@@ -2,7 +2,6 @@ import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { after } from "node:test";
@@ -11,6 +10,7 @@ import puppeteer from "puppeteer-core";
 import { createBrowserState } from "../../packages/computer/src/server/browserState.js";
 import { createComputerManager } from "../../packages/computer/src/server/computerManager.js";
 import { program } from "../../packages/computer/src/server/desktop.js";
+import { freePort } from "./freePort.mjs";
 import { testServerEnv } from "./testEnv.mjs";
 
 // A bot's computer woken on servers of its own with a real Chromium (D-19, the restoredTabsChrome tests): each server is
@@ -26,13 +26,6 @@ const CHROMIUM = chromium.executablePath();
 export const missing = !XVFB ? "Xvfb isn't installed" : !X11VNC ? "x11vnc isn't installed"
   : !existsSync(CHROMIUM) ? "Playwright's Chromium isn't installed (npx playwright install chromium)" : "";
 export const BOT = "41";
-
-const freePort = () => new Promise((resolve, reject) => {
-  const probe = net.createServer().once("error", reject).listen(0, "127.0.0.1", () => {
-    const { port } = probe.address();
-    probe.close(() => resolve(port));
-  });
-});
 
 /**
  * A site on this machine: each page is titled with its address, and /shop/ sets a cookie. A page is the same at any query

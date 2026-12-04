@@ -12,6 +12,15 @@ const KEY = appKey("k");
 // Bot 3's turn for person 7 in its private chat 5 of home 1, its seat there 11.
 const SEAT = Object.freeze({ id: "3", workspace_id: "1", user_id: "7", chat_id: "5", chat_bot_id: "11", chat: { id: "5", kind: "private" } });
 
+/** The turn's tools, with Pat's Google Calendar connected, whose key `accessToken` hands over (a new one each time). */
+function calendarTools(accessToken = async () => accessOf("k")) {
+  const integrations = {
+    reachableAccounts: async () => [{ id: "1", pluginId: "google-calendar", name: "", label: "pat@example.com", status: "connected" }],
+    connections: { accessToken }
+  };
+  return buildTools(turnDoubles({ approvals: {}, computer: null, integrations, seat: SEAT })).tools;
+}
+
 // The rest of reading calendars (D-42), against stand-ins for Google's and Graph's APIs.
 function fakeApi(context, routes) {
   const calls = [];
@@ -61,11 +70,7 @@ test("availability merges busy times across calendars and gives the free gaps be
       return [200, { items: events.filter((event) => !words || `${event.summary} ${event.description || ""} ${event.location || ""}`.toLowerCase().includes(words)) }];
     }
   });
-  const integrations = {
-    reachableAccounts: async () => [{ id: "1", pluginId: "google-calendar", name: "", label: "pat@example.com", status: "connected" }],
-    connections: { accessToken: async () => accessOf("k") }
-  };
-  const { tools } = buildTools(turnDoubles({ approvals: {}, computer: null, integrations, seat: SEAT }));
+  const tools = calendarTools();
   const result = await tools.calendarInfo.execute({ action: "availability", from: "2026-11-04T08:00", to: "2026-11-04T14:00", timezone: "Australia/Perth" });
   assert.equal(result.sayTimesAs, "Perth time");
   assert.deepEqual(result.busy, [{ from: "2026-11-04T09:00+08:00", to: "2026-11-04T10:00+08:00" }, { from: "2026-11-04T12:30+08:00", to: "2026-11-04T13:30+08:00" }]);
@@ -83,6 +88,18 @@ test("availability merges busy times across calendars and gives the free gaps be
   assert.deepEqual(searched, ["lunch"], "the words go to Google, which reads only the events that have them");
 });
 
+// A primary calendar left on UTC under any of its names (UTC, GMT, Zulu) hasn't been given a zone: the person's own is
+// used, so their times are never said in UTC.
+test("a primary calendar on Zulu time gives the person's own zone, as one on UTC does", async (context) => {
+  fakeApi(context, {
+    "/calendarList": [200, { items: [{ id: "primary", primary: true, timeZone: "Zulu" }] }],
+    "/calendars/primary/events": [200, { items: [{ id: "a", summary: "Standup", start: { dateTime: "2026-11-04T09:00:00+08:00" }, end: { dateTime: "2026-11-04T09:30:00+08:00" } }] }]
+  });
+  const tools = calendarTools();
+  const result = await tools.calendarInfo.execute({ action: "availability", from: "2026-11-04T08:00", to: "2026-11-04T10:00", timezone: "Australia/Perth" });
+  assert.deepEqual([result.sayTimesAs, result.busy], ["Perth time", [{ from: "2026-11-04T09:00+08:00", to: "2026-11-04T09:30+08:00" }]]);
+});
+
 // A calendar with more events than one read takes: availability and search say the list ends early, so the bot never
 // calls a time free, or an event missing, because of where the read stopped.
 test("availability and search over a calendar read incomplete say so", async (context) => {
@@ -90,11 +107,7 @@ test("availability and search over a calendar read incomplete say so", async (co
     "/calendarList": [200, { items: [{ id: "primary", primary: true, timeZone: "Australia/Perth" }] }],
     "/calendars/primary/events": [200, { items: [{ id: "a", summary: "Standup", start: { dateTime: "2026-11-04T09:00:00+08:00" }, end: { dateTime: "2026-11-04T09:15:00+08:00" } }], nextPageToken: "more" }]
   });
-  const integrations = {
-    reachableAccounts: async () => [{ id: "1", pluginId: "google-calendar", name: "", label: "pat@example.com", status: "connected" }],
-    connections: { accessToken: async () => accessOf("k") }
-  };
-  const { tools } = buildTools(turnDoubles({ approvals: {}, computer: null, integrations, seat: SEAT }));
+  const tools = calendarTools();
   const free = await tools.calendarInfo.execute({ action: "availability", from: "2026-11-01T00:00", to: "2027-11-01T00:00", timezone: "Australia/Perth" });
   assert.match(free.howToAnswer, /more events in that stretch than could be read.*never call a time free/u);
   const found = await tools.calendarInfo.execute({ action: "search", words: "dentist", from: "2026-11-01T00:00", to: "2027-11-01T00:00", timezone: "Australia/Perth" });
@@ -136,11 +149,7 @@ test("a busy calendar is the tool's answer: when to try again, and not to keep t
   // (the calendars' own zone), without reading the events too.
   const calls = fakeApi(context, { "/calendarList": [429, { error: { message: "Rate Limit Exceeded" } }] });
   const access = accessOf("k", { app: "Google Calendar" });
-  const integrations = {
-    reachableAccounts: async () => [{ id: "1", pluginId: "google-calendar", name: "", label: "pat@example.com", status: "connected" }],
-    connections: { accessToken: async () => access }
-  };
-  const { tools } = buildTools(turnDoubles({ approvals: {}, computer: null, integrations, seat: SEAT }));
+  const tools = calendarTools(async () => access);
   const result = await tools.calendarInfo.execute({ action: "availability", from: "2026-11-04T08:00", to: "2026-11-04T14:00", timezone: "Australia/Perth" });
   assert.equal(
     result.error,
@@ -157,11 +166,7 @@ test("calendar_info's sync calls reach the named Google account, and say what a 
     "/events/watch": [200, { id: "ch-1", resourceId: "res-1", expiration: String(Date.UTC(2030, 2, 12)) }],
     "/channels/stop": [200, {}]
   });
-  const integrations = {
-    reachableAccounts: async () => [{ id: "1", pluginId: "google-calendar", name: "", label: "pat@example.com", status: "connected" }],
-    connections: { accessToken: async () => accessOf("k") }
-  };
-  const { tools } = buildTools(turnDoubles({ approvals: {}, computer: null, integrations, seat: SEAT }));
+  const tools = calendarTools();
   const info = (input) => tools.calendarInfo.execute({ account: "pat@example.com", calendarId: "swim@group", timezone: "UTC", ...input });
   assert.deepEqual(await info({ action: "changes", syncToken: "t1" }), {
     account: "pat@example.com",
@@ -211,11 +216,7 @@ test("calendar_info's sync calls reach a named Outlook account as they reach a G
 // An app keeping a Google calendar in sync (D-215) opens and stops Google's notices from its scripts; a bot never does,
 // so no chat can point a calendar's notices at an address of its choosing or stop the app's own.
 test("a bot's calendar tool has no watch or stop: those are an app's scripts' alone", () => {
-  const integrations = {
-    reachableAccounts: async () => [{ id: "1", pluginId: "google-calendar", name: "", label: "pat@example.com", status: "connected" }],
-    connections: { accessToken: async () => accessOf("k") }
-  };
-  const { tools } = buildTools(turnDoubles({ approvals: {}, computer: null, integrations, seat: SEAT }));
+  const tools = calendarTools();
   const schema = tools.calendarInfo.inputSchema;
   for (const action of ["watch", "stop"]) assert.equal(schema.safeParse({ action, timezone: "UTC" }).success, false, action);
   assert.equal(schema.safeParse({ action: "changes", timezone: "UTC" }).success, true, "reading what changed is a read like the others");

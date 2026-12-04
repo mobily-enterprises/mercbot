@@ -102,6 +102,20 @@ async function labHome(context, slug, { key, records, extras } = {}) {
   return { ...home, knex, cleanup, capability, template, ctx, app, rows, add, appRow, shown, botRecords };
 }
 
+/** Kim, a new member of the lab's home (not an owner or admin): her id, her call options and her data gate ctx. */
+async function memberKim(lab) {
+  const stamp = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
+  const [kim] = await lab.knex("users").insert({ auth_provider: "test", auth_provider_user_sid: `kim-${stamp}`, email: `kim-${stamp}@example.com`, username: `kim${stamp}`, display_name: "Kim" }).returning("id");
+  const kimId = String(kim.id);
+  lab.cleanup.after(() => lab.knex("users").where({ id: kimId }).del());
+  await lab.knex("workspace_memberships").insert({ workspace_id: lab.workspaceId, user_id: kimId, role_sid: "member", status: "active" });
+  const options = lab.memberOptions(kimId, lab.workspace, { role: "member", permissions: [] });
+  return { kimId, options, ctx: { options, actor: { type: "person", id: kimId, name: "Kim" }, via: { kind: "data" } } };
+}
+
+/** The Builder's tools in a chat on `call`'s behalf, as the Builder has them. */
+const builderTools = (lab, call) => buildAppTools({ apps: lab.capability, directory: lab.botRecords.directory, call, botId: "1", conversationId: null, userId: null, isBuilder: true, after: [], attempted: [], via: null, postLead: async () => {}, attempt: async () => ({ status: "waiting_for_approval" }) });
+
 test("an install marks every upgrade its template has as done", async (context) => {
   const cleanup = cleanupStack(context);
   const home = await appsHome(cleanup, { slug: "upg-install" });
@@ -202,11 +216,21 @@ test("a second step that fails undoes the first step and the whole update, namin
 
 test("a copy of more than 10,000 records is refused in words, and nothing is copied", async (context) => {
   const lab = await labHome(context, "upg-cap");
-  const api = await lab.capability.anyapi.instanceFor(lab.workspaceId);
   const tables = await lab.capability.registry.loadTables(lab.options);
   const old = tables.find((table) => table.key === "lab_old_items");
   const title = old.fields.find((field) => field.key === "title");
-  await api.resources[old.id].postMany({ data: Array.from({ length: 10001 }, (_, index) => ({ [title.id]: `Item ${index}` })), returning: "minimal" }, { includeObsolete: true });
+  // 10,001 old items, "Item 0" to "Item 10000", in one statement, as AnyAPI stores a record: its id as its logical id and
+  // its title in the title's place. Through AnyAPI's postMany, which checks each record, they took 3.4 s.
+  const { tenant_id: tenant, slot_column: slot } = await lab.knex("any_field_configs")
+    .join("any_resource_configs", "any_resource_configs.id", "any_field_configs.resource_config_id")
+    .where({ "any_resource_configs.resource": old.id, "any_field_configs.field_name": title.id })
+    .first("any_resource_configs.tenant_id", "any_field_configs.slot_column");
+  await lab.knex.raw(
+    `insert into any_records (id, logical_id, tenant_id, resource, ??, created_at, updated_at)
+     select id, id::text, ?, ?, 'Item ' || n, now(), now() from (select nextval('any_records_id_seq') as id, n from generate_series(0, 10000) as n) as made`,
+    [slot, tenant, old.id]
+  );
+  assert.equal((await lab.capability.gate.grandTotal(lab.ctx, "lab_old_items")).count, 10001, "the old items, as the gate reads them");
   lab.template.upgrades = [{ id: "all", note: "Everything moves.", steps: [{ copy: { from: "lab_old_items", to: "lab_things", values: { name: "title" } } }] }];
   const error = await lab.capability.updateFromTemplate(lab.ctx, lab.app.slug).catch((thrown) => thrown);
   assert.equal(error.code, "apps_template_upgrade_failed");
@@ -223,13 +247,8 @@ test("an upgrade keeps to its home and to private tables the person may not chan
   await lab.capability.updateFromTemplate(lab.ctx, lab.app.slug);
   assert.deepEqual((await other.rows("lab_things")).map((thing) => thing.place), [null], "another home's records are its own");
   // A member who may not change a private table can't upgrade it: refused, and nothing changes.
-  const stamp = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
-  const [kim] = await lab.knex("users").insert({ auth_provider: "test", auth_provider_user_sid: `kim-${stamp}`, email: `kim-${stamp}@example.com`, username: `kim${stamp}`, display_name: "Kim" }).returning("id");
-  const kimId = String(kim.id ?? kim);
-  lab.cleanup.after(() => lab.knex("users").where({ id: kimId }).del());
-  await lab.knex("workspace_memberships").insert({ workspace_id: lab.workspaceId, user_id: kimId, role_sid: "member", status: "active" });
+  const { ctx: asKim } = await memberKim(lab);
   await lab.capability.registry.chooseAccess(lab.ctx.actor, "lab_things", { read: "everyone", change: "managers" }, lab.options);
-  const asKim = { options: lab.memberOptions(kimId, lab.workspace, { role: "member", permissions: [] }), actor: { type: "person", id: kimId, name: "Kim" }, via: { kind: "data" } };
   await lab.add("lab_things", { name: "Tea" });
   const refused = await lab.capability.gate.upgrade(asKim, PLACES.steps).catch((thrown) => thrown);
   assert.deepEqual([refused.code, refused.params.why], ["apps_upgrade_step_failed", "Lab things is private: only owners and admins can change its records."]);
@@ -429,8 +448,7 @@ test("the Builder's template_update, when an upgrade fails, says nothing changed
   await lab.add("lab_old_items", { title: "Jam" });
   lab.template.upgrades = [CODES];
   lab.template.definition = { home: "main", screens: { main: { content: [{ type: "text", value: "Lab, improved" }] } } };
-  const tools = buildAppTools({ apps: lab.capability, directory: lab.botRecords.directory, call: lab.options, botId: "1", conversationId: null, userId: null, isBuilder: true, after: [], attempted: [], via: null, postLead: async () => {}, attempt: async () => ({ status: "waiting_for_approval" }) });
-  const answer = await tools.templateUpdate.execute({ app: lab.app.slug }, {});
+  const answer = await builderTools(lab, lab.options).templateUpdate.execute({ app: lab.app.slug }, {});
   assert.deepEqual([answer.status, answer.next], [
     "nothing changed: an upgrade failed",
     "Nothing changed: the app, its screens and its records are as they were. A failed update never makes an app a fork: " +
@@ -446,8 +464,7 @@ test("the Builder's app_data_upgrade runs the steps on the app's tables, a dry r
   const lab = await labHome(context, "upg-tool", { records: "real" });
   await lab.add("lab_things", { name: "Milk" });
   await lab.add("lab_things", { name: "Rice" });
-  const tools = (call) => buildAppTools({ apps: lab.capability, directory: lab.botRecords.directory, call, botId: "1", conversationId: null, userId: null, isBuilder: true, after: [], attempted: [], via: null, postLead: async () => {}, attempt: async () => ({ status: "waiting_for_approval" }) });
-  const run = (call, input) => tools(call).appDataUpgrade.execute(input, {});
+  const run = (call, input) => builderTools(lab, call).appDataUpgrade.execute(input, {});
   const steps = [{ fill: { table: "lab_things", field: "place", value: "Pantry" } }];
   const dry = await run(lab.options, { app: lab.app.slug, steps, dry_run: true });
   assert.deepEqual([dry.status, dry.dryRun, dry.steps], ["dry run: nothing changed", true, [{ fill: "Lab things: Place", filled: 2 }]]);
@@ -460,12 +477,7 @@ test("the Builder's app_data_upgrade runs the steps on the app's tables, a dry r
   const outside = await run(lab.options, { app: lab.app.slug, steps: [{ fill: { table: "elsewhere", field: "name", value: "x" } }] });
   assert.equal(outside.error, "These steps can't run on this home's tables: step 1: Elsewhere isn't one of Lab upg-tool's tables, so this can't change it.");
   // A member who can't manage the app is refused, dry run or not.
-  const stamp = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
-  const [kim] = await lab.knex("users").insert({ auth_provider: "test", auth_provider_user_sid: `kim-${stamp}`, email: `kim-${stamp}@example.com`, username: `kim${stamp}`, display_name: "Kim" }).returning("id");
-  const kimId = String(kim.id ?? kim);
-  lab.cleanup.after(() => lab.knex("users").where({ id: kimId }).del());
-  await lab.knex("workspace_memberships").insert({ workspace_id: lab.workspaceId, user_id: kimId, role_sid: "member", status: "active" });
-  const asKim = lab.memberOptions(kimId, lab.workspace, { role: "member", permissions: [] });
+  const { options: asKim } = await memberKim(lab);
   const refused = await run(asKim, { app: lab.app.slug, steps, dry_run: true });
   assert.equal(refused.error, "Only the home's owners and admins can move an app's records: ask one of them to.");
 });
@@ -478,12 +490,7 @@ const MINE = Object.freeze({ id: "mine", note: "Each thing is its maker's own.",
 /** The lab's next version, whose things are each person's own, and Kim, a member, beside Pat (`how`: labHome's). */
 async function personalLab(context, slug, how = {}) {
   const lab = await labHome(context, slug, how);
-  const stamp = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
-  const [kim] = await lab.knex("users").insert({ auth_provider: "test", auth_provider_user_sid: `kim-${stamp}`, email: `kim-${stamp}@example.com`, username: `kim${stamp}`, display_name: "Kim" }).returning("id");
-  const kimId = String(kim.id ?? kim);
-  lab.cleanup.after(() => lab.knex("users").where({ id: kimId }).del());
-  await lab.knex("workspace_memberships").insert({ workspace_id: lab.workspaceId, user_id: kimId, role_sid: "member", status: "active" });
-  const asKim = { options: lab.memberOptions(kimId, lab.workspace, { role: "member", permissions: [] }), actor: { type: "person", id: kimId, name: "Kim" }, via: { kind: "data" } };
+  const { kimId, ctx: asKim } = await memberKim(lab);
   const release = () => {
     lab.template.tables = lab.template.tables.map((table) => (table.key === "lab_things" ? { ...table, personal: true } : table));
     lab.template.upgrades = [MINE];
@@ -528,23 +535,10 @@ test("an own step gives a record a bot wrote for a person to that person, not to
   assert.deepEqual(await lab.names(lab.ctx), [], "not Pat's, who ran the upgrade");
 });
 
-/** The Builder's tools in a chat on `call`'s behalf, as the Builder has them. */
-const builderTools = (lab, call) => buildAppTools({ apps: lab.capability, directory: lab.botRecords.directory, call, botId: "1", conversationId: null, userId: null, isBuilder: true, after: [], attempted: [], via: null, postLead: async () => {}, attempt: async () => ({ status: "waiting_for_approval" }) });
-
-/** Kim, a member of the lab's home (not an owner or admin), and her call. */
-async function memberKim(lab) {
-  const stamp = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
-  const [kim] = await lab.knex("users").insert({ auth_provider: "test", auth_provider_user_sid: `kim-${stamp}`, email: `kim-${stamp}@example.com`, username: `kim${stamp}`, display_name: "Kim" }).returning("id");
-  const kimId = String(kim.id ?? kim);
-  lab.cleanup.after(() => lab.knex("users").where({ id: kimId }).del());
-  await lab.knex("workspace_memberships").insert({ workspace_id: lab.workspaceId, user_id: kimId, role_sid: "member", status: "active" });
-  return lab.memberOptions(kimId, lab.workspace, { role: "member", permissions: [] });
-}
-
 test("a member's template_update through the Builder is refused, before anything changes, while it has upgrades to run", async (context) => {
   const lab = await labHome(context, "upg-member", { records: "real" });
   await lab.add("lab_things", { name: "Milk" });
-  const asKim = await memberKim(lab);
+  const { options: asKim } = await memberKim(lab);
   const before = await lab.appRow();
   lab.template.tables = lab.template.tables.map((table) => (table.key === "lab_things" ? { ...table, fields: [...table.fields, { key: "shelf", type: "text" }] } : table));
   lab.template.upgrades = [PLACES];
@@ -560,7 +554,7 @@ test("a member's template_update through the Builder is refused, before anything
 
 test("a member's template_update through the Builder goes through when it has no upgrades to run", async (context) => {
   const lab = await labHome(context, "upg-member-none", { records: "real" });
-  const asKim = await memberKim(lab);
+  const { options: asKim } = await memberKim(lab);
   lab.template.definition = { home: "main", screens: { main: { content: [{ type: "text", value: "Lab, improved" }] } } };
   const answer = await builderTools(lab, asKim).templateUpdate.execute({ app: lab.app.slug }, {});
   assert.deepEqual([answer.status, answer.upgrades], ["draft saved", []]);
@@ -615,7 +609,7 @@ test("a member's template_install through the Builder is refused, before anythin
 
 test("a member's template_install through the Builder of a new app goes through", async (context) => {
   const lab = await labHome(context, "upg-member-install", { records: "real" });
-  const asKim = await memberKim(lab);
+  const { options: asKim } = await memberKim(lab);
   const fresh = labTemplate("upg-member-install-new");
   fresh.tables = [{ key: "lab_fresh_things", personal: true, fields: [{ key: "name", type: "text", required: true }] }];
   const answer = await builderTools(lab, asKim).templateInstall.execute({ key: fresh.key }, {});

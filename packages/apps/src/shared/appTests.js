@@ -1,3 +1,4 @@
+import { isObject } from "./definitions.js";
 import { buttonsOf, pressNames } from "./presses.js";
 
 // An app's own tests (D-175): `tests` in its definition, versioned, forked and published with it. A test is a short
@@ -15,7 +16,6 @@ const TEST_KEYS = ["name", "today", "given", "steps", "expect"];
 const DAY = /^\d{4}-\d{2}-\d{2}$/u;
 const STEP_KEYS = ["screen", "params", "state", "press", "values", "row", "typed", "expect"];
 const EXPECT_KEYS = ["saved", "shows", "hides", "notify", "screen"];
-const isObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 const isPlain = (value) => value === null || ["string", "number", "boolean"].includes(typeof value);
 const listOf = (items, limit = 12) => `${items.slice(0, limit).join(", ")}${items.length > limit ? ", ..." : ""}`;
 // A definition with line items, whose buttons the runtime adds as it runs: their presses aren't known here.

@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
 import http from "node:http";
-import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -10,6 +8,7 @@ import { executeManagedPreviewIdentityRequest } from "@jskit-ai/auth-web/server/
 import { SINGLE_USER_EMAIL } from "../../packages/account/src/server/thisCopy.js";
 import { loadKey } from "../../packages/single-user/src/server/key.js";
 import { openWithKey } from "../../packages/single-user/src/server/previewIdentity.js";
+import { tempFolder } from "../support/tempFolder.mjs";
 
 // Vibe64's Preview opens a person's own copy (D-81) with its key, as `mercbot open` does (tools/preview-identity), and
 // closes it again; singleUser.integration.test.js does the same against a real copy.
@@ -24,8 +23,7 @@ const ask = (operation, email) => ({
 });
 
 test("the Preview opens the copy with its key as its one person, and closes it by taking the key's cookie away", async (t) => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "mercbot-preview-identity-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dir = await tempFolder(t, "mercbot-preview-identity-");
   const env = { MERCBOT_DATA_DIR: dir };
   const key = loadKey(env);
   const opened = ["mercbot_key=k; Max-Age=34560000; Path=/; HttpOnly; SameSite=Strict", "session=s; Path=/; HttpOnly"];
@@ -80,17 +78,14 @@ function previewIdentityCommand(dataFolder, request) {
 }
 
 test("the Preview's command sends the copy's key only to this computer or the host's own launch address", async (t) => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "mercbot-preview-command-"));
+  const dir = await tempFolder(t, "mercbot-preview-command-");
   const asked = [];
   const copy = http.createServer((request, response) => {
     asked.push(request.url);
     response.writeHead(200, { "set-cookie": "mercbot_key=k; Path=/; HttpOnly; SameSite=Strict" }).end("Open Mercbot");
   });
   await new Promise((resolve) => copy.listen(0, "127.0.0.1", resolve));
-  t.after(() => {
-    copy.close();
-    rmSync(dir, { recursive: true, force: true });
-  });
+  t.after(() => copy.close());
   const key = loadKey({ MERCBOT_DATA_DIR: dir });
   const signIn = (origin) => ({ ...ask("login-as", SINGLE_USER_EMAIL), target: { origin } });
 

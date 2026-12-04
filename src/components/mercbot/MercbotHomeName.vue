@@ -2,6 +2,7 @@
 import { computed, ref, watch } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { HOME_NAME_MAX, homeNameProblem, useHomes } from "./homesApi.js";
+import MercbotPill from "./MercbotPill.vue";
 
 // Settings → General's Home name (D-103): the home's owners and admins rename it here, on JSKIT's own route for a
 // workspace's profile, and the sidebar and the home switcher show the new name at once; everyone else sees the name.
@@ -61,9 +62,9 @@ function putBack(event) {
         aria-label="Home name"
         autocomplete="off"
       >
-      <button v-if="changed" v-pending="saving" type="submit" class="mb-set-pill mb-set-pill--dark" :disabled="Boolean(problem)">
+      <MercbotPill v-if="changed" v-pending="saving" type="submit" tone="dark" :disabled="Boolean(problem)">
         {{ saving ? "Saving…" : "Save" }}
-      </button>
+      </MercbotPill>
     </form>
     <span v-else class="mb-home-name__value">{{ home.name }}</span>
   </div>

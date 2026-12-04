@@ -6,6 +6,7 @@ import AppIconPicker from "./AppIconPicker.vue";
 import AppLogic from "./AppLogic.vue";
 import AppsActivity from "./AppsActivity.vue";
 import { appsApi, errorText } from "./appsApi.js";
+import { appsChanged } from "./usePinnedApps.js";
 import { actorName, whenText as when } from "./appRuntime.js";
 import AppTile from "./AppTile.vue";
 import AppUpdateDialog from "./AppUpdateDialog.vue";
@@ -130,7 +131,7 @@ async function saveIcon(look) {
   try {
     await appsApi.setAppIcon(app.value.slug, look);
     picking.value = false;
-    window.dispatchEvent(new CustomEvent("mercbot:apps-changed"));
+    appsChanged();
     emit("themed");
   } catch (error) {
     emit("failed", errorText(error, "The picture couldn't be saved."));
@@ -156,7 +157,7 @@ async function togglePin() {
   pinning.value = true;
   try {
     pins.value = (await appsApi.setPins(unpin ? pins.value.filter((pin) => pin !== id) : [...pins.value, id])).pins.map(String);
-    window.dispatchEvent(new CustomEvent("mercbot:apps-changed"));
+    appsChanged();
     emit("said", unpin ? `${app.value.name} is no longer pinned to the sidebar.` : `${app.value.name} is pinned to the sidebar.`);
   } catch (error) {
     emit("failed", errorText(error, "Pinning didn't work."));
@@ -170,7 +171,7 @@ const removing = ref(false);
 async function removeApp() {
   try {
     await appsApi.removeApp(app.value.slug);
-    window.dispatchEvent(new CustomEvent("mercbot:apps-changed"));
+    appsChanged();
     emit("removed", app.value.name);
   } catch (error) {
     emit("failed", errorText(error, "It couldn't be removed."));
@@ -353,7 +354,6 @@ async function restore() {
 .app-details__colour :deep(.v-messages__message) {
   line-height: 16px;
 }
-/* A table's name reads as the row's title, never as a browser-blue link. */
 /* App details' own words are ordinary UI text, 13px, and each fact's name a 12px caption over it (docs/ui-style.md,
    section 2), where the drawer's would be 16. */
 .app-details {
@@ -363,6 +363,7 @@ async function restore() {
 .app-details__address {
   overflow-wrap: anywhere;
 }
+/* A table's name reads as the row's title, never as a browser-blue link. */
 .app-details__table :deep(.v-list-item-title) {
   color: rgb(var(--v-theme-on-surface));
   font-weight: 600;

@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 import { MockLanguageModelV4 } from "ai/test";
 import { generateReply } from "../../packages/bots/src/server/botAgent.js";
@@ -7,6 +6,7 @@ import { NO_CONNECTED_APPS, membersOn } from "../support/appsFeatures.mjs";
 import { appsHome, botsOf } from "../support/appsHome.mjs";
 import { startChatTurns } from "../support/botDoubles.mjs";
 import { memberOptions } from "../support/botRecords.mjs";
+import { templateFile } from "../support/templateFile.mjs";
 import { earlierTransactionsEnded } from "../support/testDatabase.mjs";
 
 // The courses' bots in their app's chat (D-147), on the test database, one exchange a course: the person asks about the
@@ -15,8 +15,6 @@ import { earlierTransactionsEnded } from "../support/testDatabase.mjs";
 // is posted in their chat. The apps are the real ones, installed from their templates; the model is a stand-in.
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
-
-const templateOf = (key) => JSON.parse(readFileSync(new URL(`../../packages/apps/templates/${key}.json`, import.meta.url), "utf8"));
 
 /**
  * A home with its main bot Otto and the course installed and published (with the bot it comes with), a chat kit whose
@@ -42,7 +40,8 @@ async function courseChat(context, key, answer) {
   const bots = botsOf(knex);
   const made = {};
   const appBot = async (slug) => {
-    made.own ??= { id: String((await knex("bots").insert({ workspace_id: home.workspaceId, made_by: home.userId, name: slug === "coach" ? "Coach" : "Learner", color: "#1E86FC", library_template: slug }).returning("id"))[0].id), name: slug === "coach" ? "Coach" : "Learner" };
+    const name = slug === "coach" ? "Coach" : "Learner";
+    made.own ??= { id: String((await knex("bots").insert({ workspace_id: home.workspaceId, made_by: home.userId, name, color: "#1E86FC", library_template: slug }).returning("id"))[0].id), name };
     return made.own;
   };
   const faces = async () => [{ id: made.main, name: "Otto", main: true, archived: false }, ...(made.own ? [{ ...made.own, main: false, archived: false }] : [])];
@@ -73,7 +72,7 @@ async function courseChat(context, key, answer) {
       said: replied.messages.at(-1).body.text
     };
   };
-  return { app, bot, ask, brief: templateOf(key).definition.brief };
+  return { app, bot, ask, brief: templateFile(key).definition.brief };
 }
 
 const onScreen = (app, screen, form, shown = []) => ({

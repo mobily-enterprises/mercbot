@@ -12,7 +12,7 @@ import MercbotConfirmDialog from "@/components/mercbot/MercbotConfirmDialog.vue"
 import MercbotTooltip from "@/components/mercbot/MercbotTooltip.vue";
 import { useShellWindowSizeClass } from "@jskit-ai/shell-web/client/composables/useShellWindowSizeClass";
 import { EVERY_GROUPS, isCalculated, progressPercent } from "@local/apps/shared";
-import { FIELD_REFERENCE, ICON_PATHS, dayText, emptyOf, groupLabel, isDay, listProblem, refersToRemovedField, showValue } from "./appRuntime.js";
+import { FIELD_REFERENCE, ICON_PATHS, dayText, emptyOf, groupLabel, isDay, listProblem, recordSource, refersToRemovedField, showValue } from "./appRuntime.js";
 import { APP_FORM_KEY, APP_LAYER_KEY, APP_SCREEN_KEY, NO_APP_FORM } from "./screenKeys.js";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { fileUrl } from "@/components/mercbot/filesApi.js";
@@ -104,11 +104,8 @@ function pictureOf(setting, record, table) {
   return picture?.path ? { src: fileUrl(null, picture.path, { download: false, chat: null }), name: picture.name, path: picture.path, failed: failedPictures.has(picture.path) } : null;
 }
 
-// `field` parts: "=data.<query>.<field>" reads the record directly.
-const fieldSource = computed(() => {
-  const match = /^=data\.(\w+)\.\w+$/u.exec(String(props.node.value || ""));
-  return match ? { record: runtime.data[match[1]], table: runtime.queryTable(match[1]), name: match[1] } : null;
-});
+// "=data.<query>.<field>" reads the record directly.
+const fieldSource = computed(() => recordSource(runtime, props.node.value));
 
 const rows = computed(() => (Array.isArray(runtime.data[queryName.value]) ? runtime.data[queryName.value] : []));
 const columns = computed(() => (props.node.columns || []).filter((column) => !refersToRemovedField(column.value)));

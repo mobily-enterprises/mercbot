@@ -130,8 +130,7 @@ test("on a phone, an app opens over the chats with a bar to switch, comes back t
   await noAppsOpen(page);
   await page.getByRole("button", { name: "Your chats" }).first().click();
   await shell.appRow(page, "Contacts").click();
-  const bar = page.getByRole("navigation", { name: "App switcher" });
-  await expect(bar.getByTestId("switcher-contacts")).toHaveAttribute("aria-current", "page");
+  await expect(bar(page).getByTestId("switcher-contacts")).toHaveAttribute("aria-current", "page");
   const app = page.frameLocator('[data-testid="switcher-frame-contacts"]');
   await expect(app.getByText("Ben Okafor").first()).toBeVisible();
   // The drawer closed for it.
@@ -139,13 +138,13 @@ test("on a phone, an app opens over the chats with a bar to switch, comes back t
 
   await expect(app.getByTestId("jskit-shell-back")).toHaveAttribute("aria-label", "Back to chats");
   await app.getByTestId("jskit-shell-back").click();
-  await expect(bar.getByTestId("switcher-chats")).toHaveAttribute("aria-current", "page");
+  await expect(bar(page).getByTestId("switcher-chats")).toHaveAttribute("aria-current", "page");
   await expect(page.getByTestId("switcher-frame-contacts")).toBeHidden();
 
-  await bar.getByTestId("switcher-contacts").click();
+  await bar(page).getByTestId("switcher-contacts").click();
   await expect(app.getByText("Ben Okafor").first()).toBeVisible();
 
-  const button = bar.getByTestId("switcher-contacts");
+  const button = bar(page).getByTestId("switcher-contacts");
   const box = await button.boundingBox();
   if (!box) throw new Error("The bar's Contacts button has no box.");
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -155,7 +154,7 @@ test("on a phone, an app opens over the chats with a bar to switch, comes back t
   // The press and hold opened the menu; it didn't also switch.
   await expect(button).toHaveAttribute("aria-current", "page");
   await page.locator(".v-overlay--active .v-list-item", { hasText: "Close app" }).click();
-  await expect(bar).toHaveCount(0);
+  await expect(bar(page)).toHaveCount(0);
 });
 
 test("a computer minimised is a small card while the person chats, and opening another chat's puts it away", async ({ page }) => {

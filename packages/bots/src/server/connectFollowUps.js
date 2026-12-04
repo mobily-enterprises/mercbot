@@ -1,11 +1,11 @@
 import { passedOn } from "@jskit-ai/resource-core/shared/callOptions";
-import { resolveActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
 import { settledWithin } from "./backgroundWork.js";
 import { refuseOthersCard } from "./botCards.js";
 import { BotsError } from "./botsError.js";
 import { toMessage } from "./botRows.js";
 import { CONNECT_WAITS } from "./cardTools.js";
 import { RUN_LEASE, followUpCheckpoint, handOverRuns, keepLease, tellHandedOver } from "./runLease.js";
+import { signedInId } from "./records/recordRows.js";
 
 /** What a stopping server says once it has handed its connect follow-ups over, and every server's sweeper listens to. */
 const FOLLOW_UPS_HANDED_OVER = "connect-follow-ups";
@@ -79,7 +79,7 @@ export function createConnectFollowUps({
     const card = await records.messages.messageIn(String(chatId), String(messageId), options, { kind: "connect" });
     const pluginId = card?.body.plugin?.id;
     if (!card || !CONNECT_WAITS.includes(card.body.status) || !pluginId) throw closedCard();
-    const me = String(resolveActorId(options.context) ?? "");
+    const me = signedInId(options);
     refuseOthersCard(card, await records.chats.get(String(chatId), options), me);
     const seat = card.author_bot_id ? await seats.seatIn(String(chatId), card.author_bot_id, me, options) : null;
     if (!seat?.chat_bot_id) throw closedCard();

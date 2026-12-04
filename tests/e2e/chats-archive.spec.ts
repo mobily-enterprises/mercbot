@@ -1,5 +1,4 @@
-import type { TestInfo } from "@playwright/test";
-import { connectTestDb, expect, HOME, homeApi, openShell, seedChat, shell, test, type Page, keepShot } from "./harness";
+import { answered, connectTestDb, expect, HOME, homeApi, openShell, seedChat, shell, shots, test, type Page } from "./harness";
 
 // Archiving a chat (D-112), on the Test Preview target, with a chat of the test's own in the fixture home, made by the
 // person, with Otto in it. Archive, from the chat's row, asks first; the chat is then read-only for everyone in it: a
@@ -15,23 +14,6 @@ test.use({ apiGuard: true });
 const BANNER = "This chat is archived, so it's read-only.";
 const banner = (page: Page) => shell.chat(page).getByRole("status").filter({ hasText: BANNER });
 const archivedChats = (page: Page) => shell.sidebar(page).getByRole("region", { name: "Archived chats" });
-const answered = (page: Page, method: string, path: string) =>
-  page.waitForResponse((response) => response.request().method() === method && new URL(response.url()).pathname === path);
-
-/** Light and dark, then light at a phone's width (390 by 844) once `atPhone` has shown the screen there. */
-async function shots(page: Page, testInfo: TestInfo, name: string, atPhone?: () => Promise<unknown>) {
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-    await expect(page.locator(".v-application")).toHaveClass(new RegExp(`\\bv-theme--(workspace-)?${scheme}\\b`, "u"));
-    await keepShot(page, testInfo.outputPath(`${name}-${scheme}.png`), { animations: "disabled" });
-  }
-  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
-  const size = page.viewportSize();
-  await page.setViewportSize({ width: 390, height: 844 });
-  await atPhone?.();
-  await keepShot(page, testInfo.outputPath(`${name}-phone.png`), { animations: "disabled" });
-  if (size) await page.setViewportSize(size);
-}
 
 test("an archived chat is read-only for everyone in it, sits in Archived chats, and Unarchive opens it again", async ({ page, context }, testInfo) => {
   const knex = connectTestDb();

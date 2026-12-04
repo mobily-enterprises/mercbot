@@ -7,6 +7,7 @@ import path from "node:path";
 import test from "node:test";
 import { sealBytes } from "../../packages/account/src/server/vaultCrypto.js";
 import { PROFILE_LIMIT, createBrowserState } from "../../packages/computer/src/server/browserState.js";
+import { tempFolder } from "../support/tempFolder.mjs";
 
 // D-19: a saved profile is one Chrome starts from on any machine. Chrome's record of its registered service workers
 // (`Default/Service Worker/Database`), kept without their scripts (`ScriptCache`), left Stagehand's extension worker
@@ -229,8 +230,7 @@ test("the bot's tab snapshotted after the profile was saved comes back in place 
 
 /** A folder outside every profile, holding what a link in one may name: this server's own files. */
 async function serverFiles(context) {
-  const folder = await mkdtemp(path.join(os.tmpdir(), "mb-profile-server-"));
-  context.after(() => rm(folder, { recursive: true, force: true }));
+  const folder = await tempFolder(context, "mb-profile-server-");
   await mkdir(path.join(folder, "Sessions"), { recursive: true });
   await writeFile(path.join(folder, "Sessions", "settings"), "MERCBOT_VAULT_KEY=the server's own");
   await writeFile(path.join(folder, "keep"), "the server's own");
@@ -271,8 +271,7 @@ test("saving and bringing back a profile writes through no link it holds: the se
   await state.save("14", machineA, "https://ads.example/campaigns", { apps: [NOTES] }).catch(() => {});
   context.mock.timers.tick(30_000);
   // A snapshot taken later, with tabs of its own, from a profile whose Default is a folder again.
-  const later = await mkdtemp(path.join(os.tmpdir(), "mb-profile-later-"));
-  context.after(() => rm(later, { recursive: true, force: true }));
+  const later = await tempFolder(context, "mb-profile-later-");
   await chromeTabs(later, { Session_9: "the sandbox's own words" });
   await state.snapshot("14", { cookies: [COOKIE], profileDir: later, url: "https://ads.example/campaigns" });
 

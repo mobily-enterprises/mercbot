@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { isPersonal, isPrivate } from "../../packages/apps/src/shared/tableAccess.js";
 import { __testables } from "../../packages/apps/src/server/templates.js";
-import { oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
+import { day, oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
 
 // Family health, remade on the ready-made pieces: an app made from the old template takes the new version and keeps
 // every person and health event exactly as they were: a person's visits, and what's coming up.
@@ -10,20 +10,16 @@ const BEFORE = await templateBefore("familyHealthTemplateBefore.json");
 const { TEMPLATES } = __testables;
 
 test("an app on the old family health takes the new template and keeps every record where it belongs", async (context) => {
-  const { home, ctx, app, takeUpdate } = await oldTemplateApp(context, { key: "family_health", slug: "family-health-update", before: BEFORE });
+  const { home, ctx, takeUpdate, records, shown } = await oldTemplateApp(context, { key: "family_health", slug: "family-health-update", before: BEFORE });
   const { gate } = home.apps;
-  const day = (days) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
   const maya = await gate.create(ctx, "family_members", { name: "Maya", allergies: "Penicillin" });
   await gate.create(ctx, "health_events", { member: maya.id, on: day(-100), kind: "Dentist", next_due: day(20) });
   await gate.create(ctx, "health_events", { member: maya.id, on: day(-10), kind: "Illness" });
-  const read = async () => Object.fromEntries(await Promise.all(["family_members", "health_events"].map(async (table) => [table, (await gate.read(ctx, table)).records])));
-  const before = await read();
+  const before = await records(["family_members", "health_events"]);
 
   const result = await takeUpdate();
   assert.deepEqual(result, { updated: true, forked: false }, JSON.stringify(result));
-  assert.deepEqual(await read(), before, "every record exactly as it was");
-  const query = async (screen, name, params = {}) => (await home.apps.runtime.query(ctx, { slug: app.slug, screen, query: name, params })).records;
-  const shown = async (screen, name, field, params = {}) => (await query(screen, name, params)).map((row) => row[field]);
+  assert.deepEqual(await records(["family_members", "health_events"]), before, "every record exactly as it was");
   assert.deepEqual(await shown("people", "family_members_shown", "name"), ["Maya"]);
   assert.deepEqual(await shown("member", "health_events_shown", "kind", { id: String(maya.id) }), ["Illness", "Dentist"]);
   assert.deepEqual(await shown("due", "health_events_shown", "kind"), ["Dentist"]);

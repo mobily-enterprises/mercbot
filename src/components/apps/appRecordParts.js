@@ -5,9 +5,10 @@ import { FIELD_REFERENCE, dayText, emptyOf, isDay, showValue } from "./appRuntim
 import { initialOf } from "./appListItems.js";
 import { APP_SCREEN_KEY } from "./screenKeys.js";
 
-// What the library's record parts (D-177: cards, gallery and feed) share with AppList: the rows a screen's query read,
-// the words of a row's settings, a row's picture, its headings, the empty words and a tap that opens the record. Each
-// part draws these in its own layout.
+// What the parts that show a query's rows share (AppList, AppChips, and the library's record parts, D-177: cards, gallery
+// and feed): the rows a screen's query read, a row's scope and what its steps are sent with, the words of a row's
+// settings, a row's picture, its headings, the empty words, and a tap's steps on its row (pending while they run). Each
+// part draws these in its own layout, and AppList words, groups and runs its rows its own way.
 
 /**
  * @param {{ node: Record<string, any>, path: string }} props The part's node and its place in the screen.
@@ -86,5 +87,5 @@ export function useRecordPart(props) {
 
   const empty = computed(() => emptyOf(runtime, queryName.value, props.node.empty));
 
-  return { runtime, queryName, rows, loading, list, hasMore, rowScope, shown, said, pictureOf, pictureFailed, initialOf, groups, rowKey, opens, isPending, tapItem, empty };
+  return { runtime, queryName, rows, loading, list, hasMore, rowScope, sentRow, shown, said, pictureOf, pictureFailed, initialOf, groups, rowKey, opens, isPending, run, tapItem, empty };
 }

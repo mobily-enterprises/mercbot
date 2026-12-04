@@ -5,10 +5,10 @@ import { toIds } from "../../packages/apps/src/shared/definitions.js";
 import { removeFieldFromApp } from "../../packages/apps/src/shared/removal.js";
 import { appGuide } from "../../packages/apps/src/shared/appGuide.js";
 import { checkboxUndo } from "../../packages/apps/src/shared/listParts.js";
+import { field } from "../support/appFields.mjs";
 
 // Lists with headings, swipe and Undo, quick add, and an app's Settings (D-165): what the save check accepts and refuses,
 // and how the new settings keep their fields by id.
-const field = (id, key, type, options = {}) => ({ id, key, label: key, type, options, obsolete: false });
 const tables = [
   {
     id: "t_items",

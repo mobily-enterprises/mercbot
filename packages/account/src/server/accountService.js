@@ -1,17 +1,17 @@
 import { resolveActorId, resolveAuditActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
-import { hasPermission } from "@jskit-ai/kernel/shared/support";
 import { passedOn, resolveWorkspaceScopeValue } from "@jskit-ai/resource-runtime/server";
+import { likeLiteral } from "./likeLiteral.js";
 import { AccountError } from "./accountError.js";
 import { vaultKey } from "./vaultCrypto.js";
 import { vaultEntry } from "./vaultEntry.js";
 import { readContactPhoto } from "./vaultPhoto.js";
 import { VAULT_FIELDS, VAULT_IMPORT_LIMIT, vaultProblem } from "../shared/vault.js";
+import { managesHome } from "./managesHome.js";
 
 /** The items a page of the Vault shows (Settings → Vault, Show more for the next). */
-export const VAULT_PAGE = 50;
+const VAULT_PAGE = 50;
 
 /** Text as ILIKE matches it as written: its own wildcards (and the escape) match themselves. */
-const likeText = (text) => text.replace(/[\\%_]/gu, (char) => `\\${char}`);
 
 /** The Vault's filters beyond its table's own search fields: the page after an id, and the words searched for. */
 export const VAULT_SEARCH = Object.freeze({
@@ -21,7 +21,7 @@ export const VAULT_SEARCH = Object.freeze({
   matching: Object.freeze({
     type: "string",
     applyFilter(query, input, { column }) {
-      const pattern = `%${likeText(String(input))}%`;
+      const pattern = `%${likeLiteral(input)}%`;
       // The fields' values as one JSON list's text, so a field's name never matches.
       query.whereRaw("(?? ilike ? or jsonb_path_query_array(?? - 'secret', '$.*')::text ilike ?)", [
         column("label"), pattern, column("data"), pattern
@@ -180,7 +180,7 @@ export function createAccountService({ resources, env, copyRunners }) {
     if (!/^\d+$/u.test(id)) return { deleted: id };
     const found = await vaultItems.get(id, { fields: ["madeBy"] }, { ...inHome(options), missing: "skip" });
     if (!found) return { deleted: id };
-    const manages = hasPermission(options?.context?.permissions || [], "workspace.settings.update");
+    const manages = managesHome(options?.context);
     if (String(found.madeBy ?? "") !== maker(options) && !manages) {
       throw new AccountError(403, "Only the person who added this, or the home's owners and admins, can delete it.", { code: "account_vault_delete_forbidden" });
     }

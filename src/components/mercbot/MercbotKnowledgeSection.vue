@@ -1,12 +1,12 @@
 <script setup>
 import { computed, nextTick, ref, watch } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
-import { useDisplay } from "vuetify";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
 import MercbotIconButton from "./MercbotIconButton.vue";
 import MercbotPill from "./MercbotPill.vue";
 import { pieceLine, pieceProgress, useBotKnowledge } from "./useBotKnowledge.js";
 import { useReturnFocus } from "./useReturnFocus.js";
+import { usePhone } from "./usePhone.js";
 
 // A bot's Knowledge (D-107), on its card's Details under its Instructions: what it knows, in every chat it's in. One
 // sentence, then each piece of text or file with its size and whether it's always in mind or searched first (a book
@@ -20,8 +20,7 @@ const props = defineProps({
 });
 const emit = defineEmits(["failure"]);
 
-const display = useDisplay();
-const phone = computed(() => display.width.value < 600);
+const phone = usePhone();
 const { known, loadFailed, pieces, summary, adding, editor, removing, load, openNew, openPiece, saveEditor, addFiles, confirmRemove, retry } =
   useBotKnowledge({
     bot: () => props.bot,
@@ -114,7 +113,7 @@ function chooseFiles(event) {
             :aria-label="`${piece.title}: ${pieceLine(piece)}`"
           />
           <div v-if="piece.state === 'failed' && canChange" class="mb-knowledge__retry">
-            <button type="button" class="mb-set-pill" @click="retry(piece)"><v-icon icon="$refresh" size="16" /> Try again</button>
+            <MercbotPill @click="retry(piece)"><v-icon icon="$refresh" size="16" /> Try again</MercbotPill>
           </div>
         </li>
       </ul>
@@ -126,10 +125,10 @@ function chooseFiles(event) {
       </div>
 
       <div v-if="canChange" class="mb-knowledge__actions">
-        <button type="button" class="mb-set-pill" :disabled="Boolean(adding)" @click="openNew"><v-icon icon="$add" size="16" /> Add text</button>
-        <button v-pending="Boolean(adding)" type="button" class="mb-set-pill" @click="fileInput?.click()">
+        <MercbotPill :disabled="Boolean(adding)" @click="openNew"><v-icon icon="$add" size="16" /> Add text</MercbotPill>
+        <MercbotPill v-pending="Boolean(adding)" @click="fileInput?.click()">
           <v-icon icon="$upload" size="16" /> {{ adding ? "Adding…" : "Add file" }}
-        </button>
+        </MercbotPill>
         <input ref="fileInput" type="file" class="mb-knowledge__file" :accept="READABLE" multiple aria-label="Add file" @change="chooseFiles">
       </div>
       <p v-else class="mb-knowledge__note">Only the person who made {{ bot.name }} and the home's owners and admins change what it knows.</p>

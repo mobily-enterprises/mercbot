@@ -1,6 +1,7 @@
 import { effectScope } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { usePinnedApps } from "../../src/components/apps/usePinnedApps.js";
+import { nextTurn } from "./settle.js";
 
 // The home's apps for the sidebar (D-35, D-147): its Apps section and its BotApp Center row read them as the sidebar
 // opens, and again when the home's apps change. Opening the home cold read GET …/apps twice, one read for each; parts
@@ -20,7 +21,6 @@ vi.mock("../../src/components/apps/appsApi.js", () => ({
 }));
 
 const listeners = new Set();
-const answered = () => new Promise((resolve) => setTimeout(resolve));
 
 describe("the sidebar's reads of the home's apps", () => {
   beforeEach(() => {
@@ -35,19 +35,19 @@ describe("the sidebar's reads of the home's apps", () => {
 
   it("is one read for the parts that ask as the sidebar opens, each showing its answer", async () => {
     const [section, row] = effectScope().run(() => [usePinnedApps({ appChats: () => [] }), usePinnedApps({ appChats: () => [] })]);
-    await answered();
+    await nextTurn();
     expect(calls.lists).toBe(1);
     expect([section.pinned.value.map((app) => app.slug), row.pinned.value.map((app) => app.slug)]).toEqual([["shop"], ["shop"]]);
   });
 
   it("is one read again when the home's apps change, and a read of its own for each later change", async () => {
     effectScope().run(() => [usePinnedApps({ appChats: () => [] }), usePinnedApps({ appChats: () => [] })]);
-    await answered();
+    await nextTurn();
     for (const listener of listeners) listener();
-    await answered();
+    await nextTurn();
     expect(calls.lists).toBe(2);
     for (const listener of listeners) listener();
-    await answered();
+    await nextTurn();
     expect(calls.lists).toBe(3);
   });
 });

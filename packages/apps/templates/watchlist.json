@@ -162,7 +162,7 @@
                     "image": "=row.title",
                     "colour": "=kind_colour(row.kind)",
                     "chip": {
-                      "value": "=row.status == \"Watched\" && row.rating > 0.0 ? string(int(row.rating)) + \" of 5\" : (row.status == \"\" ? \"Want to watch\" : row.status)",
+                      "value": "=row.status == \"Watched\" && row.rating > 0.0 ? string(int(row.rating)) + \" of 5\" : status_of(row.status)",
                       "tone": "=status_tone(row.status)"
                     },
                     "open": "title",
@@ -191,7 +191,7 @@
             "title": "=row.title",
             "subtitle": "=row.kind",
             "focus": {
-              "value": "=row.status == \"\" ? \"Want to watch\" : row.status",
+              "value": "=status_of(row.status)",
               "label": "=row.rating > 0.0 ? \"Rated \" + string(int(row.rating)) + \" of 5\" : \"On the list\"",
               "tone": "primary"
             },
@@ -319,17 +319,11 @@
         ],
         "formula": "=kind == \"Film\" ? \"red\" : kind == \"Series\" ? \"blue\" : kind == \"Documentary\" ? \"green\" : \"grey\""
       },
-      "watch_group": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"Watching\" ? \"Watching now\" : status == \"Watched\" ? \"Watched\" : status == \"Gave up\" ? \"Gave up\" : \"Want to watch\""
-      },
       "status_tone": {
         "params": [
           "status"
         ],
-        "formula": "=status == \"Watching\" ? \"primary\" : status == \"Watched\" ? \"success\" : status == \"Gave up\" ? \"neutral\" : \"neutral\""
+        "formula": "=status == \"Watching\" ? \"primary\" : status == \"Watched\" ? \"success\" : \"neutral\""
       },
       "line": {
         "params": [
@@ -337,6 +331,12 @@
           "by"
         ],
         "formula": "=where + (where != \"\" && by != \"\" ? \" · \" : \"\") + (by != \"\" ? \"from \" + by : \"\")"
+      },
+      "status_of": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"\" ? \"Want to watch\" : status"
       }
     },
     "tests": [

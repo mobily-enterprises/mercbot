@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { appsHome } from "../support/appsHome.mjs";
+import { asOwner } from "../support/templateTests.mjs";
 import { earlierTransactionsEnded } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 
@@ -49,8 +50,7 @@ test("the Calendar app changes a linked event in Google first", async (context) 
   const google = googleCalendar();
   const env = testServerEnv({ APP_PUBLIC_URL: "https://copy.test", AUTH_LOCAL_SESSION_SECRET: "calendar test secret" });
   const home = await appsHome(context, { slug: "calendar-google", env, extras: { inputs: { "mercbot.app-connected": google } } });
-  await home.knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: home.userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
-  const ctx = home.ctx({ type: "person", id: String(home.userId), name: "Pat" });
+  const ctx = await asOwner(home);
   const { gate, apps, scripts } = home.apps;
   const { app, errors } = await home.apps.installTemplate(ctx, "calendar");
   assert.deepEqual(errors, []);

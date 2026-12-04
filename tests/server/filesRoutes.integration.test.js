@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { text } from "node:stream/consumers";
 import test from "node:test";
-import { createFileStore } from "../../packages/files/src/server/fileStore.js";
 import { registerRoutes } from "../../packages/files/src/server/registerRoutes.js";
 import { memberOptions, startChatRecords } from "../support/botRecords.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
+import { callRoute, registeredRoutes } from "../support/routeStandIn.mjs";
+import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 // The files routes (R6, D13) as a person's request reaches them, on the bots' records: a route's place is a chat the
@@ -38,45 +38,34 @@ async function homes(knex) {
 
 /** The files routes as FilesFeature registers them, on `records`, called as `userId` in home `homeId`. */
 function filesRoutes({ store, records }) {
-  const routes = new Map();
   const moved = [];
-  const http = { router: { register: (method, url, _options, handler) => routes.set(`${method} ${url.replace("/api/w/:workspaceSlug/files", "")}`, handler) } };
-  registerRoutes(http, { files: { store, apps: null, storage: null, pages: { pathChanged: async (change) => moved.push(change) } }, records, uploads: null });
+  const routes = registeredRoutes((http) => registerRoutes(http, { files: { store, apps: null, storage: null, pages: { pathChanged: async (change) => moved.push(change) } }, records, uploads: null }));
   async function call(method, route, { homeId, userId, query = {}, body = undefined }) {
-    const reply = {
-      statusCode: 200,
-      body: undefined,
-      code(status) {
-        this.statusCode = status;
-        return this;
-      },
-      send(sent) {
-        this.body = sent;
-        return this;
-      },
-      header() {
-        return this;
-      }
-    };
     const request = { params: { workspaceSlug: `home-${homeId}` }, query, body, workspace: { id: homeId }, user: { id: userId }, callOptions: async () => memberOptions({ userId, homeId }) };
-    await routes.get(`${method} ${route}`)(request, reply);
-    return { status: reply.statusCode, body: reply.body };
+    const { status, body: answered } = await callRoute(routes.get(`${method} /api/w/:workspaceSlug/files${route}`).handler, request, { status: 200 });
+    return { status, body: answered };
   }
   return { call, moved };
 }
 
-test("the files routes open a chat the caller can, a bot only in its chat, and nothing of another home", async (context) => {
+/**
+ * A test's homes (homes()) on the test database, its chats' records, and the files routes on a file store of its own
+ * (`volume`, named from `prefix`): the homes, the records and the folder go when it ends.
+ */
+async function setup(context, prefix) {
   const knex = await connectTestDatabase();
-  const { anna, ben, home, bot, made } = await homes(knex);
+  const people = await homes(knex);
   context.after(async () => {
-    await knex("workspaces").whereIn("id", made).del();
+    await knex("workspaces").whereIn("id", people.made).del();
     await knex.destroy();
   });
   const { records } = await startChatRecords(knex, context);
-  const volume = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-files-routes-"));
-  context.after(() => fs.rm(volume, { recursive: true, force: true }));
-  const store = createFileStore({ root: "", fallback: volume, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
-  const { call, moved } = filesRoutes({ store, records });
+  const store = fileStoreIn(await tempFolder(context, prefix));
+  return { knex, ...people, store, ...filesRoutes({ store, records }) };
+}
+
+test("the files routes open a chat the caller can, a bot only in its chat, and nothing of another home", async (context) => {
+  const { knex, anna, ben, home, bot, store, call, moved } = await setup(context, "mercbot-files-routes-");
 
   const homeId = await home("Rossi", [anna, ben]);
   const [tripbot, chef] = [await bot(homeId, "Tripbot"), await bot(homeId, "Chef")];
@@ -134,17 +123,7 @@ test("the files routes open a chat the caller can, a bot only in its chat, and n
 });
 
 test("an archived chat's files can still be read and downloaded, and nothing is written to them", async (context) => {
-  const knex = await connectTestDatabase();
-  const { anna, home, bot, made } = await homes(knex);
-  context.after(async () => {
-    await knex("workspaces").whereIn("id", made).del();
-    await knex.destroy();
-  });
-  const { records } = await startChatRecords(knex, context);
-  const volume = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-files-archived-"));
-  context.after(() => fs.rm(volume, { recursive: true, force: true }));
-  const store = createFileStore({ root: "", fallback: volume, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
-  const { call, moved } = filesRoutes({ store, records });
+  const { knex, anna, home, bot, store, call, moved } = await setup(context, "mercbot-files-archived-");
 
   const homeId = await home("Bianchi", [anna]);
   const tripbot = await bot(homeId, "Tripbot");
@@ -184,17 +163,7 @@ test("an archived chat's files can still be read and downloaded, and nothing is 
 });
 
 test("ticking a checklist item that has changed since the page was read is refused, saying to reload the page", async (context) => {
-  const knex = await connectTestDatabase();
-  const { anna, home, bot, made } = await homes(knex);
-  context.after(async () => {
-    await knex("workspaces").whereIn("id", made).del();
-    await knex.destroy();
-  });
-  const { records } = await startChatRecords(knex, context);
-  const volume = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-files-checklist-"));
-  context.after(() => fs.rm(volume, { recursive: true, force: true }));
-  const store = createFileStore({ root: "", fallback: volume, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
-  const { call } = filesRoutes({ store, records });
+  const { knex, anna, home, bot, store, call } = await setup(context, "mercbot-files-checklist-");
 
   const homeId = await home("Verdi", [anna]);
   const tripbot = await bot(homeId, "Tripbot");

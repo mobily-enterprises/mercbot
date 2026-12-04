@@ -236,9 +236,10 @@ watch(() => actionMenu.value.open, (open) => open && hideActionTip({}));
 onBeforeUnmount(() => clearTimeout(tipTimer));
 
 // Picking the reaction already chosen takes it off.
+const toggledReaction = (message, emoji) => (myReaction(message, props.me) === emoji ? null : emoji);
 function reactFromMenu(emoji) {
   const { message } = contextMenu.value;
-  emit("react", { message, emoji: myReaction(message, props.me) === emoji ? null : emoji });
+  emit("react", { message, emoji: toggledReaction(message, emoji) });
 }
 // The picture is the one right-clicked, as it shows; it's saved under `fileName`.
 function openPictureMenu(event, fileName) {
@@ -796,7 +797,7 @@ const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
           <span class="mb-secure-card__title">{{ message.body.form === "code" ? `Code for ${message.body.site}` : `Sign in to ${message.body.site}` }}</span>
           <span class="mb-secure-card__status">{{ secureStatus(message) }}</span>
         </span>
-        <button v-if="message.body.status === 'pending' && !waitingFor(message)" type="button" class="mb-set-pill mb-set-pill--dark" @click="secureForm = message">Open</button>
+        <MercbotPill v-if="message.body.status === 'pending' && !waitingFor(message)" tone="dark" @click="secureForm = message">Open</MercbotPill>
       </section>
 
       <MercbotTodoCard v-else-if="message.kind === 'todos'" :message="message" />
@@ -877,7 +878,7 @@ const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
           class="mb-react__emoji"
           :class="{ 'mb-react__emoji--chosen': myReaction(actionMenu.message, me) === emoji }"
           :aria-label="`React with ${emoji}`"
-          @click="emit('react', { message: actionMenu.message, emoji: myReaction(actionMenu.message, me) === emoji ? null : emoji })"
+          @click="emit('react', { message: actionMenu.message, emoji: toggledReaction(actionMenu.message, emoji) })"
         >
           {{ emoji }}
         </button>

@@ -7,12 +7,9 @@ import { staticImports } from "./staticImports.js";
 // module there would be in every page's first load; it loads with its screen instead.
 const STARTS = ["src/main.js", "packages/main/src/client/index.js", "src/placement.js", "src/placementTopology.js", "src/error.js"];
 
-/** Mercbot's own modules every page loads first. */
-const firstLoad = () => staticImports(STARTS);
-
 describe("every page's first load", () => {
   it("brings only the 26 modules of Mercbot's own that every page needs, none a single screen's", () => {
-    expect(firstLoad()).toEqual([
+    expect(staticImports(STARTS)).toEqual([
       "config/extensions.js",
       "config/public.js",
       "config/roles.js",

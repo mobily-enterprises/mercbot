@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
+import MercbotPill from "./MercbotPill.vue";
 import { archivedBotLine } from "./archiveBot.js";
 import { resumingBots } from "./botsApi.js";
 
@@ -27,9 +28,9 @@ const hint = computed(() => (props.bot.canArchive
       <span class="mb-archived-bot__title">{{ title }}</span>
       <span class="mb-archived-bot__hint">{{ hint }}</span>
     </span>
-    <button v-if="bot.canArchive" v-pending="resuming" type="button" class="mb-set-pill mb-archived-bot__unarchive" :aria-label="`Resume ${bot.name}`" @click="emit('unarchive')">
+    <MercbotPill v-if="bot.canArchive" v-pending="resuming" class="mb-archived-bot__unarchive" :aria-label="`Resume ${bot.name}`" @click="emit('unarchive')">
       <v-icon icon="$unarchive" size="16" /> {{ resuming ? "Resuming… " : "Resume " }}
-    </button>
+    </MercbotPill>
   </div>
 </template>
 

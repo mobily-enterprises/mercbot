@@ -1,12 +1,5 @@
-import type { Locator, Page, TestInfo } from "@playwright/test";
-import { connectTestDb, expect, homeApi, openShell, shell, test, keepShot } from "./harness";
-
-/** What Add N bots says once they're added: each by name, and where they are (useNewBot.js). */
-function addedNote(body: { bots: Array<{ id: string, name: string }>, added: string[] }) {
-  const names = body.added.map((id) => body.bots.find((bot) => String(bot.id) === String(id))?.name);
-  const list = names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-  return `Added ${list}. ${names.length === 1 ? "It's" : "They're"} under Bots in the sidebar.`;
-}
+import type { Page } from "@playwright/test";
+import { addBotsShots, addedNote, answered, connectTestDb, expect, homeApi, newHome, noApps, openShell, shell, test } from "./harness";
 
 // Add bots' Describe what you need and Suggested bots (D-109) as a person meets it, on the Test Preview target, in a
 // home of the test's own. The target's AI is the stand-in model (tools/standInModel.mjs): it plans the library bots
@@ -22,23 +15,6 @@ test.use({ apiGuard: true });
 
 const REQUEST = "I run a small shop and need help with stock, reviews and the staff rota";
 
-const posted = (page: Page, path: RegExp) =>
-  page.waitForResponse((response) => response.request().method() === "POST" && path.test(new URL(response.url()).pathname));
-
-/** Light, dark (transitions off), then light at phone width, 390 by 844, once the dialog fills the screen there. */
-async function shots(page: Page, testInfo: TestInfo, name: string) {
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-    await keepShot(page, testInfo.outputPath(`${name}-${scheme}.png`));
-  }
-  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
-  const size = page.viewportSize();
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.locator(".mb-ctemp--phone")).toBeVisible();
-  await keepShot(page, testInfo.outputPath(`${name}-phone.png`));
-  if (size) await page.setViewportSize(size);
-}
-
 /** Bots' + (Add bots), which opens on Describe what you need. */
 async function openAddBots(page: Page) {
   await shell.section(page, "Bots").getByRole("button", { name: "Add bots", exact: true }).click();
@@ -47,22 +23,11 @@ async function openAddBots(page: Page) {
   return dialog;
 }
 
-/** Leaves every app the suggestion offers to set up unticked. */
-async function noApps(dialog: Locator) {
-  for (const box of await dialog.getByRole("checkbox", { name: /^Also set up its .+ app/u }).all()) await box.uncheck();
-}
-
 test("Describe what you need suggests library and new bots, checked before Add makes them with their templates", async ({ page }, testInfo) => {
   const knex = connectTestDb();
   let homeId = "";
   try {
-    const { csrfToken } = await (await page.request.get("/api/session")).json();
-    const made = await page.request.post("/api/workspaces", {
-      headers: { "csrf-token": csrfToken, "content-type": "application/vnd.api+json", accept: "application/vnd.api+json" },
-      data: JSON.stringify({ data: { type: "workspaces", attributes: { name: `Shop ${Date.now().toString(36)}` } } })
-    });
-    expect(made.ok(), await made.text()).toBe(true);
-    const slug = String((await made.json()).data.attributes.slug);
+    const { slug } = await newHome(page, `Shop ${Date.now().toString(36)}`);
     homeId = String((await knex("workspaces").where({ slug }).first()).id);
     // The person's welcome chat with Mercbot, as their first visit makes it, its welcome put aside for this test.
     const api = await homeApi(page, `/w/${slug}`);
@@ -79,9 +44,9 @@ test("Describe what you need suggests library and new bots, checked before Add m
     await expect(describe).toHaveAttribute("placeholder", /dog-grooming salon/u);
     await expect(dialog.getByText("or choose yourself")).toBeVisible();
     await describe.fill(REQUEST);
-    await shots(page, testInfo, "add-bots-describe");
+    await addBotsShots(page, testInfo, "add-bots-describe");
 
-    const planned = posted(page, /\/bots\/plan$/u);
+    const planned = answered(page, "POST", /\/bots\/plan$/u);
     await dialog.getByRole("button", { name: "Suggest bots" }).click();
     expect((await planned).request().postDataJSON()).toEqual({ describe: REQUEST });
     await expect(dialog.getByRole("heading", { name: "Suggested bots" })).toBeVisible();
@@ -96,10 +61,10 @@ test("Describe what you need suggests library and new bots, checked before Add m
     await expect(dialog.getByRole("textbox", { name: "Section in your sidebar" }), "bots go in Bots, never in a section").toHaveCount(0);
     await fresh.getByRole("button", { name: "Read it all" }).click();
     await expect(fresh.getByText("You are Rota. Your job: Helps with rota. Ask before anything leaves this chat, and say what you did.")).toBeVisible();
-    await shots(page, testInfo, "suggested-bots");
+    await addBotsShots(page, testInfo, "suggested-bots");
 
     // Not quite right? plans again from the plan before; Rota's template is kept, and only Payroll's is written.
-    const changed = posted(page, /\/bots\/plan$/u);
+    const changed = answered(page, "POST", /\/bots\/plan$/u);
     await dialog.getByRole("textbox", { name: "Not quite right?" }).fill("Add someone for the payroll");
     await dialog.getByRole("button", { name: "Change", exact: true }).click();
     const asked = (await changed).request().postDataJSON();
@@ -111,7 +76,7 @@ test("Describe what you need suggests library and new bots, checked before Add m
 
     await library.getByRole("checkbox", { name: "Add Kindly" }).uncheck();
     await noApps(dialog);
-    const added = posted(page, /\/bots\/batch$/u);
+    const added = answered(page, "POST", /\/bots\/batch$/u);
     await dialog.getByRole("button", { name: "Add 3 bots" }).click();
     const batch = (await added).request().postDataJSON();
     expect(batch, "no section").not.toHaveProperty("section");
@@ -146,7 +111,7 @@ test("Describe what you need suggests library and new bots, checked before Add m
     await expect(there).not.toBeChecked();
     await expect(again.getByRole("checkbox", { name: "Add Kindly" })).toBeChecked();
     await expect(again.getByRole("button", { name: "Add 1 bot" })).toBeEnabled();
-    await shots(page, testInfo, "suggested-bots-more");
+    await addBotsShots(page, testInfo, "suggested-bots-more");
 
     // Too short to plan from: a question above the box, and nothing suggested.
     await again.getByRole("button", { name: "Back", exact: true }).click();

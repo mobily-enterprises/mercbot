@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtemp, readdir, readlink, rm, symlink } from "node:fs/promises";
-import os from "node:os";
+import { readdir, readlink, symlink } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { UPLOAD_LIMIT, tooBig, uploadStopped, writeUpload } from "../../packages/files/src/server/uploadedFile.js";
+import { tempFolder } from "../support/tempFolder.mjs";
 
 // What a person uploads (a chat's attachment, a file in the file browser, a file or picture on an app's record) is up to
 // 150 MB, and one past it is refused saying so.
@@ -17,8 +17,7 @@ test("uploads take up to 150 MB, and one past it is refused naming the limit", (
 // An upload that stops partway (its connection lost, or Cancel pressed) leaves nothing behind (the person, 28 Nov: a
 // cancelled upload stayed in the folder, cut short).
 test("an upload that stops partway leaves no file", async (context) => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-upload-stopped-"));
-  context.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempFolder(context, "mb-upload-stopped-");
   const stopped = Readable.from((async function* parts() {
     yield Buffer.from("the first part of the book");
     throw new Error("Unexpected end of form");
@@ -30,9 +29,8 @@ test("an upload that stops partway leaves no file", async (context) => {
 // An upload is written only where nothing is: a link a bot's command made at its name after the name was chosen is
 // never followed, nor removed, and the upload is refused as taken.
 test("an upload never writes through, or over, what's at its name", async (context) => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-upload-taken-"));
-  const outside = await mkdtemp(path.join(os.tmpdir(), "mb-upload-outside-"));
-  context.after(() => Promise.all([rm(dir, { recursive: true, force: true }), rm(outside, { recursive: true, force: true })]));
+  const dir = await tempFolder(context, "mb-upload-taken-");
+  const outside = await tempFolder(context, "mb-upload-outside-");
   await symlink(path.join(outside, "planted.txt"), path.join(dir, "book.txt"));
   const refused = await writeUpload(Readable.from([Buffer.from("the book")]), { target: path.join(dir, "book.txt"), media: { on: false }, item: {} })
     .then(() => null, (error) => error);

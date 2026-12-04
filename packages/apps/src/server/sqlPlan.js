@@ -1,3 +1,4 @@
+import { likeLiteral } from "@local/account/like-literal";
 import { evaluateFormula } from "../shared/formulas.js";
 import { GateError } from "./validate.js";
 
@@ -100,7 +101,6 @@ function build(builder, plan, value, column, knex) {
     if (field.trim) return knex.raw("btrim(??, ?)", [column(field.name), BLANKS]);
     return field.lower ? knex.raw("lower(??)", [column(field.name)]) : knex.ref(column(field.name));
   };
-  const escapeLike = (text) => String(text ?? "").replace(/[\\%_]/gu, (char) => `\\${char}`);
 
   switch (plan.kind) {
     case "and":
@@ -234,7 +234,7 @@ function build(builder, plan, value, column, knex) {
       return;
     }
     case "like": {
-      const text = escapeLike(value(plan.value));
+      const text = likeLiteral(value(plan.value) ?? "");
       const pattern = plan.mode === "contains" ? `%${text}%` : plan.mode === "starts" ? `${text}%` : `%${text}`;
       builder.where(target(plan.field), "like", pattern);
       return;

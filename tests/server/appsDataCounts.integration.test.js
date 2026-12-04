@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
-import { queriesDuring } from "../support/queryCount.mjs";
+import { queriesAndAnswer, queriesDuring } from "../support/queryCount.mjs";
 import { newId } from "../../packages/apps/src/server/registry.js";
 
 // The data gate's lists and imports and an app's publishing cost what their rows cost, never a statement per record or
@@ -44,10 +44,7 @@ async function home(context, slug) {
 test("importing 10 rows and 500 sends the same statements, each record linked, owned and audited", async (context) => {
   const h = await home(context, "apps-counts-import");
   const imported = async (from, count) => {
-    let result = null;
-    const sent = await queriesDuring(h.knex, async () => {
-      result = await h.gate.importRecords({ ...h.ctx }, "deals", h.sheet(from, count));
-    });
+    const { answer: result, queries: sent } = await queriesAndAnswer(h.knex, () => h.gate.importRecords({ ...h.ctx }, "deals", h.sheet(from, count)));
     assert.deepEqual(result, { imported: count, errors: [] });
     return sent;
   };
@@ -73,10 +70,7 @@ test("the Data tab's page of 50 records reads the same statements in a table of 
   const h = await home(context, "apps-counts-page");
   await h.gate.importRecords(h.ctx, "deals", h.sheet(0, 20));
   const page = async () => {
-    let answer = null;
-    const sent = await queriesDuring(h.knex, async () => {
-      answer = await h.gate.read(h.ctx, "deals", { sort: [{ field: h.field("title") }], page: { size: 50, number: 1 } });
-    });
+    const { answer, queries: sent } = await queriesAndAnswer(h.knex, () => h.gate.read(h.ctx, "deals", { sort: [{ field: h.field("title") }], page: { size: 50, number: 1 } }));
     return { sent, answer };
   };
   const few = await page();
@@ -104,10 +98,7 @@ test("publishing a draft with 2 changed scripts and with 20 sends the same state
       ...row, id: newId("s"), workspace_id: h.workspaceId, app_id: app.id, summary: `Script ${row.key}`, kind: "action",
       code: "async function main() { return 1 }", created_by: JSON.stringify({ type: "person", id: h.userId })
     })));
-    let published = null;
-    const sent = await queriesDuring(h.knex, async () => {
-      published = await h.apps.publish(h.person, app.slug, {}, h.options);
-    });
+    const { answer: published, queries: sent } = await queriesAndAnswer(h.knex, () => h.apps.publish(h.person, app.slug, {}, h.options));
     assert.equal(published.number, 1);
     const rows = await h.knex("app_scripts").where({ app_id: app.id }).orderBy("key").select("key", "draft", "version");
     assert.deepEqual(rows, drafts.map(({ key }) => ({ key, draft: false, version: 2 })));

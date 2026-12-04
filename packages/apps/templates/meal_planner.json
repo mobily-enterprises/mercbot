@@ -71,7 +71,7 @@
       "kind": "action",
       "summary": "Adds one typed line (\"2 courgettes\") to the home's shopping list, for the meal when one is given; a new name becomes a new item.",
       "settings": {},
-      "code": "// One line typed for a meal (or the list): \"milk\", \"2 milk\" or \"milk x2\" goes on the home's shopping list, Shopping's.\n// The item is found by its name (any case) or made new, and goes on with how many (else as many as it's usually\n// bought) and the meal it's for; one already on the list gets the new amount and the meal.\n// Names in any case. The gate's lowerAscii() is the database's lower(), which folds all of Unicode or, in a database\n// with the C locale, only A to Z; so a name is looked for both ways, and one with other letters that have a case\n// (\"éclair\" for \"Éclair\"), not found so, among all the items, compared here over the whole of Unicode.\nconst lower = (text) => String(text).toLowerCase();\nconst asciiLower = (text) => String(text).replace(/[A-Z]/g, (letter) => letter.toLowerCase());\nconst foldings = (name) => [...new Set([asciiLower(name), lower(name)])];\nconst casedBeyondAscii = (name) => [...String(name)].some((letter) => letter > \"\\x7f\" && letter.toLowerCase() !== letter.toUpperCase());\n\nasync function allItems() {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(\"shopping_items\", { limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\n// The item named so, in any case, or null.\nasync function itemNamed(name) {\n  const [found] = await records.list(\"shopping_items\", { where: \"=name.lowerAscii() in \" + JSON.stringify(foldings(name)), limit: 1 });\n  if (found || !casedBeyondAscii(name)) return found || null;\n  return (await allItems()).find((item) => lower(item.name) === lower(name)) || null;\n}\nconst number = (text) => Number(String(text).replace(\",\", \".\"));\n// \"2 cartons\", as the screens' how_many says it.\nfunction howMany(amount, unit) {\n  if (!unit) return String(amount);\n  if (amount === 1 || /s$/.test(unit) || unit.length <= 2 || unit === \"dozen\") return amount + \" \" + unit;\n  return amount + \" \" + unit + (/(ch|sh|x)$/.test(unit) ? \"es\" : \"s\");\n}\n\nfunction parse(typed) {\n  const text = String(typed || \"\").replace(/\\s+/g, \" \").trim().slice(0, 100);\n  const before = /^(\\d+(?:[.,]\\d+)?)(?:\\s*x\\s+|\\s+)(\\S.*)$/i.exec(text);\n  if (before) return { amount: number(before[1]), name: before[2].trim() };\n  const after = /^(.*\\S)\\s+x\\s*(\\d+(?:[.,]\\d+)?)$/i.exec(text);\n  if (after) return { amount: number(after[2]), name: after[1].trim() };\n  return { amount: null, name: text };\n}\n\nasync function main(input) {\n  const parsed = parse(input && input.text);\n  const amount = parsed.amount;\n  const meal = input && input.meal ? String(input.meal) : null;\n  const name = parsed.name;\n  if (!name) return { notify: \"Type what to add, like \\\"2 milk\\\".\" };\n  const found = await itemNamed(name);\n  const item = found || (await records.create(\"shopping_items\", { name: name.charAt(0).toUpperCase() + name.slice(1) }));\n  const unit = item.unit ? await records.get(\"shopping_units\", item.unit) : null;\n  const how = amount ?? item.usual_amount ?? null;\n  const [listed] = await records.list(\"shopping_wants\", { where: \"=item == params.item && done != true && removed != true\", params: { item: item.id }, limit: 1 });\n  const what = item.name + (how ? \" (\" + howMany(how, unit ? unit.name : \"\") + \")\" : \"\");\n  if (listed) {\n    if (amount !== null || meal) await records.update(\"shopping_wants\", listed.id, { ...(amount !== null ? { amount } : {}), ...(meal ? { meal } : {}) });\n    return { notify: amount !== null ? item.name + \" is on the list: now \" + howMany(amount, unit ? unit.name : \"\") + \".\" : item.name + \" is on the list already.\" };\n  }\n  await records.create(\"shopping_wants\", {\n    name: item.name,\n    item: item.id,\n    amount: how,\n    unit: unit ? unit.name : null,\n    section: item.section || null,\n    added: today(),\n    done: false,\n    removed: false,\n    meal\n  });\n  return { notify: found ? \"Added \" + what + \".\" : \"Added \" + what + \", new to your items: say where to buy it in Shopping.\" };\n}",
+      "code": "// One line typed for a meal (or the list): \"milk\", \"2 milk\" or \"milk x2\" goes on the home's shopping list, Shopping's.\n// The item is found by its name (any case) or made new, and goes on with how many (else as many as it's usually\n// bought) and the meal it's for; one already on the list gets the new amount and the meal.\n// Names in any case. The gate's lowerAscii() is the database's lower(), which folds all of Unicode or, in a database\n// with the C locale, only A to Z; so a name is looked for both ways, and one with other letters that have a case\n// (\"éclair\" for \"Éclair\"), not found so, among all the items, compared here over the whole of Unicode.\nconst lower = (text) => String(text).toLowerCase();\nconst asciiLower = (text) => String(text).replace(/[A-Z]/g, (letter) => letter.toLowerCase());\nconst foldings = (name) => [...new Set([asciiLower(name), lower(name)])];\nconst casedBeyondAscii = (name) => [...String(name)].some((letter) => letter > \"\\x7f\" && letter.toLowerCase() !== letter.toUpperCase());\n\nasync function allItems() {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(\"shopping_items\", { limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\n// The item named so, in any case, or null.\nasync function itemNamed(name) {\n  const [found] = await records.list(\"shopping_items\", { where: \"=name.lowerAscii() in \" + JSON.stringify(foldings(name)), limit: 1 });\n  if (found || !casedBeyondAscii(name)) return found || null;\n  return (await allItems()).find((item) => lower(item.name) === lower(name)) || null;\n}\nconst number = (text) => Number(String(text).replace(\",\", \".\"));\n// \"2 cartons\", as Shopping's how_many says it.\nfunction howMany(amount, unit) {\n  if (!unit) return String(amount);\n  if (amount === 1 || /s$/.test(unit) || unit.length <= 2 || unit === \"dozen\") return amount + \" \" + unit;\n  return amount + \" \" + unit + (/(ch|sh|x)$/.test(unit) ? \"es\" : \"s\");\n}\n\nfunction parse(typed) {\n  const text = String(typed || \"\").replace(/\\s+/g, \" \").trim().slice(0, 100);\n  const before = /^(\\d+(?:[.,]\\d+)?)(?:\\s*x\\s+|\\s+)(\\S.*)$/i.exec(text);\n  if (before) return { amount: number(before[1]), name: before[2].trim() };\n  const after = /^(.*\\S)\\s+x\\s*(\\d+(?:[.,]\\d+)?)$/i.exec(text);\n  if (after) return { amount: number(after[2]), name: after[1].trim() };\n  return { amount: null, name: text };\n}\n\nasync function main(input) {\n  const parsed = parse(input && input.text);\n  const amount = parsed.amount;\n  const meal = input && input.meal ? String(input.meal) : null;\n  const name = parsed.name;\n  if (!name) return { notify: \"Type what to add, like \\\"2 milk\\\".\" };\n  const found = await itemNamed(name);\n  const item = found || (await records.create(\"shopping_items\", { name: name.charAt(0).toUpperCase() + name.slice(1) }));\n  const unit = item.unit ? await records.get(\"shopping_units\", item.unit) : null;\n  const how = amount ?? item.usual_amount ?? null;\n  const [listed] = await records.list(\"shopping_wants\", { where: \"=item == params.item && done != true && removed != true\", params: { item: item.id }, limit: 1 });\n  const what = item.name + (how ? \" (\" + howMany(how, unit ? unit.name : \"\") + \")\" : \"\");\n  if (listed) {\n    if (amount !== null || meal) await records.update(\"shopping_wants\", listed.id, { ...(amount !== null ? { amount } : {}), ...(meal ? { meal } : {}) });\n    return { notify: amount !== null ? item.name + \" is on the list: now \" + howMany(amount, unit ? unit.name : \"\") + \".\" : item.name + \" is on the list already.\" };\n  }\n  await records.create(\"shopping_wants\", {\n    name: item.name,\n    item: item.id,\n    amount: how,\n    unit: unit ? unit.name : null,\n    section: item.section || null,\n    added: today(),\n    done: false,\n    removed: false,\n    meal\n  });\n  return { notify: found ? \"Added \" + what + \".\" : \"Added \" + what + \", new to your items: say where to buy it in Shopping.\" };\n}",
       "tests": [
         {
           "name": "a known item, for the meal",
@@ -446,7 +446,7 @@
             "title": "=row.dish",
             "overline": "=row.meal",
             "supporting": "=row.cook != \"\" ? row.cook + \" cooks\" : \"\"",
-            "groupBy": "=day_group(row.day)",
+            "groupBy": "=day_words(row.day)",
             "image": "=row.dish",
             "colour": "=meal_colour(row.meal)",
             "open": "meal",
@@ -544,7 +544,7 @@
             "rows": "=data.toGet",
             "groupBy": "=row.section",
             "title": "=row.name",
-            "supporting": "=amount_words(row.amount, row.unit)",
+            "supporting": "=how_many(row.amount, row.unit)",
             "leading": {
               "checkbox": {
                 "checked": "=row.done",
@@ -656,7 +656,7 @@
             "rows": "=data.got",
             "showIf": "=size(data.got) > 0",
             "title": "=row.name",
-            "supporting": "=amount_words(row.amount, row.unit)",
+            "supporting": "=how_many(row.amount, row.unit)",
             "leading": {
               "checkbox": {
                 "checked": "=row.done",
@@ -789,7 +789,7 @@
             "type": "list",
             "rows": "=data.needs",
             "title": "=row.name",
-            "supporting": "=row.done ? \"Got it\" : amount_words(row.amount, row.unit) != \"\" ? \"On the list · \" + amount_words(row.amount, row.unit) : \"On the list\"",
+            "supporting": "=row.done ? \"Got it\" : how_many(row.amount, row.unit) != \"\" ? \"On the list · \" + how_many(row.amount, row.unit) : \"On the list\"",
             "swipe": {
               "label": "Remove",
               "icon": "close",
@@ -828,12 +828,6 @@
       ]
     },
     "formulas": {
-      "day_group": {
-        "params": [
-          "day"
-        ],
-        "formula": "=daysBetween(today(), day) == 0 ? \"Today\" : daysBetween(today(), day) == 1 ? \"Tomorrow\" : daysBetween(today(), day) == -1 ? \"Yesterday\" : formatDate(day, \"d MMM\")"
-      },
       "day_words": {
         "params": [
           "day"
@@ -846,12 +840,12 @@
         ],
         "formula": "=meal == \"Breakfast\" ? \"amber\" : meal == \"Lunch\" ? \"green\" : meal == \"Dinner\" ? \"indigo\" : meal == \"Snack\" ? \"pink\" : \"grey\""
       },
-      "amount_words": {
+      "how_many": {
         "params": [
           "amount",
           "unit"
         ],
-        "formula": "=amount > 0.0 ? string(amount) + (unit != \"\" ? \" \" + unit : \"\") : \"\""
+        "formula": "=amount > 0.0 ? (unit == \"\" ? string(amount) : string(amount) + \" \" + unit + (amount == 1.0 || unit.endsWith(\"s\") || size(unit) <= 2 || unit == \"dozen\" ? \"\" : (unit.endsWith(\"ch\") || unit.endsWith(\"sh\") || unit.endsWith(\"x\") ? \"es\" : \"s\"))) : \"\""
       }
     },
     "tests": [
@@ -952,6 +946,84 @@
                 "Breakfast",
                 "Maya cooks",
                 "Nothing on the list for it yet."
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "The shopping list and a meal's page say 2 boxes and 3 bags",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "meals",
+            "values": {
+              "dish": "Omelette",
+              "day": "2026-06-08",
+              "meal": "Dinner"
+            }
+          },
+          {
+            "table": "shopping_items",
+            "values": {
+              "name": "Eggs"
+            }
+          },
+          {
+            "table": "shopping_items",
+            "values": {
+              "name": "Rice"
+            }
+          },
+          {
+            "table": "shopping_wants",
+            "values": {
+              "name": "Eggs",
+              "item": "Eggs",
+              "amount": 2,
+              "unit": "box",
+              "meal": "Omelette",
+              "done": false,
+              "removed": false
+            }
+          },
+          {
+            "table": "shopping_wants",
+            "values": {
+              "name": "Rice",
+              "item": "Rice",
+              "amount": 3,
+              "unit": "bag",
+              "done": true,
+              "bought_on": "2026-06-08",
+              "removed": false
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "shopping",
+            "expect": {
+              "shows": [
+                "Eggs",
+                "2 boxes",
+                "Got today",
+                "Rice",
+                "3 bags"
+              ]
+            }
+          },
+          {
+            "screen": "week",
+            "press": "content/0/onOpen",
+            "row": {
+              "dish": "Omelette"
+            },
+            "expect": {
+              "screen": "meal",
+              "shows": [
+                "Eggs",
+                "On the list · 2 boxes"
               ]
             }
           }

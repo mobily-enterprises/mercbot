@@ -1,10 +1,7 @@
-import { createSSRApp, h } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
 import { bareMount } from "./bareMount.js";
+import { rendered } from "./ssrRendered.js";
+import { nextTurn } from "./settle.js";
 
 // The Logic tab of an app's details (D-35): a script switched on or off that the server refuses says why through the
 // frame's snackbar ("failed") and keeps the scripts on show, never an alert in their place; scripts that couldn't load
@@ -30,14 +27,13 @@ vi.mock("../../src/components/apps/appsApi.js", () => ({
 vi.mock("@jskit-ai/http-web/client/components/SelectField", () => ({ default: { render: () => null } }));
 vi.mock("../../src/components/mercbot/MercbotSwitch.vue", () => ({ default: { render: () => null } }));
 const { default: AppLogic } = await import("../../src/components/apps/AppLogic.vue");
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("an app's scripts", () => {
   it("say why a switch was refused through the snackbar and stay on show", async () => {
     server.refuse = Object.assign(new Error("Only the home's owners and admins can turn a script off."), { status: 403 });
     const failed = [];
     const logic = bareMount(AppLogic, { slug: "trips", onFailed: (message) => failed.push(message) });
-    await settle();
+    await nextTurn();
     await logic.setup.toggle(logic.setup.scripts[0]);
     expect(failed).toEqual(["Only the home's owners and admins can turn a script off."]);
     expect([logic.setup.problem, logic.setup.scripts.map((script) => [script.key, script.enabled])]).toEqual(["", [["rank", true]]]);
@@ -48,7 +44,7 @@ describe("an app's scripts", () => {
     server.scriptFails = 1;
     server.reads = 0;
     const logic = bareMount(AppLogic, { slug: "trips" });
-    await settle();
+    await nextTurn();
     expect([logic.setup.scripts, logic.setup.problem]).toEqual([null, "Request failed with status 503."]);
     await logic.setup.load();
     expect([server.reads, logic.setup.problem, logic.setup.scripts.length]).toEqual([2, "", 1]);
@@ -57,14 +53,7 @@ describe("an app's scripts", () => {
 
   it("that couldn't load show Try again beside the reason", async () => {
     server.scriptFails = 1;
-    const app = createSSRApp({ render: () => h(AppLogic, { slug: "trips" }) });
-    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-    app.mixin({
-      async serverPrefetch() {
-        if (this.$.type === AppLogic) await this.$.setupState.load();
-      }
-    });
-    const html = await renderToString(app);
+    const { html } = await rendered(AppLogic, { slug: "trips" }, (logic) => logic.load());
     expect(html).toMatch(/Request failed with status 503\.[\s\S]*Try again/u);
   });
 });

@@ -5,6 +5,10 @@ import { chartData, createScreenRuntime, formulaRecord, listProblem, previewNoti
 import { appScrollBehavior, followAppScreens, screenShown } from "../../src/components/apps/appScroll.js";
 import { matchColumns } from "../../src/components/apps/sheets.js";
 import { toYaml } from "../../src/components/apps/yaml.js";
+import { nextTurn } from "./settle.js";
+
+/** A live screen's runtime with no params, its effects and errors let go: `options` are the rest createScreenRuntime takes. */
+const liveScreen = (options) => createScreenRuntime({ version: "live", params: {}, onEffects: () => {}, onError: () => {}, ...options });
 
 // App screens are forgiving (D-35): missing values show "—", removed fields are skipped, links show
 // their label, and formulas always get typed values.
@@ -139,15 +143,11 @@ describe("calculated fields and named formulas in the browser", () => {
 
   it("lets every formula of a screen call the app's named formulas", () => {
     const functions = withNamedFormulas({ with_vat: { params: ["amount"], formula: "=amount * 1.2" }, label: { params: ["item", "cents"], formula: '=item + " " + formatMoney(with_vat(cents))' } }, null);
-    const runtime = createScreenRuntime({
+    const runtime = liveScreen({
       slug: "orders",
-      version: "live",
       tables: [orders],
       screen: { data: { all: { from: "orders" } }, content: [] },
       screenKey: "list",
-      params: {},
-      onEffects: () => {},
-      onError: () => {},
       api: { query: async () => ({ records: [] }) },
       functions
     });
@@ -158,15 +158,11 @@ describe("calculated fields and named formulas in the browser", () => {
 
   // A filter chip's row (D-196, D-198) is one of its totals query's groups, sent whole: its key, count and link's title.
   it("reads a totals query's rows as its groups, not as its table's records", () => {
-    const runtime = createScreenRuntime({
+    const runtime = liveScreen({
       slug: "orders",
-      version: "live",
       tables: [orders],
       screen: { data: { all: { from: "orders" }, items: { from: "orders", groupBy: "item" } }, content: [] },
       screenKey: "list",
-      params: {},
-      onEffects: () => {},
-      onError: () => {},
       api: { query: async () => ({ records: [] }) }
     });
     const group = runtime.rowScope("=data.items", { key: "Mug", count: 3, label: "Mug" });
@@ -205,15 +201,11 @@ describe("a view's running screen", () => {
   };
   function running(answer) {
     const asked = [];
-    const runtime = createScreenRuntime({
+    const runtime = liveScreen({
       slug: "v",
-      version: "live",
       tables: [deals, notes],
       screen,
       screenKey: "main",
-      params: {},
-      onEffects: () => {},
-      onError: () => {},
       api: { query: async (_slug, { query }) => (asked.push(query), answer(query)) }
     });
     return { asked, runtime };
@@ -281,15 +273,12 @@ describe("a button's screen", () => {
     const asked = [];
     // The answers wait while `held` is set, as a slow server's do, so the test sees the screen mid-read.
     const held = { promise: null, release: () => {} };
-    const runtime = createScreenRuntime({
+    const runtime = liveScreen({
       slug: "study",
-      version: "live",
       tables: [notes],
       screen: { data: { notes: { from: "notes" } }, content: [] },
       screenKey: "unit",
       params: { id: "86" },
-      onEffects: () => {},
-      onError: () => {},
       api: {
         query: async (_slug, { query }) => {
           asked.push(query);
@@ -328,7 +317,6 @@ describe("a button's screen", () => {
   });
 });
 
-
 // The page's scroll on a move between an app's screens (D-161): the screen on show stays until the next one is ready, so
 // the page stays where it is too, and goes to the top as the next screen shows; any other move is the shell's.
 describe("the page's scroll on a move between an app's screens", () => {
@@ -339,15 +327,14 @@ describe("the page's scroll on a move between an app's screens", () => {
     Promise.resolve(appScrollBehavior(shell)({ path: to }, { path: from }, saved)).then((position) => Object.assign(answer, { settled: true, position }));
     return answer;
   };
-  const settle = () => new Promise((resolve) => setTimeout(resolve));
 
   it("stays until the next screen shows, then goes to the top", async () => {
     followAppScreens(APP);
     const scroll = scrollFor(`${APP}/unit/86`, `${APP}/course/85`);
-    await settle();
+    await nextTurn();
     expect(scroll.settled).toBe(false);
     screenShown();
-    await settle();
+    await nextTurn();
     expect(scroll).toEqual({ settled: true, position: { top: 0 } });
   });
 
@@ -356,7 +343,7 @@ describe("the page's scroll on a move between an app's screens", () => {
     followAppScreens(APP);
     const moves = [[APP, "/w/you/apps"], ["/w/you", `${APP}/unit/86`], ["/w/you/apps/notes/list", APP], [`${APP}/unit/86`, `${APP}/course/85`, { top: 300 }]];
     const scrolls = moves.map(([to, from, saved]) => scrollFor(to, from, saved));
-    await settle();
+    await nextTurn();
     expect(scrolls.map((scroll) => scroll.position)).toEqual(moves.map(() => ({ top: 0 })));
     expect(shell).toHaveBeenCalledTimes(moves.length);
   });
@@ -369,10 +356,10 @@ describe("the page's scroll on a move between an app's screens", () => {
     followAppScreens(APP);
     const answer = { settled: false, position: undefined };
     Promise.resolve(appScrollBehavior(restoring)({ path: `${APP}/course/85` }, { path: `${APP}/unit/86` }, null)).then((position) => Object.assign(answer, { settled: true, position }));
-    await settle();
+    await nextTurn();
     expect([answer.settled, restoring.mock.calls.length]).toEqual([false, 0]);
     screenShown();
-    await settle();
+    await nextTurn();
     expect(restoring.mock.calls.map(([to, from, saved]) => [to.path, from.path, saved])).toEqual([[`${APP}/course/85`, `${APP}/unit/86`, null]]);
     expect(answer).toEqual({ settled: true, position: { left: 0, top: 640 } });
   });
@@ -381,7 +368,7 @@ describe("the page's scroll on a move between an app's screens", () => {
     followAppScreens(APP);
     const scroll = scrollFor(`${APP}/unit/86`, `${APP}/course/85`);
     followAppScreens(null);
-    await settle();
+    await nextTurn();
     expect(scroll).toEqual({ settled: true, position: false });
   });
 });
@@ -404,8 +391,8 @@ describe("a screen value's change", () => {
   function running() {
     const asked = [];
     const held = { promise: null };
-    const runtime = createScreenRuntime({
-      slug: "shopping", version: "live", tables: [shops], screen, screenKey: "run", params: {}, onEffects: () => {}, onError: () => {},
+    const runtime = liveScreen({
+      slug: "shopping", tables: [shops], screen, screenKey: "run",
       api: {
         query: async (_slug, { query }) => {
           asked.push(query);
@@ -440,8 +427,8 @@ describe("a screen value's change", () => {
   // list read again after a write never goes back to what an older read, still on its way, answered.
   it("shows the last read's answer, whatever order the answers arrive in", async () => {
     const answers = {};
-    const runtime = createScreenRuntime({
-      slug: "shopping", version: "live", tables: [shops], screen, screenKey: "run", params: {}, onEffects: () => {}, onError: () => {},
+    const runtime = liveScreen({
+      slug: "shopping", tables: [shops], screen, screenKey: "run",
       api: { query: (_slug, { query, state }) => new Promise((resolve) => { answers[`${query}:${query === "picked" ? state.picked : state.chosen}`] = resolve; }) }
     });
     runtime.state.picked = "4";
@@ -466,8 +453,8 @@ describe("a screen value's change", () => {
 
   it("keeps a record loading until the last read of it is in", async () => {
     const answers = [];
-    const runtime = createScreenRuntime({
-      slug: "shopping", version: "live", tables: [shops], screen, screenKey: "run", params: {}, onEffects: () => {}, onError: () => {},
+    const runtime = liveScreen({
+      slug: "shopping", tables: [shops], screen, screenKey: "run",
       api: { query: () => new Promise((resolve) => answers.push(resolve)) }
     });
     // A record is picked: one with no id picked is no record, asked for by nobody.
@@ -534,8 +521,8 @@ describe("a long list's pages", () => {
   const screen = { state: { search: { type: "string", default: "" } }, data: { all: { from: "items", where: "=state.search == \"\" || name.contains(state.search)" } }, content: [] };
   function running() {
     const asked = [];
-    const runtime = createScreenRuntime({
-      slug: "shopping", version: "live", tables: [items], screen, screenKey: "items", params: {}, onEffects: () => {}, onError: () => {},
+    const runtime = liveScreen({
+      slug: "shopping", tables: [items], screen, screenKey: "items",
       api: {
         // As the server answers: `pages` pages from `page` in one read, at most 200 records.
         query: async (_slug, { page, pages = 1 }) => {
@@ -602,8 +589,8 @@ describe("a calendar's and a timeline's days", () => {
   const timeline = { type: "timeline", rows: "=data.planned", start: "starts", end: "ends", title: "=row.title" };
   function running(content, data = { dated: { from: "deals" }, planned: { from: "deals" } }) {
     const asked = [];
-    const runtime = createScreenRuntime({
-      slug: "plans", version: "live", tables: [deals], screen: { data, content }, screenKey: "main", params: {}, onEffects: () => {}, onError: () => {},
+    const runtime = liveScreen({
+      slug: "plans", tables: [deals], screen: { data, content }, screenKey: "main",
       api: {
         query: async (_slug, { query, windows }) => {
           asked.push([query, windows ?? null]);

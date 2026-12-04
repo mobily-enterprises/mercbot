@@ -6,8 +6,7 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // The server reads its database as it starts (JSKIT's local auth checks whether the app has an
 // account yet), so this file runs on its own copy of TEST_DB_NAME (npm test, `jskit test --databases`).
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
-const runtimeEnv = Object.freeze({
-  ...testServerEnv(),
+const runtimeEnv = Object.freeze(testServerEnv({
   AUTH_LOCAL_SESSION_SECRET: "server-test-only-session-secret",
   DB_CLIENT: "pg",
   HOST: "127.0.0.1",
@@ -15,7 +14,7 @@ const runtimeEnv = Object.freeze({
   APP_ENV: "test",
   PORT: "0",
   SERVER_SURFACE: "all"
-});
+}));
 
 // The tests only read, so they share one server (a boot is about a second even when warm).
 let app;

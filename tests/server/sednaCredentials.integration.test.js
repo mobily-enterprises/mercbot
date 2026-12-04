@@ -37,9 +37,9 @@ async function setup(context) {
   const rows = await knex("users").insert(Object.entries(emails).map(([name, email]) => ({
     auth_provider: "test", auth_provider_user_sid: `${name}-${stamp}`, email, username: `${name}${stamp}`, display_name: name[0].toUpperCase() + name.slice(1)
   }))).returning("id");
-  const [pat, lee, sam, kim, ari] = rows.map((row) => String(row.id ?? row));
+  const [pat, lee, sam, kim, ari] = rows.map((row) => String(row.id));
   const [home] = await knex("workspaces").insert({ slug: `sedna-${stamp}`, name: "Shipping", owner_user_id: pat, is_personal: false }).returning("id");
-  const homeId = String(home.id ?? home);
+  const homeId = String(home.id);
   await knex("workspace_memberships").insert([
     { workspace_id: homeId, user_id: pat, role_sid: "owner", status: "active" },
     { workspace_id: homeId, user_id: lee, role_sid: "admin", status: "active" },
@@ -81,7 +81,29 @@ async function setup(context) {
   const good = { tenant: "https://acme.sednanetwork.com/", clientId: sedna.clientId, clientSecret: sedna.clientSecret };
   // The service on other accounts (a test that holds their reads).
   const serviceWith = (changed) => createIntegrationsService({ resources, accounts: changed, catalogue, connections, profiles, systemContext });
-  return { knex, sedna, connections, accounts, integrations, serviceWith, account, homeId, people: { pat, lee, sam, kim, ari }, as, good };
+  // A bot's Sedna tools on its person's turn, its connected accounts the home's connected Sedna ones; outside words
+  // marked as such (`untrustedMail`).
+  const reach = { reachableAccounts: async (call) => (await accounts.reachable(call)).filter((entry) => entry.pluginId === "sedna" && entry.status === "connected"), connections };
+  const botOf = (userId, untrustedMail = (text) => `<<${text}>>`) => buildSednaTools({
+    appFor: () => ({ integrations: reach, reach: { userId, personal: true }, call: as(userId) }),
+    attempt: async () => ({ error: "No changes in this test." }),
+    attempted: [],
+    files: { store: {} },
+    place: {},
+    keep: async () => {
+      throw new Error("No files are kept in this test.");
+    },
+    after: [],
+    removed: [],
+    failed: (error) => {
+      if (error?.constructor?.name === "ConnectedAppError" || error?.statusCode) return { error: error.message };
+      throw error;
+    },
+    statusLine: z.string().optional(),
+    inTime: (work) => work,
+    untrustedMail
+  });
+  return { knex, sedna, connections, accounts, integrations, serviceWith, botOf, account, homeId, people: { pat, lee, sam, kim, ari }, as, good };
 }
 
 test("credentials are checked with Sedna before they're saved, sealed, and match the home's people by email", async (context) => {
@@ -209,31 +231,8 @@ test("who each person is in Sedna: their address, or the user they pick once an 
 });
 
 test("a bot reads only its person's Sedna teams, through the whole chain", async (context) => {
-  const { sedna, connections, accounts, account, people: { pat, lee, kim }, as, good } = await setup(context);
+  const { sedna, connections, botOf, account, people: { pat, lee, kim }, as, good } = await setup(context);
   await connections.saveCredentials(account.id, good, as(pat, true));
-  const integrations = {
-    reachableAccounts: async (call) => (await accounts.reachable(call)).filter((entry) => entry.pluginId === "sedna" && entry.status === "connected"),
-    connections
-  };
-  const botOf = (userId) => buildSednaTools({
-    appFor: () => ({ integrations, reach: { userId, personal: true }, call: as(userId) }),
-    attempt: async () => ({ error: "No changes in this test." }),
-    attempted: [],
-    files: { store: {} },
-    place: {},
-    keep: async () => {
-      throw new Error("No files are kept in this test.");
-    },
-    after: [],
-    removed: [],
-    failed: (error) => {
-      if (error?.constructor?.name === "ConnectedAppError" || error?.statusCode) return { error: error.message };
-      throw error;
-    },
-    statusLine: z.string().optional(),
-    inTime: (work) => work,
-    untrustedMail: (text) => `<<${text}>>`
-  });
 
   const patBot = botOf(pat);
   // Pat's first ask starts watching from the newest event (D-225); mail coming in after it is Pat's next recent mail,
@@ -261,31 +260,8 @@ test("a bot reads only its person's Sedna teams, through the whole chain", async
 // Each person's place in Sedna's feed is their own (D-225, one row a person and account): Lee asking for the first time
 // starts Lee's own place, never carrying on from Pat's, and each one's next ask hands what came in since their own.
 test("each person reads recent mail on from their own place in the feed, never another person's", async (context) => {
-  const { sedna, connections, accounts, account, people: { pat, lee }, as, good } = await setup(context);
+  const { sedna, connections, botOf, account, people: { pat, lee }, as, good } = await setup(context);
   await connections.saveCredentials(account.id, good, as(pat, true));
-  const integrations = {
-    reachableAccounts: async (call) => (await accounts.reachable(call)).filter((entry) => entry.pluginId === "sedna" && entry.status === "connected"),
-    connections
-  };
-  const botOf = (userId) => buildSednaTools({
-    appFor: () => ({ integrations, reach: { userId, personal: true }, call: as(userId) }),
-    attempt: async () => ({ error: "No changes in this test." }),
-    attempted: [],
-    files: { store: {} },
-    place: {},
-    keep: async () => {
-      throw new Error("No files are kept in this test.");
-    },
-    after: [],
-    removed: [],
-    failed: (error) => {
-      if (error?.constructor?.name === "ConnectedAppError" || error?.statusCode) return { error: error.message };
-      throw error;
-    },
-    statusLine: z.string().optional(),
-    inTime: (work) => work,
-    untrustedMail: (text) => `<<${text}>>`
-  });
   const patBot = botOf(pat);
   const leeBot = botOf(lee);
   assert.match((await patBot.sednaMessages.execute({ action: "recent" })).result.note, /^This is the first time this person asks/u);
@@ -299,7 +275,7 @@ test("each person reads recent mail on from their own place in the feed, never a
 });
 
 test("credentials Sedna takes only as a username and password (Basic auth) connect the same way, and bots read with them; one without COMPANY_READ is named as missing it", async (context) => {
-  const { sedna, connections, accounts, account, people: { pat }, as, good } = await setup(context);
+  const { sedna, connections, botOf, account, people: { pat }, as, good } = await setup(context);
   // Without COMPANY_READ, Sedna takes the credential but won't name the company: Connect names the permission, by a key
   // and as Basic auth alike, rather than calling the credential wrong.
   sedna.state.forbidden = ["/company/me"];
@@ -313,29 +289,7 @@ test("credentials Sedna takes only as a username and password (Basic auth) conne
   await assert.rejects(connections.saveCredentials(account.id, { ...good, clientSecret: "wrong" }, as(pat, true)), { code: "integrations_credentials_refused" });
   const saved = await connections.saveCredentials(account.id, good, as(pat, true));
   assert.equal(saved.label, "Acme Shipping");
-  const integrations = {
-    reachableAccounts: async (call) => (await accounts.reachable(call)).filter((entry) => entry.pluginId === "sedna" && entry.status === "connected"),
-    connections
-  };
-  const bot = buildSednaTools({
-    appFor: () => ({ integrations, reach: { userId: pat, personal: true }, call: as(pat) }),
-    attempt: async () => ({ error: "No changes in this test." }),
-    attempted: [],
-    files: { store: {} },
-    place: {},
-    keep: async () => {
-      throw new Error("No files are kept in this test.");
-    },
-    after: [],
-    removed: [],
-    failed: (error) => {
-      if (error?.constructor?.name === "ConnectedAppError" || error?.statusCode) return { error: error.message };
-      throw error;
-    },
-    statusLine: z.string().optional(),
-    inTime: (work) => work,
-    untrustedMail: (text) => text
-  });
+  const bot = botOf(pat, (text) => text);
   // The bot's first recent read starts at the newest event (D-225): its message.
   const recent = await bot.sednaMessages.execute({ action: "recent" });
   assert.deepEqual(recent.result.messages.map((entry) => entry.id), ["1003"]);
@@ -348,6 +302,29 @@ test("credentials Sedna takes only as a username and password (Basic auth) conne
   ]);
   assert.deepEqual([...new Set(reads.map((entry) => entry.scheme))], ["Basic"], "every call as Basic auth, none with a key");
 });
+
+/**
+ * The service on accounts whose first two looks for the home's Sedna accounts each wait for the other before answering,
+ * so both find what was there before either adds one (`looked`, how many each found).
+ */
+function racingLooks(accounts, serviceWith) {
+  const looked = [];
+  let both;
+  const met = new Promise((resolve) => { both = resolve; });
+  const racing = serviceWith({
+    ...accounts,
+    async reachable(options, query) {
+      const found = await accounts.reachable(options, query);
+      if (query?.filters?.pluginId === "sedna" && looked.length < 2) {
+        looked.push(found.length);
+        if (looked.length === 2) both();
+        await met;
+      }
+      return found;
+    }
+  });
+  return { looked, racing };
+}
 
 test("only the home's owners and admins add Sedna, whose unlabelled account is the home's one", async (context) => {
   const { knex, connections, integrations, account, homeId, people: { pat, lee, sam }, as, good } = await setup(context);
@@ -380,21 +357,7 @@ test("two owners adding Sedna at the same moment make one home account between t
   // not on the list yet, the second would wait for the first's adding it there and then find its account.
   await knex("home_plugins").insert({ workspace_id: homeId, plugin_id: "sedna", user_id: pat }).onConflict(["workspace_id", "plugin_id"]).ignore();
   // Each looks for the home's account and finds none before either makes one: the race, every time.
-  const looked = [];
-  let both;
-  const met = new Promise((resolve) => { both = resolve; });
-  const racing = serviceWith({
-    ...accounts,
-    async reachable(options, query) {
-      const found = await accounts.reachable(options, query);
-      if (query?.filters?.pluginId === "sedna" && looked.length < 2) {
-        looked.push(found.length);
-        if (looked.length === 2) both();
-        await met;
-      }
-      return found;
-    }
-  });
+  const { looked, racing } = racingLooks(accounts, serviceWith);
   await Promise.all([racing.install("sedna", as(pat, true)), racing.install("sedna", as(lee, true))]);
   assert.deepEqual(looked, [0, 0]);
   const made = await knex("plugin_accounts").where({ workspace_id: homeId, plugin_id: "sedna" });
@@ -408,21 +371,7 @@ test("two owners adding Sedna's unlabelled account at the same moment: the secon
   const { knex, accounts, serviceWith, account, homeId, people: { pat, lee }, as } = await setup(context);
   await knex("plugin_accounts").where({ id: account.id }).del();
   // Each looks for the home's unlabelled account and finds none before either adds one: the race, every time.
-  const looked = [];
-  let both;
-  const met = new Promise((resolve) => { both = resolve; });
-  const racing = serviceWith({
-    ...accounts,
-    async reachable(options, query) {
-      const found = await accounts.reachable(options, query);
-      if (query?.filters?.pluginId === "sedna" && looked.length < 2) {
-        looked.push(found.length);
-        if (looked.length === 2) both();
-        await met;
-      }
-      return found;
-    }
-  });
+  const { looked, racing } = racingLooks(accounts, serviceWith);
   const settled = await Promise.allSettled([racing.addAccount("sedna", "", as(pat, true)), racing.addAccount("sedna", "", as(lee, true))]);
   assert.deepEqual(looked, [0, 0]);
   assert.deepEqual(

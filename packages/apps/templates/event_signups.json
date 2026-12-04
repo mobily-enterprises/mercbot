@@ -130,7 +130,7 @@
             "image": "=row.poster",
             "colour": "=status_colour(row.status)",
             "chip": {
-              "value": "=row.status == \"\" ? \"Planned\" : row.status",
+              "value": "=event_status(row.status)",
               "tone": "=status_tone(row.status)"
             },
             "open": "event",
@@ -186,8 +186,8 @@
             "supporting": "=row.guests > 0.0 ? \"Plus \" + string(int(row.guests)) : \"\"",
             "image": "=row.name",
             "chip": {
-              "value": "=row.status == \"\" ? \"Going\" : row.status",
-              "tone": "=signup_tone(row.status == \"\" ? \"Going\" : row.status)"
+              "value": "=signup_status(row.status)",
+              "tone": "=signup_tone(signup_status(row.status))"
             },
             "open": "signup",
             "add": false,
@@ -226,7 +226,7 @@
             },
             "chips": [
               {
-                "value": "=row.status == \"\" ? \"Planned\" : row.status",
+                "value": "=event_status(row.status)",
                 "tone": "=status_tone(row.status)"
               }
             ],
@@ -314,8 +314,8 @@
             "supporting": "=row.guests > 0.0 ? \"Plus \" + string(int(row.guests)) : \"\"",
             "image": "=row.name",
             "chip": {
-              "value": "=row.status == \"\" ? \"Going\" : row.status",
-              "tone": "=signup_tone(row.status == \"\" ? \"Going\" : row.status)"
+              "value": "=signup_status(row.status)",
+              "tone": "=signup_tone(signup_status(row.status))"
             },
             "open": "signup",
             "preset": {
@@ -349,8 +349,8 @@
             "subtitle": "=row.event",
             "chips": [
               {
-                "value": "=row.status == \"\" ? \"Going\" : row.status",
-                "tone": "=signup_tone(row.status == \"\" ? \"Going\" : row.status)"
+                "value": "=signup_status(row.status)",
+                "tone": "=signup_tone(signup_status(row.status))"
               }
             ],
             "fields": [
@@ -378,7 +378,7 @@
               {
                 "label": "Mark as going",
                 "icon": "done",
-                "showIf": "=row.status != \"Going\"",
+                "showIf": "=signup_status(row.status) != \"Going\"",
                 "do": [
                   {
                     "update": {
@@ -609,6 +609,18 @@
           "d"
         ],
         "formula": "=d == \"\" ? \"\" : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : daysBetween(today(), d) < 0 ? formatDate(d, \"d MMM yyyy\") : \"In \" + string(daysBetween(today(), d)) + \" days\""
+      },
+      "event_status": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"\" ? \"Planned\" : status"
+      },
+      "signup_status": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"\" ? \"Going\" : status"
       }
     },
     "tests": [

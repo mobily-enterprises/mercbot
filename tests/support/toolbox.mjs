@@ -9,7 +9,7 @@ import { APPS } from "../../packages/files/src/server/officeApps.js";
 // saying which (toolboxSkip), and their run says plainly, before and after its files, whether the toolbox is here and
 // what it lacks (toolboxRun.mjs), so a whole run never passes them over quietly. Each part is found as the server
 // finds it (gvisor.js, remoteMounts.js, codingSandbox.js, officeApps.js).
-export const TOOLBOX_PARTS = Object.freeze({
+const TOOLBOX_PARTS = Object.freeze({
   gvisor: { name: "gVisor and the toolbox", present: (env) => shellAvailable(env) },
   rclone: { name: "rclone", present: (env) => existsSync(rclonePath(env)) },
   coding: { name: "the coding tools", present: (env) => existsSync(path.join(toolsDir(env), "coding")) },
@@ -28,20 +28,12 @@ export function rclonePath(env = process.env) {
 }
 
 /**
- * The names of the parts this machine lacks (TOOLBOX_PARTS' keys), in that order.
- * @param {Record<string, string | undefined>} [env]
- */
-export function toolboxLacks(env = process.env) {
-  return Object.keys(TOOLBOX_PARTS).filter((key) => !TOOLBOX_PARTS[key].present(env));
-}
-
-/**
  * A toolbox test's `skip`: false where this machine has every part in `parts`, else why it doesn't run here.
  * @param {(keyof typeof TOOLBOX_PARTS)[]} parts
  * @param {Record<string, string | undefined>} [env]
  */
 export function toolboxSkip(parts, env = process.env) {
-  const lacking = parts.filter((key) => !TOOLBOX_PARTS[key].present(env));
+  const lacking = lacks(parts, env);
   return lacking.length ? `this machine's toolbox lacks ${names(lacking)} (${toolboxPlace(env)}): npm run tools:install` : false;
 }
 
@@ -50,11 +42,13 @@ export function toolboxSkip(parts, env = process.env) {
  * @param {Record<string, string | undefined>} [env]
  */
 export function toolboxSentence(env = process.env) {
-  const lacking = toolboxLacks(env);
+  const lacking = lacks(Object.keys(TOOLBOX_PARTS), env);
   if (!lacking.length) return `Toolbox tests: the toolbox is here (${toolboxPlace(env)}), so every toolbox test runs.`;
   return `Toolbox tests NOT RUN here: this machine's toolbox lacks ${names(lacking)} (${toolboxPlace(env)}), so the toolbox ` +
     "tests that need them skip. npm run tools:install installs the toolbox (README → Hosting requirements); MERCBOT_TOOLS_DIR names one installed elsewhere.";
 }
 
+/** Which of the parts `keys` (TOOLBOX_PARTS' keys) this machine lacks, in that order. */
+const lacks = (keys, env) => keys.filter((key) => !TOOLBOX_PARTS[key].present(env));
 const names = (keys) => keys.map((key) => TOOLBOX_PARTS[key].name).join(", ");
 const toolboxPlace = (env) => `tools ${toolsDir(env)}, toolbox ${toolboxRoot(env)}`;

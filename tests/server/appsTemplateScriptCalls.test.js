@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createScriptPool } from "../../packages/apps/src/server/scriptPool.js";
-import { createScriptChecks } from "../../packages/apps/src/server/scriptChecks.js";
-import { templateTables } from "../../packages/apps/src/server/appCatalogue.js";
-import { __testables } from "../../packages/apps/src/server/templates.js";
+import { runTemplateScript } from "../support/templateScripts.mjs";
 
 // What the ready-made apps' scripts cost a run as a home's records grow (D-141): each run's record calls are counted as
 // the script makes them, through the script checks' own records (the ones a template's tests run on), with a few records
@@ -15,33 +13,22 @@ const pool = createScriptPool({ warm: 1, size: 1 });
 test.after(() => pool.close());
 
 /**
- * One run of a template's script on `records`, answering `extra` (ai, docs) as a test does: what it returned, and its
- * record calls, the reads and the writes apart.
+ * One run of a template's script as one of its tests (its input and records, and what it answers for ai and docs), on
+ * 2026-11-29 unless it says another day: what it returned, and its record calls, the reads and the writes apart.
  */
-async function run(templateKey, scriptKey, { input, records, today = "2026-11-29", ...extra }) {
-  const template = __testables.TEMPLATES.find((entry) => entry.key === templateKey);
-  const script = template.scripts.find((entry) => entry.key === scriptKey);
-  const calls = [];
-  const counting = {
-    run: (job) => pool.run({
-      ...job,
-      call: (group, operation, args) => {
-        if (group === "records") calls.push({ operation, table: operation === "query" ? args[0]?.from : args[0], id: args[1] });
-        return job.call(group, operation, args);
-      }
-    })
-  };
-  const { runTests } = createScriptChecks({ pool: counting, ready: null });
-  // No expect: a run that returns something is "failed" with what it got, which is what the count wants.
-  const [result] = await runTests({ ...script, tests: [{ name: "counted", input, records, today, ...extra }] }, templateTables(template));
-  if (result.error) throw new Error(`${templateKey}.${scriptKey}: ${result.error}`);
+async function run(templateKey, scriptKey, { today = "2026-11-29", ...scriptTest }) {
+  const { value, calls: made } = await runTemplateScript(pool, templateKey, scriptKey, { today, ...scriptTest });
+  const calls = made.map(({ operation, args }) => ({ operation, table: operation === "query" ? args[0]?.from : args[0], id: args[1] }));
   return {
-    value: result.got ?? null,
+    value,
     reads: calls.filter((call) => READS.has(call.operation)).length,
     writes: calls.filter((call) => !READS.has(call.operation)),
     calls
   };
 }
+
+/** A run's writes, counted by "<operation> <table>". */
+const writesOf = (result) => result.writes.map((call) => `${call.operation} ${call.table}`).reduce((counts, key) => ({ ...counts, [key]: (counts[key] || 0) + 1 }), {});
 
 const range = (count, make) => Array.from({ length: count }, (_, index) => make(index));
 const DAY = 86400000;
@@ -84,13 +71,8 @@ test("Study's put_away_lessons reads the same for 2 lessons put away as for 20, 
   assert.deepEqual([few.value, many.value], [{ progress: 6 }, { progress: 60 }]);
   assert.equal(many.reads, few.reads);
   // Its writes are the rows it puts away: each lesson's progress, then the lessons.
-  assert.deepEqual(
-    many.writes.map((call) => `${call.operation} ${call.table}`).reduce((counts, key) => ({ ...counts, [key]: (counts[key] || 0) + 1 }), {}),
-    { "markObsolete study_progress": 60, "markObsolete study_lessons": 20 }
-  );
+  assert.deepEqual(writesOf(many), { "markObsolete study_progress": 60, "markObsolete study_lessons": 20 });
 });
-
-const writesOf = (result) => result.writes.map((call) => `${call.operation} ${call.table}`).reduce((counts, key) => ({ ...counts, [key]: (counts[key] || 0) + 1 }), {});
 
 test("Study's put_away_lessons puts away all 25 lessons put away at once, with each one's progress", async () => {
   const result = await run("study", "put_away_lessons", { input: { changes: changesOf(25) }, records: putAwayLessons(25, 3) });
@@ -289,8 +271,7 @@ test("Study's make_quiz reads the same for 1 lesson written as for 8, each with 
   const eight = await run("study", "make_quiz", { input: { changes: changesOf(8) }, records: writtenLessons(8, 3) });
   assert.deepEqual([one.value, eight.value], [{ written: 1, ready: ["1"] }, { written: 8, ready: ["1"] }]);
   // Each lesson's 4 earlier questions and 3 people's progress put away, its 4 new questions and its text; the course ready.
-  const tally = (writes) => writes.reduce((counts, write) => ({ ...counts, [`${write.operation} ${write.table}`]: (counts[`${write.operation} ${write.table}`] || 0) + 1 }), {});
-  assert.deepEqual(tally(eight.writes), {
+  assert.deepEqual(writesOf(eight), {
     "markObsoleteMany study_questions": 8,
     "createMany study_questions": 8,
     "markObsoleteMany study_progress": 8,

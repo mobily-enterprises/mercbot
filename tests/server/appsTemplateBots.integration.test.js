@@ -4,6 +4,7 @@ import { appsHome, botsOf } from "../support/appsHome.mjs";
 import { NO_CONNECTED_APPS, membersOn } from "../support/appsFeatures.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { connectTestDatabase, earlierTransactionsEnded } from "../support/testDatabase.mjs";
+import { __testables } from "../../packages/apps/src/server/templates.js";
 
 // Templates come with their natural bot from the library (D-148), the apps' side, on the test database: installing a
 // template asks the bots for the home's bot on its library template and keeps the one it's given; an app that follows
@@ -73,7 +74,6 @@ test("an app updated to its template's new version takes the bot the template no
   await earlierTransactionsEnded(knex);
   await apps.publish(actor, app.slug, {}, home.options);
   // Made before Budget came with Nest Egg: no bot, at the version the template had then.
-  const { __testables } = await import("../../packages/apps/src/server/templates.js");
   const { bot: _bot, ...before } = __testables.TEMPLATES.find((template) => template.key === "budget");
   await knex("apps").where({ id: app.id }).update({ bot_id: null, template_version: __testables.templateVersionOf(before) });
   asked.length = 0;

@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { TEMPLATES_DIR } from "../../packages/bots/src/server/templateResults.js";
 import { setupSkillOf, templateFiles } from "../../packages/bots/src/server/templates.js";
+import { APP, skillFiles } from "../support/skillFiles.mjs";
 
 // What bots read about how Mercbot works, in their templates, teams and skills, speaks of chats (D-112): a bot is a
 // member of the home that people talk to in chats, Public or Private, and what it makes in a chat belongs to that chat,
 // in its folder, /files/chat. These checks read only the files, so they run whatever the rest of the bots' code does.
 
-const APP = path.dirname(TEMPLATES_DIR);
 const templates = templateFiles().map((file) => ({ file, template: JSON.parse(readFileSync(path.join(TEMPLATES_DIR, file), "utf8")) }));
 
 /** Everything a template says: its greeting, job, every skill and every routine. */
@@ -21,14 +21,6 @@ const wordsOf = (template) => [
   ...template.skills.flatMap((skill) => [skill.name, skill.description, skill.instructions]),
   ...template.routines.flatMap((routine) => [routine.name, routine.when, routine.what])
 ].join("\n");
-
-/** Mercbot's own skills, and the skill of every connected app that has one. */
-const skillFiles = () => [
-  ...readdirSync(path.join(APP, "packages/bots/skills")).filter((name) => name.endsWith(".md")).map((name) => `packages/bots/skills/${name}`),
-  ...readdirSync(path.join(APP, "plugins"), { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && readdirSync(path.join(APP, "plugins", entry.name)).includes("skill.md"))
-    .map((entry) => `plugins/${entry.name}/skill.md`)
-];
 
 // The chat model chats replaced, in the words a bot would take for real.
 const OLD_MODEL = [

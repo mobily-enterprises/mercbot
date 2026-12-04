@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { stylesOf } from "./componentStyles.js";
 
 // What BotApp Center, My data's tables, App details and their dialogs (src/components/apps, the parts drawn in Mercbot's
 // own look rather than an app's) promise by docs/ui-style.md, read from the components themselves, as the client tests
@@ -9,7 +10,7 @@ import { describe, expect, it } from "vitest";
 const DIR = new URL("../../src/components/apps/", import.meta.url);
 const source = (file) => readFileSync(new URL(file, DIR), "utf8");
 const template = (file) => /<template>([\s\S]*)<\/template>/u.exec(source(file))?.[1] || "";
-const styles = (file) => [...source(file).matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gu)].map(([, part]) => part).join("\n").replace(/\/\*[\s\S]*?\*\//gu, "");
+const styles = (file) => stylesOf(`components/apps/${file}`);
 const VUE = readdirSync(DIR).filter((name) => name.endsWith(".vue"));
 
 // Drawn in Mercbot's look: the apps area around an app (BotApp Center and its tabs, My data's table, App details and the

@@ -138,25 +138,13 @@ export function createGithubAccess({ accounts, connections, app, sealed, opened 
     return Boolean(tokens) && !signedInThroughApp(tokens);
   }
 
-  /** Whether this copy has its GitHub App, so its bots' commands can sign in to GitHub. */
-  function ready() {
-    return app.configured();
-  }
-
-  /** Where a person installs the App on GitHub and chooses its repositories. */
-  function installUrl() {
-    return app.installUrl();
-  }
-
-  /** The App's name on GitHub as its commits show it, `<slug>[bot]`. */
-  function botLogin() {
-    return app.botLogin();
-  }
-
   return Object.freeze({
-    ready,
-    installUrl,
-    botLogin,
+    // Whether this copy has its GitHub App, so its bots' commands can sign in to GitHub.
+    ready: app.configured,
+    // Where a person installs the App on GitHub and chooses its repositories.
+    installUrl: app.installUrl,
+    // The App's name on GitHub as its commits show it, `<slug>[bot]`.
+    botLogin: app.botLogin,
     ownAccounts,
     unusable,
     repositories,

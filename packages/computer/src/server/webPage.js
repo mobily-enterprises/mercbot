@@ -24,10 +24,8 @@ export function fingerprint(page) {
  * @param {string} instruction
  */
 export async function clickDirectly(stagehand, page, instruction) {
-  const observed = await stagehand.observe(instruction);
-  const action = observed.data.find((entry) => entry.selector) || null;
-  if (!action) return false;
-  const xpath = action.selector.replace(/^xpath=/u, "");
+  const xpath = await observedPath(stagehand, instruction);
+  if (!xpath) return false;
   return page.evaluate((path) => {
     const element = document.evaluate(path, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
     if (!element) return false;
@@ -174,6 +172,9 @@ export async function covering(page) {
   }).catch(() => "");
 }
 
+/** How much of a page's text one read answers. */
+const PAGE_TEXT = 8000;
+
 /**
  * What the bot reads of a page: its address, title and text, what covers it, and the HTTP status its document answered
  * with (Navigation Timing's, after any redirects: a missing page's 404, a redirected page's own 200), null when the
@@ -191,9 +192,6 @@ export async function readPage(page, from = 0) {
   const part = text.slice(start, start + PAGE_TEXT);
   return { url: page.url(), title, text: part, from: start, length: text.length, status, covering: await covering(page) };
 }
-
-/** How much of a page's text one read answers. */
-const PAGE_TEXT = 8000;
 
 /** A page address's host without "www.", or "" for one that isn't an address. */
 export function hostOf(url) {

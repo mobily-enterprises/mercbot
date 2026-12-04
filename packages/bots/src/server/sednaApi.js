@@ -340,16 +340,10 @@ export function listTeams(person) {
 /** The organisation's contacts the person's teams share, optionally with words in their name. */
 export async function listContacts(access, person, words = "") {
   const body = await sednaGet(access, "/contact", { "filter[name]": words, "page[limit]": 25 });
+  // As a read shows each (contactOf), but for its address.
   return (body.data || []).filter((contact) => visible(contact, person)).map((contact) => {
-    const attributes = contact.attributes || {};
-    return {
-      id: String(contact.id),
-      name: [attributes.firstName, attributes.lastName].filter(Boolean).join(" "),
-      company: attributes.company || null,
-      title: attributes.title || null,
-      emails: attributes.emailAddresses || [],
-      phones: (attributes.phoneNumbers || []).map((phone) => [phone.countryCode, phone.number].filter(Boolean).join(" "))
-    };
+    const { address: _address, ...listed } = contactOf(contact);
+    return listed;
   });
 }
 

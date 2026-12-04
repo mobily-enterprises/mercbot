@@ -1,7 +1,7 @@
-import { createSSRApp, h, markRaw, nextTick } from "vue";
-import { renderToString } from "vue/server-renderer";
+import { markRaw, nextTick } from "vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { rendered } from "./ssrRendered.js";
 
 // A bot's HTML page is sealed (D-40, D-74): framed from its page-only address in a sandbox that lets it run scripts and
 // nothing else (no origin of its own, no forms, no popups, no top navigation), credentialless, without a referrer, and
@@ -49,17 +49,14 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("a sealed page's frame", () => {
   it("runs scripts and nothing else: no origin, forms, popups or top navigation, no cookies, referrer or devices", async () => {
-    const app = createSSRApp({ render: () => h(MercbotPageFrame, PROPS) });
-    app.mixin({
-      serverPrefetch() {
-        if (this.$.type === MercbotPageFrame) this.$.setupState.src = "https://pages.example/p/41?sig=x";
-      }
+    const { html } = await rendered(MercbotPageFrame, PROPS, (frame) => {
+      frame.src = "https://pages.example/p/41?sig=x";
     });
-    const iframe = /<iframe[^>]*>/u.exec(await renderToString(app))?.[0];
+    const iframe = /<iframe[^>]*>/u.exec(html)?.[0];
     expect(/ sandbox="([^"]*)"/u.exec(iframe)?.[1]).toBe("allow-scripts");
     expect(iframe).toContain(" credentialless");
     expect(/ referrerpolicy="([^"]*)"/u.exec(iframe)?.[1]).toBe("no-referrer");
-    expect(/ allow="([^"]*)"/u.exec(iframe)?.[1].replaceAll("&#39;", "'")).toBe(
+    expect(/ allow="([^"]*)"/u.exec(iframe)?.[1]).toBe(
       "camera 'none'; microphone 'none'; geolocation 'none'; display-capture 'none'; clipboard-read 'none'; clipboard-write 'none'"
     );
   });

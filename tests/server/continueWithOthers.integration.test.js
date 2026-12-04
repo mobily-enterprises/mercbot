@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { NOTE_WRITER, createHandOverNotes } from "../../packages/bots/src/server/handOverNotes.js";
 import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
-import { seedChat, seedMessage } from "../support/chatFixtures.mjs";
+import { seedChat, seedMessage, seedMessages } from "../support/chatFixtures.mjs";
 
 // "Continue with others…" (D-114, B3): a person's direct chat with a bot goes on in a new chat with more people and bots.
 // The direct chat's bot writes a hand-over note from what people see of the direct chat, in one billed call, and the
@@ -130,13 +130,10 @@ test("only the direct chat's own person asks for its note; any other chat or an 
 
 test("the note's input reads one page of the direct chat, whatever its history", async (context) => {
   const kit = await startChatTurns(context);
-  const { knex } = kit;
   const { homeId, anna, chats } = await rossiHome(kit);
   const notes = notesWith(kit);
   const rows = Array.from({ length: 140 }, (_, index) => ({ userId: anna, body: { text: `Line ${index}`, authorName: "Anna" } }));
-  await knex("messages").insert(rows.map((row) => ({
-    workspace_id: homeId, conversation_id: chats.direct, author_user_id: row.userId, role: "user", kind: "text", body: JSON.stringify(row.body)
-  })));
+  await seedMessages(kit.knex, { homeId, chatId: chats.direct, rows });
   await notes.handOverNote(chats.direct, kit.as(anna, homeId));
   const lines = notes.calls[0].text.split("\n").slice(1);
   assert.equal(lines.length, 100, "the newest page");

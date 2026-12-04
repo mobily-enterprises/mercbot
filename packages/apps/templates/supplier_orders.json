@@ -424,7 +424,7 @@
                     }
                   },
                   {
-                    "notify": "=\"Saved.\""
+                    "notify": "Saved."
                   }
                 ]
               }
@@ -492,12 +492,6 @@
           "cents"
         ],
         "formula": "=formatMoney(double(cents))"
-      },
-      "due_group": {
-        "params": [
-          "d"
-        ],
-        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? \"Overdue\" : daysBetween(today(), d) <= 7 ? \"This week\" : \"Later\""
       },
       "due_words": {
         "params": [

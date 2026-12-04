@@ -126,8 +126,3 @@ export const internetMinuteResource = defineTableResource({
     workspaceId: { type: "id", hidden: true, search: true }
   }
 });
-
-/** Every table resource this feature owns, in table order. */
-export const TABLE_RESOURCES = Object.freeze([
-  fileStorageResource, internetDayResource, internetMinuteResource, mediaCheckResource, pageVersionResource, shellRunResource
-]);

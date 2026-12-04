@@ -1,9 +1,6 @@
-import { computed, createSSRApp, h, ref } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
+import { computed, ref } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
+import { rendered, textOf } from "./ssrRendered.js";
 
 // New room (plan 4.3, D15): Public (the default) or Private, each with what it means and fixed once the room has
 // started, and a Name it needs, with no To: line, no bots and no first message. Create makes the room with the person
@@ -32,24 +29,16 @@ vi.mock("../../src/components/mercbot/chatsApi.js", () => ({
 }));
 // The dialog renders its content in place, as it does once it's open in a browser (on the server Vuetify's overlays
 // render nothing).
-vi.mock("vuetify/components/VDialog", async () => {
-  const { defineComponent, h: render } = await import("vue");
-  return { VDialog: defineComponent({ name: "VDialog", setup: (_props, { slots }) => () => render("div", { class: "v-dialog" }, slots.default?.()) }) };
-});
+vi.mock("vuetify/components/VDialog", () => import("./inPlaceDialog.js"));
 
 const { default: MercbotNewChat } = await import("../../src/components/mercbot/MercbotNewChat.vue");
 const { useNewChat } = await import("../../src/components/mercbot/useNewChat.js");
 
 /** New room's HTML, rendered with the app's Vuetify, its apostrophes as written, without scoped styles' marks. */
-async function rendered(props) {
-  const app = createSSRApp({ render: () => h(MercbotNewChat, { bots: BOTS, homeName: "Rossi family", ...props }) });
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  return (await renderToString(app)).replaceAll("&#39;", "'").replaceAll("&quot;", "\"").replace(/ data-v-[0-9a-f]+/gu, "");
-}
-const text = (html) => html.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim();
+const newRoom = async (props) => (await rendered(MercbotNewChat, { bots: BOTS, homeName: "Rossi family", ...props })).html;
 /** Each button, in order: its words, its aria-label and whether it's disabled. */
 const buttons = (html) => [...html.matchAll(/<button([^>]*)>([\s\S]*?)<\/button>/gu)].map(([, attributes, inside]) => ({
-  text: text(inside),
+  text: textOf(inside),
   label: /aria-label="([^"]*)"/u.exec(attributes)?.[1] ?? null,
   disabled: /\sdisabled(?=[\s>=]|$)/u.test(attributes)
 }));
@@ -60,6 +49,30 @@ const bot = (id, name) => ({ id, name, color: "#E65100", shape: "cloud", isMain:
 const BOTS = [bot("7", "Chef"), bot("8", "Shopper")];
 const choice = (extra = {}) => ({ kind: "public", name: "", problem: "", ...extra });
 const MADE = { id: "55", kind: "public", title: "Kitchen reno", people: [], bots: [] };
+// The person's direct chat with Chef, open as New room starts.
+const DIRECT = { id: "31", kind: "private", directBotId: "7", people: [{ userId: "1", name: "Anna Rossi" }], bots: [] };
+
+/** New room's flow, with the open chat following showChat and each chat's draft kept (from `drafted`), as the shell has them. */
+function newChatFlow(drafted = {}) {
+  const open = ref(DIRECT);
+  const drafts = ref(drafted);
+  const currentDraft = computed({
+    get: () => drafts.value[open.value?.id] || "",
+    set: (value) => { drafts.value = { ...drafts.value, [open.value.id]: value }; }
+  });
+  const flow = useNewChat({
+    currentChat: computed(() => open.value),
+    currentDraft,
+    store: { addChat: (chat) => log.push(["addChat", chat.id]) },
+    showChat: async (chatId) => {
+      log.push(["showChat", chatId]);
+      open.value = { ...MADE, id: chatId };
+    },
+    onMade: (chat) => log.push(["invite", chat.id]),
+    reportFailure: (words, cause) => log.push(["reportFailure", words, cause])
+  });
+  return { ...flow, drafts, currentDraft };
+}
 
 beforeEach(() => {
   log.length = 0;
@@ -69,8 +82,8 @@ beforeEach(() => {
 
 describe("New room", () => {
   it("offers Public, chosen, then Private, each with what it means, fixed once the room has started", async () => {
-    const html = await rendered({ choice: choice() });
-    expect(text(html)).toContain("New room");
+    const html = await newRoom({ choice: choice() });
+    expect(textOf(html)).toContain("New room");
     expect([...html.matchAll(/mb-new-chat__kind-name">([^<]*)<\/span><span class="mb-new-chat__kind-line">([^<]*)</gu)]
       .map(([, name, means]) => [name, means])).toEqual([
       ["Public", "Everyone in Rossi family can open it, and its bots remember what's said here in their other chats."],
@@ -78,59 +91,35 @@ describe("New room", () => {
     ]);
     expect(checked(html, "public")).toBe(true);
     expect(checked(html, "private")).toBe(false);
-    expect(text(html)).toContain("You can't change this once the room has started.");
+    expect(textOf(html)).toContain("You can't change this once the room has started.");
   });
 
   it("asks for a Name and nothing else: no To: line, no bots, no public chats to join, no first message", async () => {
-    const html = await rendered({ choice: choice() });
+    const html = await newRoom({ choice: choice() });
     expect(html).toMatch(/<label class="mb-new-chat__label" for="mb-new-chat-name">Name<\/label>/u);
     expect(html).toMatch(/<input id="mb-new-chat-name"[^>]*aria-required="true"/u);
-    for (const gone of ["To:", "Title (optional)", "Or join a public chat", "First message", "Start"]) expect(text(html)).not.toContain(gone);
+    for (const gone of ["To:", "Title (optional)", "Or join a public chat", "First message", "Start"]) expect(textOf(html)).not.toContain(gone);
     expect(buttons(html).map((entry) => entry.text).filter(Boolean)).toEqual(["Cancel", "Create room"]);
   });
 
   it("shows what the server said of the name under it, and Creating… while it's made", async () => {
-    const refused = await rendered({ choice: choice({ name: " ", problem: "Give the room a name." }) });
+    const refused = await newRoom({ choice: choice({ name: " ", problem: "Give the room a name." }) });
     expect(refused).toMatch(/<input id="mb-new-chat-name"[^>]*aria-invalid="true"[^>]*aria-describedby="mb-new-chat-problem"/u);
     expect(refused).toContain("<p id=\"mb-new-chat-problem\" class=\"mb-new-chat__problem\" role=\"alert\">Give the room a name.</p>");
-    const making = buttons(await rendered({ choice: choice({ name: "Kitchen reno" }), starting: true }));
+    const making = buttons(await newRoom({ choice: choice({ name: "Kitchen reno" }), starting: true }));
     // Pending while it's made (v-pending, a browser's directive: aria-disabled there), never disabled, so focus stays on it.
     expect(making.find((entry) => entry.text === "Creating…")?.disabled).toBe(false);
     expect(making.find((entry) => entry.text === "Cancel")?.disabled).toBe(true);
   });
 
   it("says, carrying a direct chat on, that its bot comes along with its note", async () => {
-    const html = await rendered({ choice: choice({ continuing: { chatId: "31", botId: "7" } }) });
-    expect(text(html)).toContain("Chef comes along, and its note for the others is ready to send.");
+    const html = await newRoom({ choice: choice({ continuing: { chatId: "31", botId: "7" } }) });
+    expect(textOf(html)).toContain("Chef comes along, and its note for the others is ready to send.");
     expect(checked(html, "public")).toBe(true);
   });
 });
 
 describe("making a room", () => {
-  const DIRECT = { id: "31", kind: "private", directBotId: "7", people: [{ userId: "1", name: "Anna Rossi" }], bots: [] };
-  /** New room's flow, with the open chat following showChat and each chat's draft kept, as the shell has them. */
-  function newChatFlow() {
-    const open = ref(DIRECT);
-    const drafts = ref({});
-    const currentDraft = computed({
-      get: () => drafts.value[open.value?.id] || "",
-      set: (value) => { drafts.value = { ...drafts.value, [open.value.id]: value }; }
-    });
-    const store = { addChat: (chat) => log.push(["addChat", chat.id]) };
-    const flow = useNewChat({
-      currentChat: computed(() => open.value),
-      currentDraft,
-      store,
-      showChat: async (chatId) => {
-        log.push(["showChat", chatId]);
-        open.value = { ...MADE, id: chatId };
-      },
-      onMade: (chat) => log.push(["invite", chat.id]),
-      reportFailure: (words, cause) => log.push(["reportFailure", words, cause])
-    });
-    return { ...flow, drafts, currentDraft };
-  }
-
   it("opens as a public room with no name yet", () => {
     const flow = newChatFlow();
     flow.openNewChat();
@@ -220,30 +209,10 @@ describe("making a room", () => {
 });
 
 describe("Continue with others", () => {
+  /** New room's flow from the direct chat, with the person's own draft there, and the bot's note `note` (or its failure). */
   function flowWith(note) {
     answers.note = note;
-    return newChatFlowFor();
-  }
-  const DIRECT = { id: "31", kind: "private", directBotId: "7", people: [{ userId: "1", name: "Anna Rossi" }], bots: [] };
-  function newChatFlowFor() {
-    const open = ref(DIRECT);
-    const drafts = ref({ 31: "my own draft in the direct chat" });
-    const currentDraft = computed({
-      get: () => drafts.value[open.value?.id] || "",
-      set: (value) => { drafts.value = { ...drafts.value, [open.value.id]: value }; }
-    });
-    const flow = useNewChat({
-      currentChat: computed(() => open.value),
-      currentDraft,
-      store: { addChat: (chat) => log.push(["addChat", chat.id]) },
-      showChat: async (chatId) => {
-        log.push(["showChat", chatId]);
-        open.value = { ...MADE, id: chatId };
-      },
-      onMade: (chat) => log.push(["invite", chat.id]),
-      reportFailure: (words, cause) => log.push(["reportFailure", words, cause])
-    });
-    return { ...flow, drafts, currentDraft };
+    return newChatFlow({ 31: "my own draft in the direct chat" });
   }
 
   it("opens New room, Public, with the direct chat's bot coming along, and asks the bot for its note", async () => {

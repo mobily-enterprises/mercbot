@@ -8,6 +8,8 @@ import { call } from "./googleApi.js";
 const DRIVE = "https://www.googleapis.com/drive/v3/files";
 const UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
 const FOLDER = "application/vnd.google-apps.folder";
+/** One file's address in the Drive API, by its id. */
+const fileUrl = (id) => `${DRIVE}/${encodeURIComponent(id)}`;
 
 /** A copy of one of the bot's files in the person's Google Drive, in a Mercbot folder Mercbot made. */
 export async function saveFile(key, { name, type, data }) {
@@ -115,7 +117,7 @@ async function changing(work) {
 
 export async function binFile(key, id) {
   const file = await changing(() =>
-    call(key, `${DRIVE}/${encodeURIComponent(id)}?fields=id,name`, { method: "PATCH", body: JSON.stringify({ trashed: true }) }));
+    call(key, `${fileUrl(id)}?fields=id,name`, { method: "PATCH", body: JSON.stringify({ trashed: true }) }));
   return { name: file.name, keptDays: 30 };
 }
 
@@ -152,7 +154,7 @@ export async function listFolder(key, folder = "") {
 export async function fileDetails(key, id) {
   const file = await call(
     key,
-    `${DRIVE}/${encodeURIComponent(id)}?fields=id,name,mimeType,size,createdTime,modifiedTime,webViewLink,description,` +
+    `${fileUrl(id)}?fields=id,name,mimeType,size,createdTime,modifiedTime,webViewLink,description,` +
       "owners(displayName,emailAddress),shared,permissions(id,type,role,emailAddress,displayName,domain)"
   );
   return {
@@ -211,7 +213,7 @@ async function bytes(key, url, limit = {}) {
 
 /** A file's contents as text, for Google's documents and text files. */
 export async function readFileText(key, id) {
-  const file = await call(key, `${DRIVE}/${encodeURIComponent(id)}?fields=id,name,mimeType`);
+  const file = await call(key, `${fileUrl(id)}?fields=id,name,mimeType`);
   const exported = EXPORTS[file.mimeType]?.text;
   if (!exported && !/^text\/|json|csv|xml|markdown/u.test(file.mimeType)) {
     throw new ConnectedAppError(
@@ -219,14 +221,14 @@ export async function readFileText(key, id) {
     );
   }
   const url = exported
-    ? `${DRIVE}/${encodeURIComponent(id)}/export?mimeType=${encodeURIComponent(exported)}`
-    : `${DRIVE}/${encodeURIComponent(id)}?alt=media`;
+    ? `${fileUrl(id)}/export?mimeType=${encodeURIComponent(exported)}`
+    : `${fileUrl(id)}?alt=media`;
   return { name: file.name, text: (await bytes(key, url, { max: TEXT_CHARS * 4, cut: true })).toString("utf8").slice(0, TEXT_CHARS) };
 }
 
 /** A file's bytes to keep, as it is or exported to another format (pdf, docx, xlsx, pptx, csv, txt, html). */
 export async function downloadFile(key, id, format = "") {
-  const file = await call(key, `${DRIVE}/${encodeURIComponent(id)}?fields=id,name,mimeType`);
+  const file = await call(key, `${fileUrl(id)}?fields=id,name,mimeType`);
   const exports = EXPORTS[file.mimeType];
   if (exports) {
     const as = format || Object.keys(exports).find((name) => name !== "text");
@@ -238,20 +240,20 @@ export async function downloadFile(key, id, format = "") {
       );
     }
     const name = `${file.name.replace(/\.[a-z0-9]{1,5}$/iu, "")}.${as}`;
-    return { name, data: await bytes(key, `${DRIVE}/${encodeURIComponent(id)}/export?mimeType=${encodeURIComponent(exports[as])}`) };
+    return { name, data: await bytes(key, `${fileUrl(id)}/export?mimeType=${encodeURIComponent(exports[as])}`) };
   }
   if (file.mimeType === FOLDER) throw new ConnectedAppError(`${file.name} is a folder.`);
   if (format && !file.name.toLowerCase().endsWith(`.${format.toLowerCase()}`)) {
     throw new ConnectedAppError(`Only Google's own documents can be exported; ${file.name} downloads as it is.`);
   }
-  return { name: file.name, data: await bytes(key, `${DRIVE}/${encodeURIComponent(id)}?alt=media`) };
+  return { name: file.name, data: await bytes(key, `${fileUrl(id)}?alt=media`) };
 }
 
 const ROLES = { view: "reader", comment: "commenter", edit: "writer" };
 export async function shareFile(key, id, { email, role = "view", notify = true }) {
   const query = new URLSearchParams({ sendNotificationEmail: String(Boolean(notify)), fields: "id,role,emailAddress" });
   await changing(() =>
-    call(key, `${DRIVE}/${encodeURIComponent(id)}/permissions?${query}`, {
+    call(key, `${fileUrl(id)}/permissions?${query}`, {
       method: "POST",
       body: JSON.stringify({ type: "user", role: ROLES[role] || "reader", emailAddress: email })
     }));
@@ -291,10 +293,10 @@ export async function createFile(key, { name, text, folder = "" }) {
 /** New contents (for a file of text, or a Google Doc, which Drive converts), a new description, or both. */
 export async function updateFile(key, id, { text, description }) {
   if (description !== undefined) {
-    await changing(() => call(key, `${DRIVE}/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ description }) }));
+    await changing(() => call(key, fileUrl(id), { method: "PATCH", body: JSON.stringify({ description }) }));
   }
   if (text !== undefined) {
-    const file = await call(key, `${DRIVE}/${encodeURIComponent(id)}?fields=mimeType`);
+    const file = await call(key, `${fileUrl(id)}?fields=mimeType`);
     const type = file.mimeType === "application/vnd.google-apps.document" ? "text/plain" : file.mimeType;
     if (!EXPORTS[file.mimeType] && !/^text\/|json|csv|xml|markdown/u.test(type)) {
       throw new ConnectedAppError("Only text files and Google Docs can have their contents replaced with text.");
@@ -316,17 +318,17 @@ export async function updateFile(key, id, { text, description }) {
 export async function moveFile(key, id, { folder, name }) {
   const query = new URLSearchParams({ fields: FILE_FIELDS });
   if (folder !== undefined) {
-    const { parents = [] } = await call(key, `${DRIVE}/${encodeURIComponent(id)}?fields=parents`);
+    const { parents = [] } = await call(key, `${fileUrl(id)}?fields=parents`);
     query.set("addParents", await folderOf(key, folder));
     query.set("removeParents", parents.join(","));
   }
   const moved = await changing(() =>
-    call(key, `${DRIVE}/${encodeURIComponent(id)}?${query}`, { method: "PATCH", body: JSON.stringify(name ? { name } : {}) }));
+    call(key, `${fileUrl(id)}?${query}`, { method: "PATCH", body: JSON.stringify(name ? { name } : {}) }));
   return toFile(moved);
 }
 
 export async function copyFile(key, id, { name, folder }) {
-  const copy = await call(key, `${DRIVE}/${encodeURIComponent(id)}/copy?fields=${FILE_FIELDS}`, {
+  const copy = await call(key, `${fileUrl(id)}/copy?fields=${FILE_FIELDS}`, {
     method: "POST",
     body: JSON.stringify({ ...(name ? { name } : {}), ...(folder !== undefined ? { parents: [await folderOf(key, folder)] } : {}) })
   });
@@ -336,7 +338,7 @@ export async function copyFile(key, id, { name, folder }) {
 export async function listComments(key, id) {
   const { comments = [] } = await call(
     key,
-    `${DRIVE}/${encodeURIComponent(id)}/comments?fields=` +
+    `${fileUrl(id)}/comments?fields=` +
       "comments(id,content,quotedFileContent/value,resolved,createdTime,author/displayName," +
       "replies(content,author/displayName,createdTime))&pageSize=50"
   );
@@ -353,7 +355,7 @@ export async function listComments(key, id) {
 
 export async function addComment(key, id, { text, replyTo }) {
   const url = replyTo
-    ? `${DRIVE}/${encodeURIComponent(id)}/comments/${encodeURIComponent(replyTo)}/replies?fields=id`
-    : `${DRIVE}/${encodeURIComponent(id)}/comments?fields=id`;
+    ? `${fileUrl(id)}/comments/${encodeURIComponent(replyTo)}/replies?fields=id`
+    : `${fileUrl(id)}/comments?fields=id`;
   return { id: (await changing(() => call(key, url, { method: "POST", body: JSON.stringify({ content: text }) }))).id };
 }

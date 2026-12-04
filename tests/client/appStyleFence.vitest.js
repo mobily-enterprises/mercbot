@@ -1,9 +1,5 @@
-import { createSSRApp, h } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
+import { rendered } from "./ssrRendered.js";
 
 // An app's or a view's own CSS (owner, 2026-10-30) restyles its area and nothing around it. The server scopes every rule
 // to the area ([data-app-style="<id>"], appStyle.js) and puts `contain: paint` on it, but a rule of the app's own about
@@ -46,11 +42,7 @@ const HOSTILE = '[data-app-style="v1"] { contain: paint; isolation: isolate; }\n
 const FENCE = '<div class="app-style-fence" style="contain:paint;isolation:isolate;">';
 
 /** The component's HTML, without its scope ids and Vue's fragment marks. */
-async function render(component, props = {}) {
-  const app = createSSRApp({ render: () => h(component, props) });
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  return (await renderToString(app)).replace(/ data-v-[0-9a-f]+/gu, "").replace(/<!--[[\]]-->/gu, "");
-}
+const render = async (component, props) => (await rendered(component, props)).html.replace(/<!--[[\]]-->/gu, "");
 
 describe("an app's own CSS", () => {
   it("shows a view's area inside a fence its CSS can't select", async () => {

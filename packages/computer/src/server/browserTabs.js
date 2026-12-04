@@ -80,7 +80,7 @@ export async function toBotTab(computer) {
 }
 
 /** The browser's tabs, the bot's among them, in Chrome's order: its extension's own pages aren't tabs. */
-export const tabPages = async (computer) => (await computer.pptr.pages()).filter((page) => !page.url().startsWith("chrome-extension:"));
+const tabPages = async (computer) => (await computer.pptr.pages()).filter((page) => !page.url().startsWith("chrome-extension:"));
 
 /**
  * A tab becomes the bot's (its first at a wake, one it opened or switched to, D-186): its address is the computer's, kept
@@ -215,8 +215,7 @@ async function tabOpened(computer, page, target) {
  * @param {() => number} clock The time sign-in chains count their 10 minutes by (D-77).
  */
 export async function wakeTabs(computer, saved, clock) {
-  // Stagehand's extension's own pages aren't tabs of the bot's.
-  const pages = (await computer.pptr.pages()).filter((page) => !page.url().startsWith("chrome-extension:"));
+  const pages = await tabPages(computer);
   const reopened = pages.some((page) => !EMPTY_TAB.test(page.url()));
   if (reopened) {
     computer.page = (await recordedTab(pages, saved.botTab)) ?? (await frontTab(pages));

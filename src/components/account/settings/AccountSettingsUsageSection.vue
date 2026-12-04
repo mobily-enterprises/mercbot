@@ -70,8 +70,7 @@ onMounted(() => {
 }
 
 .mb-usage__label,
-.mb-usage__reset,
-.mb-usage__caption {
+.mb-usage__reset {
   margin: 0;
   font-size: 13px;
   color: rgb(var(--v-theme-on-surface-variant));
@@ -82,9 +81,5 @@ onMounted(() => {
   font-size: 22px;
   font-weight: 600;
   line-height: 30px;
-}
-
-.mb-usage__caption {
-  margin-top: 8px;
 }
 </style>

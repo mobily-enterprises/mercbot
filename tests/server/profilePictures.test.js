@@ -8,6 +8,7 @@ import { createFileStore } from "../../packages/files/src/server/fileStore.js";
 import { createFilesVolume } from "../../packages/files/src/server/filesVolume.js";
 import { PROFILE_PICTURES, profilePictureDriver } from "../../packages/files/src/server/profilePictures.js";
 import { startS3Bucket } from "../support/s3Bucket.mjs";
+import { tempFolder } from "../support/tempFolder.mjs";
 
 // People's profile pictures (D-19): on Mercbot's shared volume, never on a server's own disk; one
 // still in JSKIT's own storage from before moves over the first time it's read.
@@ -26,8 +27,7 @@ function earlierStorage(entries = {}) {
 }
 
 async function volume(t, { mounted = true } = {}) {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-pictures-test-"));
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const dir = await tempFolder(t, "mercbot-pictures-test-");
   if (mounted) await fs.writeFile(path.join(dir, ".mercbot-files"), "");
   const store = createFileStore({ root: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
   return { dir, folder: store.profilePicturesFolder };

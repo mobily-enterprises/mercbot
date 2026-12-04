@@ -5,6 +5,7 @@ import test from "node:test";
 import { registerRoutes as registerAppsRoutes } from "../../packages/apps/src/server/registerRoutes.js";
 import { registerRoutes as registerBotsRoutes } from "../../packages/bots/src/server/registerRoutes.js";
 import { registerRoutes as registerComputerRoutes } from "../../packages/computer/src/server/registerRoutes.js";
+import { registeredRoutes } from "../support/routeStandIn.mjs";
 
 // The live streams (bots' events, apps' table changes, a computer's state) stop with their page: they unsubscribe,
 // leave the server's streams and clear their keep-alive, whether the page goes while the stream runs or while the
@@ -70,7 +71,6 @@ function replyOf(res) {
 
 /** The route's handler on a real server, with what it subscribed to and the keep-alives it left. */
 async function streamOn(t, { route, register }) {
-  const handlers = new Map();
   const streams = new Set();
   const subscriptions = [];
   const notices = {
@@ -83,8 +83,7 @@ async function streamOn(t, { route, register }) {
     },
     onMissed: () => () => {}
   };
-  register({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { notices, streams });
-  const handler = handlers.get(route);
+  const handler = registeredRoutes((http) => register(http, { notices, streams })).get(route)?.handler;
   assert.ok(handler, `${route} is a route`);
 
   const keepAlives = new Set();
@@ -145,7 +144,6 @@ for (const stream of STREAMS) {
 // Notices the server may have missed (its listening connection was replaced, notices.js) end every page's stream open
 // then, so each page connects again and catches up (useChatEvents.js); a stream opened after stays until the next time.
 test("GET /api/w/:workspaceSlug/bot-events ends the streams open when notices may have been missed", async (t) => {
-  const handlers = new Map();
   const streams = new Set();
   const missedListeners = [];
   const notices = {
@@ -155,11 +153,8 @@ test("GET /api/w/:workspaceSlug/bot-events ends the streams open when notices ma
       return () => {};
     }
   };
-  registerBotsRoutes(
-    { router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } },
-    { bots: {}, approvals: {}, meter: {}, records: {}, notices, streams }
-  );
-  const handler = handlers.get("GET /api/w/:workspaceSlug/bot-events");
+  const handler = registeredRoutes((http) => registerBotsRoutes(http, { bots: {}, approvals: {}, meter: {}, records: {}, notices, streams }))
+    .get("GET /api/w/:workspaceSlug/bot-events")?.handler;
   const server = http.createServer((raw, res) => handler(requestOf(raw), replyOf(res)));
   server.listen(0, "127.0.0.1");
   await once(server, "listening");

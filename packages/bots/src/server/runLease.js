@@ -8,6 +8,9 @@ import { settledWithin } from "./backgroundWork.js";
  */
 export const RUN_LEASE = Object.freeze({ seconds: 90, heartbeatMs: 20000, attempts: 3 });
 
+/** Why a run its server stopped RUN_LEASE.attempts times (its checkpoint `givenUp`) fails on its next try instead of running. */
+export const givenUpError = () => new Error(`its server stopped ${RUN_LEASE.attempts} times while it ran`);
+
 /** A run whose lease another server holds now, or whose row is gone: its result isn't posted. */
 export class RunTakenOver extends Error {
   /** @param {string} what */

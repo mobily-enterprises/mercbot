@@ -5,6 +5,9 @@ import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
 import { shellPreferences } from "../../src/components/mercbot/shellPreferences.js";
+import { nextTurn } from "./settle.js";
+import { textOf } from "./ssrRendered.js";
+import { stylesOf } from "./componentStyles.js";
 
 // Chat details (plan 4.4): the chat's name, whether it's Public or Private and what that means, its people (you among
 // them, marked) and its bots; who may take whom out (its maker and the home's owners and admins, never themselves, and
@@ -38,7 +41,6 @@ vi.mock("../../src/components/mercbot/MercbotChatComputers.vue", async () => stu
 const { default: MercbotChatDetails } = await import("../../src/components/mercbot/MercbotChatDetails.vue");
 const { bareMount } = await import("./bareMount.js");
 
-const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 /**
  * Chat details' HTML, rendered with the app's Vuetify, its apostrophes as written, without scoped styles' marks. A
  * server renders it once, as it starts; with `afterReads`, once the routines it asked for as it started have come.
@@ -46,13 +48,12 @@ const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 async function details(props, { afterReads = false } = {}) {
   const app = createSSRApp({ render: () => h(MercbotChatDetails, { me: "2", homeName: "Rossi family", ...props }) });
   app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  if (afterReads) app.mixin({ serverPrefetch() { return this.$.type === MercbotChatDetails ? settled() : undefined; } });
+  if (afterReads) app.mixin({ serverPrefetch() { return this.$.type === MercbotChatDetails ? nextTurn() : undefined; } });
   return (await renderToString(app)).replaceAll("&#39;", "'").replaceAll("&quot;", "\"").replace(/ data-v-[0-9a-f]+/gu, "");
 }
-const text = (html) => html.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim();
 /** Each button, in order: its words, its aria-label and its role. */
 const buttons = (html) => [...html.matchAll(/<button([^>]*)>([\s\S]*?)<\/button>/gu)].map(([, attributes, inside]) => ({
-  text: text(inside),
+  text: textOf(inside),
   label: /aria-label="([^"]*)"/u.exec(attributes)?.[1] ?? null,
   role: /role="([^"]*)"/u.exec(attributes)?.[1] ?? null
 }));
@@ -61,7 +62,7 @@ const section = (html, label) => {
   const start = html.indexOf(`aria-label="${label}">`);
   return start === -1 ? "" : html.slice(start + `aria-label="${label}">`.length, html.indexOf("</section>", start));
 };
-const membersIn = (html, label) => [...section(html, label).matchAll(/mb-chat-details__member-name">([\s\S]*?)<\/span>/gu)].map(([, name]) => text(name));
+const membersIn = (html, label) => [...section(html, label).matchAll(/mb-chat-details__member-name">([\s\S]*?)<\/span>/gu)].map(([, name]) => textOf(name));
 const takeOuts = (html) => buttons(html).map((entry) => entry.label).filter((label) => label?.startsWith("Take "));
 const makeLeaders = (html) => buttons(html).map((entry) => entry.label).filter((label) => label?.startsWith("Make "));
 /** A switch (MercbotSwitch, role="switch") in some HTML: its label, whether it's on and whether it's held. */
@@ -73,7 +74,7 @@ const switchIn = (html, label = "[^\"]*") => {
 const routineRows = (html) => [...section(html, "Routines").matchAll(/<li class="mb-chat-details__routine">([\s\S]*?)<\/li>/gu)].map(([, row]) => {
   const toggle = switchIn(row);
   return {
-    words: text(/mb-chat-details__routine-text">([\s\S]*?)<\/span><\/span>/u.exec(row)?.[1] ?? ""),
+    words: textOf(/mb-chat-details__routine-text">([\s\S]*?)<\/span><\/span>/u.exec(row)?.[1] ?? ""),
     toggle: `${toggle.label}${toggle.held ? ", held" : ""}`,
     buttons: buttons(row).filter((entry) => entry.role !== "switch").map((entry) => entry.label)
   };
@@ -103,9 +104,9 @@ beforeEach(() => {
 describe("Chat details", () => {
   it("names the chat, says whether it's Public or Private and what that means, and lists its people, you first, and its bots", async () => {
     const kitchen = await details({ chat: KITCHEN });
-    expect(text(/<h2 class="mb-chat-details__title">[\s\S]*?<\/h2>/u.exec(kitchen)[0])).toBe("Kitchen reno");
-    expect(text(/<p class="mb-chat-details__kind">[\s\S]*?<\/p>/u.exec(kitchen)[0])).toBe("Public");
-    expect(text(/<p class="mb-chat-details__means">[\s\S]*?<\/p>/u.exec(kitchen)[0])).toBe(
+    expect(textOf(/<h2 class="mb-chat-details__title">[\s\S]*?<\/h2>/u.exec(kitchen)[0])).toBe("Kitchen reno");
+    expect(textOf(/<p class="mb-chat-details__kind">[\s\S]*?<\/p>/u.exec(kitchen)[0])).toBe("Public");
+    expect(textOf(/<p class="mb-chat-details__means">[\s\S]*?<\/p>/u.exec(kitchen)[0])).toBe(
       "Everyone in Rossi family can open it, and its bots remember what's said here in their other chats."
     );
     expect(membersIn(kitchen, "People")).toEqual(["Ben Rossi (you)", "Anna Rossi", "Cara Bianchi"]);
@@ -113,9 +114,9 @@ describe("Chat details", () => {
     expect(membersIn(kitchen, "Bots")).toEqual(["Chef · asleep"]);
 
     const secret = await details({ chat: chatOf({ kind: "private", title: null, people: [ANNA, BEN] }) });
-    expect(text(/<h2 class="mb-chat-details__title">[\s\S]*?<\/h2>/u.exec(secret)[0])).toBe("Anna and Chef");
-    expect(text(/<p class="mb-chat-details__kind">[\s\S]*?<\/p>/u.exec(secret)[0])).toBe("Private");
-    expect(text(/<p class="mb-chat-details__means">[\s\S]*?<\/p>/u.exec(secret)[0])).toBe(
+    expect(textOf(/<h2 class="mb-chat-details__title">[\s\S]*?<\/h2>/u.exec(secret)[0])).toBe("Anna and Chef");
+    expect(textOf(/<p class="mb-chat-details__kind">[\s\S]*?<\/p>/u.exec(secret)[0])).toBe("Private");
+    expect(textOf(/<p class="mb-chat-details__means">[\s\S]*?<\/p>/u.exec(secret)[0])).toBe(
       "Only its members can open it, and nothing in it reaches other chats."
     );
   });
@@ -173,7 +174,7 @@ describe("Chat details", () => {
 
   it("says everyone in the home is in the everyone chat, which no one archives or deletes", async () => {
     const html = await details({ chat: EVERYONE, me: "1", manages: true });
-    expect(text(section(html, "This chat"))).toBe("Everyone in Rossi family is in this chat, for as long as they're in the home.");
+    expect(textOf(section(html, "This chat"))).toBe("Everyone in Rossi family is in this chat, for as long as they're in the home.");
     expect(actions(html)).toEqual([]);
   });
 
@@ -226,22 +227,22 @@ describe("Chat details", () => {
   it("says when its routines didn't load, with Try again, never that none run", async () => {
     routines.listed = Object.assign(new Error("down"), { status: 503 });
     const html = await details({ chat: chatOf({ leaderBotId: "7" }), me: "2", onFailure: () => {} }, { afterReads: true });
-    expect(text(html)).toContain("Routines didn't load.");
-    expect(text(html)).not.toContain("No routines run");
+    expect(textOf(html)).toContain("Routines didn't load.");
+    expect(textOf(html)).not.toContain("No routines run");
     expect(buttons(html).some((entry) => entry.text === "Try again")).toBe(true);
   });
 
   it("holds its routines' place with a skeleton of their rows while they load, never a bare word", async () => {
     const routinesPart = section(await details({ chat: KITCHEN, me: "2" }), "Routines");
     expect(routinesPart).toContain("v-skeleton-loader");
-    expect(text(routinesPart)).toBe("Routines");
+    expect(textOf(routinesPart)).toBe("Routines");
   });
 
   it("says its routines didn't load in an alert in their place, with Try again", async () => {
     routines.listed = Object.assign(new Error("down"), { status: 503 });
     const routinesPart = section(await details({ chat: KITCHEN, me: "2" }, { afterReads: true }), "Routines");
     expect(routinesPart).toMatch(/<div class="v-alert[^"]*v-alert--density-compact[^"]*v-alert--variant-tonal[^"]*"[^>]*role="alert"/u);
-    expect(text(routinesPart)).toBe("Routines Routines didn't load. Try again");
+    expect(textOf(routinesPart)).toBe("Routines Routines didn't load. Try again");
   });
 
   it("shows the routines of the chat open now when an earlier chat's answer comes after it", async () => {
@@ -254,11 +255,11 @@ describe("Chat details", () => {
     const Holder = defineComponent({ setup: () => { shown.panel = panel; return () => render(MercbotChatDetails, { ref: panel, chat: chat.value, me: "2" }); } });
     const { unmount } = bareMount(Holder);
     chat.value = chatOf({ id: "10", title: "Garden" });
-    await settled();
+    await nextTurn();
     answers["10"]({ routines: [{ id: "g1", name: "Water the beds" }] });
-    await settled();
+    await nextTurn();
     answers["9"]({ routines: [{ id: "k1", name: "Weekly shop" }] });
-    await settled();
+    await nextTurn();
     expect(shown.panel.value.$.setupState.routines.map((routine) => routine.name)).toEqual(["Water the beds"]);
     unmount();
   });
@@ -283,7 +284,7 @@ describe("Chat details", () => {
       const bots = section(html, "Bots");
       const row = bots.includes('class="mb-chat-details__setting"') ? bots.slice(bots.indexOf('class="mb-chat-details__setting"')) : "";
       const { on, held } = switchIn(row, "Bots join in when useful");
-      return row ? { words: text(/mb-chat-details__routine-text">([\s\S]*?)<\/span><\/span>/u.exec(row)?.[1] ?? ""), on, held } : null;
+      return row ? { words: textOf(/mb-chat-details__routine-text">([\s\S]*?)<\/span><\/span>/u.exec(row)?.[1] ?? ""), on, held } : null;
     };
     expect(joinIn(await details({ chat: KITCHEN, me: "1" }))).toEqual({
       words: "Bots join in when useful On: a bot may reply without being called. Off: only when called, then it listens for 30 minutes.",
@@ -303,9 +304,7 @@ describe("Chat details", () => {
 describe("Chat details' small round buttons on keyboard focus", () => {
   // A bot's Make leader star (D-197) and its Remove: the secondary focus ring, 2px and set 2px off (docs/ui-style.md, 10).
   it("show the secondary focus ring", async () => {
-    const { readFileSync } = await import("node:fs");
-    const source = readFileSync(new URL("../../src/components/mercbot/MercbotChatDetails.vue", import.meta.url), "utf8");
-    const css = /<style scoped>([\s\S]*?)<\/style>/u.exec(source)?.[1] || "";
+    const css = stylesOf("MercbotChatDetails.vue");
     const body = /\.mb-chat-details__remove:focus-visible,\s*\.mb-chat-details__lead:focus-visible\s*\{([^}]*)\}/u.exec(css)?.[1] || "";
     expect(body.replace(/\s+/gu, " ").trim()).toBe("outline: 2px solid rgb(var(--v-theme-secondary)); outline-offset: 2px;");
   });

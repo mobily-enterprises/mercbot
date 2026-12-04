@@ -3,6 +3,7 @@ import test from "node:test";
 import { appsHome, appsParts, botsOf } from "../support/appsHome.mjs";
 import { membersOn } from "../support/appsFeatures.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { rowsDuring } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { createHomeZone } from "../../packages/apps/src/server/homeZone.js";
 import { createScriptAi } from "../../packages/apps/src/server/scriptAi.js";
@@ -16,18 +17,6 @@ assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match 
 
 const UNNEEDED = "only-a-read-that-needs-it-reads-this";
 const UNNEEDED_AT = "2001-02-03T04:05:06.789Z";
-
-/** Every row each statement `work` sends answers, as JSON, with what `work` returns. */
-async function rowsDuring(knex, work) {
-  const rows = [];
-  const answered = (response) => rows.push(...(Array.isArray(response) ? response : response?.rows || []).map((row) => JSON.stringify(row)));
-  knex.on("query-response", answered);
-  try {
-    return { answer: await work(), rows };
-  } finally {
-    knex.removeListener("query-response", answered);
-  }
-}
 
 /** The answered rows holding the marker of a column the read doesn't need. */
 const unneeded = (rows) => rows.filter((row) => row.includes(UNNEEDED) || row.includes(UNNEEDED_AT));
@@ -84,7 +73,7 @@ test("an app's AI work for its Logic tab is read without its prompt", async (con
   const { knex, home, ids: [appId] } = await homeWith(context, [{ slug: "ledger", name: "Ledger" }]);
   const [bot] = await knex("bots").insert({ workspace_id: home.workspaceId, made_by: home.userId, name: "Otto", color: "#1E86FC" }).returning("id");
   const [job] = await knex("app_jobs").insert({
-    workspace_id: home.workspaceId, app_id: appId, bot_id: bot.id ?? bot, kind: "ai_batch", title: "Tidy the notes", prompt: UNNEEDED, status: "queued",
+    workspace_id: home.workspaceId, app_id: appId, bot_id: bot.id, kind: "ai_batch", title: "Tidy the notes", prompt: UNNEEDED, status: "queued",
     steps: JSON.stringify([{ done: true }, { done: false }])
   }).returning(["id", "created_at"]);
   const scriptAi = createScriptAi({ resources: home.handles, systemContext: () => home.systemContext, registry: null, homeBots: null });

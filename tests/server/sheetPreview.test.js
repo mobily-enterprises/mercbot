@@ -1,19 +1,15 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import writeExcelFile from "write-excel-file/node";
 import { SHEET_LIMITS, sheetPreview } from "../../packages/files/src/server/sheetPreview.js";
+import { tempFolder } from "../support/tempFolder.mjs";
 import { xlsxParts, zipOf } from "../support/zipArchive.mjs";
 
 // A spreadsheet in the viewer is a table per sheet (sheetPreview.js), never a printout whose narrow columns cut text
 // and turn dates into ####: every sheet by name, dates as dates, numbers as written, and within its limits.
-async function folder(context) {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mercbot-sheet-"));
-  context.after(() => rm(dir, { recursive: true, force: true }));
-  return dir;
-}
+const folder = (context) => tempFolder(context, "mercbot-sheet-");
 
 test("an .xlsx shows every sheet by name, with dates as dates and nothing cut short", async (context) => {
   const file = path.join(await folder(context), "gaps.xlsx");

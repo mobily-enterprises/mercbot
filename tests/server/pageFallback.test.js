@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { brotliDecompressSync, gunzipSync } from "node:zlib";
 import Fastify from "fastify";
 import { serveBuild } from "../../server.js";
 import { compressible, precompressFile } from "../../server/lib/precompress.js";
+import { tempFolder } from "../support/tempFolder.mjs";
 
 const PAGE = "<!doctype html><title>Mercbot</title>";
 // A built chunk as Vite writes one: big enough to compress, and compressing well, as code does.
@@ -17,8 +17,7 @@ const CHUNK = Array.from({ length: 400 }, (_, index) => `export const part${inde
 // the page, one small built file, one chunk with the Brotli and gzip copies the build writes beside it
 // (precompressBuild), and robots.txt; or over no build at all.
 async function fallbackServer(context, { built = true } = {}) {
-  const distRoot = await mkdtemp(path.join(tmpdir(), "mercbot-page-fallback-"));
-  context.after(() => rm(distRoot, { recursive: true, force: true }));
+  const distRoot = await tempFolder(context, "mercbot-page-fallback-");
   if (built) {
     await mkdir(path.join(distRoot, "assets"));
     await writeFile(path.join(distRoot, "index.html"), PAGE);
@@ -109,8 +108,7 @@ test("the build compresses its hashed text files of a kilobyte or more, never it
   assert.equal(compressible("sw.js", 4096), false);
   // Bytes that don't compress (a picture's, say, under another name) make copies no smaller than the file, so neither is
   // written and the file itself is sent.
-  const folder = await mkdtemp(path.join(tmpdir(), "mercbot-precompress-"));
-  context.after(() => rm(folder, { recursive: true, force: true }));
+  const folder = await tempFolder(context, "mercbot-precompress-");
   await writeFile(path.join(folder, "random.js"), randomBytes(2048));
   assert.deepEqual(await precompressFile(path.join(folder, "random.js")), { raw: 2048, br: 0, gz: 0 });
   assert.deepEqual(await readdir(folder), ["random.js"]);

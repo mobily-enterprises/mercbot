@@ -6,6 +6,7 @@ import { registerRoutes } from "../../packages/bots/src/server/registerRoutes.js
 import { BotsError } from "../../packages/bots/src/server/botsError.js";
 import { ONBOARDING_STEPS } from "../../packages/bots/src/server/onboarding.js";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
+import { callRoute, registeredRoutes } from "../support/routeStandIn.mjs";
 
 // A model call that fails while a bot route works (2026-11-11 review): the page gets our own refusal, 502
 // bots_model_failed with a plain message, never the provider's status (401 for a refused key, 429 for its limit,
@@ -33,29 +34,16 @@ const unavailable = () => failure(503, "Service Unavailable", true);
 // The bots routes with a Stop teaching (a bot in a chat, on the chat's computer: D14) that throws `thrown`, called as the
 // page calls them.
 function stopThrowing(thrown, { chatThere = true } = {}) {
-  const routes = new Map();
-  const http = { router: { register: (method, path, _options, handler) => routes.set(`${method} ${path}`, handler) } };
-  registerRoutes(http, {
+  const routes = registeredRoutes((http) => registerRoutes(http, {
     bots: { chat: { stopTeaching: async () => { throw thrown; } } },
     approvals: {},
     notices: {},
     meter: { track: (_meta, work) => work(), pausedMessage: async () => null },
     records: { chats: { find: async (chatId) => (chatThere ? { id: chatId } : null) }, directory: { findBot: async (botId) => ({ id: botId }) } },
     streams: new Set()
-  });
+  }));
   return async () => {
     const path = "/api/w/:workspaceSlug/chats/:chatId/bots/:botId/teach/stop";
-    const answer = {};
-    const reply = {
-      code(status) {
-        answer.status = status;
-        return reply;
-      },
-      send(sent) {
-        answer.body = sent;
-        return reply;
-      }
-    };
     const request = {
       method: "POST",
       url: "/api/w/home-3/chats/4/bots/12/teach/stop",
@@ -68,8 +56,7 @@ function stopThrowing(thrown, { chatThere = true } = {}) {
       permissions: []
     };
     request.callOptions = async () => requestContextOptions(request);
-    await routes.get(`POST ${path}`)(request, reply);
-    return answer;
+    return callRoute(routes.get(`POST ${path}`).handler, request);
   };
 }
 

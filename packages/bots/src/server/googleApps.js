@@ -8,15 +8,18 @@ import { call } from "./googleApi.js";
 const CALENDAR = "https://www.googleapis.com/calendar/v3";
 const GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me";
 
+/** Whether a calendar's zone is UTC under one of its names: a calendar left on it hasn't really been given a zone. */
+export const onUtc = (zone) => /^(Etc\/)?(UTC|GMT|Zulu)$/iu.test(String(zone));
+
 /**
  * The account's own time zone, set in Google Calendar: its times are read and booked in it, so
  * "at 1" is 1 pm where the person's calendar says they are.
- * A calendar left on UTC hasn't really been given a zone: the person's own is used and named
+ * A calendar left on UTC (onUtc) hasn't really been given a zone: the person's own is used and named
  * instead, so times are never shown in UTC.
  */
 const calendarZone = (calendars, fallback) => {
   const zone = calendars.find((calendar) => calendar.primary)?.timeZone;
-  return !zone || /^(Etc\/)?(UTC|GMT|Zulu)$/iu.test(zone) ? fallback : zone;
+  return !zone || onUtc(zone) ? fallback : zone;
 };
 
 /** One event as the tools see it, with what's needed to change, remove or answer it. */

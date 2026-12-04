@@ -19,9 +19,9 @@ import { searchHelp, searchablePage } from "./helpSearch.js";
 const paths = usePaths();
 const SOURCES = import.meta.glob("../../../help/*.md", { query: "?raw", import: "default" });
 const source = (slug) => SOURCES[`../../../help/${slug}.md`];
-const GROUPS = helpGroups(index, added);
-const PAGES = GROUPS.flatMap((group) => group.pages.map((page) => ({ ...page, group: group.name })))
-  .filter((page) => source(page.slug));
+// Only the pages whose Markdown is there are listed.
+const GROUPS = helpGroups(index, added).map((group) => ({ ...group, pages: group.pages.filter((page) => source(page.slug)) }));
+const PAGES = GROUPS.flatMap((group) => group.pages.map((page) => ({ ...page, group: group.name })));
 
 const route = useRoute();
 const router = useRouter();
@@ -202,7 +202,7 @@ const resultId = (entry) => `mb-help-result-${entry.slug}`;
         <section v-for="group in GROUPS" :key="group.name">
           <p class="mb-help__group">{{ group.name }}</p>
           <router-link
-            v-for="entry in group.pages.filter((item) => source(item.slug))"
+            v-for="entry in group.pages"
             :key="entry.slug"
             :to="paths.page(`/${entry.slug}`)"
             class="mb-help__link"

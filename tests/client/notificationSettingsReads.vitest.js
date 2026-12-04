@@ -1,6 +1,7 @@
 import { computed } from "vue";
 import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { nextTurn } from "./settle.js";
 
 // Settings → General → Notifications (D-133): what it reads as it opens and as another device is removed. The push
 // routes and this browser's subscription are stand-ins that count what is asked and answer when the test says.
@@ -32,20 +33,18 @@ vi.mock("../../src/components/mercbot/appInstall.js", () => ({
 vi.mock("../../src/components/mercbot/notifyNudge.js", () => ({ notifyNudge: { noReminders: false }, notificationsChanged: () => {}, setNoReminders: () => {} }));
 const { default: MercbotSettingsNotifications } = await import("../../src/components/mercbot/MercbotSettingsNotifications.vue");
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-
 /** Opens the section and answers its reads: the server's settings, and this browser's subscription. */
 async function opened() {
   server.reads.length = 0;
   server.subscriptions.length = 0;
   server.removals.length = 0;
   const page = bareMount(MercbotSettingsNotifications);
-  await settle();
+  await nextTurn();
   const asked = { reads: server.reads.length, subscriptions: server.subscriptions.length };
   server.reads.splice(0).forEach((resolve) => resolve(PUSH));
-  await settle();
+  await nextTurn();
   server.subscriptions.splice(0).forEach((resolve) => resolve({ endpoint: "here" }));
-  await settle();
+  await nextTurn();
   return { page, asked };
 }
 
@@ -60,7 +59,7 @@ describe("the notification settings' reads", () => {
   it("shows what is left after removing another device from the removal's answer, without reading the settings again", async () => {
     const { page } = await opened();
     page.setup.forget(PUSH.devices[1]);
-    await settle();
+    await nextTurn();
     expect([server.removals, server.reads.length, page.setup.push.devices.map((device) => device.id)]).toEqual([["2"], 0, ["1"]]);
     page.unmount();
   });

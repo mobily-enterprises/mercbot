@@ -2,6 +2,7 @@ import { createSSRApp, h } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { describe, expect, it, vi } from "vitest";
 import { readFile } from "node:fs/promises";
+import { textOf } from "./ssrRendered.js";
 
 // Mercbot's main address (src/pages/index.vue, D-36): someone in no home yet is told how they get one, never left with a
 // title alone, and the installed app's Files quick action (D-133) reaches the home's Files page. The homes route and the
@@ -21,7 +22,7 @@ describe("the start page for someone in no home", () => {
     const app = createSSRApp({ render: () => h(StartPage) });
     app.mixin({ serverPrefetch() { if (this.$.type === StartPage) this.$.setupState.state = "none"; } });
     const html = (await renderToString(app)).replaceAll("&#39;", "'");
-    expect(html.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim())
+    expect(textOf(html))
       .toBe("You're not in any home yet Mercbot makes your first home as it opens. Open it again with mercbot open on this computer.");
   });
 });
@@ -35,6 +36,13 @@ describe("the start page while the homes load", () => {
 });
 
 describe("the installed app's Files quick action", () => {
+  /** The start page once it has opened the home its read of the homes gave, from the address `stand.query` holds. */
+  async function opened() {
+    const app = createSSRApp({ render: () => h(StartPage) });
+    app.mixin({ serverPrefetch() { return this.$.type === StartPage ? this.$.setupState.open() : undefined; } });
+    await renderToString(app);
+  }
+
   // Files is the person's files (the Files page), not where the home keeps them (Settings → Files) (UX pass).
   it("goes to the last home's Files page, carrying the rest of the address on", async () => {
     const manifest = JSON.parse(await readFile(new URL("../../src/public/manifest.webmanifest", import.meta.url), "utf8"));
@@ -42,9 +50,7 @@ describe("the installed app's Files quick action", () => {
     const url = new URL(files.url, "http://mercbot.test");
     Object.assign(stand, { query: { ...Object.fromEntries(url.searchParams), template: "pantry" }, homes: [{ slug: "rossi" }], replaced: [] });
     try {
-      const app = createSSRApp({ render: () => h(StartPage) });
-      app.mixin({ serverPrefetch() { return this.$.type === StartPage ? this.$.setupState.open() : undefined; } });
-      await renderToString(app);
+      await opened();
       expect([url.pathname, stand.replaced]).toEqual(["/", [{ path: "/w/rossi/files", query: { template: "pantry" } }]]);
     } finally {
       Object.assign(stand, { query: {}, homes: [], replaced: [] });
@@ -54,9 +60,7 @@ describe("the installed app's Files quick action", () => {
   it("goes on into the home for every other address, with all of it", async () => {
     Object.assign(stand, { query: { go: "new-chat" }, homes: [{ slug: "rossi" }], replaced: [] });
     try {
-      const app = createSSRApp({ render: () => h(StartPage) });
-      app.mixin({ serverPrefetch() { return this.$.type === StartPage ? this.$.setupState.open() : undefined; } });
-      await renderToString(app);
+      await opened();
       expect(stand.replaced).toEqual([{ path: "/w/rossi", query: { go: "new-chat" } }]);
     } finally {
       Object.assign(stand, { query: {}, homes: [], replaced: [] });

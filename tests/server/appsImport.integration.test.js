@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import test from "node:test";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
-import { queriesDuring } from "../support/queryCount.mjs";
+import { queriesAndAnswer, queriesDuring } from "../support/queryCount.mjs";
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
 import { createWebAccess } from "../../packages/apps/src/server/webAccess.js";
 
@@ -102,10 +102,7 @@ test("an import costs the same at 10 rows and at 200: its checks and its writes 
 
   // The preview writes nothing, so its cost doesn't depend on the rows at all.
   const preview = async (size) => {
-    let result = null;
-    const count = await queriesDuring(knex, async () => {
-      result = await gate.importRecords(ctx, "deals", sheet(size, "Preview"), { dryRun: true });
-    });
+    const { answer: result, queries: count } = await queriesAndAnswer(knex, () => gate.importRecords(ctx, "deals", sheet(size, "Preview"), { dryRun: true }));
     assert.deepEqual(result, { imported: 0, errors: [] });
     return count;
   };
@@ -114,10 +111,7 @@ test("an import costs the same at 10 rows and at 200: its checks and its writes 
   assert.equal(largePreview, smallPreview, `a 200-row preview took ${largePreview} queries, a 10-row one ${smallPreview}`);
 
   const write = async (size, prefix) => {
-    let result = null;
-    const count = await queriesDuring(knex, async () => {
-      result = await gate.importRecords(ctx, "deals", sheet(size, prefix));
-    });
+    const { answer: result, queries: count } = await queriesAndAnswer(knex, () => gate.importRecords(ctx, "deals", sheet(size, prefix)));
     assert.deepEqual(result, { imported: size, errors: [] });
     return count;
   };
@@ -175,12 +169,9 @@ test("an import into fields with checks costs the same at 10 rows and at 200: un
     [id("mentor")]: index % 2 ? String(userId) : mentor
   }));
   const counted = async (from, size, dryRun) => {
-    let result = null;
     // Each import its own call, as each request is: what one reads once (the home's people) it reads again.
     const call = home.ctx(person, { kind: "import", file: "members.csv" });
-    const count = await queriesDuring(knex, async () => {
-      result = await gate.importRecords(call, "members", sheet(from, size), { dryRun });
-    });
+    const { answer: result, queries: count } = await queriesAndAnswer(knex, () => gate.importRecords(call, "members", sheet(from, size), { dryRun }));
     assert.deepEqual(result, { imported: dryRun ? 0 : size, errors: [] });
     return count;
   };
@@ -219,10 +210,7 @@ test("an import reads only the linked records its sheet names, however many the 
     { [id("title")]: "Four", [id("contact")]: "ana" }
   ];
   const preview = async () => {
-    let result = null;
-    const count = await queriesDuring(knex, async () => {
-      result = await gate.importRecords(ctx, "deals", sheet, { dryRun: true });
-    });
+    const { answer: result, queries: count } = await queriesAndAnswer(knex, () => gate.importRecords(ctx, "deals", sheet, { dryRun: true }));
     assert.deepEqual(result, { imported: 0, errors: [] });
     return count;
   };
@@ -293,10 +281,7 @@ test("an import records its rules' runs, one row per run, in one insert", async 
 
   const sheet = (size, prefix) => Array.from({ length: size }, (_, index) => ({ [id("title")]: `${prefix} ${index}`, [id("contact")]: "Ana" }));
   const runInserts = async (size, prefix, importOptions = {}) => {
-    let result = null;
-    const inserts = await queriesDuring(knex, async () => {
-      result = await gate.importRecords(ctx, "deals", sheet(size, prefix), importOptions);
-    }, { matching: /^insert into "app_script_runs"/u });
+    const { answer: result, queries: inserts } = await queriesAndAnswer(knex, () => gate.importRecords(ctx, "deals", sheet(size, prefix), importOptions), { matching: /^insert into "app_script_runs"/u });
     assert.deepEqual(result, { imported: importOptions.dryRun ? 0 : size, errors: [] });
     return inserts;
   };

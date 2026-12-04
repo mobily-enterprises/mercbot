@@ -2,6 +2,7 @@
 import { ref } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
+import MercbotPill from "./MercbotPill.vue";
 import { accountApi } from "./accountApi.js";
 import { resetComputersLine } from "./chatView.js";
 
@@ -43,9 +44,9 @@ async function reset() {
           <span class="mb-set-row__label">Reset</span>
           <span class="mb-set-row__description">Starts afresh the computers of the chats only you are in. Open pages close, and saved sign-ins and website data are cleared. A chat with other people in it keeps its computer, as it's theirs too.</span>
         </span>
-        <button v-pending="resetting" type="button" class="mb-set-pill mb-set-pill--danger" @click="confirming = true">
+        <MercbotPill v-pending="resetting" tone="danger" @click="confirming = true">
           {{ resetting ? "Resetting…" : "Reset" }}
-        </button>
+        </MercbotPill>
       </div>
     </div>
     <MercbotConfirmDialog

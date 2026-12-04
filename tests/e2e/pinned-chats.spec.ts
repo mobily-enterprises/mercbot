@@ -1,6 +1,6 @@
 import type { Knex } from "knex";
 import type { TestInfo } from "@playwright/test";
-import { connectTestDb, expect, focusRing, homeApi, homeWithBen, openShell, seedChat, seedMessage, shell, test, textContrast, type Page, keepShot } from "./harness";
+import { answered, connectTestDb, expect, focusRing, homeApi, homeWithBen, openShell, seedChat, seedMessage, shell, test, textContrast, type Page, keepShot } from "./harness";
 
 // Pinned rooms in the sidebar (D-112, D-135, D-189, D-207), on the Test Preview target, in a home of each test's own.
 // The person's pinned rooms are in Rooms, under the everyone chat and above every other room: each a row like any other,
@@ -146,7 +146,7 @@ test("a pinned row has a pinned chat's menu, and dragging it reorders the pins, 
     await page.mouse.move(party.x + party.width / 2, party.y + party.height / 2, { steps: 8 });
     await expect(pinnedNames(page)).toHaveText(["Party", "Kitchen"]);
     await expect(pinnedBlock(page)).toHaveClass(/\bmb-drop-zone\b/u);
-    const saved = page.waitForResponse((response) => response.request().method() === "PUT" && new URL(response.url()).pathname === `/api${home.path}/chat-pins`);
+    const saved = answered(page, "PUT", `/api${home.path}/chat-pins`);
     await page.mouse.up();
     const answer = await saved;
     expect(answer.ok()).toBe(true);
@@ -175,7 +175,7 @@ test("a room's Move to shows the sections beside its menu, which stays open, and
     await expect(item("Move to"), "the room's menu is still open").toBeVisible();
     await expect(item("Pin")).toBeVisible();
 
-    const moved = page.waitForResponse((response) => response.request().method() === "PATCH" && new URL(response.url()).pathname === `/api${home.path}/chats/${rooms.Garden.id}/place`);
+    const moved = answered(page, "PATCH", `/api${home.path}/chats/${rooms.Garden.id}/place`);
     await item("Renovation").click();
     await expect(shell.menuItems(page), "both menus closed").toHaveCount(0);
     const answer = await moved;
@@ -233,7 +233,7 @@ test("Rename room on a pinned row names it in place, a row's height: Enter keeps
 
     // Enter keeps the new name, on the row and for the chat.
     const kitchen = await rename("Kitchen");
-    const saved = page.waitForResponse((response) => response.request().method() === "PATCH" && new URL(response.url()).pathname === `/api${home.path}/chats/${rooms.Kitchen.id}`);
+    const saved = answered(page, "PATCH", `/api${home.path}/chats/${rooms.Kitchen.id}`);
     await kitchen.fill("Kitchen and dining");
     await kitchen.press("Enter");
     const answer = await saved;

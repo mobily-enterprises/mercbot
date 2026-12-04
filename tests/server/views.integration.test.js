@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { queriesDuring } from "../support/queryCount.mjs";
+import { queriesAndAnswer } from "../support/queryCount.mjs";
 import { addRecord, viewsFixture } from "../support/viewsFixture.mjs";
 import { buildViewTools } from "../../packages/bots/src/server/viewTools.js";
 
@@ -35,6 +35,18 @@ const definition = (kind = "bar") => ({
     { type: "chart", kind, rows: "=data.byStage", measure: "total" },
     { type: "table", rows: "=data.biggest", columns: [{ label: "Deal", value: "=row.name" }] }
   ]
+});
+
+/** The bots' view tools of a turn for the fixture's maker, in a person's own chat; the cards they post go in `after`. */
+const viewToolsOf = (f, after = []) => buildViewTools({
+  views: f.views,
+  call: f.options,
+  botId: null,
+  userId: f.maker,
+  isBuilder: false,
+  ctx: async () => f.ctx,
+  failed: (error) => ({ error: error.message }),
+  after
 });
 
 test("a bot's view is saved at once, live, in versions people restore; it never writes", async (context) => {
@@ -81,8 +93,7 @@ test("a bot's view is saved at once, live, in versions people restore; it never 
 test("the bots' list of views costs the same for 2 views as for 12", async (context) => {
   const f = await fixture(context);
   const listed = async () => {
-    let views = [];
-    const queries = await queriesDuring(f.knex, async () => { views = await f.views.list(f.options); });
+    const { answer: views, queries } = await queriesAndAnswer(f.knex, () => f.views.list(f.options));
     return { views, queries };
   };
   for (let index = 0; index < 2; index += 1) {
@@ -321,16 +332,7 @@ test("every committed write tells open views, once; a rolled-back one never does
 
 test("a view a bot makes in a person's own chat is the home's at once, so an app can use it", async (context) => {
   const f = await fixture(context);
-  const tools = buildViewTools({
-    views: f.views,
-    call: f.options,
-    botId: null,
-    userId: f.maker,
-    isBuilder: false,
-    ctx: async () => f.ctx,
-    failed: (error) => ({ error: error.message }),
-    after: []
-  });
+  const tools = viewToolsOf(f);
   const saved = await tools.viewSave.execute({ title: "Deals", summary: "Open deals", definition: definition() });
   assert.equal(saved.status, "saved");
   assert.equal(saved.note, "The person has a card showing it live, and everyone in the home can open it. Say in one line what it shows.");
@@ -342,16 +344,7 @@ test("a view a bot makes in a person's own chat is the home's at once, so an app
 test("a bot makes a view with one card per reply; a refusal says where; no tool restores or deletes", async (context) => {
   const f = await fixture(context);
   const after = [];
-  const tools = buildViewTools({
-    views: f.views,
-    call: f.options,
-    botId: null,
-    userId: f.maker,
-    isBuilder: false,
-    ctx: async () => f.ctx,
-    failed: (error) => ({ error: error.message }),
-    after
-  });
+  const tools = viewToolsOf(f, after);
   assert.deepEqual(Object.keys(tools).sort(), ["viewGet", "viewList", "viewSave"], "no tool restores, retires or deletes");
 
   const refused = await tools.viewSave.execute({ title: "Nope", summary: "", definition: { data: { all: { from: "deels" } }, content: [{ type: "spacer" }] } });

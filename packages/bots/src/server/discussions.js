@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { REASONING } from "@jskit-ai/agent/server";
-import { resolveActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
 import { WORK, aiKind } from "@local/account/model";
 import { mayChangeBot } from "./botAdditions.js";
 import { BotsError } from "./botsError.js";
@@ -11,6 +10,7 @@ import { CHARS_PER_TOKEN } from "./knowledgePrompt.js";
 import { languageName } from "./botWriting.js";
 import { plainMentions } from "./mentions.js";
 import { validTimeZone } from "./routineSchedule.js";
+import { signedInId } from "./records/recordRows.js";
 
 // Discuss (D-115, plan 4.5): the bots of a chat with two or more of them talk a question over, in rounds, as the person
 // who started it asks. A discussion is a card in the chat (a message of kind "discussion", written by that person),
@@ -102,6 +102,8 @@ export function discussionTokens({ bots, baseTokens, limits = DISCUSSION_LIMITS 
  * @param {import("./types.js").BotHistory} dependencies.chatHistory the reply runs a round holds, and the chat's summary
  * @param {import("./types.js").BotReplies} dependencies.replies
  * @param {{ add: (work: Promise<unknown>) => void }} dependencies.background
+ * @param {import("@local/notices/server/types").Notices} dependencies.notices how a stopping server tells the others of
+ *   the rounds it handed over (DISCUSSIONS_HANDED_OVER)
  */
 export function createDiscussions({ records, systemContext, meter, env, seats, chatHistory, replies, background, notices }) {
   const LIMITS = DISCUSSION_LIMITS;
@@ -128,7 +130,7 @@ export function createDiscussions({ records, systemContext, meter, env, seats, c
 
   /** The caller, one of the chat's people. */
   async function person(chat, options) {
-    const me = String(resolveActorId(options.context) ?? "");
+    const me = signedInId(options);
     if (!me || !(await records.chats.isPerson(chat.id, me, options))) {
       throw refused(403, "Join this chat to start a discussion in it.", "bots_chat_join_first");
     }

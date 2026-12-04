@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import http from "node:http";
-import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { createFileStore } from "../../packages/files/src/server/fileStore.js";
@@ -25,6 +24,7 @@ import { buildTools } from "../../packages/bots/src/server/botTools.js";
 import { buildLoggerOptions } from "../../server/lib/loggerOptions.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
 import { moduleClock } from "../support/moduleClock.mjs";
+import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
 
 const { partOf } = pagesTestables;
 const { fetchOutside, LIMITS } = pageFilesTestables;
@@ -126,25 +126,35 @@ test("a page's address reaches only its own document and the files in its folder
   }
 });
 
+/** A local web server answering with `handler`, closed with its connections when the test ends: its address. */
+async function listening(context, handler) {
+  const server = http.createServer(handler);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  context.after(() => {
+    server.closeAllConnections();
+    return new Promise((resolve) => server.close(resolve));
+  });
+  return `http://127.0.0.1:${server.address().port}`;
+}
+
 /** A local web server answering each path from `answers`: [status, type, body]. */
-async function webServer(context, answers) {
-  const server = http.createServer((request, response) => {
+function webServer(context, answers) {
+  return listening(context, (request, response) => {
     const [status, type, body, headers = {}] = answers[request.url] || [404, "text/plain", "missing"];
     response.writeHead(status, { ...(type ? { "content-type": type } : {}), ...headers });
     response.end(body);
   });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  context.after(() => new Promise((resolve) => server.close(resolve)));
-  return `http://127.0.0.1:${server.address().port}`;
 }
 
+/** A file store in a folder of the test's own, and a Public chat's place in it, where its bot saves pages. */
 async function pageStore(context) {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-pages-"));
-  context.after(() => rm(dir, { recursive: true, force: true }));
-  const store = createFileStore({ root: "", fallback: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  const store = fileStoreIn(await tempFolder(context, "mb-pages-"));
   // A Public chat's place: its bot saves pages in /files/bot (a private chat's only reads there, D13).
   return { store, place: store.placeFor({ homeId: "1", chatId: "4", chatKind: "public", botId: "2" }) };
 }
+
+/** Every page's shell's style sheet. */
+const shellCss = () => readFile(new URL("../../packages/files/src/server/page-shell/shell.css", import.meta.url), "utf8");
 
 test("saving copies what a page loads from outside into its folder, and takes out what it can't", async (context) => {
   const site = await webServer(context, {
@@ -205,20 +215,15 @@ test("a site that sends slowly is given up on in time, however steadily it trick
   // on a clock the test moves, at its real length.
   let sending = () => {};
   const sent = new Promise((resolve) => (sending = resolve));
-  const server = http.createServer((request, response) => {
+  const site = await listening(context, (request, response) => {
     response.writeHead(200, { "content-type": "image/png" });
     response.write("x", sending);
     const drip = setInterval(() => response.write("x"), 50);
     response.on("close", () => clearInterval(drip));
   });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  context.after(() => {
-    server.closeAllConnections();
-    return new Promise((resolve) => server.close(resolve));
-  });
   const clock = moduleClock(context, "files/src/server/pageFiles.js");
   let settled = null;
-  const fetched = fetchOutside(`http://127.0.0.1:${server.address().port}/slow.png`, { insecure: true, maxBytes: 1024 * 1024, until: Date.now() + LIMITS.seconds * 1000 })
+  const fetched = fetchOutside(`${site}/slow.png`, { insecure: true, maxBytes: 1024 * 1024, until: Date.now() + LIMITS.seconds * 1000 })
     .then(() => (settled = "fetched"), (caught) => (settled = caught.message));
   await sent;
   await clock.advance(LIMITS.seconds * 1000 - 50);
@@ -229,32 +234,23 @@ test("a site that sends slowly is given up on in time, however steadily it trick
 });
 
 test("a site's redirects are checked as its first address is: at most three, and only to web addresses", async (context) => {
-  const server = http.createServer((request, response) => {
+  const site = await listening(context, (request, response) => {
     const hop = /^\/hop\/(\d+)$/u.exec(request.url);
     if (hop && Number(hop[1]) < 4) response.writeHead(302, { location: `/hop/${Number(hop[1]) + 1}` }).end();
     else if (request.url === "/to-file") response.writeHead(302, { location: "file:///etc/passwd" }).end();
     else response.writeHead(200, { "content-type": "image/png" }).end("png");
   });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  context.after(() => {
-    server.closeAllConnections();
-    return new Promise((resolve) => server.close(resolve));
-  });
-  const fetched = (address) => fetchOutside(`http://127.0.0.1:${server.address().port}${address}`, { insecure: true, maxBytes: 1024, until: Date.now() + 5000 })
+  const fetched = (address) => fetchOutside(`${site}${address}`, { insecure: true, maxBytes: 1024, until: Date.now() + 5000 })
     .then((answer) => answer.data.toString(), (caught) => caught.message);
   assert.equal(await fetched("/hop/1"), "png", "three redirects are followed");
   assert.equal(await fetched("/hop/0"), "it redirects too many times");
   assert.equal(await fetched("/to-file"), "it isn't a web address");
 });
 
-// A standalone copy (GET …/pages/copy, anyone in the home) puts the page's style sheets inside it, and theirs inside
-// them. Style sheets a bot wrote may name each other, or themselves: each is read once and named nowhere inside itself,
-// so the copy ends, whatever they name.
 // A page's save reads where the home keeps its files (file_storage, D-26) for every one of its own files it names,
 // unless they're looked up together: one ask a save, with 3 pictures as with 30.
 test("saving a page asks where the home keeps its files as often with 30 of its own pictures as with 3", async (context) => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-pages-asks-"));
-  context.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempFolder(context, "mb-pages-asks-");
   let asked = 0;
   const store = createFileStore({ root: "", fallback: dir, ownStorage: async () => {
     asked += 1;
@@ -288,6 +284,9 @@ test("saving a page asks where the home keeps its files as often with 30 of its 
   assert.equal(few, 2, "once for the page's folder and once for the files it names");
 });
 
+// A standalone copy (GET …/pages/copy, anyone in the home) puts the page's style sheets inside it, and theirs inside
+// them. Style sheets a bot wrote may name each other, or themselves: each is read once and named nowhere inside itself,
+// so the copy ends, whatever they name.
 test("a standalone copy reads each of the page's style sheets once, however they name each other or themselves", async (context) => {
   const { store } = await pageStore(context);
   const place = store.botPlace({ homeId: "1", botId: "2" });
@@ -330,10 +329,7 @@ test("the request log names a page's address without its token", () => {
 });
 
 test("a page the bot moves with move_file takes its versions along", async (context) => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-move-"));
-  context.after(() => rm(dir, { recursive: true, force: true }));
-  const store = createFileStore({ root: "", fallback: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
-  const place = store.placeFor({ homeId: "1", chatId: "4", chatKind: "public", botId: "2" });
+  const { store, place } = await pageStore(context);
   const real = await store.resolve(place, "/files/bot/Pages/party.html");
   await mkdir(path.dirname(real), { recursive: true });
   await writeFile(real, "<h1>Party</h1>");
@@ -349,9 +345,8 @@ test("a page the bot moves with move_file takes its versions along", async (cont
 // development or test server: the person's own Preview), the frames are signed with the secret JSKIT's sign-in already
 // keeps there, in its store folder, so every server on that folder reads the same frames; it isn't "can't be shown".
 test("without AUTH_LOCAL_SESSION_SECRET, a development server's pages open in their frames, signed as sign-in signs", async (context) => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-frames-"));
-  context.after(() => rm(dir, { recursive: true, force: true }));
-  const store = createFileStore({ root: "", fallback: path.join(dir, "files"), ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  const dir = await tempFolder(context, "mb-frames-");
+  const store = fileStoreIn(path.join(dir, "files"));
   const real = await store.resolve(store.botPlace({ homeId: "1", botId: "2" }), "/files/bot/Pages/party.html");
   await mkdir(path.dirname(real), { recursive: true });
   await writeFile(real, "<h1>Party</h1>");
@@ -369,8 +364,7 @@ test("without AUTH_LOCAL_SESSION_SECRET, a development server's pages open in th
 // and fades its colour; with reduced motion it changes at once. (What the browser draws is the e2e's; this is the rule
 // every page's shell carries.)
 test("a page's checklist switches don't move for a person who asks for reduced motion", async () => {
-  const { readFile } = await import("node:fs/promises");
-  const css = await readFile(new URL("../../packages/files/src/server/page-shell/shell.css", import.meta.url), "utf8");
+  const css = await shellCss();
   const reduced = /@media \(prefers-reduced-motion: reduce\) \{([^@]*)\}\s*$/u.exec(css)?.[1] ?? "";
   assert.match(reduced, /:where\(\.mb-switch\),\s*:where\(\.mb-switch\)::after \{\s*transition: none;\s*\}/u);
 });
@@ -379,8 +373,7 @@ test("a page's checklist switches don't move for a person who asks for reduced m
 // its top (§1) and every rule takes one; type on the scale at 400 and 600 (§2); the secondary focus ring (§10); the
 // switch Mercbot's (§6); the one phone breakpoint (§7).
 test("a page's shell takes Mercbot's roles, type scale, focus ring, switch and phone breakpoint", async () => {
-  const { readFile } = await import("node:fs/promises");
-  const css = await readFile(new URL("../../packages/files/src/server/page-shell/shell.css", import.meta.url), "utf8");
+  const css = await shellCss();
   const rules = css.replace(/\/\*[\s\S]*?\*\//gu, "");
   const roles = /:where\(:root\) \{([^}]*)\}/u.exec(rules)?.[1] ?? "";
   assert.match(roles, /--mb-link: #005db7;/u);

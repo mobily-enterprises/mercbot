@@ -7,6 +7,7 @@ import { connectTestDatabase, earlierTransactionsEnded } from "../support/testDa
 import { queriesDuring } from "../support/queryCount.mjs";
 import { checkApp } from "../../packages/apps/src/shared/check.js";
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
+import { createWatches } from "../../packages/apps/src/server/watches.js";
 
 // Personal tables (D-145): a table made "each person's own" keeps every record its person's. The data gate sets whose it
 // is from who is acting, never from what's sent, and every read, total, link and change reaches only the acting person's
@@ -126,7 +127,6 @@ test("a job watching a personal table runs on each person's changes to it", asyn
   await apps.publish(ann.actor, "requests", {}, home.options);
   const asked = await gate.create(ben, "requests", { status: "New" });
   await gate.update(ben, "requests", asked.id, { status: "Asked" });
-  const { createWatches } = await import("../../packages/apps/src/server/watches.js");
   const watches = createWatches({ resources, repository, systemContext, registry, gate, apps, records: { directory: { seats: async () => [] } } });
   await earlierTransactionsEnded(knex);
   await scripts.runDue({ matchChanges: watches.matchChanges });
@@ -199,7 +199,6 @@ test("what would undo a personal table, or show it elsewhere", async (context) =
   });
 
   await context.test("no bot watches a personal table", async () => {
-    const { createWatches } = await import("../../packages/apps/src/server/watches.js");
     const watches = createWatches({ resources, repository, systemContext, registry, gate, apps, records: { directory: { seats: async () => [{ id: "1" }] } } });
     await assert.rejects(watches.create({ chatBotId: "1" }, { table: "notes_to_self", name: "Snoop", instructions: "Tell me" }, home.options), { code: "apps_watch_personal" });
   });

@@ -1,7 +1,6 @@
-import { reactive, ref } from "vue";
-import { describe, expect, it, vi } from "vitest";
-import { createSSRApp, h } from "vue";
+import { createSSRApp, h, reactive, ref } from "vue";
 import { renderToString } from "vue/server-renderer";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // An app's details (D-35) are read when the person opens them, never with every open of the app: the panel sat in its
 // closed drawer, which renders its content, so each open (and each reopen after a save) read the app's versions and its
@@ -91,18 +90,19 @@ async function drawn({ open }) {
   return renderToString(app);
 }
 
+beforeEach(() => {
+  calls.route = reactive({ params: { workspaceSlug: "home", slug: "shop", path: [] }, query: {}, fullPath: "/w/home/apps/shop", path: "/w/home/apps/shop" });
+  Object.assign(calls, { gets: [], queries: [], details: [] });
+});
+
 describe("an app's details", () => {
   it("aren't read when the app opens", async () => {
-    calls.route = reactive({ params: { workspaceSlug: "home", slug: "shop", path: [] }, query: {}, fullPath: "/w/home/apps/shop", path: "/w/home/apps/shop" });
-    Object.assign(calls, { gets: [], queries: [], details: [] });
     await drawn({ open: false });
     expect(calls.queries).toEqual(["shop:shop_home"]);
     expect(calls.details).toEqual([]);
   });
 
   it("are read when the person opens them", async () => {
-    calls.route = reactive({ params: { workspaceSlug: "home", slug: "shop", path: [] }, query: {}, fullPath: "/w/home/apps/shop", path: "/w/home/apps/shop" });
-    Object.assign(calls, { gets: [], queries: [], details: [] });
     await drawn({ open: true });
     expect(calls.details).toEqual(["versions:shop", "tables:shop"]);
   });

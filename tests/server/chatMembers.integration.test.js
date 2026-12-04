@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import test, { after } from "node:test";
-import { createChatMembers } from "../../packages/bots/src/server/chatMembers.js";
 import { createChatSeats } from "../../packages/bots/src/server/chatSeats.js";
 import { startBotsService } from "../support/botDoubles.mjs";
 import { memberOptions, startChatRecords } from "../support/botRecords.mjs";
 import { seedMessage } from "../support/chatFixtures.mjs";
-import { queriesDuring } from "../support/queryCount.mjs";
+import { chatService } from "../support/chatService.mjs";
+import { queriesAndAnswer } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 // A chat's members (D-112, R2) through records.chats: who a chat starts with and its kind (Public unless Private was
@@ -23,7 +23,7 @@ const knex = await connectTestDatabase();
 after(() => knex.destroy());
 
 /** A home with Anna (owner) and Ben, Carla not in it yet, and two bots. */
-async function home(knex, context) {
+async function home(context) {
   const [anna, ben, carla] = (await knex("users").orderBy("id").limit(3).pluck("id")).map(String);
   assert.ok(carla, "the test database needs three users");
   const [row] = await knex("workspaces").insert({ slug: `members-${randomBytes(5).toString("hex")}`, name: "Rossi", owner_user_id: anna, is_personal: false }).returning("id");
@@ -41,7 +41,7 @@ const peopleIn = async (records, chatId, options) => (await records.chats.people
 
 test("a new chat is Public unless Private is chosen, starts with its maker, and takes only the home's people", async (context) => {
   const { records } = await startChatRecords(knex, context);
-  const { homeId, anna, ben, carla, chef, pulse } = await home(knex, context);
+  const { homeId, anna, ben, carla, chef, pulse } = await home(context);
   const asAnna = memberOptions({ userId: anna, homeId });
 
   const kitchen = await records.chats.create({ title: "Kitchen", people: [ben], bots: [chef] }, asAnna);
@@ -59,7 +59,7 @@ test("a new chat is Public unless Private is chosen, starts with its maker, and 
 
 test("people and bots are added and removed; a direct chat takes no one else; the last person out deletes a private chat", async (context) => {
   const { records } = await startChatRecords(knex, context);
-  const { homeId, anna, ben, carla, chef, pulse } = await home(knex, context);
+  const { homeId, anna, ben, carla, chef, pulse } = await home(context);
   const asAnna = memberOptions({ userId: anna, homeId });
   const asBen = memberOptions({ userId: ben, homeId });
 
@@ -110,7 +110,7 @@ test("people and bots are added and removed; a direct chat takes no one else; th
 
 test("the everyone chat has every member; joining and leaving the home follow it, and leaving tidies up", async (context) => {
   const { records } = await startChatRecords(knex, context);
-  const { homeId, anna, ben, carla, chef } = await home(knex, context);
+  const { homeId, anna, ben, carla, chef } = await home(context);
   const asAnna = memberOptions({ userId: anna, homeId });
   const asBen = memberOptions({ userId: ben, homeId });
 
@@ -137,34 +137,10 @@ test("the everyone chat has every member; joining and leaving the home follow it
   assert.equal((await records.messages.timeline(shared.id, {}, asAnna)).messages[0].body.text, "from Ben");
 });
 
-/**
- * The chat routes' service on the records, with what it tells people, what it asks the computers to remove and the
- * seats whose work an archive asks the turns to pause (workPause.js).
- */
-function chatService({ records, systemContext }) {
-  const heard = [];
-  const removed = [];
-  const paused = [];
-  const forgot = [];
-  const chats = createChatMembers({
-    records,
-    systemContext,
-    notices: {
-      publishEach: async (_topic, keys, event) => heard.push({ keys: [...keys].sort((a, b) => a - b), ...event }),
-      // Several chats' news in one statement: each heard as its own chat's is.
-      publishMany: async (_topic, news) => news.forEach(({ keys, event }) => heard.push({ keys: [...keys].sort((a, b) => a - b), ...event }))
-    },
-    computer: { chatRemoved: async (chat) => removed.push(chat) },
-    pauseWork: async (seats, line) => { paused.push({ seats: seats.map((seat) => ({ ...seat })), text: line.text }); },
-    forget: async (botIds) => { forgot.push([...botIds]); }
-  });
-  return { chats, heard, removed, paused, forgot };
-}
-
 test("Invite's picks join a room in one call, in the same statements for 2 people and 2 bots as for 12 of each", async (context) => {
   const parts = await startChatRecords(knex, context);
   const { chats, heard } = chatService(parts);
-  const { homeId, anna, ben, carla } = await home(knex, context);
+  const { homeId, anna, ben, carla } = await home(context);
   const asAnna = memberOptions({ userId: anna, homeId });
   const stamp = randomBytes(4).toString("hex");
   const guests = (await knex("users").insert(Array.from({ length: 12 }, (_, index) => ({
@@ -180,10 +156,7 @@ test("Invite's picks join a room in one call, in the same statements for 2 peopl
     const { chat: room } = await chats.create({ title: `Room ${count}` }, asAnna);
     for (let index = 0; index < 30; index++) await seedMessage(knex, { homeId, chatId: room.id, userId: anna, body: { text: `Line ${index}` } });
     heard.length = 0;
-    let answer = null;
-    const statements = await queriesDuring(knex, async () => {
-      answer = await chats.addMembers(room.id, { people: guests.slice(0, count), bots: helpers.slice(0, count) }, asAnna);
-    });
+    const { answer, queries: statements } = await queriesAndAnswer(knex, () => chats.addMembers(room.id, { people: guests.slice(0, count), bots: helpers.slice(0, count) }, asAnna));
     const lines = await knex("messages").where({ conversation_id: room.id, kind: "event" }).orderBy("id").pluck("body");
     return { room, answer, statements, lines };
   };
@@ -211,7 +184,7 @@ test("Invite's picks join a room in one call, in the same statements for 2 peopl
 test("the chat routes' service: anyone in a chat adds, its maker and the home's owners and admins manage, everyone in it hears", async (context) => {
   const parts = await startChatRecords(knex, context);
   const { records } = parts;
-  const { homeId, anna, ben, carla, chef } = await home(knex, context);
+  const { homeId, anna, ben, carla, chef } = await home(context);
   await knex("workspace_memberships").insert({ workspace_id: homeId, user_id: carla, role_sid: "member", status: "active" });
   const { chats, heard, removed, paused, forgot } = chatService(parts);
   const asAnna = memberOptions({ userId: anna, homeId, role: "owner", permissions: ["workspace.settings.update"] });
@@ -313,7 +286,7 @@ test("the chat routes' service: anyone in a chat adds, its maker and the home's 
 
 test("someone typing in a chat: its other people hear it, nothing else; only its people may say so", async (context) => {
   const parts = await startChatRecords(knex, context);
-  const { homeId, anna, ben, carla } = await home(knex, context);
+  const { homeId, anna, ben, carla } = await home(context);
   await knex("workspace_memberships").insert({ workspace_id: homeId, user_id: carla, role_sid: "member", status: "active" });
   const { chats, heard } = chatService(parts);
   const [asAnna, asBen, asCarla] = [anna, ben, carla].map((userId) => memberOptions({ userId, homeId }));
@@ -341,7 +314,7 @@ test("someone typing in a chat: its other people hear it, nothing else; only its
 test("a change of the home's people: who joins is in the everyone chat, pinned first; who leaves is out, their own chats gone", async (context) => {
   const parts = await startChatRecords(knex, context);
   const { records } = parts;
-  const { homeId, anna, ben, carla, chef } = await home(knex, context);
+  const { homeId, anna, ben, carla, chef } = await home(context);
   const { chats, heard, removed } = chatService(parts);
   const asAnna = memberOptions({ userId: anna, homeId, role: "owner", permissions: ["workspace.settings.update"] });
   const asBen = memberOptions({ userId: ben, homeId });
@@ -382,8 +355,8 @@ test("a change of the home's people: who joins is in the everyone chat, pinned f
 test("leaving the home pauses the routines and watches the person made there, with a line; a failure leaves it all to the next change", async (context) => {
   const parts = await startChatRecords(knex, context);
   const { records, systemContext } = parts;
-  const { homeId, anna, ben, chef } = await home(knex, context);
-  const elsewhere = await home(knex, context);
+  const { homeId, anna, ben, chef } = await home(context);
+  const elsewhere = await home(context);
   const asAnna = memberOptions({ userId: anna, homeId, role: "owner", permissions: ["workspace.settings.update"] });
   const family = await records.chats.makeEveryoneChat({ title: "Rossi", bots: [chef] }, asAnna);
   const seat = await records.chats.chatBotOf(chef, family.id, asAnna);
@@ -436,7 +409,7 @@ test("leaving the home pauses the routines and watches the person made there, wi
 test("someone with no display name who leaves the home is named in the paused line by their email's first part", async (context) => {
   const parts = await startChatRecords(knex, context);
   const { records, systemContext } = parts;
-  const { homeId, anna, ben, chef } = await home(knex, context);
+  const { homeId, anna, ben, chef } = await home(context);
   const asAnna = memberOptions({ userId: anna, homeId, role: "owner", permissions: ["workspace.settings.update"] });
   const family = await records.chats.makeEveryoneChat({ title: "Rossi", bots: [chef] }, asAnna);
   const seat = await records.chats.chatBotOf(chef, family.id, asAnna);
@@ -457,7 +430,7 @@ test("someone with no display name who leaves the home is named in the paused li
 test("the chat list is read a page at a time in its queries: every chat once, each page read alike", async (context) => {
   const parts = await startChatRecords(knex, context);
   const { records } = parts;
-  const { homeId, anna, ben } = await home(knex, context);
+  const { homeId, anna, ben } = await home(context);
   const { chats } = chatService(parts);
   const asAnna = memberOptions({ userId: anna, homeId, role: "owner", permissions: ["workspace.settings.update"] });
   const family = await records.chats.makeEveryoneChat({ title: "Rossi", bots: [] }, asAnna);
@@ -483,8 +456,8 @@ test("the chat list is read a page at a time in its queries: every chat once, ea
     const statements = [];
     let after = null;
     do {
-      let page;
-      statements.push(await queriesDuring(knex, async () => { page = await chats.list({ hidden: true, after }, asAnna); }));
+      const { answer: page, queries } = await queriesAndAnswer(knex, () => chats.list({ hidden: true, after }, asAnna));
+      statements.push(queries);
       ids.push(...page.chats.map((chat) => chat.id));
       after = page.next;
     } while (after);
@@ -512,7 +485,7 @@ test("the chat list is read a page at a time in its queries: every chat once, ea
 test("joining a public room, as opening a faded one does, brings its news; before joining and after leaving, none comes", async (context) => {
   const parts = await startChatRecords(knex, context);
   const { records, systemContext } = parts;
-  const { homeId, anna, ben, chef } = await home(knex, context);
+  const { homeId, anna, ben, chef } = await home(context);
   const { chats } = chatService(parts);
   const told = [];
   const seats = createChatSeats({ records, systemContext, notices: { publishEach: async (_topic, keys, event) => told.push({ keys: [...keys].sort((a, b) => a - b), ...event }) } });

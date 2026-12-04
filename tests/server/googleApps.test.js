@@ -8,9 +8,13 @@ import * as microsoft from "../../packages/bots/src/server/microsoftApps.js";
 import * as github from "../../packages/bots/src/server/githubApps.js";
 import { accessOf, appKey } from "../support/appKey.mjs";
 
-// Bots' Google Calendar and Gmail calls (D-31), against a stand-in for Google's APIs, each with the account's key and its
-// own paced fetch (appKey.mjs, D-96).
-function fakeGoogle(context, routes) {
+// Bots' Google Calendar and Gmail calls (D-31), and Outlook's, OneDrive's and GitHub's, against a stand-in for their APIs,
+// each with the account's key and its own paced fetch (appKey.mjs, D-96).
+/**
+ * The network as the apps' stand-in: each request is answered `[status, body, headers]` by the first of `routes` whose
+ * pattern is in its address (404 when none is), and kept, as `{ url, method, body, auth }`, in the list answered.
+ */
+function fakeApis(context, routes) {
   const calls = [];
   const original = globalThis.fetch;
   globalThis.fetch = async (url, options = {}) => {
@@ -23,6 +27,16 @@ function fakeGoogle(context, routes) {
   return calls;
 }
 
+/**
+ * The connected-app reach a bot's tool gets: the person's connected accounts `rows`, each one's key named after its id,
+ * and `skip`, the apps an action is switched off for, when given.
+ */
+const appWith = (rows, skip) => ({
+  integrations: { reachableAccounts: async () => rows, connections: { accessToken: async (id) => accessOf(`key-${id}`) } },
+  reach: { userId: 7 },
+  ...(skip ? { skip } : {})
+});
+
 test("local times become moments in the person's time zone", () => {
   assert.equal(zoned("2026-07-01T13:00", "Europe/London"), "2026-07-01T13:00:00+01:00");
   assert.equal(zoned("2026-12-01T13:00", "Europe/London"), "2026-12-01T13:00:00+00:00");
@@ -31,7 +45,7 @@ test("local times become moments in the person's time zone", () => {
 });
 
 test("calendar events come from every visible calendar, in time order, in the calendar's own zone", async (context) => {
-  const calls = fakeGoogle(context, {
+  const calls = fakeApis(context, {
     "/calendarList": [200, { items: [{ id: "primary", primary: true, timeZone: "Australia/Sydney", summary: "Pat" }, { id: "family@group", summary: "Family" }, { id: "hidden", summary: "Hidden", selected: false }] }],
     "/calendars/primary/events": [200, { items: [{ id: "e1", summary: "Dentist", start: { dateTime: "2026-10-28T15:00:00+11:00" }, end: { dateTime: "2026-10-28T16:00:00+11:00" } }] }],
     "/calendars/family%40group/events": [200, { items: [{ id: "e2", summary: "School run", start: { dateTime: "2026-10-28T08:30:00+11:00" }, end: { dateTime: "2026-10-28T09:00:00+11:00" }, organizer: { email: "sam@example.com" }, attendees: [{ email: "pat@example.com", self: true, responseStatus: "needsAction" }] }] }]
@@ -49,7 +63,7 @@ test("calendar events come from every visible calendar, in time order, in the ca
 // calls a day free or an event missing because it stopped reading.
 test("a calendar's events are read page after page, and a read that stops early says so", async (context) => {
   const event = (id, day) => ({ id, summary: `Event ${id}`, start: { dateTime: `2026-11-${day}T09:00:00+11:00` }, end: { dateTime: `2026-11-${day}T10:00:00+11:00` } });
-  fakeGoogle(context, {
+  fakeApis(context, {
     "/calendarList": [200, { items: [{ id: "primary", primary: true, timeZone: "Australia/Sydney", summary: "Pat" }] }],
     "pageToken=p2": [200, { items: [event("e2", "20")] }],
     "/calendars/primary/events": [200, { items: [event("e1", "03")], nextPageToken: "p2" }]
@@ -59,7 +73,7 @@ test("a calendar's events are read page after page, and a read that stops early 
 });
 
 test("a calendar with more pages than one read takes is read as incomplete", async (context) => {
-  fakeGoogle(context, {
+  fakeApis(context, {
     "/calendarList": [200, { items: [{ id: "primary", primary: true, timeZone: "Australia/Sydney", summary: "Pat" }] }],
     "/calendars/primary/events": [200, { items: [{ id: "e", summary: "Standup", start: { dateTime: "2026-11-03T09:00:00+11:00" }, end: { dateTime: "2026-11-03T09:15:00+11:00" } }], nextPageToken: "more" }]
   });
@@ -69,7 +83,7 @@ test("a calendar with more pages than one read takes is read as incomplete", asy
 
 test("Outlook: a calendar's events are read page after page", async (context) => {
   const lunch = (id) => ({ id, subject: "Lunch", start: { dateTime: "2026-11-03T02:00:00.0000000" }, end: { dateTime: "2026-11-03T03:00:00.0000000" } });
-  fakeGoogle(context, {
+  fakeApis(context, {
     "/calendars?": [200, { value: [{ id: "c1", name: "Calendar" }] }],
     "/next-page": [200, { value: [lunch("o2")] }],
     "/calendarView": [200, { value: [lunch("o1")], "@odata.nextLink": "https://graph.microsoft.com/v1.0/me/next-page" }]
@@ -79,7 +93,7 @@ test("Outlook: a calendar's events are read page after page", async (context) =>
 });
 
 test("an event is added to the main calendar, and only invitations send updates", async (context) => {
-  const calls = fakeGoogle(context, { "/calendars/primary/events": [200, { summary: "Lunch with Ana", start: { dateTime: "2026-11-03T13:00:00+11:00" }, htmlLink: "https://calendar.google.com/e" }] });
+  const calls = fakeApis(context, { "/calendars/primary/events": [200, { summary: "Lunch with Ana", start: { dateTime: "2026-11-03T13:00:00+11:00" }, htmlLink: "https://calendar.google.com/e" }] });
   await addCalendarEvent(appKey("key"), { title: "Lunch with Ana", start: "2026-11-03T13:00", end: "2026-11-03T14:00", timeZone: "Australia/Sydney" });
   await addCalendarEvent(appKey("key"), { title: "Lunch with Ana", start: "2026-11-03T13:00", end: "2026-11-03T14:00", timeZone: "Australia/Sydney", attendees: ["ana@example.com"] });
   const posts = calls.filter((call) => call.method === "POST");
@@ -91,7 +105,7 @@ test("an event is added to the main calendar, and only invitations send updates"
 });
 
 test("a Google event is booked in the calendar's zone, changed, removed and answered", async (context) => {
-  const calls = fakeGoogle(context, {
+  const calls = fakeApis(context, {
     "/calendarList/primary": [200, { timeZone: "Europe/Rome" }],
     "/calendars/primary/events?": [200, { summary: "Lunch" }],
     "/calendars/primary/events/e1": [200, { summary: "Lunch", start: { dateTime: "2026-11-03T13:00:00+01:00", timeZone: "Europe/Rome" }, attendees: [{ email: "me@example.com", self: true }] }]
@@ -111,7 +125,7 @@ test("a Google event is booked in the calendar's zone, changed, removed and answ
 
 test("email search and reading give sender, subject and the plain text", async (context) => {
   const b64 = (text) => Buffer.from(text).toString("base64url");
-  fakeGoogle(context, {
+  fakeApis(context, {
     "/messages?": [200, { messages: [{ id: "m1" }] }],
     "/messages/m1?format=metadata": [200, { snippet: "Your flight", labelIds: ["UNREAD"], payload: { headers: [{ name: "From", value: "Air <a@air.example>" }, { name: "Subject", value: "Booking" }] } }],
     "/messages/m1?format=full": [200, { payload: { headers: [{ name: "Subject", value: "Booking" }], mimeType: "multipart/alternative", parts: [
@@ -130,7 +144,7 @@ test("email search and reading give sender, subject and the plain text", async (
 
 // Gmail leaves out the snippet of an email with no text: the bot reads it as empty, never as "undefined".
 test("an email Gmail gives no snippet for is listed with an empty one", async (context) => {
-  fakeGoogle(context, {
+  fakeApis(context, {
     "/messages?": [200, { messages: [{ id: "m2" }] }],
     "/messages/m2?format=metadata": [200, { labelIds: [], payload: { headers: [{ name: "Subject", value: "(photo)" }] } }]
   });
@@ -139,14 +153,14 @@ test("an email Gmail gives no snippet for is listed with an empty one", async (c
 });
 
 test("a refused key says to sign in again", async (context) => {
-  fakeGoogle(context, { "/calendarList": [401, { error: { message: "Invalid Credentials" } }] });
+  fakeApis(context, { "/calendarList": [401, { error: { message: "Invalid Credentials" } }] });
   await assert.rejects(calendarEvents(appKey("old"), { from: "2026-10-28", to: "2026-10-29", timeZone: "UTC" }), /signing in again/u);
 });
 
 // An account signed in without the access a draft's Send needs: the person who pressed Send reads what to do, in their
 // words, never the bot's ("Ask the person to...").
 test("an account that didn't allow sending tells the person who pressed Send to sign it in again and allow it", async (context) => {
-  fakeGoogle(context, {
+  fakeApis(context, {
     "graph.microsoft.com": [403, { error: { message: "Access is denied." } }],
     "gmail.googleapis.com": [403, { error: { message: "Request had insufficient authentication scopes." } }]
   });
@@ -163,12 +177,10 @@ test("an account that didn't allow sending tells the person who pressed Send to 
 
 // Several accounts of one app: all of them unless one is named, by address or label.
 test("tools use every connected account unless one is named", async () => {
-  const rows = [
+  const app = appWith([
     { id: 1, name: "", label: "pat@example.com" },
     { id: 2, name: "work", label: "pat@work.example" }
-  ];
-  const reachableAccounts = async () => rows.map((row) => ({ ...row, pluginId: "gmail", status: "connected" }));
-  const app = { integrations: { reachableAccounts, connections: { accessToken: async (id) => accessOf(`key-${id}`) } }, reach: { userId: 7 } };
+  ].map((row) => ({ ...row, pluginId: "gmail", status: "connected" })));
   assert.deepEqual((await connectedKeys(app, "gmail", "Gmail")).map((entry) => `${entry.account}=${entry.key.token}`), ["pat@example.com=key-1", "work · pat@work.example=key-2"]);
   assert.equal((await connectedKeys(app, "gmail", "Gmail", "WORK"))[0].key.token, "key-2");
   assert.equal((await connectedKey(app, "gmail", "Gmail", "pat@example.com")).key.token, "key-1");
@@ -178,7 +190,7 @@ test("tools use every connected account unless one is named", async () => {
 });
 
 test("a Gmail send is a plain-text message to the approved addresses", async (context) => {
-  const calls = fakeGoogle(context, { "/messages/send": [200, { id: "s1" }] });
+  const calls = fakeApis(context, { "/messages/send": [200, { id: "s1" }] });
   await sendEmail(appKey("key"), { to: ["ana@example.com"], subject: "Lunch è", text: "See you at 1." });
   const raw = Buffer.from(calls[0].body.raw, "base64url").toString("utf8");
   assert.match(raw, /^To: ana@example\.com\r\n/u);
@@ -189,7 +201,7 @@ test("a Gmail send is a plain-text message to the approved addresses", async (co
 test("Outlook: Gmail-style search words become filters, and events are added in UTC", async (context) => {
   // A week back from a moment the test holds still.
   context.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 10, 30, 12) });
-  const calls = fakeGoogle(context, {
+  const calls = fakeApis(context, {
     "/mailFolders/inbox/messages": [200, { value: [{ id: "o1", subject: "Hi", from: { emailAddress: { name: "Ana", address: "ana@example.com" } }, receivedDateTime: "2026-11-29T08:00:00Z", bodyPreview: "Hello", isRead: false }] }],
     "/messages?$search": [200, { value: [] }],
     "/me/events": [200, { subject: "Lunch", start: { dateTime: "2026-11-03T02:00:00" }, webLink: "https://outlook/e" }]
@@ -205,7 +217,7 @@ test("Outlook: Gmail-style search words become filters, and events are added in 
 });
 
 test("Outlook: events read in the person's zone, and invitations answered", async (context) => {
-  const calls = fakeGoogle(context, {
+  const calls = fakeApis(context, {
     "/calendars?": [200, { value: [{ id: "c1", name: "Calendar" }] }],
     "/calendarView": [200, { value: [{ id: "o1", subject: "Lunch", start: { dateTime: "2026-11-03T02:00:00.0000000" }, end: { dateTime: "2026-11-03T03:00:00.0000000" }, isOrganizer: false, responseStatus: { response: "notResponded" } }] }],
     "/events/o1/tentativelyAccept": [202, {}]
@@ -217,7 +229,7 @@ test("Outlook: events read in the person's zone, and invitations answered", asyn
 });
 
 test("GitHub: a pull request comes with its reviews and test results", async (context) => {
-  fakeGoogle(context, {
+  fakeApis(context, {
     "/repos/o/r/issues/7/comments": [200, [{ user: { login: "sam" }, created_at: "2026-10-27", body: "Looks good" }]],
     "/repos/o/r/issues/7": [200, { title: "Fix login", state: "open", user: { login: "pat" }, body: "Fixes #3", pull_request: {}, html_url: "https://github.com/o/r/pull/7" }],
     "/repos/o/r/pulls/7/reviews": [200, [{ user: { login: "sam" }, state: "APPROVED", body: "" }]],
@@ -232,7 +244,7 @@ test("GitHub: a pull request comes with its reviews and test results", async (co
 });
 
 test("GitHub: the week's summary puts what waits on the person first, then commits by repository", async (context) => {
-  const calls = fakeGoogle(context, {
+  const calls = fakeApis(context, {
     "/user/": [404, {}],
     "/search/issues": [200, { total_count: 1, items: [{ repository_url: "https://api.github.com/repos/o/r", number: 4, title: "Review me", state: "open", user: { login: "sam" }, pull_request: {}, html_url: "https://github.com/o/r/pull/4", comments: 0 }] }],
     "/users/pat/events": [200, [
@@ -254,12 +266,10 @@ test("GitHub: the week's summary puts what waits on the person first, then commi
 });
 
 test("one address in two apps: named by app, listed with the app's name", async () => {
-  const rows = [
+  const app = appWith([
     { id: 3, pluginId: "google-calendar", name: "", label: "pat@example.com", status: "connected" },
     { id: 9, pluginId: "outlook", name: "", label: "pat@example.com", status: "connected" }
-  ];
-  const reachableAccounts = async () => rows;
-  const app = { integrations: { reachableAccounts, connections: { accessToken: async (id) => accessOf(`key-${id}`) } }, reach: { userId: 7 } };
+  ]);
   const both = await connectedKeys(app, ["google-calendar", "outlook"], "calendar");
   assert.deepEqual(both.map((entry) => entry.account), ["Google Calendar: pat@example.com", "Outlook: pat@example.com"], "Google first, each named with its app");
   assert.equal((await connectedKey(app, ["google-calendar", "outlook"], "calendar", "the Google one")).key.token, "key-3");
@@ -279,8 +289,7 @@ test("an action switched off for the named account's app is reported as switched
     { id: 8, pluginId: "gmail", name: "work", label: "pat@gmail.com", status: "connected" },
     { id: 13, pluginId: "outlook", name: "", label: "pat@outlook.com", status: "connected" }
   ];
-  const reachableAccounts = async () => rows;
-  const app = (skip) => ({ integrations: { reachableAccounts, connections: { accessToken: async (id) => accessOf(`key-${id}`) } }, reach: { userId: 7 }, skip });
+  const app = (skip) => appWith(rows, skip);
   await assert.rejects(connectedKey(app(["gmail"]), ["gmail", "outlook"], "email", "Gmail: work · pat@gmail.com"), { message: SWITCHED_OFF("Gmail") });
   assert.equal((await connectedKey(app(["gmail"]), ["gmail", "outlook"], "email", "pat@outlook.com")).key.token, "key-13", "the other app still works");
   await assert.rejects(connectedKey(app(["gmail", "outlook"]), ["gmail", "outlook"], "email"), { message: SWITCHED_OFF("Gmail and Outlook") });
@@ -290,12 +299,10 @@ test("an action switched off for the named account's app is reported as switched
 
 // "Outlook: pat@gmail.com" is the Outlook one: the address's own domain doesn't name Gmail (D-42).
 test("an app named in an address's domain isn't taken as naming that app", async () => {
-  const rows = [
+  const app = appWith([
     { id: 8, pluginId: "gmail", name: "", label: "pat@gmail.com", status: "connected" },
     { id: 13, pluginId: "outlook", name: "", label: "pat@gmail.com", status: "connected" }
-  ];
-  const reachableAccounts = async () => rows;
-  const app = { integrations: { reachableAccounts, connections: { accessToken: async (id) => accessOf(`key-${id}`) } }, reach: { userId: 7 } };
+  ]);
   assert.equal((await connectedKey(app, ["gmail", "outlook"], "email", "Outlook: pat@gmail.com")).key.token, "key-13");
   assert.equal((await connectedKey(app, ["gmail", "outlook"], "email", "Gmail: pat@gmail.com")).key.token, "key-8");
   assert.equal((await connectedKeys(app, ["gmail", "outlook"], "email", "pat@gmail.com")).length, 2);
@@ -304,7 +311,7 @@ test("an app named in an address's domain isn't taken as naming that app", async
 // Every app's requests wait their turn in the account's Request pace (D-96): each goes through the account's own fetch,
 // whose pacer takes a turn for it, and none reaches the app any other way.
 test("Gmail, Google Calendar, Contacts and Drive, Outlook and OneDrive send every request through the account's own paced fetch", async (context) => {
-  const calls = fakeGoogle(context, {
+  const calls = fakeApis(context, {
     "/gmail/v1/users/me/messages?": [200, { messages: [] }],
     "/calendarList": [200, { items: [{ id: "primary", primary: true, timeZone: "UTC", summary: "Pat" }] }],
     "/calendars/primary/events": [200, { items: [] }],
@@ -332,7 +339,7 @@ test("Gmail, Google Calendar, Contacts and Drive, Outlook and OneDrive send ever
 });
 
 test("a busy Google or Microsoft answer stops at once and says when to try again; a short one is waited out once", async (context) => {
-  const calls = fakeGoogle(context, {
+  const calls = fakeApis(context, {
     "/gmail/v1/users/me/messages?": [429, { error: { message: "Too many requests" } }, { "retry-after": "120" }],
     "people:searchContacts": [403, { error: { message: "Quota exceeded", errors: [{ reason: "rateLimitExceeded" }] } }],
     "/mailFolders/inbox/messages": [503, { error: { message: "Service unavailable" } }, { "retry-after": "30" }],
@@ -360,7 +367,7 @@ test("a busy Google or Microsoft answer stops at once and says when to try again
 // An app keeping a Google calendar in sync (D-214): its first read, then only what changed, a token Google forgot, and
 // the notices it asks Google for.
 test("a calendar's changes come from a sync token a page at a time, and a forgotten token says read it all again", async (context) => {
-  const calls = fakeGoogle(context, {
+  const calls = fakeApis(context, {
     "syncToken=old": [410, { error: { code: 410, message: "Sync token is no longer valid, a full sync is required." } }],
     "pageToken=p2": [200, { items: [{ id: "e2", etag: "\"2\"", status: "cancelled" }], nextSyncToken: "t2" }],
     "syncToken=t1": [200, { items: [{ id: "e1", etag: "\"1\"", summary: "Dentist", start: { dateTime: "2030-03-04T15:00:00Z" }, end: { dateTime: "2030-03-04T15:30:00Z" } }], nextPageToken: "p2" }],
@@ -379,7 +386,7 @@ test("a calendar's changes come from a sync token a page at a time, and a forgot
 // Google answers a sync token only for a read asked as the first was (its events.list: "all other query parameters should
 // be the same as for the initial synchronization"): one event per occurrence of a repeating one, both times.
 test("a calendar's changes since a sync token are asked as its first read was, one event per occurrence", async (context) => {
-  const calls = fakeGoogle(context, {
+  const calls = fakeApis(context, {
     "syncToken=t1": [200, { items: [], nextSyncToken: "t2" }],
     "/calendars/family%40group/events?timeMin": [200, { items: [], nextSyncToken: "t1" }]
   });
@@ -394,7 +401,7 @@ test("a calendar's changes since a sync token are asked as its first read was, o
 
 // The Calendar app keeps the version Google answers a change with (D-215), so the change coming back is left alone.
 test("a changed Google event answers its new version", async (context) => {
-  fakeGoogle(context, {
+  fakeApis(context, {
     "/calendarList/primary": [200, { timeZone: "UTC" }],
     "/calendars/primary/events/e1": [200, { etag: "\"3181\"", summary: "Lunch", start: { dateTime: "2026-11-03T14:00:00Z", timeZone: "UTC" }, end: { dateTime: "2026-11-03T15:00:00Z" } }]
   });
@@ -403,7 +410,7 @@ test("a changed Google event answers its new version", async (context) => {
 });
 
 test("an app asks Google for a calendar's notices at its webhook, and stops them", async (context) => {
-  const calls = fakeGoogle(context, {
+  const calls = fakeApis(context, {
     "/events/watch": [200, { id: "ch-1", resourceId: "res-9", expiration: String(Date.UTC(2030, 2, 11)) }],
     "/channels/stop": [200, {}]
   });
@@ -417,7 +424,7 @@ test("an app asks Google for a calendar's notices at its webhook, and stops them
 // A Drive file that isn't there (deleted, or a wrong id) is missing, and a person told to sign Drive in again would do it
 // for nothing: only Drive refusing a change for want of permission is the old access that signing in again mends (D-42).
 test("a Drive file that isn't there is said to be missing, never that Drive must be signed in again", async (context) => {
-  fakeGoogle(context, {
+  fakeApis(context, {
     "/files/gone": [404, { error: { message: "File not found: gone." } }],
     "/files/theirs": [403, { error: { message: "The user does not have sufficient permissions for this file." } }]
   });
@@ -430,7 +437,7 @@ test("a Drive file that isn't there is said to be missing, never that Drive must
 
 // An answer Google or Microsoft gave no words for is said plainly, never as a bare status code.
 test("a Google or Microsoft answer with no words of its own says what happened, without its status code", async (context) => {
-  fakeGoogle(context, { "/calendarList": [503, {}], "/messages/m1": [400, {}], "graph.microsoft.com": [502, {}] });
+  fakeApis(context, { "/calendarList": [503, {}], "/messages/m1": [400, {}], "graph.microsoft.com": [502, {}] });
   await assert.rejects(microsoft.readEmail(appKey("key"), "m2"), { message: "Microsoft had a problem just now. Try again in a few minutes." });
   await assert.rejects(calendarEvents(appKey("key"), { from: "2026-10-28", to: "2026-10-29", timeZone: "UTC" }), {
     message: "Google had a problem just now. Try again in a few minutes."
@@ -445,8 +452,7 @@ test("a connected app's refusals give the person their own words: switched off, 
     { id: 1, pluginId: "gmail", name: "", label: "pat@example.com", status: "connected" },
     { id: 2, pluginId: "gmail", name: "work", label: "pat@work.example", status: "connected" }
   ];
-  const reachableAccounts = async () => rows;
-  const app = (skip = []) => ({ integrations: { reachableAccounts, connections: { accessToken: async (id) => accessOf(`key-${id}`) } }, reach: { userId: 7 }, skip });
+  const app = (skip = []) => appWith(rows, skip);
   const said = async (work) => personWords(await work.then(() => null, (error) => error));
   assert.equal(await said(connectedKey(app(["gmail"]), ["gmail"], "Gmail")),
     "This is switched off for Gmail in this home's Connect apps, so it wasn't done. An owner or admin can switch it on there.");
@@ -462,7 +468,7 @@ test("a connected app's refusals give the person their own words: switched off, 
 test("an Outlook calendar's changes come a page at a time from its delta link, as a Google calendar's do", async (context) => {
   const next = "https://graph.microsoft.com/v1.0/me/calendars/cal-1/calendarView/delta?$skiptoken=p2";
   const delta = "https://graph.microsoft.com/v1.0/me/calendars/cal-1/calendarView/delta?$deltatoken=t1";
-  const calls = fakeGoogle(context, {
+  const calls = fakeApis(context, {
     "$deltatoken=old": [410, { error: { code: "SyncStateNotFound", message: "The sync state was not found." } }],
     "$skiptoken=p2": [200, { value: [{ id: "o2", "@removed": { reason: "deleted" } }], "@odata.deltaLink": delta }],
     "$deltatoken=t1": [200, { value: [], "@odata.deltaLink": delta }],
@@ -493,7 +499,7 @@ test("an Outlook calendar's changes come a page at a time from its delta link, a
 });
 
 test("an app asks Outlook for a calendar's notices at its webhook, and stops them", async (context) => {
-  const calls = fakeGoogle(context, {
+  const calls = fakeApis(context, {
     "/v1.0/subscriptions/sub-1": [200, {}],
     "/v1.0/subscriptions": [201, { id: "sub-1", resource: "/me/calendars/cal-1/events", expirationDateTime: "2030-03-04T00:00:00Z" }]
   });
@@ -508,7 +514,7 @@ test("an app asks Outlook for a calendar's notices at its webhook, and stops the
 });
 
 test("each provider's calendars come with their own colour, for the picker", async (context) => {
-  fakeGoogle(context, {
+  fakeApis(context, {
     "googleapis.com/calendar/v3/users/me/calendarList": [200, { items: [{ id: "a@x", summary: "Family", backgroundColor: "#9fe1e7", accessRole: "owner", timeZone: "Australia/Perth" }] }],
     "graph.microsoft.com/v1.0/me/calendars": [200, { value: [{ id: "cal-1", name: "Work", hexColor: "#e74856", isDefaultCalendar: true, canEdit: true, owner: { address: "ana@example.com" } }] }]
   });

@@ -4,17 +4,17 @@ import { refuseBodyType, registerRoutes } from "../../packages/apps/src/server/r
 import { WEBHOOK_BODY_LIMIT, WebhookError } from "../../packages/apps/src/server/appWebhooks.js";
 import { BUNDLED_TEMPLATES, __testables, templateVersionOf, useTemplate } from "../../packages/apps/src/server/templates.js";
 import { QUIET_CATALOGUE } from "../support/quietCatalogue.mjs";
+import { callRoute, registeredRoutes } from "../support/routeStandIn.mjs";
 
 // Every member sees every app and view and changes every table (D-66): the routes that chose who may
 // are gone, so their addresses answer 404 like any address with no route. Every apps route needs
 // sign-in, the live stream of table changes too.
-function registeredWith(register = (http) => registerRoutes(http, { appsRuntime: {}, notices: {}, streams: new Set(), catalogue: QUIET_CATALOGUE })) {
-  const routes = new Map();
-  const http = { router: { register: (method, path, options) => routes.set(`${method} ${path}`, options) } };
-  register(http);
-  return routes;
-}
-const registered = () => [...registeredWith().keys()];
+/** The apps routes registered on `appsRuntime` (none of its parts, unless a test gives them) and `catalogue`. */
+const appsRoutes = (appsRuntime = {}, catalogue = QUIET_CATALOGUE) =>
+  registeredRoutes((http) => registerRoutes(http, { appsRuntime, notices: {}, streams: new Set(), catalogue }));
+const registered = () => [...appsRoutes().keys()];
+/** A request of member 2 (Ben) in home 3, with `permissions`, as the routes read it. */
+const benAsks = (permissions, more = {}) => ({ workspace: { id: "3", slug: "home-3" }, user: { id: "2", displayName: "Ben" }, permissions, callOptions: async () => ({}), ...more });
 
 test("the routes that chose who in the home may see an app or view are gone", () => {
   const routes = registered();
@@ -50,7 +50,7 @@ test("the routes that chose who may change a table, and the people to choose fro
 });
 
 test("every apps route needs sign-in, and the live stream of table changes too, but an app's webhook", () => {
-  const members = registeredWith();
+  const members = new Map([...appsRoutes()].map(([route, { meta }]) => [route, meta]));
   // Another service calls a webhook (D-213): with no session or CSRF token, only POST, its body up to the limit.
   const hook = { auth: "public", csrfProtection: false, bodyLimit: WEBHOOK_BODY_LIMIT + 1024 };
   assert.deepEqual([...members].filter(([, options]) => options?.auth !== "required"), [["POST /api/hooks/:token", hook]], "every member route needs sign-in");
@@ -100,16 +100,10 @@ test("Microsoft's check of a webhook address is answered with its code as plain 
 });
 
 test("a webhook call is answered with its status, a refusal with its words, and a failure without its cause", async () => {
-  const handlers = new Map();
   let outcome = null;
   const webhooks = { receive: async (call) => outcome(call) };
-  registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { appsRuntime: { webhooks }, notices: {}, streams: new Set(), catalogue: QUIET_CATALOGUE });
-  async function call() {
-    const answered = {};
-    const reply = { code(status) { answered.status = status; return reply; }, send(sent) { answered.body = sent; return reply; } };
-    await handlers.get("POST /api/hooks/:token")({ params: { token: "4.seal" }, headers: { "x-request-id": "r" }, body: { a: 1 } }, reply);
-    return answered;
-  }
+  const hook = appsRoutes({ webhooks }).get("POST /api/hooks/:token").handler;
+  const call = () => callRoute(hook, { params: { token: "4.seal" }, headers: { "x-request-id": "r" }, body: { a: 1 } });
   outcome = (given) => ({ statusCode: 202, answer: { received: true, given } });
   assert.deepEqual(await call(), { status: 202, body: { received: true, given: { token: "4.seal", headers: { "x-request-id": "r" }, body: { a: 1 } } } });
   outcome = () => {
@@ -131,15 +125,8 @@ test("only the home's owners and admins choose the Builder; everyone reads which
       return { id: botId, name: "Otto" };
     }
   };
-  const handlers = new Map();
-  registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { appsRuntime: { apps }, notices: {}, streams: new Set(), catalogue: QUIET_CATALOGUE });
-  async function call(key, body, permissions) {
-    const answered = {};
-    const reply = { code(status) { answered.status = status; return reply; }, send(sent) { answered.body = sent; return reply; } };
-    const request = { workspace: { id: "3", slug: "home-3" }, user: { id: "2", displayName: "Ben" }, permissions, body, params: {}, callOptions: async () => ({}) };
-    await handlers.get(key)(request, reply);
-    return answered;
-  }
+  const routes = appsRoutes({ apps });
+  const call = (key, body, permissions) => callRoute(routes.get(key).handler, benAsks(permissions, { body, params: {} }));
   const member = await call("PUT /api/w/:workspaceSlug/apps/builder", { botId: "8" }, []);
   assert.deepEqual([member.status, member.body.code], [403, "apps_builder_manage_forbidden"]);
   assert.deepEqual(chosen, [], "a member's request changes nothing");
@@ -158,15 +145,8 @@ test("only the home's owners and admins remove an app; a member is told why", as
   const apps = { find: async (slug) => (found.push(slug), { id: "a1", slug, name: "Notes", kind: "app" }), notAView: () => {} };
   const withTransaction = async () => {};
   const appRemoval = createAppRemoval({ resources: { apps: { withTransaction }, appJobs: {}, appScripts: {}, auditEvents: {} }, systemContext: () => null, records: {}, apps });
-  const handlers = new Map();
-  registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { appsRuntime: { appRemoval }, notices: {}, streams: new Set(), catalogue: QUIET_CATALOGUE });
-  async function call(permissions) {
-    const answered = {};
-    const reply = { code(status) { answered.status = status; return reply; }, send(sent) { answered.body = sent; return reply; } };
-    const request = { workspace: { id: "3", slug: "home-3" }, user: { id: "2", displayName: "Ben" }, permissions, params: { slug: "notes" }, callOptions: async () => ({}) };
-    await handlers.get("POST /api/w/:workspaceSlug/apps/:slug/remove")(request, reply);
-    return answered;
-  }
+  const remove = appsRoutes({ appRemoval }).get("POST /api/w/:workspaceSlug/apps/:slug/remove").handler;
+  const call = (permissions) => callRoute(remove, benAsks(permissions, { params: { slug: "notes" } }));
   const member = await call([]);
   assert.deepEqual([member.status, member.body.code, member.body.error ?? member.body.message], [403, "apps_remove_forbidden", "Only the home's owners and admins can remove an app."]);
   assert.deepEqual(found, [], "a member's request reads nothing");
@@ -183,15 +163,8 @@ test("only the home's owners and admins take an app's template update, and readi
     starterApps: { ensure: async () => {} },
     apps: { list: async () => ({ apps: [] }), find: async (slug) => ({ slug, templateKey: "study" }), builder: async () => null }
   };
-  const handlers = new Map();
-  registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { appsRuntime, notices: {}, streams: new Set(), catalogue: QUIET_CATALOGUE });
-  async function call(key, permissions) {
-    const answered = {};
-    const reply = { code(status) { answered.status = status; return reply; }, send(sent) { answered.body = sent; return reply; } };
-    const request = { workspace: { id: "3", slug: "home-3" }, user: { id: "2", displayName: "Ben" }, permissions, params: { slug: "study" }, callOptions: async () => ({}) };
-    await handlers.get(key)(request, reply);
-    return answered;
-  }
+  const routes = appsRoutes(appsRuntime);
+  const call = (key, permissions) => callRoute(routes.get(key).handler, benAsks(permissions, { params: { slug: "study" } }));
   await call("GET /api/w/:workspaceSlug/apps", ["workspace.settings.update"]);
   assert.deepEqual(taken, [], "reading the apps updates nothing");
   const member = await call("POST /api/w/:workspaceSlug/apps/:slug/template-update", []);
@@ -201,7 +174,6 @@ test("only the home's owners and admins take an app's template update, and readi
   assert.deepEqual([owner.status ?? 200, owner.body, taken], [200, { updated: true, forked: false }, ["study"]]);
 });
 
-
 // A screen's query, button, card move and link choices run on the app as the server reads it: an app the browser sends
 // (`loaded`, its definition, tables and settings, such as its email switch and mailbox) is never taken, so no request
 // can switch on what the owners chose (D-137) or a step the save check refuses (D-166, D-167).
@@ -209,14 +181,10 @@ test("a screen's query, button, move and link choices never take an app the brow
   const asked = [];
   const runtime = Object.fromEntries(["query", "action", "move", "linkChoices"].map((name) => [name, async (_ctx, request) => (asked.push([name, request]), {})]));
   const apps = { find: async (slug) => ({ id: "a1", slug }) };
-  const handlers = new Map();
-  registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { appsRuntime: { runtime, apps }, notices: {}, streams: new Set(), catalogue: QUIET_CATALOGUE });
+  const routes = appsRoutes({ runtime, apps });
   const forged = { app: { id: "a1", kind: "app", sending: { email: true, account: "mailbox-1", daily: 100000 } }, definition: { screens: {} }, tables: [], version: { draft: true, id: "9" } };
   for (const route of ["query", "action", "move", "link-choices"]) {
-    const reply = { code() { return reply; }, send() { return reply; } };
-    const request = { workspace: { id: "3", slug: "home-3" }, user: { id: "2", displayName: "Ben" }, permissions: [], params: { slug: "notes" }, callOptions: async () => ({}),
-      body: { screen: "list", path: "content/0/do", loaded: forged } };
-    await handlers.get(`POST /api/w/:workspaceSlug/apps/:slug/${route}`)(request, reply);
+    await callRoute(routes.get(`POST /api/w/:workspaceSlug/apps/:slug/${route}`).handler, benAsks([], { params: { slug: "notes" }, body: { screen: "list", path: "content/0/do", loaded: forged } }));
   }
   assert.deepEqual(asked, ["query", "action", "move", "linkChoices"].map((name) => [name, { screen: "list", path: "content/0/do", slug: "notes" }]));
 });
@@ -260,15 +228,8 @@ function updateAllRoutes(listed, take, read = () => {}, known = () => true, cata
     check: async (keys) => { checked.push(...keys); await read(keys); },
     ...catalogueParts
   };
-  const handlers = new Map();
-  registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { appsRuntime, notices: {}, streams: new Set(), catalogue });
-  async function call(key, permissions, params = {}, sent = undefined) {
-    const answered = {};
-    const reply = { code(status) { answered.status = status; return reply; }, send(answer) { answered.body = answer; return reply; } };
-    const request = { workspace: { id: "3", slug: "home-3" }, user: { id: "2", displayName: "Ben" }, permissions, params, body: sent, callOptions: async () => ({}) };
-    await handlers.get(key)(request, reply);
-    return answered;
-  }
+  const routes = appsRoutes(appsRuntime, catalogue);
+  const call = (key, permissions, params = {}, sent = undefined) => callRoute(routes.get(key).handler, benAsks(permissions, { params, body: sent }));
   return { call, taken, freshened, asked, listedWith, checked };
 }
 // Two apps whose templates have no version here (a key no template has) show no update; study and learn_to_program
@@ -421,8 +382,8 @@ test("Check for updates answers after 20 seconds with what it knows, while the r
 });
 
 test("Check for updates takes one request each 30 seconds from an address", () => {
-  const routes = registeredWith();
-  assert.deepEqual(routes.get(CHECK), { auth: "required", contextPolicy: "required", visibility: "workspace_user", rateLimit: { max: 1, timeWindow: "30 seconds" } });
+  const routes = appsRoutes();
+  assert.deepEqual(routes.get(CHECK).meta, { auth: "required", contextPolicy: "required", visibility: "workspace_user", rateLimit: { max: 1, timeWindow: "30 seconds" } });
 });
 
 test("a copy with no BotApps repository answers there is nothing to check, and reads nothing", async () => {
@@ -445,14 +406,12 @@ test("the apps catalogue's timer routes are gone: each app is read when it is op
 });
 
 test("a webhook call that fails for the server's own reason is logged with its cause, and a refusal isn't", async () => {
-  const handlers = new Map();
   let outcome = null;
   const webhooks = { receive: async () => outcome() };
-  registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { appsRuntime: { webhooks }, notices: {}, streams: new Set(), catalogue: QUIET_CATALOGUE });
+  const hook = appsRoutes({ webhooks }).get("POST /api/hooks/:token").handler;
   const logged = [];
   const log = { error: (...args) => logged.push(args) };
-  const reply = { code() { return reply; }, send() { return reply; } };
-  const call = () => handlers.get("POST /api/hooks/:token")({ params: { token: "4.seal" }, headers: {}, body: {}, log }, reply);
+  const call = () => callRoute(hook, { params: { token: "4.seal" }, headers: {}, body: {}, log });
   outcome = () => {
     throw new WebhookError(429, "This webhook has taken as many calls as it can for now.", "apps_webhook_busy");
   };

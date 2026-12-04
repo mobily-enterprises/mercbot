@@ -87,16 +87,6 @@
   box-shadow: var(--mb-shadow-popover);
 }
 
-/* The Team page takes the chat's place (D3). */
-.mb-shell__main {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  overflow-y: auto;
-  background: rgb(var(--v-theme-background));
-}
-
 /* Offline: a small notice over the chat, below its header chip, centred on the column; it takes no room and no click, so
    nothing moves when it comes or goes and the composer stays clear. It is as wide as its words: placed from the
    column's middle, it would otherwise shrink to half the column and stand three lines tall over a phone's first

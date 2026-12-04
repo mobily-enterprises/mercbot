@@ -1,27 +1,36 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { existsSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { chmod, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { createComputerManager } from "../../packages/computer/src/server/computerManager.js";
+import { tempFolder } from "../support/tempFolder.mjs";
+
+/** The computer manager on stand-ins that do nothing, `overrides` replacing any of them. */
+const managerWith = (overrides) => createComputerManager({
+  env: {},
+  changed: () => {},
+  store: async () => "",
+  state: { save: async () => {} },
+  apps: { launchers: async () => [], closed: async () => {}, command: async () => [], openNow: async () => [], openAgain: () => null },
+  browser: async () => null,
+  cdp: { route: () => ({ browserUrl: async () => "", close: () => {} }) },
+  coding: { stop: async () => {}, running: () => false },
+  withTime: (_computerId, start) => start(),
+  noted: () => {},
+  ...overrides
+});
+/** Ten turns of the event loop, for what the manager started to go as far as it can without the clock. */
+const settled = async () => {
+  for (let round = 0; round < 10; round += 1) await new Promise(setImmediate);
+};
 
 // D-19: a stopping server has put its computers away, and a bot's turn still running there starts none again, as
 // nothing would put it away.
 test("once its server is stopping, no computer starts there again", async () => {
   const started = [];
-  const manager = createComputerManager({
-    env: {},
-    changed: () => {},
-    store: async () => "",
-    state: {},
-    apps: { launchers: async () => [], closed: async () => {}, command: async () => [], openNow: async () => [], openAgain: () => null },
-    browser: async () => null,
-    cdp: { route: () => ({ browserUrl: async () => "", close: () => {} }) },
-    coding: { stop: async () => {} },
-    withTime: (_computerId, start) => start(),
-    noted: () => {},
+  const manager = managerWith({
     startBrowser: async (computer) => {
       started.push(computer.computerId);
       throw new Error("A stand-in for the desktop and Chrome.");
@@ -39,32 +48,21 @@ test("a computer put to sleep to make room, and one refused because every comput
   context.mock.timers.enable({ apis: ["Date", "setTimeout", "setInterval"], now: 1_000_000 });
   const events = [];
   const starts = [];
-  const manager = createComputerManager({
-    env: {},
+  const manager = managerWith({
     maxAwake: 1,
-    changed: () => {},
-    store: async () => "",
-    state: {},
-    apps: { launchers: async () => [], closed: async () => {}, command: async () => [], openNow: async () => [], openAgain: () => null },
-    browser: async () => null,
-    cdp: { route: () => ({ browserUrl: async () => "", close: () => {} }) },
     // Computer 2 is in the middle of a coding run, so it's busy for as long as it's awake.
     coding: { stop: async () => {}, running: (computer) => computer.computerId === "2" },
-    withTime: (_computerId, start) => start(),
     noted: (event) => events.push(event),
     startBrowser: () => new Promise((_resolve, reject) => starts.push(reject))
   });
-  const settle = async () => {
-    for (let round = 0; round < 5; round += 1) await new Promise(setImmediate);
-  };
   const woken = (computerId) => manager.wake(computerId).catch((error) => error);
 
   // Computer 1 takes the only place; a minute on it isn't busy, so computer 2's wake puts it to sleep.
   const first = woken("1");
-  await settle();
+  await settled();
   context.mock.timers.tick(61_000);
   const second = woken("2");
-  await settle();
+  await settled();
   assert.equal(manager.status("1").state, "asleep");
   assert.deepEqual(events, [{ kind: "made_room", computerId: "1" }]);
 
@@ -72,7 +70,7 @@ test("a computer put to sleep to make room, and one refused because every comput
   const third = woken("3");
   for (let waited = 0; waited <= 92_000; waited += 2_000) {
     context.mock.timers.tick(2_000);
-    await settle();
+    await settled();
   }
   assert.match((await third).message, /All 1 computers are in use right now/u);
   assert.deepEqual(events, [{ kind: "made_room", computerId: "1" }, { kind: "refused", computerId: "3", code: "computer_all_busy" }]);
@@ -82,25 +80,6 @@ test("a computer put to sleep to make room, and one refused because every comput
   await manager.shutdown();
 });
 
-// A wake ends, started or failed, inside the 3 minutes the server that asked waits (the person, 28 Nov: a wake after a
-// server restart never answered, its control extension never starting). One whose extension never answers is tried once
-// more on a fresh desktop, Chrome's service-worker registrations cleared first, then fails with why.
-const managerWith = (overrides) => createComputerManager({
-  env: {},
-  changed: () => {},
-  store: async () => "",
-  state: { save: async () => {} },
-  apps: { launchers: async () => [], closed: async () => {}, command: async () => [], openNow: async () => [], openAgain: () => null },
-  browser: async () => null,
-  cdp: { route: () => ({ browserUrl: async () => "", close: () => {} }) },
-  coding: { stop: async () => {}, running: () => false },
-  withTime: (_computerId, start) => start(),
-  noted: () => {},
-  ...overrides
-});
-const settled = async () => {
-  for (let round = 0; round < 10; round += 1) await new Promise(setImmediate);
-};
 /**
  * `wake`'s outcome, the test's clock moved a second at a time until it ends: never a set amount, as a step's real work
  * (clearing a folder) may finish only after the clock has passed it, under a loaded machine. The wake's own limit ends it.
@@ -118,9 +97,11 @@ const outcomeOf = async (context, wake) => {
   return ended;
 };
 
+// A wake ends, started or failed, inside the 3 minutes the server that asked waits (the person, 28 Nov: a wake after a
+// server restart never answered, its control extension never starting). One whose extension never answers is tried once
+// more on a fresh desktop, Chrome's service-worker registrations cleared first, then fails with why.
 test("a wake whose control extension never answers is tried once more on a fresh desktop, then fails with why", async (context) => {
-  const profile = await mkdtemp(path.join(os.tmpdir(), "mb-wake-"));
-  context.after(() => rm(profile, { recursive: true, force: true }));
+  const profile = await tempFolder(context, "mb-wake-");
   await mkdir(path.join(profile, "Default", "Service Worker", "Database"), { recursive: true });
   context.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1_000_000 });
   const starts = [];
@@ -195,8 +176,7 @@ test("a wake refused because every computer here stayed busy is a 503 refusal wi
 // the person waits for the longer of the two, not both. The display here is a stand-in that starts only once the
 // restore has begun, then exits: one waiting on the other would never get there.
 test("a wake starts the computer's display while its saved browser is put back, not after", async (context) => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-wake-together-"));
-  context.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempFolder(context, "mb-wake-together-");
   const restoring = path.join(dir, "restoring");
   const display = path.join(dir, "xvfb.sh");
   await writeFile(display, `#!/bin/sh\nfor i in $(seq 1 100); do [ -e '${restoring}' ] && exit 1; sleep 0.05; done\nexit 0\n`);

@@ -25,15 +25,17 @@ assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match 
 const MP4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from("ftypisom", "latin1"), Buffer.alloc(4), Buffer.from("isommp41", "latin1"), Buffer.alloc(600)]);
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from("JFIF", "latin1"), Buffer.alloc(600)]);
 
-test("screenshots and the pictures and videos bots save are checked afterwards, a batch at a time, through the database", async (context) => {
+/** A home `name` of the test database's first user, and a mounted files volume, both gone after the test. */
+async function mediaHome(context, name) {
   const knex = await connectTestDatabase();
   const [userId] = (await knex("users").orderBy("id").limit(1).pluck("id")).map(String);
   assert.ok(userId, "the test database needs a user");
+  const slug = name.toLowerCase().replace(/ /gu, "-");
   const [made] = await knex("workspaces")
-    .insert({ slug: `media-${randomBytes(5).toString("hex")}`, name: "Media", owner_user_id: userId, is_personal: false })
+    .insert({ slug: `${slug}-${randomBytes(5).toString("hex")}`, name, owner_user_id: userId, is_personal: false })
     .returning("id");
-  const home = String(made.id ?? made);
-  const volume = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-media-checks-"));
+  const home = String(made.id);
+  const volume = await fs.mkdtemp(path.join(os.tmpdir(), `mercbot-${slug}-`));
   await fs.writeFile(path.join(volume, ".mercbot-files"), "");
   context.after(async () => {
     await knex("media_checks").where({ workspace_id: home }).del();
@@ -41,6 +43,11 @@ test("screenshots and the pictures and videos bots save are checked afterwards, 
     await knex.destroy();
     await fs.rm(volume, { recursive: true, force: true });
   });
+  return { knex, userId, home, volume };
+}
+
+test("screenshots and the pictures and videos bots save are checked afterwards, a batch at a time, through the database", async (context) => {
+  const { knex, userId, home, volume } = await mediaHome(context, "Media");
   const { resources, systemContext } = (await ownedHandles(knex, context, { "mercbot.files": FILES_OWNS })).features["mercbot.files"];
   // The homes whose files were settled, newest last.
   const settled = [];
@@ -364,21 +371,7 @@ test("screenshots and the pictures and videos bots save are checked afterwards, 
 });
 
 test("a file a bot saved that a later check blocks is removed, and its chat's people read a line there saying which and why", async (context) => {
-  const knex = await connectTestDatabase();
-  const [userId] = (await knex("users").orderBy("id").limit(1).pluck("id")).map(String);
-  assert.ok(userId, "the test database needs a user");
-  const [made] = await knex("workspaces")
-    .insert({ slug: `media-told-${randomBytes(5).toString("hex")}`, name: "Media told", owner_user_id: userId, is_personal: false })
-    .returning("id");
-  const home = String(made.id ?? made);
-  const volume = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-media-told-"));
-  await fs.writeFile(path.join(volume, ".mercbot-files"), "");
-  context.after(async () => {
-    await knex("media_checks").where({ workspace_id: home }).del();
-    await knex("workspaces").where({ id: home }).del();
-    await knex.destroy();
-    await fs.rm(volume, { recursive: true, force: true });
-  });
+  const { knex, userId, home, volume } = await mediaHome(context, "Media told");
   const { records, features } = await ownedHandles(knex, context, { "mercbot.files": FILES_OWNS });
   const { resources, systemContext } = features["mercbot.files"];
   const store = createFileStore({ root: volume, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });

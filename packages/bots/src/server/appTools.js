@@ -9,6 +9,7 @@ import {
   storedFieldIds
 } from "@local/apps/shared";
 import { readFile } from "node:fs/promises";
+import { listInWords } from "@local/account/list-in-words";
 import { buildBuilderTools } from "./builderTools.js";
 import { BULK_LIMITS, botGateCtx, calculatedNamed, createBulkData, wherePlan } from "./bulkData.js";
 import { buildViewTools } from "./viewTools.js";
@@ -231,7 +232,7 @@ export function buildAppTools({
       // A sort by a field the table hasn't is refused naming the ones it may sort by, never quietly left unsorted.
       if (sortKey && !sortExpr && !keyToId.has(sortKey)) {
         const sortable = [...keyToId.keys()];
-        const listed = sortable.length > 1 ? `${sortable.slice(0, -1).join(", ")} or ${sortable.at(-1)}` : sortable[0] || "none";
+        const listed = listInWords(sortable, "or") || "none";
         return { error: `${table.key} has no field "${sortKey}" to sort by. Sort by one of ${listed}, with - in front for descending.` };
       }
       const compiled = where ? wherePlan(table, where) : { plan: null };

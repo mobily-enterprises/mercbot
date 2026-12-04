@@ -2,9 +2,9 @@
 // its own screen above the bar (`&on=layer`) or beside the chats on a computer. It tells the page around it what it is
 // and where it is with small messages, and its close button closes it there rather than leaving for BotApp Center.
 
-export const SOURCE = "mercbot-app";
+const SOURCE = "mercbot-app";
 /** The home's page's own messages to an app's frame: whether it shows (`shown`), so a hidden one reads nothing. */
-export const PAGE_SOURCE = "mercbot-page";
+const PAGE_SOURCE = "mercbot-page";
 
 const inFrame = (view) => {
   try {

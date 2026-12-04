@@ -2,6 +2,7 @@ import { readdirSync } from "node:fs";
 import path from "node:path";
 import { CATALOG, catalogMatch, knownType } from "@local/apps/server/tableCatalog";
 import { BOT_PALETTE } from "./botPalette.js";
+import { BOT_SHAPES } from "./botShapes.js";
 import { TEAMS_FILE, TEMPLATES_DIR, parseJsonFile, templateFingerprint } from "./templateResults.js";
 import { TAG, TEMPLATE_LIMITS, setupSkillOf, templateProblems } from "../shared/templateBody.js";
 
@@ -24,39 +25,6 @@ export const CATEGORIES = [
   { id: "design", name: "Design and writing" }
 ];
 export const TEAM = "the Mercbot team";
-
-// The cloud shapes (D-44), as in botsService.
-const SHAPES = [
-  "cloud",
-  "clover",
-  "stratus",
-  "tower",
-  "wisp",
-  "storm",
-  "heart",
-  "rain",
-  "tuft",
-  "cluster",
-  "lopsided",
-  "trefoil",
-  "thought",
-  "billow",
-  "thunderstorm",
-  "doublebolt",
-  "downpour",
-  "drizzle",
-  "windy",
-  "blower",
-  "snow",
-  "hail",
-  "sleet",
-  "fog",
-  "rainbow",
-  "sunny",
-  "night",
-  "tornado",
-  "mercbot"
-];
 
 // A template's Getting started skill (D-203), what its bot learns as it works and its end-to-end check reads (D-79), and its tag.
 export { TAG, setupSkillOf };
@@ -142,7 +110,7 @@ export function checkTemplate(template, file = template.slug) {
   if (body.has("tag")) problems.push("tag: 2 to 10 lowercase letters or digits, starting with a letter");
   if (!text(template.name, 40)) problems.push("name: up to 40 characters");
   if (!BOT_PALETTE.includes(template.color)) problems.push("color: one of the bot palette");
-  if (!SHAPES.includes(template.shape)) problems.push("shape: one of the bot shapes");
+  if (!BOT_SHAPES.includes(template.shape)) problems.push("shape: one of the bot shapes");
   if (!CATEGORIES.some((category) => category.id === template.category)) problems.push("category: one of the gallery's");
   if (body.has("description")) problems.push("description: one line of up to 240 characters");
   if (body.has("greeting")) problems.push(`greeting: up to ${TEMPLATE_LIMITS.greeting} characters, greeting {firstName}`);

@@ -107,7 +107,7 @@ export function createHubLink({ bridgeLink, env, hubFor, sealed, opened, account
     return row?.token ? hubFor(row.hubUrl, opened(row.token)) : null;
   }
 
-  const unlinkRules = { managesHome: accounts.managesHome, isMember };
+  const unlinkRules = { isMember };
 
   /**
    * Refuses, before anything reaches the hub, a call from someone who doesn't run this copy: the link is every home's,

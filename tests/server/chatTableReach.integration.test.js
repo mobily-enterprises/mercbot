@@ -37,7 +37,7 @@ async function payHome(context) {
   const kim = await member("Kim");
   const ann = await member("Ann");
   const [bot] = await knex("bots").insert({ made_by: pat, workspace_id: homeId, name: "Penny", color: "#1E86FC" }).returning("id");
-  const botId = String(bot.id ?? bot);
+  const botId = String(bot.id);
   cleanup.after(() => knex("bots").where({ id: botId }).del());
   const owner = { type: "person", id: pat, name: "Pat" };
   const { registry, gate } = home.apps;

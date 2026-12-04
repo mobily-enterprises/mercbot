@@ -25,6 +25,8 @@ const base = Object.freeze({
 const withUpgrades = (upgrades) => ({ ...base, upgrades });
 const fill = (step) => ({ fill: { table: "pantry_things", field: "kind", value: "Food", ...step } });
 const one = (...steps) => withUpgrades([{ id: "one", note: "Does one thing.", steps }]);
+/** Where a problem with `one`'s step says it is. */
+const at = 'Template "pantry", upgrade "one", step 1: ';
 
 test("every template's upgrades pass the check", () => {
   assert.deepEqual(TEMPLATES.flatMap(upgradesProblems), []);
@@ -48,7 +50,6 @@ test("a template's sound upgrades have no problems: fills by value and from a fi
 test("a fill may find a link by words: a text field's value matched to the linked table's field of that name", () => {
   const byWords = (step) => one({ fill: { table: "pantry_notes", field: "thing", from: "text", by: "name", ...step } });
   assert.deepEqual(upgradesProblems(byWords()), []);
-  const at = 'Template "pantry", upgrade "one", step 1: ';
   assert.deepEqual(upgradesProblems(byWords({ field: "copied", from: "text" })), [`${at}copied is a yesno field: a fill by words fills a link.`]);
   assert.deepEqual(upgradesProblems(byWords({ by: "count" })), [`${at}pantry_things has no words field "count" to find thing by.`]);
   assert.deepEqual(upgradesProblems(byWords({ by: "colour" })), [`${at}pantry_things has no words field "colour" to find thing by.`]);
@@ -61,7 +62,6 @@ test("a fill may key a unique text field by two or three of the record's own fie
   const keyed = (step) => ({ ...one({ fill: { table: "pantry_notes", field: "key", from: ["thing", "text"], ...step } }), tables: [base.tables[0], notes, base.tables[2]] });
   assert.deepEqual(upgradesProblems(keyed()), []);
   assert.deepEqual(upgradesProblems(keyed({ from: ["thing", "text", "kept"] })), []);
-  const at = 'Template "pantry", upgrade "one", step 1: ';
   assert.deepEqual(upgradesProblems(keyed({ from: ["thing"] })), [`${at}a fill joins 2 or 3 fields of the record (from), each once.`]);
   assert.deepEqual(upgradesProblems(keyed({ from: ["thing", "thing"] })), [`${at}a fill joins 2 or 3 fields of the record (from), each once.`]);
   assert.deepEqual(upgradesProblems(keyed({ from: ["thing", "colour"] })), [`${at}pantry_notes has no stored field "colour" to fill from.`]);
@@ -179,8 +179,8 @@ test("an app's update whose upgrade fails for the server's own reason stays the 
   const lost = new Error("Connection terminated unexpectedly");
   const app = { id: "a_1", slug: "journal", name: "Journal", templateKey: "journal", templateUpgrades: [], botId: null };
   const parts = {
-    registry: { loadTables: async () => [], createTable: async () => {}, addField: async () => {}, changed: async () => {} },
-    apps: { get: async () => ({ app, definition: null }) },
+    registry: { loadTables: async () => [], createTable: async (_actor, table) => table, addField: async () => {}, changed: async () => {} },
+    apps: { get: async () => ({ app, definition: null }), holdHome: async () => {} },
     catalog: { ensureTable: async () => {} },
     scripts: null,
     gate: { withTransaction: (_ctx, work) => work({}), upgrade: async () => { throw lost; } },

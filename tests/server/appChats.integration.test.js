@@ -6,6 +6,7 @@ import { appsHome } from "../support/appsHome.mjs";
 import { startBotRecords } from "../support/botRecords.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { statementsDuring } from "../support/queryCount.mjs";
+import { callRoute, registeredRoutes } from "../support/routeStandIn.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { QUIET_CATALOGUE } from "../support/quietCatalogue.mjs";
 
@@ -17,40 +18,36 @@ import { QUIET_CATALOGUE } from "../support/quietCatalogue.mjs";
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
-test("Ask Builder: the app's one chat with the Builder", async (context) => {
+/**
+ * A new home on the bots' real records (the test's own connection, closed when it ends), and `addBot`, which makes a bot
+ * of its person's there by `name`: its id.
+ */
+async function homeWithBots(context, slug) {
   const knex = await connectTestDatabase();
   const cleanup = cleanupStack(context);
   cleanup.after(() => knex.destroy());
   const records = await startBotRecords(knex, cleanup);
-  const home = await appsHome(cleanup, { slug: "apps-chat", knex, records });
+  const home = await appsHome(cleanup, { slug, knex, records });
+  const addBot = async (name) => {
+    const [bot] = await knex("bots").insert({ workspace_id: home.workspaceId, made_by: home.userId, name, color: "#1E86FC" }).returning("id");
+    return String(bot.id);
+  };
+  return { knex, records, home, addBot };
+}
+
+test("Ask Builder: the app's one chat with the Builder", async (context) => {
+  const { knex, home, addBot } = await homeWithBots(context, "apps-chat");
   const { workspaceId, workspace, userId, options, apps: capability } = home;
   const { apps } = capability;
   const person = { type: "person", id: userId, name: "Pat" };
-  const [bot] = await knex("bots").insert({ workspace_id: workspaceId, made_by: userId, name: "Bea", color: "#1E86FC" }).returning("id");
-  const builderId = String(bot.id ?? bot);
+  const builderId = await addBot("Bea");
   const app = await apps.createApp(person, { name: "Stock tracker" }, options);
 
   // The route, as a member's request reaches it.
-  const routes = new Map();
-  registerRoutes({ router: { register: (method, route, _options, handler) => routes.set(`${method} ${route}`, handler) } },
-    { appsRuntime: capability, notices: { subscribe: () => () => {} }, streams: new Set(), catalogue: QUIET_CATALOGUE });
-  const ask = async (slug) => {
-    const reply = {
-      statusCode: 0,
-      body: undefined,
-      code(status) {
-        this.statusCode = status;
-        return this;
-      },
-      send(sent) {
-        this.body = sent;
-        return this;
-      }
-    };
-    const request = { params: { workspaceSlug: workspace.slug, slug }, body: {}, query: {}, user: { id: userId }, workspace, permissions: [], callOptions: async () => options };
-    await routes.get("POST /api/w/:workspaceSlug/apps/:slug/chat")(request, reply);
-    return { status: reply.statusCode, body: reply.body };
-  };
+  const routes = registeredRoutes((http) => registerRoutes(http,
+    { appsRuntime: capability, notices: { subscribe: () => () => {} }, streams: new Set(), catalogue: QUIET_CATALOGUE }));
+  const ask = (slug) => callRoute(routes.get("POST /api/w/:workspaceSlug/apps/:slug/chat").handler,
+    { params: { workspaceSlug: workspace.slug, slug }, body: {}, query: {}, user: { id: userId }, workspace, permissions: [], callOptions: async () => options });
 
   await apps.setBuilder(person, builderId, options);
 
@@ -84,8 +81,7 @@ test("Ask Builder: the app's one chat with the Builder", async (context) => {
   // A new Builder (O26): seated in every app's chat after the bots there, each chat with a line; the old one stays a
   // member until someone removes it. The new one leads each app's chat (D-197), with the routines there. An app without a
   // chat yet gets none, and choosing the same Builder again changes nothing.
-  const [next] = await knex("bots").insert({ workspace_id: workspaceId, made_by: userId, name: "Cleo", color: "#1E86FC" }).returning("id");
-  const nextId = String(next.id ?? next);
+  const nextId = await addBot("Cleo");
   const lines = () => knex("messages").where({ conversation_id: chat.id, role: "system" }).orderBy("id").pluck("body");
   await context.test("a new Builder joins the app's chat after the old one, with a line, and leads it with its routines", async () => {
     const other = await apps.createApp(person, { name: "Orders" }, options);
@@ -112,33 +108,24 @@ test("Ask Builder: the app's one chat with the Builder", async (context) => {
 // bot should automatically be the builder"); a Builder chosen in Settings wins over it, and a home without a main bot
 // gets one, made then (D-169, the owner on a home without a Builder: "This should be impossible.").
 test("a home's main bot is its Builder until another is chosen", async (context) => {
-  const knex = await connectTestDatabase();
-  const cleanup = cleanupStack(context);
-  cleanup.after(() => knex.destroy());
-  const records = await startBotRecords(knex, cleanup);
-  const home = await appsHome(cleanup, { slug: "apps-main-builder", knex, records });
+  const { knex, home, addBot } = await homeWithBots(context, "apps-main-builder");
   const { workspaceId, userId, options, apps: { apps } } = home;
   const person = { type: "person", id: userId, name: "Pat" };
   const made = await apps.builder(options);
   const main = await knex("bots").where({ workspace_id: workspaceId }).first("id", "name", "color", "is_main", "library_template", "made_by");
   assert.deepEqual(made, { id: String(main.id), name: "Mercbot", color: "#1C1C1C" }, "no main bot: it's made, and builds");
   assert.deepEqual([main.is_main, main.library_template, String(main.made_by)], [true, "general", userId], "as the welcome chat makes it");
-  const [other] = await knex("bots").insert({ workspace_id: workspaceId, made_by: userId, name: "Bea", color: "#1E86FC" }).returning("id");
+  const other = await addBot("Bea");
   assert.deepEqual(await apps.builder(options), made, "the main bot builds");
-  await apps.setBuilder(person, String(other.id ?? other), options);
+  await apps.setBuilder(person, other, options);
   assert.equal((await apps.builder(options)).name, "Bea", "a chosen Builder wins");
 });
-
 
 // The owner, on a home without a Builder: "This should be impossible." (D-169). A home nobody has opened has no bots;
 // Ask Builder, an app's Builder chat and a failed update's hand-off each need one, and each gets its main bot, made once
 // however many ask at once.
 test("a home with no bots gets its main bot as its Builder the first time one is needed, once", async (context) => {
-  const knex = await connectTestDatabase();
-  const cleanup = cleanupStack(context);
-  cleanup.after(() => knex.destroy());
-  const records = await startBotRecords(knex, cleanup);
-  const home = await appsHome(cleanup, { slug: "apps-no-bots", knex, records });
+  const { knex, home } = await homeWithBots(context, "apps-no-bots");
   const { workspaceId, userId, options, apps: { apps } } = home;
   const person = { type: "person", id: userId, name: "Pat" };
   const app = await apps.createApp(person, { name: "Recipes" }, options);
@@ -152,11 +139,7 @@ test("a home with no bots gets its main bot as its Builder the first time one is
 // The Team list is a home's first read as often as Ask Builder is: it lists the main bot the Builder's read made, as the
 // Builder, in its one answer.
 test("a home whose first read is its Team list lists the main bot made then, marked as its Builder", async (context) => {
-  const knex = await connectTestDatabase();
-  const cleanup = cleanupStack(context);
-  cleanup.after(() => knex.destroy());
-  const records = await startBotRecords(knex, cleanup);
-  const home = await appsHome(cleanup, { slug: "apps-team-first", knex, records });
+  const { knex, records, home } = await homeWithBots(context, "apps-team-first");
   const { workspaceId, options, apps } = home;
   const notices = { publishEach: async () => {} };
   const { bots } = await createBotList({ records, apps, notices }).listBots(options);
@@ -165,18 +148,10 @@ test("a home whose first read is its Team list lists the main bot made then, mar
 });
 
 test("a new Builder's line goes into 2 apps' chats and 12 apps' with the same statements, its notices included, one line in each", async (context) => {
-  const knex = await connectTestDatabase();
-  const cleanup = cleanupStack(context);
-  cleanup.after(() => knex.destroy());
-  const records = await startBotRecords(knex, cleanup);
-  const home = await appsHome(cleanup, { slug: "apps-builder-lines", knex, records });
-  const { workspaceId, userId, options, apps: { apps } } = home;
+  const { knex, home, addBot } = await homeWithBots(context, "apps-builder-lines");
+  const { userId, options, apps: { apps } } = home;
   const person = { type: "person", id: userId, name: "Pat" };
-  const builders = [];
-  for (const name of ["Bea", "Cleo", "Dot"]) {
-    const [bot] = await knex("bots").insert({ workspace_id: workspaceId, made_by: userId, name, color: "#1E86FC" }).returning("id");
-    builders.push(String(bot.id ?? bot));
-  }
+  const builders = [await addBot("Bea"), await addBot("Cleo"), await addBot("Dot")];
   await apps.setBuilder(person, builders[0], options);
   const chats = [];
   const addChats = async (from, to) => {

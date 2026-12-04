@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { defineProvider } from "@jskit-ai/kernel/shared/capabilities";
@@ -10,6 +9,7 @@ import { createServerWith } from "../../server.js";
 import { PICTURE, browser } from "../support/browser.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
+import { tempFolder } from "../support/tempFolder.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 
 // A copy built on Mercbot that checks every picture and video before it's kept or sent (`mercbot.media-check`, D-90),
@@ -27,8 +27,7 @@ const refusal = (response) => ({ error: response.body.error, code: response.body
 const placeText = (place) => (place ? JSON.parse(JSON.stringify(place), (key, value) => (typeof value === "number" ? String(value) : value)) : place);
 
 test("uploads, Vault photos and profile pictures are checked before anything is kept", async (t) => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-media-routes-"));
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const dir = await tempFolder(t, "mercbot-media-routes-");
   const volume = path.join(dir, "files");
   await fs.mkdir(volume);
   await fs.writeFile(path.join(volume, ".mercbot-files"), "");
@@ -66,11 +65,13 @@ test("uploads, Vault photos and profile pictures are checked before anything is 
   });
   t.after(() => app.close());
   const knex = await connectTestDatabase();
-  // The bot and the chat this test makes go before the connection closes.
-  const made = { bots: [], homes: [] };
+  // The person, their home, the bot and the chat this test makes go before the connection closes.
+  const made = { bots: [], homes: [], people: [] };
   t.after(async () => {
     await knex("conversations").whereIn("workspace_id", made.homes).del();
     await knex("bots").whereIn("id", made.bots).del();
+    await knex("workspaces").whereIn("id", made.homes).del();
+    await knex("users").whereIn("id", made.people).del();
     await knex.destroy();
   });
 
@@ -83,11 +84,12 @@ test("uploads, Vault photos and profile pictures are checked before anything is 
     .where({ "users.email": email, "workspaces.is_personal": true })
     .first("workspaces.id", "workspaces.slug", "users.id as userId");
   const [bot] = await knex("bots").insert({ made_by: home.userId, workspace_id: home.id, name: "Checked", color: "#1E86FC" }).returning("id");
-  const botId = String(bot.id ?? bot);
+  const botId = String(bot.id);
   const homeId = String(home.id);
   const userId = String(home.userId);
   made.bots.push(botId);
   made.homes.push(homeId);
+  made.people.push(userId);
   // The person's private chat with the bot, where the chat's own uploads go.
   const chat = await seedChat(knex, { homeId, kind: "private", people: [userId], bots: [botId] });
 

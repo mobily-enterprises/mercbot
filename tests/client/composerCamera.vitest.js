@@ -1,6 +1,6 @@
-import { effectScope, h, nextTick, reactive } from "vue";
+import { effectScope, nextTick, reactive } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bareMount } from "./bareMount.js";
+import { bareMountChild } from "./bareMount.js";
 
 // Take a photo (D-230, the person's report of 2026-12-03: on Android, Camera went to the phone's camera app, and after
 // the photo was accepted Mercbot came back on its loading screen without it). The photo is taken inside the page, so the
@@ -97,20 +97,17 @@ describe("taking a photo inside the page (D-230)", () => {
     stubCamera();
     const { default: MercbotCameraDialog } = await import("../../src/components/mercbot/MercbotCameraDialog.vue");
     const props = reactive({ modelValue: true, photos: [] });
-    let dialog = null;
-    const mounted = bareMount({
-      render: () => h(MercbotCameraDialog, {
-        modelValue: props.modelValue,
-        "onUpdate:modelValue": (value) => { props.modelValue = value; },
-        onPhoto: (photo) => props.photos.push(photo.name),
-        ref: (found) => { if (found) dialog = found.$; }
-      })
-    });
+    const mounted = bareMountChild(MercbotCameraDialog, () => ({
+      modelValue: props.modelValue,
+      "onUpdate:modelValue": (value) => { props.modelValue = value; },
+      onPhoto: (photo) => props.photos.push(photo.name)
+    }));
+    const dialog = mounted.state();
     await settle();
     expect(camera.asked).toHaveLength(1);
-    dialog.setupState.video = { videoWidth: 1280, videoHeight: 960 };
+    dialog.video = { videoWidth: 1280, videoHeight: 960 };
     await settle();
-    await dialog.setupState.takePhoto();
+    await dialog.takePhoto();
     await settle();
     expect(props.photos).toEqual(["Photo 2026-12-03 at 16.57.42.jpg"]);
     expect([props.modelValue, camera.stopped]).toEqual([false, 1]);
@@ -199,27 +196,17 @@ describe("an app's picture field (D-140, D-230)", () => {
   it("takes its photo inside the page too, never through the phone's camera app", async () => {
     // A phone: its pointer is coarse.
     vi.doMock("@/browser.js", () => ({ pageMatchesMedia: (query) => query === "(pointer: coarse)" }));
-    const { createSSRApp } = await import("vue");
-    const { renderToString } = await import("vue/server-renderer");
-    const { createVuetify } = await import("vuetify");
-    const { createMaterialVuetifyOptions } = await import("@jskit-ai/material-web/client");
-    const { theme } = await import("../../src/theme/index.js");
+    const { rendered } = await import("./ssrRendered.js");
     const { default: RecordFileField } = await import("../../src/components/apps/RecordFileField.vue");
-    let field = null;
     const chosen = [];
-    const app = createSSRApp({
-      render: () => h(RecordFileField, {
-        field: { key: "photo", label: "Photo", type: "image" },
-        "onUpdate:chosen": (file) => chosen.push(file.name)
-      })
+    const { html, setup: field } = await rendered(RecordFileField, {
+      field: { key: "photo", label: "Photo", type: "image" },
+      "onUpdate:chosen": (file) => chosen.push(file.name)
     });
-    app.mixin({ serverPrefetch() { if (this.$.type === RecordFileField) field = this.$; } });
-    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-    const html = await renderToString(app);
     expect(html).toContain("Take a photo");
     expect(html).not.toContain("capture=");
     // The photo its camera dialog gives is the field's chosen file, as a chosen picture is.
-    field.setupState.photoTaken(new File(["photo"], "Photo 2026-12-03 at 16.57.42.jpg", { type: "image/jpeg" }));
+    field.photoTaken(new File(["photo"], "Photo 2026-12-03 at 16.57.42.jpg", { type: "image/jpeg" }));
     expect(chosen).toEqual(["Photo 2026-12-03 at 16.57.42.jpg"]);
   });
 });

@@ -3,10 +3,10 @@ import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { checkApp } from "../../packages/apps/src/shared/check.js";
 import { scriptWrites } from "../../packages/apps/src/shared/listParts.js";
+import { field } from "../support/appFields.mjs";
 
 // Rails for what a cheap model builds (D-176, after D-173's): generic, right for any app. A button on an item that
 // changes records by a script has its undo; the Builder's skill says what a cheap model gets wrong.
-const field = (id, key, type, options = {}) => ({ id, key, label: key, type, options, obsolete: false });
 const tables = [{ id: "t_jobs", key: "jobs", label: "Jobs", obsolete: false, fields: [field("f_name", "name", "text", { required: true }), field("f_done", "done", "yesno")] }];
 const app = (trailing) => ({
   home: "list",

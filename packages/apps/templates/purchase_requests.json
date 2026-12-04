@@ -420,7 +420,7 @@
         "params": [
           "status"
         ],
-        "formula": "=status == \"Requested\" ? \"warning\" : status == \"Approved\" ? \"primary\" : status == \"Ordered\" ? \"primary\" : status == \"Received\" ? \"success\" : status == \"Declined\" ? \"danger\" : \"neutral\""
+        "formula": "=status == \"Requested\" ? \"warning\" : status == \"Approved\" || status == \"Ordered\" ? \"primary\" : status == \"Received\" ? \"success\" : status == \"Declined\" ? \"danger\" : \"neutral\""
       },
       "req_status": {
         "params": [

@@ -71,6 +71,20 @@ const shellDialog = (name: string, open: (page: Page) => Promise<void>): Screen 
   }
 });
 
+type Group = { name: string; screens: Screen[] };
+
+/** A group of one screen: the page at `address`, read once `shown` on it is visible. */
+const onePage = (name: string, address: string, shown: (page: Page) => Locator): Group => ({
+  name,
+  screens: [{
+    name,
+    open: async (page) => {
+      await page.goto(address);
+      await expect(shown(page)).toBeVisible();
+    }
+  }]
+});
+
 // Groups of screens that only read the fixture home, its account and Mercbot's own pages. A group's first screen loads
 // the page; each next one is reached from it as a person reaches it (a section, a tab, a link, a dialog), so a group
 // loads Mercbot once. Each screen is read in each scheme and at each width all the same.
@@ -81,7 +95,7 @@ const SETTINGS = [
 ] as const;
 const APPS_TABS = [["", "My BotApps"], ["activity", "Activity"], ["templates", "Get BotApps"], ["scripts", "Scripts"], ["look", "Look"]] as const;
 
-const GROUPS: Array<{ name: string; screens: Screen[] }> = [
+const GROUPS: Group[] = [
   {
     name: "Vera's chat, her card and the shell's dialogs",
     screens: [
@@ -143,36 +157,9 @@ const GROUPS: Array<{ name: string; screens: Screen[] }> = [
       }
     }))
   },
-  {
-    name: "The Contacts app",
-    screens: [{
-      name: "The Contacts app",
-      open: async (page) => {
-        await page.goto(`${HOME}/apps/contacts`);
-        await expect(page.locator("thead th").first()).toBeVisible();
-      }
-    }]
-  },
-  {
-    name: "The Orders app",
-    screens: [{
-      name: "The Orders app",
-      open: async (page) => {
-        await page.goto(`${HOME}/apps/orders`);
-        await expect(page.locator("thead th").first()).toBeVisible();
-      }
-    }]
-  },
-  {
-    name: "The Reports app",
-    screens: [{
-      name: "The Reports app",
-      open: async (page) => {
-        await page.goto(`${HOME}/apps/reports`);
-        await expect(page.locator(".app-node--totals strong").last()).toBeVisible();
-      }
-    }]
-  },
+  onePage("The Contacts app", `${HOME}/apps/contacts`, (page) => page.locator("thead th").first()),
+  onePage("The Orders app", `${HOME}/apps/orders`, (page) => page.locator("thead th").first()),
+  onePage("The Reports app", `${HOME}/apps/reports`, (page) => page.locator(".app-node--totals strong").last()),
   {
     name: "The Contacts app with its chat open",
     screens: [{
@@ -190,16 +177,7 @@ const GROUPS: Array<{ name: string; screens: Screen[] }> = [
       scope: (page) => page.locator("body:not(:has(.app-frame__chat.v-navigation-drawer--temporary)), .app-frame__chat.v-navigation-drawer--temporary")
     }]
   },
-  {
-    name: "The Contacts table's data",
-    screens: [{
-      name: "The Contacts table's data",
-      open: async (page) => {
-        await page.goto(`${HOME}/apps/data/contacts`);
-        await expect(page.locator(".apps-table")).toBeVisible();
-      }
-    }]
-  },
+  onePage("The Contacts table's data", `${HOME}/apps/data/contacts`, (page) => page.locator(".apps-table")),
   {
     // Settings, each section from its list, then account settings from General's Account details, as a person opens
     // them, and each of its sections from the page's list.
@@ -242,26 +220,8 @@ const GROUPS: Array<{ name: string; screens: Screen[] }> = [
       }
     ]
   },
-  {
-    name: "Templates",
-    screens: [{
-      name: "Templates",
-      open: async (page) => {
-        await page.goto("/templates");
-        await expect(page.locator(".mb-gallery")).toBeVisible();
-      }
-    }]
-  },
-  {
-    name: "A template",
-    screens: [{
-      name: "A template",
-      open: async (page) => {
-        await page.goto("/templates/weekly-meal-planner");
-        await expect(page.locator(".mb-tpage__name")).toBeVisible();
-      }
-    }]
-  }
+  onePage("Templates", "/templates", (page) => page.locator(".mb-gallery")),
+  onePage("A template", "/templates/weekly-meal-planner", (page) => page.locator(".mb-tpage__name"))
 ];
 
 for (const group of GROUPS) {

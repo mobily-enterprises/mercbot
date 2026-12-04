@@ -3,9 +3,9 @@ import { isIP } from "node:net";
 import { isPrivateAddress } from "@local/account/public-address";
 import { seal, unseal, vaultKey } from "@local/account/vault-crypto";
 import { resolveAuditActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
-import { hasPermission } from "@jskit-ai/kernel/shared/support";
+import { managesHome } from "@local/account/manages-home";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
-import { GOING, alreadyMoving } from "./fileMoves.js";
+import { GOING, alreadyMoving, lockedStorageRow, storageKey } from "./fileMoves.js";
 import { FilesError } from "./fileStore.js";
 import { privateStorage } from "./remoteMounts.js";
 
@@ -58,13 +58,7 @@ export function createStorageSettings({
 
   /** A row's settings, unsealed. */
   function opened(found) {
-    const key = vaultKey(env);
-    if (!key) {
-      throw new FilesError(503, "This home's storage can't be opened: this server has no vault key.", {
-        code: "files_storage_vault_key_missing"
-      });
-    }
-    return { kind: found.kind, ...unseal(found.settings, key) };
+    return { kind: found.kind, ...unseal(found.settings, storageKey(env)) };
   }
 
   /**
@@ -236,7 +230,7 @@ export function createStorageSettings({
         signedIn,
         gone: !account,
         // As Connect apps: the person who added it, and the home's owners and admins (D-111).
-        canSignIn: Boolean(account) && (account.userId === person || hasPermission(options.context.permissions || [], "workspace.settings.update")),
+        canSignIn: Boolean(account) && (account.userId === person || managesHome(options.context)),
         driveAccounts,
         move,
         webdav
@@ -378,14 +372,11 @@ export function createStorageSettings({
    * started meanwhile; the home's last move is then forgotten, as it's about a choice made before.
    */
   function save(homeId, { kind, ...settings }, key, options) {
-    const home = { workspaceId: String(homeId) };
     return fileStorage.withTransaction({ ...passedOn(options), retry: false }, async (txOptions) => {
-      await fileStorage.createMany([{ kind: "mercbot", settings: seal({}, key) }], {
-        ...txOptions, onConflict: { keys: ["workspaceId"], action: "ignore" }, returning: "none"
+      await lockedStorageRow(fileStorage, homeId, key, txOptions, ["moveStatus"]);
+      await fileStorage.patchWhere({ workspaceId: String(homeId) }, { kind, settings: seal(settings, key), move: null, moveStatus: null }, {
+        ...txOptions, returning: "none"
       });
-      const [found] = await fileStorage.lockWhere(home, { ...txOptions, fields: ["moveStatus"] });
-      if (GOING.includes(found?.moveStatus)) throw alreadyMoving();
-      await fileStorage.patchWhere(home, { kind, settings: seal(settings, key), move: null, moveStatus: null }, { ...txOptions, returning: "none" });
     });
   }
 

@@ -61,6 +61,17 @@ export const fieldStorage = (field) => ({
   ...(field.type === "link" || field.options?.owner === true ? { indexed: true } : {})
 });
 
+/**
+ * A table's column for a field id in AnyAPI's canonical storage (`adapter`, the table's storage adapter): "id" is the
+ * record's own id (a where may match it, D-166); a field with no stored column of its own is refused, naming it.
+ */
+const columnsOf = (adapter, table) => (fieldId) => {
+  if (fieldId === "id") return adapter.getIdColumn();
+  const column = adapter.translateColumn(fieldId);
+  if (!column || column === fieldId) throw new Error(`${table.label} has no stored field "${fieldId}".`);
+  return column;
+};
+
 // A calculated field (D-78) has no slot: it is worked out whenever a record is read.
 function resourceSchema(fields) {
   const schema = { [OBSOLETE]: { type: "dateTime", nullable: true } };
@@ -230,29 +241,18 @@ export function createAnyapi({ knex, notices, loadTables, maxInstances = 500 }) 
   }
 
   /**
-   * Clears a practice copy's records and AnyAPI's slots for it, in the caller's transaction, and
-   * drops this server's instance of it (others drop theirs as they leave their caches: the id is
-   * never used again).
-   */
-  async function dropPractice(workspaceId, copyId, txOptions) {
-    const tenant = practiceTenantOf(workspaceId, copyId);
-    await txOptions.trx("any_links").where({ tenant_id: tenant }).del();
-    await txOptions.trx("any_records").where({ tenant_id: tenant }).del();
-    // Its field and relationship slots go with it (ON DELETE CASCADE).
-    await txOptions.trx("any_resource_configs").where({ tenant_id: tenant }).del();
-    drop(keyOf(workspaceId, copyId));
-  }
-
-  /**
-   * Empties a practice copy's records, and with `drop` its slots and this server's instance too, in the caller's
-   * transaction (`txOptions.trx`): a saved test's copy (D-175), emptied between its tests and dropped when they're done. A
-   * test run inside a transaction (a template's update runs its tests in its own) writes the copy there, and so clears it there.
+   * Empties a practice copy's records, in the caller's transaction (`txOptions.trx`): a saved test's copy (D-175),
+   * emptied between its tests. With `drop`, the copy goes whole: its AnyAPI slots too and this server's instance of it
+   * (others drop theirs as they leave their caches: the id is never used again), as a draft's copy goes (practice.js) and
+   * a test's once its tests are done. A test run inside a transaction (a template's update runs its tests in its own)
+   * writes the copy there, and so clears it there.
    */
   async function clearPractice(workspaceId, copyId, txOptions, { drop: dropping = false } = {}) {
     const tenant = practiceTenantOf(workspaceId, copyId);
     await txOptions.trx("any_links").where({ tenant_id: tenant }).del();
     await txOptions.trx("any_records").where({ tenant_id: tenant }).del();
     if (dropping) {
+      // Its field and relationship slots go with it (ON DELETE CASCADE).
       await txOptions.trx("any_resource_configs").where({ tenant_id: tenant }).del();
       drop(keyOf(workspaceId, copyId));
     }
@@ -283,13 +283,7 @@ export function createAnyapi({ knex, notices, loadTables, maxInstances = 500 }) 
   async function everyGroups(api, table, where, { groupBy, date, amount = null, max }) {
     const adapter = api.knex.helpers.getStorageAdapter(table.id);
     if (!adapter?.isCanonical()) throw new Error(`${table.label}'s records can't be read here.`);
-    const slot = (fieldId) => {
-      // A where may match the records' own ids (D-166).
-      if (fieldId === "id") return adapter.getIdColumn();
-      const column = adapter.translateColumn(fieldId);
-      if (!column || column === fieldId) throw new Error(`${table.label} has no stored field "${fieldId}".`);
-      return column;
-    };
+    const slot = columnsOf(adapter, table);
     const day = slot(date);
     // A date field is kept as its YYYY-MM-DD text.
     const dayOf = knex.raw("substr(??, 1, 10)::date", [day]);
@@ -359,12 +353,7 @@ export function createAnyapi({ knex, notices, loadTables, maxInstances = 500 }) 
     const counts = tables.map((table) => {
       const adapter = api.knex.helpers.getStorageAdapter(table.id);
       if (!adapter?.isCanonical()) throw new Error(`${table.label}'s records can't be read here.`);
-      const slot = (fieldId) => {
-        if (fieldId === "id") return adapter.getIdColumn();
-        const column = adapter.translateColumn(fieldId);
-        if (!column || column === fieldId) throw new Error(`${table.label} has no stored field "${fieldId}".`);
-        return column;
-      };
+      const slot = columnsOf(adapter, table);
       const count = adapter.buildBaseQuery({}).select(knex.raw("?::text as table_id, count(*)::int as count", [table.id])).whereNull(slot(OBSOLETE));
       const where = wheres.get(table.id);
       if (where) count.where((builder) => applyPlan(builder, where.plan, where, slot, knex));
@@ -401,7 +390,6 @@ export function createAnyapi({ knex, notices, loadTables, maxInstances = 500 }) 
     practiceFor,
     newestRecords,
     copyTable,
-    dropPractice,
     practiceCopies,
     clearPractice,
     declare,

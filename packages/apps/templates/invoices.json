@@ -299,10 +299,10 @@
                     "overline": "=row.customer",
                     "supporting": "=money(row.total) + \" · \" + formatDate(row.issued, \"d MMM yyyy\")",
                     "image": "=row.customer",
-                    "colour": "=invoice_colour(invoice_status(row.status))",
+                    "colour": "=invoice_colour(status_of(row.status))",
                     "chip": {
-                      "value": "=invoice_status(row.status)",
-                      "tone": "=invoice_tone(invoice_status(row.status))"
+                      "value": "=status_of(row.status)",
+                      "tone": "=invoice_tone(status_of(row.status))"
                     },
                     "open": "invoice",
                     "add": false,
@@ -362,13 +362,13 @@
             "subtitle": "=row.customer",
             "focus": {
               "value": "=money(row.total)",
-              "label": "=invoice_status(row.status) == \"Paid\" ? \"Paid\" : \"Total\"",
+              "label": "=status_of(row.status) == \"Paid\" ? \"Paid\" : \"Total\"",
               "tone": "primary"
             },
             "chips": [
               {
-                "value": "=invoice_status(row.status)",
-                "tone": "=invoice_tone(invoice_status(row.status))"
+                "value": "=status_of(row.status)",
+                "tone": "=invoice_tone(status_of(row.status))"
               },
               {
                 "value": "=due_words(row.due)",
@@ -424,7 +424,7 @@
               {
                 "label": "Mark as sent",
                 "icon": "mail",
-                "showIf": "=invoice_status(row.status) == \"Draft\"",
+                "showIf": "=status_of(row.status) == \"Draft\"",
                 "do": [
                   {
                     "update": {
@@ -461,7 +461,7 @@
               {
                 "label": "Cancel invoice",
                 "icon": "close",
-                "showIf": "=invoice_status(row.status) == \"Draft\" || row.status == \"Sent\"",
+                "showIf": "=status_of(row.status) == \"Draft\" || row.status == \"Sent\"",
                 "do": [
                   {
                     "update": {
@@ -534,10 +534,10 @@
             "overline": "=row.number",
             "supporting": "=money(row.total)",
             "image": "=row.title",
-            "colour": "=quote_colour(quote_status(row.status))",
+            "colour": "=quote_colour(status_of(row.status))",
             "chip": {
-              "value": "=quote_status(row.status)",
-              "tone": "=quote_tone(quote_status(row.status))"
+              "value": "=status_of(row.status)",
+              "tone": "=quote_tone(status_of(row.status))"
             },
             "open": "quote",
             "preset": {
@@ -593,8 +593,8 @@
             },
             "chips": [
               {
-                "value": "=quote_status(row.status)",
-                "tone": "=quote_tone(quote_status(row.status))"
+                "value": "=status_of(row.status)",
+                "tone": "=quote_tone(status_of(row.status))"
               }
             ],
             "notices": [
@@ -649,7 +649,7 @@
               {
                 "label": "Mark as sent",
                 "icon": "mail",
-                "showIf": "=quote_status(row.status) == \"Draft\"",
+                "showIf": "=status_of(row.status) == \"Draft\"",
                 "do": [
                   {
                     "update": {
@@ -823,7 +823,7 @@
         ],
         "formula": "=due == \"\" ? \"neutral\" : daysBetween(due, today()) > 0 ? \"danger\" : daysBetween(today(), due) <= 3 ? \"warning\" : \"neutral\""
       },
-      "invoice_status": {
+      "status_of": {
         "params": [
           "status"
         ],
@@ -840,12 +840,6 @@
           "status"
         ],
         "formula": "=status == \"Paid\" ? \"green\" : status == \"Sent\" ? \"blue\" : status == \"Cancelled\" ? \"red\" : \"grey\""
-      },
-      "quote_status": {
-        "params": [
-          "status"
-        ],
-        "formula": "=status == \"\" ? \"Draft\" : status"
       },
       "quote_tone": {
         "params": [

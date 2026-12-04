@@ -10,9 +10,11 @@ import { fileURLToPath } from "node:url";
 // that lacks something stops Mercbot with one plain sentence instead of switching anything off.
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
+const read = (file) => readFileSync(path.join(ROOT, file), "utf8");
+
 function bash(script, env = {}) {
-  const result = spawnSync("bash", ["-c", script], { cwd: ROOT, env: { ...process.env, ...env }, encoding: "utf8" });
-  return { status: result.status, stderr: result.stderr };
+  const { status, stdout, stderr } = spawnSync("bash", ["-c", script], { cwd: ROOT, env: { ...process.env, ...env }, encoding: "utf8" });
+  return { status, stdout, stderr };
 }
 
 test("a HOSTING_SCRIPT that names no file stops the install and the start, naming the variable, the path and the scripts there are", () => {
@@ -25,7 +27,7 @@ test("a HOSTING_SCRIPT that names no file stops the install and the start, namin
 });
 
 test("the install and the toolbox build check the host and take their host steps from the same script", () => {
-  const lines = (file) => readFileSync(path.join(ROOT, file), "utf8").split("\n");
+  const lines = (file) => read(file).split("\n");
   // The install's check is the same but on a store host, which is checked when Mercbot starts there (D-92).
   for (const [file, check] of [["scripts/install-tools.sh", "--check-install"], ["scripts/build-toolbox.sh", "--check"]]) {
     assert.ok(lines(file).includes(`bash "$ROOT/scripts/namespace.sh" ${check}`), file);
@@ -38,7 +40,6 @@ test("the install and the toolbox build check the host and take their host steps
 // so no host is asked for FUSE: no hosting script opens /dev/fuse, the install brings neither JuiceFS nor a
 // fusermount3, the start mounts nothing, and rclone is started as a remote control, never a mount.
 test("nothing needs FUSE: no host is asked for /dev/fuse, and nothing is mounted", () => {
-  const read = (file) => readFileSync(path.join(ROOT, file), "utf8");
   for (const file of ["scripts/hosting/vibe64.sh", "scripts/hosting/local.sh", "scripts/hosting/store.sh", "scripts/hosting/lib/ubuntu.sh"]) {
     assert.doesNotMatch(read(file), /\/dev\/fuse|fusermount|host_fuse_tools/u, file);
   }
@@ -50,8 +51,7 @@ test("nothing needs FUSE: no host is asked for /dev/fuse, and nothing is mounted
 });
 
 test("nothing the install does the host's way is left outside the hosting script", () => {
-  const install = readFileSync(path.join(ROOT, "scripts/install-tools.sh"), "utf8");
-  assert.doesNotMatch(install, /apt-get|dpkg/u);
+  assert.doesNotMatch(read("scripts/install-tools.sh"), /apt-get|dpkg/u);
 });
 
 test("a host that lacks something stops with one plain sentence pointing at the README, then the error", () => {
@@ -229,29 +229,26 @@ test("where the computer allows namespaces, Mercbot uses its own unshare and the
   const trusted = mkdtempSync(path.join(os.tmpdir(), "mercbot-trusted-"));
   const shims = shimFolder({ unshare: "exit 0" });
   try {
-    const { status, stdout } = spawnSync("bash", ["-c", `. scripts/hosting/local.sh; PATH=${shims}:$PATH; host_check; echo "$MERCBOT_UNSHARE|\${MERCBOT_RUNSC-none}"`], {
-      cwd: ROOT, env: { ...process.env, MERCBOT_TRUSTED_DIR: trusted, MERCBOT_RUNSC: "" }, encoding: "utf8"
-    });
+    const { status, stdout } = bash(`. scripts/hosting/local.sh; PATH=${shims}:$PATH; host_check; echo "$MERCBOT_UNSHARE|\${MERCBOT_RUNSC-none}"`, { MERCBOT_TRUSTED_DIR: trusted, MERCBOT_RUNSC: "" });
     assert.equal(status, 0);
     assert.equal(stdout, `${shims}/unshare|\n`);
   } finally {
     rmSync(trusted, { recursive: true, force: true });
     rmSync(shims, { recursive: true, force: true });
   }
-  assert.ok(readFileSync(path.join(ROOT, "scripts/namespace.sh"), "utf8").includes('exec "$MERCBOT_UNSHARE" --user --map-root-user --mount -- "$@"'));
+  assert.ok(read("scripts/namespace.sh").includes('exec "$MERCBOT_UNSHARE" --user --map-root-user --mount -- "$@"'));
 });
 
 test("bots' computers and the speed script start their display the same way, without shared memory", async () => {
   const { xvfbArgs } = await import("../../packages/computer/src/server/computerManager.js");
   assert.deepEqual(xvfbArgs(93), [":93", "-screen", "0", "1280x800x24", "-nolisten", "tcp", "-extension", "MIT-SHM"]);
-  const script = readFileSync(path.join(ROOT, "scripts/measure-browser-speed.mjs"), "utf8");
-  assert.ok(script.includes('spawn(process.env.MERCBOT_XVFB || "Xvfb", xvfbArgs(display), { stdio: "ignore" })'));
+  assert.ok(read("scripts/measure-browser-speed.mjs").includes('spawn(process.env.MERCBOT_XVFB || "Xvfb", xvfbArgs(display), { stdio: "ignore" })'));
 });
 
 // A download is checked against a sum the repository pins, never one fetched beside it: a release whose files and
 // sums were both replaced would pass a check against its own sums (gVisor is the sandbox's boundary itself).
 test("every download the install makes is checked against a sum pinned in the script", () => {
-  const install = readFileSync(path.join(ROOT, "scripts/install-tools.sh"), "utf8");
+  const install = read("scripts/install-tools.sh");
   assert.doesNotMatch(install, /SHA256SUMS/u);
   const calls = install.split("\n").filter((line) => /^\s*fetch "/u.test(line));
   assert.equal(calls.length, 7, "rclone, an ArtCraft app, PdfCraft's command line, gVisor and Piper's three");
@@ -267,7 +264,7 @@ test("every download the install makes is checked against a sum pinned in the sc
 });
 
 test("the toolbox's Ubuntu base is checked against a sum pinned in the build script", () => {
-  const build = readFileSync(path.join(ROOT, "scripts/build-toolbox.sh"), "utf8");
+  const build = read("scripts/build-toolbox.sh");
   assert.doesNotMatch(build, /SHA256SUMS/u);
   assert.match(build, /^BASE_SHA="[0-9a-f]{64}"$/mu);
   assert.match(build, /^download "\$BOX\/downloads\/\$BASE" "\$BASE_SHA" "\$BASE_RELEASE\/\$BASE"$/mu);

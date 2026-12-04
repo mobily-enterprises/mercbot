@@ -6,7 +6,7 @@ import { checkAppWithIds, viewBody, withCopies } from "../shared/check.js";
 import { expandApp } from "../shared/library.js";
 import { isAppIcon } from "../shared/appIcons.js";
 import { scriptWrites } from "../shared/listParts.js";
-import { DEFAULT_THEME, checkTheme, appLook, effectiveTheme } from "../shared/theme/index.js";
+import { DEFAULT_THEME, HEX_COLOUR, checkTheme, appLook, effectiveTheme } from "../shared/theme/index.js";
 import { checkStyle } from "./appStyle.js";
 import { mapBots, mapViews, toNames, viewsIn } from "../shared/definitions.js";
 import { removeFieldFromApp, screenNames } from "../shared/removal.js";
@@ -19,7 +19,6 @@ import { asDrafted, createScriptDrafts } from "./scriptDrafts.js";
 import { versionGuide } from "./appBots.js";
 import { createBuilderOf } from "./appBuilder.js";
 
-const COLOR = /^#[0-9a-f]{6}$/iu;
 // How many versions a page of an app's version list holds.
 const VERSIONS_PAGE = 50;
 // What apps.get reads of a version: what it answers, never its scripts and guide (kept for restoring and bots' turns).
@@ -99,6 +98,15 @@ const forkOf = (appRows) => async (app, txOptions) => {
   await appRows.patch(String(app.id), { forkedAt: new Date().toISOString() }, { ...txOptions, returning: "none" });
 };
 
+/**
+ * The home's own row, held shared until the transaction ends, first in a transaction that locks or changes its apps,
+ * so it takes the rows in the order the home's delete does: the home, then what cascades from it. One that took an
+ * app first and its home last (publishing's audit row names the home) deadlocked with a delete of the home while its
+ * starter apps were being added (D-130). Now the delete waits for the transaction, or the transaction finds the home
+ * gone. Shared, so the home's other apps work goes on beside it.
+ */
+const holdHomeOf = (homes) => (txOptions) => homes.lock(homeIdOf(txOptions), { ...passedOn(txOptions), lockMode: "share" });
+
 /** The next version number of an app: its highest so far, plus one. */
 const nextNumberOf = (appVersions) => async (appId, txOptions) => {
   const [{ highest = null } = {}] = await appVersions.aggregate({ measures: { highest: { max: "number" } }, filters: { appId } }, txOptions);
@@ -175,9 +183,10 @@ const versionsAdder = ({ appRows, appVersions, auditEvents }) => async function 
 
 /**
  * A person's pinned apps in the home (theirs only: pins are the person's own rows there), the home's live ones of those
- * asked for, at most 8; their pins of removed apps stay after them, to come back with those apps (D-149).
+ * asked for, at most 8; their pins of removed apps stay after them, to come back with those apps (D-149). The home is
+ * held first (holdHome): the old pins are locked to go before the new ones name the home.
  */
-const pinsSetter = (appRows, appPins) => async function setPins(appIds = [], options) {
+const pinsSetter = (appRows, appPins, holdHome) => async function setPins(appIds = [], options) {
   const asked = [...new Set(Array.isArray(appIds) ? appIds : [])].filter((id) => typeof id === "string");
   // Of the apps asked for, the home's live ones.
   const known = new Set(asked.length
@@ -185,6 +194,7 @@ const pinsSetter = (appRows, appPins) => async function setPins(appIds = [], opt
     : []);
   const wanted = asked.filter((id) => known.has(id)).slice(0, 8);
   await appPins.withTransaction(options, async (txOptions) => {
+    await holdHome(txOptions);
     // The person's pins of removed apps stay, after these, to come back with them (D-149).
     const pinned = (await appPins.queryAll({ sort: ["position"] }, passedOn(txOptions))).map((pin) => pin.appId);
     const removed = pinned.length ? await appRows.queryAll({ filters: { id: pinned, retired: true }, fields: ["slug"] }, passedOn(txOptions)) : [];
@@ -235,21 +245,13 @@ function usedWithScreens({ app, slug, version, definition, changes, widened }) {
  */
 export function createApps({ resources, records, registry, anyapi, practices, notices, homes }) {
   const { apps: appRows, appVersions, appScripts, appPins, appSettings, appThemes, appFields, appTables, auditEvents, appJobs } = resources;
-  const scriptDrafts = createScriptDrafts({ appScripts, apps: appRows, appVersions });
+  const holdHome = holdHomeOf(homes);
+  const scriptDrafts = createScriptDrafts({ appScripts, apps: appRows, appVersions, holdHome });
   const templateApps = templateAppsOf(appRows);
   const fork = forkOf(appRows);
   const nextNumber = nextNumberOf(appVersions);
   const addVersions = versionsAdder({ appRows, appVersions, auditEvents });
   const derived = createDerivedDefinitions();
-
-  /**
-   * The home's own row, held shared until the transaction ends, first in a transaction that locks or changes its apps,
-   * so it takes the rows in the order the home's delete does: the home, then what cascades from it. One that took an
-   * app first and its home last (publishing's audit row names the home) deadlocked with a delete of the home while its
-   * starter apps were being added (D-130). Now the delete waits for the transaction, or the transaction finds the home
-   * gone. Shared, so the home's other apps work goes on beside it.
-   */
-  const holdHome = (txOptions) => homes.lock(homeIdOf(txOptions), { ...passedOn(txOptions), lockMode: "share" });
 
   /** What only an app does (a draft, publishing, public screens, scripts, a Builder chat): a view refuses it. */
   function notAView(app, what) {
@@ -316,7 +318,7 @@ export function createApps({ resources, records, registry, anyapi, practices, no
     // A picture from the app icons (APP_ICON_NAMES); one it doesn't know draws as "apps".
     const icon = isAppIcon(input.icon) ? input.icon : "apps";
     // Without a colour, the first of the app colours (Ink, src/theme/palettes.js), as the apps' look starts.
-    const color = COLOR.test(String(input.color || "")) ? input.color : DEFAULT_THEME.color;
+    const color = HEX_COLOUR.test(String(input.color || "")) ? input.color : DEFAULT_THEME.color;
     const base = ROUTE_NAMES.includes(slugFrom(name)) ? `${slugFrom(name)}-app` : slugFrom(name);
     const made = input.kind === "view"
       ? { kind: "view", madeByUserId: input.madeByUserId ?? null, madeByBotId: input.madeByBotId ?? null }
@@ -520,6 +522,7 @@ export function createApps({ resources, records, registry, anyapi, practices, no
    */
   async function restore(actor, slugOrId, versionId, { canManage = false } = {}, options) {
     return appRows.withTransaction(options, async (txOptions) => {
+      await holdHome(txOptions);
       const app = await find(slugOrId, txOptions);
       const { records: [old] } = await appVersions.query(
         { filters: { id: String(versionId ?? ""), appId: app.id, published: true }, page: { size: 1 } },
@@ -562,7 +565,7 @@ export function createApps({ resources, records, registry, anyapi, practices, no
     return { versions: listed, more: page.hasMore };
   }
 
-  const setPins = pinsSetter(appRows, appPins);
+  const setPins = pinsSetter(appRows, appPins, holdHome);
 
   // The home's Builder, which every home has (appBuilder.js, D-35, D-169).
   const builder = createBuilderOf({ appSettings, records, notices });
@@ -592,6 +595,8 @@ export function createApps({ resources, records, registry, anyapi, practices, no
     }
     const changed = await appSettings.withTransaction(options, async (txOptions) => {
       const before = await builder(txOptions);
+      // The home after that read (a home without its main bot makes it there, locking the home in a transaction of its own).
+      await holdHome(txOptions);
       await appSettings.createMany([{ builderBotId: String(bot.id) }], {
         ...txOptions,
         onConflict: { keys: ["workspaceId"], action: "merge" },
@@ -683,6 +688,7 @@ export function createApps({ resources, records, registry, anyapi, practices, no
    */
   async function removeField(actor, fieldId, options) {
     const result = await appFields.withTransaction(options, async (txOptions) => {
+      await holdHome(txOptions);
       const { field, table, uses } = await fieldUses(fieldId, txOptions);
       if (field.obsoleteAt) {
         throw new RegistryError(409, `${field.label} has already been removed.`, {
@@ -752,6 +758,7 @@ export function createApps({ resources, records, registry, anyapi, practices, no
     const problems = checkTheme(theme);
     if (problems.length) throw new RegistryError(400, problems.join(" "), { code: "apps_theme_invalid", params: { problems } });
     await appThemes.withTransaction(options, async (txOptions) => {
+      await holdHome(txOptions);
       await appThemes.createMany([{ theme }], { ...txOptions, onConflict: { keys: ["workspaceId"], action: "merge" }, returning: "none" });
       await audit({ actor, via: { kind: "app" }, action: "schema", changes: { homeTheme: { color: theme.color, mode: theme.mode } } }, txOptions);
     });
@@ -766,6 +773,7 @@ export function createApps({ resources, records, registry, anyapi, practices, no
     if (problems.length) throw new RegistryError(400, problems.join(" "), { code: "apps_theme_invalid", params: { problems } });
     const app = await find(slugOrId, options);
     await appRows.withTransaction(options, async (txOptions) => {
+      await holdHome(txOptions);
       await appRows.patch(app.id, { theme: clean && Object.keys(clean).length ? clean : null }, { ...txOptions, returning: "none" });
       await audit({ actor, via: { kind: "app", appId: app.id }, action: "schema", changes: { appTheme: { name: app.name, ...(clean || {}) } } }, txOptions);
     });
@@ -811,6 +819,7 @@ export function createApps({ resources, records, registry, anyapi, practices, no
     saveDraft,
     // The app's draft scripts (D-139): saved and taken away there, in the caller's transaction.
     scriptDrafts,
+    holdHome,
     markTemplate,
     templateApps,
     fork,

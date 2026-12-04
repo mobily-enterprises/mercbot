@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { cleanupStack } from "../support/cleanupStack.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 import { startFakeS3 } from "../support/fakeS3.mjs";
 import { startS3Bucket } from "../support/s3Bucket.mjs";
 import { serveFolder } from "../support/staticSite.mjs";
+import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { seal, vaultKey } from "../../packages/account/src/server/vaultCrypto.js";
-import { createFileStore } from "../../packages/files/src/server/fileStore.js";
 import { FILES_OWNS } from "../../packages/files/src/server/FilesFeature.js";
 import { createPages } from "../../packages/files/src/server/pages.js";
 import { WEBSITES_OWNS } from "../../packages/websites/src/server/WebsitesFeature.js";
@@ -31,9 +31,9 @@ const KEY_ID = `AKIA${randomBytes(6).toString("hex").toUpperCase()}`;
 
 async function homeWithBot(knex, userId, name) {
   const [home] = await knex("workspaces").insert({ slug: `${name}-${Date.now().toString(36)}`, name, owner_user_id: userId, is_personal: false }).returning("id");
-  const homeId = String(home.id ?? home);
+  const homeId = String(home.id);
   const [bot] = await knex("bots").insert({ made_by: userId, workspace_id: homeId, name: "Paige", color: "#1E86FC" }).returning("id");
-  return { homeId, botId: String(bot.id ?? bot) };
+  return { homeId, botId: String(bot.id) };
 }
 
 const refused = async (work) => work().then(() => null, (error) => ({ status: error.statusCode, code: error.code, message: error.message }));
@@ -41,17 +41,15 @@ const refused = async (work) => work().then(() => null, (error) => ({ status: er
 /** Everything the test needs: two homes with a bot each, their pages, the websites, and a folder for a site. */
 async function started(context, name) {
   const knex = await connectTestDatabase();
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), `mercbot-${name}-`));
+  const cleanup = cleanupStack(context);
+  cleanup.after(() => knex.destroy());
+  const dir = await tempFolder(cleanup, `mercbot-${name}-`);
   const userId = String((await knex("users").first())?.id);
   const home = await homeWithBot(knex, userId, name);
   const other = await homeWithBot(knex, userId, `${name}-elsewhere`);
-  context.after(async () => {
-    await knex("workspaces").whereIn("id", [home.homeId, other.homeId]).del();
-    await knex.destroy();
-    await fs.rm(dir, { recursive: true, force: true });
-  });
-  const store = createFileStore({ root: "", fallback: path.join(dir, "files"), ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
-  const { features } = await ownedHandles(knex, context, { "mercbot.files": FILES_OWNS, "mercbot.websites": WEBSITES_OWNS });
+  cleanup.after(() => knex("workspaces").whereIn("id", [home.homeId, other.homeId]).del());
+  const store = fileStoreIn(path.join(dir, "files"));
+  const { features } = await ownedHandles(knex, cleanup, { "mercbot.files": FILES_OWNS, "mercbot.websites": WEBSITES_OWNS });
   const pages = createPages({ store, ...features["mercbot.files"], env: {} });
   const env = { MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") };
   // The person runs this copy, so may choose a folder on its computer (websites.test.js has the refusal), and storage
@@ -176,7 +174,7 @@ test("a folder website: a page published, published again, followed as it moves 
 test("a folder's published pages moving together follow it in the same statements at 2 pages and at 40", async (context) => {
   const { knex, home, websites } = await started(context, "websites-batch");
   const [otto] = await knex("bots").insert({ made_by: (await knex("users").first()).id, workspace_id: home.homeId, name: "Otto", color: "#1E86FC" }).returning("id");
-  const ottoId = String(otto.id ?? otto);
+  const ottoId = String(otto.id);
   const rows = () => knex("page_publications").where({ workspace_id: home.homeId }).orderBy("id").select("bot_id", "path");
 
   /** The bot's folder of `count` published pages moved into Otto's folder, one gone on the way: the statements it took. */

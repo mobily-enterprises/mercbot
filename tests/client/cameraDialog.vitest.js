@@ -1,7 +1,8 @@
 import { h } from "vue";
 import { VIcon } from "vuetify/components";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { rendered } from "./ssrRendered.js";
+import { nextTurn } from "./settle.js";
+import { rendered, textOf } from "./ssrRendered.js";
 
 // Take a photo's dialog (D-230) when the camera can't start: its message says "Try again", so a Try again button stands
 // beside it and starts the camera again; and Switch camera wears a camera-switch icon, never the circling arrow that
@@ -23,10 +24,9 @@ function stubCamera() {
   });
 }
 const { default: MercbotCameraDialog } = await import("../../src/components/mercbot/MercbotCameraDialog.vue");
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 /** The button whose aria-label or words are `name`, as HTML. */
 const button = (html, name) => [...html.matchAll(/<button[\s\S]*?<\/button>/gu)].map(([found]) => found)
-  .find((found) => found.includes(`aria-label="${name}"`) || found.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim() === name) || "";
+  .find((found) => found.includes(`aria-label="${name}"`) || textOf(found) === name) || "";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -37,7 +37,7 @@ afterEach(() => {
 describe("the camera dialog when the camera can't start", () => {
   it("offers Try again beside its message, which starts the camera again", async () => {
     stubCamera();
-    const { html, setup } = await rendered(MercbotCameraDialog, { modelValue: true }, settle);
+    const { html, setup } = await rendered(MercbotCameraDialog, { modelValue: true }, nextTurn);
     expect(html).toContain("Your camera couldn't be started. Try again, or attach a photo you've already taken.");
     expect(button(html, "Try again")).not.toBe("");
     camera.refuse = null;
@@ -47,14 +47,14 @@ describe("the camera dialog when the camera can't start", () => {
 
   it("offers no Try again where the browser has no camera at all", async () => {
     vi.stubGlobal("navigator", {});
-    const { html } = await rendered(MercbotCameraDialog, { modelValue: true }, settle);
+    const { html } = await rendered(MercbotCameraDialog, { modelValue: true }, nextTurn);
     expect(html).toContain("This browser can't use a camera here.");
     expect(button(html, "Try again")).toBe("");
   });
 
   it("shows Switch camera with a camera-switch icon, not the refresh arrow", async () => {
     stubCamera();
-    const { html } = await rendered(MercbotCameraDialog, { modelValue: true }, settle);
+    const { html } = await rendered(MercbotCameraDialog, { modelValue: true }, nextTurn);
     const switching = button(html, "Switch camera");
     const refreshPath = (await rendered({ render: () => h(VIcon, { icon: "$refresh" }) })).html.match(/ d="([^"]+)"/u)?.[1];
     expect([switching !== "", Boolean(refreshPath)]).toEqual([true, true]);

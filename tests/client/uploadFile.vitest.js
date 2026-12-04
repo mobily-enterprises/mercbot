@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { uploadFile } from "../../src/components/apps/uploadFile.js";
+import { nextTurn } from "./settle.js";
 
 // A file going up (a record's file field, a public form's): sent as a form with the session's CSRF token, through
 // XMLHttpRequest, which tells how much has gone (fetch can't), so the field shows its percentage.
@@ -91,7 +92,7 @@ describe("a file going up, cancelled", () => {
     FakeUpload.held = true;
     const stop = new AbortController();
     const going = uploadFile("/x", file, { signal: stop.signal });
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await nextTurn();
     stop.abort();
     await expect(going).rejects.toMatchObject({ message: "Cancelled.", cancelled: true });
   });

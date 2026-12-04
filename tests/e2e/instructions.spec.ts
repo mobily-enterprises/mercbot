@@ -1,6 +1,4 @@
-import path from "node:path";
-import type { TestInfo } from "@playwright/test";
-import { deleteBot, expect, expectRefusal, HOME, homeApi, makeBot, openShell, shell, test, type MadeBot, type Page, keepShot } from "./harness";
+import { deleteBot, expect, expectRefusal, HOME, homeApi, makeBot, openShell, say, shell, shotPath, test, type MadeBot, type Page, keepShot } from "./harness";
 
 // A bot's Instructions (D-98): in the Details of its card (beside its direct chat, D-112), the template it
 // points at (read-only, with Change template) and its own additions, which the bot also changes on a card in a chat
@@ -14,8 +12,6 @@ test.use({ apiGuard: true });
 
 const card = (page: Page, bot: MadeBot) => shell.details(page, `${bot.name}'s card`);
 const additions = (page: Page, bot: MadeBot) => card(page, bot).getByRole("button", { name: "Edit additions" });
-/** Where a screenshot goes: SHOTS_DIR when a run collects them, else the test's own output folder. */
-const shot = (info: TestInfo, name: string) => (process.env.SHOTS_DIR ? path.join(process.env.SHOTS_DIR, name) : info.outputPath(name));
 
 /** The bot's card, from its direct chat's details, at its Details tab. */
 async function showCard(page: Page, bot: MadeBot) {
@@ -28,15 +24,6 @@ async function showCard(page: Page, bot: MadeBot) {
 async function openDetails(page: Page, bot: MadeBot) {
   await openShell(page, `?chat=${bot.chatId}`);
   await showCard(page, bot);
-}
-
-/** Sends `text` in the bot's direct chat and resolves once the bot's reply is in. */
-async function say(page: Page, bot: MadeBot, text: string) {
-  const composer = shell.chat(page).getByRole("textbox", { name: `Message ${bot.name}` });
-  const replied = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname.endsWith(`/chats/${bot.chatId}/reply`));
-  await composer.fill(text);
-  await composer.press("Enter");
-  await replied;
 }
 
 test("Details shows the bot's template read-only and its additions, which are saved, kept, read by every reply, and changed on a card", async ({ page }) => {
@@ -163,22 +150,22 @@ test("Instructions, the tag and Change template look like the rest of the app, o
         await expect(panel.getByRole("button", { name: "Template meals from Mercbot's library, with additions. Open its instructions" })).toBeVisible();
         const box = await panel.boundingBox();
         expect(box && box.x >= 0 && box.x + box.width <= width + 1, `the card fits the ${device}'s width`).toBe(true);
-        await keepShot(page, shot(info, `instructions-${device}-${scheme}.png`));
+        await keepShot(page, shotPath(info, `instructions-${device}-${scheme}.png`));
         await additions(page, bot).click();
         await panel.getByRole("button", { name: "Save" }).scrollIntoViewIfNeeded();
-        await keepShot(page, shot(info, `instructions-editing-${device}-${scheme}.png`));
+        await keepShot(page, shotPath(info, `instructions-editing-${device}-${scheme}.png`));
         await panel.getByRole("button", { name: "Cancel" }).click();
         await panel.getByRole("button", { name: "Change template" }).click();
         const dialog = page.getByRole("dialog", { name: `Change ${bot.name}'s template` });
         await expect(dialog.locator("[data-template-entry]").first()).toBeVisible();
-        await keepShot(page, shot(info, `change-template-picker-${device}-${scheme}.png`));
+        await keepShot(page, shotPath(info, `change-template-picker-${device}-${scheme}.png`));
         await dialog.getByRole("searchbox", { name: "Search templates" }).fill("bills");
         await dialog.locator("[data-template-entry]").first().click();
         await expect(dialog.getByText("Its instructions", { exact: true })).toBeVisible();
         // The confirm slides in over the picker, which fades out: the shot is of where they settle.
         await expect(dialog.locator(".mb-ctemp__picker")).toHaveCSS("opacity", "0");
         await expect(dialog.locator(".mb-ctemp__step")).toHaveCSS("opacity", "1");
-        await keepShot(page, shot(info, `change-template-confirm-${device}-${scheme}.png`));
+        await keepShot(page, shotPath(info, `change-template-confirm-${device}-${scheme}.png`));
         await page.keyboard.press("Escape");
         await page.keyboard.press("Escape");
         await expect(dialog).toBeHidden();
@@ -190,13 +177,13 @@ test("Instructions, the tag and Change template look like the rest of the app, o
     await say(page, bot, "Change your additions to: We're vegetarian.\nKeep the shopping list grouped by aisle.");
     const choice = shell.chat(page).locator(".mb-choice").filter({ hasText: "Shall I change my additions to this?" });
     await expect(choice).toBeVisible();
-    await keepShot(choice, shot(info, "additions-card-desktop-light.png"));
+    await keepShot(choice, shotPath(info, "additions-card-desktop-light.png"));
     await page.emulateMedia({ colorScheme: "dark" });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
     await expect(choice).toBeVisible();
     await choice.scrollIntoViewIfNeeded();
-    await keepShot(page, shot(info, "additions-card-phone-dark.png"));
+    await keepShot(page, shotPath(info, "additions-card-phone-dark.png"));
   } finally {
     await deleteBot(page, bot.id);
   }

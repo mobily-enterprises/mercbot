@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { promiseSteps } from "./settle.js";
 
 // A spreadsheet import (D-35) is checked page by page (500 rows each) before anything is written: the checks go 3 at a
 // time, so a file of 2,500 rows waits for 2 rounds of checks, not 5 one after another (Speed pass, A-4), and their errors
@@ -21,9 +22,6 @@ vi.mock("../../src/components/apps/appsApi.js", () => ({
 }));
 const { importRows } = await import("../../src/components/apps/sheets.js");
 
-const flush = async () => {
-  for (let tick = 0; tick < 10; tick += 1) await Promise.resolve();
-};
 const columns = [{ id: "f1", key: "name", label: "Name", type: "text", options: {} }];
 
 describe("a spreadsheet import's checks", () => {
@@ -35,7 +33,7 @@ describe("a spreadsheet import's checks", () => {
       rounds += 1;
       const answers = world.waiting.splice(0);
       answers.reverse().forEach((answer) => answer());
-      await flush();
+      await promiseSteps();
     }
     expect([await done, rounds, world.most, world.written]).toEqual([{ imported: 0, errors: ["Row 2: no name", "Row 1002: no name", "Row 2002: no name"] }, 2, 3, 0]);
   });

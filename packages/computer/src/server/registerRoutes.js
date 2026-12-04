@@ -1,6 +1,7 @@
 import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
+import { CHAT_ARCHIVED } from "@local/files/chat-archived";
 import { appFor } from "@local/files/office-apps";
-import { hasPermission } from "@jskit-ai/kernel/shared/support";
+import { managesHome } from "@local/account/manages-home";
 import { checkRouteVisibility } from "@jskit-ai/kernel/shared/support/visibility";
 
 const ID = /^\d+$/u;
@@ -62,7 +63,7 @@ export function registerRoutes(http, { computer, files, records, streams, meter 
    */
   function refusedWhileArchived(found, reply) {
     if (!found?.archived) return false;
-    reply.code(409).send({ error: "This chat is archived. Unarchive it to continue.", code: "bots_chat_archived" });
+    reply.code(CHAT_ARCHIVED.status).send({ error: CHAT_ARCHIVED.message, code: CHAT_ARCHIVED.code });
     return true;
   }
 
@@ -160,7 +161,7 @@ export function registerRoutes(http, { computer, files, records, streams, meter 
     if (!computerId || refusedWhileArchived(found, reply)) return;
     const chat = await chats.get(found.chatId, await request.callOptions());
     const starter = chat.direct_user_id ?? chat.made_by;
-    if (!(starter != null && String(starter) === String(request.user.id)) && !hasPermission(request.permissions, "workspace.settings.update")) {
+    if (!(starter != null && String(starter) === String(request.user.id)) && !managesHome(request)) {
       reply.code(403).send({
         error: "Only the person who started this chat and the home's owners and admins can reset its computer.",
         code: "computer_reset_forbidden"

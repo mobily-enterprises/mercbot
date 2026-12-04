@@ -8,8 +8,6 @@ import { FIELD_REFERENCE, showValue } from "./appRuntime.js";
 // (100 records unless the query's limit says), and one with more says so, as a list does: "The first 100 of 250." A
 // calendar's or timeline's page is of the days it shows (showDays), when only such parts read its query.
 
-export { addDay, daysApart, mondayOf } from "./partDays.js";
-
 /**
  * @param {{ node: Record<string, any>, path: string }} props the part's
  * @param {import("../../types.js").ScreenRuntime} runtime

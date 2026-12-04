@@ -5,6 +5,8 @@ import { setCurrentHome } from "../../src/components/mercbot/homeApi.js";
 import { useArchivedChats } from "../../src/components/mercbot/useArchivedChats.js";
 import { useChatEvents } from "../../src/components/mercbot/useChatEvents.js";
 import { useChatMessages } from "../../src/components/mercbot/useChatMessages.js";
+import { nextTurn } from "./settle.js";
+import { FakeEvents } from "./fakeEvents.js";
 
 // What the open page reads when one send's news comes (D-15, Speed pass): the person's message, then the bot's reply,
 // each told as news of the chat's messages. The chat open here, with its messages loaded, reads only what changed
@@ -44,25 +46,9 @@ vi.mock("../../src/components/mercbot/homesApi.js", async () => {
   return { homeChanges: vueRef(0), useHomes: () => ({ current: vueRef(null), load: async () => {} }) };
 });
 
-class FakeEvents {
-  static opened = [];
-  constructor() {
-    this.handlers = new Map();
-    FakeEvents.opened.push(this);
-  }
-  addEventListener(type, handler) {
-    this.handlers.set(type, handler);
-  }
-  close() {}
-  send(type, data) {
-    this.handlers.get(type)({ data: JSON.stringify(data) });
-  }
-}
 vi.stubGlobal("EventSource", FakeEvents);
 
 const said = (id, role, text) => ({ id: String(id), kind: "text", role, body: { text }, createdAt: `2026-12-03T10:00:0${id}.000Z` });
-/** What the news started finishes. */
-const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** The shell's page with chat 4 open and its messages loaded, listening to its news. */
 async function openChat() {
@@ -100,11 +86,11 @@ describe("one send's news in the chat open here (D-15)", () => {
 
     world.messages.push(said(2, "user", "What's for dinner?"));
     events.send("messages", { chatId: 4 });
-    await settled();
+    await nextTurn();
     world.messages.push(said(3, "bot", "Risotto."));
     world.place = { unread: true };
     events.send("messages", { chatId: 4 });
-    await settled();
+    await nextTurn();
 
     expect(world.requests).toEqual([
       "GET /api/w/rossi/chats/4/messages?since=1&chat=1",

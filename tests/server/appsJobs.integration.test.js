@@ -36,7 +36,7 @@ test("each queued task runs once across servers", async (context) => {
   const other = knexLib(config);
   const userId = (await knex("users").first())?.id;
   const [home] = await knex("workspaces").insert({ slug: `apps-jobs-${Date.now()}`, name: "Jobs test", owner_user_id: userId, is_personal: false }).returning("id");
-  const workspaceId = home.id ?? home;
+  const workspaceId = home.id;
   const [bot] = await knex("bots").insert({ made_by: userId, workspace_id: workspaceId, name: "Tess", color: "#1E86FC" }).returning("id");
   // Newest first: the records go before the home and the connections.
   const cleanup = cleanupStack(context);
@@ -44,8 +44,8 @@ test("each queued task runs once across servers", async (context) => {
     await knex("workspaces").where({ id: workspaceId }).del();
     await Promise.all([knex.destroy(), other.destroy()]);
   });
-  const rows = Array.from({ length: 12 }, (_, index) => ({ workspace_id: workspaceId, kind: "handoff", bot_id: bot.id ?? bot, user_id: userId, title: `Task ${index}`, prompt: index === 5 ? "fail" : "ok" }));
-  const ids = (await knex("app_jobs").insert(rows).returning("id")).map((row) => String(row.id ?? row));
+  const rows = Array.from({ length: 12 }, (_, index) => ({ workspace_id: workspaceId, kind: "handoff", bot_id: bot.id, user_id: userId, title: `Task ${index}`, prompt: index === 5 ? "fail" : "ok" }));
+  const ids = (await knex("app_jobs").insert(rows).returning("id")).map((row) => String(row.id));
 
   const ran = [];
   const run = async (job) => {

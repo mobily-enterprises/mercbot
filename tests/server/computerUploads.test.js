@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, readdir, readFile, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { __testables } from "../../packages/computer/src/server/computers.js";
-import { createFileStore } from "../../packages/files/src/server/fileStore.js";
+import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
 
 const { browserFile } = __testables;
 
@@ -15,9 +14,8 @@ const { browserFile } = __testables;
 
 /** A chat's files on a volume of the test's own, and the computer's shared folder (/io in its sandbox). */
 async function chatComputer(context) {
-  const volume = await mkdtemp(path.join(os.tmpdir(), "mb-uploads-"));
-  context.after(() => rm(volume, { recursive: true, force: true }));
-  const store = createFileStore({ root: "", fallback: volume, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  const volume = await tempFolder(context, "mb-uploads-");
+  const store = fileStoreIn(volume);
   const place = { workspaceId: "3", chatId: "7", chatKind: "public" };
   const dirs = await store.prepare(store.placeFor({ homeId: "3", chatId: "7", chatKind: "public" }));
   const io = path.join(volume, "io");

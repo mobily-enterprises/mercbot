@@ -10,8 +10,14 @@ import { PIECE_FIELDS, PIECE_ROW_FORMULAS } from "./library.js";
 const parser = new Environment({ unlistedVariablesAreDyn: true });
 const PAGE_NAMES = new Set(["state", "params", "data", "row", "form", "user", "today", "now", "visitor", "me", "input"]);
 const FORM_EXTRAS = new Set(["valid", "changed", "values"]);
+// The parts whose lines, checkbox and steps are over their rows (D-167, listParts.js).
+const ROW_PARTS = new Set(["list", "chips", "cards", "gallery", "feed"]);
 /** A plain object: what definitions, written by a model, hold where an object belongs. */
 export const isObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+/** A part's reference to one of its screen's data queries, "=data.<name>": its first group is the query's name. */
+export const DATA_REFERENCE = /^=data\.(\w+)$/u;
+/** The field a form's entry shows: its key, or `{ field, … }`'s. */
+export const formFieldKey = (entry) => (typeof entry === "string" ? entry : entry?.field);
 
 /**
  * A copy of a definition to convert in place, in which no object or list is in two places: a definition made in code
@@ -154,9 +160,12 @@ function convertDefinition(definition, map) {
   const out = ownCopy(definition || {});
   // Definitions come from a model: anything of the wrong shape is walked past, and the save check reports it.
   const listOf = (value) => (Array.isArray(value) ? value : []);
-  const entriesOf = (value) => (value && typeof value === "object" && !Array.isArray(value) ? Object.entries(value) : []);
+  const entriesOf = (value) => (isObject(value) ? Object.entries(value) : []);
   const formula = (value, scope, path) =>
     isFormula(value) ? rewriteFormula(value, scope, map, (message) => errors.push({ path, message })) : value;
+  /** An object of formulas (a piece's focus, chip or life), each converted at its own key. */
+  const formulasOf = (object, scope, path) =>
+    Object.fromEntries(Object.entries(object).map(([key, value]) => [key, formula(value, scope, `${path}.${key}`)]));
   const table = (name, path) => {
     const result = map.convertTable(name);
     if (result === null) errors.push({ path, message: map.unknownTable(name) });
@@ -253,6 +262,7 @@ function convertDefinition(definition, map) {
 
     const node = (item, scope, path) => {
       if (!item || typeof item !== "object") return;
+      const rowParts = ROW_PARTS.has(item.type); // their steps are converted with their row formulas
       let inner = scope;
       if (item.type === "table") inner = { ...scope, row: queryTable(item.rows, "list") };
       if (item.type === "form" && item.table) {
@@ -282,7 +292,7 @@ function convertDefinition(definition, map) {
         inner = { ...scope, row: target };
         const over = (value, at) => formula(value, inner, at);
         for (const key of ["title", "subtitle", "image"]) if (item[key] !== undefined) item[key] = over(item[key], `${path}.${key}`);
-        if (isObject(item.focus)) item.focus = Object.fromEntries(Object.entries(item.focus).map(([key, value]) => [key, over(value, `${path}.focus.${key}`)]));
+        if (isObject(item.focus)) item.focus = formulasOf(item.focus, inner, `${path}.focus`);
         // Its own bar actions' steps and showIf run on the shown record, as a row's do.
         listOf(item.actions).forEach((action, index) => {
           if (!isObject(action)) return;
@@ -290,7 +300,7 @@ function convertDefinition(definition, map) {
           if (action.showIf !== undefined) action.showIf = over(action.showIf, `${path}.actions[${index}].showIf`);
         });
         for (const list of ["chips", "notices"]) {
-          if (Array.isArray(item[list])) item[list] = item[list].map((entry, index) => (isObject(entry) ? Object.fromEntries(Object.entries(entry).map(([key, value]) => [key, over(value, `${path}.${list}[${index}].${key}`)])) : entry));
+          if (Array.isArray(item[list])) item[list] = item[list].map((entry, index) => (isObject(entry) ? formulasOf(entry, inner, `${path}.${list}[${index}]`) : entry));
         }
         if (Array.isArray(item.edit)) {
           item.edit = item.edit.map((entry, index) => (typeof entry === "string"
@@ -318,8 +328,8 @@ function convertDefinition(definition, map) {
           for (const key of ["do", "undo"]) steps(item.tick[key], inner, `${path}.tick.${key}`);
         }
         if (isObject(item.preset)) item.preset = mapValues(item.preset, target, scope, `${path}.preset`);
-        if (isObject(item.chip)) item.chip = Object.fromEntries(Object.entries(item.chip).map(([key, value]) => [key, formula(value, inner, `${path}.chip.${key}`)]));
-        if (isObject(item.life)) item.life = Object.fromEntries(Object.entries(item.life).map(([key, value]) => [key, formula(value, inner, `${path}.life.${key}`)]));
+        if (isObject(item.chip)) item.chip = formulasOf(item.chip, inner, `${path}.chip`);
+        if (isObject(item.life)) item.life = formulasOf(item.life, inner, `${path}.life`);
         if (isObject(item.rows?.input)) for (const key of Object.keys(item.rows.input)) item.rows.input[key] = formula(item.rows.input[key], scope, `${path}.rows.input.${key}`);
         for (const key of PIECE_FIELDS) {
           if (typeof item[key] !== "string") continue;
@@ -327,7 +337,7 @@ function convertDefinition(definition, map) {
           item[key] = sign + field(target, item[key].slice(sign.length), `${path}.${key}`);
         }
         for (const key of PIECE_ROW_FORMULAS) if (item[key] !== undefined) item[key] = formula(item[key], inner, `${path}.${key}`);
-      } else if (item.type === "list" || item.type === "chips" || ["cards", "gallery", "feed"].includes(item.type)) {
+      } else if (rowParts) {
         // A list's or chips' lines, checkbox and steps are over the row (D-167, listParts.js).
         inner = { ...scope, row: queryTable(item.rows, "list") };
         mapRowFormulas(item, (value, place) => formula(value, inner, `${path}.${place}`));
@@ -350,7 +360,7 @@ function convertDefinition(definition, map) {
           continue;
         }
         if (item.type === "lines" && key === "preset") continue;
-        if ((item.type === "list" || item.type === "chips" || ["cards", "gallery", "feed"].includes(item.type)) && key !== "rows") continue;
+        if (rowParts && key !== "rows") continue;
         if (item.type === "records" && ["from", "where", "rows", "life", "preset", "chip", ...PIECE_FIELDS, ...PIECE_ROW_FORMULAS].includes(key)) continue;
         if (item.type === "record") continue; // converted above
         if (BOARD_FIELDS[item.type] && ["title", "subtitle", ...BOARD_FIELDS[item.type]].includes(key)) continue;
@@ -375,7 +385,6 @@ function convertDefinition(definition, map) {
           return next;
         });
       }
-      const rowParts = item.type === "list" || item.type === "chips" || ["cards", "gallery", "feed"].includes(item.type); // their steps are converted above
       if (!rowParts) steps(item.do, scope, `${path}.do`);
       steps(item.onRowClick, inner, `${path}.onRowClick`);
       steps(item.onClick, inner, `${path}.onClick`);

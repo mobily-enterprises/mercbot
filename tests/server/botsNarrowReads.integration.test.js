@@ -4,7 +4,8 @@ import test from "node:test";
 import { registerRoutes as registerComputerRoutes } from "../../packages/computer/src/server/registerRoutes.js";
 import { registerRoutes as registerFileRoutes } from "../../packages/files/src/server/registerRoutes.js";
 import { memberOptions, startBotRecords } from "../support/botRecords.mjs";
-import { queriesDuring } from "../support/queryCount.mjs";
+import { queriesDuring, rowsFrom } from "../support/queryCount.mjs";
+import { callRoute, registeredRoutes } from "../support/routeStandIn.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 // Reads that ask the database for the rows they use, against the disposable test database: a chat's computer reads
@@ -15,22 +16,6 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
-/** How many rows the database sends back, while `work` runs, for the statements that read `table`. */
-async function rowsFrom(knex, table, work) {
-  const reads = new RegExp(`from "${table}"`, "u");
-  let rows = 0;
-  const counted = (response, query) => {
-    if (reads.test(String(query?.sql || ""))) rows += Array.isArray(response) ? response.length : response?.rows?.length ?? 0;
-  };
-  knex.on("query-response", counted);
-  try {
-    await work();
-  } finally {
-    knex.removeListener("query-response", counted);
-  }
-  return rows;
-}
-
 /** A home of its own the test person owns, their request's options in it, and a way to add bots to it. */
 async function setup(context) {
   const knex = await connectTestDatabase();
@@ -38,7 +23,7 @@ async function setup(context) {
   const [home] = await knex("workspaces")
     .insert({ slug: `narrow-${randomBytes(6).toString("hex")}`, name: "Narrow reads", owner_user_id: userId, is_personal: false })
     .returning("id");
-  const homeId = String(home.id ?? home);
+  const homeId = String(home.id);
   await knex("workspace_memberships").insert({ workspace_id: homeId, user_id: userId, role_sid: "owner", status: "active" });
   context.after(async () => {
     await knex("conversations").where({ workspace_id: homeId }).del();
@@ -54,7 +39,7 @@ async function setup(context) {
   const chatsWith = async (member, count) => {
     const chats = (await knex("conversations")
       .insert(Array.from({ length: count }, (_, index) => ({ workspace_id: homeId, kind: "public", title: `Chat ${index}`, made_by: userId })))
-      .returning("id")).map((row) => String(row.id ?? row));
+      .returning("id")).map((row) => String(row.id));
     await knex("chat_people").insert(chats.map((id) => ({ workspace_id: homeId, conversation_id: id, user_id: userId })));
     await knex("chat_bots").insert(chats.map((id) => ({ workspace_id: homeId, conversation_id: id, bot_id: member.id, position: 0 })));
     return chats;
@@ -64,25 +49,9 @@ async function setup(context) {
 
 /** A route registered by `register`, called as a request in the home with `options`: its answer. */
 function routeOf(register, key, options) {
-  const routes = new Map();
-  register({ router: { register: (method, path, _options, handler) => routes.set(`${method} ${path}`, handler) } });
-  const handler = routes.get(key);
-  assert.ok(handler, `${key} is a route`);
-  return async (params, query = {}) => {
-    const answer = {};
-    const reply = {
-      code(status) {
-        answer.status = status;
-        return reply;
-      },
-      send(sent) {
-        answer.body = sent;
-        return reply;
-      }
-    };
-    await handler({ params, query, callOptions: async () => options }, reply);
-    return answer;
-  };
+  const route = registeredRoutes(register).get(key);
+  assert.ok(route, `${key} is a route`);
+  return (params, query = {}) => callRoute(route.handler, { params, query, callOptions: async () => options });
 }
 
 test("a chat's computer is found by the chat in the address, reading that chat's row and not every chat of the home", async (context) => {
@@ -91,7 +60,7 @@ test("a chat's computer is found by the chat in the address, reading that chat's
   const chats = await chatsWith(busy, 30);
   // A private chat of someone else's in the same home: as if it weren't there.
   const [theirs] = (await knex("conversations").insert({ workspace_id: (await knex("conversations").where({ id: chats[0] }).first()).workspace_id, kind: "private", title: "Theirs" })
-    .returning("id")).map((row) => String(row.id ?? row));
+    .returning("id")).map((row) => String(row.id));
   const status = routeOf(
     (http) => registerComputerRoutes(http, {
       computer: { status: async (computerId) => ({ state: "asleep", computerId }) },

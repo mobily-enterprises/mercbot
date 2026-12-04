@@ -46,7 +46,7 @@ test("calculated fields and named formulas", async (context) => {
   const { apps, userId, workspaceId, options: call } = home;
   const { registry, gate, runtime } = apps;
   const [bot] = await knex("bots").insert({ made_by: userId, workspace_id: workspaceId, name: "Builder", color: "#1E86FC" }).returning("id");
-  const botId = bot.id ?? bot;
+  const botId = bot.id;
   cleanup.after(() => knex("bots").where({ id: botId }).del());
   const builder = buildAppTools({ apps, directory: records.directory, call, botId, conversationId: null, userId: null, isBuilder: true, skillsRead: READ_GUIDE, after: [], attempted: [], via: null });
   const run = (tool, input) => tool.execute(input, {});
@@ -75,7 +75,6 @@ test("calculated fields and named formulas", async (context) => {
   });
 
   await context.test("a calculated field's mistakes come back precisely, and nothing is made", async () => {
-    // Its mistakes come back precisely, and nothing is made.
     const cycle = await run(builder.tableCreate, { key: "cycles", fields: [{ key: "a", type: "number", formula: "=b + 1.0" }, { key: "b", type: "number", formula: "=a * 2.0" }] });
     assert.equal(cycle.error, "a: a can't be worked out from itself: a → b → a.");
     assert.equal((await registry.loadTables(call)).some((table) => table.key === "cycles"), false);
@@ -87,7 +86,6 @@ test("calculated fields and named formulas", async (context) => {
   });
 
   await context.test("a record's calculated values are worked out on every read, never set", async () => {
-    // Records: the calculated values are worked out on every read, never set.
     mug = await run(builder.dataCreate, { table: "orders", values: { item: "Mug", price: 1250, quantity: 4 } });
     assert.deepEqual([mug.record.total, mug.record.big, mug.record.net], [5000, false, 4167]);
     assert.equal((await run(builder.dataCreate, { table: "orders", values: { item: "Desk", total: 1 } })).error, "Total is calculated from the record's other fields, so it can't be set.");
@@ -99,7 +97,6 @@ test("calculated fields and named formulas", async (context) => {
   });
 
   await context.test("totals of a calculated field are worked out from the records, and grouping by one is refused", async () => {
-    // Totals of a calculated field are worked out from the records; grouping by one is refused.
     const byItem = await gate.totals(data, "orders", { groupBy: id("item"), measure: "sum", field: id("total") });
     assert.deepEqual(byItem.map((row) => [row.key, row.count, row.total]), [["Desk", 1, 25000], ["Mug", 1, 12500]]);
     assert.deepEqual(await gate.grandTotal(data, "orders", { measure: "avg", field: id("total") }), { count: 2, total: 18750 });
@@ -107,7 +104,6 @@ test("calculated fields and named formulas", async (context) => {
   });
 
   await context.test("the bots' tools say what a calculated field is, and filter and sort by an arithmetic one (D-140)", async () => {
-    // The bots' tools say what a calculated field is; a calculated number that is arithmetic filters and sorts (D-140).
     const tables = await run(builder.dataTables, {});
     const totalField = tables.tables.find((table) => table.table === "orders").fields.find((field) => field.name === "total");
     assert.deepEqual(totalField, { name: "total", label: "Total", type: "money", calculated: "=price * quantity" });
@@ -117,7 +113,6 @@ test("calculated fields and named formulas", async (context) => {
   });
 
   await context.test("a changed formula shows at once; a cycle or a stored field is refused", async () => {
-    // A changed formula shows at once; a cycle or a stored field is refused.
     assert.equal((await run(builder.fieldFormula, { table: "orders", field: "total", formula: "=price * quantity * 1.1" })).status, "changed");
     assert.equal((await gate.get(data, "orders", mug.record.id))[id("total")], 13750);
     assert.equal((await run(builder.fieldFormula, { table: "orders", field: "total", formula: "=net * 1.2" })).error, "total: total can't be worked out from itself: total → net → total.");
@@ -158,7 +153,6 @@ test("calculated fields and named formulas", async (context) => {
   });
 
   await context.test("removing a field a calculated one uses says so, and it shows nothing until its formula changes", async () => {
-    // Removing a field it's worked out from: the removal says so, and it shows nothing until its formula changes.
     const impact = await apps.apps.fieldImpact(id("price"), call);
     assert.deepEqual(impact.calculated.map((field) => field.key).sort(), ["big", "net", "total"]);
     await apps.apps.removeField(person, id("price"), call);

@@ -1,9 +1,5 @@
-import { createSSRApp, h } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
+import { rendered } from "./ssrRendered.js";
 import { icons as MERCBOT_ICON_PATHS } from "../../src/theme/icons.js";
 
 // The chat panel's short pill at its foot: a step done shows with a tick, read out politely; something that didn't work
@@ -30,10 +26,7 @@ const CHAT = { id: "9", kind: "private", title: "Kitchen", everyone: false, dire
 
 async function toastFor(...said) {
   const props = { chat: CHAT, messages: [], me: "1", columnWidth: 640, loadOlder: async () => {}, findOlder: async () => ({}), loadThrough: async () => {} };
-  const app = createSSRApp({ render: () => h(MercbotChatPanel, props) });
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  app.mixin({ serverPrefetch() { if (this.$.type === MercbotChatPanel) this.$.setupState.showToast(...said); } });
-  const html = (await renderToString(app)).replaceAll("&#39;", "'");
+  const { html } = await rendered(MercbotChatPanel, props, (panel) => panel.showToast(...said));
   return /<div class="mb-toast[^"]*"[^>]*>[\s\S]*?<\/button><\/div>/u.exec(html)?.[0] ?? "";
 }
 

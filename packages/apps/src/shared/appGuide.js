@@ -1,3 +1,4 @@
+import { formFieldKey } from "./definitions.js";
 import { runningScreen } from "./library.js";
 import { stepWords } from "./appTests.js";
 import { checkboxUndo } from "./listParts.js";
@@ -118,7 +119,7 @@ const helperWords = (item) => `${item?.suffix ? `, in ${item.suffix}` : ""}${ite
 
 /** A form's fields, by label and key, with each one's unit and hint. */
 const formFields = (fields) => [].concat(fields || []).map((field) => {
-  const key = typeof field === "string" ? field : field?.field;
+  const key = formFieldKey(field);
   const label = typeof field === "object" && field?.label ? `${field.label} ` : "";
   return `${label}(${key}${typeof field === "object" ? helperWords(field) : ""})`;
 }).join(", ");

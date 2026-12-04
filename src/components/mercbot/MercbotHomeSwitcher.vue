@@ -148,7 +148,6 @@ function startNewHome() {
 .mb-home__tile--small {
   width: 24px;
   height: 24px;
-  border-radius: 8px;
   font-size: 12px;
 }
 

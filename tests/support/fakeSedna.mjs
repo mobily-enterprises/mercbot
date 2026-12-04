@@ -122,7 +122,9 @@ const asContact = (contact) => ({
 /**
  * Starts the stand-in on 127.0.0.1. `close()` stops it.
  * @returns {Promise<{ url: string, tenant: string, clientId: string, clientSecret: string, state: object, requests: object[],
- *   users: object[], close: () => Promise<void> }>}
+ *   users: object[], sent: object[], changes: object[], messages: object[], contacts: object[], jobs: object[],
+ *   assignments: Map<string, string[]>, addUsers: (count: number) => void, receive: (mail?: object) => string,
+ *   close: () => Promise<void> }>}
  */
 export async function startFakeSedna() {
   const keys = new Map();

@@ -1,11 +1,11 @@
 import { ref } from "vue";
 import { describe, expect, it } from "vitest";
+import AccountSettingsPreferencesSection from "../../src/components/account/settings/AccountSettingsPreferencesSection.vue";
 import { rendered } from "./ssrRendered.js";
 
 // Account details → Preferences keeps the preferences Settings doesn't have (language, time zone, formats, currency,
 // avatar size); the theme and the accent colour are Settings → General → Appearance's, so they aren't here twice (UX
 // pass, SR-Q1). The account settings runtime is a stand-in holding the fixed lists.
-const { default: AccountSettingsPreferencesSection } = await import("../../src/components/account/settings/AccountSettingsPreferencesSection.vue");
 
 const runtime = {
   preferences: {

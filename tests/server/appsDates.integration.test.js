@@ -9,6 +9,8 @@ assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a dispos
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const todayIn = (zone) => new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+/** Kiribati's time zone, or American Samoa's while Kiribati's day is UTC's: a zone whose day differs from UTC's now. */
+const zoneOffUtcDay = () => (todayIn("Pacific/Kiritimati") === todayIn("UTC") ? "Pacific/Pago_Pago" : "Pacific/Kiritimati");
 
 test("the home's time zone: who sets it, today in a filter, and totals by month", async (context) => {
   const home = await appsHome(context, { slug: "apps-dates" });
@@ -91,7 +93,7 @@ test("a script's today() is the day in the home's time zone, and its tests give 
   const { options, userId } = home;
   const { apps, scripts, homeZone } = home.apps;
   const person = { type: "person", id: userId, name: "Pat" };
-  const zone = todayIn("Pacific/Kiritimati") === todayIn("UTC") ? "Pacific/Pago_Pago" : "Pacific/Kiritimati";
+  const zone = zoneOffUtcDay();
   assert.notEqual(todayIn(zone), todayIn("UTC"), `${zone} is on another day than UTC`);
   await homeZone.chooseZone(person, zone, options);
   await apps.createApp(person, { name: "Days" }, options);
@@ -140,7 +142,7 @@ test("the Activity tab's From and To pick changes by the day in the home's time 
   const { options, userId } = home;
   const { registry, gate, homeZone } = home.apps;
   const person = { type: "person", id: userId, name: "Pat" };
-  const zone = todayIn("Pacific/Kiritimati") === todayIn("UTC") ? "Pacific/Pago_Pago" : "Pacific/Kiritimati";
+  const zone = zoneOffUtcDay();
   await homeZone.chooseZone(person, zone, options);
   await registry.createTable(person, { key: "notes", fields: [{ key: "title", type: "text", required: true }] }, options);
   await gate.create(home.ctx(person), "notes", { title: "Today's" });

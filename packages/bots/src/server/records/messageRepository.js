@@ -1,4 +1,5 @@
 import { passedOn } from "@jskit-ai/resource-core/shared/callOptions";
+import { likeLiteral } from "@local/account/like-literal";
 import { toMessage } from "../botRows.js";
 import { createCallerReaders } from "./recordRows.js";
 
@@ -57,7 +58,7 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
   const { homeOf, personOf, asRow } = createCallerReaders();
   const rowsOf = (records, options) => records.map((record) => asRow(record, options));
   // An ILIKE pattern for text containing the words, its wildcards taken literally.
-  const containing = (text) => `%${text.replace(/[\\%_]/gu, (char) => `\\${char}`)}%`;
+  const containing = (text) => `%${likeLiteral(text)}%`;
 
   /**
    * `rows`, each running discussion card among them given what's left of its lease by the database's clock
@@ -498,7 +499,7 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
     const letters = [...text.toLowerCase()];
     return query
       .join(seated, "seat.id", routines.column("chatBotId", "r"))
-      .whereRaw("lower(??) like ?", [name, `%${letters.map((char) => char.replace(/[\\%_]/gu, "\\$&")).join("%")}%`])
+      .whereRaw("lower(??) like ?", [name, `%${letters.map(likeLiteral).join("%")}%`])
       .orderByRaw("strpos(lower(??), ?), lower(??), ??", [name, letters[0], name, routines.column("id", "r")])
       .limit(limit)
       .select({

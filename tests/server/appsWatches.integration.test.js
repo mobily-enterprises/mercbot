@@ -13,6 +13,7 @@ import { createWatches } from "../../packages/apps/src/server/watches.js";
 import { registerRoutes } from "../../packages/apps/src/server/registerRoutes.js";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { QUIET_CATALOGUE } from "../support/quietCatalogue.mjs";
+import { callRoute, registeredRoutes } from "../support/routeStandIn.mjs";
 
 // Watches (D-35): every recorded change is checked once, across servers, even when a transaction
 // that started earlier commits later; matches become one bot task per claim; a bot's own watch run
@@ -37,7 +38,7 @@ function watchesOn(server, records, parts = {}) {
 async function botIn(home) {
   const { knex, userId, workspaceId } = home;
   const [bot] = await knex("bots").insert({ made_by: userId, workspace_id: workspaceId, name: "Wendy", color: "#1E86FC" }).returning("id");
-  const botId = String(bot.id ?? bot);
+  const botId = String(bot.id);
   const chat = await seedChat(knex, { homeId: workspaceId, people: [userId], bots: [botId] });
   return { botId, chatId: chat.id, chatBotId: chat.chatBotIds.get(botId) };
 }
@@ -69,7 +70,7 @@ test("watches see each change once and queue one task per claim", async (context
   await one.registry.createTable(person, { key: "deals", fields: [{ key: "title", type: "text", required: true }, { key: "stage", type: "choice", choices: ["New", "Won"] }] }, options);
   // The public form's visitor may only add deals (D-66).
   visitor.access = compile({ public: { tables: { deals: { can: ["create"], write: ["title", "stage"] } } } }, await one.registry.loadTables(options), { signedIn: false, email: "" });
-  const old =await one.gate.create(ctx, "deals", { title: "Before the watch", stage: "New" });
+  const old = await one.gate.create(ctx, "deals", { title: "Before the watch", stage: "New" });
 
   await assert.rejects(one.watches.create(where, { name: "Bad", table: "deals", on: "update", condition: "=row.stagee == \"Won\"", instructions: "x" }, options), /condition doesn't work/u);
   await earlierTransactionsEnded(knex);
@@ -309,7 +310,7 @@ async function anotherPerson(knex) {
 async function seatElsewhere(h) {
   const slug = `apps-watch-elsewhere-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   const [home] = await h.knex("workspaces").insert({ slug, name: "Elsewhere", owner_user_id: h.userId, is_personal: false }).returning("id");
-  const homeId = String(home.id ?? home);
+  const homeId = String(home.id);
   h.cleanup.after(() => h.knex("workspaces").where({ id: homeId }).del());
   const [bot] = await h.knex("bots").insert({ made_by: h.userId, workspace_id: homeId, name: "Otto", color: "#1E86FC" }).returning("id");
   const chat = await seedChat(h.knex, { homeId, people: [h.userId], bots: [bot.id] });
@@ -371,29 +372,16 @@ test("another home's watch, or its bot's seat there, is refused on every write: 
     instructions: "Summarise them.",
     cursor: h.knex.raw("pg_current_xact_id()")
   }).returning("id");
-  const theirId = String(theirs.id ?? theirs);
+  const theirId = String(theirs.id);
   const missing = { code: "apps_watch_not_found" };
 
   // The Details panel's routes, as Pat's request in this home reaches them, with the other home's watch id.
-  const routes = new Map();
-  registerRoutes({ router: { register: (method, route, _options, handler) => routes.set(`${method} ${route}`, handler) } },
-    { appsRuntime: h.apps, notices: { subscribe: () => () => {} }, streams: new Set(), catalogue: QUIET_CATALOGUE });
+  const routes = registeredRoutes((http) => registerRoutes(http,
+    { appsRuntime: h.apps, notices: { subscribe: () => () => {} }, streams: new Set(), catalogue: QUIET_CATALOGUE }));
   const send = async (route, body = {}) => {
-    const reply = {
-      statusCode: 200,
-      body: undefined,
-      code(status) {
-        this.statusCode = status;
-        return this;
-      },
-      send(sent) {
-        this.body = sent;
-        return this;
-      }
-    };
     const request = { params: { workspaceSlug: h.workspace.slug, id: theirId }, body, query: {}, user: { id: h.userId }, workspace: h.workspace, permissions: [], callOptions: async () => h.options };
-    await routes.get(route)(request, reply);
-    return { status: reply.statusCode, code: reply.body?.code };
+    const { status, body: answer } = await callRoute(routes.get(route).handler, request, { status: 200 });
+    return { status, code: answer?.code };
   };
   const refused = { status: 404, code: "apps_watch_not_found" };
   assert.deepEqual(await send("PATCH /api/w/:workspaceSlug/apps/watches/:id", { enabled: false }), refused, "no pause");

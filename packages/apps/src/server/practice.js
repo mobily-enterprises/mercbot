@@ -104,7 +104,7 @@ export function createPractices({ resources, anyapi, systemContext }) {
 
   /** Drops a copy (its row, locked or claimed in this transaction, and its records). */
   async function dropCopy(row, homeId, txOptions) {
-    await anyapi.dropPractice(homeId, row.id, txOptions);
+    await anyapi.clearPractice(homeId, row.id, txOptions, { drop: true });
     await appPractices.delete(row.id, { ...txOptions, returning: "none" });
   }
 
@@ -149,7 +149,9 @@ export function createPractices({ resources, anyapi, systemContext }) {
       (await appPractices.queryAll({ filters: { id: held.map((copy) => copy.copyId) }, fields: ["id"] }, options)).map((row) => row.id)
     );
     for (const copy of held.filter((entry) => !kept.has(entry.copyId) && !testCopyInUse(entry.copyId))) {
-      await appPractices.withTransaction(options, (txOptions) => anyapi.dropPractice(copy.workspaceId, copy.copyId, txOptions));
+      await appPractices.withTransaction(options, (txOptions) => (
+        anyapi.clearPractice(copy.workspaceId, copy.copyId, txOptions, { drop: true })
+      ));
     }
   }
 

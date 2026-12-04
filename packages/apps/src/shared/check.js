@@ -1,6 +1,6 @@
 import { ME, VISITOR, celSchema, formulaChecker, isFixedFormula, isFormula } from "./formulas.js";
 import { calculatedFormulas, calculatedFrom, isCalculated, storedFieldIds } from "./calculated.js";
-import { closest, fieldsIn, isObject, toIds } from "./definitions.js";
+import { DATA_REFERENCE, closest, fieldsIn, formFieldKey, isObject, toIds } from "./definitions.js";
 import { callProblem, checkNamedFormulas, filterCallProblem, functionsForCheck, knownCalls } from "./namedFormulas.js";
 import { checkVisitorAccess } from "./visitorAccess.js";
 import { LINES_TABLES, checkLines, expandLines } from "./lines.js";
@@ -77,7 +77,6 @@ const CHOICES = {
 };
 const STATE_TYPES = { string: "string", double: "double", bool: "bool" };
 const BOOLEAN_SETTINGS = new Set(["showIf", "disabled", "required"]);
-const DATA_REFERENCE = /^=data\.(\w+)$/u;
 // The name of a list in a script's answer that a query picks (`{ of, pick }`).
 const PICKED_LIST = /^[A-Za-z_][A-Za-z0-9_]{0,59}$/u;
 const KEY = /^[a-z][a-z0-9_-]{0,63}$/u;
@@ -241,7 +240,7 @@ function checkPublicScreen(base, screen, { screens, report, tableNamed, rules })
           );
         }
       }
-      const shown = new Set((form?.fields || []).map((entry) => (typeof entry === "string" ? entry : entry?.field)));
+      const shown = new Set((form?.fields || []).map(formFieldKey));
       for (const field of (tableNamed(form?.table)?.fields || []).filter((entry) => !entry.obsolete && entry.options?.required)) {
         if (!shown.has(field.key) && !(field.key in preset) && field.key !== ownerOf(form?.table)) {
           report(
@@ -617,6 +616,7 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
   };
 
   let count = 0;
+  const fabs = [];
   const checkNodes = (path, nodes, variables, depth) => {
     if (nodes === undefined) return;
     if (!Array.isArray(nodes)) return report(path, "must be a list of parts.");
@@ -767,7 +767,6 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
     }
     if (node.content) checkNodes(`${path}.content`, node.content, variables, depth + 1);
   };
-  const fabs = [];
   checkNodes(`${base}.content`, screen.content, pageVariables, 1);
   if (fabs.length > 1) report(fabs[1], "a screen has at most one FAB: its one main action.");
   checkPageLayout(base, screen.content, report);

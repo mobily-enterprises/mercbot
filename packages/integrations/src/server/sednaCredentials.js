@@ -81,7 +81,7 @@ export function createSednaCredentials({ standIn = "", fetch: fetchImpl = (...ar
    * @param {Record<string, string | number>} [params]
    */
   async function read(values, access, path, params = {}) {
-    const url = new URL(`${platform(values)}/${API_VERSION}${path}`);
+    const url = new URL(`${api(values)}${path}`);
     for (const [name, value] of Object.entries(params)) url.searchParams.set(name, String(value));
     const headers = { authorization: authorization(access.token), accept: "application/vnd.api+json, application/json", "user-agent": "Mercbot" };
     const response = await send(url, { headers }, values, access.fetch);
@@ -133,7 +133,7 @@ export function createSednaCredentials({ standIn = "", fetch: fetchImpl = (...ar
     }
     if ([400, 401, 403].includes(response.status)) {
       const basic = `Basic ${Buffer.from(`${values.clientId}:${values.clientSecret}`).toString("base64")}`;
-      const tried = await send(`${platform(values)}/${API_VERSION}/company/me`, {
+      const tried = await send(`${api(values)}/company/me`, {
         headers: { authorization: basic, accept: "application/vnd.api+json, application/json", "user-agent": "Mercbot" }
       }, values);
       if (tried.ok || tried.status === 403) return { access: basic, expiresAt: Date.now() + BASIC_RECHECK_S * 1000 };

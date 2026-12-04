@@ -20,6 +20,12 @@ export class GateError extends AppError {
   }
 }
 
+/**
+ * Whether an error is a refusal (a 4xx: the caller's input or permission, said in words for them to act on), rather than
+ * the server's own failure, which stays itself.
+ */
+export const isRefusal = (error) => Number.isInteger(error?.statusCode) && error.statusCode < 500;
+
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/u;
 const DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})$/u;

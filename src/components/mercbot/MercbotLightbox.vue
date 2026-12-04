@@ -5,7 +5,7 @@ import { useViewerFocus } from "./useViewerFocus.js";
 import MercbotIconButton from "./MercbotIconButton.vue";
 
 // A screenshot shown large: caption below, download and close at the top right.
-const props = defineProps({
+defineProps({
   src: { type: String, required: true },
   caption: { type: String, default: "" },
   fileName: { type: String, default: "screenshot.jpg" }
@@ -20,7 +20,7 @@ useViewerFocus(root);
 <template>
   <v-theme-provider ref="root" theme="dark" with-background class="mb-lightbox" role="dialog" aria-modal="true" aria-label="Screenshot" @click.self="emit('close')">
     <div class="mb-lightbox__buttons">
-      <MercbotIconButton icon="$download" label="Download" tone="secondary" size="small" :icon-size="18" :href="props.src" :download="fileName" />
+      <MercbotIconButton icon="$download" label="Download" tone="secondary" size="small" :icon-size="18" :href="src" :download="fileName" />
       <MercbotIconButton icon="$close" label="Close" tone="secondary" size="small" :icon-size="18" @click="emit('close')" />
     </div>
     <figure class="mb-lightbox__figure">

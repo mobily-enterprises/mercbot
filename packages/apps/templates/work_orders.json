@@ -171,7 +171,7 @@
                     "image": "=row.crew",
                     "colour": "=crew_colour(row.crew)",
                     "chip": {
-                      "value": "=row.status == \"\" ? \"Booked\" : row.status",
+                      "value": "=status_of(row.status)",
                       "tone": "=status_tone(row.status)"
                     },
                     "open": "job",
@@ -215,7 +215,7 @@
                     "supporting": "=job_dates(row.starts, row.finishes)",
                     "image": "=row.crew",
                     "chip": {
-                      "value": "=row.status == \"\" ? \"Booked\" : row.status",
+                      "value": "=status_of(row.status)",
                       "tone": "=status_tone(row.status)"
                     },
                     "open": "job",
@@ -319,7 +319,7 @@
             },
             "chips": [
               {
-                "value": "=row.status == \"\" ? \"Booked\" : row.status",
+                "value": "=status_of(row.status)",
                 "tone": "=status_tone(row.status)"
               },
               {
@@ -485,11 +485,17 @@
         ],
         "formula": "=crew == \"Crew A\" ? \"blue\" : crew == \"Crew B\" ? \"purple\" : crew == \"Crew C\" ? \"teal\" : \"grey\""
       },
+      "status_of": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"\" ? \"Booked\" : status"
+      },
       "status_tone": {
         "params": [
           "status"
         ],
-        "formula": "=status == \"Booked\" ? \"neutral\" : status == \"In progress\" ? \"primary\" : status == \"Waiting for parts\" ? \"warning\" : status == \"Done\" ? \"success\" : status == \"Invoiced\" ? \"neutral\" : \"neutral\""
+        "formula": "=status == \"In progress\" ? \"primary\" : status == \"Waiting for parts\" ? \"warning\" : status == \"Done\" ? \"success\" : \"neutral\""
       },
       "job_group": {
         "params": [

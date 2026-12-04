@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { checkStyle } from "../../packages/apps/src/server/appStyle.js";
 import { DEFAULT_THEME, __testables, appLook, checkTheme, effectiveTheme, onColor } from "../../packages/apps/src/shared/theme/index.js";
 
 const { contrast } = __testables;
@@ -46,7 +48,6 @@ test("an app wears its own colour until the home chooses a look, then the home's
 });
 
 test("an app's style may not restyle the platform's parts, use colours of its own or force a rule (D-179)", async () => {
-  const { checkStyle } = await import("../../packages/apps/src/server/appStyle.js");
   const refused = (css) => checkStyle(css, { rails: true }).errors.map((error) => `${error.path}: ${error.message}`);
   const OWN_COLOUR = "is a colour of the app's own: use the theme's colours, which follow its colour, the home's look and dark mode: rgb(var(--v-theme-primary)), rgba(var(--v-theme-on-surface), 0.6), --v-theme-primary-container, --v-theme-error and the rest.";
   assert.deepEqual(refused(".v-btn { border-radius: 999px }"), [
@@ -59,7 +60,6 @@ test("an app's style may not restyle the platform's parts, use colours of its ow
   assert.deepEqual(refused(".x-lesson-text { color: rgb(var(--v-theme-on-surface)); background: rgba(var(--v-theme-primary-container), 0.6) }"), []);
   assert.deepEqual(checkStyle(".v-btn { color: #fff !important }").errors, []);
   // The Builder's guide shows a style the rail takes, as a bot copies it.
-  const { readFile } = await import("node:fs/promises");
   const skill = await readFile(new URL("../../packages/bots/skills/building-apps.md", import.meta.url), "utf8");
   const example = JSON.parse(/^- Example: "style": (".*")$/mu.exec(skill)[1]);
   assert.deepEqual(refused(example), []);

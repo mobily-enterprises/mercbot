@@ -1,16 +1,14 @@
 <script setup>
-import { computed } from "vue";
-import { useDisplay } from "vuetify";
 import { SHORTCUT_GROUPS } from "./shortcuts.js";
 import { useReturnFocus } from "./useReturnFocus.js";
+import { usePhone } from "./usePhone.js";
 
 // Shortcuts sheet (Ctrl+/): two columns grouped by area, with the keys that really work here, in the shared dialog
 // frame (docs/ui-style.md, section 6), which fills the screen on a phone.
 const open = defineModel({ type: Boolean, default: false });
 useReturnFocus(open);
 const columns = [SHORTCUT_GROUPS.slice(0, 2), SHORTCUT_GROUPS.slice(2)];
-const display = useDisplay();
-const phone = computed(() => display.width.value < 600);
+const phone = usePhone();
 </script>
 
 <template>

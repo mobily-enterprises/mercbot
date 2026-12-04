@@ -4,7 +4,7 @@ import { NO_CONNECTED_APPS } from "../support/appsFeatures.mjs";
 import { appsHome } from "../support/appsHome.mjs";
 import { startBotRecords } from "../support/botRecords.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
-import { oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
+import { asOwner, oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 // The Content calendar, remade as the Publishing desk (D-198): brands, kinds of channel, channels, stories and posts in
@@ -15,14 +15,24 @@ const BEFORE = await templateBefore("contentCalendarTemplateBefore.json");
 // The Publishing desk as D-198 made it, published in homes before D-200's showcase.
 const DESK_BEFORE = await templateBefore("publishingDeskBefore.json");
 
-/** A new home whose person is a member, as a home's owner always is. */
-async function publishingHome(context, slug) {
+/**
+ * A new home whose person (a member, as a home's owner always is) installed the Publishing desk and published it, with
+ * Lantern Coffee's X channel (an X post takes 280 characters), and a post's page as its person reads it.
+ */
+async function publishingDesk(context, slug) {
   const cleanup = cleanupStack(context);
   const knex = await connectTestDatabase();
   cleanup.after(() => knex.destroy());
   const home = await appsHome(cleanup, { slug, knex, records: await startBotRecords(knex, cleanup), extras: { inputs: { "mercbot.app-connected": NO_CONNECTED_APPS } } });
-  await knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: home.userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
-  return { cleanup, home, ctx: home.ctx({ type: "person", id: String(home.userId), name: "Pat" }) };
+  const ctx = await asOwner(home);
+  const { app } = await home.apps.installTemplate(ctx, "content_calendar");
+  await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
+  const { gate } = home.apps;
+  const brand = await gate.create(ctx, "publishing_brands", { name: "Lantern Coffee" });
+  const kind = await gate.create(ctx, "publishing_kinds", { name: "X post", family: "Social", max_characters: 280 });
+  const channel = await gate.create(ctx, "publishing_channels", { name: "Lantern on X", brand: brand.id, kind: kind.id });
+  const page = async (id) => (await home.apps.runtime.query(ctx, { slug: app.slug, screen: "post", query: "publishing_posts_record", params: { id: String(id) } })).record;
+  return { home, ctx, app, gate, brand, channel, page };
 }
 
 test("an app on the old Content calendar takes the Publishing desk and keeps its old posts as they were", async (context) => {
@@ -52,16 +62,8 @@ test("an app on D-198's Publishing desk, published with its rule live, takes the
 });
 
 test("a post takes its brand, kind and limit from its channel, and one too long for it isn't queued", async (context) => {
-  const { home, ctx } = await publishingHome(context, "publishing-desk-posts");
-  const { app } = await home.apps.installTemplate(ctx, "content_calendar");
-  await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
-  const { gate } = home.apps;
-  const brand = await gate.create(ctx, "publishing_brands", { name: "Lantern Coffee" });
-  const kind = await gate.create(ctx, "publishing_kinds", { name: "X post", family: "Social", max_characters: 280 });
-  const channel = await gate.create(ctx, "publishing_channels", { name: "Lantern on X", brand: brand.id, kind: kind.id });
-
+  const { home, ctx, app, gate, brand, channel, page } = await publishingDesk(context, "publishing-desk-posts");
   const post = await gate.create(ctx, "publishing_posts", { channel: channel.id, text: "Our winter blend is back on the shelves this Friday, with a new label" });
-  const page = async (id) => (await home.apps.runtime.query(ctx, { slug: app.slug, screen: "post", query: "publishing_posts_record", params: { id: String(id) } })).record;
   const saved = await page(post.id);
   assert.deepEqual(
     [saved.title, saved.status, String(saved.brand?.id ?? saved.brand), saved.kind, saved.family, saved.limit],
@@ -83,15 +85,9 @@ test("a post takes its brand, kind and limit from its channel, and one too long 
 // Only a person approves a post (Queued): the rule marked any post saved without a status Queued, a bot's too, so that
 // rested on the bot's instructions alone. A bot's new post is a Draft, with no status or asking for Queued.
 test("a bot's new post is saved as a Draft, and a person's with no status is Queued", async (context) => {
-  const { home, ctx } = await publishingHome(context, "publishing-desk-bot-drafts");
-  const { app } = await home.apps.installTemplate(ctx, "content_calendar");
-  await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
-  const { gate } = home.apps;
-  const brand = await gate.create(ctx, "publishing_brands", { name: "Lantern Coffee" });
-  const kind = await gate.create(ctx, "publishing_kinds", { name: "X post", family: "Social", max_characters: 280 });
-  const channel = await gate.create(ctx, "publishing_channels", { name: "Lantern on X", brand: brand.id, kind: kind.id });
+  const { ctx, gate, channel, page } = await publishingDesk(context, "publishing-desk-bot-drafts");
   const bot = { ...ctx, actor: { type: "bot", id: "7", name: "Chorus" } };
-  const status = async (made) => (await home.apps.runtime.query(ctx, { slug: app.slug, screen: "post", query: "publishing_posts_record", params: { id: String(made.id) } })).record.status;
+  const status = async (made) => (await page(made.id)).status;
   assert.equal(await status(await gate.create(bot, "publishing_posts", { channel: channel.id, text: "A bot's idea" })), "Draft");
   assert.equal(await status(await gate.create(bot, "publishing_posts", { channel: channel.id, text: "A bot's push", status: "Queued" })), "Draft");
   assert.equal(await status(await gate.create(ctx, "publishing_posts", { channel: channel.id, text: "Pat's post" })), "Queued");
@@ -101,15 +97,9 @@ test("a bot's new post is saved as a Draft, and a person's with no status is Que
 // which due_now and publishing take as approved), and its new post asking for Typed in or Posted kept it. A bot never takes
 // a post out of Draft; a person does, and Approve all's script, which only a person's button runs, does too.
 test("a bot never takes a post out of Draft, and a person approves it", async (context) => {
-  const { home, ctx } = await publishingHome(context, "publishing-desk-bot-approve");
-  const { app } = await home.apps.installTemplate(ctx, "content_calendar");
-  await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
-  const { gate } = home.apps;
-  const brand = await gate.create(ctx, "publishing_brands", { name: "Lantern Coffee" });
-  const kind = await gate.create(ctx, "publishing_kinds", { name: "X post", family: "Social", max_characters: 280 });
-  const channel = await gate.create(ctx, "publishing_channels", { name: "Lantern on X", brand: brand.id, kind: kind.id });
+  const { ctx, gate, channel, page } = await publishingDesk(context, "publishing-desk-bot-approve");
   const bot = { ...ctx, actor: { type: "bot", id: "7", name: "Chorus" } };
-  const status = async (made) => (await home.apps.runtime.query(ctx, { slug: app.slug, screen: "post", query: "publishing_posts_record", params: { id: String(made.id) } })).record.status;
+  const status = async (made) => (await page(made.id)).status;
   assert.equal(await status(await gate.create(bot, "publishing_posts", { channel: channel.id, text: "Typed in already", status: "Typed in" })), "Draft");
   assert.equal(await status(await gate.create(bot, "publishing_posts", { channel: channel.id, text: "Out already", status: "Posted" })), "Draft");
   const idea = await gate.create(bot, "publishing_posts", { channel: channel.id, text: "A bot's idea" });

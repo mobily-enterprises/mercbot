@@ -1,16 +1,14 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { MockLanguageModelV4 } from "ai/test";
 import { appsHome, botsOf } from "../../support/appsHome.mjs";
 import { cleanupStack } from "../../support/cleanupStack.mjs";
 import { NO_CONNECTED_APPS } from "../../support/appsFeatures.mjs";
 import { startShell } from "../../support/ownedHandles.mjs";
+import { fileStoreIn, tempFolder } from "../../support/tempFolder.mjs";
 import { connectTestDatabase, earlierTransactionsEnded } from "../../support/testDatabase.mjs";
 import { createAppAiWork } from "../../../packages/bots/src/server/appAiWork.js";
-import { createFileStore } from "../../../packages/files/src/server/fileStore.js";
 import { testServerEnv } from "../../support/testEnv.mjs";
 import { toolboxSkip } from "../../support/toolbox.mjs";
 
@@ -23,6 +21,8 @@ assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a dispos
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 const SKIP = toolboxSkip(["gvisor"]);
 const TEMPLATE = JSON.parse(await readFile(new URL("../../../packages/apps/templates/learn_to_program.json", import.meta.url), "utf8"));
+// The meter's stand-in: every computation's time is granted, renewed and settled.
+const METER = Object.freeze({ startComputation: async () => ({ blockSeconds: 600, renew: async () => true, settle: async () => true }) });
 
 /** Where on `screen` the button labelled `label` is, as runtime.action takes it ("content/2/buttons/0/do", say), or null. */
 function buttonAt(screen, label, at = []) {
@@ -104,11 +104,8 @@ test("Learn to program: a course written to the person's wishes, every lesson's 
   const { gate, apps, runtime, scripts, watches, jobs } = home.apps;
   await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: userId, role_sid: "member", status: "active" });
   mainBot = String((await knex("bots").insert({ workspace_id: workspaceId, made_by: userId, name: "Otto", color: "#1E86FC" }).returning("id"))[0].id);
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-program-"));
-  cleanup.after(() => rm(dir, { recursive: true, force: true }));
-  const store = createFileStore({ root: "", fallback: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
-  const meter = { startComputation: async () => ({ blockSeconds: 600, renew: async () => true, settle: async () => true }) };
-  const { programs: computer } = await startShell(knex, cleanup, { store, meter });
+  const store = fileStoreIn(await tempFolder(cleanup, "mb-program-"));
+  const { programs: computer } = await startShell(knex, cleanup, { store, meter: METER });
   home.apps.useComputer(computer);
 
   const actor = { type: "person", id: userId, name: "Pat" };
@@ -145,7 +142,7 @@ test("Learn to program: a course written to the person's wishes, every lesson's 
   const query = (screen, name, params = {}) => runtime.query(ctx, { slug: app.slug, screen, query: name, params });
   const rows = async (screen, name, params) => (await query(screen, name, params)).records;
   const record = async (screen, name, params) => (await query(screen, name, params)).record;
-  const run = (key, input) => scripts.runNamed("action", (app.id), key, input, { kind: "button" }, null, options);
+  const run = (key, input) => scripts.runNamed("action", app.id, key, input, { kind: "button" }, null, options);
 
   // ---- A course in the person's words: planned, written, and every lesson's solution passing its tests ----
   // Write a course opens its dialog, whose Write my course makes it; Your courses lists it (my_courses).
@@ -232,18 +229,17 @@ for (const [language, run] of Object.entries(RUNS)) {
     // The connection goes last, after the handles that use it.
     const cleanup = cleanupStack(context);
     cleanup.after(() => knex.destroy());
-    const meter = { startComputation: async () => ({ blockSeconds: 600, renew: async () => true, settle: async () => true }) };
-    const { programs: computer } = await startShell(knex, cleanup, { store: null, meter });
-    const checked = (code) => computer.run({
-      workspaceId: "1",
-      botId: "1",
-      command: run.command,
-      files: { [`lesson/${run.solution}`]: code, [`lesson/${run.tests}`]: run.testCode },
-      readOnlyFiles: HARNESS,
-      seconds: 30
-    });
+    const { programs: computer } = await startShell(knex, cleanup, { store: null, meter: METER });
+    /** What the computer said of `code`: its exit code and output. */
     const said = async (code) => {
-      const { exitCode, output } = await checked(code);
+      const { exitCode, output } = await computer.run({
+        workspaceId: "1",
+        botId: "1",
+        command: run.command,
+        files: { [`lesson/${run.solution}`]: code, [`lesson/${run.tests}`]: run.testCode },
+        readOnlyFiles: HARNESS,
+        seconds: 30
+      });
       return { exitCode, output };
     };
     assert.deepEqual(await said(run.right), { exitCode: 0, output: "✅ doubles three\n\n🎉 1 of 1 tests passed.\n" });

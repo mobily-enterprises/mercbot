@@ -1,16 +1,15 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { MockLanguageModelV4 } from "ai/test";
 import { appsHome, botsOf } from "../support/appsHome.mjs";
+import { homeWithBot, recordFilesIn } from "../support/studyHomes.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { NO_CONNECTED_APPS } from "../support/appsFeatures.mjs";
 import { connectTestDatabase, earlierTransactionsEnded } from "../support/testDatabase.mjs";
 import { PICTURE } from "../support/browser.mjs";
 import { createAppAiWork } from "../../packages/bots/src/server/appAiWork.js";
-import { createFileStore } from "../../packages/files/src/server/fileStore.js";
 import { testServerEnv } from "../support/testEnv.mjs";
 import { __testables } from "../../packages/apps/src/server/templates.js";
 import { templateTables } from "../../packages/apps/src/server/appCatalogue.js";
@@ -24,8 +23,9 @@ import { dataOnly } from "../../packages/apps/src/shared/index.js";
 // quiz is taken (a right answer and the finished lesson celebrate); planned again, a lesson that keeps its title keeps
 // its progress, a new one is written as New and one left out is put away; a rewritten lesson starts fresh; a lesson gets
 // the pictures the person and Learner ask for, each with its caption; and a course is archived and brought back from its
-// card or its page. Stand-ins:
-// the model, the meter, the picture service (globalThis.fetch) and its checks; everything else is the real thing.
+// card or its page. Stand-ins: the model, the meter, the picture service (globalThis.fetch) and its checks; everything
+// else is the real thing. Then what each person sees of their courses and progress; how its jobs take books and courses
+// is appsStudyJobs'.
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
@@ -105,14 +105,7 @@ test("Study, as a person uses it once it's published with AI allowed", async (co
   const { gate, apps, runtime, scripts, watches, jobs, registry } = home.apps;
   await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: userId, role_sid: "member", status: "active" });
   mainBot = String((await knex("bots").insert({ workspace_id: workspaceId, made_by: userId, name: "Otto", color: "#1E86FC" }).returning("id"))[0].id);
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-study-"));
-  cleanup.after(() => rm(dir, { recursive: true, force: true }));
-  const store = createFileStore({ root: "", fallback: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
-  home.apps.useRecordFiles({
-    write: store.writeRecordFile,
-    remove: store.removeRecordFile,
-    real: async (homeId, virtualPath) => (await store.existingFile(store.homePlace(homeId), virtualPath)).real
-  });
+  const dir = await recordFilesIn(home, cleanup, "mb-study-");
   const original = globalThis.fetch;
   globalThis.fetch = async () => Response.json({ candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: PICTURE.toString("base64") } }] } }] });
   cleanup.after(() => {
@@ -400,127 +393,6 @@ test("Study: Learn shows the person's courses and where to carry on, its form in
   assert.deepEqual(shows(await tryIt("learn")), ["1 courses"]);
 });
 
-// A course is ready only once every lesson of it is written (D-144): the bot writes them one at a time, and each one in
-// sets off make_quiz, which must leave the course writing while others are still to come.
-/** A test home whose main bot (Otto) does the scripts' AI work, as a home's does. */
-async function homeWithBot(cleanup, knex, slug) {
-  const bots = botsOf(knex);
-  let mainBot = null;
-  const faces = async () => [{ id: mainBot, name: "Otto", main: true, archived: false }];
-  const home = await appsHome(cleanup, { slug, knex, records: { ...bots, directory: { ...bots.directory, homeBotFaces: faces } } });
-  mainBot = String((await knex("bots").insert({ workspace_id: home.workspaceId, made_by: home.userId, name: "Otto", color: "#1E86FC" }).returning("id"))[0].id);
-  return home;
-}
-
-test("Study: a course stays writing until its last lesson is in", async (context) => {
-  const knex = await connectTestDatabase();
-  const cleanup = cleanupStack(context);
-  cleanup.after(() => knex.destroy());
-  const home = await homeWithBot(cleanup, knex, "apps-study-writing");
-  const { userId, options } = home;
-  const { gate, apps, scripts, watches } = home.apps;
-  const actor = { type: "person", id: userId, name: "Pat" };
-  const ctx = home.ctx(actor);
-  const { app, errors } = await home.apps.installTemplate(ctx, "study", { allowAi: true });
-  assert.deepEqual(errors, []);
-  await earlierTransactionsEnded(knex);
-  await apps.publish(actor, app.slug, {}, options);
-  const course = await gate.create(ctx, "study_courses", { goal: "Plants", status: "Writing", to_write: 2 });
-  const unit = await gate.create(ctx, "study_units", { course: course.id, title: "Seeds", position: 1 });
-  const lessons = [];
-  for (const title of ["Water", "Light"]) lessons.push(await gate.create(ctx, "study_lessons", { course: course.id, unit: unit.id, title, status: "Writing" }));
-  const statusOf = async () => {
-    const table = (await home.apps.registry.loadTables(options)).find((entry) => entry.key === "study_courses");
-    return (await gate.get(ctx, "study_courses", course.id))[table.fields.find((field) => field.key === "status").id];
-  };
-  const answer = async (lesson) => {
-    await gate.update({ ...ctx, actor: { type: "bot", id: "1", name: "Learner" } }, "study_lessons", lesson.id, { material: `About ${lesson.id}.\nQUIZ\nQ: Why?\nA: a\nB: b\nC: c\nD: d\nANSWER: A\nWHY: So.` });
-    await earlierTransactionsEnded(knex);
-    await scripts.runDue({ matchChanges: watches.matchChanges });
-  };
-  await answer(lessons[0]);
-  assert.equal(await statusOf(), "Writing", "one of two lessons written");
-  await answer(lessons[1]);
-  assert.equal(await statusOf(), "Ready");
-});
-
-// Study installed without AI (the person, 28 Nov, from a live server: its book stayed "Waiting for its file" with the
-// file there, and was added again): the reading AI refuses stops with why on the book, never waiting; the app says it
-// needs AI; Try again reads it once AI is on. Installed by an owner or admin, AI is on from the start.
-test("Study: without AI a book's reading stops with why, and Try again reads it once AI is on", async (context) => {
-  const knex = await connectTestDatabase();
-  const cleanup = cleanupStack(context);
-  cleanup.after(() => knex.destroy());
-  const home = await homeWithBot(cleanup, knex, "apps-study-no-ai");
-  const { userId, options } = home;
-  const { gate, apps, runtime, scripts, watches } = home.apps;
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-study-no-ai-"));
-  cleanup.after(() => rm(dir, { recursive: true, force: true }));
-  const store = createFileStore({ root: "", fallback: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
-  home.apps.useRecordFiles({
-    write: store.writeRecordFile,
-    remove: store.removeRecordFile,
-    real: async (homeId, virtualPath) => (await store.existingFile(store.homePlace(homeId), virtualPath)).real
-  });
-  const actor = { type: "person", id: userId, name: "Pat" };
-  const ctx = home.ctx(actor);
-  // As the Builder installs it for someone who can't switch AI on: without it.
-  const { app, errors, aiOn } = await home.apps.installTemplate(ctx, "study", {});
-  assert.deepEqual([errors, aiOn], [[], false]);
-  assert.deepEqual((await knex("apps").where({ id: app.id }).first()).connected_access, []);
-  const source = path.join(dir, "vet.txt");
-  await writeFile(source, "Caring for animals starts with watching them closely.");
-  // A book an older Study left waiting with its file (its job failed without saying so): given its file before the app
-  // was published, so no job ever reads it.
-  const stuck = await gate.create(ctx, "books", { title: "Vet Nursing, older", contents_status: "Waiting" });
-  await gate.attachFile(ctx, "books", stuck.id, "file", { source, name: "vet.txt", type: "text/plain" });
-  await earlierTransactionsEnded(knex);
-  await apps.publish(actor, app.slug, {}, options);
-  const book = await gate.create(ctx, "books", { title: "Vet Nursing" });
-  await gate.attachFile(ctx, "books", book.id, "file", { source, name: "vet.txt", type: "text/plain" });
-  const run = async () => {
-    await earlierTransactionsEnded(knex);
-    await scripts.runDue({ matchChanges: watches.matchChanges });
-  };
-  const shelf = async (id = book.id) => {
-    const { record } = await runtime.query(ctx, { slug: app.slug, screen: "book", query: "book", params: { id } });
-    return [record.contents_status, record.contents_note];
-  };
-  await run();
-  assert.deepEqual(await shelf(), [
-    "Problem",
-    "I couldn't finish reading this book: this app may not use bots and pictures: the home's owners and admins allow them in the app's Logic tab"
-  ]);
-
-  // Read it again, once an owner switched AI on: read, its parts handed to the bot.
-  await knex("apps").where({ id: app.id }).update({ connected_access: JSON.stringify(["ai"]) });
-  const buttons = (await apps.get(app.slug, { version: "live", running: true }, options)).definition.screens.book.content;
-  const at = (nodes, prefix) => {
-    for (const [index, node] of nodes.entries()) {
-      if (node.label === "Read it again") return `${prefix}/${index}/do`;
-      const inner = node.content && at(node.content, `${prefix}/${index}/content`);
-      if (inner) return inner;
-    }
-    return null;
-  };
-  const tryAgain = at(buttons, "content");
-  assert.ok(tryAgain, "the book screen has Read it again");
-  await runtime.action(ctx, { slug: app.slug, screen: "book", path: tryAgain, params: { id: book.id } });
-  await run();
-  assert.deepEqual(await shelf(), ["Reading", null]);
-  // The older book, still waiting with its file, is read by Read it again too.
-  assert.deepEqual(await shelf(stuck.id), ["Waiting", null]);
-  await runtime.action(ctx, { slug: app.slug, screen: "book", path: tryAgain, params: { id: stuck.id } });
-  await run();
-  assert.deepEqual(await shelf(stuck.id), ["Reading", null]);
-
-  // Installed by an owner or admin (the Templates tab's install), the AI it needs is on from the start.
-  const other = await appsHome(cleanup, { slug: "apps-study-ai-on", knex });
-  const installed = await other.apps.installTemplate(other.ctx({ type: "person", id: other.userId, name: "Pat" }), "study", { allowAi: true });
-  assert.equal(installed.aiOn, true);
-  assert.deepEqual((await knex("apps").where({ id: installed.app.id }).first()).connected_access, ["ai"]);
-});
-
 // Each person's own progress (D-145): two people on one course each see only their own answers, stars, lessons done,
 // what's next and retakes, though the course, its lessons and questions are everyone's; a lesson written again starts
 // fresh for both.
@@ -582,91 +454,6 @@ test("Study: two people on one course each see only their own answers and progre
   await earlierTransactionsEnded(knex);
   await scripts.runDue({ matchChanges: watches.matchChanges });
   assert.deepEqual([await progressOf(P), await progressOf(S)], [[], []]);
-});
-
-// A batch of changes is one job run (the templates review, 2 Dec): two books given their files, or two courses asked for,
-// before the job runs are each taken, not only the first, which left the others waiting for good. Without AI, each
-// says why on itself.
-test("Study: every book and course of one batch is taken, not only the first", async (context) => {
-  const knex = await connectTestDatabase();
-  const cleanup = cleanupStack(context);
-  cleanup.after(() => knex.destroy());
-  const home = await homeWithBot(cleanup, knex, "apps-study-batch");
-  const { userId, options } = home;
-  const { gate, apps, scripts, watches } = home.apps;
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-study-batch-"));
-  cleanup.after(() => rm(dir, { recursive: true, force: true }));
-  const store = createFileStore({ root: "", fallback: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
-  home.apps.useRecordFiles({
-    write: store.writeRecordFile,
-    remove: store.removeRecordFile,
-    real: async (homeId, virtualPath) => (await store.existingFile(store.homePlace(homeId), virtualPath)).real
-  });
-  const actor = { type: "person", id: userId, name: "Pat" };
-  const ctx = home.ctx(actor);
-  const { app, errors } = await home.apps.installTemplate(ctx, "study", {});
-  assert.deepEqual(errors, []);
-  await earlierTransactionsEnded(knex);
-  await apps.publish(actor, app.slug, {}, options);
-  const source = path.join(dir, "vet.txt");
-  await writeFile(source, "Caring for animals starts with watching them closely.");
-  const books = [];
-  for (const title of ["Vet Nursing", "Animal Care"]) {
-    const book = await gate.create(ctx, "books", { title });
-    await gate.attachFile(ctx, "books", book.id, "file", { source, name: "vet.txt", type: "text/plain" });
-    books.push(book);
-  }
-  const courses = [];
-  for (const goal of ["Plants", "Knitting"]) courses.push(await gate.create(ctx, "study_courses", { goal, status: "Planning" }));
-  await earlierTransactionsEnded(knex);
-  await scripts.runDue({ matchChanges: watches.matchChanges });
-  const tables = await home.apps.registry.loadTables(options);
-  const valuesOf = async (key, id, fields) => {
-    const table = tables.find((entry) => entry.key === key);
-    const record = await gate.get(ctx, key, id);
-    return fields.map((field) => record[table.fields.find((entry) => entry.key === field).id]);
-  };
-  const noAi = "this app may not use bots and pictures: the home's owners and admins allow them in the app's Logic tab";
-  assert.deepEqual(
-    await Promise.all(books.map((book) => valuesOf("books", book.id, ["contents_status", "contents_note"]))),
-    [["Problem", `I couldn't finish reading this book: ${noAi}`], ["Problem", `I couldn't finish reading this book: ${noAi}`]]
-  );
-  assert.deepEqual(
-    await Promise.all(courses.map((course) => valuesOf("study_courses", course.id, ["status", "note"]))),
-    [["Problem", `I couldn't plan this course: ${noAi}`], ["Problem", `I couldn't plan this course: ${noAi}`]]
-  );
-});
-
-// A course whose lessons couldn't be written is in Problem with them still waiting (the templates review, 2 Dec): planned
-// again, a lesson it keeps that's still waiting for its text is sent to be written again, where it used to be waited for
-// for good, the course writing with Plan again turned off.
-test("Study: planned again after its lessons couldn't be written, a lesson still waiting is written again", async (context) => {
-  const knex = await connectTestDatabase();
-  const cleanup = cleanupStack(context);
-  cleanup.after(() => knex.destroy());
-  const home = await homeWithBot(cleanup, knex, "apps-study-rewrite");
-  const { userId, options } = home;
-  const { gate, apps, scripts, watches } = home.apps;
-  const actor = { type: "person", id: userId, name: "Pat" };
-  const ctx = home.ctx(actor);
-  const { app, errors } = await home.apps.installTemplate(ctx, "study", { allowAi: true });
-  assert.deepEqual(errors, []);
-  // As a failed writing left it: given before the app was published, so no job takes it until it's planned again.
-  const course = await gate.create(ctx, "study_courses", { goal: "Plants", status: "Problem", note: "I couldn't write its lessons: no credit" });
-  const unit = await gate.create(ctx, "study_units", { course: course.id, title: "Seeds", position: 1 });
-  const water = await gate.create(ctx, "study_lessons", { course: course.id, unit: unit.id, title: "Water", position: 101, status: "Writing" });
-  await earlierTransactionsEnded(knex);
-  await apps.publish(actor, app.slug, {}, options);
-  // The bot's new plan, which keeps the lesson.
-  await gate.update({ ...ctx, actor: { type: "bot", id: "1", name: "Learner" } }, "study_courses", course.id, {
-    plan: "COURSE: Plants\nUNIT: Seeds | How seeds start\nLESSON: Water | Why seeds need water | "
-  });
-  for (let run = 0; run < 2; run += 1) {
-    await earlierTransactionsEnded(knex);
-    await scripts.runDue({ matchChanges: watches.matchChanges });
-  }
-  const batches = await knex("app_jobs").where({ app_id: app.id, kind: "ai_batch" }).orderBy("id");
-  assert.deepEqual(batches.map((batch) => batch.steps.map((step) => [step.table, step.id, step.into])), [[["study_lessons", String(water.id), "material"]]]);
 });
 
 // A unit's screen reads the person's progress in its own course (the data pass, 3 Dec): it read their 100 lessons

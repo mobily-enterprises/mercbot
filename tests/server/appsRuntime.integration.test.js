@@ -91,12 +91,10 @@ test("screens run only what the app stores", async (context) => {
   });
 
   await context.test("another home can't reach the app or its records", async () => {
-    // Another home can't reach this app or its records.
     await assert.rejects(runtime.query({ ...ctx, options: other.options }, { slug: "crm", screen: "list", query: "people" }), /No app "crm"/u);
   });
 
   await context.test("a row button's data steps run on the server, and its UI steps come back as effects", async () => {
-    // A row button: its data steps run on the server, its UI steps come back as effects.
     const archive = await runtime.action(ctx, { slug: "crm", screen: "list", path: "content/1/rowActions/0/do", row: ana.id });
     assert.deepEqual(archive.effects, [{ notify: "Archived Ana" }]);
     assert.deepEqual((await gate.read(ctx, "notes")).records.map((record) => Object.values(record).find((value) => value === "Archived Ana")), ["Archived Ana"]);
@@ -107,7 +105,6 @@ test("screens run only what the app stores", async (context) => {
   });
 
   await context.test("a form writes only the fields it shows, audited as the screen", async () => {
-    // A form writes only the fields it shows.
     const saved = await runtime.action(ctx, { slug: "crm", screen: "edit", path: "content/0/buttons/0/do", params: { id: ana.id }, values: { name: "Ana Ruiz", status: "Left", secret: "stolen" } });
     assert.deepEqual(saved.effects, [{ notify: "Saved Ana Ruiz" }, { go: { screen: "list", params: {} } }]);
     const after = await runtime.query(ctx, { slug: "crm", screen: "edit", query: "person", params: { id: ana.id } });
@@ -118,7 +115,6 @@ test("screens run only what the app stores", async (context) => {
   });
 
   await context.test("neighbouring data steps succeed or fail together", async () => {
-    // Neighbouring data steps succeed or fail together.
     // The update succeeds, then the note is refused: the update is rolled back with it.
     const updatesBefore = Number((await knex("audit_events").where({ workspace_id: workspaceId, action: "update" }).count("* as n").first()).n);
     await assert.rejects(runtime.action(ctx, { slug: "crm", screen: "edit", path: "content/0/buttons/1/do", params: { id: ana.id }, values: { name: "Ana Changed", status: "Active" } }), /Text is required/u);
@@ -142,7 +138,7 @@ test("screens run only what the app stores", async (context) => {
   });
 
   await context.test("a filter on a field that's gone fails closed", async () => {
-    // A filter on a field that's gone fails closed instead of showing everything.
+    // Instead of showing everything.
     const stored = await knex("app_versions").where({ app_id: (await apps.find("crm", options)).id }).whereNotNull("published_at").orderBy("id", "desc").first();
     const statusId = (await registry.loadTables(options))[0].fields[1].id;
     stored.definition.screens.list.data.people.where = `=${statusId} == "Active"`;

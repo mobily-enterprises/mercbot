@@ -166,14 +166,18 @@ export function createNotices({ knex, newClient = (config) => new pg.Client(conf
     );
   }
 
-  function subscribe(topic, key, listener) {
-    const name = slot(topic, String(key));
-    if (!listeners.has(name)) listeners.set(name, new Set());
-    listeners.get(name).add(listener);
+  /** Adds `listener` to `byName`'s set for `name`; answers how to take it out, the set going with its last listener. */
+  function addListener(byName, name, listener) {
+    if (!byName.has(name)) byName.set(name, new Set());
+    byName.get(name).add(listener);
     return () => {
-      listeners.get(name)?.delete(listener);
-      if (!listeners.get(name)?.size) listeners.delete(name);
+      byName.get(name)?.delete(listener);
+      if (!byName.get(name)?.size) byName.delete(name);
     };
+  }
+
+  function subscribe(topic, key, listener) {
+    return addListener(listeners, slot(topic, String(key)), listener);
   }
 
   /**
@@ -183,12 +187,7 @@ export function createNotices({ knex, newClient = (config) => new pg.Client(conf
    * @param {(event: object, key: string) => void} listener
    */
   function subscribeAll(topic, listener) {
-    if (!topicListeners.has(topic)) topicListeners.set(topic, new Set());
-    topicListeners.get(topic).add(listener);
-    return () => {
-      topicListeners.get(topic)?.delete(listener);
-      if (!topicListeners.get(topic)?.size) topicListeners.delete(topic);
-    };
+    return addListener(topicListeners, topic, listener);
   }
 
   /**

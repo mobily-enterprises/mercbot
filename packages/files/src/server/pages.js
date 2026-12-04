@@ -25,6 +25,7 @@ import {
   writePage
 } from "./pageDocument.js";
 import { pageHeaders } from "./pageHeaders.js";
+import { plainPath } from "./syncedTree.js";
 import { LIMITS as PAGE_LIMITS, PAGE_FILE_TYPES, createPageFiles } from "./pageFiles.js";
 import { resolveLocalAuthConfig } from "@jskit-ai/auth-provider-local-core/server/lib/index";
 
@@ -53,12 +54,15 @@ function partOf(pagePath, rest) {
     return null;
   }
   if (wanted === name) return { document: true };
-  if (!wanted.startsWith(`${folder}/`) || wanted.split("/").some((part) => !part || part === "." || part === "..")) return null;
+  if (!wanted.startsWith(`${folder}/`) || !plainPath(wanted)) return null;
   const ext = path.posix.extname(wanted).slice(1).toLowerCase();
   return PAGE_FILE_TYPES[ext] ? { file: path.posix.join(path.posix.dirname(pagePath), wanted), ext } : null;
 }
 
 const gone = () => new FilesError(404, "This page isn't here.", { code: "files_page_not_found" });
+
+/** A page's title: its own (its <title>, else its first heading), else its file's name without ".html". */
+const titleOf = (document, pagePath) => describePage(document).title || pageNames(pagePath).name.replace(/\.html$/u, "");
 
 /** What a save took out of the page, for the bot: the tags pages never hold, then what couldn't be copied in. */
 const takenOut = (forbidden, removed) => [...forbidden.map((tag) => ({ address: `<${tag}>`, why: "pages never hold it" })), ...removed];
@@ -200,7 +204,7 @@ export function createPages({ store, resources, systemContext, env, insecure = f
     const { document, text } = current;
     const key = pageKeyOf(document) || (await newestVersion(place.botId, pagePath, inHome(place.homeId)))?.pageKey || newPageKey();
     const described = describePage(document);
-    const title = described.title || pageNames(pagePath).name.replace(/\.html$/u, "");
+    const title = titleOf(document, pagePath);
     const forbidden = prepareForSave(document, { title, key });
     const { removed } = await files.bringIn(document, { place, pagePath });
     const html = writePage(document);
@@ -278,7 +282,7 @@ export function createPages({ store, resources, systemContext, env, insecure = f
     const key = pageKeyOf(document);
     if (key) return key;
     const given = newPageKey();
-    prepareForSave(document, { title: describePage(document).title || pageNames(pagePath).name, key: given });
+    prepareForSave(document, { title: titleOf(document, pagePath), key: given });
     const html = writePage(document);
     if (html !== text) await writeFile(place, pagePath, html);
     return given;
@@ -325,7 +329,7 @@ export function createPages({ store, resources, systemContext, env, insecure = f
     const current = await readDocument(place, pagePath).catch(() => null);
     const key = (current && pageKeyOf(current.document)) || version.pageKey;
     const document = readPage(version.content);
-    prepareForSave(document, { title: describePage(document).title || pageNames(pagePath).name, key });
+    prepareForSave(document, { title: titleOf(document, pagePath), key });
     const html = writePage(document);
     await writeFile(place, pagePath, html);
     await record({ botId, path: pagePath, key, kind: "restore", userId, content: html }, options);
@@ -369,15 +373,15 @@ export function createPages({ store, resources, systemContext, env, insecure = f
       fields: ["path"]
     }, options);
     const patches = [];
-    const gone = [];
+    const removedIds = [];
     for (const row of rows) {
       const move = byPath.get(row.path);
       if (move.to) patches.push({ id: row.id, path: move.to, ...(move.toBot ? { botId: move.toBot } : {}) });
-      else gone.push(String(row.id));
+      else removedIds.push(String(row.id));
     }
     const write = { ...options, returning: "none" };
     if (patches.length) await pageVersions.patchMany(patches, write);
-    if (gone.length) await pageVersions.deleteWhere({ id: gone }, write);
+    if (removedIds.length) await pageVersions.deleteWhere({ id: removedIds }, write);
     const change = {
       homeId: String(homeId),
       botId: mine ? String(botId) : null,
@@ -397,7 +401,7 @@ export function createPages({ store, resources, systemContext, env, insecure = f
     const current = await readDocument(place, pagePath, { writing: true }).catch(() => null);
     if (!current || !pageKeyOf(current.document)) return;
     const { document } = current;
-    prepareForSave(document, { title: describePage(document).title || pageNames(pagePath).name.replace(/\.html$/u, ""), key: newPageKey() });
+    prepareForSave(document, { title: titleOf(document, pagePath), key: newPageKey() });
     await writeFile(place, pagePath, writePage(document));
   }
 
@@ -424,9 +428,9 @@ export function createPages({ store, resources, systemContext, env, insecure = f
     if (!isPagePath(pagePath)) throw gone();
     const place = pagePlace(homeId, botId);
     const { document } = await readDocument(place, pagePath);
-    const { name, folder } = pageNames(pagePath);
+    const { folder } = pageNames(pagePath);
     const pageDir = path.posix.dirname(pagePath);
-    const title = describePage(document).title || name.replace(/\.html$/u, "");
+    const title = titleOf(document, pagePath);
     withoutForbidden(document);
     withoutScripts(document);
     const carried = new Map();

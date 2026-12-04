@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { symlinkSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { BRIEF_RULES, FOLLOW_LOG, createCodingRuns } from "../../packages/computer/src/server/codingRuns.js";
@@ -10,6 +9,7 @@ import { __testables as computersTestables } from "../../packages/computer/src/s
 import { buildCodingTools } from "../../packages/bots/src/server/codingTools.js";
 import { codingFollowUp, codingReport } from "../../packages/bots/src/server/botLoops.js";
 import { moduleClock } from "../support/moduleClock.mjs";
+import { tempFolder } from "../support/tempFolder.mjs";
 
 // Coding hand-off: a coding tool on the bot's computer, signed in
 // with the person's own account, works on the bot's brief in a folder of its files, in a gVisor
@@ -19,9 +19,7 @@ import { moduleClock } from "../support/moduleClock.mjs";
 
 /** A computer with its browser profile in a temporary folder, removed after the test. */
 async function computerFor(context) {
-  const profile = await mkdtemp(path.join(os.tmpdir(), "mb-coding-"));
-  context.after(() => rm(profile, { recursive: true, force: true }));
-  return { computerId: "21", profile };
+  return { computerId: "21", profile: await tempFolder(context, "mb-coding-") };
 }
 
 /** Signs a tool in, as its own sign-in would leave it in the computer's profile. */
@@ -192,8 +190,7 @@ test("a run that fails, is stopped, runs out of time or can't start says so, and
 });
 
 test("a window this server opens on a computer's screen names its display; the dock's start on it already", async (context) => {
-  const tools = await mkdtemp(path.join(os.tmpdir(), "mb-xterm-"));
-  context.after(() => rm(tools, { recursive: true, force: true }));
+  const tools = await tempFolder(context, "mb-xterm-");
   await mkdir(path.join(tools, "desktop", "usr", "bin"), { recursive: true });
   await writeFile(path.join(tools, "desktop", "usr", "bin", "xterm"), "");
   const { xtermCommand } = computersTestables;

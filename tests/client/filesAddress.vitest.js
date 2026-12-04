@@ -1,6 +1,7 @@
 import { nextTick, reactive } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { nextTurn } from "./settle.js";
 
 // The home's Files page has an address: the place and folder open are in it (?place=<key>&folder=<path>), so a reload,
 // Back or a shared link comes back to them, and a folder opened names itself in place. The file browser on a bot's card
@@ -24,7 +25,6 @@ vi.mock("../../src/components/mercbot/filesApi.js", async (original) => ({
   }
 }));
 const { default: FileBrowser } = await import("../../src/components/files/FileBrowser.vue");
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 beforeEach(() => {
   page.replaced = [];
@@ -45,7 +45,7 @@ describe("the Files page's address", () => {
     page.route = reactive({ query: {} });
     const browser = bareMount(FileBrowser, { addressed: true });
     await vi.waitFor(() => expect(browser.setup.place?.key).toBe("home"));
-    await settle();
+    await nextTurn();
     browser.setup.openPlace("bot:7");
     await nextTick();
     browser.setup.go(browser.setup.place, "/files/bot/Recipes");
@@ -58,7 +58,7 @@ describe("the Files page's address", () => {
     page.route = reactive({ query: { chat: "4" } });
     const browser = bareMount(FileBrowser, { botId: "7" });
     await vi.waitFor(() => expect(browser.setup.place?.key).toBe("bot:7"));
-    await settle();
+    await nextTurn();
     expect([page.replaced, page.route.query]).toEqual([[], { chat: "4" }]);
     browser.unmount();
   });

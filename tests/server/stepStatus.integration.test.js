@@ -3,6 +3,7 @@ import test from "node:test";
 import { moduleClock } from "../support/moduleClock.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
+import { within } from "../support/within.mjs";
 
 // R9: while a bot works, every page of everyone in its chat shows the step its run is on, in plain words made from the
 // run's own steps (stepLine.js: the tool and what it works on), never from a model. Each change is told once to every
@@ -47,9 +48,7 @@ async function setup(context) {
     while (!check()) {
       const left = giveUp - Date.now();
       if (left <= 0) assert.fail(`Waited 5 seconds for ${what}; told: ${JSON.stringify(told.map((event) => event.status ?? event.type))}`);
-      let timer;
-      await Promise.race([new Promise((resolve) => heard.push(resolve)), new Promise((resolve) => (timer = setTimeout(resolve, left)))]);
-      clearTimeout(timer);
+      await within(new Promise((resolve) => heard.push(resolve)), left);
     }
   }
   return { ...kit, clock, told, opening, until, homeId, pat, kim, lee, scout, chat, seat: chatBotIds.get(scout) };

@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, open, rm } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, open } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { buildTools } from "../../packages/bots/src/server/botTools.js";
-import { createFileStore } from "../../packages/files/src/server/fileStore.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
+import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 
 // What a bot's tools refuse whatever the model is steered to ask: a file too big to hold is refused by its size before
@@ -20,9 +19,7 @@ const HUGE = 3 * 1024 * 1024 * 1024;
 
 /** A turn on a real file store holding one huge sparse file at `/files/chat/<name>` (no disk is used for it). */
 async function withHugeFile(t, name, extra = {}) {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-tool-limits-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const store = createFileStore({ root: "", fallback: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  const store = fileStoreIn(await tempFolder(t, "mb-tool-limits-"));
   const place = store.placeFor({ homeId: SEAT.workspace_id, chatId: SEAT.chat_id, chatKind: "public", botId: SEAT.id });
   await store.prepare(place);
   const real = await store.resolve(place, `/files/chat/${name}`);
@@ -121,16 +118,19 @@ const PRIVATE_SEAT = Object.freeze({ ...SEAT, chat: { id: "14", kind: "private" 
 const PRIVATE_PICTURE =
   "That file is in this private chat, and an app's tile is the whole home's: draw the picture with make_picture here, or copy the file to /files/shared with transfer_file first, which asks the person.";
 
-test("in a private chat app_set_icon refuses the chat's own files for a tile the whole home sees, however the path is written", async (t) => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-tool-limits-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const store = createFileStore({ root: "", fallback: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+/** The bot's place in private chat 14 on a real file store, holding one empty file at `file`. */
+async function privateChatHolding(t, file) {
+  const store = fileStoreIn(await tempFolder(t, "mb-tool-limits-"));
   const place = store.placeFor({ homeId: SEAT.workspace_id, chatId: SEAT.chat_id, chatKind: "private", botId: SEAT.id });
   await store.prepare(place);
-  const photo = await store.resolve(place, "/files/chat/Uploads/photo.png");
-  await mkdir(path.dirname(photo), { recursive: true });
-  const handle = await open(photo, "w");
-  await handle.close();
+  const real = await store.resolve(place, file);
+  await mkdir(path.dirname(real), { recursive: true });
+  await (await open(real, "w")).close();
+  return { store, place };
+}
+
+test("in a private chat app_set_icon refuses the chat's own files for a tile the whole home sees, however the path is written", async (t) => {
+  const { store, place } = await privateChatHolding(t, "/files/chat/Uploads/photo.png");
   const put = [];
   const { tools } = buildTools(turnDoubles({
     computer: null,
@@ -147,15 +147,8 @@ test("in a private chat app_set_icon refuses the chat's own files for a tile the
 });
 
 test("in a private chat app_set_icon takes from the Pictures folder only a picture this reply drew", async (t) => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-tool-limits-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const store = createFileStore({ root: "", fallback: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
-  const place = store.placeFor({ homeId: SEAT.workspace_id, chatId: SEAT.chat_id, chatKind: "private", botId: SEAT.id });
-  await store.prepare(place);
   // The person's own photo, moved into the chat's Pictures folder.
-  const photo = await store.resolve(place, "/files/chat/Pictures/holiday.png");
-  await mkdir(path.dirname(photo), { recursive: true });
-  await (await open(photo, "w")).close();
+  const { store, place } = await privateChatHolding(t, "/files/chat/Pictures/holiday.png");
   const original = globalThis.fetch;
   globalThis.fetch = async () => new Response(JSON.stringify({
     candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: Buffer.from("drawn").toString("base64") } }] } }]

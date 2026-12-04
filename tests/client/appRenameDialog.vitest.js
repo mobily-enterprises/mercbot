@@ -1,9 +1,5 @@
-import { createSSRApp, h } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
+import { rendered } from "./ssrRendered.js";
 
 // Renaming an app (the owner, 1 Dec): the dialog sends the name, trimmed, once; it refuses an empty or over-long one
 // before sending; it says the address stays; and the sidebar hears that the apps changed. The apps routes are stand-ins.
@@ -25,20 +21,11 @@ const { default: AppRenameDialog } = await import("../../src/components/apps/App
 async function dialog(steps) {
   const emitted = [];
   const seen = {};
-  const app = createSSRApp({
-    render: () => h(AppRenameDialog, {
-      app: { slug: "study-2", name: "Study" },
-      onRenamed: (name) => emitted.push(["renamed", name]),
-      onFailed: (message) => emitted.push(["failed", message])
-    })
-  });
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  app.mixin({
-    async serverPrefetch() {
-      if (this.$.type === AppRenameDialog) await steps(this.$.setupState, seen);
-    }
-  });
-  await renderToString(app);
+  await rendered(AppRenameDialog, {
+    app: { slug: "study-2", name: "Study" },
+    onRenamed: (name) => emitted.push(["renamed", name]),
+    onFailed: (message) => emitted.push(["failed", message])
+  }, (setup) => steps(setup, seen));
   return { emitted, seen };
 }
 

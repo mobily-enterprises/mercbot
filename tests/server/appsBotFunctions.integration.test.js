@@ -41,7 +41,7 @@ test("an app's functions as its bot's tools", async (context) => {
   cleanup.after(() => knex("users").where({ id: kim }).del());
   await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: kim, role_sid: "member", status: "active" });
   const [other] = await knex("workspaces").insert({ slug: `apps-functions-other-${workspaceId}`, name: "Other", owner_user_id: userId, is_personal: false }).returning("id");
-  const otherHome = { id: String(other.id ?? other), slug: `apps-functions-other-${workspaceId}` };
+  const otherHome = { id: String(other.id), slug: `apps-functions-other-${workspaceId}` };
   cleanup.after(() => knex("workspaces").where({ id: otherHome.id }).del());
 
   for (const key of ["buys", "secret_buys"]) await registry.createTable(owner, { key, fields: FIELDS }, options);

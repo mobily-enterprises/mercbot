@@ -51,6 +51,9 @@ export function useComposerTokens({ draft, input, several, mentionBots, mentionP
   const mention = ref(null);
   const skillList = ref(null);
   const slash = ref(null);
+  // The "/" picker's pause after typing, and the chat and text its skills were last asked for (askSkills).
+  let skillTimer = null;
+  let skillsAskedFor = null;
 
   watch(chatId, () => {
     tokens.value = [];
@@ -70,8 +73,6 @@ export function useComposerTokens({ draft, input, several, mentionBots, mentionP
   // person they are. The server finds them by what's typed: asked at once as "/" opens, then a moment after typing
   // stops; until it answers, its last answer narrowed by the same rule shows. An answer for a chat or text no longer
   // there is dropped.
-  let skillTimer = null;
-  let skillsAskedFor = null;
   async function askSkills(query) {
     const forChat = toValue(chatId) || null;
     skillsAskedFor = `${forChat}\n${query}`;

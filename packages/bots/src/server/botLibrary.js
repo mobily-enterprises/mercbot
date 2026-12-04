@@ -1,8 +1,7 @@
-import { BotsError } from "./botsError.js";
+import { BotsError, archivedRefusal } from "./botsError.js";
 import { isId, plainText } from "./botRows.js";
 import { createCallerReaders } from "./records/recordRows.js";
 import { MADE_KINDS } from "./records/messageRepository.js";
-import { archivedRefusal } from "./records/chatRepository.js";
 
 // The Library's reach into what a bot made: the 400 newest things, and every pinned one however old.
 const MADE_READ = 400;

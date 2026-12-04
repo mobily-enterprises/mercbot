@@ -1,6 +1,7 @@
 import { getCurrentInstance, h, nextTick } from "vue";
 import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { nextTurn } from "./settle.js";
 
 // An action pressed twice while its request runs (a double click, Enter held) is sent once: its button is pending
 // meanwhile (v-pending, which keeps the keyboard's place, never `disabled`) and says what it's doing; once it fails, it
@@ -32,8 +33,6 @@ let requestCard = null;
 const MercbotRequestCard = { ...RequestCard, setup(props, context) { requestCard = getCurrentInstance(); return RequestCard.setup(props, context); } };
 const { useLiveView } = await import("../../src/components/mercbot/useLiveView.js");
 
-const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
-
 describe("a page version's Restore pressed twice", () => {
   const VERSIONS = [{ id: "v2", kind: "save", at: "2026-12-01T10:00:00Z", current: true }, { id: "v1", kind: "save", at: "2026-11-30T10:00:00Z" }];
 
@@ -41,12 +40,12 @@ describe("a page version's Restore pressed twice", () => {
     pages.versions = VERSIONS;
     pages.restores = [];
     const page = bareMount(MercbotPageVersions, { modelValue: true, botId: "7", path: "/files/bot/Pages/a.html", title: "A" });
-    await settled();
+    await nextTurn();
     page.setup.restore(VERSIONS[1]);
     page.setup.restore(VERSIONS[1]);
     expect([pages.restores.length, page.setup.restoring]).toEqual([1, "v1"]);
     pages.restores[0].reject(Object.assign(new Error("down"), { status: 503 }));
-    await settled();
+    await nextTurn();
     expect(page.setup.restoring).toBe("");
     page.setup.restore(VERSIONS[1]);
     expect(pages.restores.length).toBe(2);
@@ -57,7 +56,7 @@ describe("a page version's Restore pressed twice", () => {
     pages.versions = VERSIONS;
     pages.restores = [];
     const page = bareMount(MercbotPageVersions, { modelValue: true, botId: "7", path: "/p.html", title: "A" });
-    await settled();
+    await nextTurn();
     page.setup.restore(VERSIONS[1]);
     expect([page.setup.restoreLabel(VERSIONS[1]), page.setup.restoreLabel({ id: "v0" })]).toEqual(["Restoring…", "Restore"]);
     page.unmount();

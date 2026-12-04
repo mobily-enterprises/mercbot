@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
-import os from "node:os";
+import { readdir } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { createMediaGuard } from "../../packages/account/src/server/mediaCheck.js";
 import { buildTools } from "../../packages/bots/src/server/botTools.js";
-import { createFileStore } from "../../packages/files/src/server/fileStore.js";
 import { createMediaChecks } from "../../packages/files/src/server/mediaChecks.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
 import { PICTURE } from "../support/browser.mjs";
+import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 
 // A bot's pictures on a copy that checks them (D-90): what a picture is asked to show is checked before anything is
@@ -40,9 +39,8 @@ function copyChecker() {
 }
 
 async function turn(t) {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-picture-checks-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const store = createFileStore({ root: "", fallback: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  const dir = await tempFolder(t, "mb-picture-checks-");
+  const store = fileStoreIn(dir);
   const place = store.placeFor({ homeId: WHOSE.homeId, chatId: WHOSE.chatId, chatKind: "public", botId: WHOSE.botId });
   await store.prepare(place);
   const drawn = [];

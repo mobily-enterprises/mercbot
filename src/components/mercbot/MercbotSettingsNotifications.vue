@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
+import MercbotPill from "./MercbotPill.vue";
 import MercbotSettingsSelect from "./MercbotSettingsSelect.vue";
 import MercbotSwitch from "./MercbotSwitch.vue";
 import { accountApi, saidByServer } from "./accountApi.js";
@@ -172,7 +173,7 @@ const added = (device) => new Date(device.createdAt).toLocaleDateString(undefine
   <div class="mb-set-card">
     <div v-if="loadFailed" class="mb-set-row">
       <span class="mb-set-row__text"><span class="mb-set-row__description">Notification settings didn't load.</span></span>
-      <button type="button" class="mb-set-pill" @click="load">Try again</button>
+      <MercbotPill @click="load">Try again</MercbotPill>
     </div>
     <div v-else-if="!push" aria-busy="true" aria-label="Loading notification settings">
       <v-skeleton-loader v-for="row in 4" :key="row" type="list-item-two-line" class="mb-set-row" />
@@ -183,8 +184,8 @@ const added = (device) => new Date(device.createdAt).toLocaleDateString(undefine
           <span class="mb-set-row__label">Notifications on this device</span>
           <span class="mb-set-row__description">{{ blocker || "Results, questions and messages while Mercbot is closed." }}</span>
         </span>
-        <button v-if="app.needsInstallForPush.value && push.enabled" type="button" class="mb-set-pill" @click="app.openGuide()">Show me how</button>
-        <button v-else-if="permission === 'denied' && push.enabled && app.pushSupported.value" type="button" class="mb-set-pill" @click="app.openUnblockGuide()">Show me how</button>
+        <MercbotPill v-if="app.needsInstallForPush.value && push.enabled" @click="app.openGuide()">Show me how</MercbotPill>
+        <MercbotPill v-else-if="permission === 'denied' && push.enabled && app.pushSupported.value" @click="app.openUnblockGuide()">Show me how</MercbotPill>
         <MercbotSwitch v-else-if="!blocker" v-model="allowed" label="Notifications on this device" :disabled="busy" />
       </div>
       <div v-if="push.enabled && !thisDevice" class="mb-set-row">
@@ -199,7 +200,7 @@ const added = (device) => new Date(device.createdAt).toLocaleDateString(undefine
           <span class="mb-set-row__label">Test</span>
           <span class="mb-set-row__description">Shows a notification here now.</span>
         </span>
-        <button v-pending="testing" type="button" class="mb-set-pill" @click="test">{{ testing ? "Sending…" : "Send a test notification" }}</button>
+        <MercbotPill v-pending="testing" @click="test">{{ testing ? "Sending…" : "Send a test notification" }}</MercbotPill>
       </div>
       <template v-if="push.enabled">
         <div class="mb-set-row">
@@ -247,9 +248,9 @@ const added = (device) => new Date(device.createdAt).toLocaleDateString(undefine
             <span class="mb-set-row__label">{{ device.label }}<span v-if="device.id === thisDevice?.id" class="mb-notify__this"> · This device</span></span>
             <span class="mb-set-row__description">Added {{ added(device) }}</span>
           </span>
-          <button v-pending="forgetting === device.id" type="button" class="mb-set-pill" :aria-label="`Remove ${device.label}`" @click="forget(device)">
+          <MercbotPill v-pending="forgetting === device.id" :aria-label="`Remove ${device.label}`" @click="forget(device)">
             {{ forgetting === device.id ? "Removing…" : "Remove" }}
-          </button>
+          </MercbotPill>
         </div>
       </template>
     </template>

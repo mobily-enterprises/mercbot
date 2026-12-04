@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { checkStyle } from "../../packages/apps/src/server/appStyle.js";
 import { checkApp } from "../../packages/apps/src/shared/check.js";
 import { NO_PARENT } from "../../packages/apps/src/shared/screenShape.js";
 import { toIds, toNames } from "../../packages/apps/src/shared/definitions.js";
 import { appGuide } from "../../packages/apps/src/shared/appGuide.js";
 import { rowStepPlaces } from "../../packages/apps/src/shared/listParts.js";
+import { field } from "../support/appFields.mjs";
 
 // Screens that make sense (D-167): Material 3's list, filter chips and FAB, the platform's back arrow and title below
 // the top level, and one purpose a screen. What the save check accepts and refuses, in its words.
-const field = (id, key, type, options = {}) => ({ id, key, label: key, type, options, obsolete: false });
 const tables = [
   {
     id: "t_items",
@@ -47,7 +49,8 @@ const app = (content = [list()]) => ({
     }
   }
 });
-const messages = (definition) => checkApp(definition, tables).map((error) => `${error.path}: ${error.message}`);
+/** The save check's problems with `definition` on `own` tables, each as "path: message". */
+const messages = (definition, own = tables, options = {}) => checkApp(definition, own, options).map((error) => `${error.path}: ${error.message}`);
 
 test("a list with lines, a leading checkbox, trailing text, an open, headings and an empty state passes", () => {
   assert.deepEqual(messages(app()), []);
@@ -247,7 +250,7 @@ test("a view's copy needs no parent", () => {
 // A save that moves no screen on an app saved before D-211 (a view's copy updated, a test kept): checkApp's
 // `parents: false` asks for no missing parent, while a parent the app names is still checked.
 test("a save that moves no screen asks for no missing parent, yet still refuses a parent that names no screen", () => {
-  const unasked = (definition) => checkApp(definition, tables, { parents: false }).map((error) => `${error.path}: ${error.message}`);
+  const unasked = (definition) => messages(definition, tables, { parents: false });
   assert.deepEqual(unasked(withShop()), []);
   assert.deepEqual(unasked(withShop({ parent: "nowhere" })), ["screens.shop.parent: must name another screen of this app, where its back arrow goes: list, item."]);
 });
@@ -327,7 +330,7 @@ test("the app's guide tells its bot about a list's taps, chips, a FAB and a scre
 // every part its "Screens that make sense" shows passes the save check as written, on the screen it belongs on (a
 // record's page for its fields, its Edit and its bar actions), with the data, values and dialogs it names; and so do its
 // small complete example and its style's example.
-const skillText = async () => (await import("node:fs/promises")).readFile(new URL("../../packages/bots/skills/building-apps.md", import.meta.url), "utf8");
+const skillText = () => readFile(new URL("../../packages/bots/skills/building-apps.md", import.meta.url), "utf8");
 /** Every JSON object in a text that starts with `opening` (such as '{ "type"'), parsed. */
 function examplesIn(text, opening) {
   const found = [];
@@ -382,7 +385,7 @@ test("every part the Builder's skill shows for screens that make sense passes th
         item: { params: { id: { type: "string" } }, title: "=data.item.name", parent: "items", data: { item: { record: "items", id: "=params.id" } }, content: onRecord ? [part, ...dialogs] : [{ type: "text", value: "=data.item.aisle" }] }
       }
     };
-    assert.deepEqual(checkApp(definition, own).map((error) => `${error.path}: ${error.message}`), [], written);
+    assert.deepEqual(messages(definition, own), [], written);
   }
 });
 
@@ -391,9 +394,8 @@ test("the Builder's skill's small complete example and its style's example pass 
   const example = skill.slice(skill.indexOf("A small complete example"), skill.indexOf("Calculated fields (a table's own formulas"));
   const [definition] = examplesIn(example, '{ "home"');
   const contacts = { id: "t_contacts", key: "contacts", label: "Contacts", obsolete: false, fields: [field("k_name", "name", "text", { required: true }), field("k_email", "email", "email"), field("k_phone", "phone", "phone")] };
-  assert.deepEqual(checkApp(definition, [contacts]).map((error) => `${error.path}: ${error.message}`), []);
+  assert.deepEqual(messages(definition, [contacts]), []);
   assert.deepEqual(Object.keys(definition.screens), ["people", "person"]);
-  const { checkStyle } = await import("../../packages/apps/src/server/appStyle.js");
   const look = skill.slice(skill.indexOf("The app's own look:"));
   const style = JSON.parse(`"${/- Example: "style": "((?:[^"\\\\]|\\\\.)*)"/u.exec(look)[1]}"`);
   assert.deepEqual(checkStyle(style).errors, []);

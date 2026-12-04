@@ -1,12 +1,12 @@
 <script setup>
-import { computed, ref, watch } from "vue";
-import { useDisplay } from "vuetify";
+import { ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import { saidByServer } from "./accountApi.js";
 import { HOME_NAME_MAX, useHomes } from "./homesApi.js";
 import MercbotPill from "./MercbotPill.vue";
 import { useReturnFocus } from "./useReturnFocus.js";
+import { usePhone } from "./usePhone.js";
 
 // New home (D-36), from the home switcher: only the home's name (D-109). Create home makes the home and goes there,
 // where it starts with just Mercbot, whose welcome chat offers bots to start with, and Add bots adds more whenever the
@@ -18,8 +18,7 @@ useReturnFocus(open);
 const paths = usePaths();
 const router = useRouter();
 const { create } = useHomes();
-const display = useDisplay();
-const phone = computed(() => display.width.value < 600);
+const phone = usePhone();
 
 const name = ref("");
 const busy = ref(false);

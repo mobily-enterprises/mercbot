@@ -11,8 +11,7 @@ const STAND_IN_REPLY = /runs on a stand-in model, which only plays the bot templ
 // Any refused API call from the page, or JSKIT's error dialog, fails the test (harness.ts). Copy reads the clipboard.
 test.use({ apiGuard: true, permissions: ["clipboard-read", "clipboard-write"] });
 
-const chat = (page: Page) => shell.chat(page);
-const menuItems = (page: Page) => shell.menuItems(page);
+const { chat, menuItems } = shell;
 const clipboardText = (page: Page) => page.evaluate(() => navigator.clipboard.readText());
 
 type Made = {

@@ -82,7 +82,7 @@ test("how often something runs out, in the data queries", async (context) => {
 
   // Another home, with its own purchases of tea, which nothing here may reach.
   const [other] = await knex("workspaces").insert({ slug: `apps-every-other-${workspaceId}`, name: "Other", owner_user_id: userId, is_personal: false }).returning("id");
-  const otherId = String(other.id ?? other);
+  const otherId = String(other.id);
   cleanup.after(async () => {
     for (const table of ["any_records", "any_resource_configs"]) await knex(table).where({ tenant_id: tenantOf(otherId) }).del();
     await knex("workspaces").where({ id: otherId }).del();

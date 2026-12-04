@@ -1,6 +1,5 @@
 import type { Knex } from "knex";
-import type { TestInfo } from "@playwright/test";
-import { connectTestDb, expect, expectRefusal, homeApi, homeWithBen, openShell, seedChat, seedMessages, shell, sidebarEntry, test, type Page, keepShot } from "./harness";
+import { answered, connectTestDb, expect, expectRefusal, homeApi, homeWithShopper, openShell, seedChat, seedMessages, shell, shots, sidebarEntry, test, type Page } from "./harness";
 
 // Chats with people in them (D-112), on the Test Preview target, in a home of each test's own with a second person, Ben
 // Rossi, and two bots, Chef and Shopper, besides its main bot, Mercbot, made by its first Team list (D-169). A person's own copy has one person who signs in (D-81), so Ben is a member of the
@@ -21,33 +20,11 @@ import { connectTestDb, expect, expectRefusal, homeApi, homeWithBen, openShell, 
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
 
-/** A home of the test's own (harness.ts homeWithBen), with Ben Rossi a member and two bots of the owner's, Chef and Shopper. */
-async function homeWithShopper(page: Page, knex: Knex) {
-  const home = await homeWithBen(page, knex);
-  const [shopper] = await knex("bots").insert({ made_by: home.owner, workspace_id: home.homeId, name: "Shopper", color: "#1E86FC", library_template: "general" }).returning("id");
-  return { ...home, shopper: String(shopper.id) };
-}
-
 type Home = Awaited<ReturnType<typeof homeWithShopper>>;
 
 /** The home's everyone chat (O9): public, named after the home, with everyone in it and Chef, as the welcome chat makes it. */
 const everyoneChat = (knex: Knex, home: Home) =>
   seedChat(knex, { homeId: home.homeId, everyone: true, title: home.name, people: [home.owner, home.ben], bots: [home.chef] });
-
-/** Light and dark, then light at a phone's width (390 by 844) once `atPhone` has shown the screen there. */
-async function shots(page: Page, testInfo: TestInfo, name: string, atPhone?: () => Promise<unknown>) {
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-    await expect(page.locator(".v-application")).toHaveClass(new RegExp(`\\bv-theme--(workspace-)?${scheme}\\b`, "u"));
-    await keepShot(page, testInfo.outputPath(`${name}-${scheme}.png`), { animations: "disabled" });
-  }
-  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
-  const size = page.viewportSize();
-  await page.setViewportSize({ width: 390, height: 844 });
-  await atPhone?.();
-  await keepShot(page, testInfo.outputPath(`${name}-phone.png`), { animations: "disabled" });
-  if (size) await page.setViewportSize(size);
-}
 
 const kindLine = {
   public: (home: Home) => `Everyone in ${home.name} can open it, and its bots remember what's said here in their other chats.`,
@@ -159,7 +136,7 @@ test("a public room is anyone's in the home to open, faded until they open it, w
     await expect(shell.section(page, "Rooms").getByText(`Surprise ${home.stamp}`)).toHaveCount(0);
 
     // Opened, it joins them: no Join step, the row isn't faded, and they're among its people.
-    const joined = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === `/api${home!.path}/chats/${garden.id}/join`);
+    const joined = answered(page, "POST", `/api${home!.path}/chats/${garden.id}/join`);
     await gardenRow.click();
     expect((await joined).ok()).toBe(true);
     await expect(page).toHaveURL(new RegExp(`[?&]chat=${garden.id}\\b`, "u"));
@@ -202,7 +179,7 @@ test("New room is Public unless Private is picked and needs a name; a private ro
     await shots(page, testInfo, "new-room");
 
     // A room needs a name: said under the field, and nothing is made; the server refuses one without a name too.
-    const making = () => page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === `/api${home!.path}/chats`);
+    const making = () => answered(page, "POST", `/api${home!.path}/chats`);
     await newRoom.getByRole("button", { name: "Create room", exact: true }).click();
     await expect(newRoom.getByRole("alert")).toHaveText("Give the room a name.");
     await expect(newRoom.getByRole("textbox", { name: "Name" })).toHaveAttribute("aria-invalid", "true");
@@ -372,7 +349,7 @@ test("People and Bots list the home's other people and its bots; each opens the 
     await openShell(page, "", home.path);
 
     // Chef's row: the person's direct chat with Chef, made the first time, Private, named after it, taking no one else.
-    const direct = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === `/api${home!.path}/bots/${home!.chef}/direct`);
+    const direct = answered(page, "POST", `/api${home!.path}/bots/${home!.chef}/direct`);
     await (await sidebarEntry(page, "Bots", "Chef")).click();
     const { chat } = await (await direct).json();
     expect([chat.directBotId, chat.kind, chat.title]).toEqual([home.chef, "private", null]);
@@ -395,7 +372,7 @@ test("People and Bots list the home's other people and its bots; each opens the 
 
     // Ben's row (plan 4.2): the private chat of just the two of them, made the first time, with his card.
     const personDirect = `/api${home.path}/people/${home.ben}/direct`;
-    const madeWithBen = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === personDirect);
+    const madeWithBen = answered(page, "POST", personDirect);
     await (await sidebarEntry(page, "People", "Ben Rossi")).click();
     const { chat: withBen } = await (await madeWithBen).json();
     expect([withBen.kind, withBen.directBotId ?? null, String(withBen.directPerson?.userId), withBen.people.map((person: { userId: string }) => String(person.userId)).sort(), withBen.bots])
@@ -445,7 +422,7 @@ test("leaving a public room leaves it faded, and writing there brings you back; 
     await details.getByRole("button", { name: "Leave room", exact: true }).click();
     await expect(question.locator(".mb-ctemp__title")).toHaveText(`Leave “${title}”?`);
     await expect(question.locator(".mb-confirm__text")).toHaveText("It's public, so it stays in Rooms, faded, and opening it again brings you back.");
-    const left = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === `/api${home!.path}/chats/${hello.id}/leave`);
+    const left = answered(page, "POST", `/api${home!.path}/chats/${hello.id}/leave`);
     // Its row moves to the faded ones drawn once, never beside the row it was: the page moves that one room on the leave's
     // answer and the chat read again on its news, never reading the public rooms again (D-218), and every change to
     // the page meanwhile counts the rows named after the room.
@@ -483,7 +460,7 @@ test("leaving a public room leaves it faded, and writing there brings you back; 
     await details.getByRole("button", { name: "Delete room", exact: true }).click();
     await expect(question.locator(".mb-ctemp__title")).toHaveText(`Delete “${title}”?`);
     await expect(question.locator(".mb-confirm__text")).toHaveText("This chat goes for everyone in it, with its whole history, its files and its computer. Its bots stay in the home. This can't be undone.");
-    const deleted = page.waitForResponse((response) => response.request().method() === "DELETE" && new URL(response.url()).pathname === `/api${home!.path}/chats/${hello.id}`);
+    const deleted = answered(page, "DELETE", `/api${home!.path}/chats/${hello.id}`);
     await question.getByRole("button", { name: "Delete", exact: true }).click();
     expect((await deleted).ok()).toBe(true);
     expect(await knex("conversations").where({ id: hello.id }).first()).toBeUndefined();

@@ -7,50 +7,42 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // the server would.
 const log = vi.hoisted(() => []);
 const answers = vi.hoisted(() => ({ sections: [] }));
-vi.mock("../../src/components/mercbot/chatsApi.js", () => ({ chatsApi: {
-  changePlace: async (chatId, changes) => {
-    log.push(["changePlace", chatId, changes]);
+vi.mock("../../src/components/mercbot/chatsApi.js", () => {
+  // A change to one chat: noted, and answered with the chat.
+  const chatChange = (name) => async (chatId, what) => {
+    log.push([name, chatId, what]);
     return { chat: { id: chatId } };
-  },
-  removePerson: async (chatId, userId) => {
-    log.push(["removePerson", chatId, userId]);
-    return { chat: { id: chatId } };
-  },
-  addPerson: async (chatId, userId) => {
-    log.push(["addPerson", chatId, userId]);
-    return { chat: { id: chatId } };
-  },
-  removeBot: async (chatId, botId) => {
-    log.push(["removeBot", chatId, botId]);
-    return { chat: { id: chatId } };
-  },
-  addBot: async (chatId, botId) => {
-    log.push(["addBot", chatId, botId]);
-    return { chat: { id: chatId } };
-  },
-  removeSection: async (sectionId) => {
-    log.push(["removeSection", sectionId]);
-    answers.sections = answers.sections.filter((section) => section.id !== sectionId);
-    return { sections: answers.sections };
-  },
-  createSection: async (name) => {
-    log.push(["createSection", name]);
-    answers.sections = [...answers.sections, { id: "9", name, collapsed: false }];
-    return { sections: answers.sections };
-  },
-  moveSection: async (sectionId, direction) => {
-    log.push(["moveSection", sectionId, direction]);
-    const at = answers.sections.findIndex((section) => section.id === sectionId);
-    const next = [...answers.sections];
-    [next[at - 1], next[at]] = [next[at], next[at - 1]];
-    answers.sections = next;
-    return { sections: answers.sections };
-  },
-  updateSection: async (sectionId, changes) => {
-    log.push(["updateSection", sectionId, changes]);
-    return { section: { ...answers.sections.find((section) => section.id === sectionId), ...changes } };
-  }
-} }));
+  };
+  return { chatsApi: {
+    changePlace: chatChange("changePlace"),
+    removePerson: chatChange("removePerson"),
+    addPerson: chatChange("addPerson"),
+    removeBot: chatChange("removeBot"),
+    addBot: chatChange("addBot"),
+    removeSection: async (sectionId) => {
+      log.push(["removeSection", sectionId]);
+      answers.sections = answers.sections.filter((section) => section.id !== sectionId);
+      return { sections: answers.sections };
+    },
+    createSection: async (name) => {
+      log.push(["createSection", name]);
+      answers.sections = [...answers.sections, { id: "9", name, collapsed: false }];
+      return { sections: answers.sections };
+    },
+    moveSection: async (sectionId, direction) => {
+      log.push(["moveSection", sectionId, direction]);
+      const at = answers.sections.findIndex((section) => section.id === sectionId);
+      const next = [...answers.sections];
+      [next[at - 1], next[at]] = [next[at], next[at - 1]];
+      answers.sections = next;
+      return { sections: answers.sections };
+    },
+    updateSection: async (sectionId, changes) => {
+      log.push(["updateSection", sectionId, changes]);
+      return { section: { ...answers.sections.find((section) => section.id === sectionId), ...changes } };
+    }
+  } };
+});
 vi.mock("../../src/components/mercbot/botsApi.js", () => ({ botsApi: {} }));
 const { useSidebarCommands } = await import("../../src/components/mercbot/useSidebarCommands.js");
 

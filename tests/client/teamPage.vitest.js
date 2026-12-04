@@ -9,6 +9,8 @@ import { shellPreferences } from "../../src/components/mercbot/shellPreferences.
 import { pageAccess } from "../../src/components/mercbot/useBotLibrary.js";
 import { canSwitchRoutine, routineMenuItems, useBotRoutines } from "../../src/components/mercbot/useBotRoutines.js";
 import { theme } from "../../src/theme/index.js";
+import { nextTurn } from "./settle.js";
+import { rendered } from "./ssrRendered.js";
 
 // A member's card (D3, plan 4.2): the card of a person and of a bot, with a bot's sections as they are now: no sharing,
 // notebook, rooms or groups; its files by chat; from its direct chat, that chat's computer, which it leads, or beside
@@ -54,15 +56,14 @@ vi.mock("../../src/components/mercbot/MercbotChangeTemplateDialog.vue", async ()
 vi.mock("../../src/components/mercbot/MercbotFileViewer.vue", async () => stub(await import("vue"), "MercbotFileViewer"));
 vi.mock("../../src/components/mercbot/MercbotPageShare.vue", async () => stub(await import("vue"), "MercbotPageShare"));
 
-/** A component's HTML, rendered with the app's Vuetify, its apostrophes and quotes as written, without scoped styles' marks. */
-async function rendered(component, props) {
+/** A component's HTML, rendered with the app's Vuetify and a plain router link, its apostrophes and quotes as written, without scoped styles' marks. */
+async function renderedWithLinks(component, props) {
   const app = createSSRApp({ render: () => h(component, props) });
   app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
   // The router's link, as a plain link to where it goes.
   app.component("RouterLink", { props: { to: { type: [String, Object], default: "" } }, setup: (given, { slots }) => () => h("a", { href: given.to }, slots.default?.()) });
   return (await renderToString(app)).replaceAll("&#39;", "'").replaceAll("&quot;", "\"").replace(/ data-v-[0-9a-f]+/gu, "");
 }
-const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const anna = { id: "1", name: "Anna Rossi", role: "owner", roleLabel: "Owner" };
 const ben = { id: "2", name: "Ben Rossi", role: "member", roleLabel: "Member" };
@@ -94,11 +95,11 @@ beforeEach(() => {
 
 describe("a person's card", () => {
   const card = (person, props = {}) =>
-    rendered(MercbotMemberCard, { member: { kind: "person", person }, chats: [kitchen, party, direct], me: "2", homeName: "Casa", allBots: [chef, shopper], ...props });
+    renderedWithLinks(MercbotMemberCard, { member: { kind: "person", person }, chats: [kitchen, party, direct], me: "2", homeName: "Casa", allBots: [chef, shopper], ...props });
 
   it("has their face, name and role, [Message], and the chats you share, and reads nothing of a bot's", async () => {
     const html = await card(anna);
-    await settled();
+    await nextTurn();
     expect(html).toContain(">AR</span>");
     expect(html).toContain("Anna Rossi");
     expect(html).toContain("Owner");
@@ -124,17 +125,11 @@ describe("a person's card", () => {
   // The card as it is once "Show hidden and archived" (then "Show more", each a press of the button it shows) was
   // pressed `presses` times, each read answered before the next press.
   async function pressed(person, presses, props = {}) {
-    const app = createSSRApp({
-      render: () => h(MercbotMemberCard, { member: { kind: "person", person }, chats: [kitchen, party, direct], me: "2", homeName: "Casa", ...props })
+    const card = { member: { kind: "person", person }, chats: [kitchen, party, direct], me: "2", homeName: "Casa", ...props };
+    const { html } = await rendered(MercbotMemberCard, card, async (setup) => {
+      for (let press = 0; press < presses; press += 1) await setup.showTuckedAway();
     });
-    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-    app.mixin({
-      async serverPrefetch() {
-        if (this.$.type !== MercbotMemberCard) return;
-        for (let press = 0; press < presses; press += 1) await this.$.setupState.showTuckedAway();
-      }
-    });
-    return (await renderToString(app)).replaceAll("&#39;", "'").replaceAll("&quot;", "\"").replace(/ data-v-[0-9a-f]+/gu, "");
+    return html;
   }
   const sharedLabels = (html) => [...html.matchAll(/class="mb-card__chat" aria-label="([^"]*)"/gu)].map(([, label]) => label);
 
@@ -166,15 +161,8 @@ describe("a person's card", () => {
     expect(none).not.toContain("Show hidden and archived");
 
     calls.length = 0;
-    const app = createSSRApp({ render: () => h(MercbotMemberCard, { member: { kind: "person", person: anna }, chats: [kitchen], me: "2", homeName: "Casa" }) });
-    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-    app.mixin({
-      async serverPrefetch() {
-        if (this.$.type !== MercbotMemberCard) return;
-        await Promise.all([this.$.setupState.showTuckedAway(), this.$.setupState.showTuckedAway()]);
-      }
-    });
-    await renderToString(app);
+    await rendered(MercbotMemberCard, { member: { kind: "person", person: anna }, chats: [kitchen], me: "2", homeName: "Casa" },
+      (setup) => Promise.all([setup.showTuckedAway(), setup.showTuckedAway()]));
     expect(calls, "a second press while the first reads sends nothing").toEqual([["GET", "/api/w/casa/chats/shared?withPerson=1"]]);
   });
 
@@ -182,10 +170,8 @@ describe("a person's card", () => {
     shellPreferences.detailsTab = "computer";
     const oldPlans = chatRow("58", "Old plans", [ben], [chef], { place: { hidden: true } });
     answers.byUrl.set("GET /api/w/casa/chats/shared?withBot=7", { chats: [oldPlans], next: null });
-    const app = createSSRApp({ render: () => h(MercbotMemberCard, { member: { kind: "bot", bot: chef }, chats: [kitchen], me: "2", allBots: [chef] }) });
-    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-    app.mixin({ serverPrefetch() { return this.$.type === MercbotMemberCard ? this.$.setupState.showTuckedAway() : undefined; } });
-    const html = await renderToString(app);
+    const { html } = await rendered(MercbotMemberCard, { member: { kind: "bot", bot: chef }, chats: [kitchen], me: "2", allBots: [chef] },
+      (setup) => setup.showTuckedAway());
     expect(calls.filter(([, url]) => url.includes("/chats"))).toEqual([["GET", "/api/w/casa/chats/shared?withBot=7"]]);
     expect(html).toContain("aria-label=\"Old plans, Public\"");
     expect(html).toContain("aria-label=\"Open Old plans\"");
@@ -207,7 +193,7 @@ describe("a person's card", () => {
 
 describe("a bot's card", () => {
   const card = (props = {}) =>
-    rendered(MercbotMemberCard, { member: { kind: "bot", bot: chef }, chats: [kitchen, party, direct], me: "2", homeName: "Casa", allBots: [chef, shopper], ...props });
+    renderedWithLinks(MercbotMemberCard, { member: { kind: "bot", bot: chef }, chats: [kitchen, party, direct], me: "2", homeName: "Casa", allBots: [chef, shopper], ...props });
   const FORMER = ["Who sees what", "notebook", "Conversations", "Members", "You only", "Just me", "Everyone using", "group"];
 
   it("has its face, name, template, maker, [Message], the chats you share and its four sections, and none of the old ones", async () => {
@@ -229,11 +215,11 @@ describe("a bot's card", () => {
 
   it("reads its routines in every chat beside another chat, and this chat's from a chat", async () => {
     await card();
-    await settled();
+    await nextTurn();
     expect(calls.filter(([, url]) => url.includes("/routines"))).toEqual([["GET", "/api/w/casa/bots/7/routines"]]);
     calls.length = 0;
     await card({ chat: kitchen });
-    await settled();
+    await nextTurn();
     expect(calls.filter(([, url]) => url.includes("/routines"))).toEqual([["GET", "/api/w/casa/chats/55/routines?bot=7"]]);
   });
 
@@ -316,7 +302,7 @@ describe("a bot's routines on its card", () => {
     const options = (chat) => ({ bot: () => chef, chat: () => chat, tab: computed(() => "details"), onEdit: () => {}, onFailure: (error) => failures.push(error), onNotify: () => {} });
     const onTeam = useBotRoutines(options(null));
     const inChat = useBotRoutines(options(kitchen));
-    await settled();
+    await nextTurn();
     expect(onTeam.routines.value.map((entry) => entry.chatTitle)).toEqual(["Kitchen reno", "Saturday party"]);
     expect(calls.filter(([, url]) => url.includes("/routines"))).toEqual([["GET", "/api/w/casa/bots/7/routines"], ["GET", "/api/w/casa/chats/55/routines?bot=7"]]);
     expect(inChat.routines.value.map((entry) => entry.id)).toEqual(["1"]);

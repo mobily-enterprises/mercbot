@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { checkApp } from "../../packages/apps/src/shared/check.js";
+import { field } from "../support/appFields.mjs";
 
 // D-194: a page doesn't open with a paragraph of explanation (what the app is for is its brief, what a status means its
 // chip). In production (1 Dec) the Builder opened every screen with a 30-word key ("Ready = …, Drafted = …"). A short
 // guiding line, as the library's templates have, is fine.
-const field = (id, key, type) => ({ id, key, label: key, type, options: {}, obsolete: false });
 const TABLES = [{ id: "t_posts", key: "posts", label: "Posts", obsolete: false, fields: [field("f_name", "name", "text"), field("f_status", "status", "text")] }];
 const app = (first) => ({
   home: "queue",

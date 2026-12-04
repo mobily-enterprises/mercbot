@@ -37,7 +37,7 @@ const replace = MOVES.navigation === "replace";
 </script>
 
 <template>
-  <nav v-if="kind === 'bar'" class="app-nav-bar" aria-label="App">
+  <nav v-if="kind" :class="kind === 'bar' ? 'app-nav-bar' : 'app-nav-rail'" aria-label="App">
     <AppNavDestination
       v-for="destination in destinations"
       :key="destination.key"
@@ -46,17 +46,7 @@ const replace = MOVES.navigation === "replace";
       :current="current === destination.key"
       :replace="replace"
     />
-  </nav>
-  <nav v-else-if="kind === 'rail'" class="app-nav-rail" aria-label="App">
-    <AppNavDestination
-      v-for="destination in destinations"
-      :key="destination.key"
-      v-bind="destination"
-      :to="locationOf(destination.key)"
-      :current="current === destination.key"
-      :replace="replace"
-    />
-    <div v-if="parts.settings.length" class="app-nav-rail__foot">
+    <div v-if="kind === 'rail' && parts.settings.length" class="app-nav-rail__foot">
       <AppNavDestination label="Settings" icon="$settings" active-icon="$settingsFilled" :to="locationOf(SETTINGS)" :current="current === SETTINGS" :replace="replace" />
     </div>
   </nav>

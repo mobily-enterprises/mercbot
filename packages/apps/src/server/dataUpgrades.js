@@ -1,13 +1,13 @@
 // readable-check: allow no-direct-knex - infrastructure: an upgrade's fill, its marks and an own step's owners are one UPDATE of a home's AnyAPI runtime table each (no table resource describes those tables), through AnyAPI's own storage adapter (an own step's with its records' makers, the apps repository's subquery)
 // readable-check: allow no-transaction-reader - infrastructure: those UPDATEs run in the transaction of the update they belong to, which AnyAPI takes as its own Knex transaction
-import { CATALOG, needsOf } from "./tableCatalog.js";
+import { CATALOG, catalogTablesUsed } from "./tableCatalog.js";
 import { OBSOLETE, STORAGE_TYPES } from "./anyapi.js";
 import { applyPlan } from "./sqlPlan.js";
-import { GateError, cleanRecord, cleanValueOf } from "./validate.js";
+import { GateError, cleanRecord, cleanValueOf, isRefusal } from "./validate.js";
 import { refuse } from "./visitorAccess.js";
 import { celSchema } from "../shared/formulas.js";
 import { compileWhere, planToIds } from "../shared/where.js";
-import { OWNER_KEY, isPersonal } from "../shared/tableAccess.js";
+import { OWNER_KEY, isPersonal, ownerFieldOf } from "../shared/tableAccess.js";
 
 // Moving an app's data along with a new version of it (D-169): the owner, "not full on migrations etc -- this is simple
 // stuff. But it needs to be simple and bullet proof." A template's `upgrades` are a short list, in order, each
@@ -34,7 +34,7 @@ import { OWNER_KEY, isPersonal } from "../shared/tableAccess.js";
 
 export const UPGRADES_MAX = 20;
 export const STEPS_MAX = 5;
-export const COPY_MAX = 10000;
+const COPY_MAX = 10000;
 const ID = /^[a-z0-9][a-z0-9_.-]{0,63}$/u;
 const NOTE_MAX = 300;
 // What a step's formula may read: the record's own fields, never a screen's or a person's.
@@ -46,12 +46,12 @@ const WORDS = ["text", "longtext", "email", "phone", "url", "choice"];
 /** The words of a value the person reads: "Name", "Shopping items". */
 const tableWords = (table) => table.label || table.key;
 
-/** Fields by key, as the checks read them. */
+/** A template table's fields by key, as the checks read them (fieldShape). */
 const fieldsByKey = (fields) => new Map(fields.map((field) => [field.key, fieldShape(field, field.target)]));
 
 /**
- * A table as the checks read it: its key, words, whether it's each person's own, and its live fields by key, each
- * `{ key, label, type, target (a table key), choices, required, unique, owner, computed }`.
+ * A field as the checks read it: `{ key, label, type, target (a table key), choices, required, unique, owner, computed }`.
+ * A table as they read it is its key, words, whether it's each person's own, and these, its live fields, by key.
  */
 const fieldShape = (field, targetKey) => ({
   key: field.key,
@@ -83,7 +83,7 @@ export function homeShapes(tables) {
  * The tables a template's app has once its update made them (its own, the shared ones it uses with those they need), and
  * every other shared table, which a copy may read from: `made` says which an upgrade may write.
  */
-export function templateShapes(template) {
+function templateShapes(template) {
   const shapes = new Map();
   const add = (entry, made) => {
     const extra = template.tables.find((table) => table.key === entry.key);
@@ -92,14 +92,7 @@ export function templateShapes(template) {
     if (old && (old.made || !made)) return;
     shapes.set(entry.key, { key: entry.key, label: entry.label, made, personal: false, fields: fieldsByKey(fields) });
   };
-  const used = new Set();
-  const use = (key) => {
-    if (used.has(key) || !CATALOG.has(key)) return;
-    used.add(key);
-    needsOf(CATALOG.get(key)).forEach(use);
-  };
-  (template.uses || []).forEach(use);
-  for (const key of used) add(CATALOG.get(key), true);
+  for (const key of catalogTablesUsed(template)) add(CATALOG.get(key), true);
   for (const table of template.tables) {
     if (CATALOG.has(table.key)) {
       add(CATALOG.get(table.key), true);
@@ -455,6 +448,24 @@ export function createDataUpgrades({ loadTables, guard, apiFor, withTransaction,
   }
 
   /**
+   * A fill's UPDATE (`query` setting `set`, the field's `value` and its links' columns returned) and what follows it: each
+   * record filled gets its audit entry, the field from empty to `filledValue(row)`, and the roll-ups over it follow. `id` is
+   * the id column as the query names it, `slot` a field's column. Answers the fill's counts.
+   */
+  async function runFill(ctx, { api, tables, table, field, query, set, id, slot, filledValue = (row) => row.value }) {
+    const links = table.fields.filter((entry) => entry.type === "link" && !entry.obsolete);
+    const returned = await query.update(set).returning([
+      { id },
+      { value: slot(field.id) },
+      ...links.map((link) => ({ [`l_${link.id}`]: slot(link.id) }))
+    ]);
+    const rows = returned.map((row) => ({ id: String(row.id), value: filledValue(row), links: Object.fromEntries(links.map((link) => [link.id, row[`l_${link.id}`] ?? null])) }));
+    await audited(ctx, table, rows.map((row) => ({ id: row.id, changes: { [field.id]: [null, row.value] } })), ctx.txOptions);
+    await followed(ctx, api, tables, table, rows.map((row) => [row.links, row.links]), ctx.txOptions);
+    return { fill: `${table.label}: ${field.label}`, filled: rows.length };
+  }
+
+  /**
    * One fill, in one statement: the field set where it's empty (and its source isn't), on live records `where` keeps; with
    * `by`, a link set to the linked record its source's words name, where one does; with `from` a list, the key (keyed).
    */
@@ -473,21 +484,14 @@ export function createDataUpgrades({ loadTables, guard, apiFor, withTransaction,
     const set = match
       ? { [adapter.translateColumn(field.id)]: db.raw("(?)", [match]) }
       : source ? { [slot(field.id)]: db.ref(slot(source.id)) } : adapter.toStorageRow({ [field.id]: value });
-    const links = table.fields.filter((entry) => entry.type === "link" && !entry.obsolete);
     const query = adapter.buildBaseQuery({ transaction: db, ...(match ? { tableAlias: "r" } : {}) }).whereNull(slot(OBSOLETE)).whereNull(slot(field.id));
     if (source) query.whereNotNull(slot(source.id));
     if (match) query.whereExists(match);
     const where = step.where ? whereOf(shapeOf(shapes, table), step.where, idsOf(table)) : null;
     if (where) query.where((builder) => applyPlan(builder, where.plan, where, slot, db));
-    const returned = await query.update(set).returning([
-      { id: adapter.getIdColumn() },
-      { value: slot(field.id) },
-      ...links.map((link) => ({ [`l_${link.id}`]: slot(link.id) }))
-    ]);
-    const rows = returned.map((row) => ({ id: String(row.id), values: { [field.id]: source ? row.value : value }, links: Object.fromEntries(links.map((link) => [link.id, row[`l_${link.id}`] ?? null])) }));
-    await audited(ctx, table, rows.map((row) => ({ id: row.id, changes: { [field.id]: [null, row.values[field.id]] } })), ctx.txOptions);
-    await followed(ctx, api, tables, table, rows.map((row) => [row.links, row.links]), ctx.txOptions);
-    return { fill: `${table.label}: ${field.label}`, filled: rows.length };
+    // A constant is audited as the field cleaned it; a value from another field as the update returned it.
+    const filledValue = (row) => (source ? row.value : value);
+    return runFill(ctx, { api, tables, table, field, query, set, id: adapter.getIdColumn(), slot, filledValue });
   }
 
   /**
@@ -508,7 +512,7 @@ export function createDataUpgrades({ loadTables, guard, apiFor, withTransaction,
     // The fields' values as text, joined by ":", one field at a time.
     const keyOf = (alias) => sources.map((source) => `${alias}.${column(source.id)}`)
       .reduce((joined, slotOf) => (joined ? db.raw("? || ':' || ??::text", [joined, slotOf]) : db.raw("??::text", [slotOf])), null);
-    const owner = table.fields.find((entry) => !entry.obsolete && entry.options?.owner === true);
+    const owner = ownerFieldOf(table);
     const other = adapter.buildBaseQuery({ transaction: db, tableAlias: "o" })
       .select(db.raw("1"))
       .whereNull(`o.${column(OBSOLETE)}`)
@@ -517,20 +521,11 @@ export function createDataUpgrades({ loadTables, guard, apiFor, withTransaction,
         .whereRaw("lower(?) = lower(?)", [keyOf("o"), keyOf("r")])
         .orWhereRaw("lower(??) = lower(?)", [`o.${column(field.id)}`, keyOf("r")]));
     if (owner) other.whereRaw("?? is not distinct from ??", [`o.${column(owner.id)}`, slot(owner.id)]);
-    const links = table.fields.filter((entry) => entry.type === "link" && !entry.obsolete);
     const query = adapter.buildBaseQuery({ transaction: db, tableAlias: "r" }).whereNull(slot(OBSOLETE)).whereNull(slot(field.id)).whereNotExists(other);
     for (const source of sources) query.whereNotNull(slot(source.id));
     const where = step.where ? whereOf(shapeOf(shapes, table), step.where, idsOf(table)) : null;
     if (where) query.where((builder) => applyPlan(builder, where.plan, where, slot, db));
-    const returned = await query.update({ [column(field.id)]: keyOf("r") }).returning([
-      { id: slot("id") },
-      { value: slot(field.id) },
-      ...links.map((link) => ({ [`l_${link.id}`]: slot(link.id) }))
-    ]);
-    const rows = returned.map((row) => ({ id: String(row.id), value: row.value, links: Object.fromEntries(links.map((link) => [link.id, row[`l_${link.id}`] ?? null])) }));
-    await audited(ctx, table, rows.map((row) => ({ id: row.id, changes: { [field.id]: [null, row.value] } })), ctx.txOptions);
-    await followed(ctx, api, tables, table, rows.map((row) => [row.links, row.links]), ctx.txOptions);
-    return { fill: `${table.label}: ${field.label}`, filled: rows.length };
+    return runFill(ctx, { api, tables, table, field, query, set: { [column(field.id)]: keyOf("r") }, id: slot("id"), slot });
   }
 
   /**
@@ -680,7 +675,7 @@ export function createDataUpgrades({ loadTables, guard, apiFor, withTransaction,
           else done.push(await copy(inside, tables, shapes, step.copy, carried));
         } catch (error) {
           // Only a refusal (a 4xx) is the step's to explain; the server's own failure (the database gone) stays itself.
-          if (!(Number.isInteger(error?.statusCode) && error.statusCode < 500)) throw error;
+          if (!isRefusal(error)) throw error;
           const why = error.message;
           throw new GateError(error.statusCode, `Step ${index + 1} (${stepWords(step, shapes)}) failed: ${why}`, {
             code: "apps_upgrade_step_failed",

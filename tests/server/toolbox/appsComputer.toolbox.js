@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { appsHome, appsParts } from "../../support/appsHome.mjs";
 import { cleanupStack } from "../../support/cleanupStack.mjs";
 import { testServerEnv } from "../../support/testEnv.mjs";
 import { startShell } from "../../support/ownedHandles.mjs";
-import { createFileStore } from "../../../packages/files/src/server/fileStore.js";
+import { fileStoreIn, tempFolder } from "../../support/tempFolder.mjs";
 import { createScripts } from "../../../packages/apps/src/server/scripts.js";
 import { moduleClock } from "../../support/moduleClock.mjs";
 import { toolboxSkip } from "../../support/toolbox.mjs";
@@ -34,9 +33,7 @@ async function runner(context, { computer = undefined, programs = "real", slug =
   const cleanup = cleanupStack(context);
   const home = await appsHome(cleanup, { slug });
   let scripts = null;
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mercbot-computer-"));
-  cleanup.after(() => rm(dir, { recursive: true, force: true }));
-  const store = createFileStore({ root: "", fallback: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  const store = fileStoreIn(await tempFolder(cleanup, "mercbot-computer-"));
   const parts = appsParts(home, {
     trustMs: Infinity,
     beforeSave: (...args) => scripts.beforeSave(...args),
@@ -50,8 +47,7 @@ async function runner(context, { computer = undefined, programs = "real", slug =
   const meter = {
     startComputation: async (work) => ({ blockSeconds: 600, renew: async () => true, settle: async (seconds) => metered.push({ ...work, seconds }) })
   };
-  const { programs: sandbox } = await startShell(home.knex, cleanup, { store, meter });
-  const real = sandbox;
+  const { programs: real } = await startShell(home.knex, cleanup, { store, meter });
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = parts;
   scripts = createScripts({
     roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => BOTS,
@@ -67,7 +63,7 @@ async function runner(context, { computer = undefined, programs = "real", slug =
   await apps.publish(owner, "runner", {}, home.options);
   const app = await apps.find("runner", home.options);
   const press = (input, reach = null) => scripts.runNamed("action", app.id, "run", input, { kind: "button" }, reach, home.options);
-  return { home, app, apps, gate, registry, owner, press, metered, store, dir, scripts };
+  return { home, app, apps, gate, registry, owner, press, metered, scripts };
 }
 
 test("a button's script runs a program on the computer and reads its output, exit code and the files it brings back", { skip: SKIP }, async (context) => {
@@ -121,9 +117,7 @@ test("a program reads a record's file and keeps what it writes in a record's fil
   const ctx = home.ctx(owner);
   await registry.createTable(owner, { key: "books", fields: [{ key: "title", type: "text" }, { key: "file", type: "file" }, { key: "counts", type: "file" }] }, home.options);
   const book = await gate.create(ctx, "books", { title: "Seeds" });
-  const own = await mkdtemp(path.join(os.tmpdir(), "mercbot-computer-book-"));
-  context.after(() => rm(own, { recursive: true, force: true }));
-  const source = path.join(own, "seeds.txt");
+  const source = path.join(await tempFolder(context, "mercbot-computer-book-"), "seeds.txt");
   await writeFile(source, "seeds sleep\nrain wakes seeds\n");
   await gate.attachFile(ctx, "books", book.id, "file", { source, name: "seeds.txt", type: "text/plain" });
   const result = await press({

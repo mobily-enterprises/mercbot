@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { addMember, ownerMember } from "../support/homeMembers.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 import { __testables as anyapiTestables } from "../../packages/apps/src/server/anyapi.js";
@@ -74,12 +75,8 @@ test("a script's rows, and scripts reading records by id with their links' title
   const runtime = createRuntime({ apps, gate, scripts, practices });
   const owner = { type: "person", id: String(userId), name: "Pat" };
   const ctx = home.ctx(owner);
-  await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
-  const kim = String((await knex("users").insert({
-    auth_provider: "test", auth_provider_user_sid: `kim-${workspaceId}`, email: `kim-${workspaceId}@example.com`, username: `kim${workspaceId}`, display_name: "Kim"
-  }).returning("id"))[0].id);
-  cleanup.after(() => knex("users").where({ id: kim }).del());
-  await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: kim, role_sid: "member", status: "active" });
+  await ownerMember(home);
+  const kim = await addMember(home, cleanup, "Kim");
   const kimCtx = { ...ctx, options: home.memberOptions(kim, workspace, { role: "member", permissions: [] }), actor: { type: "person", id: kim, name: "Kim" } };
 
   for (const key of ["buys", "secret_buys"]) await registry.createTable(owner, { key, fields: [{ key: "item", type: "text" }, { key: "qty", type: "number" }] }, options);
@@ -101,7 +98,7 @@ test("a script's rows, and scripts reading records by id with their links' title
 
   // Another home, with an item of its own, which nothing here may reach by its id.
   const [other] = await knex("workspaces").insert({ slug: `apps-script-rows-other-${workspaceId}`, name: "Other", owner_user_id: userId, is_personal: false }).returning("id");
-  const otherId = String(other.id ?? other);
+  const otherId = String(other.id);
   cleanup.after(async () => {
     for (const table of ["any_records", "any_resource_configs"]) await knex(table).where({ tenant_id: tenantOf(otherId) }).del();
     await knex("workspaces").where({ id: otherId }).del();

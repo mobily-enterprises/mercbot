@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, stat, truncate, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { rm, stat, truncate, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { aiKind } from "../../packages/account/src/server/providers/index.js";
@@ -13,6 +12,7 @@ import { queriesDuring } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 import { testBot, testHome } from "./testHome.js";
+import { tempFolder } from "../support/tempFolder.mjs";
 
 // What a bot knows (D-107), on the test database: who may change it, what a turn keeps in mind and searches, a book
 // read and split in the background at a cost that follows its text, and what a piece that can't be read says.
@@ -76,13 +76,12 @@ async function setup(context) {
   const [elsewhere] = await knex("workspaces").insert({ slug: `sam-${stamp}`, name: "Sam's home", owner_user_id: sam.id, is_personal: true }).returning("id");
   await knex("workspace_memberships").insert({ workspace_id: elsewhere.id, user_id: sam.id, role_sid: "owner", status: "active" });
   const bot = await testBot(knex, pat, { name: `Shopkeeper ${stamp}`, library_template: "general" });
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mercbot-knowledge-"));
+  const dir = await tempFolder(context, "mercbot-knowledge-");
   context.after(async () => {
     await knex("bots").where({ id: bot.id }).del();
     await knex("workspace_memberships").whereIn("user_id", [kim.id, ada.id, sam.id]).del();
     await knex("workspaces").where({ id: elsewhere.id }).del();
     await knex("users").whereIn("id", [kim.id, ada.id, sam.id]).del();
-    await rm(dir, { recursive: true, force: true });
     await knex.destroy();
   });
   const parts = await startBotParts(knex, context);

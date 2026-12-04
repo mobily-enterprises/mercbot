@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
+import { asMember, day, oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
 
 // The Habit tracker, remade on the ready-made pieces: an app made from the old template takes the new version and
 // keeps every habit and day done exactly as they were; Today lists the active habits with how their week goes. Each
@@ -8,34 +8,22 @@ import { oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
 // member of the home saw them.
 const BEFORE = await templateBefore("habitsTemplateBefore.json");
 
-/** Kim, a member of the home beside its owner, and her gate ctx. */
-async function kimIn(home, knex, cleanup) {
-  const stamp = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
-  const [kim] = await knex("users").insert({ auth_provider: "test", auth_provider_user_sid: `kim-${stamp}`, email: `kim-${stamp}@example.com`, username: `kim${stamp}`, display_name: "Kim" }).returning("id");
-  const kimId = String(kim.id ?? kim);
-  cleanup.after(() => knex("users").where({ id: kimId }).del());
-  await knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: kimId, role_sid: "member", status: "active" });
-  return { options: home.memberOptions(kimId, home.workspace, { role: "member", permissions: [] }), actor: { type: "person", id: kimId, name: "Kim" }, via: { kind: "data" } };
-}
-
 test("an app on the old habits takes the new template, keeps every record where it belongs, and each habit and day done becomes its person's own", async (context) => {
-  const { cleanup, knex, home, ctx, app, takeUpdate } = await oldTemplateApp(context, { key: "habits", slug: "habits-update", before: BEFORE });
+  const { cleanup, home, ctx, takeUpdate, records, query, shown } = await oldTemplateApp(context, { key: "habits", slug: "habits-update", before: BEFORE });
   const { gate } = home.apps;
-  const day = (days) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
   const walk = await gate.create(ctx, "habits", { name: "Walk", per_week: 5, active: true });
   await gate.create(ctx, "habits", { name: "Old habit", active: false });
   await gate.create(ctx, "habit_checks", { habit: walk.id, day: day(0) });
-  const kim = await kimIn(home, knex, cleanup);
+  const kim = await asMember(home, cleanup, "Kim");
   const reading = await gate.create(kim, "habits", { name: "Read", per_week: 7, active: true });
   await gate.create(kim, "habit_checks", { habit: reading.id, day: day(0), note: "Kim's chapter" });
-  const read = async (who = ctx) => Object.fromEntries(await Promise.all(["habits", "habit_checks"].map(async (table) => [table, (await gate.read(who, table)).records])));
-  const before = await read();
+  const before = await records(["habits", "habit_checks"]);
 
   const result = await takeUpdate();
   assert.deepEqual(result, { updated: true, forked: false }, JSON.stringify(result));
   const tables = await home.apps.registry.loadTables(home.options);
   const fieldId = (table, key) => tables.find((entry) => entry.key === table).fields.find((field) => field.key === key).id;
-  const after = await read();
+  const after = await records(["habits", "habit_checks"]);
   const kims = { habits: [String(reading.id)], habit_checks: before.habit_checks.filter((record) => record[fieldId("habit_checks", "note")] === "Kim's chapter").map((record) => record.id) };
   // Each tick's habit and day, filled by the update as one value (see the test below).
   const habitDay = fieldId("habit_checks", "habit_day");
@@ -46,8 +34,6 @@ test("an app on the old habits takes the new template, keeps every record where 
     assert.deepEqual(after[table].map((record) => record[whose]?.id), after[table].map(() => String(home.userId)), `${table}: Pat's own`);
     assert.deepEqual((await gate.read(kim, table)).records.map((record) => [String(record.id), record[whose]?.id]), kims[table].map((id) => [id, kim.actor.id]), `${table}: Kim's own`);
   }
-  const query = async (screen, name, params = {}) => (await home.apps.runtime.query(ctx, { slug: app.slug, screen, query: name, params })).records;
-  const shown = async (screen, name, field, params = {}) => (await query(screen, name, params)).map((row) => row[field]);
   assert.deepEqual((await query("today", "habits_shown")).map((row) => [row.name, row.done_today, row.this_week]), [["Walk", true, 1]]);
   assert.deepEqual(await shown("habits", "habits_shown", "name"), ["Old habit", "Walk"]);
 });
@@ -56,13 +42,12 @@ test("an app on the old habits takes the new template, keeps every record where 
 // for the ticks made before: each tick's own, except where a habit was already ticked twice on a day (before the Habit
 // tracker refused it), whose ticks all stay, with it left empty. Nothing is removed.
 test("an app on the old habits fills each tick's habit and day, leaving it empty on a day ticked twice, and removes nothing", async (context) => {
-  const { cleanup, knex, home, ctx, takeUpdate } = await oldTemplateApp(context, { key: "habits", slug: "habits-days", before: BEFORE });
+  const { cleanup, home, ctx, takeUpdate } = await oldTemplateApp(context, { key: "habits", slug: "habits-days", before: BEFORE });
   const { gate } = home.apps;
-  const day = (days) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
   const walk = await gate.create(ctx, "habits", { name: "Walk", per_week: 5, active: true });
   const twice = [await gate.create(ctx, "habit_checks", { habit: walk.id, day: day(0) }), await gate.create(ctx, "habit_checks", { habit: walk.id, day: day(0), note: "Again" })];
   const yesterday = await gate.create(ctx, "habit_checks", { habit: walk.id, day: day(-1) });
-  const kim = await kimIn(home, knex, cleanup);
+  const kim = await asMember(home, cleanup, "Kim");
   const reading = await gate.create(kim, "habits", { name: "Read", per_week: 7, active: true });
   const kims = await gate.create(kim, "habit_checks", { habit: reading.id, day: day(0) });
 

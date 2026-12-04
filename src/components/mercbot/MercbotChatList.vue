@@ -7,7 +7,7 @@ import MercbotIconButton from "./MercbotIconButton.vue";
 import MercbotSidebarRow from "./MercbotSidebarRow.vue";
 import AppTile from "../apps/AppTile.vue";
 import { leftLine } from "./archiveBot.js";
-import { chatMenuItems, chatQuestion, sectionMenuItems } from "./chatMenus.js";
+import { QUESTION_COMMANDS, chatMenuItems, chatQuestion, sectionMenuItems } from "./chatMenus.js";
 import { chatTitle, isDirect, kindIcon, kindLabel, previewLine, waitingTaskOf } from "./chatView.js";
 import { useChatDrag } from "./useChatDrag.js";
 import { typingLine, typingNames } from "./useChatTyping.js";
@@ -62,9 +62,8 @@ function moodOf(chat) {
 // Archive, Leave and Delete ask first: { action, chat } while one is asked.
 const asking = ref(null);
 const question = () => (asking.value ? chatQuestion(asking.value.action, asking.value.chat, titleOf(asking.value.chat)) : null);
-const ASKED = { archive: "archiveChat", leave: "leaveChat", remove: "deleteChat" };
 function confirmAsked() {
-  command(ASKED[asking.value.action], { chatId: asking.value.chat.id });
+  command(QUESTION_COMMANDS[asking.value.action], { chatId: asking.value.chat.id });
   asking.value = null;
 }
 
@@ -166,6 +165,29 @@ function rowTip(chat) {
   return line ? `${titleOf(chat)}\n${line}` : titleOf(chat);
 }
 const hasDraft = (chat) => Boolean(chat) && previewText(chat).draft;
+// What a room's or a pinned chat's row shows (MercbotChatRow): its name and kind, where it stands (open, switching to,
+// dragged, a hint), its marks (draft, typing, waiting, mentioned, unread), its face's mood and its rename field.
+const chatRow = (chat) => ({
+  label: rowLabel(chat),
+  name: titleOf(chat),
+  tip: rowTip(chat),
+  kindIcon: kindIcon(chat),
+  kindLabel: kindLabel(chat),
+  selected: chat.id === props.currentChatId,
+  switching: chat.id === props.switchHighlightId,
+  dragging: chat.id === draggingChatId.value,
+  hint: props.hints[chat.id],
+  draft: hasDraft(chat),
+  typing: typingOf(chat),
+  waiting: waitingTaskOf(chat),
+  mentioned: chat.mentioned,
+  unread: chat.unread,
+  chat,
+  me: props.me,
+  mood: moodOf(chat),
+  renaming: renamingChatId.value === chat.id,
+  renameValue: renamingChatId.value === chat.id ? renameValue.value : ""
+});
 const entryName = (entry) => (entry.entry === "bot" ? entry.bot.name : entry.person.name);
 // A person's or bot's description: as its chat's row says it, then a bot's template and its line.
 const entryTip = (entry) => [entry.chat ? rowTip(entry.chat) : entryName(entry), entry.templateLine].filter(Boolean).join("\n");
@@ -201,27 +223,9 @@ const SECTIONS = computed(() => [
       <ul class="mb-rows">
         <li v-for="chat in tiles" :key="chat.id">
           <MercbotChatRow
-            :label="rowLabel(chat)"
-            :name="titleOf(chat)"
-            :tip="rowTip(chat)"
-            :kind-icon="kindIcon(chat)"
-            :kind-label="kindLabel(chat)"
+            v-bind="chatRow(chat)"
             pinned
-            :selected="chat.id === currentChatId"
-            :switching="chat.id === switchHighlightId"
-            :dragging="chat.id === draggingChatId"
-            :hint="hints[chat.id]"
-            :draft="hasDraft(chat)"
-            :typing="typingOf(chat)"
-            :waiting="waitingTaskOf(chat)"
-            :mentioned="chat.mentioned"
-            :unread="chat.unread"
             :draggable="renamingChatId === chat.id ? 'false' : 'true'"
-            :chat="chat"
-            :me="me"
-            :mood="moodOf(chat)"
-            :renaming="renamingChatId === chat.id"
-            :rename-value="renamingChatId === chat.id ? renameValue : ''"
             rename-placeholder="Its members' names"
             @update:rename-value="renameValue = $event"
             @rename-keydown="onRenameKeydown"
@@ -260,27 +264,9 @@ const SECTIONS = computed(() => [
       >
         <li v-for="chat in [...model.rooms.everyone, ...pinnedRooms]" :key="chat.id" :class="{ 'mb-pinned-room': !chat.everyone }">
           <MercbotChatRow
-            :label="rowLabel(chat)"
-            :name="titleOf(chat)"
-            :tip="rowTip(chat)"
-            :kind-icon="kindIcon(chat)"
-            :kind-label="kindLabel(chat)"
+            v-bind="chatRow(chat)"
             pinned
-            :selected="chat.id === currentChatId"
-            :switching="chat.id === switchHighlightId"
-            :dragging="chat.id === draggingChatId"
-            :hint="hints[chat.id]"
-            :draft="hasDraft(chat)"
-            :typing="typingOf(chat)"
-            :waiting="waitingTaskOf(chat)"
-            :mentioned="chat.mentioned"
-            :unread="chat.unread"
             :draggable="chat.everyone || renamingChatId === chat.id ? 'false' : 'true'"
-            :chat="chat"
-            :me="me"
-            :mood="moodOf(chat)"
-            :renaming="renamingChatId === chat.id"
-            :rename-value="renamingChatId === chat.id ? renameValue : ''"
             :rename-placeholder="chat.everyone ? undefined : 'Its members\' names'"
             @update:rename-value="renameValue = $event"
             @rename-keydown="onRenameKeydown"
@@ -337,26 +323,8 @@ const SECTIONS = computed(() => [
           <TransitionGroup tag="ul" name="mb-reorder" class="mb-rows" :css="false">
             <li v-for="chat in group.chats" :key="chat.id">
               <MercbotChatRow
-                :label="rowLabel(chat)"
-                :name="titleOf(chat)"
-                :tip="rowTip(chat)"
-                :kind-icon="kindIcon(chat)"
-                :kind-label="kindLabel(chat)"
-                :selected="chat.id === currentChatId"
-                :switching="chat.id === switchHighlightId"
-                :dragging="chat.id === draggingChatId"
-                :hint="hints[chat.id]"
-                :draft="hasDraft(chat)"
-                :typing="typingOf(chat)"
-                :waiting="waitingTaskOf(chat)"
-                :mentioned="chat.mentioned"
-                :unread="chat.unread"
+                v-bind="chatRow(chat)"
                 draggable="true"
-                :chat="chat"
-                :me="me"
-                :mood="moodOf(chat)"
-                :renaming="renamingChatId === chat.id"
-                :rename-value="renamingChatId === chat.id ? renameValue : ''"
                 rename-placeholder="Its members' names"
                 @update:rename-value="renameValue = $event"
                 @rename-keydown="onRenameKeydown"

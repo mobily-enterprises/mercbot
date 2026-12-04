@@ -1,9 +1,5 @@
-import { createSSRApp, h } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
+import { rendered } from "./ssrRendered.js";
 
 // An app's chat (D-147, D-204): a card answered there gets the bot's reply to the card, as the shell's chats ask for it,
 // and the suggested questions go once the person has written, so they never sit over the conversation. The chats' API
@@ -49,18 +45,14 @@ vi.mock("@/components/mercbot/MercbotAvatar.vue", async () => {
 });
 const { default: AppBotChat } = await import("../../src/components/apps/AppBotChat.vue");
 
-/** Runs `act` on the chat's own state and functions, with its chat open. */
+/** Runs `act` on the chat's own state and functions, with its chat open; the chat's HTML once it has. */
 async function inChat(act) {
-  const app = createSSRApp({ render: () => h(AppBotChat, { slug: "desk", bot: { name: "Chorus" }, suggestions: ["What goes out today?"], snapshot: () => ({}) }) });
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  app.mixin({
-    async serverPrefetch() {
-      if (this.$.type !== AppBotChat) return;
-      this.$.setupState.chat = { id: "36" };
-      await act(this.$.setupState);
-    }
+  const props = { slug: "desk", bot: { name: "Chorus" }, suggestions: ["What goes out today?"], snapshot: () => ({}) };
+  const { html } = await rendered(AppBotChat, props, async (chat) => {
+    chat.chat = { id: "36" };
+    await act(chat);
   });
-  return renderToString(app);
+  return html;
 }
 
 describe("an app's chat", () => {

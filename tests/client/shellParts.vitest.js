@@ -4,6 +4,7 @@ import { chatMenuItems, chatQuestion, chatRights, inviteChoices, sectionMenuItem
 import { beforeShell, checkExtensions, showsIntroSlides } from "../../src/components/mercbot/shellChat.js";
 import { paletteCommands, paletteEntries } from "../../src/components/mercbot/paletteEntries.js";
 import { galleryChips, galleryView } from "../../src/components/templates/galleryView.js";
+import { nextTurn } from "./settle.js";
 
 // The shell's parts that are pure: the chat list's menus and the questions before Archive, Leave and Delete (D-112),
 // the search palette's rows, and the template pickers.
@@ -258,7 +259,7 @@ describe("what a copy built on Mercbot adds (extensions.js)", () => {
     const slow = () => new Promise((resolve) => { answer = resolve; });
     const ready = beforeShell({ beforeShell: [slow, async () => { throw new Error("offline"); }, () => heard.push("sync")] });
     ready.then(() => heard.push("ready"));
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await nextTurn();
     expect(heard, "the slow read still holds the shell").toEqual(["sync"]);
     answer();
     await ready;

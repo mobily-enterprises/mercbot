@@ -10,7 +10,8 @@ import { createNotices } from "../../packages/notices/src/server/notices.js";
 import { seedChat, seedMessages } from "../support/chatFixtures.mjs";
 import { FREE_RECORDER, botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
 import { memberOptions } from "../support/botRecords.mjs";
-import { planOf, queriesDuring, statementsDuring } from "../support/queryCount.mjs";
+import { planOf, queriesAndAnswer, queriesDuring, statementsDuring } from "../support/queryCount.mjs";
+import { within } from "../support/within.mjs";
 
 // What the bots' batch and write paths cost as a home grows: each sends the same statements for a few rows as for a
 // realistic number (a home's app chats, the chats a person's routines are in, its people, a chat's messages).
@@ -117,9 +118,7 @@ function realNotices(context) {
   /** Waits until `count` notices are heard, failing past a coarse bound; answers them, sorted, and forgets them. */
   async function heard(count) {
     if (told.length < count) {
-      let bound = null;
-      await Promise.race([new Promise((resolve) => (waiting = { count, resolve })), new Promise((resolve) => (bound = setTimeout(resolve, 10_000)))]);
-      clearTimeout(bound);
+      await within(new Promise((resolve) => (waiting = { count, resolve })), 10_000);
       waiting = null;
     }
     assert.ok(told.length >= count, `heard ${told.length} of ${count} notices`);
@@ -198,8 +197,7 @@ test("the home's people join and leave its chats in the same statements for 3 pe
   const { kit, knex, homeId, pat, kim, asHome } = await kitchen(context);
   const everyone = await seedChat(knex, { homeId, title: "Everyone", everyone: true, people: [pat, kim] });
   const sync = async () => {
-    let answer;
-    const count = await queriesDuring(knex, async () => { answer = await kit.records.chats.syncMembers(asHome); });
+    const { answer, queries: count } = await queriesAndAnswer(knex, () => kit.records.chats.syncMembers(asHome));
     return { count, departed: [...answer.departed].sort(), joined: [...answer.joined].sort() };
   };
   /** People who leave the home with places in `chats` of its chats. */
@@ -244,8 +242,7 @@ test("someone leaving the home is taken out of 2 of its chats in the statements 
   };
   const leaves = async (userId) => {
     await knex("workspace_memberships").where({ workspace_id: homeId, user_id: userId }).del();
-    let answer;
-    const count = await queriesDuring(knex, async () => { answer = await kit.chats.homeChanged(homeId); });
+    const { answer, queries: count } = await queriesAndAnswer(knex, () => kit.chats.homeChanged(homeId));
     assert.deepEqual(answer, { joined: [], departed: [userId] });
     return count;
   };
@@ -483,8 +480,7 @@ test("a discussion's estimate counts every message of a chat of 10 and of one of
     return chat.id;
   };
   const propose = async (chatId) => {
-    let card;
-    const count = await queriesDuring(knex, async () => { [card] = (await kit.turns.chat.discuss(chatId, { question: "Paint or paper?" }, owner)).messages; });
+    const { answer: { messages: [card] }, queries: count } = await queriesAndAnswer(knex, () => kit.turns.chat.discuss(chatId, { question: "Paint or paper?" }, owner));
     return { count, choices: card.body.choices.map(({ rounds, upToNano, turnNano, wrapNano }) => ({ rounds, upToNano, turnNano, wrapNano })) };
   };
   /** The choices of two bots discussing a chat of `tokens`, priced at a nano a token. */
@@ -556,10 +552,7 @@ test("a welcome chat's step reads the same statements in a chat of 3 messages an
     { botId: main, kind: "choice", body: { purpose: "bot-name", options: ["Juno", "Milo"], chosen: "Juno" } },
     { botId: main, body: { text: "Juno it is." } }
   ] });
-  const advance = async () => {
-    const count = await queriesDuring(knex, () => onboarding.advance(chat.id, "rename", { displayName: "Pat" }, owner));
-    return { count };
-  };
+  const advance = () => queriesDuring(knex, () => onboarding.advance(chat.id, "rename", { displayName: "Pat" }, owner));
 
   const few = await advance();
   assert.equal((await knex("bots").where({ id: main }).first()).name, "Juno");
@@ -575,5 +568,5 @@ test("a welcome chat's step reads the same statements in a chat of 3 messages an
   await botsOf(kit, homeId, pat, Array.from({ length: 30 }, (_, index) => `Bot ${index}`));
   const many = await advance();
   assert.equal((await knex("conversations").where({ id: chat.id }).first()).onboarding_step, "home-people", "a home with other bots is asked who else uses it");
-  assert.equal(many.count, few.count, `a chat of 200 in a home of 40 takes the statements of 3 in a home of 2 (${few.count})`);
+  assert.equal(many, few, `a chat of 200 in a home of 40 takes the statements of 3 in a home of 2 (${few})`);
 });

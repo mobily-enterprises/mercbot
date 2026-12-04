@@ -1,17 +1,71 @@
 import assert from "node:assert/strict";
 import { constants } from "node:fs";
-import { mkdtemp, open, readFile as readFileText, readdir, rm } from "node:fs/promises";
+import { open, readFile as readFileText, readdir, writeFile as writeText } from "node:fs/promises";
 import net from "node:net";
-import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { execFile } from "node:child_process";
-import { writeFile as writeText } from "node:fs/promises";
 import { promisify } from "node:util";
 import { __testables, sandboxGateway, sizeText, startGateway } from "../../packages/files/src/server/gateway.js";
 import { MERCBOT_DATA } from "../../packages/files/src/server/mercbotData.js";
+import { cleanupStack } from "../support/cleanupStack.mjs";
+import { tempFolder } from "../support/tempFolder.mjs";
 
 const { blocked } = __testables;
+
+/** Sends `request` to a gateway, at its socket's path or at `{ port, host }`, and resolves to all it answers. */
+const askAt = (where, request) => new Promise((resolve) => {
+  const socket = net.connect(where);
+  let answer = "";
+  socket.on("data", (chunk) => (answer += chunk));
+  socket.on("close", () => resolve(answer));
+  socket.on("error", (error) => resolve(`error ${error.code}`));
+  socket.write(request);
+});
+
+/** A stand-in on this machine's loopback, each connection handled by `onConnection`, closed when the test ends. */
+async function listening(context, onConnection) {
+  const server = net.createServer(onConnection);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  context.after(() => new Promise((resolve) => server.close(resolve)));
+  return server;
+}
+
+/** A stand-in that sends `bytes` to whoever connects, then ends. */
+async function sender(context, bytes) {
+  const server = await listening(context, (socket) => {
+    socket.on("error", () => {});
+    socket.end(Buffer.alloc(bytes, 7));
+  });
+  return server.address().port;
+}
+
+/** A stand-in that reads all it's sent: `received()` is how much. */
+async function reader(context) {
+  let got = 0;
+  const server = await listening(context, (socket) => {
+    socket.on("error", () => {});
+    socket.on("data", (chunk) => (got += chunk.length));
+  });
+  return { port: server.address().port, received: () => got };
+}
+
+/** A stand-in web server that keeps each request's head in `heads` and answers "ok". */
+const webStandIn = (context, heads) => listening(context, (socket) => socket.once("data", (chunk) => {
+  heads.push(chunk.toString("latin1"));
+  socket.end("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok");
+}));
+
+/** A gateway in a folder of the test's own, with these stand-ins and options. */
+async function gatewayWith(context, standIns, options = {}) {
+  // Closed before its folder goes.
+  const cleanup = cleanupStack(context);
+  const socketPath = path.join(await tempFolder(cleanup, "mb-gateway-"), "gateway.sock");
+  let gateway = null;
+  cleanup.after(() => gateway?.close());
+  gateway = await startGateway({ socketPath, standIns: new Map(standIns), ...options });
+  return { gateway, socketPath };
+}
 
 // Bots' gateway (D-49, D-126): their computers' apps, their commands and their coding runs reach only public addresses
 // through it.
@@ -23,20 +77,8 @@ test("private, internal and this machine's addresses are blocked; public ones ar
 });
 
 test("the gateway refuses internal targets and mail ports before connecting", async (context) => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-gateway-"));
-  let gateway = null;
-  context.after(async () => {
-    await gateway?.close();
-    await rm(dir, { recursive: true, force: true });
-  });
-  gateway = await startGateway({ socketPath: path.join(dir, "gateway.sock") });
-  const ask = (request) => new Promise((resolve) => {
-    const socket = net.connect(path.join(dir, "gateway.sock"));
-    let answer = "";
-    socket.on("data", (chunk) => (answer += chunk));
-    socket.on("close", () => resolve(answer));
-    socket.write(request);
-  });
+  const { gateway, socketPath } = await gatewayWith(context, []);
+  const ask = (request) => askAt(socketPath, request);
   assert.match(await ask("CONNECT 127.0.0.1:5432 HTTP/1.1\r\nHost: 127.0.0.1:5432\r\n\r\n"), /^HTTP\/1\.1 403[^]*not a public address/u);
   assert.match(await ask("GET http://169.254.169.254/latest/meta-data/ HTTP/1.1\r\nHost: 169.254.169.254\r\n\r\n"), /^HTTP\/1\.1 403/u);
   assert.match(await ask("CONNECT localhost:443 HTTP/1.1\r\n\r\n"), /^HTTP\/1\.1 403/u);
@@ -46,14 +88,7 @@ test("the gateway refuses internal targets and mail ports before connecting", as
 });
 
 test("a CONNECT to a port no address has is refused as a bad target, and the gateway goes on serving", async (context) => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-gateway-"));
-  let gateway = null;
-  context.after(async () => {
-    await gateway?.close();
-    await rm(dir, { recursive: true, force: true });
-  });
-  const socketPath = path.join(dir, "gateway.sock");
-  gateway = await startGateway({ socketPath });
+  const { gateway, socketPath } = await gatewayWith(context, []);
   // A public address by number, so nothing is looked up; the refusal comes before any connection.
   for (const port of [0, 65536, 99999]) {
     assert.equal(
@@ -66,55 +101,20 @@ test("a CONNECT to a port no address has is refused as a bad target, and the gat
   assert.match(await askAt(socketPath, "CONNECT 127.0.0.1:5432 HTTP/1.1\r\n\r\n"), /^HTTP\/1\.1 403[^]*not a public address/u, "it still answers");
 });
 
-/** Sends `request` to a gateway's socket and resolves to all it answers. */
-const askAt = (socketPath, request) => new Promise((resolve) => {
-  const socket = net.connect(socketPath);
-  let answer = "";
-  socket.on("data", (chunk) => (answer += chunk));
-  socket.on("close", () => resolve(answer));
-  socket.on("error", (error) => resolve(`error ${error.code}`));
-  socket.write(request);
-});
-
 test("a stand-in answers for its own public name and port only, and never for a mail port", async (context) => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-gateway-"));
-  const standIn = net.createServer((socket) => socket.end("the stand-in\n"));
-  await new Promise((resolve) => standIn.listen(0, "127.0.0.1", resolve));
-  const { port } = standIn.address();
-  const socketPath = path.join(dir, "gateway.sock");
-  // Put away before the gateway starts: one that doesn't start must not leave the stand-in listening, which keeps the
-  // file from ever ending.
-  let gateway = null;
-  context.after(async () => {
-    await gateway?.close();
-    await new Promise((resolve) => standIn.close(resolve));
-    await rm(dir, { recursive: true, force: true });
-  });
-  gateway = await startGateway({
-    socketPath,
-    standIns: new Map([["web.example.test:443", { address: "127.0.0.1", port }], ["mail.example.test:587", { address: "127.0.0.1", port }]])
-  });
+  // Its close is registered as it starts listening, before the gateway starts: a gateway that doesn't start must not
+  // leave the stand-in listening, which keeps the file from ever ending.
+  const { port } = (await listening(context, (socket) => socket.end("the stand-in\n"))).address();
+  const { socketPath } = await gatewayWith(context, [["web.example.test:443", { address: "127.0.0.1", port }], ["mail.example.test:587", { address: "127.0.0.1", port }]]);
   assert.equal(await askAt(socketPath, "CONNECT web.example.test:443 HTTP/1.1\r\n\r\n"), "HTTP/1.1 200 Connection Established\r\n\r\nthe stand-in\n");
   assert.match(await askAt(socketPath, "CONNECT mail.example.test:587 HTTP/1.1\r\n\r\n"), /^HTTP\/1\.1 403[^]*port 587/u);
   assert.match(await askAt(socketPath, `CONNECT 127.0.0.1:${port} HTTP/1.1\r\n\r\n`), /^HTTP\/1\.1 403[^]*not a public address/u, "its own address is still refused");
 });
 
 test("a plain http request reaches its host by its path alone, and only that request goes there", async (context) => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-gateway-"));
   const heads = [];
-  const standIn = net.createServer((socket) => socket.once("data", (chunk) => {
-    heads.push(chunk.toString("latin1"));
-    socket.end("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok");
-  }));
-  await new Promise((resolve) => standIn.listen(0, "127.0.0.1", resolve));
-  const socketPath = path.join(dir, "gateway.sock");
-  let gateway = null;
-  context.after(async () => {
-    await gateway?.close();
-    await new Promise((resolve) => standIn.close(resolve));
-    await rm(dir, { recursive: true, force: true });
-  });
-  gateway = await startGateway({ socketPath, standIns: new Map([["web.example.test:80", { address: "127.0.0.1", port: standIn.address().port }]]) });
+  const standIn = await webStandIn(context, heads);
+  const { socketPath } = await gatewayWith(context, [["web.example.test:80", { address: "127.0.0.1", port: standIn.address().port }]]);
   const answer = await askAt(socketPath, "GET http://web.example.test/page?x=1 HTTP/1.1\r\nHost: web.example.test\r\nConnection: keep-alive\r\nProxy-Connection: keep-alive\r\n\r\n");
   assert.match(answer, /^HTTP\/1\.1 200 OK[^]*ok$/u);
   assert.equal(heads[0], "GET /page?x=1 HTTP/1.1\r\nHost: web.example.test\r\nConnection: close\r\n\r\n");
@@ -122,9 +122,7 @@ test("a plain http request reaches its host by its path alone, and only that req
 
 test("a sandbox's gateway starts in a folder whose path is longer than a socket's may be, and leaves nothing there", async (context) => {
   // As a sandbox's folder is under a long TMPDIR, /var/lib/mercbot-server-work/tmp: well past 107 bytes.
-  const root = await mkdtemp(path.join(os.tmpdir(), "mb-gateway-long-"));
-  context.after(() => rm(root, { recursive: true, force: true }));
-  const dir = path.join(root, "a".repeat(60), "b".repeat(60), "gateway");
+  const dir = path.join(await tempFolder(context, "mb-gateway-long-"), "a".repeat(60), "b".repeat(60), "gateway");
   assert.ok(path.join(dir, "gateway.sock").length > 107);
   const gateway = await sandboxGateway(dir);
   // Reached as a sandbox reaches it, through its folder rather than by the whole path.
@@ -138,42 +136,6 @@ test("a sandbox's gateway starts in a folder whose path is longer than a socket'
     await folder.close();
   }
 });
-
-/** A stand-in that sends `bytes` to whoever connects, then ends. */
-async function sender(context, bytes) {
-  const server = net.createServer((socket) => {
-    socket.on("error", () => {});
-    socket.end(Buffer.alloc(bytes, 7));
-  });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  context.after(() => new Promise((resolve) => server.close(resolve)));
-  return server.address().port;
-}
-
-/** A stand-in that reads all it's sent: `received()` is how much. */
-async function reader(context) {
-  let got = 0;
-  const server = net.createServer((socket) => {
-    socket.on("error", () => {});
-    socket.on("data", (chunk) => (got += chunk.length));
-  });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  context.after(() => new Promise((resolve) => server.close(resolve)));
-  return { port: server.address().port, received: () => got };
-}
-
-/** A gateway in a folder of the test's own, with these stand-ins and options. */
-async function gatewayWith(context, standIns, options = {}) {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-gateway-"));
-  const socketPath = path.join(dir, "gateway.sock");
-  let gateway = null;
-  context.after(async () => {
-    await gateway?.close();
-    await rm(dir, { recursive: true, force: true });
-  });
-  gateway = await startGateway({ socketPath, standIns: new Map(standIns), ...options });
-  return { gateway, socketPath };
-}
 
 /** CONNECTs to `target` through the gateway and reads to the end: { head, bytes } (bytes after the gateway's answer). */
 const tunnelRead = (socketPath, target) => new Promise((resolve) => {
@@ -334,16 +296,13 @@ test("the data host tells a command sending too many requests a minute to slow d
 test("mercbot-data, as a command runs it, asks the data host through the proxy and says what it answered", async (context) => {
   const { gateway, socketPath } = await gatewayWith(context, []);
   // The sandbox's forwarder, here: 127.0.0.1's port leads to the gateway's socket.
-  const forwarder = net.createServer((client) => {
+  const forwarder = await listening(context, (client) => {
     const upstream = net.connect(socketPath);
     client.pipe(upstream).pipe(client);
     client.on("error", () => {});
     upstream.on("error", () => {});
   });
-  await new Promise((resolve) => forwarder.listen(0, "127.0.0.1", resolve));
-  context.after(() => new Promise((resolve) => forwarder.close(resolve)));
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-data-"));
-  context.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempFolder(context, "mb-data-");
   const script = path.join(dir, "mercbot-data.py");
   await writeText(script, MERCBOT_DATA);
   await writeText(path.join(dir, "people.csv"), "name\nAnn\nBo\n");
@@ -384,27 +343,13 @@ test("mercbot-data, as a command runs it, asks the data host through the proxy a
 // requests carrying its key, so nothing else on the machine uses it.
 test("a gateway on loopback with a key serves only requests carrying the key, and still refuses private targets", async (context) => {
   const heads = [];
-  const standIn = net.createServer((socket) => socket.once("data", (chunk) => {
-    heads.push(chunk.toString("latin1"));
-    socket.end("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok");
-  }));
-  await new Promise((resolve) => standIn.listen(0, "127.0.0.1", resolve));
+  const standIn = await webStandIn(context, heads);
   let gateway = null;
-  context.after(async () => {
-    await gateway?.close();
-    await new Promise((resolve) => standIn.close(resolve));
-  });
+  context.after(() => gateway?.close());
   gateway = await startGateway({
     loopback: true, key: "the-key", standIns: new Map([["dav.example.test:80", { address: "127.0.0.1", port: standIn.address().port }]])
   });
-  const ask = (request) => new Promise((resolve) => {
-    const socket = net.connect(gateway.port, "127.0.0.1");
-    let answer = "";
-    socket.on("data", (chunk) => (answer += chunk));
-    socket.on("close", () => resolve(answer));
-    socket.on("error", (error) => resolve(`error ${error.code}`));
-    socket.write(request);
-  });
+  const ask = (request) => askAt({ port: gateway.port, host: "127.0.0.1" }, request);
   const basic = (pair) => `Proxy-Authorization: Basic ${Buffer.from(pair).toString("base64")}\r\n`;
   const refusedKey = "HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"mercbot\"\r\n" +
     "Content-Type: text/plain; charset=utf-8\r\nConnection: close\r\nContent-Length: 29\r\n\r\nThat isn't this gateway's key.";

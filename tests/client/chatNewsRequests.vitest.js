@@ -6,6 +6,8 @@ import { setCurrentHome } from "../../src/components/mercbot/homeApi.js";
 import { useChatEvents } from "../../src/components/mercbot/useChatEvents.js";
 import { useChatMessages } from "../../src/components/mercbot/useChatMessages.js";
 import { useArchivedChats } from "../../src/components/mercbot/useArchivedChats.js";
+import { FakeEvents } from "./fakeEvents.js";
+import { nextTurn } from "./settle.js";
 
 // What an open page asks the chat routes when news of chats comes (D-15, D-112), counted at a home of a few chats and
 // at one of hundreds: each chat's news reads that chat alone, and the public rooms the person isn't in (listed faded)
@@ -39,20 +41,6 @@ vi.mock("../../src/components/mercbot/homesApi.js", async () => {
   return { homeChanges: vueRef(0), useHomes: () => ({ current: vueRef(null), load: async () => {} }) };
 });
 
-class FakeEvents {
-  static opened = [];
-  constructor() {
-    this.handlers = new Map();
-    FakeEvents.opened.push(this);
-  }
-  addEventListener(type, handler) {
-    this.handlers.set(type, handler);
-  }
-  close() {}
-  send(type, data) {
-    this.handlers.get(type)({ data: JSON.stringify(data) });
-  }
-}
 vi.stubGlobal("EventSource", FakeEvents);
 
 /** A chat as the server answers it: the person's own (with their place in it), or a public room they aren't in. */
@@ -88,9 +76,6 @@ async function openPage() {
   return { chats, rooms, events: FakeEvents.opened.at(-1) };
 }
 
-/** What the news started finishes. */
-const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
-
 /**
  * Six chats' news in a home of `count`: a public room made (the person isn't in it), one renamed, one the person
  * joined, one archived and one deleted, and a private room made with the person in it. Answers the requests the news
@@ -115,7 +100,8 @@ async function newsIn(count) {
   events.send("chat", { chatId: Number(archived), change: "archived" });
   events.send("chat", { chatId: Number(deleted), change: "deleted" });
   events.send("chat", { chatId: 30002, change: "created" });
-  await settled();
+  // What the news started finishes.
+  await nextTurn();
   const listed = new Set(chats.value.map((chat) => chat.id));
   return {
     requests: [...world.requests],

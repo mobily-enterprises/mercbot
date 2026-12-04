@@ -1,12 +1,8 @@
-import { createSSRApp, h } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
 import MercbotPageShare from "../../src/components/mercbot/MercbotPageShare.vue";
 import extensions from "../../src/components/mercbot/extensions.js";
 import { isHomePage } from "../../src/components/mercbot/filesApi.js";
+import { rendered } from "./ssrRendered.js";
 
 // What a copy built on Mercbot adds to a web page's Share (pageShareParts) is for a page the server shares
 // (pageDocument.js isPagePath): one in a Pages folder of a bot's folder or the home's, never a chat's page.
@@ -18,9 +14,7 @@ afterEach(() => {
 async function asked(path) {
   const visible = vi.fn(async () => true);
   extensions.pageShareParts.splice(0, extensions.pageShareParts.length, { component: { render: () => null }, visible });
-  const app = createSSRApp({ render: () => h(MercbotPageShare, { modelValue: true, botId: "7", path, title: "Menu", homeName: "Rossi family" }) });
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  await renderToString(app);
+  await rendered(MercbotPageShare, { modelValue: true, botId: "7", path, title: "Menu", homeName: "Rossi family" });
   return visible.mock.calls.length;
 }
 

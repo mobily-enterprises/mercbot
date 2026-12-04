@@ -46,7 +46,7 @@ export function useChatActions({ currentChat, store, work, reportFailure, notify
   async function send(payload, retryOf = null) {
     const chat = currentChat.value;
     if (!chat) return;
-    const pending = retryOf || { id: `pending-${Date.now()}`, kind: "text", role: "user", authorUserId: me(), authorBotId: null, body: { ...payload, text: payload.text } };
+    const pending = retryOf || { id: `pending-${Date.now()}`, kind: "text", role: "user", authorUserId: me(), authorBotId: null, body: { ...payload } };
     const others = (messagesByChat.value[chat.id] || []).filter((message) => message.id !== pending.id);
     messagesByChat.value = { ...messagesByChat.value, [chat.id]: [...others, { ...pending, pending: true, failed: false }] };
     updateChat({ id: chat.id, lastActivityAt: new Date().toISOString() });
@@ -198,8 +198,8 @@ export function useChatActions({ currentChat, store, work, reportFailure, notify
     }
   }
 
-  // The person stops a request between bots from its card (D-46); the cards update on their own.
-  // A request between bots' Cancel: asked once while it's on its way; a failure tells the card, which can be pressed again.
+  // The person stops a request between bots from its card (D-46), and the cards update on their own: asked once while
+  // it's on its way; a failure tells the card, which can be pressed again.
   const requestsCancelling = new Set();
   async function cancelRequest(requestId, onFail = () => {}) {
     if (requestsCancelling.has(requestId)) return;

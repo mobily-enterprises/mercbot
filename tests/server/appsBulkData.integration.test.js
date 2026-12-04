@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { parse } from "csv-parse/sync";
@@ -9,6 +8,8 @@ import { startBotRecords } from "../support/botRecords.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { addMember, ownerMember } from "../support/homeMembers.mjs";
+import { tempFolder } from "../support/tempFolder.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 import { buildAppTools } from "../../packages/bots/src/server/appTools.js";
 import { botGateCtx, commandDataHandler, createBulkData } from "../../packages/bots/src/server/bulkData.js";
@@ -26,19 +27,15 @@ test("bots export, import and change many records through CSV files", async (con
   const records = await startBotRecords(knex, cleanup);
   const home = await appsHome(cleanup, { slug: "apps-bulk", knex, records });
   const { apps, userId, workspaceId: homeId, workspace, options: call } = home;
-  await knex("workspace_memberships").insert({ workspace_id: homeId, user_id: userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
-  const stamp = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
-  const kid = String((await knex("users").insert({ auth_provider: "test", auth_provider_user_sid: `kid-${stamp}`, email: `kid-${stamp}@example.com`, username: `kid${stamp}`, display_name: "Kid" }).returning("id"))[0].id);
-  await knex("workspace_memberships").insert({ workspace_id: homeId, user_id: kid, role_sid: "member", status: "active" });
-  cleanup.after(() => knex("users").where({ id: kid }).del());
+  await ownerMember(home);
+  const kid = await addMember(home, cleanup, "Kid");
   const [bot] = await knex("bots").insert({ made_by: userId, workspace_id: homeId, name: "Tess", color: "#1E86FC" }).returning("id");
-  const botId = String(bot.id ?? bot);
+  const botId = String(bot.id);
   cleanup.after(() => knex("bots").where({ id: botId }).del());
   const chat = await seedChat(knex, { homeId, people: [userId, kid], bots: [botId] });
 
   // The bot's files: a folder of this test's own, read and written by path as the file store does.
-  const dir = await mkdtemp(path.join(os.tmpdir(), "bulk-"));
-  cleanup.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempFolder(cleanup, "bulk-");
   const real = (wanted) => path.join(dir, wanted.replace(/^\/files\//u, ""));
   const saved = new Set();
   const attempted = [];

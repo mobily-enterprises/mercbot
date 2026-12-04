@@ -2,24 +2,15 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import net from "node:net";
 import test from "node:test";
-import { mkdtemp, rm } from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import WebSocket, { WebSocketServer } from "ws";
 import { attachVncBridge } from "../../packages/computer/src/server/vncBridge.js";
+import { tempFolder } from "../support/tempFolder.mjs";
+import { within } from "../support/within.mjs";
 
 // Node takes the HTTP server's own error listener off a socket before it hands the socket to an upgrade's listeners.
 // A page that gives up on a live screen while the bridge still checks its ticket resets that socket: it ends that
 // socket alone, never the server, and leaves nothing open behind it.
-
-/** `promise`'s value, or `otherwise` once `ms` have passed without one. */
-function within(promise, ms, otherwise) {
-  let timer;
-  const late = new Promise((resolve) => {
-    timer = setTimeout(resolve, ms, otherwise);
-  });
-  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
-}
 
 const closed = (socket) => within(new Promise((resolve) => socket.once("close", () => resolve("closed"))), 2000, "still open");
 
@@ -126,8 +117,7 @@ test("a page that gives up while another server's screen opens leaves that serve
 
 /** A stand-in for x11vnc on its Unix socket: `has(n)` once it was sent `n` bytes, `received` every byte once it ended. */
 async function standInScreen(context) {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mbvnc-"));
-  context.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempFolder(context, "mbvnc-");
   const socketPath = path.join(dir, "vnc.sock");
   const chunks = [];
   const waiting = new Set();

@@ -1,5 +1,6 @@
 import { createTool } from "@jskit-ai/agent/server";
 import { z } from "zod";
+import { listInWords } from "@local/account/list-in-words";
 import { escape, mentionMarkers, withMentions } from "./mentions.js";
 
 // Rooms a bot starts (D-122): start_room proposes one, with its name, Private or Public, the home's bots and people in
@@ -15,11 +16,8 @@ const BRIEF_LIMIT = 8000;
 const NAMED_LIMIT = 20;
 
 const sameName = (name) => String(name ?? "").trim().toLowerCase();
-/** Who a card names besides the person it's for: "you, Whiskers and Mercbot". */
-const withWhom = (people, bots) => {
-  const names = ["you", ...people.slice(1).map((person) => person.name), ...bots.map((bot) => bot.name)];
-  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-};
+/** Who a card names besides the person it's for, the proposing bot always among them: "you, Whiskers and Mercbot". */
+const withWhom = (people, bots) => listInWords(["you", ...people.slice(1).map((person) => person.name), ...bots.map((bot) => bot.name)]);
 // What a refusal of a member says, when its own words name no one.
 const GONE = Object.freeze({
   bots_person_not_found: "Someone on the card isn't in this home any more.",

@@ -2,6 +2,7 @@
 import { nextTick, onMounted, ref } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import MercbotSwitch from "./MercbotSwitch.vue";
+import MercbotPill from "./MercbotPill.vue";
 import { botsApi } from "./botsApi.js";
 
 // Settings → Permissions: the auto-review switch, then the person's own rules in
@@ -91,7 +92,7 @@ async function remove(rule) {
           <span class="mb-set-group mb-perm__title">{{ list.title }}</span>
           <span class="mb-perm__text">{{ list.text }}</span>
         </span>
-        <button type="button" class="mb-set-pill" :disabled="adding === list.behaviour" @click="startAdding(list.behaviour)">Add rule</button>
+        <MercbotPill :disabled="adding === list.behaviour" @click="startAdding(list.behaviour)">Add rule</MercbotPill>
       </div>
       <div v-if="adding === list.behaviour || policy.rules.some((rule) => rule.behaviour === list.behaviour)" class="mb-set-card">
         <div v-for="rule in policy.rules.filter((entry) => entry.behaviour === list.behaviour)" :key="rule.id" class="mb-set-row">
@@ -109,8 +110,8 @@ async function remove(rule) {
             :aria-label="`New rule: ${list.title}`"
             maxlength="200"
           >
-          <button type="button" class="mb-set-pill" @click="adding = ''">Cancel</button>
-          <button v-pending="saving" type="submit" class="mb-set-pill mb-set-pill--dark" :disabled="!draft.trim()">Add</button>
+          <MercbotPill @click="adding = ''">Cancel</MercbotPill>
+          <MercbotPill v-pending="saving" type="submit" tone="dark" :disabled="!draft.trim()">Add</MercbotPill>
         </form>
       </div>
       <p v-else class="mb-perm__empty">No rules yet.</p>
@@ -122,7 +123,7 @@ async function remove(rule) {
   <div v-else class="mb-set-card">
     <div class="mb-set-row" role="alert">
       <span class="mb-set-row__text"><span class="mb-set-row__description">Your permission rules didn't load.</span></span>
-      <button type="button" class="mb-set-pill" @click="load">Try again</button>
+      <MercbotPill @click="load">Try again</MercbotPill>
     </div>
   </div>
 </template>

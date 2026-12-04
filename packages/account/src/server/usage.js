@@ -320,25 +320,6 @@ export function createUsageRecorder({ resources, systemContext, directory, now =
   }
 
   /**
-   * An awake computer's next block: counts the seconds since its last record (the block that ran out), and carries on,
-   * as Mercbot never puts one to sleep for what it uses.
-   * @param {Awaited<ReturnType<typeof startComputerTime>>} ticket
-   * @param {number} seconds
-   */
-  async function renewComputerTime(ticket, seconds) {
-    return countAwake(ticket, seconds);
-  }
-
-  /**
-   * Counts the rest of a computer's time when it sleeps: the seconds since its last block was counted.
-   * @param {Awaited<ReturnType<typeof startComputerTime>>} ticket
-   * @param {number} seconds
-   */
-  async function finishComputerTime(ticket, seconds) {
-    return countAwake(ticket, seconds);
-  }
-
-  /**
    * A command's computation, before it starts.
    * @param {{ botId?: string, userId?: string, workspaceId?: string }} work
    */
@@ -392,8 +373,11 @@ export function createUsageRecorder({ resources, systemContext, directory, now =
     renewComputation,
     finishComputation,
     startComputerTime,
-    renewComputerTime,
-    finishComputerTime,
+    // An awake computer's next block: the seconds since its last record (the block that ran out) are counted, and it
+    // carries on, as Mercbot never puts one to sleep for what it uses.
+    renewComputerTime: countAwake,
+    // The rest of a computer's time when it sleeps: the seconds since its last block was counted.
+    finishComputerTime: countAwake,
     spentSince,
     pausedMessage
   });

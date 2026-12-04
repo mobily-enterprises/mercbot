@@ -51,15 +51,21 @@ vi.mock("../../src/components/apps/appsApi.js", () => ({
   }
 }));
 
+const { default: AppFrame } = await import("../../src/components/apps/AppFrame.vue");
+
+/** The frame rendered at the route, which catches its close and its Up (`caught`); with `loads`, once the app has loaded. */
+async function frameAt({ loads = true } = {}) {
+  const app = createSSRApp({ render: () => h(AppFrame) });
+  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+  await renderToString(app);
+  if (loads) for (let tick = 0; tick < 5; tick += 1) await nextTick();
+}
+
 /** Whether the frame's arrow closes the app on the screen at `path`, once the app has loaded. */
 async function closesOn(path) {
   caught.path = path;
   caught.closes = null;
-  const { default: AppFrame } = await import("../../src/components/apps/AppFrame.vue");
-  const app = createSSRApp({ render: () => h(AppFrame) });
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  await renderToString(app);
-  for (let tick = 0; tick < 5; tick += 1) await nextTick();
+  await frameAt();
   return caught.closes();
 }
 
@@ -85,11 +91,7 @@ describe("the app's bar while the next screen reads", () => {
   it("stays the screen on show's until the next one shows", async () => {
     caught.route = reactive({ params: { workspaceSlug: "home", slug: "shop", path: [] }, query: {}, fullPath: "/w/home/apps/shop", path: "/w/home/apps/shop" });
     try {
-      const { default: AppFrame } = await import("../../src/components/apps/AppFrame.vue");
-      const app = createSSRApp({ render: () => h(AppFrame) });
-      app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-      await renderToString(app);
-      for (let tick = 0; tick < 5; tick += 1) await nextTick();
+      await frameAt();
       expect(caught.closes()).toBe(true);
       // The address moves on; nothing opens the item's screen here, as it waits for its answers.
       Object.assign(caught.route, { params: { ...caught.route.params, path: ["item", "7"] }, fullPath: "/w/home/apps/shop/item/7", path: "/w/home/apps/shop/item/7" });
@@ -107,10 +109,7 @@ describe("Up in a draft's preview", () => {
   it("keeps the draft when a move inside the app would drop it, and lets another app open live", async () => {
     caught.route = reactive({ params: { workspaceSlug: "home", slug: "shop", path: ["item", "7"] }, query: { version: "draft" }, fullPath: "/w/home/apps/shop/item/7?version=draft", path: "/w/home/apps/shop/item/7" });
     try {
-      const { default: AppFrame } = await import("../../src/components/apps/AppFrame.vue");
-      const app = createSSRApp({ render: () => h(AppFrame) });
-      app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-      await renderToString(app);
+      await frameAt({ loads: false });
       const from = { params: { slug: "shop" }, query: { version: "draft" }, path: "/w/home/apps/shop/item/7" };
       expect(caught.update({ params: { slug: "shop" }, query: {}, path: "/w/home/apps/shop", hash: "" }, from))
         .toEqual({ path: "/w/home/apps/shop", query: { version: "draft" }, hash: "" });
@@ -129,11 +128,7 @@ describe("Up with no trail", () => {
   it("goes from a Settings screen to the Settings page, and from the Settings page to the app's first screen", async () => {
     caught.route = reactive({ params: { workspaceSlug: "home", slug: "shop", path: ["items"] }, query: {}, fullPath: "/apps/shop/items", path: "/apps/shop/items" });
     try {
-      const { default: AppFrame } = await import("../../src/components/apps/AppFrame.vue");
-      const app = createSSRApp({ render: () => h(AppFrame) });
-      app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-      await renderToString(app);
-      for (let tick = 0; tick < 5; tick += 1) await nextTick();
+      await frameAt();
       const up = { params: { slug: "shop" }, query: {}, path: "/apps/shop", hash: "" };
       expect(caught.update(up, { params: { slug: "shop" }, query: {}, path: "/apps/shop/items" })).toEqual({ path: "/apps/shop/settings", query: {}, hash: "" });
       expect(caught.update(up, { params: { slug: "shop" }, query: {}, path: "/apps/shop/settings" })).toBe(true);

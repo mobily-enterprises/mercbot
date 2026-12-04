@@ -302,7 +302,7 @@
         "params": [
           "status"
         ],
-        "formula": "=status == \"Approved\" ? \"success\" : status == \"Under review\" ? \"warning\" : status == \"Draft\" ? \"neutral\" : status == \"Retired\" ? \"neutral\" : \"neutral\""
+        "formula": "=status == \"Approved\" ? \"success\" : status == \"Under review\" ? \"warning\" : \"neutral\""
       },
       "next_after": {
         "params": [

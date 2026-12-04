@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { createMediaGuard } from "../../packages/account/src/server/mediaCheck.js";
@@ -15,8 +14,11 @@ import { registerRoutes } from "../../packages/files/src/server/registerRoutes.j
 import { memberOptions } from "../support/botRecords.mjs";
 import { PICTURE } from "../support/browser.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
+import { cleanupStack } from "../support/cleanupStack.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
-import { queriesDuring } from "../support/queryCount.mjs";
+import { queriesAndAnswer, queriesDuring } from "../support/queryCount.mjs";
+import { callRoute, registeredRoutes } from "../support/routeStandIn.mjs";
+import { tempFolder } from "../support/tempFolder.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 // Copy to… and Move to… (D-120) as a person's request reaches them, on the bots' records and the test database: the
@@ -27,36 +29,21 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
-/** The files routes as FilesFeature registers them, called as `userId` in home `homeId`. */
+/** The files routes as FilesFeature registers them, called as `userId` in home `homeId`: what each answered, 200 unless it said. */
 function filesRoutes(files) {
-  const routes = new Map();
-  const http = { router: { register: (method, url, _options, handler) => routes.set(`${method} ${url.replace("/api/w/:workspaceSlug/files", "")}`, handler) } };
-  registerRoutes(http, { files, records: null, uploads: null });
+  const routes = registeredRoutes((http) => registerRoutes(http, { files, records: null, uploads: null }));
   return async function call(method, route, { homeId, userId, query = {}, body = undefined }) {
-    const reply = {
-      statusCode: 200,
-      body: undefined,
-      code(status) {
-        this.statusCode = status;
-        return this;
-      },
-      send(sent) {
-        this.body = sent;
-        return this;
-      },
-      header() {
-        return this;
-      }
-    };
     const request = { params: { workspaceSlug: `home-${homeId}` }, query, body, workspace: { id: homeId }, user: { id: userId }, callOptions: async () => memberOptions({ userId, homeId }) };
-    await routes.get(`${method} ${route}`)(request, reply);
-    return { status: reply.statusCode, body: reply.body };
+    const { status, body: answer } = await callRoute(routes.get(`${method} /api/w/:workspaceSlug/files${route}`).handler, request, { status: 200 });
+    return { status, body: answer };
   };
 }
 
 /** A home of Anna (owner) and Ben, two bots, and the chats the tests move files between; everything removed after. */
 async function transferHome(context) {
   const knex = await connectTestDatabase();
+  const cleanup = cleanupStack(context);
+  cleanup.after(() => knex.destroy());
   const [anna, ben] = (await knex("users").orderBy("id").limit(2).pluck("id")).map(String);
   assert.ok(ben, "the test database needs two users");
   const homes = [];
@@ -67,14 +54,12 @@ async function transferHome(context) {
     return String(row.id);
   };
   const bot = async (homeId, name, extra = {}) => String((await knex("bots").insert({ workspace_id: homeId, made_by: anna, name, color: "#1E86FC", ...extra }).returning("id"))[0].id);
-  const volume = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-transfer-"));
-  context.after(async () => {
+  const volume = await tempFolder(cleanup, "mercbot-transfer-");
+  cleanup.after(async () => {
     await knex("media_checks").whereIn("workspace_id", homes).del();
     await knex("workspaces").whereIn("id", homes).del();
-    await knex.destroy();
-    await fs.rm(volume, { recursive: true, force: true });
   });
-  const { records, features } = await ownedHandles(knex, context, { "mercbot.files": FILES_OWNS });
+  const { records, features } = await ownedHandles(knex, cleanup, { "mercbot.files": FILES_OWNS });
   const { resources, systemContext } = features["mercbot.files"];
   // While `moving.on`, the home's files are being moved to other storage (D-80): only reading is let through.
   const moving = { on: false };
@@ -317,10 +302,8 @@ test("moving a folder of pages sends the same statements at 2 pages and at 40, a
     for (let index = 0; index < count; index += 1) {
       await f.pages.save({ place: f.places.bot(f.tripbot), title: `Page ${index}`, slug: `page-${index}`, content: `<h1>Page ${index}</h1>` });
     }
-    let moved;
-    const statements = await queriesDuring(f.knex, async () => {
-      moved = await f.transfer({ mode: "move", from: { place: { kind: "bot", botId: f.tripbot }, path: "/files/bot/Pages" }, to: { place: { kind: "bot", botId: f.chef }, folder: "/files/bot" } });
-    });
+    const { answer: moved, queries: statements } = await queriesAndAnswer(f.knex,
+      () => f.transfer({ mode: "move", from: { place: { kind: "bot", botId: f.tripbot }, path: "/files/bot/Pages" }, to: { place: { kind: "bot", botId: f.chef }, folder: "/files/bot" } }));
     assert.deepEqual(moved.body, { path: "/files/bot/Pages" });
     const rows = await f.knex("page_versions").whereIn("bot_id", [f.tripbot, f.chef]).orderBy("id").select("bot_id", "path");
     assert.deepEqual(rows.map((row) => [String(row.bot_id), row.path]), Array.from({ length: count }, (_, index) => [f.chef, `/files/bot/Pages/page-${index}.html`]), "every page is Chef's now, at its new path");
@@ -425,10 +408,7 @@ test("the places a person can open list their newest 30 chats, in the same few s
   const [withCarla] = await f.knex("conversations").insert({ workspace_id: f.homeId, kind: "private", direct_user_id: low3, direct_person_id: high3, made_by: f.anna }).returning("id");
   await f.knex("chat_people").insert([f.anna, carla].map((userId) => ({ conversation_id: withCarla.id, workspace_id: f.homeId, user_id: userId })));
   const carlaName = (await f.records.chats.names([carla], memberOptions({ userId: f.anna, homeId: f.homeId }))).get(carla);
-  let large = null;
-  const counted = await queriesDuring(f.knex, async () => {
-    large = await places();
-  });
+  const { answer: large, queries: counted } = await queriesAndAnswer(f.knex, () => places());
   assert.equal((await answer()).more, true, "it says there are more to search for");
   assert.deepEqual(chats(large).map(([, title]) => title), [carlaName, ...Array.from({ length: 29 }, (_, index) => `Room ${299 - index}`)], "the newest 30 chats she can open");
   assert.equal(counted, small, "the same statements at 300 more chats");
@@ -461,17 +441,12 @@ test("a transfer card's room is found by its name in the same statements among 3
   const f = await transferHome(context);
   const call = memberOptions({ userId: f.anna, homeId: f.homeId });
   const transfer = createFileTransfer({ files: { store: f.store, pages: f.pages, media: null }, records: f.records });
-  let found = null;
-  const few = await queriesDuring(f.knex, async () => {
-    found = await transfer.chatNamed("family", { userId: f.anna }, call);
-  });
-  assert.equal(found, f.family.id);
+  const { answer: foundAmongFew, queries: few } = await queriesAndAnswer(f.knex, () => transfer.chatNamed("family", { userId: f.anna }, call));
+  assert.equal(foundAmongFew, f.family.id);
   const rooms = Array.from({ length: 300 }, (_, index) => ({ workspace_id: f.homeId, kind: "public", title: `Room ${index}`, made_by: f.anna }));
   await f.knex("conversations").insert(rooms);
-  const many = await queriesDuring(f.knex, async () => {
-    found = await transfer.chatNamed("Family", { userId: f.anna }, call);
-  });
-  assert.equal(found, f.family.id, "the oldest chat, past any first page");
+  const { answer: foundAmongMany, queries: many } = await queriesAndAnswer(f.knex, () => transfer.chatNamed("Family", { userId: f.anna }, call));
+  assert.equal(foundAmongMany, f.family.id, "the oldest chat, past any first page");
   assert.equal(many, few);
   assert.equal(await chatRowsDuring(f.knex, () => transfer.chatNamed("Family", { userId: f.anna }, call)), 1, "the one chat so named, not every chat she can open");
   await assert.rejects(transfer.chatNamed("Room", { userId: f.anna }, call), { code: "files_place_not_found" }, "only a whole name finds a room");

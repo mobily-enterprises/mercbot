@@ -5,7 +5,7 @@ import { newQuickJSWASMModuleFromVariant } from "quickjs-emscripten-core";
 import { isCalculated } from "../shared/calculated.js";
 import { ScriptError, runFunction } from "../shared/sandbox.js";
 import { orderStops } from "../shared/route.js";
-import { LIMITS, MANY_CALLS, PAGE, createScriptChecks, hostFor, scriptRecord, titlesAsked, whereFor } from "./scriptChecks.js";
+import { LIMITS, MANY_CALLS, createScriptChecks, hostFor, listSize, scriptRecord, titlesAsked, whereFor } from "./scriptChecks.js";
 import { createGroupedQuery, createRunTool, readOnlyRefusal } from "./scriptTools.js";
 import { createScriptAi } from "./scriptAi.js";
 import { createScriptComputer } from "./scriptComputer.js";
@@ -48,23 +48,22 @@ const SCRIPT_FIELDS = [
 ];
 // Run rows written per statement: 7 values each, well under PostgreSQL's 65,535 parameters.
 const RUNS_PER_INSERT = 1000;
-// A script's coding-loop rounds kept (its Logic tab shows the newest 5), and the batches of a thousand one sweep deletes.
+// Old runs and rounds one delete takes, so a sweep after a long while holds no lock for long.
+const DELETE_BATCH = 1000;
+// A script's coding-loop rounds kept (its Logic tab shows the newest 5), and the batches one sweep deletes.
 const ROUNDS_KEPT = 50;
 const PRUNE_BATCHES = 50;
-
-/**
- * Each script's coding-loop rounds past its newest ROUNDS_KEPT, in every home, deleted a thousand at a time, so a sweep
- * after a long while holds no lock for long.
- */
-async function pruneRounds(repository, appScriptRounds, options) {
-  for (let batch = 0; batch < PRUNE_BATCHES; batch += 1) {
-    const rounds = await repository.roundsPastNewest(ROUNDS_KEPT, RUNS_PER_INSERT, options);
-    if (rounds.length) await appScriptRounds.deleteWhere({ id: rounds }, options);
-    if (rounds.length < RUNS_PER_INSERT) return;
-  }
-}
 // The kinds of script whose run changes records all or nothing, in one transaction (D-140): rules only read.
 const WHOLE_RUNS = new Set(["action", "job", "source"]);
+
+/** Each script's coding-loop rounds past its newest ROUNDS_KEPT, in every home, deleted DELETE_BATCH at a time. */
+async function pruneRounds(repository, appScriptRounds, options) {
+  for (let batch = 0; batch < PRUNE_BATCHES; batch += 1) {
+    const rounds = await repository.roundsPastNewest(ROUNDS_KEPT, DELETE_BATCH, options);
+    if (rounds.length) await appScriptRounds.deleteWhere({ id: rounds }, options);
+    if (rounds.length < DELETE_BATCH) return;
+  }
+}
 
 // JavaScript's own faults: a script that stops on one has a mistake in it, for its Builder to fix (the run's error, in
 // the Logic tab), rather than words a person can act on.
@@ -294,18 +293,11 @@ export function createScripts({
     const { errors, settings } = checkScript(input, tables);
     if (errors.length) return { errors, results: [] };
     const results = await runTests(input, tables);
-    if (results.some((result) => !result.passed)) {
-      return {
-        errors: [
-          {
-            path: "tests",
-            message: `${results.filter((result) => !result.passed).length} of ${results.length} tests failed; nothing was saved.`
-          }
-        ],
-        results
-      };
-    }
+    const failed = results.filter((result) => !result.passed).length;
+    if (failed) return { errors: [{ path: "tests", message: `${failed} of ${results.length} tests failed; nothing was saved.` }], results };
     const row = await appScripts.withTransaction(options, async (txOptions) => {
+      // The home first, as its delete takes it, before the fork or the draft locks the app (D-130's holdHome).
+      await apps.holdHome(txOptions);
       // A script not from the app's template makes it a fork (D-141).
       if (!fromTemplate) await apps.fork(app, txOptions);
       const saved = await apps.scriptDrafts.save(actor, app.id, input.key, {
@@ -334,6 +326,8 @@ export function createScripts({
     const app = await apps.find(appSlug, options);
     await scriptOf(app, key, options);
     await appScripts.withTransaction(options, async (txOptions) => {
+      // The home first, as its delete takes it, before the fork or the draft locks the app (D-130's holdHome).
+      await apps.holdHome(txOptions);
       await apps.fork(app, txOptions);
       await apps.scriptDrafts.remove(actor, app.id, String(key), txOptions);
       await audit({ actor, via: { kind: "app", appId: app.id }, action: "script", changes: { script: { key, removed: true, draft: true } } }, txOptions);
@@ -349,6 +343,8 @@ export function createScripts({
     const [live] = await appScripts.queryAll({ filters, take: 1 }, passedOn(options));
     const row = live ?? (await scriptOf(app, key, options));
     await appScripts.withTransaction(options, async (txOptions) => {
+      // The home before the script's row, as its delete takes them: its audit row names the home (D-130's holdHome).
+      await apps.holdHome(txOptions);
       await appScripts.patch(row.id, {
         enabled,
         ...(row.kind === "job" && enabled ? { runsAsUserId: personOf(options) } : {}),
@@ -471,13 +467,15 @@ export function createScripts({
     // The calendar layer (D-246): its record calls are the run's own, counted as the script's are.
     const calendarsCall = calendars.forRun({ ctx, limits, row, call: (...args) => call(...args), webhookCall, personOfRun });
     const call = async (group, name, args) => {
-      if (ctx.readOnly && readOnlyRefusal(group, name, args)) throw new Error(readOnlyRefusal(group, name, args));
+      const refusal = ctx.readOnly ? readOnlyRefusal(group, name, args) : null;
+      if (refusal) throw new Error(refusal);
       if (group === "route") return orderStops(args[0]);
       if (group === "connected") return connectedCall(name, args);
       if (group === "ai") return aiCall(name, args);
       if (group === "docs") return docsCall(name, args);
       if (group === "computer") return computerCall(name, args);
-      if (group === "notify" || group === "chat") return group === "chat" ? sending.tellFromRun(ctx, row.appId, args) : sending.fromRun(ctx, row.appId, name, args[0]);
+      if (group === "chat") return sending.tellFromRun(ctx, row.appId, args);
+      if (group === "notify") return sending.fromRun(ctx, row.appId, name, args[0]);
       if (group === "people") return personOfRun(ctx, row);
       if (group === "webhooks") return webhookCall(name, args);
       if (group === "calendars") return calendarsCall(name, args);
@@ -492,7 +490,7 @@ export function createScripts({
         const sort = String(options.sort || "");
         const sortField = table.fields.find((field) => !field.obsolete && field.key === sort.replace(/^-/u, ""));
         if (isCalculated(sortField)) throw new Error(`"${sortField.key}" is calculated, so records can't be sorted by it`);
-        const size = Math.min(Math.max(Number(options.limit) || PAGE, 1), PAGE);
+        const size = listSize(options);
         const result = await gate.read(ctx, table.id, {
           where: whereFor(table, options.where, options.params),
           sort: sortField ? [{ field: sortField.id, desc: sort.startsWith("-") }] : [],
@@ -797,8 +795,8 @@ export function createScripts({
     const options = { context: systemContext("prune old script runs") };
     await Promise.all([connectedApps.prune(options), webhooks.prune(options), sending.prune(options)]);
     const ids = await repository.runsPastNewest(RUNS_KEPT, options);
-    for (let start = 0; start < ids.length; start += RUNS_PER_INSERT) {
-      await appScriptRuns.deleteWhere({ id: ids.slice(start, start + RUNS_PER_INSERT) }, options);
+    for (let start = 0; start < ids.length; start += DELETE_BATCH) {
+      await appScriptRuns.deleteWhere({ id: ids.slice(start, start + DELETE_BATCH) }, options);
     }
     await pruneRounds(repository, appScriptRounds, options);
   }
@@ -835,4 +833,3 @@ export function createScripts({
 }
 
 /** Pure helpers and data the tests reach directly (rule 64). */
-export const __testables = Object.freeze({ nextSlot });

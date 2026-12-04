@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { checkApp, checkView } from "../../packages/apps/src/shared/check.js";
 import { appGuide } from "../../packages/apps/src/shared/appGuide.js";
+import { field } from "../support/appFields.mjs";
 
 // Material 3's canonical layouts and top app bar actions (D-170): a screen's supporting pane and its bar actions are
 // parts of its own content. What the save check accepts and refuses, in its words, and what the app guide says.
-const field = (id, key, type, options = {}) => ({ id, key, label: key, type, options, obsolete: false });
 const tables = [{ id: "t_items", key: "items", label: "Items", obsolete: false, fields: [field("f_name", "name", "text", { required: true }), field("f_unit", "unit", "text")] }];
 const edit = { type: "button", label: "Edit", icon: "edit", do: [{ openDialog: "edit" }] };
 const remove = { type: "button", label: "Remove this item", confirm: "Remove it?", do: [{ markObsolete: { record: "=data.item" } }] };
@@ -123,7 +124,6 @@ test("the app guide says what the supporting pane holds and what the bar's actio
 
 // The Builder's skill (building-apps.md) shows a record's bar actions by example; a model copies it as it is written.
 test("the bar actions the Builder's skill shows pass the save check as written", async () => {
-  const { readFile } = await import("node:fs/promises");
   const skill = await readFile(new URL("../../packages/bots/skills/building-apps.md", import.meta.url), "utf8");
   const line = skill.split("\n").find((each) => each.startsWith("- A record's actions go in its top bar:"));
   const start = line.indexOf('{ "type": "actions"');

@@ -68,13 +68,19 @@ test("a bot in one chat answers from another: its digest, since then, recall, an
   assert.match(turn.results.around.found, /The tomatoes go in[\s\S]*Ben bought the stakes/u, "read_chat reads Garden by its name");
 });
 
-test("\"since then\" costs the same for a few chats as for many, and names only counts past its chats", async (context) => {
+/** Anna and Ben's home, with Chef in their Kitchen, and Chef's reader there as Anna asks, for "since then" and its limits. */
+async function kitchenOf(context) {
   const kit = await startChatTurns(context, { writeMemory: async () => "" });
   const { homeId, people: [anna, ben] } = await homeOfPeople(kit, ["Anna", "Ben"]);
   const [chef] = await botsOf(kit, homeId, anna, ["Chef"]);
   const kitchen = await seedChat(kit.knex, { homeId, title: "Kitchen", people: [anna, ben], bots: [chef] });
   const reader = { context: kit.records.readers.forBot({ homeId, botId: chef, chatId: kitchen.id, askerId: anna }) };
   const limits = ROOMS_MEMORY_LIMITS.since;
+  return { kit, homeId, anna, ben, chef, kitchen, reader, limits };
+}
+
+test("\"since then\" costs the same for a few chats as for many, and names only counts past its chats", async (context) => {
+  const { kit, homeId, anna, ben, chef, kitchen, reader, limits } = await kitchenOf(context);
   let made = { chats: 0, lines: 0 };
   const addChats = async (count, lines) => {
     made = { chats: made.chats + count, lines: made.lines + count * lines };
@@ -117,12 +123,7 @@ test("\"since then\" costs the same for a few chats as for many, and names only 
 });
 
 test("\"since then\" reads as many rows for a chat of 1,500 new lines as for one of 4,500: its counts stop at 1,001", async (context) => {
-  const kit = await startChatTurns(context, { writeMemory: async () => "" });
-  const { homeId, people: [anna, ben] } = await homeOfPeople(kit, ["Anna", "Ben"]);
-  const [chef] = await botsOf(kit, homeId, anna, ["Chef"]);
-  const kitchen = await seedChat(kit.knex, { homeId, title: "Kitchen", people: [anna, ben], bots: [chef] });
-  const reader = { context: kit.records.readers.forBot({ homeId, botId: chef, chatId: kitchen.id, askerId: anna }) };
-  const limits = ROOMS_MEMORY_LIMITS.since;
+  const { kit, homeId, anna, ben, chef, kitchen, reader, limits } = await kitchenOf(context);
   // Its chats in full, each with a line, and two more past them, each with many: one counted in a chat's total, the
   // other in the rest's.
   for (let index = 0; index < limits.chats; index += 1) {

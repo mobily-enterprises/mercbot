@@ -1,3 +1,5 @@
+import { formFieldKey } from "@local/apps/shared";
+
 // A form's main action in a dialog that fills a phone's screen (D-167): Material 3's full-screen dialog has it in its
 // top bar, beside Close and the title. Pure, for AppDialog and AppForm.
 
@@ -14,7 +16,7 @@ export function mainButtonIndex(form) {
 }
 
 /** A form of at most this many fields is short: a basic dialog even on a phone. */
-export const SHORT_FORM_FIELDS = 2;
+const SHORT_FORM_FIELDS = 2;
 const FILE_TYPES = new Set(["file", "image"]);
 
 /**
@@ -28,7 +30,7 @@ export function longForm(content, tableOf) {
   const parts = Array.isArray(content) ? content : [];
   if (parts.some((part) => part?.type === "lines")) return true;
   return parts.filter((part) => part?.type === "form").some((form) => {
-    const listed = (Array.isArray(form.fields) ? form.fields : []).map((entry) => (typeof entry === "string" ? entry : entry?.field));
+    const listed = (Array.isArray(form.fields) ? form.fields : []).map(formFieldKey);
     if (listed.length > SHORT_FORM_FIELDS) return true;
     const fields = tableOf(form)?.fields || [];
     return listed.some((key) => FILE_TYPES.has(fields.find((field) => field.key === key)?.type));

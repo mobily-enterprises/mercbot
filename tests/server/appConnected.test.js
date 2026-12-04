@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { writeFile } from "node:fs/promises";
 import test from "node:test";
 import { createAppConnected } from "../../packages/bots/src/server/appConnected.js";
 import { accessOf } from "../support/appKey.mjs";
 import { startFakeSedna } from "../support/fakeSedna.mjs";
+import { tempFolder } from "../support/tempFolder.mjs";
 import gmail from "../../plugins/gmail/plugin.json" with { type: "json" };
 import googleDrive from "../../plugins/google-drive/plugin.json" with { type: "json" };
 import onedrive from "../../plugins/onedrive/plugin.json" with { type: "json" };
@@ -285,10 +287,7 @@ test("a connector that brings its own actions: a read through the layer, a chang
 });
 
 test("an app's mail draft carries its records' files, read through the gate as the person; only a draft takes them", async (context) => {
-  const { mkdtemp, writeFile, rm } = await import("node:fs/promises");
-  const { tmpdir } = await import("node:os");
-  const dir = await mkdtemp(`${tmpdir()}/mercbot-attach-`);
-  context.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempFolder(context, "mercbot-attach-");
   await writeFile(`${dir}/invoice.pdf`, "%PDF-1.4 invoice 42");
   const read = [];
   const apps = {

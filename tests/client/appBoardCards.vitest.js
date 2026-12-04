@@ -1,14 +1,10 @@
-import { createSSRApp, h } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it } from "vitest";
-import { theme } from "../../src/theme/index.js";
 import { APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
 import AppBoard from "../../src/components/apps/AppBoard.vue";
 import AppCalendar from "../../src/components/apps/AppCalendar.vue";
 import AppTimeline from "../../src/components/apps/AppTimeline.vue";
 import { useBoardCards } from "../../src/components/apps/useBoardCards.js";
+import { rendered } from "./ssrRendered.js";
 
 // A board's, calendar's or timeline's card (D-198) shows a plain field as a list's line does: a link by its record's
 // name, never its id; a formula says what it says.
@@ -63,10 +59,8 @@ describe("a board, calendar or timeline with more records than it shows", () => 
       // The days a calendar or timeline shows are already read, so nothing is read again (appRuntime.js showDays).
       showDays: () => null
     };
-    const app = createSSRApp({ render: () => h(component, { node: { rows: "=data.tasks", title: "=row.title", ...node }, path: "content/0" }) });
-    app.provide(APP_SCREEN_KEY, runtime);
-    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-    return (await renderToString(app)).replace(/<!--[^]*?-->/gu, "");
+    const { html } = await rendered(component, { node: { rows: "=data.tasks", title: "=row.title", ...node }, path: "content/0" }, undefined, { provide: { [APP_SCREEN_KEY]: runtime } });
+    return html.replace(/<!--[^]*?-->/gu, "");
   }
   const parts = [
     ["board", AppBoard, { groupBy: "stage" }],

@@ -16,6 +16,9 @@ import { makeStoreToolbox, mountedNoexec } from "../../packages/files/src/server
 // sees the store read-only at the same path. A folder of stand-in packages plays the store here.
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const LIMITS = { processes: 64, openFiles: 64, fileSize: 1024, processMemory: 0, scratch: "16m" };
+// Every tool bots are told the command line has.
+const TOOLS = Object.freeze(["tail", "ffmpeg", "ffprobe", "convert", "tesseract", "pdftotext", "pdftoppm", "qpdf", "gs", "pandoc", "node", "npm", "sqlite3",
+  "jq", "git", "gh", "curl", "pip"]);
 
 /** A program file: a bash script that prints its name, or the body given. */
 function program(file, body = `echo ${path.basename(file)}`) {
@@ -79,7 +82,7 @@ test("the toolbox is made of links into the store, from the programs on PATH the
   assert.equal(desktopSandboxAvailable(env), true, "computers can start with it");
   // The command line is offered only with everything bots are told it has.
   assert.equal(made.commandLine, false);
-  assert.deepEqual(made.missing.commandLine, ["tail", "ffmpeg", "ffprobe", "convert", "tesseract", "pdftotext", "pdftoppm", "qpdf", "gs", "pandoc", "node", "npm", "sqlite3", "jq", "git", "gh", "curl", "pip"]);
+  assert.deepEqual(made.missing.commandLine, TOOLS);
   assert.equal(existsSync(path.join(box, "etc/mercbot-toolbox")), false);
   assert.equal(shellAvailable(env), false);
 });
@@ -107,14 +110,12 @@ test("every toolbox has the mount points of every folder a sandbox is given, mad
 });
 
 test("with every tool bots are told of, and python3's modules, the command line is offered too", (context) => {
-  const tools = ["tail", "ffmpeg", "ffprobe", "convert", "tesseract", "pdftotext", "pdftoppm", "qpdf", "gs", "pandoc", "node", "npm", "sqlite3", "jq",
-    "git", "gh", "curl", "pip"];
   // Each tool bots are told of is needed: without git, curl or pip (D-126), or gh (D-128), there's no command line either.
   for (const left of ["git", "gh", "curl", "pip"]) {
-    const { env: without } = place(context, { extra: tools.filter((name) => name !== left) });
+    const { env: without } = place(context, { extra: TOOLS.filter((name) => name !== left) });
     assert.ok(makeStoreToolbox(without).missing.commandLine.includes(left), left);
   }
-  const { packages, env, box } = place(context, { extra: tools });
+  const { packages, env, box } = place(context, { extra: TOOLS });
   // python3's stand-in imports what it's asked to only when MODULES says it can.
   program(path.join(packages, "bbb-python3-3.13/bin/python3"), '[ -n "${MODULES:-}" ] && [ "$1" = -c ] && [[ "$2" == "import pandas, numpy, matplotlib, openpyxl, docx, pptx" ]]');
   assert.equal(makeStoreToolbox(env).commandLine, false, "without python3's modules");
@@ -132,9 +133,7 @@ test("with every tool bots are told of, and python3's modules, the command line 
 });
 
 test("a toolbox made again from the same store, PATH and settings skips the font scan and python3's imports", (context) => {
-  const tools = ["tail", "ffmpeg", "ffprobe", "convert", "tesseract", "pdftotext", "pdftoppm", "qpdf", "gs", "pandoc", "node", "npm", "sqlite3", "jq",
-    "git", "gh", "curl", "pip"];
-  const { dir, packages, env, box } = place(context, { extra: tools });
+  const { dir, packages, env, box } = place(context, { extra: TOOLS });
   // python3's stand-in has every module, and notes each time it's asked.
   const asked = path.join(dir, "python-asked");
   program(path.join(packages, "bbb-python3-3.13/bin/python3"), `echo "$2" >> ${asked}`);

@@ -6,7 +6,7 @@ import { homeIdOf } from "./callOptions.js";
 import { newestPeriods, periodTotals } from "./periodTotals.js";
 import { createCalculatedMeasure } from "./calculatedTotals.js";
 import { createEveryRead } from "./everyRead.js";
-import { createChangeRecords } from "./changeRecords.js";
+import { createChangeRecords, same } from "./changeRecords.js";
 import { createManyRecords } from "./manyRecords.js";
 import { followRollups, rollupTables } from "./rollups.js";
 import { exprFields } from "../shared/where.js";
@@ -454,7 +454,6 @@ export function createDataGate({
         await checkUnique(ctx, api, table, { ...before, ...values }, id, txOptions);
       }
       const changes = {};
-      const same = (old, value) => JSON.stringify(old ?? null) === JSON.stringify(value ?? null);
       for (const [fieldId, value] of Object.entries(values)) {
         const old = before[fieldId] ?? null;
         if (same(old, value)) continue;

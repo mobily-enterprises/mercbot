@@ -462,7 +462,7 @@
           "direction",
           "amount"
         ],
-        "formula": "=(direction == \"In\" ? \"+\" : \"−\") + formatMoney(double(amount))"
+        "formula": "=(direction == \"In\" ? \"+\" : \"−\") + money(amount)"
       }
     },
     "tests": [

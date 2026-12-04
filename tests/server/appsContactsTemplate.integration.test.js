@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
+import { day, oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
 
 // Contacts, reshaped onto the platform's pieces: an app made from the old template (People, Mine, Orgs, a form page for
 // each contact and organisation) takes the new version with Has updates, and keeps its people and organisations as they
@@ -10,7 +10,6 @@ const BEFORE = await templateBefore("contactsTemplateBefore.json");
 test("an app on the old Contacts takes the new one and keeps its people and organisations, each where it belongs", async (context) => {
   const { home, ctx, app, takeUpdate } = await oldTemplateApp(context, { key: "contacts", slug: "contacts-update", before: BEFORE });
   // Installed while the template was the old one, then published, with an organisation, two people and a to-do on it.
-  const day = (offset) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
   const bakery = await home.apps.gate.create(ctx, "organisations", { name: "Harbour Bakery", kind: "Company", website: "https://harbourbakery.example.com" });
   const ana = await home.apps.gate.create(ctx, "contacts", { name: "Ana Ruiz", organisation: String(bakery.id), role: "Owner", email: "ana@harbourbakery.example.com", birthday: "1988-03-02", last_contacted: day(-75) });
   await home.apps.gate.create(ctx, "contacts", { name: "Ben Okafor", role: "Teacher", last_contacted: day(-3) });

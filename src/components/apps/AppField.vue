@@ -1,6 +1,6 @@
 <script setup>
 import { computed, inject, reactive } from "vue";
-import { FIELD_REFERENCE, ICON_PATHS, dayText, isDay, showValue } from "./appRuntime.js";
+import { FIELD_REFERENCE, ICON_PATHS, dayText, isDay, recordSource, showValue } from "./appRuntime.js";
 import { APP_SCREEN_KEY } from "./screenKeys.js";
 import { isFileField } from "@local/apps/shared";
 import { fileUrl } from "@/components/mercbot/filesApi.js";
@@ -25,10 +25,7 @@ const props = defineProps({
 /** @type {import("../../types.js").ScreenRuntime} */
 const runtime = inject(APP_SCREEN_KEY);
 // "=data.<query>.<field>" reads the record directly.
-const source = computed(() => {
-  const match = /^=data\.(\w+)\.\w+$/u.exec(String(props.node.value || ""));
-  return match ? { record: runtime.data[match[1]], table: runtime.queryTable(match[1]), name: match[1] } : null;
-});
+const source = computed(() => recordSource(runtime, props.node.value));
 const loading = computed(() => Boolean(source.value) && runtime.loading.has(source.value.name));
 const field = computed(() => {
   const key = FIELD_REFERENCE.exec(String(props.node.value || ""))?.[1];

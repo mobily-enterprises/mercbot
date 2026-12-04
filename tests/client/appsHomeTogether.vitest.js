@@ -1,6 +1,7 @@
 import { ref } from "vue";
 import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { promiseSteps } from "./settle.js";
 
 // BotApp Center (D-35) opening: its apps and its Removed list (D-149) are read together, each answering for itself. The
 // Removed list was asked for only once the apps had answered, one read after the other. The apps routes are stand-ins
@@ -32,17 +33,14 @@ vi.mock("../../src/components/apps/appsApi.js", () => ({
 }));
 
 const { default: AppsHome } = await import("../../src/components/apps/AppsHome.vue");
-const settle = async () => {
-  for (let tick = 0; tick < 10; tick += 1) await Promise.resolve();
-};
 
 describe("BotApp Center opening", () => {
   it("asks for its apps and its Removed list together, before either answers", async () => {
     const page = bareMount(AppsHome);
-    await settle();
+    await promiseSteps();
     expect([...calls.asked].sort()).toEqual(["apps", "removed"]);
     for (const answer of calls.answers) answer();
-    await settle();
+    await promiseSteps();
     expect([page.setup.state.apps.map((app) => app.slug), page.setup.state.retired.map((tile) => tile.key)]).toEqual([["shop"], ["notes"]]);
     page.unmount();
   });

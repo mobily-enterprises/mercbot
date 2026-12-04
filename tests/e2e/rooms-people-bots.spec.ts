@@ -1,6 +1,6 @@
 import type { Knex } from "knex";
 import type { TestInfo } from "@playwright/test";
-import { connectTestDb, expect, expectRefusal, homeApi, openShell, seedChat, seedMessage, shell, sidebarEntry, test, type Page, keepShot } from "./harness";
+import { answered, connectTestDb, expect, expectRefusal, homeApi, newHome, openShell, seedChat, seedMessage, shell, sidebarEntry, test, type Page, keepShot } from "./harness";
 
 // Rooms, People and Bots (D-117), on the Test Preview target, in a home of each test's own with a second person, Ben
 // Rossi, and two bots, Chef and Shopper. A person's own copy has one person who signs in (D-81), so Ben never opens a
@@ -25,13 +25,7 @@ type Home = Awaited<ReturnType<typeof homeWith>>;
  */
 async function homeWith(page: Page, knex: Knex, { people = 1, bots = 2, main = false } = {}) {
   const stamp = Date.now().toString(36);
-  const { csrfToken } = await (await page.request.get("/api/session")).json();
-  const made = await page.request.post("/api/workspaces", {
-    headers: { "csrf-token": csrfToken, "content-type": "application/vnd.api+json", accept: "application/vnd.api+json" },
-    data: JSON.stringify({ data: { type: "workspaces", attributes: { name: `Riverside ${stamp}` } } })
-  });
-  expect(made.ok(), await made.text()).toBe(true);
-  const slug = String((await made.json()).data.attributes.slug);
+  const { slug } = await newHome(page, `Riverside ${stamp}`);
   const home = await knex("workspaces").where({ slug }).first();
   const homeId = String(home.id);
   const owner = String(home.owner_user_id);
@@ -80,8 +74,6 @@ async function personChat(knex: Knex, home: Home, one: string, other: string) {
 }
 
 const chip = (page: Page, title: string) => shell.chat(page).getByRole("button", { name: `${title} details`, exact: true });
-const answered = (page: Page, method: string, path: string) =>
-  page.waitForResponse((response) => response.request().method() === method && new URL(response.url()).pathname === path);
 const FADED = /\bmb-row--faded\b/u;
 
 /** New room from Rooms' +, `kind` chosen and named `name`, then Create: resolves with the room the server made. */

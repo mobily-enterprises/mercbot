@@ -34,7 +34,7 @@ async function setup(context) {
   const drive = await startFakeDrive({ proxy: false });
   const [pat, kim] = (await knex("users").orderBy("id").limit(2)).map((user) => String(user.id));
   const [home] = await knex("workspaces").insert({ slug: `drive-${Date.now().toString(36)}-${randomBytes(3).toString("hex")}`, name: "Drive test", owner_user_id: pat, is_personal: false }).returning("id");
-  const homeId = String(home.id ?? home);
+  const homeId = String(home.id);
   await knex("workspace_memberships").insert([
     { workspace_id: homeId, user_id: pat, role_sid: "owner", status: "active" },
     { workspace_id: homeId, user_id: kim, role_sid: "member", status: "active" }

@@ -58,11 +58,15 @@ const said = (author, text, extra = {}) => ({
 });
 const card = (kind, botId, body) => ({ id: String(++next), kind, role: "bot", authorUserId: null, authorBotId: botId, body, createdAt: "2026-11-22T10:00:00.000Z" });
 
-/** The timeline's HTML, its apostrophes and ampersands as written. */
-async function timeline(props) {
+/**
+ * The timeline's HTML, its apostrophes and ampersands as written, without Vue's scoped-style marks. `drive` is given each
+ * component as it renders (its instance), for what the browser's events would do to it first.
+ */
+async function timeline(props, drive = () => {}) {
   const app = createSSRApp({ render: () => h(MercbotTimeline, { me: "1", ...props }) });
   app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  return (await renderToString(app)).replaceAll("&#39;", "'").replaceAll("&amp;", "&");
+  app.mixin({ serverPrefetch() { drive(this.$); } });
+  return (await renderToString(app)).replaceAll("&#39;", "'").replaceAll("&amp;", "&").replace(/ data-v-[0-9a-f]+/gu, "");
 }
 
 /** One message's part of the timeline. */
@@ -384,11 +388,9 @@ describe("a bot's reply's mentions", () => {
 describe("a screenshot that couldn't load", () => {
   it("shows a tile that says it couldn't load, with its caption, in place of the picture", async () => {
     const shots = card("screenshots", "7", { images: [{ name: "shot-1.png", caption: "The page" }, { name: "shot-2.png", caption: "The form" }] });
-    const app = createSSRApp({ render: () => h(MercbotTimeline, { me: "1", chat: KITCHEN, messages: [shots] }) });
-    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
     // The browser's error event for the first picture, as its <img> would send it.
-    app.mixin({ serverPrefetch() { if (this.$.type === MercbotTimeline) this.$.setupState.shotFailed("shot-1.png"); } });
-    const part = item((await renderToString(app)).replaceAll("&#39;", "'").replace(/ data-v-[0-9a-f]+/gu, ""), shots);
+    const failed = (instance) => { if (instance.type === MercbotTimeline) instance.setupState.shotFailed("shot-1.png"); };
+    const part = item(await timeline({ chat: KITCHEN, messages: [shots] }, failed), shots);
     expect(part).toMatch(/<div class="mb-shot mb-shot--failed" role="img" aria-label="Screenshot that couldn't load: The page"[^>]*>[\s\S]*<span class="mb-shot__failed">This screenshot couldn't load\.<\/span><\/div>/u);
     expect(part).not.toContain("shot-1.png");
     expect(part).toContain('aria-label="Open screenshot: The form"');
@@ -401,11 +403,8 @@ describe("a screenshot that couldn't load", () => {
 // picture's name stays its text alternative.
 describe("a picture that couldn't load", () => {
   /** The timeline's HTML after the browser's error event for each address in `failed`, as its <img> would send it. */
-  async function failing(messages, failed, component = MercbotTimeline, call = "pictureFailed") {
-    const app = createSSRApp({ render: () => h(MercbotTimeline, { me: "1", chat: KITCHEN, messages }) });
-    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-    app.mixin({ serverPrefetch() { if (this.$.type === component) for (const src of failed) this.$.setupState[call](src); } });
-    return (await renderToString(app)).replaceAll("&#39;", "'").replaceAll("&amp;", "&").replace(/ data-v-[0-9a-f]+/gu, "");
+  function failing(messages, failed, component = MercbotTimeline, call = "pictureFailed") {
+    return timeline({ chat: KITCHEN, messages }, (instance) => { if (instance.type === component) for (const src of failed) instance.setupState[call](src); });
   }
   const MENU = "/api/w/rossi/files/content?path=%2Ffiles%2Fchat%2FPictures%2Fmenu.png&chat=9&bot=7";
   const CAKE = "/api/w/rossi/files/content?path=%2Ffiles%2Fchat%2FPictures%2Fcake.png&chat=9&bot=7";

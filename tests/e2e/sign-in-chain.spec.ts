@@ -17,12 +17,13 @@ const CODE = "604217";
 const COMPUTER = "11";
 const now = Date.now();
 
-/** The stand-in sites, by host and path. */
+/** A stand-in site's page: `title` as its title and heading, then `body`. */
 function page(title: string, body: string) {
   return `<!doctype html><html><head><title>${title}</title></head><body><h1>${title}</h1>${body}</body></html>`;
 }
 const codeField = '<label>Code <input id="code" autocomplete="one-time-code"></label>';
 
+/** The stand-in sites, by host and path. */
 function sites(request: { method?: string; url?: string; headers: { host?: string } }) {
   const host = String(request.headers.host || "");
   const { pathname, searchParams } = new URL(request.url || "/", `http://${host}`);

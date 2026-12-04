@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import test from "node:test";
 import { startApps } from "../support/appsFeatures.mjs";
-import { queriesDuring } from "../support/queryCount.mjs";
+import { queriesAndAnswer } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { __testables as anyapiTestables } from "../../packages/apps/src/server/anyapi.js";
 import { compile } from "../../packages/apps/src/server/visitorAccess.js";
@@ -17,14 +17,17 @@ const { tenantOf } = anyapiTestables;
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
-test("link pickers in forms: members, visitors, search, and a public preset from the page", async (context) => {
+/**
+ * A home of the test person's own (its slug from `prefix`), the apps features started on `env` for it, and its gate ctx
+ * as that person; all of it gone when the test ends.
+ */
+async function linksHome(context, prefix, name, env = testServerEnv()) {
   const knex = await connectTestDatabase();
   const userId = String((await knex("users").first()).id);
-  const slug = `apps-links-${Date.now()}`;
-  const [home] = await knex("workspaces").insert({ slug, name: "Links test", owner_user_id: userId, is_personal: false }).returning("id");
-  const workspaceId = String(home.id ?? home);
-  const started = await startApps({ knex, env: { ...testServerEnv(), MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") } });
-  const { registry, gate, apps, runtime } = started.apps;
+  const slug = `${prefix}-${Date.now()}`;
+  const [home] = await knex("workspaces").insert({ slug, name, owner_user_id: userId, is_personal: false }).returning("id");
+  const workspaceId = String(home.id);
+  const started = await startApps({ knex, env });
   const member = started.memberOptions(userId, { id: workspaceId, slug });
   context.after(async () => {
     await started.stop();
@@ -35,6 +38,14 @@ test("link pickers in forms: members, visitors, search, and a public preset from
   });
   const person = { type: "person", id: userId, name: "Pat" };
   const ctx = { workspaceId, actor: person, via: { kind: "data" }, options: member };
+  const { registry, gate, apps, runtime } = started.apps;
+  return { knex, workspaceId, started, registry, gate, apps, runtime, member, person, ctx };
+}
+
+test("link pickers in forms: members, visitors, search, and a public preset from the page", async (context) => {
+  const { workspaceId, started, registry, gate, apps, runtime, member, person, ctx } = await linksHome(context, "apps-links", "Links test", {
+    ...testServerEnv(), MERCBOT_VAULT_KEY: randomBytes(32).toString("base64")
+  });
   await registry.createTable(person, { key: "events", fields: [{ key: "title", type: "text", required: true }] }, member);
   await registry.createTable(person, { key: "attendees", fields: [{ key: "name", type: "text", required: true }, { key: "event", type: "link", target: "events" }] }, member);
   const party = await gate.create(ctx, "events", { title: "Summer party" });
@@ -107,23 +118,7 @@ test("link pickers in forms: members, visitors, search, and a public preset from
 // picker offers only what that query reads (its filter, with the page's values), searched the same way; the save check
 // holds it to a list of the table the field links to.
 test("a link field's choices can be one of the screen's lists, filter and search included", async (context) => {
-  const knex = await connectTestDatabase();
-  const userId = String((await knex("users").first()).id);
-  const slug = `apps-link-lists-${Date.now()}`;
-  const [home] = await knex("workspaces").insert({ slug, name: "Link lists test", owner_user_id: userId, is_personal: false }).returning("id");
-  const workspaceId = String(home.id ?? home);
-  const started = await startApps({ knex, env: testServerEnv() });
-  const { registry, gate, apps, runtime } = started.apps;
-  const member = started.memberOptions(userId, { id: workspaceId, slug });
-  context.after(async () => {
-    await started.stop();
-    await knex("any_records").where({ tenant_id: tenantOf(workspaceId) }).del();
-    await knex("any_resource_configs").where({ tenant_id: tenantOf(workspaceId) }).del();
-    await knex("workspaces").where({ id: workspaceId }).del();
-    await knex.destroy();
-  });
-  const person = { type: "person", id: userId, name: "Pat" };
-  const ctx = { workspaceId, actor: person, via: { kind: "data" }, options: member };
+  const { registry, gate, apps, runtime, member, person, ctx } = await linksHome(context, "apps-link-lists", "Link lists test");
   await registry.createTable(person, { key: "books", fields: [{ key: "title", type: "text", required: true }, { key: "ready", type: "yesno" }] }, member);
   await registry.createTable(person, { key: "courses", fields: [{ key: "goal", type: "text", required: true }, { key: "book", type: "link", target: "books" }] }, member);
   for (const [title, ready] of [["Plants", true], ["Planets", true], ["Poems", false]]) await gate.create(ctx, "books", { title, ready });
@@ -149,23 +144,7 @@ test("a link field's choices can be one of the screen's lists, filter and search
 });
 
 test("a link field's choices read the same statements for a table of 3 records as of 150, from the table or a list of it", async (context) => {
-  const knex = await connectTestDatabase();
-  const userId = String((await knex("users").first()).id);
-  const slug = `apps-link-counts-${Date.now()}`;
-  const [home] = await knex("workspaces").insert({ slug, name: "Link counts test", owner_user_id: userId, is_personal: false }).returning("id");
-  const workspaceId = String(home.id ?? home);
-  const started = await startApps({ knex, env: testServerEnv() });
-  const { registry, gate, apps, runtime } = started.apps;
-  const member = started.memberOptions(userId, { id: workspaceId, slug });
-  context.after(async () => {
-    await started.stop();
-    await knex("any_records").where({ tenant_id: tenantOf(workspaceId) }).del();
-    await knex("any_resource_configs").where({ tenant_id: tenantOf(workspaceId) }).del();
-    await knex("workspaces").where({ id: workspaceId }).del();
-    await knex.destroy();
-  });
-  const person = { type: "person", id: userId, name: "Pat" };
-  const ctx = { workspaceId, actor: person, via: { kind: "data" }, options: member };
+  const { knex, registry, gate, apps, runtime, member, person, ctx } = await linksHome(context, "apps-link-counts", "Link counts test");
   await registry.createTable(person, { key: "books", fields: [{ key: "title", type: "text", required: true }, { key: "ready", type: "yesno" }] }, member);
   await registry.createTable(person, { key: "courses", fields: [{ key: "goal", type: "text", required: true }, { key: "book", type: "link", target: "books" }] }, member);
   const books = (await registry.loadTables(member)).find((table) => table.key === "books");
@@ -185,8 +164,8 @@ test("a link field's choices read the same statements for a table of 3 records a
   const counted = async () => {
     const sent = {};
     for (const [kind, screen] of [["table", "learn"], ["list", "pick"]]) {
-      let items = [];
-      sent[kind] = await queriesDuring(knex, async () => { items = (await choices(screen)).items; });
+      const { answer: { items }, queries } = await queriesAndAnswer(knex, () => choices(screen));
+      sent[kind] = queries;
       sent[`${kind} choices`] = items.length;
     }
     return sent;

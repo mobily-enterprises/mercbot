@@ -6,7 +6,7 @@ import { createConnector } from "../../packages/integrations/src/server/connecto
 import { INTEGRATIONS_OWNS } from "../../packages/integrations/src/server/IntegrationsFeature.js";
 import { createIntegrationsService } from "../../packages/integrations/src/server/integrationsService.js";
 import { ownedHandles } from "../support/ownedHandles.mjs";
-import { queriesDuring } from "../support/queryCount.mjs";
+import { queriesAndAnswer } from "../support/queryCount.mjs";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { separateHome } from "./testHome.js";
@@ -56,8 +56,7 @@ test("Connect apps' list of a busy home sends one statement for each of its 7 re
     user: { id: pat }, workspace: { id: homeId }, membership: { roleSid: "owner" }, permissions: ["workspace.settings.update"]
   });
 
-  let listed = null;
-  const statements = await queriesDuring(knex, async () => { listed = await integrations.list(owner); });
+  const { answer: listed, queries: statements } = await queriesAndAnswer(knex, () => integrations.list(owner));
   assert.equal(listed.plugins.reduce((sum, plugin) => sum + plugin.accounts.length, 0), 60);
   assert.equal(listed.skills.length, 30);
   assert.deepEqual(listed.plugins.filter((plugin) => plugin.installed).map((plugin) => plugin.id).sort(), ["github", "gmail", "google-calendar", "google-drive", "outlook"]);
@@ -66,8 +65,7 @@ test("Connect apps' list of a busy home sends one statement for each of its 7 re
 
   // The composer's @ and the search palette ask for the installed apps alone (SP-2): without the person's skills and
   // wishes, which neither shows, two reads fewer.
-  let installed = null;
-  const installedStatements = await queriesDuring(knex, async () => { installed = await integrations.list(owner, { installed: true }); });
+  const { answer: installed, queries: installedStatements } = await queriesAndAnswer(knex, () => integrations.list(owner, { installed: true }));
   assert.deepEqual(installed.plugins.map((plugin) => plugin.id).sort(), ["github", "gmail", "google-calendar", "google-drive", "outlook"]);
   assert.equal(installed.plugins.reduce((sum, plugin) => sum + plugin.accounts.length, 0), 60);
   assert.equal(installedStatements, 5);

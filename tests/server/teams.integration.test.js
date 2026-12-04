@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { createBotTeams } from "../../packages/bots/src/server/botTeams.js";
 import { teamById } from "../../packages/bots/src/server/teams.js";
-import { queriesDuring } from "../support/queryCount.mjs";
+import { queriesAndAnswer } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { seedHome, startSurfaces } from "./surfaceKit.mjs";
 
@@ -100,8 +100,7 @@ test("adding a team makes the same statements for 1 bot as for 6, in a home of 4
     await kit.onboarding.welcome(as("anna"));
     await knex("bots").insert(Array.from({ length: count }, (_, index) => ({ made_by: anna, workspace_id: homeId, name: `Bot ${index}`, color: "#1E86FC", library_template: "general" })));
     await kit.botList.listBots(as("anna"));
-    let added;
-    const counted = await queriesDuring(knex, async () => { added = await kit.teams.addTeam("family-home", chosen, as("anna")); });
+    const { answer: added, queries: counted } = await queriesAndAnswer(knex, () => kit.teams.addTeam("family-home", chosen, as("anna")));
     assert.equal(added.added.length, chosen.length);
     assert.equal(added.bots.length, count + 1 + chosen.length);
     return counted;

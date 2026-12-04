@@ -3,6 +3,7 @@ import test from "node:test";
 import { registerRoutes } from "../../packages/integrations/src/server/registerRoutes.js";
 import { startIntegrations } from "../support/ownedHandles.mjs";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
+import { callRoute, registeredRoutes } from "../support/routeStandIn.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { separateHome } from "./testHome.js";
 
@@ -27,8 +28,7 @@ test("a private skill is saved and deleted through its home's routes, and anothe
     .insert(homes.map((homeId, index) => ({ workspace_id: homeId, user_id: pat, name: `Skill ${index + 1}`, description: "", instructions: "Steps." })))
     .returning("id");
   const { integrations } = await startIntegrations(knex, context, { catalogue: [] });
-  const routes = new Map();
-  registerRoutes({ router: { register: (method, path, meta, handler) => routes.set(`${method} ${path}`, { meta, handler }) } }, { integrations, catalogue: [], env: {} });
+  const routes = registeredRoutes((http) => registerRoutes(http, { integrations, catalogue: [], env: {} }));
   const home = await knex("workspaces").where({ id: homes[0] }).first();
 
   /** `route` called for Pat in the first home, as JSKIT calls a route of its visibility: its status and answer. */
@@ -37,10 +37,7 @@ test("a private skill is saved and deleted through its home's routes, and anothe
     assert.ok(found, `${route} is a route`);
     assert.equal(found.meta.visibility, "workspace_user", `${route} is the home's`);
     const request = { user: { id: pat }, workspace: { id: home.id, slug: home.slug } };
-    const answer = {};
-    const reply = { code: (status) => (answer.status = status, reply), send: (sent) => (answer.body = sent, reply) };
-    await found.handler({ params: { workspaceSlug: home.slug, skillId: String(skillId) }, body, callOptions: async () => requestContextOptions(request) }, reply);
-    return answer;
+    return callRoute(found.handler, { params: { workspaceSlug: home.slug, skillId: String(skillId) }, body, callOptions: async () => requestContextOptions(request) });
   }
 
   const saved = await call(SAVE, here.id, { name: "Weekly report" });

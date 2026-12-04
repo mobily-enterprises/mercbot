@@ -1,7 +1,7 @@
 import { resolveAuditActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
 import { calculatedUsing, isRollup } from "../shared/calculated.js";
 import { allows, accessOf, levelWords, ownerFieldOf } from "../shared/tableAccess.js";
-import { isFenced, linkedRows } from "./visitorAccess.js";
+import { NO_RECORDS, isFenced, linkedRows } from "./visitorAccess.js";
 import { bothWhere } from "./sqlPlan.js";
 import { GateError } from "./validate.js";
 
@@ -148,14 +148,13 @@ export function createTableGuard({ tableFor, roleOf, loadTables }) {
 
   // Personal tables (D-145): each person reaches only their own records. A job's run works for everyone (`everyone`, which
   // only the scripts' runner sets): it reads every person's and names whose each record it adds is.
-  const NONE = { plan: { kind: "value", source: "false" }, variables: {}, values: {} };
 
   /** A personal table's records the ctx reaches, as a `where`: the acting person's; null for a shared table or a job's run. */
   async function mineWhere(ctx, table) {
     const owner = ownerFieldOf(table);
     if (!owner || ctx.everyone) return null;
     const { person } = await whoOf(ctx);
-    if (!person) return NONE;
+    if (!person) return NO_RECORDS;
     return { plan: { kind: "compare", op: "=", field: { name: owner.id, lower: false }, value: JSON.stringify(person) }, variables: {}, values: {} };
   }
 

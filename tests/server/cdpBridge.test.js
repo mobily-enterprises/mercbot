@@ -10,17 +10,9 @@ import Fastify from "fastify";
 import WebSocket, { WebSocketServer } from "ws";
 import { createCdpBridge } from "../../packages/computer/src/server/cdpBridge.js";
 import { serveComputers } from "../../packages/computer/src/server/ComputerFeature.js";
+import { within } from "../support/within.mjs";
 
 // D-68: a browser's remote control is a Unix socket, reached through the server's own port.
-
-/** `promise`'s value, or `otherwise` once `ms` have passed without one. */
-function within(promise, ms, otherwise) {
-  let timer;
-  const late = new Promise((resolve) => {
-    timer = setTimeout(resolve, ms, otherwise);
-  });
-  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
-}
 
 /** A stand-in for Chrome's remote control on a Unix socket: /json/version and an echoing WebSocket. */
 async function fakeBrowser(socketPath) {
@@ -50,6 +42,18 @@ async function fakeBrowser(socketPath) {
   };
 }
 
+/** The stand-in browser on a socket in a folder of its own; `remove()` closes it and removes the folder. */
+async function browserInFolder() {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-cdp-"));
+  const socketPath = path.join(dir, "cdp.sock");
+  const browser = await fakeBrowser(socketPath);
+  const remove = async () => {
+    await browser.close();
+    await rm(dir, { recursive: true, force: true });
+  };
+  return { socketPath, browser, remove };
+}
+
 /** Opens `url` as a WebSocket: "open" when it connects, else the refusal's status. */
 function open(url, headers = {}) {
   return new Promise((resolve) => {
@@ -64,9 +68,7 @@ function open(url, headers = {}) {
 }
 
 async function setup(context) {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-cdp-"));
-  const socketPath = path.join(dir, "cdp.sock");
-  const browser = await fakeBrowser(socketPath);
+  const { socketPath, browser, remove } = await browserInFolder();
   const server = http.createServer((request, response) => response.writeHead(404).end());
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const bridge = createCdpBridge();
@@ -76,8 +78,7 @@ async function setup(context) {
     detach();
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
-    await browser.close();
-    await rm(dir, { recursive: true, force: true });
+    await remove();
   });
   return { bridge, browser, server, socketPath, detach };
 }
@@ -126,9 +127,7 @@ test("closing ends the browser connections still open, so the server can close",
 
 // D-19: the server's close waits for every connection to end, and Puppeteer's to each browser comes in through it.
 test("a closing server puts its computers away while their browsers still answer, then closes", async (context) => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-cdp-"));
-  const socketPath = path.join(dir, "cdp.sock");
-  const browser = await fakeBrowser(socketPath);
+  const { socketPath, remove } = await browserInFolder();
   const bridge = createCdpBridge();
   const app = Fastify();
   let puppeteer = null;
@@ -151,8 +150,7 @@ test("a closing server puts its computers away while their browsers still answer
   puppeteer = (await open(await bridge.route(socketPath).browserUrl())).ws;
   context.after(async () => {
     puppeteer.terminate();
-    await browser.close();
-    await rm(dir, { recursive: true, force: true });
+    await remove();
   });
 
   assert.equal(await within(app.close().then(() => "closed"), 5000, "still open after 5 s"), "closed");
@@ -219,13 +217,8 @@ test("other upgrades are left alone, and a route has no address before the serve
 });
 
 test("listening on every interface reaches the server through 127.0.0.1", async (context) => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-cdp-"));
-  const socketPath = path.join(dir, "cdp.sock");
-  const browser = await fakeBrowser(socketPath);
-  context.after(async () => {
-    await browser.close();
-    await rm(dir, { recursive: true, force: true });
-  });
+  const { socketPath, remove } = await browserInFolder();
+  context.after(remove);
   const bridge = createCdpBridge();
   bridge.listening({ address: "::", port: 3000 });
   assert.match(await bridge.route(socketPath).browserUrl(), /^ws:\/\/127\.0\.0\.1:3000\/api\/computer-cdp\//u);

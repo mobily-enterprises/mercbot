@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
-import { hasPermission } from "@jskit-ai/kernel/shared/support";
+import { managesHome } from "@local/account/manages-home";
 import { checkRouteVisibility } from "@jskit-ai/kernel/shared/support/visibility";
 import { BOT, CHAT, FilesError, SHARED } from "./fileStore.js";
+import { chatArchived, placeNotFound } from "./fileTransfer.js";
 import { UPLOAD_LIMIT, tooBig, uploadIncomplete, uploadStopped, writeUpload } from "./uploadedFile.js";
 import { READS_AS_SHEET, sheetPreview } from "./sheetPreview.js";
 
@@ -71,24 +72,22 @@ export function registerRoutes(http, { files, records, uploads }) {
     const given = (name) => (request.query?.[name] == null || request.query[name] === "" ? null : String(request.query[name]));
     const chatId = given("chat");
     const botId = given("bot");
-    const notFound = () => new FilesError(404, "That chat or bot isn't here.", { code: "files_place_not_found" });
-    const archived = () => new FilesError(409, "This chat is archived. Unarchive it to continue.", { code: "bots_chat_archived" });
-    if ([chatId, botId].some((id) => id !== null && !/^\d+$/u.test(id))) throw notFound();
+    if ([chatId, botId].some((id) => id !== null && !/^\d+$/u.test(id))) throw placeNotFound();
     if (chatId && botId) {
       const seat = await records.directory.chatBotOf(botId, chatId, options);
       const found = seat && await records.directory.seatPlaceOf(seat.id, options);
-      if (!found) throw notFound();
-      if (writing && (await records.chats.find(chatId, options))?.archived_at) throw archived();
+      if (!found) throw placeNotFound();
+      if (writing && (await records.chats.find(chatId, options))?.archived_at) throw chatArchived();
       return store.widened(store.placeFor({ homeId, chatId, chatKind: found.chatKind, botId }));
     }
     if (chatId) {
       const chat = await records.chats.find(chatId, options);
-      if (!chat) throw notFound();
-      if (writing && chat.archived_at) throw archived();
+      if (!chat) throw placeNotFound();
+      if (writing && chat.archived_at) throw chatArchived();
       return store.widened(store.placeFor({ homeId, chatId, chatKind: chat.kind }));
     }
     if (botId) {
-      if (!(await records.directory.findBot(botId, options))) throw notFound();
+      if (!(await records.directory.findBot(botId, options))) throw placeNotFound();
       return store.botPlace({ homeId, botId });
     }
     return store.homePlace(homeId);
@@ -308,7 +307,7 @@ export function registerRoutes(http, { files, records, uploads }) {
   // Choosing other storage moves the home's files there first (D-80); `withoutFiles` switches without them, only when
   // they can't be read where they are. Its move can be cancelled until it switches.
   const managing = (request) => {
-    if (!hasPermission(request.permissions, "workspace.settings.update")) {
+    if (!managesHome(request)) {
       throw new FilesError(403, "Only the home's owners and admins can choose where its files are kept.", {
         code: "files_storage_manage_forbidden"
       });

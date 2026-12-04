@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { promiseSteps } from "./settle.js";
 
 // BotApp Center's Scripts tab (D-35) when its list doesn't load: it says so in the server's words, with Try again, rather
 // than a skeleton that never ends, and Try again lists the scripts. The scripts route answers only when the test says.
@@ -17,17 +18,14 @@ vi.mock("../../src/components/apps/appsApi.js", async (original) => ({
 }));
 
 const { default: AppsScripts } = await import("../../src/components/apps/AppsScripts.vue");
-const settle = async () => {
-  for (let tick = 0; tick < 10; tick += 1) await Promise.resolve();
-};
 
 describe("the Scripts tab when its list doesn't load", () => {
   it("says why in the server's words, and Try again lists the scripts", async () => {
     calls.reads.length = 0;
     const tab = bareMount(AppsScripts);
-    await settle();
+    await promiseSteps();
     calls.reads[0].fail();
-    await settle();
+    await promiseSteps();
     expect([tab.setup.problem, tab.setup.scripts]).toEqual(["The scripts are out of reach.", null]);
 
     // Try again (the alert's button runs load).

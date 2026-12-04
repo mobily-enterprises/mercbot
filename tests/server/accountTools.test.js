@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, stat, truncate, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { stat, truncate, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { buildAccountTools } from "../../packages/bots/src/server/accountTools.js";
 import { accessOf } from "../support/appKey.mjs";
+import { tempFolder } from "../support/tempFolder.mjs";
 import gmail from "../../plugins/gmail/plugin.json" with { type: "json" };
 import googleDrive from "../../plugins/google-drive/plugin.json" with { type: "json" };
 
@@ -46,8 +46,7 @@ function fakeDrive(context) {
 
 /** The bot's files in a folder of their own, and its tools for one turn as the person, with that folder as /files/chat. */
 async function toolsWith(context) {
-  const folder = await mkdtemp(path.join(tmpdir(), "mercbot-save-to-drive-"));
-  context.after(() => rm(folder, { recursive: true, force: true }));
+  const folder = await tempFolder(context, "mercbot-save-to-drive-");
   const files = {
     store: {
       existingFile: async (_place, wanted) => {

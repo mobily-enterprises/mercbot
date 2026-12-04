@@ -3,6 +3,7 @@ import test from "node:test";
 import { HAND_OVER_MS, RUN_LEASE, RunTakenOver, handOverRuns, keepLease } from "../../packages/bots/src/server/runLease.js";
 import { startAppJobRunner } from "../../packages/bots/src/server/appJobRunner.js";
 import { startRoutineRunner } from "../../packages/bots/src/server/routineRunner.js";
+import { sharedNotices } from "../support/botDoubles.mjs";
 import { moduleClock } from "../support/moduleClock.mjs";
 
 // A run stops at its next step as soon as its server can't be sure it holds the run's lease, so two
@@ -22,6 +23,35 @@ async function settled(done) {
 }
 
 const quiet = (context) => context.mock.method(console, "warn", () => {});
+
+/** The apps' jobs as an app job runner reads and changes them, nothing queued or due, with `own` over them. */
+const jobsWith = (own) => ({
+  withTransaction: (options, work) => work(options),
+  claimNext: async () => null,
+  claimStalled: async () => null,
+  nextDue: async () => null,
+  renew: async () => true,
+  release: async () => true,
+  finish: async () => {},
+  ...own
+});
+/** An app job runner on `jobs`, running each task with `run`, hearing `notices` when given. */
+const appJobRunner = (jobs, run, notices = { subscribe: () => () => {} }) => startAppJobRunner({ jobs, systemContext: () => ({ forWorkspace: () => ({}) }), notices, run });
+/** The routines' work as a routine runner reads and changes it, nothing due, with `own` over it. */
+const routineWork = (own) => ({
+  claimRoutine: async () => null,
+  claimStalledRoutine: async () => null,
+  renewRoutineRun: async () => true,
+  changeRoutineRun: async () => {},
+  now: () => "now()",
+  ...own
+});
+/** Routine `due`, claimed once, then nothing. */
+const claimedOnce = (due) => async () => {
+  const claimed = due;
+  due = null;
+  return claimed;
+};
 
 test("a lease another server took over stops its run with RunTakenOver", async (context) => {
   quiet(context);
@@ -102,24 +132,11 @@ test("the app job runner finishes a task that ended, and leaves one stopped for 
   ];
   const finished = [];
   const ran = [];
-  const jobs = {
-    withTransaction: (options, work) => work(options),
-    claimNext: async () => queued.shift() || null,
-    claimStalled: async () => null,
-    nextDue: async () => null,
-    renew: async () => true,
-    release: async () => true,
-    finish: async (job, status) => finished.push([job.id, status])
-  };
-  const runner = startAppJobRunner({
-    jobs,
-    systemContext: () => ({ forWorkspace: () => ({}) }),
-    notices: { subscribe: () => () => {} },
-    run: async (job) => {
-      ran.push(job.id);
-      if (job.outcome === "fails") throw new Error("The model is down.");
-      if (job.outcome === "taken over") throw new RunTakenOver(`Task ${job.id}`);
-    }
+  const jobs = jobsWith({ claimNext: async () => queued.shift() || null, finish: async (job, status) => finished.push([job.id, status]) });
+  const runner = appJobRunner(jobs, async (job) => {
+    ran.push(job.id);
+    if (job.outcome === "fails") throw new Error("The model is down.");
+    if (job.outcome === "taken over") throw new RunTakenOver(`Task ${job.id}`);
   });
   // Two at a time; the third is claimed as soon as one of the first two ends, not at the next scan.
   await settled(() => ran.length === 3 && finished.length === 2);
@@ -136,22 +153,9 @@ test("the app job runner logs a task that failed, with its error", async (contex
   const failure = new Error("The model is down.");
   const queued = [{ id: 2, workspaceId: 7 }];
   const finished = [];
-  const jobs = {
-    withTransaction: (options, work) => work(options),
-    claimNext: async () => queued.shift() || null,
-    claimStalled: async () => null,
-    nextDue: async () => null,
-    renew: async () => true,
-    release: async () => true,
-    finish: async (job, status) => finished.push([job.id, status])
-  };
-  const runner = startAppJobRunner({
-    jobs,
-    systemContext: () => ({ forWorkspace: () => ({}) }),
-    notices: { subscribe: () => () => {} },
-    run: async () => {
-      throw failure;
-    }
+  const jobs = jobsWith({ claimNext: async () => queued.shift() || null, finish: async (job, status) => finished.push([job.id, status]) });
+  const runner = appJobRunner(jobs, async () => {
+    throw failure;
   });
   await settled(() => finished.length === 1);
   await runner.drain();
@@ -162,20 +166,9 @@ test("the app job runner logs a task that failed, with its error", async (contex
 test("draining the routine runner hands over a run still going: it stops, and its lease ends at once", async (context) => {
   quiet(context);
   clockOf(context);
-  let routine = { id: 4, name: "News" };
   const changes = [];
   let signal = null;
-  const work = {
-    claimRoutine: async () => {
-      const due = routine;
-      routine = null;
-      return due;
-    },
-    claimStalledRoutine: async () => null,
-    renewRoutineRun: async () => true,
-    changeRoutineRun: async (_routine, fields) => changes.push(fields),
-    now: () => "now()"
-  };
+  const work = routineWork({ claimRoutine: claimedOnce({ id: 4, name: "News" }), changeRoutineRun: async (_routine, fields) => changes.push(fields) });
   const runner = startRoutineRunner({
     work,
     systemContext: () => ({}),
@@ -187,46 +180,16 @@ test("draining the routine runner hands over a run still going: it stops, and it
   assert.deepEqual(changes, [{ runLeaseUntil: "now()" }], "its lease ends now, so another server carries it on at once");
 });
 
-/** Notices as the servers share them (packages/notices): what each publishes, and each topic's listeners here. */
-function sharedNotices() {
-  const listeners = new Map();
-  const published = [];
-  return {
-    published,
-    publish: async (topic, key, event) => {
-      published.push([topic, String(key)]);
-      for (const listener of listeners.get(`${topic}:${key}`) ?? []) listener(event);
-    },
-    subscribe: (topic, key, listener) => {
-      const name = `${topic}:${key}`;
-      if (!listeners.has(name)) listeners.set(name, new Set());
-      listeners.get(name).add(listener);
-      return () => listeners.get(name)?.delete(listener);
-    }
-  };
-}
-
 // A graceful stop waits for no lease to lapse and for no run to finish (the owner's "Will they restart immediately?"):
 // each run still going stops at once, mid model call too, and its lease ends as soon as it has stopped, and the other
 // servers hear it and claim it straight away, not at their next scan.
 test("a stopping server's routine runner hands its runs over at once, without waiting for them to finish, and tells the other servers", async (context) => {
   quiet(context);
   const clock = clockOf(context);
-  let routine = { id: 4, name: "News" };
   const changes = [];
   let signal = null;
   const notices = sharedNotices();
-  const work = {
-    claimRoutine: async () => {
-      const due = routine;
-      routine = null;
-      return due;
-    },
-    claimStalledRoutine: async () => null,
-    renewRoutineRun: async () => true,
-    changeRoutineRun: async (_routine, fields) => changes.push(fields),
-    now: () => "now()"
-  };
+  const work = routineWork({ claimRoutine: claimedOnce({ id: 4, name: "News" }), changeRoutineRun: async (_routine, fields) => changes.push(fields) });
   const runner = startRoutineRunner({
     work,
     systemContext: () => ({}),
@@ -247,13 +210,7 @@ test("a routine runner claims at once when another server hands routines over, n
   clockOf(context);
   const notices = sharedNotices();
   let claims = 0;
-  const work = {
-    claimRoutine: async () => ((claims += 1), null),
-    claimStalledRoutine: async () => null,
-    renewRoutineRun: async () => true,
-    changeRoutineRun: async () => {},
-    now: () => "now()"
-  };
+  const work = routineWork({ claimRoutine: async () => ((claims += 1), null) });
   const runner = startRoutineRunner({ work, systemContext: () => ({}), notices, run: async () => {} });
   context.after(() => runner.drain());
   await settled(() => false);
@@ -270,21 +227,8 @@ test("a stopping server's app job runner hands its tasks over at once and tells 
   const released = [];
   let signal = null;
   const notices = sharedNotices();
-  const jobs = {
-    withTransaction: (options, work) => work(options),
-    claimNext: async () => queued.shift() || null,
-    claimStalled: async () => null,
-    nextDue: async () => null,
-    renew: async () => true,
-    release: async (job) => (released.push(job.id), true),
-    finish: async () => {}
-  };
-  const runner = startAppJobRunner({
-    jobs,
-    systemContext: () => ({ forWorkspace: () => ({}) }),
-    notices,
-    run: (_job, runSignal) => ((signal = runSignal), untilAborted(runSignal))
-  });
+  const jobs = jobsWith({ claimNext: async () => queued.shift() || null, release: async (job) => (released.push(job.id), true) });
+  const runner = appJobRunner(jobs, (_job, runSignal) => ((signal = runSignal), untilAborted(runSignal)), notices);
   await settled(() => signal);
   // No time passes on the drain: the hand-over's wait is held, so finishing proves none of it was waited out.
   await runner.drain();
@@ -298,16 +242,7 @@ test("an app job runner told during a scan looks again before the scan ends, so 
   clockOf(context);
   const notices = sharedNotices();
   let claims = 0;
-  const jobs = {
-    withTransaction: (options, work) => work(options),
-    claimNext: async () => ((claims += 1), null),
-    claimStalled: async () => null,
-    nextDue: async () => null,
-    renew: async () => true,
-    release: async () => true,
-    finish: async () => {}
-  };
-  const runner = startAppJobRunner({ jobs, systemContext: () => ({ forWorkspace: () => ({}) }), notices, run: async () => {} });
+  const runner = appJobRunner(jobsWith({ claimNext: async () => ((claims += 1), null) }), async () => {}, notices);
   context.after(() => runner.drain());
   // The first scan is still under way (its first claim answered nothing, the stalled claim not yet) when another server
   // hands a task over.

@@ -5,9 +5,9 @@ import { toIds } from "../../packages/apps/src/shared/definitions.js";
 import { removeFieldFromApp } from "../../packages/apps/src/shared/removal.js";
 import { everyOf } from "../../packages/apps/src/shared/rhythm.js";
 import { orderStops } from "../../packages/apps/src/shared/route.js";
+import { field } from "../support/appFields.mjs";
 
 // How often something runs out, in the data queries, and the order to walk a place in (D-164).
-const field = (id, key, type, options = {}) => ({ id, key, label: key, type, options, obsolete: false });
 const tables = [{
   id: "t_buys",
   key: "buys",

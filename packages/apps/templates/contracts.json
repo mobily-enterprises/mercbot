@@ -371,24 +371,6 @@
       ]
     },
     "formulas": {
-      "money": {
-        "params": [
-          "cents"
-        ],
-        "formula": "=formatMoney(double(cents))"
-      },
-      "due_group": {
-        "params": [
-          "d"
-        ],
-        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? \"Past\" : daysBetween(today(), d) <= 7 ? \"This week\" : \"Later\""
-      },
-      "due_words": {
-        "params": [
-          "d"
-        ],
-        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? string(daysBetween(d, today())) + (daysBetween(d, today()) == 1 ? \" day ago\" : \" days ago\") : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : \"In \" + string(daysBetween(today(), d)) + \" days\""
-      },
       "due_tone": {
         "params": [
           "d"
@@ -405,7 +387,7 @@
         "params": [
           "status"
         ],
-        "formula": "=status == \"Active\" ? \"success\" : status == \"Ending\" ? \"warning\" : status == \"Ended\" ? \"neutral\" : status == \"Draft\" ? \"neutral\" : \"neutral\""
+        "formula": "=status == \"Active\" ? \"success\" : status == \"Ending\" ? \"warning\" : \"neutral\""
       },
       "renewal_words": {
         "params": [

@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { estimateTokens } from "@jskit-ai/agent/server";
+import { SUMMARY_LIMITS as LIMITS, cutPoint, estimateTokens, transcriptText } from "@jskit-ai/agent/server";
 import { toModelHistory } from "../../packages/bots/src/server/botAgent.js";
-import { SUMMARY_LIMITS as LIMITS, cutPoint, transcriptText } from "@jskit-ai/agent/server";
 
 // Compaction's pure parts: where to cut, what the summariser reads, and how a reply replays an
 // earlier one's tool calls.

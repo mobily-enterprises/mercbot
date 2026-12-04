@@ -1,11 +1,9 @@
-import { createSSRApp, h } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
+import { h } from "vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
 import { buildSidebarModel, toChatRow } from "../../src/components/mercbot/chatDirectory.js";
 import { shellPreferences } from "../../src/components/mercbot/shellPreferences.js";
+import { stylesOf } from "./componentStyles.js";
+import { PLACE_ALERT, rendered, textOf } from "./ssrRendered.js";
 
 // The sidebar as it renders (D-112, plan 4.1, D-135, D-207): the person's pinned chats with people and bots as tiles,
 // dragged to reorder; then Rooms (the everyone chat its first row, with a pin mark and never dragged, then the pinned
@@ -31,18 +29,13 @@ vi.mock("../../src/components/apps/usePinnedApps.js", async () => {
 const { default: MercbotChatList } = await import("../../src/components/mercbot/MercbotChatList.vue");
 const { default: MercbotSidebar } = await import("../../src/components/mercbot/MercbotSidebar.vue");
 
-/** A component's HTML, rendered with the app's Vuetify, its apostrophes as written, without scoped styles' marks. */
-async function rendered(component, props) {
-  const app = createSSRApp({ render: () => h(component, props) });
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  return (await renderToString(app)).replaceAll("&#39;", "'").replaceAll("&quot;", "\"").replace(/ data-v-[0-9a-f]+/gu, "");
-}
-const text = (html) => html.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim();
+/** A component's HTML (ssrRendered.js rendered). */
+const htmlOf = async (component, props) => (await rendered(component, props)).html;
 /** Each button, in order: its words, its aria-label, its classes and the rest of its attributes. */
 const buttons = (html) => [...html.matchAll(/<button([^>]*)>([\s\S]*?)<\/button>/gu)].map(([, attributes, inside]) => ({
   attributes,
   inside,
-  text: text(inside),
+  text: textOf(inside),
   label: /aria-label="([^"]*)"/u.exec(attributes)?.[1] ?? null,
   classes: (/class="([^"]*)"/u.exec(attributes)?.[1] ?? "").split(" ")
 }));
@@ -91,7 +84,7 @@ const PULSE = { id: "9", name: "Pulse", color: "#1E86FC", shape: "cloud", isMain
 /** The list, as the sidebar shows it for `chats` in a home of Anna (looking) and Ben, with Chef. */
 function list(chats, { sections = [], hiddenExpanded = false, archivedExpanded = false, people = PEOPLE, bots = BOTS, membersFailed = false, publicRooms = [], folded = {}, more = {}, ...props } = {}) {
   const model = buildSidebarModel({ chats, sections, publicRooms, people, bots, membersFailed, me: "1", folded, more, hiddenExpanded, archivedExpanded });
-  return rendered(MercbotChatList, { model, sections, me: "1", hiddenExpanded, archivedExpanded, folded, homeName: "Rossi family", ...props });
+  return htmlOf(MercbotChatList, { model, sections, me: "1", hiddenExpanded, archivedExpanded, folded, homeName: "Rossi family", ...props });
 }
 
 afterEach(() => vi.useRealTimers());
@@ -159,9 +152,8 @@ describe("the chat list", () => {
 
   // ui-style.md section 10: every control the keyboard reaches shows the 2px secondary ring; section 8: rows that slide
   // when they reorder stay still when reduced motion is asked for.
-  it("rings a section heading and the rename box when the keyboard is on them, and slides no rows with reduced motion", async () => {
-    const { readFile } = await import("node:fs/promises");
-    const source = await readFile(new URL("../../src/components/mercbot/MercbotChatList.css", import.meta.url), "utf8");
+  it("rings a section heading and the rename box when the keyboard is on them, and slides no rows with reduced motion", () => {
+    const source = stylesOf("MercbotChatList.css");
     const ring = /([^{}]+)\{\s*outline: 2px solid rgb\(var\(--v-theme-secondary\)\);\s*outline-offset: -2px;\s*\}/gu;
     const ringed = [...source.matchAll(ring)].flatMap(([, selectors]) => selectors.split(",").map((selector) => selector.trim()));
     expect(ringed).toEqual(expect.arrayContaining([".mb-header--toggle:focus-visible", ".mb-inline-name:focus-visible"]));
@@ -169,9 +161,8 @@ describe("the chat list", () => {
     expect(source).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.mb-reorder-move \{\s*transition: none;\s*\}\s*\}/u);
   });
 
-  it("styles the template name muted and smaller, shrinking long before the bot's name", async () => {
-    const { readFile } = await import("node:fs/promises");
-    const source = await readFile(new URL("../../src/components/mercbot/MercbotSidebarRow.vue", import.meta.url), "utf8");
+  it("styles the template name muted and smaller, shrinking long before the bot's name", () => {
+    const source = stylesOf("MercbotSidebarRow.vue");
     const rule = (name) => new RegExp(`\\.${name} \\{([^}]*)\\}`, "u").exec(source)?.[1] ?? "";
     expect(rule("mb-row__name")).toContain("flex: 0 1 auto");
     expect(rule("mb-row__detail")).toContain("flex: 0 1000 auto");
@@ -203,8 +194,8 @@ describe("the chat list", () => {
   it("says in Bots that the home's people and bots didn't load, with Try again, instead of the empty + Add bots", async () => {
     const failed = await list([KITCHEN], { people: [], bots: null, membersFailed: true });
     expect(outline(failed)).toEqual(["section Rooms", "row Kitchen reno", "section Bots"]);
-    expect(text(failed)).toContain("Your home's people and bots didn't load. Try again");
-    expect(failed).toMatch(/class="v-alert[^"]*v-alert--density-compact[^"]*v-alert--variant-tonal/u);
+    expect(textOf(failed)).toContain("Your home's people and bots didn't load. Try again");
+    expect(failed).toMatch(PLACE_ALERT);
     expect(buttons(failed).filter((entry) => entry.text === "Try again")).toHaveLength(1);
     expect(failed).not.toContain("mb-row-skeleton");
   });
@@ -255,7 +246,7 @@ describe("the chat list", () => {
   it("lists archived chats under Archived chats once it's opened, each read-only", async () => {
     const closed = await list([KITCHEN, OLD_FLAT], { people: [PEOPLE[0]], bots: [] });
     expect(apart(closed)).toEqual(["row Kitchen reno", "heading Archived chats"]);
-    expect(text(closed)).toContain("Archived chats 1");
+    expect(textOf(closed)).toContain("Archived chats 1");
     const opened = await list([KITCHEN, OLD_FLAT], { people: [PEOPLE[0]], bots: [], archivedExpanded: true });
     expect(apart(opened)).toEqual(["row Kitchen reno", "heading Archived chats", "row Old flat, archived (faded)"]);
     expect(tips(opened).at(-1), "after the pinned row").toEqual(["Old flat, archived", "Old flat\nArchived · read-only"]);
@@ -264,14 +255,14 @@ describe("the chat list", () => {
   it("lists hidden chats under Hidden chats once it's opened", async () => {
     const closed = await list([KITCHEN, BOILER], { people: [PEOPLE[0]], bots: [] });
     expect(apart(closed)).toEqual(["row Kitchen reno", "heading Hidden chats"]);
-    expect(text(closed)).toContain("Hidden chats 1");
+    expect(textOf(closed)).toContain("Hidden chats 1");
     expect(apart(await list([KITCHEN, BOILER], { people: [PEOPLE[0]], bots: [], hiddenExpanded: true })))
       .toEqual(["row Kitchen reno", "heading Hidden chats", "row Boiler"]);
   });
 });
 
 describe("the sidebar", () => {
-  const sidebar = (chats, props = {}) => rendered(MercbotSidebar, {
+  const sidebar = (chats, props = {}) => htmlOf(MercbotSidebar, {
     model: buildSidebarModel({ publicRooms: [], chats, sections: [], people: PEOPLE, bots: BOTS, me: "1" }), sections: [], me: "1", width: 280,
     displayName: "Anna Rossi", initials: "AR", ...props
   });
@@ -323,7 +314,7 @@ describe("the Apps section's app chats", () => {
 describe("a sidebar row's name", () => {
   const nameOf = async (props) => {
     const { default: MercbotSidebarRow } = await import("../../src/components/mercbot/MercbotSidebarRow.vue");
-    return buttons(await rendered(MercbotSidebarRow, { label: "Kitchen reno", name: "Kitchen reno", ...props }))[0].label;
+    return buttons(await htmlOf(MercbotSidebarRow, { label: "Kitchen reno", name: "Kitchen reno", ...props }))[0].label;
   };
 
   it("is its label alone when it has no marks", async () => {

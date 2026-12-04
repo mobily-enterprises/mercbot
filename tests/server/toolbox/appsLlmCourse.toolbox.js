@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { appsHome, botsOf } from "../../support/appsHome.mjs";
 import { cleanupStack } from "../../support/cleanupStack.mjs";
 import { startShell } from "../../support/ownedHandles.mjs";
 import { connectTestDatabase, earlierTransactionsEnded } from "../../support/testDatabase.mjs";
-import { createFileStore } from "../../../packages/files/src/server/fileStore.js";
+import { fileStoreIn, tempFolder } from "../../support/tempFolder.mjs";
 import { toolboxSkip } from "../../support/toolbox.mjs";
 
 // "Make your own LLM" (D-146), now a ready-made course in Learn to program: a course written in the template, whose every lesson's checks run on the computer. Its own
@@ -73,9 +72,8 @@ test("the course in use: a lesson checked wrong then right, a model trained on a
   const { gate, apps, runtime, scripts, watches } = home.apps;
   await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: userId, role_sid: "member", status: "active" });
   mainBot = String((await knex("bots").insert({ workspace_id: workspaceId, made_by: userId, name: "Otto", color: "#1E86FC" }).returning("id"))[0].id);
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-llm-"));
-  cleanup.after(() => rm(dir, { recursive: true, force: true }));
-  const store = createFileStore({ root: "", fallback: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  const dir = await tempFolder(cleanup, "mb-llm-");
+  const store = fileStoreIn(dir);
   home.apps.useRecordFiles({
     write: store.writeRecordFile,
     remove: store.removeRecordFile,

@@ -138,7 +138,8 @@ export function aiPlayers(env) {
       const text = await ask(persona(template), `The conversation so far:\n${transcript}\n\n${template.name} asks with a card: ${card.question}\nOptions:\n${listed}\n${card.multi ? "You may pick several. " : "Pick one. "}${PICKS}`);
       const said = String(text).split("\n").map((line) => line.replace(/^\s*(?:\d+[.)]|-)\s*/u, "").trim().toLowerCase());
       const picked = card.options.filter((option) => said.includes(option.toLowerCase()));
-      return (card.multi ? picked : picked.slice(0, 1)).length ? (card.multi ? picked : picked.slice(0, 1)) : [card.options[0]];
+      const picks = card.multi ? picked : picked.slice(0, 1);
+      return picks.length ? picks : [card.options[0]];
     },
     /**
      * How the bot handled the request, by its Getting started skill: whether it got to work, how many questions it asked
@@ -200,7 +201,7 @@ function transcriptOf(messages) {
 }
 
 /** The answer to an approval card: the person never said yes to anything, so nothing goes ahead (D-43). */
-const approvalPick = () => "Don't do it";
+const APPROVAL_PICK = "Don't do it";
 
 /**
  * Plays a person's first request to one template's bot in a home of `person`'s and says what it found.
@@ -210,13 +211,12 @@ const approvalPick = () => "Don't do it";
  * @param {ReturnType<typeof aiPlayers>} options.players
  * @param {{ commit: string, behaviour: string, models: Record<string, string>, date?: string }} options.run the app's
  *   commit, how its bots behave (behaviourFingerprint, worked out once for the run) and the models
- * @param {number} [options.maxTurns]
+ * @param {number} [options.maxTurns=8]
  */
-export async function checkTemplateEndToEnd({ person, template, players, run, maxTurns }) {
+export async function checkTemplateEndToEnd({ person, template, players, run, maxTurns = 8 }) {
   const { request, home } = person;
   const base = `/api/w/${home}`;
   const opening = openingOf(template);
-  const turnsAllowed = maxTurns ?? 8;
   const reasons = [];
   const seen = new Map();
   const timeline = () => [...seen.values()].sort((a, b) => Number(a.id) - Number(b.id));
@@ -276,15 +276,15 @@ export async function checkTemplateEndToEnd({ person, template, players, run, ma
       const card = openCard();
       const transcript = transcriptOf(timeline());
       if (card) {
-        const picks = card.body.purpose === "approval" ? [approvalPick(card)] : await players.pick(template, transcript, card.body);
+        const picks = card.body.purpose === "approval" ? [APPROVAL_PICK] : await players.pick(template, transcript, card.body);
         move = { card, picks };
       } else {
         const words = await players.say(template, transcript);
         if (words === DONE) break;
         move = { say: words };
       }
-      if (turns >= turnsAllowed) {
-        reasons.push(`It hadn't given the person what they asked for within ${turnsAllowed} turns.`);
+      if (turns >= maxTurns) {
+        reasons.push(`It hadn't given the person what they asked for within ${maxTurns} turns.`);
         break;
       }
     }

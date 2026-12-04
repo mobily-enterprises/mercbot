@@ -21,16 +21,26 @@ const PAUSED = "This home's work is paused, so I can't start anything new.";
 const NOTICE = "(This home's work is paused.)";
 const refused = () => refuseWork("This home's work is paused.", { code: "work_paused", notice: NOTICE });
 
-test("a paused home's bot says why instead of replying, once for routines, and replies again once it's resumed", async (context) => {
+/**
+ * The test database's first person and a bot of theirs for each of `names` (testBot), removed when the test ends with
+ * the connection, and the bots' parts (startBotParts) for the service the test builds.
+ */
+async function setup(context, ...names) {
   const knex = await connectTestDatabase();
   const userId = (await knex("users").first())?.id;
-  const bot = await testBot(knex, userId, { name: `Paused ${Date.now().toString(36)}` });
+  const made = [];
+  for (const name of names) made.push(await testBot(knex, userId, { name }));
   const cleanup = cleanupStack(context);
   cleanup.after(async () => {
-    await knex("bots").where({ id: bot.id }).del();
+    await knex("bots").whereIn("id", made.map((bot) => bot.id)).del();
     await knex.destroy();
   });
   const parts = await startBotParts(knex, cleanup);
+  return { knex, userId, bots: made, cleanup, parts };
+}
+
+test("a paused home's bot says why instead of replying, once for routines, and replies again once it's resumed", async (context) => {
+  const { knex, userId, bots: [bot], parts } = await setup(context, `Paused ${Date.now().toString(36)}`);
   const as = memberOptions({ userId, homeId: bot.workspace_id });
   const asked = [];
   const counted = [];
@@ -79,17 +89,8 @@ test("a paused home's bot says why instead of replying, once for routines, and r
 });
 
 test("work refused part-way says what a paused home says: a routine, a person's reply and a chat of two bots", async (context) => {
-  const knex = await connectTestDatabase();
-  const userId = (await knex("users").first())?.id;
   const tag = Date.now().toString(36);
-  const [bot, other] = [await testBot(knex, userId, { name: `Refused ${tag}` }), await testBot(knex, userId, { name: `Other ${tag}` })];
-  const made = [bot.id, other.id];
-  const cleanup = cleanupStack(context);
-  cleanup.after(async () => {
-    await knex("bots").whereIn("id", made).del();
-    await knex.destroy();
-  });
-  const parts = await startBotParts(knex, cleanup);
+  const { knex, userId, bots: [bot, other], cleanup, parts } = await setup(context, `Refused ${tag}`, `Other ${tag}`);
   const as = memberOptions({ userId, homeId: bot.workspace_id });
   // In the chat of both bots, the bot that answers is refused after it has asked to set up a routine: its turn ends
   // there, so the card it asked for isn't left, and nothing it asked for waits to run.
@@ -138,15 +139,7 @@ test("work refused part-way says what a paused home says: a routine, a person's 
 });
 
 test("a one-off routine that comes due in a paused home isn't removed as if it ran, and runs once the home is resumed", async (context) => {
-  const knex = await connectTestDatabase();
-  const userId = (await knex("users").first())?.id;
-  const bot = await testBot(knex, userId, { name: `Paused once ${Date.now().toString(36)}` });
-  const cleanup = cleanupStack(context);
-  cleanup.after(async () => {
-    await knex("bots").where({ id: bot.id }).del();
-    await knex.destroy();
-  });
-  const parts = await startBotParts(knex, cleanup);
+  const { knex, userId, bots: [bot], parts } = await setup(context, `Paused once ${Date.now().toString(36)}`);
   let paused = PAUSED;
   const bots = createBotsService(serviceDoubles({
     knex,

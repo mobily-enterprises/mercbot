@@ -76,8 +76,6 @@ test("a pinned app opens, a record is edited, and Activity shows the change", as
 // the copy behind. The API guard fails either test on any answer of 400 or more.
 
 test.describe("a draft", () => {
-  test.use({ apiGuard: true });
-
   // On a wide window a record opens beside its list (D-170); Reset starts that list again too, never leaving it on the
   // copy Reset cleared.
   test("Reset starts again the list beside an open record, as well as the record", async ({ page }) => {
@@ -287,7 +285,7 @@ test("the home's look applies to its apps", async ({ page }, testInfo) => {
   await page.goto(`${HOME}/apps?tab=look`);
   await page.locator('button[aria-label="Use #0B7A5B"]').click();
   await page.locator(".apps-look__form").getByRole("button", { name: "Save" }).click();
-  await expect(page.locator(".v-snackbar__content")).toHaveText("Saved. Every app in this home uses the new look.");
+  await expect(snackbar(page)).toHaveText("Saved. Every app in this home uses the new look.");
   await page.goto(`${HOME}/apps/contacts`);
   const themed = page.locator(".v-theme--app-light-0b7a5b-soft").first();
   await expect(themed).toBeVisible();

@@ -5,6 +5,7 @@ import { createVuetify } from "vuetify";
 import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
+import { rendered, textOf } from "./ssrRendered.js";
 
 // The invitation to install Mercbot (D-157): on a phone, a big section at the top of the home page for everyone,
 // signed in or not, every visit, until Mercbot runs as the installed app; its one button installs as this browser can.
@@ -115,11 +116,9 @@ describe("the invitation to install, over an open chat", () => {
   it("is one line with its button, not the big section", async () => {
     startIn();
     const { default: MercbotInstallSection } = await import("../../src/components/mercbot/MercbotInstallSection.vue");
-    const app = createSSRApp({ render: () => h(MercbotInstallSection, { compact: true }) });
-    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-    const html = (await renderToString(app)).replace(/ data-v-[0-9a-f]+|<!--[^>]*-->/gu, "");
+    const html = (await rendered(MercbotInstallSection, { compact: true })).html.replace(/<!--[^>]*-->/gu, "");
     expect(html.startsWith('<section class="mb-install mb-install--compact"')).toBe(true);
-    expect(html.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim()).toBe("Put Mercbot on your phone Install");
+    expect(textOf(html)).toBe("Put Mercbot on your phone Install");
     expect(html).toMatch(/<button[^>]*class="mb-set-pill mb-set-pill--dark mb-install__button"[^>]*aria-label="Install Mercbot"|<button[^>]*aria-label="Install Mercbot"[^>]*class="mb-set-pill mb-set-pill--dark mb-install__button"/u);
   });
 });

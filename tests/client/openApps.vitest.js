@@ -35,7 +35,7 @@ describe("open apps", () => {
     for (const path of ["/apps/crm/../../settings", "/apps/crm/%2e%2E/%2E./../other/apps/x", "/apps/crm/./..", "/apps/crm/..?tab=x"]) {
       expect(at(path), path).toBe("/apps/crm");
     }
-    expect(at("/apps/crm/deal/7?q=../x")).toBe("/apps/crm/deal/7?q=../x", "dots in the query are only words");
+    expect(at("/apps/crm/deal/7?q=../x"), "dots in the query are only words").toBe("/apps/crm/deal/7?q=../x");
   });
 
   it("are at most eight: past that, the one used longest ago goes", () => {
@@ -54,7 +54,7 @@ describe("open apps", () => {
     expect(state).toMatchObject({ active: "" });
     expect(state.apps.map((each) => each.slug)).toEqual(["crm"]);
     expect(shown(state, "", 5).active).toBe("");
-    expect(shown(state, "nope", 5).active).toBe("", "an app not open is never shown");
+    expect(shown(state, "nope", 5).active, "an app not open is never shown").toBe("");
   });
 });
 
@@ -66,7 +66,7 @@ describe("an open app beside the chats (D-202, a computer's)", () => {
     expect([crmBeside.active, crmBeside.beside]).toEqual(["", "crm"]);
     const swapped = besideChats(shown(crmBeside, "todos", 6), "todos");
     expect([swapped.active, swapped.beside]).toEqual(["", "todos"]);
-    expect(besideChats(start, "gone").beside).toBe("", "an app not open is never beside");
+    expect(besideChats(start, "gone").beside, "an app not open is never beside").toBe("");
   });
 
   it("goes back to the bar, still open, and opening it again shows it on its own screen instead", () => {
@@ -124,7 +124,7 @@ describe("open apps kept on a device", () => {
     expect(readOpenApps("home", storage(kept))).toEqual({ apps: [{ slug: "crm", path: "/apps/crm", usedAt: 1 }], active: "", beside: "" });
     const besideKept = JSON.stringify({ apps: [{ slug: "crm", path: "/apps/crm", usedAt: 1 }], active: "", beside: "crm" });
     expect(readOpenApps("home", storage(besideKept)).beside).toBe("crm");
-    expect(readOpenApps("home", storage(JSON.stringify({ apps: [], active: "", beside: "gone" }))).beside).toBe("", "only an open app is kept beside");
+    expect(readOpenApps("home", storage(JSON.stringify({ apps: [], active: "", beside: "gone" }))).beside, "only an open app is kept beside").toBe("");
     expect(readOpenApps("home", storage("{nope"))).toEqual(noApps());
     expect(readOpenApps("home", storage(null))).toEqual(noApps());
     expect(readOpenApps("home", { getItem: () => { throw new Error("private browsing"); } })).toEqual(noApps());

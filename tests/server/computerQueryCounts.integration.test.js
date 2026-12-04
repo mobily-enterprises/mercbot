@@ -1,18 +1,18 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import os from "node:os";
+import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import test, { after } from "node:test";
 import { createMeter } from "../../packages/account/src/server/meter.js";
 import { createComputerRecords } from "../../packages/computer/src/server/computerRecords.js";
 import { createComputers, PLACE_HERE } from "../../packages/computer/src/server/computers.js";
 import { registerRoutes } from "../../packages/computer/src/server/registerRoutes.js";
-import { createFileStore } from "../../packages/files/src/server/fileStore.js";
 import { memberOptions, startChatRecords } from "../support/botRecords.mjs";
 import { FREE_RECORDER } from "../support/freeRecorder.mjs";
-import { queriesDuring, statementsDuring } from "../support/queryCount.mjs";
+import { queriesAndAnswer, queriesDuring, statementsDuring } from "../support/queryCount.mjs";
+import { callRoute, registeredRoutes } from "../support/routeStandIn.mjs";
+import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 
@@ -24,6 +24,8 @@ assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match 
 
 const knex = await connectTestDatabase();
 after(() => knex.destroy());
+// The test database's first two people: Anna's homes count chats and servers, Carla's are reset.
+const [anna, carla] = (await knex("users").orderBy("id").limit(2).pluck("id")).map(String);
 
 // What resetting one computer no live server holds costs: it's placed here (its row claimed), reset, and its saved
 // browser forgotten.
@@ -56,10 +58,8 @@ function resettingDesktops(log) {
 async function startComputers(context, { register = false } = {}) {
   const { records, computer: resources, systemContext } = await startChatRecords(knex, context);
   const log = [];
-  const volume = await mkdtemp(path.join(os.tmpdir(), "mercbot-computer-counts-"));
-  context.after(() => rm(volume, { recursive: true, force: true }));
-  const store = createFileStore({ root: "", fallback: volume, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
-  const files = { store, media: { on: false }, shell: { available: () => false } };
+  const volume = await tempFolder(context, "mercbot-computer-counts-");
+  const files = { store: fileStoreIn(volume), media: { on: false }, shell: { available: () => false } };
   const notices = { publish: async () => {}, publishEach: async () => {}, subscribe: () => () => {} };
   const computers = createComputers({
     resources,
@@ -76,15 +76,13 @@ async function startComputers(context, { register = false } = {}) {
   });
   if (register) await computers.register({ address: "127.0.0.1", port: 9 });
   context.after(() => computers.shutdown());
-  const routes = new Map();
-  const http = { router: { register: (method, route, _options, handler) => routes.set(`${method} ${route}`, handler) } };
-  registerRoutes(http, { computer: computers, files, records, streams: new Set(), meter: { pausedMessage: async () => null } });
+  const routes = registeredRoutes((http) => registerRoutes(http, { computer: computers, files, records, streams: new Set(), meter: { pausedMessage: async () => null } }));
   const computerRecords = createComputerRecords({
     resources,
     system: () => ({ context: systemContext("read the computers' servers in the query-count tests") }),
     homeOf: async () => null
   });
-  return { computers, computerRecords, routes, log, store, volume };
+  return { computers, computerRecords, routes, log, volume };
 }
 
 /** A home of its owner's with a bot and `count` chats only that person is in, the first `withComputer` of them with a computer that ran. */
@@ -107,24 +105,17 @@ async function homeOfChats(context, userId, count, withComputer = 0) {
 
 test("which chats have a computer is two statements for 3 chats as for 200", async (context) => {
   const { computers } = await startComputers(context);
-  const [anna] = (await knex("users").orderBy("id").limit(1).pluck("id")).map(String);
   const { homeId, chats } = await homeOfChats(context, anna, 200, 2);
   await knex("chat_browser_state").insert({ conversation_id: chats[150], workspace_id: homeId });
-  let found = null;
-  const few = await queriesDuring(knex, async () => {
-    found = await computers.existing(chats.slice(0, 3));
-  });
-  assert.deepEqual([...found].sort(), chats.slice(0, 2).sort());
-  const many = await queriesDuring(knex, async () => {
-    found = await computers.existing(chats);
-  });
-  assert.deepEqual([...found].sort(), [chats[0], chats[1], chats[150]].sort());
+  const { answer: amongFew, queries: few } = await queriesAndAnswer(knex, () => computers.existing(chats.slice(0, 3)));
+  assert.deepEqual([...amongFew].sort(), chats.slice(0, 2).sort());
+  const { answer: amongMany, queries: many } = await queriesAndAnswer(knex, () => computers.existing(chats));
+  assert.deepEqual([...amongMany].sort(), [chats[0], chats[1], chats[150]].sort());
   assert.deepEqual([few, many], [2, 2]);
 });
 
 test("the live servers a placement chooses from, with their awake computers, are two statements for 2 servers as for 40", async (context) => {
   const { computerRecords } = await startComputers(context);
-  const [anna] = (await knex("users").orderBy("id").limit(1).pluck("id")).map(String);
   const { homeId, chats } = await homeOfChats(context, anna, 80);
   const tag = randomBytes(4).toString("hex");
   const addServers = async (from, to) => {
@@ -138,16 +129,11 @@ test("the live servers a placement chooses from, with their awake computers, are
   };
   context.after(() => knex("mercbot_servers").where("id", "like", `counts-${tag}-%`).del());
   await addServers(0, 2);
-  let live = null;
-  const few = await queriesDuring(knex, async () => {
-    live = await computerRecords.liveServers();
-  });
-  assert.deepEqual(live.filter((server) => server.id.startsWith(`counts-${tag}`)).map((server) => server.awake), [2, 2]);
+  const { answer: liveFew, queries: few } = await queriesAndAnswer(knex, () => computerRecords.liveServers());
+  assert.deepEqual(liveFew.filter((server) => server.id.startsWith(`counts-${tag}`)).map((server) => server.awake), [2, 2]);
   await addServers(2, 40);
-  const many = await queriesDuring(knex, async () => {
-    live = await computerRecords.liveServers();
-  });
-  assert.equal(live.filter((server) => server.id.startsWith(`counts-${tag}`) && server.awake === 2).length, 40);
+  const { answer: liveMany, queries: many } = await queriesAndAnswer(knex, () => computerRecords.liveServers());
+  assert.equal(liveMany.filter((server) => server.id.startsWith(`counts-${tag}`) && server.awake === 2).length, 40);
   assert.deepEqual([few, many], [2, 2]);
 });
 
@@ -169,7 +155,6 @@ test("a server's heartbeat marks it seen at its address, by the database's clock
 
 test("the sweep of gone chats' computer folders asks about 3 folders in as many statements as about 200", async (context) => {
   const { computers, volume } = await startComputers(context);
-  const [anna] = (await knex("users").orderBy("id").limit(1).pluck("id")).map(String);
   const { chats } = await homeOfChats(context, anna, 200);
   const folder = (id) => path.join(volume, "rooms", String(id));
   const make = (ids) => Promise.all(ids.map((id) => mkdir(path.join(folder(id), "screenshots"), { recursive: true })));
@@ -190,25 +175,12 @@ test("the sweep of gone chats' computer folders asks about 3 folders in as many 
 
 test("Settings → Reset reads 6 chats and 250 in the same statements, and each computer it resets costs the same however many chats", async (context) => {
   const { routes, log } = await startComputers(context, { register: true });
-  const [, carla] = (await knex("users").orderBy("id").limit(2).pluck("id")).map(String);
-  const handler = routes.get("POST /api/w/:workspaceSlug/computers/reset");
+  const { handler } = routes.get("POST /api/w/:workspaceSlug/computers/reset");
   const reset = async ({ homeId }) => {
-    const reply = {
-      statusCode: 200,
-      body: undefined,
-      code(status) {
-        this.statusCode = status;
-        return this;
-      },
-      send(sent) {
-        this.body = sent;
-        return this;
-      }
-    };
     const options = memberOptions({ userId: carla, homeId, role: "owner" });
     const request = { params: { workspaceSlug: `home-${homeId}` }, body: {}, query: {}, workspace: { id: homeId }, user: { id: carla }, permissions: [], callOptions: async () => options };
-    const statements = await queriesDuring(knex, () => handler(request, reply), { matching: NOT_THE_HEARTBEAT });
-    return { statements, reset: reply.body?.reset };
+    const { answer, queries: statements } = await queriesAndAnswer(knex, () => callRoute(handler, request), { matching: NOT_THE_HEARTBEAT });
+    return { statements, reset: answer.body?.reset };
   };
   // 250 chats are more than two pages of her chat list (100 a page): the chats she's alone in are one read however many.
   const homes = {

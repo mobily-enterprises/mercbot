@@ -1,5 +1,5 @@
 import { BotsError } from "./botsError.js";
-import { listInWords } from "./eventMessage.js";
+import { listInWords } from "@local/account/list-in-words";
 import { leaderIn } from "./records/leader.js";
 
 /** Routines as a line names them: `routine "A"` or `routines "A" and "B"`. */
@@ -30,7 +30,7 @@ const waitingLine = (parked) => ({
  * @param {{ chatBotId: string, botName: string }} leader
  * @param {object} txOptions
  */
-export async function routinesToLeader({ work, messages }, chatId, fromChatBotIds, leader, txOptions) {
+async function routinesToLeader({ work, messages }, chatId, fromChatBotIds, leader, txOptions) {
   const others = fromChatBotIds.map(String).filter((id) => id !== leader.chatBotId);
   const moved = await work.moveRoutines(others, leader.chatBotId, txOptions);
   if (!moved.length) return;

@@ -1,9 +1,5 @@
-import { createSSRApp, h } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
+import { rendered } from "./ssrRendered.js";
 
 // Get BotApps (D-35, D-141) names one thing one way: what the home has already is "In this home", a template's and a
 // shared table's alike; and a search that finds nothing offers to clear the filters in those words, as every other
@@ -37,18 +33,9 @@ vi.mock("../../src/components/apps/appsApi.js", () => ({
 }));
 const { default: AppsTemplates } = await import("../../src/components/apps/AppsTemplates.vue");
 const words = (html) => html.replace(/<[^>]+>/gu, " ").replace(/\s+/gu, " ");
-async function render(query = {}, steps = null) {
+async function render(query = {}, steps = undefined) {
   Object.assign(route, { query });
-  const app = createSSRApp({ render: () => h(AppsTemplates) });
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  if (steps) {
-    app.mixin({
-      async serverPrefetch() {
-        if (this.$.type === AppsTemplates) await steps(this.$.setupState);
-      }
-    });
-  }
-  return words(await renderToString(app));
+  return words((await rendered(AppsTemplates, {}, steps)).html);
 }
 
 describe("Get BotApps' words", () => {

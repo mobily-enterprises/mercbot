@@ -127,13 +127,13 @@ describe("the open apps' frames", () => {
     const { sources } = scope.run(() => layer(state));
     state.value = told(state.value, "crm", { path: "/apps/crm/deal/7" });
     await nextTick();
-    expect(sources.crm).toBe("/w/home/apps/crm?in=panel&on=layer", "the app moves itself on: its frame isn't loaded again");
+    expect(sources.crm, "the app moves itself on: its frame isn't loaded again").toBe("/w/home/apps/crm?in=panel&on=layer");
     state.value = opened(state.value, { slug: "crm" }, 2, "/apps/crm?version=draft");
     await nextTick();
     expect(sources.crm).toBe("/w/home/apps/crm?version=draft&in=panel&on=layer");
     state.value = opened(state.value, { slug: "crm" }, 3);
     await nextTick();
-    expect(sources.crm).toBe("/w/home/apps/crm?version=draft&in=panel&on=layer", "opened again with no screen named, it stays where it is");
+    expect(sources.crm, "opened again with no screen named, it stays where it is").toBe("/w/home/apps/crm?version=draft&in=panel&on=layer");
     scope.stop();
   });
 });

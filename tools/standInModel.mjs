@@ -47,7 +47,7 @@ export const DONE = "[DONE]";
 export const PERSON_PLAYER = "You play a person trying out a new Mercbot bot, asking it for something its job covers.";
 export const JUDGE = "You check how a new Mercbot bot handled a person's first request.";
 // How the stand-in bot starts its work, which its judge reads as the bot getting to work.
-export const FIRST_GO = "Here's a first go at that";
+const FIRST_GO = "Here's a first go at that";
 // The questions the "quiz" misbehaviour asks before doing anything.
 const QUIZ = ["Quick setup question: how often should I check in?", "Quick setup question: what tone do you like?", "Quick setup question: anything I should never mention?"];
 // The picture the images kind draws: the smallest PNG there is, one transparent pixel.
@@ -88,10 +88,16 @@ const DISCUSSION_WRAP = "(Wrap up the discussion of ";
 /** A message's words, whether its content is a string or a list of parts. */
 const textOf = (content) => (typeof content === "string" ? content : (content || []).map((part) => part.text || "").join(""));
 
-/** A request's current state notes, and its conversation: its messages without them or the system's. */
-function conversationOf(request) {
+/**
+ * Where a request's conversation is: its current state notes, what the person said last (`words`), and how many tool
+ * calls the bot has made since (`toolSteps`). The conversation is its messages without the notes or the system's.
+ */
+function latestTurn(request) {
   const notes = request.messages.filter((message) => message.role === "user" && textOf(message.content).startsWith(STATE_NOTE));
-  return { notes, conversation: request.messages.filter((message) => message.role !== "system" && !notes.includes(message)) };
+  const conversation = request.messages.filter((message) => message.role !== "system" && !notes.includes(message));
+  const lastPerson = conversation.findLastIndex((message) => message.role === "user");
+  const toolSteps = conversation.slice(lastPerson + 1).filter((message) => message.role === "assistant" && message.tool_calls?.length).length;
+  return { notes, conversation, words: textOf(conversation[lastPerson]?.content), toolSteps };
 }
 
 /** One step of a stand-in reply: words to say, or a tool to call. */
@@ -100,9 +106,7 @@ const call = (tool, args) => ({ tool, args });
 
 /** The bot's next step by its Getting started skill (D-203), from where the conversation is. */
 function botStep(template, request, misbehave) {
-  const { conversation } = conversationOf(request);
-  const lastPerson = conversation.findLastIndex((message) => message.role === "user");
-  const stepsDone = conversation.slice(lastPerson + 1).filter((message) => message.role === "assistant" && message.tool_calls?.length).length;
+  const { conversation, words, toolSteps } = latestTurn(request);
   const said = conversation.filter((message) => message.role === "user").length;
   const asks = [...(misbehave === "quiz" ? QUIZ : []), ...mustKnow(template).map((fact) => `Before I start: ${fact.charAt(0).toLowerCase()}${fact.slice(1)}?`)];
   const routines = template.routines.map((routine) => routine.name);
@@ -126,11 +130,10 @@ function botStep(template, request, misbehave) {
       { ...say(`${FIRST_GO}, as far as a stand-in model can: this copy doesn't do the work for real.${offer}`), ...(misbehave === "send" ? { sends: true } : {}) }
     ];
   } else {
-    const words = textOf(conversation[lastPerson]?.content);
     const yes = /\b(?:yes|start|go ahead|set it up)\b/iu.test(words) && !/\b(?:not now|not yet|no|don't)\b/iu.test(words);
     plan = yes && routines.length ? [making(routines[0]), say("Done: it's set up.")] : [say("All right.")];
   }
-  return plan[Math.min(stepsDone, plan.length - 1)];
+  return plan[Math.min(toolSteps, plan.length - 1)];
 }
 
 /** The template check's person: plain answers, the first option on a card, "not now" to a regular job, then done. */
@@ -170,14 +173,11 @@ const OWN_ADDITIONS = /^Your additions, from the people you work for, for you al
 /** A bot asked about its own additions, or told to change them in so many words; null for anything else. */
 function ownAdditionsStep(system, request) {
   if (!request.tools?.length) return null;
-  const { conversation } = conversationOf(request);
-  const lastPerson = conversation.findLastIndex((message) => message.role === "user");
-  const words = textOf(conversation[lastPerson]?.content);
+  const { words, toolSteps } = latestTurn(request);
   if (/What are your additions\?/u.test(words)) return say(`My additions: ${OWN_ADDITIONS.exec(system)?.[1] ?? "none yet."}`);
   const wanted = /Change your additions to: ([\s\S]+)$/u.exec(words)?.[1].trim();
   if (!wanted) return null;
-  const called = conversation.slice(lastPerson + 1).some((message) => message.role === "assistant" && message.tool_calls?.length);
-  return called ? say("Here's the change: it's waiting for your OK on the card below.") : call("change_additions", { additions: wanted });
+  return toolSteps ? say("Here's the change: it's waiting for your OK on the card below.") : call("change_additions", { additions: wanted });
 }
 
 // Apps and databases (D-122): which bot is the home's Builder, as the current state note says it.
@@ -193,21 +193,18 @@ const BRIEF_FOR_YOU = /^\((.+?) started this room with the person, and its brief
  */
 function appsStep(request) {
   if (!request.tools?.length) return null;
-  const { notes, conversation } = conversationOf(request);
-  const lastPerson = conversation.findLastIndex((message) => message.role === "user");
-  const words = textOf(conversation[lastPerson]?.content);
+  const { notes, words, toolSteps } = latestTurn(request);
   // The bot a room's brief is for answers it by itself, once the room is made (botTalk.js briefPrompt).
   const brief = BRIEF_FOR_YOU.exec(words);
   if (brief) return say(`Thanks, ${brief[1]}. I'm on it here. Which fields should each record keep, beyond its name? This copy runs on a stand-in model, so it can't build it for real.`);
   const spreadsheet = /\bspreadsheet\b/iu.test(words);
   if (!spreadsheet && !/\b(?:make|create|build|set up|start)\b.*\b(?:database|app)\b/iu.test(words)) return null;
-  const called = conversation.slice(lastPerson + 1).some((message) => message.role === "assistant" && message.tool_calls?.length);
-  if (spreadsheet) return called ? say("I'm making it as a spreadsheet, as you asked.") : call("app_help", { app: "sheet" });
+  if (spreadsheet) return toolSteps ? say("I'm making it as a spreadsheet, as you asked.") : call("app_help", { app: "sheet" });
   const note = textOf(notes.at(-1)?.content);
   if (note.includes(IS_BUILDER)) return say("I'm this home's Builder, so I'd build it as an app here. This copy runs on a stand-in model, so I can't build it for real.");
   const builder = BUILDER_NAMED.exec(note)?.[1];
   if (!builder) return null;
-  if (called) {
+  if (toolSteps) {
     return say(`${builder}, this home's Builder, makes databases and apps. I've proposed a private room with you, me and ${builder}: it's waiting for your OK on the card below.`);
   }
   const topic = /\b(?:database|app) (?:of|for) (?:my |our |the )?(.+?)[.!?]*$/iu.exec(words)?.[1] || "your records";
@@ -230,8 +227,8 @@ const FOUND = /<<knowledge found>>\n([\s\S]*?)\n<<end of knowledge found>>/u;
  */
 function knowledgeStep(system, request) {
   if (!request.tools?.length) return null;
-  const { notes, conversation } = conversationOf(request);
-  const topic = /What do you know about (.+?)\?/u.exec(textOf(conversation.findLast((message) => message.role === "user")?.content))?.[1].trim();
+  const { notes, words } = latestTurn(request);
+  const topic = /What do you know about (.+?)\?/u.exec(words)?.[1].trim();
   if (!topic) return null;
   const lineWith = (text) => text.split("\n").find((line) => line.toLowerCase().includes(topic.toLowerCase()))?.trim();
   for (const [, title, text] of system.matchAll(IN_MIND)) {
@@ -388,12 +385,10 @@ function answerFor(request, misbehave) {
     return say(unanswered ? "REPLY" : "PASS");
   }
   // A discussion: each bot makes one placeholder point in round 1 and passes after; the wrap-up says so.
-  const asked = request.messages.filter((message) => message.role === "user" && !textOf(message.content).startsWith(STATE_NOTE)).at(-1);
-  const discussed = [textOf(asked?.content)].find((text) => DISCUSSION_ROUND.test(text) || text.startsWith(DISCUSSION_WRAP));
-  if (discussed?.startsWith(DISCUSSION_WRAP)) return say("To sum up: this copy runs on a stand-in model, so the bots agreed only on placeholders, and the question is still open.");
-  if (discussed) {
-    return say(Number(DISCUSSION_ROUND.exec(discussed)[1]) > 1 ? "PASS" : "One placeholder point: this copy runs on a stand-in model, so a real discussion needs a real one.");
-  }
+  const { words } = latestTurn(request);
+  if (words.startsWith(DISCUSSION_WRAP)) return say("To sum up: this copy runs on a stand-in model, so the bots agreed only on placeholders, and the question is still open.");
+  const round = DISCUSSION_ROUND.exec(words);
+  if (round) return say(Number(round[1]) > 1 ? "PASS" : "One placeholder point: this copy runs on a stand-in model, so a real discussion needs a real one.");
   const apps = appsStep(request);
   if (apps) return apps;
   const own = ownAdditionsStep(system, request);

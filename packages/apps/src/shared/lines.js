@@ -1,3 +1,4 @@
+import { DATA_REFERENCE, formFieldKey } from "./definitions.js";
 import { isFormula } from "./formulas.js";
 
 // Line items (D-140): a record's screen shows its child records and adds, edits and removes them in place, such as an
@@ -11,7 +12,6 @@ import { isFormula } from "./formulas.js";
 // screen's forms sit in dialogs beside a list people change (D-167). The record's id is the one its own query reads
 // (`=params.id`), so the lines follow it.
 
-const DATA_REFERENCE = /^=data\.(\w+)$/u;
 
 /**
  * The tables lines parts stand for, as expandLines made them: the platform's own, with their Edit and Remove on each
@@ -25,7 +25,7 @@ const namesOf = (index) => ({ list: `lines_${index}`, edited: `line_${index}`, d
 
 /** Whether a part is a lines part with what it needs to stand in for: an id formula of its record's own query. */
 const idOf = (screen, node) => {
-  const query = /^=data\.(\w+)$/u.exec(String(node?.record || ""))?.[1];
+  const query = DATA_REFERENCE.exec(String(node?.record || ""))?.[1];
   const id = query && screen?.data?.[query]?.record ? screen.data[query].id : null;
   return typeof id === "string" && id.startsWith("=") ? id.slice(1) : null;
 };
@@ -155,7 +155,7 @@ export function checkLines(base, screen, { tableNamed, report }) {
     }
     if (!Array.isArray(node.fields) || !node.fields.length) refuse(`${at}.fields`, "lists the fields people type for each line.");
     (Array.isArray(node.fields) ? node.fields : []).forEach((entry, fieldIndex) => {
-      const key = typeof entry === "string" ? entry : entry?.field;
+      const key = formFieldKey(entry);
       if (key === node.link) refuse(`${at}.fields[${fieldIndex}]`, `${key} links each line to the record: it's set by itself, so leave it out.`);
     });
     if (node.add !== undefined && typeof node.add !== "boolean") refuse(`${at}.add`, "is true or false (whether people add lines here).");

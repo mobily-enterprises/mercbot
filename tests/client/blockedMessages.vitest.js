@@ -22,11 +22,10 @@ const MESSAGES = [said("1", BEN, "Oak or walnut?"), said("2", CARLA, "Walnut."),
 
 describe("a blocked person's messages", () => {
   it("show as one line each, while everyone else's show as they are", async () => {
-    const { text } = await rendered(MercbotTimeline, { me: "1", chat: KITCHEN, messages: MESSAGES });
+    const { text, html } = await rendered(MercbotTimeline, { me: "1", chat: KITCHEN, messages: MESSAGES });
     expect(text.match(/Message from someone you blocked/gu)?.length).toBe(2);
     expect([text.includes("Oak or walnut?"), text.includes("Fine."), text.includes("Walnut."), text.includes("Oak.")]).toEqual([false, false, true, true]);
     // Its Show says what it shows, for someone moving from button to button.
-    const { html } = await rendered(MercbotTimeline, { me: "1", chat: KITCHEN, messages: MESSAGES });
     expect(buttonNamed(html, "Show")?.["aria-label"]).toBe("Show this message from someone you blocked");
   });
 

@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
-import { createFileStore } from "../../packages/files/src/server/fileStore.js";
 
 // What scripts see of each kind of field: a tag list as the list, a file or picture as its name, size and type (never
 // where it's stored), a link as its id, a time as its text. Tags and files once came out empty.
@@ -20,9 +19,8 @@ test("scripts see tags, files, pictures, links and times as they are", async (co
   const cleanup = cleanupStack(context);
   const home = await appsHome(cleanup, { slug: "apps-script-values" });
   const { userId, options } = home;
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-script-values-"));
-  cleanup.after(() => rm(dir, { recursive: true, force: true }));
-  const store = createFileStore({ root: "", fallback: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  const dir = await tempFolder(cleanup, "mb-script-values-");
+  const store = fileStoreIn(dir);
   let scripts = null;
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, {
     trustMs: Infinity,

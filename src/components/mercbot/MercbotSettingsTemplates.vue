@@ -1,19 +1,19 @@
 <script setup>
 import { computed, onMounted, ref, shallowRef, watch } from "vue";
-import { useDisplay } from "vuetify";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
+import MercbotPill from "./MercbotPill.vue";
 import MercbotTemplateDraft from "./MercbotTemplateDraft.vue";
 import { saidByServer } from "./accountApi.js";
 import { botsApi } from "./botsApi.js";
 import { useReturnFocus } from "./useReturnFocus.js";
+import { usePhone } from "./usePhone.js";
 
 // Settings → Templates (D-98, amended 20 November): the home's own templates, each with its tag, its line and how many
 // bots use it, for everyone in the home. Its owners and admins Edit one on the draft screen, where Save warns that the
 // changes reach every bot using it from its next reply (one no bot uses saves at once), and records what changed, and by
 // whom, in their Instructions; and Delete one no bot uses. Mercbot's library is in the gallery.
 const emit = defineEmits(["failure", "notify"]);
-const display = useDisplay();
-const phone = computed(() => display.width.value < 600);
+const phone = usePhone();
 
 const list = ref(null);
 // Why the home's templates didn't load (the server's refusal, else Mercbot's words), said in place with Try again.
@@ -133,17 +133,15 @@ async function remove() {
           <span class="mb-stemp__description">{{ entry.description }}</span>
         </span>
         <span v-if="canManage" class="mb-stemp__actions">
-          <button type="button" class="mb-set-pill" :aria-label="`Edit ${entry.tag}`" @click="edit(entry)">Edit</button>
-          <button
-            type="button"
-            class="mb-set-pill"
+          <MercbotPill :aria-label="`Edit ${entry.tag}`" @click="edit(entry)">Edit</MercbotPill>
+          <MercbotPill
             :aria-label="`Delete ${entry.tag}`"
             :disabled="entry.usedBy > 0"
             :title="entry.usedBy > 0 ? 'A bot uses it: change their template first.' : ''"
             @click="removing = entry"
           >
             Delete
-          </button>
+          </MercbotPill>
         </span>
       </li>
     </ul>

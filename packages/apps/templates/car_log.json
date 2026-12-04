@@ -401,12 +401,6 @@
         ],
         "formula": "=kind == \"Fuel\" ? \"orange\" : kind == \"Charging\" ? \"green\" : kind == \"Service\" ? \"blue\" : kind == \"Repair\" ? \"red\" : kind == \"Tyres\" ? \"brown\" : kind == \"Insurance\" ? \"purple\" : kind == \"Tax\" ? \"indigo\" : kind == \"Parking\" ? \"teal\" : \"grey\""
       },
-      "due_group": {
-        "params": [
-          "d"
-        ],
-        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? \"Overdue\" : daysBetween(today(), d) <= 7 ? \"This week\" : \"Later\""
-      },
       "due_phrase": {
         "params": [
           "d"

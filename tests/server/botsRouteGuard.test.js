@@ -2,23 +2,27 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { registerRoutes } from "../../packages/bots/src/server/registerRoutes.js";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
+import { callRoute, registeredRoutes } from "../support/routeStandIn.mjs";
 
 // The bots routes' one guard: a bot or chat in the address is one the person may open in the request's home, read
 // through the directory and the chats, or the route answers 404 with a code that says which: bots_bot_not_found for
 // :botId, bots_chat_not_found for :chatId. An id that is no id at all is refused the same way, without a read. An
 // archived bot (D-108) or chat is read-only: only the routes that say they take one change anything about it.
 
-function routesWith(findBot, service = {}, findChat = (chatId) => ({ id: chatId, archived_at: null }), pausedMessage = async () => null, moreRecords = {}) {
-  const routes = new Map();
+/**
+ * The bots routes, the directory finding a bot with `findBot` and the chats a chat with `findChat` (an open one unless
+ * said), each read kept; `service` is the bots' service's work, `pausedMessage` the meter's word on a paused home and
+ * `records` more of the bots' records. `call(key, params, body, permissions)` is member 7's request in home 3.
+ */
+function routesWith(findBot, { service = {}, findChat = (chatId) => ({ id: chatId, archived_at: null }), pausedMessage = async () => null, records = {} } = {}) {
   const asked = [];
   const askedChats = [];
-  const http = { router: { register: (method, path, _options, handler) => routes.set(`${method} ${path}`, handler) } };
   const bots = {
     listedBot: async (botId) => ({ id: botId, name: "Found" }),
     ...service,
     chats: { addPerson: async (chatId) => ({ chat: { id: chatId } }), ...service.chats }
   };
-  const records = {
+  const reads = {
     directory: {
       findBot: async (botId, options) => {
         asked.push({ botId, options });
@@ -31,35 +35,22 @@ function routesWith(findBot, service = {}, findChat = (chatId) => ({ id: chatId,
         return findChat(chatId);
       }
     },
-    ...moreRecords
+    ...records
   };
-  registerRoutes(http, {
+  const routes = registeredRoutes((http) => registerRoutes(http, {
     bots,
     approvals: {},
     notices: {},
     meter: { track: (_meta, work) => work(), pausedMessage },
-    records,
+    records: reads,
     streams: new Set()
-  });
-  async function call(key, params, body = {}, permissions = []) {
-    const handler = routes.get(key);
-    assert.ok(handler, `${key} is a route`);
-    const method = key.split(" ")[0];
-    const answer = {};
-    const reply = {
-      code(status) {
-        answer.status = status;
-        return reply;
-      },
-      send(sent) {
-        answer.body = sent;
-        return reply;
-      }
-    };
-    const request = { method, params, body, user: { id: "7" }, workspace: { id: "3", slug: "home-3" }, membership: { roleSid: "member" }, permissions };
+  }));
+  function call(key, params, body = {}, permissions = []) {
+    const route = routes.get(key);
+    assert.ok(route, `${key} is a route`);
+    const request = { method: key.split(" ")[0], params, body, user: { id: "7" }, workspace: { id: "3", slug: "home-3" }, membership: { roleSid: "member" }, permissions };
     request.callOptions = async () => requestContextOptions(request);
-    await handler(request, reply);
-    return answer;
+    return callRoute(route.handler, request);
   }
   return { call, asked, askedChats };
 }
@@ -74,7 +65,7 @@ test("a bot the person doesn't see in the home is not found, and says so", async
 });
 
 test("a chat the person can't open is not found as a chat, and an id that is no chat id isn't read", async () => {
-  const { call, askedChats } = routesWith(() => null, {}, () => null);
+  const { call, askedChats } = routesWith(() => null, { findChat: () => null });
   const answer = await call("POST /api/w/:workspaceSlug/chats/:chatId/people", { workspaceSlug: "home-3", chatId: "40" }, { userId: "8" });
   assert.equal(answer.status, 404);
   assert.equal(answer.body.code, "bots_chat_not_found");
@@ -141,7 +132,7 @@ test("an archived bot is read-only: its reads answer, and only the routes that t
   ];
   const reads = ["GET /api/w/:workspaceSlug/bots/:botId/library", "GET /api/w/:workspaceSlug/bots/:botId/routines"];
 
-  const archived = routesWith(() => ledger("2026-11-21T10:00:00.000Z"), service);
+  const archived = routesWith(() => ledger("2026-11-21T10:00:00.000Z"), { service });
   for (const key of writes) {
     const answer = await archived.call(key, params, { seconds: 30, name: "Notes", text: "Hi" });
     assert.equal(answer.status, 409, key);
@@ -153,7 +144,7 @@ test("an archived bot is read-only: its reads answer, and only the routes that t
 
   // The same writes reach their work while it isn't archived.
   ran.length = 0;
-  const active = routesWith(() => ledger(null), service);
+  const active = routesWith(() => ledger(null), { service });
   for (const key of writes) assert.equal((await active.call(key, params, { seconds: 30, name: "Notes", text: "Hi" })).status, 200, key);
   assert.deepEqual(ran, ["chat.recordVoiceCall", "chat.startTeaching", "updateBot", "chats.direct", "knowledge.add"]);
 });
@@ -187,7 +178,7 @@ test("an archived chat is read-only: it reads, and only leaving, its place, unar
     "POST /api/w/:workspaceSlug/chats/:chatId/discussions/:messageId/stop",
     "POST /api/w/:workspaceSlug/chats/:chatId/stop"
   ];
-  const archived = routesWith(() => null, service, (chatId) => ({ id: chatId, archived_at: "2026-11-21T10:00:00.000Z" }));
+  const archived = routesWith(() => null, { service, findChat: (chatId) => ({ id: chatId, archived_at: "2026-11-21T10:00:00.000Z" }) });
   for (const key of writes) {
     const answer = await archived.call(key, params, { text: "Hi", title: "Plans", userId: "8" });
     assert.deepEqual([answer.status, answer.body?.code], [409, "bots_chat_archived"], key);
@@ -197,7 +188,7 @@ test("an archived chat is read-only: it reads, and only leaving, its place, unar
   assert.deepEqual(ran, ["chat.messages", "chats.leave", "chats.changePlace", "chats.markRead", "chats.unarchive", "chats.remove", "chat.stopDiscussion", "chat.stopWork"]);
 
   ran.length = 0;
-  const open = routesWith(() => null, service);
+  const open = routesWith(() => null, { service });
   for (const key of writes) assert.equal((await open.call(key, params, { text: "Hi", title: "Plans", userId: "8" })).status, 200, key);
   assert.deepEqual(ran, ["chat.sendMessage", "chat.reply", "chats.addPerson", "chats.change", "chats.archive", "handOverNote",
     "chat.discuss", "chat.startDiscussion", "chat.discussMore", "chat.wrapUpDiscussion", "chat.cancelDiscussion"]);
@@ -208,21 +199,23 @@ test("Continue with others' note is one billed call: a paused home's is refused 
   const service = recording(ran, ["handOverNote"]);
   const key = "POST /api/w/:workspaceSlug/chats/:chatId/hand-over-note";
   const params = { workspaceSlug: "home-3", chatId: "40" };
-  const paused = routesWith(() => null, service, undefined, async () => "This home's work is paused.");
+  const paused = routesWith(() => null, { service, pausedMessage: async () => "This home's work is paused." });
   const answer = await paused.call(key, params);
   assert.deepEqual([answer.status, answer.body?.code], [402, "work_paused"]);
   assert.deepEqual(ran, [], "no note was asked for");
-  assert.deepEqual((await routesWith(() => null, service, () => null).call(key, params)).body?.code, "bots_chat_not_found",
+  assert.deepEqual((await routesWith(() => null, { service, findChat: () => null }).call(key, params)).body?.code, "bots_chat_not_found",
     "a chat the person can't open is a 404 first");
-  assert.deepEqual((await routesWith(() => null, service).call(key, params)).body, { done: "handOverNote" });
+  assert.deepEqual((await routesWith(() => null, { service }).call(key, params)).body, { done: "handOverNote" });
 });
 
 test("only the home's owners and admins make a bot the main bot; anyone who may change it renames it", async () => {
   const updates = [];
   const { call } = routesWith((botId) => ({ id: botId, name: "Otto", archivedAt: null }), {
-    updateBot: async (botId, patch) => {
-      updates.push({ botId, patch });
-      return { id: botId, name: "Otto" };
+    service: {
+      updateBot: async (botId, patch) => {
+        updates.push({ botId, patch });
+        return { id: botId, name: "Otto" };
+      }
     }
   });
   const route = "PATCH /api/w/:workspaceSlug/bots/:botId";
@@ -245,7 +238,7 @@ test("a bot's GitHub repositories (D-128): listed and removed through the guard,
       return grantId === "4";
     }
   };
-  const archived = routesWith(() => ({ id: "12", name: "Ledger", kind: "bot", archivedAt: "2026-11-21T10:00:00.000Z" }), {}, undefined, undefined, { githubRepos });
+  const archived = routesWith(() => ({ id: "12", name: "Ledger", kind: "bot", archivedAt: "2026-11-21T10:00:00.000Z" }), { records: { githubRepos } });
   const params = { workspaceSlug: "home-3", botId: "12", grantId: "4" };
   const listed = await archived.call("GET /api/w/:workspaceSlug/bots/:botId/github-repos", params);
   assert.deepEqual(listed, { status: 200, body: { repositories: [{ id: "4", botId: "12", fullName: "pat/site", seen: true }] } });
@@ -253,7 +246,7 @@ test("a bot's GitHub repositories (D-128): listed and removed through the guard,
   const other = await archived.call("DELETE /api/w/:workspaceSlug/bots/:botId/github-repos/:grantId", { ...params, grantId: "5" });
   assert.deepEqual([other.status, other.body.code], [404, "bots_github_repo_not_found"], "one that isn't the person's");
   assert.deepEqual(removed, [["12", "4"], ["12", "5"]]);
-  const hidden = routesWith(() => null, {}, undefined, undefined, { githubRepos });
+  const hidden = routesWith(() => null, { records: { githubRepos } });
   assert.equal((await hidden.call("GET /api/w/:workspaceSlug/bots/:botId/github-repos", params)).status, 404, "a bot the person doesn't see");
   assert.equal(removed.length, 2);
 });
@@ -261,7 +254,7 @@ test("a bot's GitHub repositories (D-128): listed and removed through the guard,
 test("a card's answer passes another repository only as its name (D-128)", async () => {
   const answered = [];
   const service = { chat: { answerChoice: async (...args) => answered.push(args.slice(0, 3)) } };
-  const { call } = routesWith(() => null, service);
+  const { call } = routesWith(() => null, { service });
   const params = { workspaceSlug: "home-3", chatId: "40", messageId: "5" };
   await call("POST /api/w/:workspaceSlug/chats/:chatId/choices/:messageId", params, { selected: ["Always for this bot"], repository: "pat/site" });
   await call("POST /api/w/:workspaceSlug/chats/:chatId/choices/:messageId", params, { selected: ["No"], repository: { id: "1" } });

@@ -25,7 +25,7 @@ const byStage = (table, kind) => ({
 });
 
 /**
- * Makes the views test's own data in the fixtures' home (slug `home`) on `knex`, named with `tag` (lower-case letters
+ * Makes the views test's own data in the fixtures' home (slug `you`) on `knex`, named with `tag` (lower-case letters
  * and digits), and answers what it made, with `remove(db)`, which takes all of it away: the card, and the apps, views and
  * table new in the home since, with what the home's audit recorded meanwhile (homeAdditions), which only the test did.
  * @param {import("knex").Knex} knex the worker's test database

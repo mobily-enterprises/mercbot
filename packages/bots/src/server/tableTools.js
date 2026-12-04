@@ -2,12 +2,11 @@ import { createTool } from "@jskit-ai/agent/server";
 import { z } from "zod";
 import { FIELD_TYPE_WORDS } from "@local/apps/shared";
 import { fieldInput } from "./builderTools.js";
+import { listInWords } from "@local/account/list-in-words";
 
 // Shared tables for every bot (D-130): a bot keeps records in the home's tables, built on the catalog's shared ones. It
 // adds a shared table the home lacks (and the tables it links to) saying so in one line, and asks the person before
 // adding fields or a one-to-one extension, which change what everyone in the home sees.
-
-const names = (labels) => (labels.length > 1 ? `${labels.slice(0, -1).join(", ")} and ${labels.at(-1)}` : labels[0] || "");
 
 /** A field as a card names it: the label it will get, which the registry makes from its key when none is given. */
 const labelOf = (field) => String(field.label || "").trim() || String(field.key).replace(/_+/gu, " ").replace(/^./u, (first) => first.toUpperCase());
@@ -26,7 +25,7 @@ export const TABLE_ACTIONS = Object.freeze({
     describe: ({ base, key }) => `add the table "${key}", one row per record of ${base}`,
     question: ({ base, baseName, key, label, fields }) =>
       `Shall I add a "${label || key}" table that holds more about each record of ${baseName || base}` +
-      `${fields.length ? `, with ${names(fields.map(labelOf))}` : ""}?`,
+      `${fields.length ? `, with ${listInWords(fields.map(labelOf))}` : ""}?`,
     async run({ apps, call }, args) {
       const extension = { key: args.key, label: args.label, fields: args.fields };
       const { table } = await apps.catalog.ensureExtension(tableCtx(call, args.as), args.base, extension);
@@ -93,8 +92,8 @@ export function buildTableTools({ apps, call, actor, ctx, failed, postLead, atte
         const added = labels.find((entry) => entry.key === key)?.label;
         const linked = labels.filter((entry) => entry.key !== key).map((entry) => entry.label);
         await postLead(added
-          ? `Added the shared ${added} table${linked.length ? `, linked to ${names(linked)}` : ""}.`
-          : `Added the shared ${names(linked)} table${linked.length > 1 ? "s" : ""}, which ${table.label} links to.`);
+          ? `Added the shared ${added} table${linked.length ? `, linked to ${listInWords(linked)}` : ""}.`
+          : `Added the shared ${listInWords(linked)} table${linked.length > 1 ? "s" : ""}, which ${table.label} links to.`);
       }
       return {
         status: made.length ? "added" : "already here",

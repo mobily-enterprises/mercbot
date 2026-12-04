@@ -1,9 +1,5 @@
-import { createSSRApp, h } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
+import { rendered as renderedPage, textOf } from "./ssrRendered.js";
 
 // The Data tab's record dialog (D-130): the records linked to the one open (Related), read as it opens, with what it says
 // when that read fails; and a file chosen for a new record, which goes up once the record is saved, with what it says when
@@ -34,10 +30,7 @@ vi.mock("../../src/components/apps/appsApi.js", () => ({
   errorText: (error, fallback) => error?.data?.error || error?.message || fallback
 }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => path }) }));
-vi.mock("vuetify/components/VDialog", async () => {
-  const { defineComponent, h: render } = await import("vue");
-  return { VDialog: defineComponent({ name: "VDialog", setup: (_props, { slots }) => () => render("div", { class: "v-dialog" }, slots.default?.()) }) };
-});
+vi.mock("vuetify/components/VDialog", () => import("./inPlaceDialog.js"));
 // The file field as the dialog gives it: what it's told.
 const fileFields = vi.hoisted(() => ({}));
 vi.mock("../../src/components/apps/RecordFileField.vue", async () => {
@@ -76,19 +69,13 @@ const relatedOf = (id) => [{ table: todos, field: { id: "g2", key: "contact", la
  * The dialog's HTML once `act(setup)` has run on it: `setup` is the dialog's own state and functions, as its controls
  * reach them (Save is `save`, a file chosen is `chosen`).
  */
-async function rendered(props, act = async () => {}) {
+async function rendered(props, act) {
   const emitted = [];
-  const app = createSSRApp({
-    render: () => h(RecordDialog, { open: true, table: contacts, tables: [contacts], ...props, "onUpdate:open": (open) => emitted.push(["update:open", open]), onSaved: () => emitted.push(["saved"]), onChanged: () => emitted.push(["changed"]) })
-  });
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  app.mixin({ async serverPrefetch() { if (this.$.type === RecordDialog) await act(this.$.setupState); } });
-  const html = (await renderToString(app)).replaceAll("&#39;", "'").replace(/ data-v-[0-9a-f]+/gu, "");
-  return { html, emitted, text: words(html) };
+  const { html, text } = await renderedPage(RecordDialog, { open: true, table: contacts, tables: [contacts], ...props, "onUpdate:open": (open) => emitted.push(["update:open", open]), onSaved: () => emitted.push(["saved"]), onChanged: () => emitted.push(["changed"]) }, act);
+  return { html, emitted, text };
 }
-const words = (html) => html.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim();
 /** What the dialog's Related says, in words. */
-const relatedIn = (html) => words(/<section[^>]*data-testid="record-related"[^>]*>([\s\S]*?)<\/section>/u.exec(html)?.[1] ?? "");
+const relatedIn = (html) => textOf(/<section[^>]*data-testid="record-related"[^>]*>([\s\S]*?)<\/section>/u.exec(html)?.[1] ?? "");
 /** Until the dialog's linked records have come, or failed to: it reads them as it opens. */
 const settle = (dialog) => vi.waitFor(() => expect(dialog.relatedLoading).toBe(false));
 
@@ -134,7 +121,7 @@ describe("a file chosen for a new record", () => {
       dialog.chosen.f2 = { name: "ann.png" };
       await dialog.save();
     });
-    expect(api.calls).toEqual([["createRecord", "contacts", { f1: "Ann" }], ["attachFile", "contacts", "9", "f2", "function"]], "its field hears how much has gone up");
+    expect(api.calls, "its field hears how much has gone up").toEqual([["createRecord", "contacts", { f1: "Ann" }], ["attachFile", "contacts", "9", "f2", "function"]]);
     expect(emitted).toEqual([["saved"], ["update:open", false]]);
   });
 

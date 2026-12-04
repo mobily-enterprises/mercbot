@@ -17,6 +17,22 @@ const plainName = (name) => String(name ?? "").trim().toLowerCase().replace(/[\s
 /** The catalog tables a table's links point to, itself aside, in its fields' order. */
 export const needsOf = (entry) => [...new Set(entry.fields.filter((field) => field.type === "link" && field.target !== entry.key).map((field) => field.target))];
 
+/**
+ * The catalog tables a template is built on (its `uses`) with every table they need in turn, each once, by key: what
+ * installing it makes.
+ * @param {{ uses?: string[] }} template
+ */
+export function catalogTablesUsed(template) {
+  const used = new Set();
+  const use = (key) => {
+    if (used.has(key) || !CATALOG.has(key)) return;
+    used.add(key);
+    needsOf(CATALOG.get(key)).forEach(use);
+  };
+  (template.uses || []).forEach(use);
+  return used;
+}
+
 /** The link field an extension has to the table it extends, as a template field: required and one-to-one. */
 const extensionLink = (entry) => entry.fields.find((field) => field.type === "link" && field.target === entry.extends && field.unique === true && field.required === true);
 

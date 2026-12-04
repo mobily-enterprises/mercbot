@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { firstNeeds, useBotPlan } from "../../src/components/mercbot/useBotPlan.js";
+import { nextTurn } from "./settle.js";
 
 // Add bots' suggestions on the page (D-109): a plan shows at once, every bot ticked but those already in the home, and
 // each new bot's template is written one call each, all at once; Add waits for the ones ticked; one that couldn't be
@@ -13,7 +14,6 @@ function routes() {
   const call = (route) => (body) => new Promise((resolve, reject) => asked.push({ route, body, resolve, reject }));
   return { asked, api: { suggestBots: call("plan"), draftTemplate: call("draft") } };
 }
-const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 const bot = (key, extra = {}) => ({ key, name: key.split(":")[1], tag: key.split(":")[1].slice(0, 10), description: `Does ${key}.`, shape: "cloud", color: "#1E86FC", inHome: false, ...extra });
 const PLAN = {
   summary: "Stock and a rota",
@@ -51,10 +51,10 @@ describe("a suggestion on the page", () => {
     expect(planner.ready.value).toBe(false);
 
     asked[1].resolve({ draft: draftOf("rota") });
-    await settled();
+    await nextTurn();
     expect(planner.ready.value, "payroll is still being written").toBe(false);
     asked[2].resolve({ draft: draftOf("payroll") });
-    await settled();
+    await nextTurn();
     expect(planner.ready.value).toBe(true);
     expect(planner.batch.value).toEqual({
       bots: [
@@ -77,7 +77,7 @@ describe("a suggestion on the page", () => {
     await suggesting;
     asked[1].reject(Object.assign(new Error("Couldn't write a template from that. Try different words."), { status: 422 }));
     asked[2].reject(Object.assign(new Error("Bad gateway"), { status: 502 }));
-    await settled();
+    await nextTurn();
     expect([planner.drafts.value["new:rota"], planner.drafts.value["new:payroll"]]).toEqual([
       { state: "failed", message: "Couldn't write a template from that. Try different words." },
       { state: "failed", message: "It couldn't be written just now." }
@@ -87,7 +87,7 @@ describe("a suggestion on the page", () => {
     planner.write("new:rota");
     expect(planner.drafts.value["new:rota"].state).toBe("writing");
     asked[3].resolve({ draft: draftOf("rota") });
-    await settled();
+    await nextTurn();
     expect(planner.ready.value).toBe(true);
     planner.useDraft("new:rota", draftOf("rota2"));
     expect(planner.batch.value.bots[1].draft.tag).toBe("rota2");
@@ -100,7 +100,7 @@ describe("a suggestion on the page", () => {
     asked[0].resolve({ plan: PLAN });
     await first;
     asked[1].resolve({ draft: draftOf("rota") });
-    await settled();
+    await nextTurn();
 
     const changed = { ...PLAN, bots: [PLAN.bots[0], PLAN.bots[2], bot("new:hiring", { new: true })] };
     const changing = planner.suggest("a shop", "and hiring, no payroll");
@@ -111,7 +111,7 @@ describe("a suggestion on the page", () => {
     expect(asked.slice(4).map((call) => call.body.bot.name), "only the new one is written").toEqual(["hiring"]);
     expect(planner.drafts.value["new:rota"]).toEqual({ state: "ready", draft: draftOf("rota") });
     asked[2].resolve({ draft: draftOf("payroll") });
-    await settled();
+    await nextTurn();
     expect(planner.drafts.value["new:payroll"], "payroll's plan is gone").toBeUndefined();
   });
 
@@ -191,7 +191,7 @@ describe("a refusal without the server's words", () => {
     asked[0].resolve({ plan: { ...PLAN, bots: [bot("new:rota", { new: true })] } });
     await suggesting;
     asked[1].reject(bare(404));
-    await settled();
+    await nextTurn();
     expect(planner.drafts.value["new:rota"]).toEqual({ state: "failed", message: "It couldn't be written just now." });
   });
 });

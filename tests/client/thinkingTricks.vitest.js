@@ -1,6 +1,6 @@
-import { h, nextTick, reactive } from "vue";
+import { nextTick, reactive } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bareMount } from "./bareMount.js";
+import { bareMountChild } from "./bareMount.js";
 
 // A bot thinking or working on a reply plays tricks (D-228, the person's request of 2026-12-03): a backflip, a spin, a
 // bounce, a wobble, a twirl and a hop, one after another with a rest between, never the same twice in a row; and the
@@ -29,11 +29,7 @@ afterEach(() => {
 });
 
 /** A component mounted with props the test changes; `state()` is its own refs. */
-function mount(component, props) {
-  let instance = null;
-  const mounted = bareMount({ render: () => h(component, { ...props, ref: (found) => { if (found) instance = found.$; } }) });
-  return { state: () => instance.setupState, unmount: mounted.unmount };
-}
+const mount = (component, props) => bareMountChild(component, () => props);
 
 /** The tricks played over `ms` of the page's clock, in order, read every 100ms: a rest (null) between each two. */
 function watchTricks(face, ms) {

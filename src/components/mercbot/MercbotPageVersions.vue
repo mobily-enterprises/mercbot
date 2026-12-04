@@ -5,6 +5,7 @@ import { errorText } from "@/components/apps/appsApi.js";
 import { whenText } from "@/components/apps/appRuntime.js";
 import { pagesApi } from "./filesApi.js";
 import MercbotDialogFrame from "./MercbotDialogFrame.vue";
+import MercbotPill from "./MercbotPill.vue";
 
 // A page's versions (D-63, D-74), as views have them: every save, change and restore is kept, newest
 // first, and Restore brings an earlier one back as the newest. Its link, if it has one, stays the same. A Restore is sent
@@ -79,7 +80,7 @@ async function restore(version) {
     </v-list>
     <p v-if="problem" class="mb-versions__problem" role="alert">{{ problem }}</p>
     <template #actions>
-      <button type="button" class="mb-set-pill" @click="open = false">Close</button>
+      <MercbotPill @click="open = false">Close</MercbotPill>
     </template>
   </MercbotDialogFrame>
 </template>

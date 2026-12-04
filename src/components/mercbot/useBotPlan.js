@@ -6,6 +6,13 @@ import { botsApi } from "./botsApi.js";
 /** A refusal's words (4xx) when the server gave a sentence, else `fallback`: a failure further on is Mercbot's to say. */
 const refusal = (error, fallback) => (error?.status >= 400 && error?.status < 500 ? saidByServer(error, fallback) : fallback);
 
+/** A copy of `set` with `key` taken out if it was in, else put in. */
+export function toggled(set, key) {
+  const next = new Set(set);
+  if (!next.delete(key)) next.add(key);
+  return next;
+}
+
 /**
  * What a new bot needs to know, as the review shows it (D-203): its Getting started skill's first three facts ("- Who's
  * eating: …", "- Allergies. Must know before acting: …"), each up to its first colon or full stop; a template written
@@ -97,9 +104,7 @@ export function useBotPlan({ api = botsApi } = {}) {
 
   /** Ticks a bot, or unticks it: Remove, for a new bot that couldn't be written. */
   function tick(key) {
-    const next = new Set(unticked.value);
-    if (!next.delete(key)) next.add(key);
-    unticked.value = next;
+    unticked.value = toggled(unticked.value, key);
   }
 
   /** A new bot's template as the person edited it, used in place of the one written. */

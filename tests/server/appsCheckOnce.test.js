@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { checkApp } from "../../packages/apps/src/shared/check.js";
 import { toIds } from "../../packages/apps/src/shared/definitions.js";
+import { field } from "../support/appFields.mjs";
 
 // The save check (D-35) says each problem once, where the Builder wrote it: a filter on worked-out text, a record
 // page's own action without its icon, and an object a definition made in code uses in two places.
-const field = (id, key, type, options = {}) => ({ id, key, label: key, type, options, obsolete: false });
 const tables = [{
   id: "t_items",
   key: "items",

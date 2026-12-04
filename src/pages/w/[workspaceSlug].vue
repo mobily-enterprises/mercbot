@@ -15,7 +15,7 @@ import { useShellAppBar } from "@jskit-ai/shell-web/client/composables/useShellA
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import { useShellNavigation, useShellNavigationRuntime } from "@jskit-ai/shell-web/client/navigation/useShellNavigation";
 import { isUpKey } from "@/components/mercbot/shortcuts.js";
-import { setCurrentHome } from "@/components/mercbot/homeApi.js";
+import { rememberHome, setCurrentHome } from "@/components/mercbot/homeApi.js";
 import { useHomes } from "@/components/mercbot/homesApi.js";
 import MercbotPill from "@/components/mercbot/MercbotPill.vue";
 import MercbotShellLoading from "@/components/mercbot/MercbotShellLoading.vue";
@@ -58,11 +58,7 @@ async function settle(value, fresh = false) {
       return;
     }
     setCurrentHome(mine.slug);
-    try {
-      localStorage.setItem("mercbot.lastHome", mine.slug);
-    } catch {
-      // Private browsing: the last home just isn't remembered.
-    }
+    rememberHome(mine.slug);
     state.value = "ready";
   } catch {
     state.value = "error";

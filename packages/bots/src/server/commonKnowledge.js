@@ -1,5 +1,5 @@
 import { createTool } from "@jskit-ai/agent/server";
-import { hasPermission } from "@jskit-ai/kernel/shared/support";
+import { managesHome } from "@local/account/manages-home";
 import { z } from "zod";
 import { commonKnowledgeRefusal } from "./botActions.js";
 import { BotsError } from "./botsError.js";
@@ -47,7 +47,7 @@ export function createCommonKnowledge({ records }) {
   }
 
   const mayRemove = (entry, options) =>
-    (entry.byUserId != null && entry.byUserId === personOf(options)) || hasPermission(options?.context?.permissions || [], "workspace.settings.update");
+    (entry.byUserId != null && entry.byUserId === personOf(options)) || managesHome(options?.context);
 
   /**
    * The home's common knowledge as Settings shows it, newest first, a page at a time: each entry with who asked for it

@@ -1,5 +1,4 @@
-import type { TestInfo } from "@playwright/test";
-import { connectTestDb, expect, HOME, homeApi, openShell, seedChat, shell, test, type Page, keepShot } from "./harness";
+import { answered, connectTestDb, expect, HOME, homeApi, openShell, seedChat, shell, shots, test } from "./harness";
 
 // A chat's computer (D14, D16, D-197), on the Test Preview target, with a public chat of the test's own in the fixture
 // home with Otto and Vera in it. The chat has one computer, run by its leader (Otto, the first bot): Chat details →
@@ -12,21 +11,6 @@ import { connectTestDb, expect, HOME, homeApi, openShell, seedChat, shell, test,
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/chat-computers.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
-
-/** Light and dark, then light at a phone's width (390 by 844) once `atPhone` has shown the screen there. */
-async function shots(page: Page, testInfo: TestInfo, name: string, atPhone?: () => Promise<unknown>) {
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-    await expect(page.locator(".v-application")).toHaveClass(new RegExp(`\\bv-theme--(workspace-)?${scheme}\\b`, "u"));
-    await keepShot(page, testInfo.outputPath(`${name}-${scheme}.png`), { animations: "disabled" });
-  }
-  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
-  const size = page.viewportSize();
-  await page.setViewportSize({ width: 390, height: 844 });
-  await atPhone?.();
-  await keepShot(page, testInfo.outputPath(`${name}-phone.png`), { animations: "disabled" });
-  if (size) await page.setViewportSize(size);
-}
 
 test("Chat details → Computer shows the chat's one computer, run by its leader; Take over then Hand back moves its control; Make leader changes who runs it", async ({ page }, testInfo) => {
   const knex = connectTestDb();
@@ -72,8 +56,7 @@ test("Chat details → Computer shows the chat's one computer, run by its leader
 
     // Take it over: the live view says the person has control, and the server keeps it.
     const computerPath = `/api${HOME}/chats/${chatId}/computer`;
-    const tookOver = page.waitForResponse((response) => response.request().method() === "POST" &&
-      new URL(response.url()).pathname === `${computerPath}/take-over`);
+    const tookOver = answered(page, "POST", `${computerPath}/take-over`);
     await computer.getByRole("button", { name: "Take over", exact: true }).click();
     const { control } = await (await tookOver).json();
     expect(String(control.userId)).toBe(me);
@@ -84,8 +67,7 @@ test("Chat details → Computer shows the chat's one computer, run by its leader
     expect(String(held.controlled_by)).toBe(me);
 
     // Hand back, from the live view: its leader has it again, and Take over is offered again.
-    const handedBack = page.waitForResponse((response) => response.request().method() === "POST" &&
-      new URL(response.url()).pathname === `${computerPath}/hand-back`);
+    const handedBack = answered(page, "POST", `${computerPath}/hand-back`);
     await live.getByRole("button", { name: "Hand back", exact: true }).click();
     expect((await (await handedBack).json()).control).toBeNull();
     expect((await knex("chat_computers").where({ conversation_id: chatId }).first()).controlled_by).toBeNull();
@@ -105,8 +87,7 @@ test("Chat details → Computer shows the chat's one computer, run by its leader
       if (!(await computer.isVisible())) await shell.chat(page).getByRole("button", { name: "Chat details" }).click();
       await expect(computer.locator(".mb-chat-computer__state")).toHaveText("Awake · You have control");
     });
-    const rowHandBack = page.waitForResponse((response) => response.request().method() === "POST" &&
-      new URL(response.url()).pathname === `${computerPath}/hand-back`);
+    const rowHandBack = answered(page, "POST", `${computerPath}/hand-back`);
     await computer.getByRole("button", { name: "Hand back", exact: true }).click();
     expect((await (await rowHandBack).json()).control).toBeNull();
     await expect(computer.locator(".mb-chat-computer__state")).toHaveText("Awake");
@@ -117,8 +98,7 @@ test("Chat details → Computer shows the chat's one computer, run by its leader
     const bots = details.getByRole("region", { name: "Bots" });
     await expect(bots.locator(".mb-chat-details__member-name")).toHaveText(["Otto · leads this chat", "Vera"]);
     await expect(bots.getByRole("button", { name: "Make Otto leader", exact: true })).toHaveCount(0);
-    const chosen = page.waitForResponse((response) => response.request().method() === "PUT" &&
-      new URL(response.url()).pathname === `/api${HOME}/chats/${chatId}/leader`);
+    const chosen = answered(page, "PUT", `/api${HOME}/chats/${chatId}/leader`);
     await bots.getByRole("button", { name: "Make Vera leader", exact: true }).click();
     expect(String((await (await chosen).json()).chat.leaderBotId)).toBe(vera);
     await expect(bots.locator(".mb-chat-details__member-name")).toHaveText(["Vera · leads this chat", "Otto"]);

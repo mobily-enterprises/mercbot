@@ -118,14 +118,17 @@
  * bots a person made and the chats they're in across homes; the bots' work (requests, routines, cards) and policies;
  * the connect follow-ups; what a turn reads beside its chat; a bot made from a template opening a chat; new bots made
  * together (D-105); the home's own templates (D-98); what each bot knows (D-107), its rooms memory and the home's common
- * knowledge (D-113); the model's reader; the chat rules
+ * knowledge (D-113); who blocked whom (D-227), the notifications waiting (D-133) and a bot's thoughts (D-178); the model's
+ * reader; the chat rules
  * other features' row policies apply; and agent-runtime's stores, keyed by the bot's seat in a chat (chat_bots.id)
  * for runs, goals and commands, and by the chat for summaries.
  * @typedef {{
  *   directory: BotDirectory,
  *   bots: BotRepository,
  *   chats: ChatRepository,
+ *   blocks: ReturnType<typeof import("./records/blockRepository.js").createBlockRepository>,
  *   messages: MessageRepository,
+ *   pushQueue: ReturnType<typeof import("./records/pushQueueRepository.js").createPushQueueRepository>,
  *   archives: ReturnType<typeof import("./records/archiveRepository.js").createArchiveRepository>,
  *   makers: ReturnType<typeof import("./records/makerRepository.js").createMakerRepository>,
  *   work: WorkRepository,
@@ -138,6 +141,7 @@
  *   roomsMemory: ReturnType<typeof import("./records/roomsMemoryRepository.js").createRoomsMemoryRepository>,
  *   commonKnowledge: ReturnType<typeof import("./records/commonKnowledgeRepository.js").createCommonKnowledgeRepository>,
  *   githubRepos: GithubRepoRepository,
+ *   thoughts: ReturnType<typeof import("./records/thoughtRepository.js").createThoughtRepository>,
  *   readers: ModelReaders,
  *   rules: ChatRules,
  *   agent: { createRuns: Function, createSummaries: Function, createGoals: Function }

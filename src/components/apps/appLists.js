@@ -1,7 +1,7 @@
 // An app's lists with headings and swipe, and its Settings screens (D-165, D-168): the pure pieces the screen's parts use.
 
 /** The heading of rows with no value under their list's `groupBy`. */
-export const OTHER_HEADING = "Other";
+const OTHER_HEADING = "Other";
 
 /**
  * A list's rows under a heading per value (`headingOf(row)`, as words): the headings in the order their first rows

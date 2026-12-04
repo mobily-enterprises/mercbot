@@ -209,10 +209,7 @@ export const READS = {
     diff: async (key, args) => {
       need(args, "number");
       return (await call(key, `${repoPath(args.repo)}/pulls/${Number(args.number)}/files?per_page=50`)).map((file) => ({
-        file: file.filename,
-        status: file.status,
-        added: file.additions,
-        removed: file.deletions,
+        ...changedFile(file),
         patch: short(file.patch, 3000)
       }));
     },
@@ -358,6 +355,8 @@ const discussionNode = async (key, repo, number) => {
   ).repository.discussion.id;
 };
 const where = (args) => `${args.repo}${args.number ? `#${args.number}` : ""}`;
+/** An issue's or pull request's change in the words its state asks for: closing it, opening it again, or any other change. */
+const byState = (state, [closed, open, other]) => (state === "closed" ? closed : state === "open" ? open : other);
 
 // The event line's words for each kind of review sent.
 const REVIEWED = { approve: "Approved", request_changes: "Asked for changes on", comment: "Reviewed" };
@@ -406,12 +405,12 @@ export const CHANGES = {
     },
     issue_update: {
       need: ["number"],
-      say: (args) => `${args.state === "closed" ? "close" : args.state === "open" ? "reopen" : "change"} ${where(args)}`,
-      sends: seen("issue", (args) => `${args.state === "closed" ? "closing" : args.state === "open" ? "reopening" : "changing"} ${where(args)}`),
+      say: (args) => `${byState(args.state, ["close", "reopen", "change"])} ${where(args)}`,
+      sends: seen("issue", (args) => `${byState(args.state, ["closing", "reopening", "changing"])} ${where(args)}`),
       simulated: async (key, args) => {
         const issue = await current(key, args, "issues");
         return {
-          text: `${args.state === "closed" ? "Closed" : args.state === "open" ? "Reopened" : "Changed"} ${where(args)}: ${args.title ?? issue.title}`,
+          text: `${byState(args.state, ["Closed", "Reopened", "Changed"])} ${where(args)}: ${args.title ?? issue.title}`,
           link: issue.html_url
         };
       },
@@ -419,7 +418,7 @@ export const CHANGES = {
         const change = given({ title: args.title, body: args.body, state: args.state, assignees: args.assignees });
         const done = await call(key, `${repoPath(args.repo)}/issues/${Number(args.number)}`, patch(change));
         return {
-          text: `${args.state === "closed" ? "Closed" : args.state === "open" ? "Reopened" : "Changed"} ${where(args)}: ${done.title}`,
+          text: `${byState(args.state, ["Closed", "Reopened", "Changed"])} ${where(args)}: ${done.title}`,
           link: done.html_url
         };
       }
@@ -472,12 +471,13 @@ export const CHANGES = {
     },
     pr_update: {
       need: ["number"],
-      say: (args) => `${args.state === "closed" ? "close" : "change"} pull request ${where(args)}`,
-      sends: seen("pull request", (args) => `${args.state === "closed" ? "closing" : "changing"} pull request ${where(args)}`),
+      // A pull request is never reopened here: opening one again is a change like any other.
+      say: (args) => `${byState(args.state, ["close", "change", "change"])} pull request ${where(args)}`,
+      sends: seen("pull request", (args) => `${byState(args.state, ["closing", "changing", "changing"])} pull request ${where(args)}`),
       simulated: async (key, args) => {
         const pull = await current(key, args, "pulls");
         return {
-          text: `${args.state === "closed" ? "Closed" : "Changed"} pull request ${where(args)}: ${args.title ?? pull.title}`,
+          text: `${byState(args.state, ["Closed", "Changed", "Changed"])} pull request ${where(args)}: ${args.title ?? pull.title}`,
           link: pull.html_url
         };
       },
@@ -485,7 +485,7 @@ export const CHANGES = {
         const change = given({ title: args.title, body: args.body, state: args.state, base: args.base });
         const done = await call(key, `${repoPath(args.repo)}/pulls/${Number(args.number)}`, patch(change));
         return {
-          text: `${args.state === "closed" ? "Closed" : "Changed"} pull request ${where(args)}: ${done.title}`,
+          text: `${byState(args.state, ["Closed", "Changed", "Changed"])} pull request ${where(args)}: ${done.title}`,
           link: done.html_url
         };
       }

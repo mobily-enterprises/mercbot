@@ -25,14 +25,18 @@ const src = ref("");
 const height = ref(0);
 const problem = ref("");
 
+// The page's address; only the latest read's answer shows, so a page given meanwhile, or a reload, never shows the
+// read before it.
+let reading = 0;
 async function load() {
+  const read = ++reading;
   problem.value = "";
   src.value = "";
   try {
-    src.value = (await pagesApi.frame(props.botId, props.path, props.chatId)).src;
+    const { src: address } = await pagesApi.frame(props.botId, props.path, props.chatId);
+    if (read === reading) src.value = address;
   } catch (error) {
-    src.value = "";
-    problem.value = error?.status === 404 ? "This page isn't here any more." : "This page can't be shown right now.";
+    if (read === reading) problem.value = error?.status === 404 ? "This page isn't here any more." : "This page can't be shown right now.";
   }
 }
 

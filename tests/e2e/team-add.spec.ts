@@ -1,12 +1,5 @@
-import type { Locator, Page, TestInfo } from "@playwright/test";
-import { connectTestDb, expect, homeApi, openShell, shell, test, keepShot } from "./harness";
-
-/** What Add N bots says once they're added: each by name, and where they are (useNewBot.js). */
-function addedNote(body: { bots: Array<{ id: string, name: string }>, added: string[] }) {
-  const names = body.added.map((id) => body.bots.find((bot) => String(bot.id) === String(id))?.name);
-  const list = names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-  return `Added ${list}. ${names.length === 1 ? "It's" : "They're"} under Bots in the sidebar.`;
-}
+import type { Page } from "@playwright/test";
+import { addBotsShots, addedNote, answered, connectTestDb, expect, homeApi, keepShot, newHome, noApps, openShell, shell, test } from "./harness";
 
 // Add bots' A ready-made set (D-105, D-109) as a person meets it, on the Test Preview target, in a home of the test's
 // own. Bots' + (Add bots) opens on its two ways to choose; A ready-made set lists the sets under For home and life and
@@ -29,28 +22,7 @@ async function botNames(page: Page) {
   return bots.locator(".mb-row__name");
 }
 const appsRead = (page: Page) => page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/apps-templates"));
-const teamAdded = (page: Page) =>
-  page.waitForResponse((response) => response.request().method() === "POST" && /\/teams\/shop$/u.test(new URL(response.url()).pathname));
-
-/** Light, dark (transitions off), then light at phone width, 390 by 844, once the dialog fills the screen there. */
-async function shots(page: Page, testInfo: TestInfo, name: string, atPhone?: () => Promise<unknown>) {
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-    await keepShot(page, testInfo.outputPath(`${name}-${scheme}.png`));
-  }
-  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
-  const size = page.viewportSize();
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.locator(".mb-ctemp--phone")).toBeVisible();
-  await keepShot(page, testInfo.outputPath(`${name}-phone.png`));
-  await atPhone?.();
-  if (size) await page.setViewportSize(size);
-}
-
-/** Leaves every app a team screen offers to set up unticked (its apps already read). */
-async function noApps(dialog: Locator) {
-  for (const box of await dialog.getByRole("checkbox", { name: /^Also set up its .+ app/u }).all()) await box.uncheck();
-}
+const teamAdded = (page: Page) => answered(page, "POST", /\/teams\/shop$/u);
 
 /** Bots' + (Add bots) → A ready-made set: the list of sets. */
 async function openTeams(page: Page) {
@@ -65,13 +37,7 @@ test("A ready-made set adds the bots ticked to the home in the set's order, intr
   const knex = connectTestDb();
   let homeId = "";
   try {
-    const { csrfToken } = await (await page.request.get("/api/session")).json();
-    const made = await page.request.post("/api/workspaces", {
-      headers: { "csrf-token": csrfToken, "content-type": "application/vnd.api+json", accept: "application/vnd.api+json" },
-      data: JSON.stringify({ data: { type: "workspaces", attributes: { name: `Corner ${Date.now().toString(36)}` } } })
-    });
-    expect(made.ok(), await made.text()).toBe(true);
-    const slug = String((await made.json()).data.attributes.slug);
+    const { slug } = await newHome(page, `Corner ${Date.now().toString(36)}`);
     homeId = String((await knex("workspaces").where({ slug }).first()).id);
     // The person's welcome chat with Mercbot, as their first visit makes it, its welcome put aside for this test.
     const api = await homeApi(page, `/w/${slug}`);
@@ -87,14 +53,14 @@ test("A ready-made set adds the bots ticked to the home in the set's order, intr
     await expect(forHome.locator(".mb-team__choice strong")).toHaveText(["Busy household", "Personal life"]);
     await expect(forWork.locator(".mb-team__choice")).toHaveCount(10);
     await expect(forWork.getByRole("button", { name: /^Small shop/u })).toBeVisible();
-    await shots(page, testInfo, "add-a-team-list");
+    await addBotsShots(page, testInfo, "add-a-team-list");
 
     const shopApps = appsRead(page);
     await dialog.getByRole("button", { name: /^Small shop/u }).click();
     for (const botName of SHOP) await expect(dialog.getByRole("checkbox", { name: `Add ${botName}` })).toBeChecked();
     await expect(dialog.getByRole("button", { name: "Add 5 bots" })).toBeEnabled();
     await shopApps;
-    await shots(page, testInfo, "add-a-team-detail", async () => {
+    await addBotsShots(page, testInfo, "add-a-team-detail", async () => {
       const lastApp = dialog.getByRole("checkbox", { name: /^Also set up its .+ app/u }).last();
       await lastApp.scrollIntoViewIfNeeded();
       await expect(lastApp, "the last app box clears the foot").toBeInViewport({ ratio: 1 });
@@ -144,7 +110,7 @@ test("A ready-made set adds the bots ticked to the home in the set's order, intr
     await expect(again.getByText("Already in this home")).toHaveCount(3);
     await expect(again.getByRole("button", { name: "Add 2 bots" })).toBeEnabled();
     await againApps;
-    await shots(page, testInfo, "small-shop-again");
+    await addBotsShots(page, testInfo, "small-shop-again");
     await noApps(again);
     const rest = teamAdded(page);
     await again.getByRole("button", { name: "Add 2 bots" }).click();

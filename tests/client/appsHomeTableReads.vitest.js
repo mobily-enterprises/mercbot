@@ -1,6 +1,7 @@
 import { reactive, ref } from "vue";
 import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { promiseSteps } from "./settle.js";
 
 // BotApp Center's My data tab counts every table's records (GET /app-data/tables, one count per table on the server):
 // the page reads it when that tab is shown, not on every visit to the apps, and a change to an app (its name, its
@@ -41,39 +42,36 @@ vi.mock("../../src/components/apps/appsApi.js", () => ({
 }));
 
 const { default: AppsHome } = await import("../../src/components/apps/AppsHome.vue");
-const settle = async () => {
-  for (let tick = 0; tick < 10; tick += 1) await Promise.resolve();
-};
 
 describe("BotApp Center's tables and their counts", () => {
   it("are read when My data is shown, once, and again there only after a change to an app", async () => {
     Object.assign(calls, { lists: 0, tables: 0, retired: 0 });
     route.query = {};
     const page = bareMount(AppsHome);
-    await settle();
+    await promiseSteps();
     expect(calls).toEqual({ lists: 1, tables: 0, retired: 1 });
     expect(page.setup.state.apps.map((app) => app.slug)).toEqual(["shop"]);
 
     page.setup.tab = "data";
-    await settle();
+    await promiseSteps();
     expect(calls.tables).toBe(1);
     expect(page.setup.state.tables.map((table) => table.count)).toEqual([1]);
 
     // Back to the apps and to My data again: the tables already read are shown, not counted again.
     page.setup.tab = "apps";
-    await settle();
+    await promiseSteps();
     page.setup.tab = "data";
-    await settle();
+    await promiseSteps();
     expect(calls.tables).toBe(1);
 
     // An app renamed from its tile, on the apps: the apps are read again, the tables wait for My data.
     page.setup.tab = "apps";
-    await settle();
+    await promiseSteps();
     await page.setup.renamed("Store");
-    await settle();
+    await promiseSteps();
     expect(calls).toEqual({ lists: 2, tables: 1, retired: 2 });
     page.setup.tab = "data";
-    await settle();
+    await promiseSteps();
     expect(calls.tables).toBe(2);
     expect(page.setup.state.tables.map((table) => table.count)).toEqual([2]);
     page.unmount();
@@ -83,10 +81,10 @@ describe("BotApp Center's tables and their counts", () => {
     Object.assign(calls, { lists: 0, tables: 0, retired: 0 });
     route.query = { tab: "data" };
     const page = bareMount(AppsHome);
-    await settle();
+    await promiseSteps();
     expect(calls.tables).toBe(1);
     await page.setup.load();
-    await settle();
+    await promiseSteps();
     expect(calls.tables).toBe(2);
     page.unmount();
   });

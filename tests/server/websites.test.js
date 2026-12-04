@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import http from "node:http";
-import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { publicFetch } from "../../packages/account/src/server/publicAddress.js";
-import { createFileStore } from "../../packages/files/src/server/fileStore.js";
 import { createPages } from "../../packages/files/src/server/pages.js";
 import { checkAnswer } from "../../packages/websites/src/server/answerCheck.js";
 import { createFolderSite } from "../../packages/websites/src/server/folderSite.js";
@@ -14,22 +12,17 @@ import { markerFile } from "../../packages/websites/src/server/marker.js";
 import { registerWebsiteRoutes } from "../../packages/websites/src/server/websiteRoutes.js";
 import { __testables, createWebsites, websiteFoldersOn } from "../../packages/websites/src/server/websites.js";
 import { buildLoggerOptions } from "../../server/lib/loggerOptions.js";
+import { callRoute, registeredRoutes } from "../support/routeStandIn.mjs";
 import { startS3Bucket } from "../support/s3Bucket.mjs";
+import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
 
 const { baseUrlOf, placeFrom, slugOf, stillPublished } = __testables;
 
 // A home's own website (D-84), without a database: the copy a page is published as, a folder website's files, the
 // answer check against a local web server, what the person enters, and the routes' refusals.
 
-async function folder(context, prefix) {
-  const dir = await mkdtemp(path.join(os.tmpdir(), prefix));
-  context.after(() => rm(dir, { recursive: true, force: true }));
-  return dir;
-}
-
 async function pagesIn(context) {
-  const dir = await folder(context, "mb-site-pages-");
-  const store = createFileStore({ root: "", fallback: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  const store = fileStoreIn(await tempFolder(context, "mb-site-pages-"));
   const pages = createPages({ store, resources: { pageVersions: {} }, systemContext: () => ({}), env: {} });
   const page = { homeId: "1", botId: "2", path: "/files/bot/Pages/party.html" };
   const real = await store.resolve({ ...page, everyone: true }, page.path);
@@ -37,6 +30,33 @@ async function pagesIn(context) {
   await mkdir(files, { recursive: true });
   return { pages, page, real, files };
 }
+
+/** A stand-in S3 bucket "pages" (startS3Bucket's, with `options`) and the website at its "site" prefix. */
+async function s3Website(context, options = {}) {
+  const s3 = await startS3Bucket(context, { bucket: "pages", region: "us-east-1", ...options });
+  const site = createS3Site({ endpoint: s3.endpoint, region: "us-east-1", bucket: "pages", prefix: "site", accessKeyId: "GKtest", secretAccessKey: "test-secret" });
+  return { s3, site };
+}
+
+/** `count` files a page published before had in `s3`, beside its marker and index.html, and one another page has. */
+function leftovers(s3, count) {
+  for (let at = 0; at < count; at += 1) s3.objects.set(`site/party/party.files/old-${at}.png`, { body: Buffer.from("x"), etag: `"${at}"`, modified: new Date() });
+  s3.objects.set("site/other/index.html", { body: Buffer.from("other"), etag: "\"o\"", modified: new Date() });
+}
+
+/** A web server on this machine answering with `handler`, closed when the test ends: its address. */
+async function webServer(context, handler) {
+  const server = http.createServer(handler);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  context.after(() => new Promise((resolve) => {
+    server.close(resolve);
+    server.closeAllConnections();
+  }));
+  return server.address();
+}
+
+/** A stand-in for a website's records that notes, in `touched`, each thing asked of it. */
+const untouchable = (touched) => new Proxy({}, { get: (_target, name) => () => touched.push(name) });
 
 test("a published page is what its link shows, with the files of its folder it loads beside it", async (context) => {
   const { pages, page, real, files } = await pagesIn(context);
@@ -89,7 +109,7 @@ test("a published page carries at most what a save copies in", async (context) =
 });
 
 test("a folder website puts exactly the page's files at its own folder, replaces them, and takes them away", async (context) => {
-  const site = await folder(context, "mb-site-folder-");
+  const site = await tempFolder(context, "mb-site-folder-");
   const websiteSite = createFolderSite(site);
   await websiteSite.check();
   assert.deepEqual(await websiteSite.read("party"), { exists: false, marker: null });
@@ -115,7 +135,7 @@ test("a folder website puts exactly the page's files at its own folder, replaces
 });
 
 test("a folder website's write that fails for another reason says what failed and what to check next", async (context) => {
-  const site = await folder(context, "mb-site-failed-");
+  const site = await tempFolder(context, "mb-site-failed-");
   // A page whose file is also a folder: writing it fails with EISDIR, neither a missing folder nor a refused one.
   const failed = await createFolderSite(site).put("party", [
     { path: "x/index.html", type: "text/html", content: Buffer.from("a") },
@@ -129,8 +149,7 @@ test("a folder website's write that fails for another reason says what failed an
 });
 
 test("an S3 store's refusal of another kind says what it refused and what to do next", async (context) => {
-  const s3 = await startS3Bucket(context, { bucket: "pages", region: "us-east-1" });
-  const site = createS3Site({ endpoint: s3.endpoint, region: "us-east-1", bucket: "pages", prefix: "site", accessKeyId: "GKtest", secretAccessKey: "test-secret" });
+  const { s3, site } = await s3Website(context);
   // A store under load answers 503 SlowDown to every try.
   s3.failNext(10);
   const failed = await site.read("party").then(() => null, (error) => error);
@@ -142,15 +161,9 @@ test("an S3 store's refusal of another kind says what it refused and what to do 
 });
 
 test("an S3 website's leftover files go in as many delete requests for 3 as for 900, one per 1,000 keys, and the marker last", async (context) => {
-  const s3 = await startS3Bucket(context, { bucket: "pages", region: "us-east-1" });
-  const site = createS3Site({ endpoint: s3.endpoint, region: "us-east-1", bucket: "pages", prefix: "site", accessKeyId: "GKtest", secretAccessKey: "test-secret" });
+  const { s3, site } = await s3Website(context);
   const index = { path: "index.html", type: "text/html", content: Buffer.from("party") };
   const page = [markerFile("m-1"), index];
-  /** `count` files a page published before had, beside its marker and index.html, and one another page has. */
-  const leftovers = (count) => {
-    for (let at = 0; at < count; at += 1) s3.objects.set(`site/party/party.files/old-${at}.png`, { body: Buffer.from("x"), etag: `"${at}"`, modified: new Date() });
-    s3.objects.set("site/other/index.html", { body: Buffer.from("other"), etag: "\"o\"", modified: new Date() });
-  };
   /** The bucket requests `work` sends, by kind, in order of first use: lists, PUTs, batch deletes and single deletes. */
   const requests = async (work) => {
     const before = s3.requests.length;
@@ -164,24 +177,24 @@ test("an S3 website's leftover files go in as many delete requests for 3 as for 
   };
   const keys = () => [...s3.objects.keys()].sort();
 
-  leftovers(3);
+  leftovers(s3, 3);
   const few = await requests(() => site.put("party", page));
   assert.deepEqual(keys(), ["site/other/index.html", "site/party/.mercbot-page.json", "site/party/index.html"]);
-  leftovers(900);
+  leftovers(s3, 900);
   const many = await requests(() => site.put("party", page));
   assert.deepEqual(keys(), ["site/other/index.html", "site/party/.mercbot-page.json", "site/party/index.html"]);
   assert.deepEqual(few, { list: 1, PUT: 2, "delete many": 1 });
   assert.deepEqual(many, few, `3 leftover files took ${JSON.stringify(few)}, 900 took ${JSON.stringify(many)}`);
   // Past 1,000, a request per 1,000 keys: the bucket's list pages and DeleteObjects take no more.
-  leftovers(1500);
+  leftovers(s3, 1500);
   assert.deepEqual(await requests(() => site.put("party", page)), { list: 2, PUT: 2, "delete many": 2 });
 
   // Unpublished: every file but the marker in one request, then the marker alone, so a page cut short keeps it.
-  leftovers(3);
+  leftovers(s3, 3);
   const removedFew = await requests(() => site.remove("party"));
-  leftovers(900);
+  leftovers(s3, 900);
   await site.put("party", page);
-  leftovers(900);
+  leftovers(s3, 900);
   const removedMany = await requests(() => site.remove("party"));
   assert.deepEqual(keys(), ["site/other/index.html"]);
   assert.deepEqual(removedFew, { list: 1, "delete many": 1, DELETE: 1 });
@@ -193,8 +206,7 @@ test("an S3 website's leftover files go in as many delete requests for 3 as for 
 // marker first, so the place is the page's before anything else is there, and index.html last, so the page shows only
 // once its files are there.
 test("a page's files go up to an S3 website several at once, its marker first and index.html last", async (context) => {
-  const s3 = await startS3Bucket(context, { bucket: "pages", region: "us-east-1", latencyMs: 20 });
-  const site = createS3Site({ endpoint: s3.endpoint, region: "us-east-1", bucket: "pages", prefix: "site", accessKeyId: "GKtest", secretAccessKey: "test-secret" });
+  const { s3, site } = await s3Website(context, { latencyMs: 20 });
   const pictures = Array.from({ length: 40 }, (_file, at) => ({ path: `party.files/p-${at}.png`, type: "image/png", content: Buffer.from(`p${at}`) }));
   const index = { path: "index.html", type: "text/html", content: Buffer.from("party") };
   await site.put("party", [index, ...pictures, markerFile("m-1")]);
@@ -211,11 +223,9 @@ test("a page's files go up to an S3 website several at once, its marker first an
 // about it.
 for (const [refusal, title] of [["not-implemented", "501 NotImplemented"], ["md5", "a missing Content-MD5"]]) {
   test(`a store refusing the batch delete's checksum with ${title} has a website's leftovers deleted one by one`, async (context) => {
-    const s3 = await startS3Bucket(context, { bucket: "pages", region: "us-east-1", oldDeletes: refusal });
-    const site = createS3Site({ endpoint: s3.endpoint, region: "us-east-1", bucket: "pages", prefix: "site", accessKeyId: "GKtest", secretAccessKey: "test-secret" });
+    const { s3, site } = await s3Website(context, { oldDeletes: refusal });
     const page = [markerFile("m-1"), { path: "index.html", type: "text/html", content: Buffer.from("party") }];
-    for (let at = 0; at < 3; at += 1) s3.objects.set(`site/party/party.files/old-${at}.png`, { body: Buffer.from("x"), etag: `"${at}"`, modified: new Date() });
-    s3.objects.set("site/other/index.html", { body: Buffer.from("other"), etag: "\"o\"", modified: new Date() });
+    leftovers(s3, 3);
     const answered = (from) => s3.requests.slice(from).map((one) => [one.method === "POST" ? "delete many" : one.method, one.status]).filter(([kind]) => kind !== "GET");
 
     await site.put("party", page);
@@ -229,7 +239,7 @@ for (const [refusal, title] of [["not-implemented", "501 NotImplemented"], ["md5
 }
 
 test("the answer check says plainly when a published page doesn't answer at its address", async (context) => {
-  const server = http.createServer((request, response) => {
+  const { port } = await webServer(context, (request, response) => {
     if (request.url === "/pages/party/") {
       response.writeHead(200, { "content-type": "text/html" });
       response.end('<meta name="mercbot-published" content="stamp-2"><h1>Party</h1>');
@@ -241,12 +251,7 @@ test("the answer check says plainly when a published page doesn't answer at its 
       response.end("Not found");
     }
   });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  context.after(() => new Promise((resolve) => {
-    server.close(resolve);
-    server.closeAllConnections();
-  }));
-  const at = `http://127.0.0.1:${server.address().port}`;
+  const at = `http://127.0.0.1:${port}`;
   assert.deepEqual(await checkAnswer(`${at}/pages/party/`, "stamp-2"), { ok: true });
   const wrong = await checkAnswer(`${at}/wrong/party/`, "stamp-2");
   assert.deepEqual([wrong.ok, wrong.code, wrong.status], [false, "websites_check_status", 404]);
@@ -267,17 +272,11 @@ test("the answer check says plainly when a published page doesn't answer at its 
 // connects. A stand-in answers for a website on the internet that redirects; every other address goes to the guard.
 test("a website not set up by someone who runs the copy is read back only on the internet, redirects included", async (context) => {
   const asked = [];
-  const server = http.createServer((request, response) => {
+  const { port } = await webServer(context, (request, response) => {
     asked.push(request.url);
     response.writeHead(200, { "content-type": "text/html" });
     response.end('<meta name="mercbot-published" content="stamp-3"><h1>Party</h1>');
   });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  context.after(() => new Promise((resolve) => {
-    server.close(resolve);
-    server.closeAllConnections();
-  }));
-  const port = server.address().port;
   const here = `http://127.0.0.1:${port}/party/`;
   assert.deepEqual(await checkAnswer(here, "stamp-3"), { ok: true }, "one someone who runs the copy set up is read anywhere, as before");
   asked.length = 0;
@@ -358,7 +357,6 @@ test("a website with pages on it names them and says where each is unpublished b
 // computer is chosen only by the people who run this copy (D-59; a person's own copy's one person, D-81), before anything
 // else about the website is looked at.
 test("only the home's owners and admins set up the website and publish to it; anyone unpublishes; a folder is for whoever runs the copy", async () => {
-  const routes = new Map();
   const called = [];
   const looked = [];
   let runsIt = false;
@@ -366,7 +364,7 @@ test("only the home's owners and admins set up the website and publish to it; an
     called.push([name, args[0]]);
     return { website: null };
   };
-  registerWebsiteRoutes({ router: { register: (method, route, _options, handler) => routes.set(`${method} ${route}`, handler) } }, {
+  const routes = registeredRoutes((http) => registerWebsiteRoutes(http, {
     websites: { describe: record("describe"), save: record("save"), remove: record("remove"), state: record("state"), publish: record("publish"), unpublish: record("unpublish") },
     pages: { isPagePath: (given) => given.endsWith(".html") },
     directory: {
@@ -376,13 +374,11 @@ test("only the home's owners and admins set up the website and publish to it; an
       }
     },
     mayUseFolder: async () => runsIt
-  });
+  }));
   const manager = ["workspace.settings.update"];
   async function call(key, { permissions = [], body = {}, query = {}, botId = "12" } = {}) {
-    const answer = {};
-    const reply = { code: (status) => Object.assign(answer, { status }) && reply, send: (sent) => Object.assign(answer, { body: sent }) && reply };
     const request = { params: { botId }, body, query, permissions, user: { id: "7" }, workspace: { id: "3" }, callOptions: async () => ({}) };
-    await routes.get(key)(request, reply);
+    const answer = await callRoute(routes.get(key).handler, request);
     return { status: answer.status ?? 200, ...answer.body };
   }
   const SITE = "/api/w/:workspaceSlug/website";
@@ -410,9 +406,8 @@ test("only the home's owners and admins set up the website and publish to it; an
   assert.deepEqual(await call(`GET ${SITE}`, { permissions: manager }), { status: 200, website: null, canManage: true, canUseFolder: true }, "whoever runs the copy is offered a folder");
 
   const touched = [];
-  const untouchable = new Proxy({}, { get: (_target, name) => () => touched.push(name) });
   const service = (runsThisCopy) => createWebsites({
-    resources: { homeWebsites: untouchable, pagePublications: untouchable }, systemContext: () => ({}), env: {}, pages: {}, runsThisCopy
+    resources: { homeWebsites: untouchable(touched), pagePublications: untouchable(touched) }, systemContext: () => ({}), env: {}, pages: {}, runsThisCopy
   });
   const folderSite = { kind: "folder", folder: "/srv/www", baseUrl: "https://example.com/" };
   await assert.rejects(service(async () => false).save(folderSite, {}), {
@@ -441,9 +436,8 @@ test("with MERCBOT_WEBSITE_FOLDERS=off no website is a folder, even for whoever 
   for (const value of [undefined, "", "on", "true", "yes"]) assert.equal(websiteFoldersOn({ MERCBOT_WEBSITE_FOLDERS: value }), true, String(value));
 
   const touched = [];
-  const untouchable = new Proxy({}, { get: (_target, name) => () => touched.push(name) });
   const off = createWebsites({
-    resources: { homeWebsites: untouchable, pagePublications: untouchable }, systemContext: () => ({}), env: { MERCBOT_WEBSITE_FOLDERS: "off" },
+    resources: { homeWebsites: untouchable(touched), pagePublications: untouchable(touched) }, systemContext: () => ({}), env: { MERCBOT_WEBSITE_FOLDERS: "off" },
     pages: {}, runsThisCopy: async () => true
   });
   await assert.rejects(off.save({ kind: "folder", folder: "/srv/www", baseUrl: "https://example.com/" }, {}), {

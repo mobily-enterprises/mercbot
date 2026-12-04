@@ -7,16 +7,20 @@ import { theme } from "../../src/theme/index.js";
 // A component rendered with the app's Vuetify, as the person would see it, after `drive` has done with its own state
 // (setup's refs and functions) what the person or its reads would: a read started, a press, a reply. The client tests
 // compile components for the server, so a component's onMounted never runs here; `drive` starts what it would start.
+// The window is Vuetify's server default (0 wide, so a phone's) unless `clientWidth` (and `clientHeight`) size it, and
+// the page provides the component what `provide` holds (key: value).
 
 /**
  * @param {object} component
  * @param {Record<string, unknown>} [props]
  * @param {(setup: Record<string, any>) => unknown} [drive]
+ * @param {{ clientWidth?: number, clientHeight?: number, provide?: Record<string, unknown> }} [page]
  */
-export async function rendered(component, props = {}, drive = () => {}) {
+export async function rendered(component, props = {}, drive = () => {}, { clientWidth, clientHeight, provide = {} } = {}) {
   let setup = null;
   const app = createSSRApp({ render: () => h(component, props) });
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+  for (const [key, value] of Object.entries(provide)) app.provide(key, value);
+  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: clientWidth === undefined ? true : { clientWidth, clientHeight } }));
   app.mixin({
     async serverPrefetch() {
       if (this.$.type !== component) return;

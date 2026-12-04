@@ -111,7 +111,7 @@ const COMMANDS = computed(() => paletteCommands({ settingsSections: props.settin
 const found = computed(() => paletteEntries({
   needle: query.value.trim().toLowerCase(),
   me: props.me,
-  chats: [...props.chats, ...archivedFound.value.filter((found) => !props.chats.some((chat) => chat.id === found.id))],
+  chats: [...props.chats, ...archivedFound.value.filter((archived) => !props.chats.some((chat) => chat.id === archived.id))],
   bots: props.bots,
   people: props.people,
   commands: COMMANDS.value,

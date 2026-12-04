@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import test from "node:test";
 import { z } from "zod";
+import { cleanupStack } from "../support/cleanupStack.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
@@ -30,33 +31,32 @@ const MANAGE = ["workspace.settings.update"];
  */
 async function setup(context, { members = 0 } = {}) {
   const knex = await connectTestDatabase();
+  const cleanup = cleanupStack(context);
+  cleanup.after(() => knex.destroy());
   const sedna = await startFakeSedna();
+  cleanup.after(() => sedna.close());
   const made = { homeId: "", ids: [] };
   /** The home and its people gone, so another home's Pat can sign in with the same address. */
   const clear = async () => {
     if (made.homeId) await knex("workspaces").where({ id: made.homeId }).del();
     if (made.ids.length) await knex("users").whereIn("id", made.ids).del();
   };
-  context.after(async () => {
-    await clear();
-    await knex.destroy();
-    await sedna.close();
-  });
+  cleanup.after(clear);
   const stamp = `${process.pid}${randomBytes(3).toString("hex")}`;
   const people = [{ name: "pat", email: "pat@acme.example" }, ...Array.from({ length: members }, (_, at) => ({ name: `m${at}`, email: `m${at}-${stamp}@home.example` }))];
   const rows = await knex("users").insert(people.map(({ name, email }) => ({
     auth_provider: "test", auth_provider_user_sid: `${name}-${stamp}`, email, username: `${name}${stamp}`, display_name: name
   }))).returning("id");
-  const ids = rows.map((row) => String(row.id ?? row));
+  const ids = rows.map((row) => String(row.id));
   made.ids = ids;
   const [pat] = ids;
   const [home] = await knex("workspaces").insert({ slug: `pace-${stamp}`, name: "Shipping", owner_user_id: pat, is_personal: false }).returning("id");
-  const homeId = String(home.id ?? home);
+  const homeId = String(home.id);
   made.homeId = homeId;
   await knex("workspace_memberships").insert(ids.map((id, at) => ({ workspace_id: homeId, user_id: id, role_sid: at ? "member" : "owner", status: "active" })));
   const [account] = await knex("plugin_accounts").insert({ user_id: pat, workspace_id: homeId, plugin_id: "sedna", name: "" }).returning("*");
 
-  const { profiles, memberships, features } = await ownedHandles(knex, context, { "mercbot.integrations": INTEGRATIONS_OWNS });
+  const { profiles, memberships, features } = await ownedHandles(knex, cleanup, { "mercbot.integrations": INTEGRATIONS_OWNS });
   const { resources, systemContext } = features["mercbot.integrations"];
   const accounts = createAccounts({ pluginAccounts: resources.pluginAccounts, systemContext });
   const catalogue = (await loadCatalogue()).filter((entry) => entry.id === "sedna");

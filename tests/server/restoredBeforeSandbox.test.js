@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
 import test from "node:test";
 import { createComputerManager } from "../../packages/computer/src/server/computerManager.js";
 import { program } from "../../packages/computer/src/server/desktop.js";
 import { testServerEnv } from "../support/testEnv.mjs";
+import { tempFolder } from "../support/tempFolder.mjs";
 
 // D-19, found 30 Nov with real gVisor: the desktop's sandbox shows Chrome the profile folder it was given as the sandbox
 // started. A wake that put the saved browser in place after that (the newest saved profile unpacked in place of the
@@ -16,8 +14,7 @@ import { testServerEnv } from "../support/testEnv.mjs";
 const XVFB = process.env.MERCBOT_XVFB || program(process.env, "Xvfb");
 
 test("a wake puts the saved browser in place before the sandbox that shows it to Chrome starts", { skip: XVFB ? false : "Xvfb isn't installed" }, async (context) => {
-  const dataDir = await mkdtemp(path.join(os.tmpdir(), "mb-restore-first-"));
-  context.after(() => rm(dataDir, { recursive: true, force: true }));
+  const dataDir = await tempFolder(context, "mb-restore-first-");
   const done = [];
   const manager = createComputerManager({
     env: { ...testServerEnv(), MERCBOT_XVFB: XVFB },

@@ -2,6 +2,7 @@ import { effectScope } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useOpenApps } from "../../src/components/apps/useOpenApps.js";
 import { usePinnedApps } from "../../src/components/apps/usePinnedApps.js";
+import { nextTurn } from "./settle.js";
 
 // The sidebar reads the home's apps, and the bar keeps only the open apps the home has (D-202). A read takes time: an
 // app made and opened while it ran isn't in its answer, and stays open all the same. The apps routes are a stand-in
@@ -17,7 +18,6 @@ vi.mock("../../src/components/apps/appsApi.js", () => ({
 
 const app = (slug) => ({ slug, name: slug });
 // The read's answer taken in (Date alone is the test's, so a real timer still runs).
-const answered = () => new Promise((resolve) => setTimeout(resolve));
 const openSlugs = () => useOpenApps("casa").state.apps.map((each) => each.slug);
 
 describe("the sidebar's read of the home's apps", () => {
@@ -42,7 +42,7 @@ describe("the sidebar's read of the home's apps", () => {
     vi.setSystemTime(3000);
     useOpenApps("casa").open(app("trips"));
     reads[0](["crm"]);
-    await answered();
+    await nextTurn();
     expect(openSlugs()).toEqual(["crm", "trips"]);
     expect(useOpenApps("casa").state.active).toBe("trips");
   });
@@ -53,7 +53,7 @@ describe("the sidebar's read of the home's apps", () => {
     vi.setSystemTime(2000);
     effectScope().run(() => usePinnedApps({ appChats: () => [] }));
     reads[0](["crm"]);
-    await answered();
+    await nextTurn();
     expect(openSlugs()).toEqual(["crm"]);
     expect(useOpenApps("casa").state.active).toBe("");
   });

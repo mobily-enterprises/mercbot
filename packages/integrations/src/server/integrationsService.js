@@ -2,9 +2,11 @@ import { resolveActorId } from "@jskit-ai/kernel/server/actions/actionContributo
 import { retryLostInsertRace } from "@jskit-ai/database-runtime/shared";
 import { passedOn, resolveUserScopeValue, resolveWorkspaceScopeValue } from "@jskit-ai/resource-runtime/server";
 import { personName } from "@local/homes/server/personName";
+import { likeLiteral } from "@local/account/like-literal";
 import { IntegrationsError } from "./accounts.js";
 import { PACES, paceOf } from "./appRequests.js";
 import { resultText } from "./connector.js";
+import { managesHome } from "@local/account/manages-home";
 
 /**
  * The search entries plugin_actions_off's owns entry adds: the action a switch is for.
@@ -16,8 +18,6 @@ export const ACTION_SWITCH_FILTERS = Object.freeze({
 /** A skill the call names that isn't there: deleted meanwhile, often from another tab still showing it. */
 const SKILL_GONE = "That skill isn't there any more: it was deleted, perhaps in another tab.";
 
-/** A LIKE pattern's text taken literally: its wildcards and the escape character escaped. */
-const literally = (text) => text.replace(/[\\%_]/gu, "\\$&");
 
 /**
  * user_skills filters beyond its `search: true` fields.
@@ -39,8 +39,8 @@ export const SKILL_FILTERS = Object.freeze({
     applyFilter(query, typed, { column }) {
       const text = String(typed).trim().toLowerCase();
       if (!text) return;
-      if (text.length > 2) query.whereRaw("lower(??) like ?", [column("name"), `${literally(text)}%`]);
-      else query.whereRaw("lower(?? || ' ' || ??) like ?", [column("name"), column("description"), `%${literally(text)}%`]);
+      if (text.length > 2) query.whereRaw("lower(??) like ?", [column("name"), `${likeLiteral(text)}%`]);
+      else query.whereRaw("lower(?? || ' ' || ??) like ?", [column("name"), column("description"), `%${likeLiteral(text)}%`]);
     }
   }
 });
@@ -263,7 +263,7 @@ export function createIntegrationsService({ resources, accounts, catalogue, conn
    * @param {Array<{ userId: string }>} appAccounts the home's accounts of the app
    */
   function mayRemoveApp(mark, appAccounts, options) {
-    if (accounts.managesHome(options)) return true;
+    if (managesHome(options.context)) return true;
     const person = String(accounts.personOf(options) ?? "");
     return Boolean(person) && String(mark?.userId ?? "") === person && appAccounts.every((found) => found.userId === person);
   }
@@ -297,7 +297,7 @@ export function createIntegrationsService({ resources, accounts, catalogue, conn
    * admins add it, and adding it makes the home's account, which still needs its credentials, unless the home has one.
    */
   async function installForHome(entry, options) {
-    if (!accounts.managesHome(options)) throw homeAppForbidden(entry);
+    if (!managesHome(options.context)) throw homeAppForbidden(entry);
     await retryLostInsertRace(options, () => homePlugins.withTransaction(passedOn(options), async (txOptions) => {
       await addToHome(entry, txOptions);
       const [account] = await accounts.reachable(txOptions, { filters: { pluginId: entry.id } });
@@ -336,7 +336,7 @@ export function createIntegrationsService({ resources, accounts, catalogue, conn
    */
   async function addAccount(pluginId, label, options) {
     const entry = plugin(pluginId);
-    if (entry.credentials?.home && !accounts.managesHome(options)) throw homeAppForbidden(entry);
+    if (entry.credentials?.home && !managesHome(options.context)) throw homeAppForbidden(entry);
     const name = String(label || "").trim().slice(0, 80);
     const add = async (txOptions) => {
       if (!name && entry.credentials?.home) {
@@ -472,7 +472,7 @@ export function createIntegrationsService({ resources, accounts, catalogue, conn
    * bots in every chat (403 otherwise).
    */
   async function switchAction(pluginId, actionId, enabled, options) {
-    if (!accounts.managesHome(options)) {
+    if (!managesHome(options.context)) {
       throw new IntegrationsError(403, "Only the home's owners and admins can switch an app's actions on or off.", { code: "integrations_actions_forbidden" });
     }
     const entry = plugin(pluginId);

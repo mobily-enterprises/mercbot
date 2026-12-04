@@ -1,12 +1,8 @@
-import { createSSRApp, h } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it } from "vitest";
-import { theme } from "../../src/theme/index.js";
 import { APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
 import AppNode from "../../src/components/apps/AppNode.vue";
 import { SWIPE_THRESHOLD, groupRows, navigationParts, swipeMove } from "../../src/components/apps/appLists.js";
+import { rendered } from "./ssrRendered.js";
 
 // Lists with headings and swipe, and an app's Settings (D-165).
 describe("a list's headings", () => {
@@ -95,10 +91,7 @@ describe("a list of how often things run out", () => {
       evaluate: (value) => String(value).replace(/^=/u, ""),
       queryTable: () => null
     };
-    const app = createSSRApp({ render: () => h(AppNode, { node: { type: "table", rows: "=data.often", columns: [] }, path: "content/0" }) });
-    app.provide(APP_SCREEN_KEY, runtime);
-    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-    return renderToString(app);
+    return (await rendered(AppNode, { node: { type: "table", rows: "=data.often", columns: [] }, path: "content/0" }, undefined, { provide: { [APP_SCREEN_KEY]: runtime } })).html;
   }
 
   it("says when there were more groups than it shows", async () => {

@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { checkApp } from "../../packages/apps/src/shared/check.js";
 import { checkStyle } from "../../packages/apps/src/server/appStyle.js";
+import { field } from "../support/appFields.mjs";
 
 // The Material 3 rules the save check holds every app to, beyond D-167's and D-170's (D-170, amended): what a part is
 // for, one main action a screen, the search bar for search only, and the platform's own layout left to the platform.
 // Each refusal says what to do instead.
-const field = (id, key, type, options = {}) => ({ id, key, label: key, type, options, obsolete: false });
 const tables = [{ id: "t_items", key: "items", label: "Items", obsolete: false, fields: [field("f_name", "name", "text", { required: true }), field("f_qty", "qty", "number"), field("f_aisle", "aisle", "text"), field("f_price", "price", "money"), field("f_bought", "bought_on", "date"), field("f_done", "done", "yesno")] }];
 const open = [{ go: { screen: "item", params: { id: "=row.id" } } }];
 const app = (content, { publicList = false, state = null } = {}) => ({

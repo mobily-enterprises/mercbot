@@ -1,10 +1,7 @@
-import { createSSRApp, h, nextTick, ref } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
+import { nextTick, ref } from "vue";
 import { describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
 import { bareMount } from "./bareMount.js";
+import { rendered } from "./ssrRendered.js";
 
 // A settings dropdown (Theme, Language, Main bot…) chosen with the keyboard alone: the arrows move through the options,
 // Home and End go to the first and last, Enter chooses, Escape closes without choosing; focus goes back to the
@@ -104,14 +101,9 @@ describe("a settings dropdown by keyboard", () => {
   });
 
   it("names its list and options for a screen reader, the one it's at as the list's active option", async () => {
-    const app = createSSRApp({ render: () => h(MercbotSettingsSelect, { options: OPTIONS, label: "Theme", modelValue: "light" }) });
-    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-    app.mixin({
-      serverPrefetch() {
-        if (this.$.type === MercbotSettingsSelect) this.$.setupState.open = true;
-      }
+    const { html } = await rendered(MercbotSettingsSelect, { options: OPTIONS, label: "Theme", modelValue: "light" }, (select) => {
+      select.open = true;
     });
-    const html = (await renderToString(app)).replace(/ data-v-[0-9a-f]+/gu, "");
     const list = /<ul[^>]*role="listbox"[^>]*>/u.exec(html)?.[0] || "";
     expect(list).toContain('tabindex="0"');
     expect(list).toContain('aria-label="Theme"');

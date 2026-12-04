@@ -4,6 +4,7 @@ import { createVuetify } from "vuetify";
 import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
+import { nextTurn } from "./settle.js";
 
 // A bot's Resume (D-108) and a routine's switch on its card pressed twice while the first request runs are sent once.
 // Resume is asked from a direct chat's banner or from the bot's card: either way the bot is resumed once, and both
@@ -35,7 +36,6 @@ afterEach(() => {
   resumingBots.clear();
 });
 
-const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 async function rendered(component, props) {
   const app = createSSRApp({ render: () => h(component, props) });
   app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
@@ -71,14 +71,14 @@ describe("a routine's switch on a bot's card pressed twice", () => {
     const card = useBotRoutines({
       bot: () => ({ id: "7" }), chat: () => ({ id: "9" }), tab: ref("details"), news: () => null, onEdit: () => {}, onFailure: () => {}, onNotify: () => {}
     });
-    await settled();
+    await nextTurn();
     const routine = card.routines.value[0];
     card.toggleRoutine(routine);
     card.toggleRoutine(card.routines.value[0]);
     expect(sent.switches.map((entry) => [entry.id, entry.enabled])).toEqual([["r1", false]]);
     expect([...card.switchingRoutines.value]).toEqual(["r1"]);
     sent.switches[0].resolve({ routine: { ...routine, enabled: false } });
-    await settled();
+    await nextTurn();
     expect([...card.switchingRoutines.value]).toEqual([]);
     card.toggleRoutine(card.routines.value[0]);
     expect(sent.switches.map((entry) => [entry.id, entry.enabled])).toEqual([["r1", false], ["r1", true]]);

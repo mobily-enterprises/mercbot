@@ -2,10 +2,11 @@
 // and naming the next; the page waits the step's delay, then asks the server to advance. A step waiting on a card
 // (ask-name, home-for, home-people) moves when it's answered, or on when the person types instead.
 import { retryLostInsertRace } from "@jskit-ai/database-runtime/shared";
-import { hasPermission } from "@jskit-ai/kernel/shared/support";
+import { managesHome } from "@local/account/manages-home";
 import { passedOn } from "@jskit-ai/resource-core/shared/callOptions";
 import { BotsError } from "./botsError.js";
 import { cloudShape } from "./botRows.js";
+import { listInWords } from "@local/account/list-in-words";
 import { greetingWith, templateOf } from "./botTemplate.js";
 import { writeFirstQuestion, writeGreeting } from "./botWriting.js";
 import { isModelFailure, modelFailure } from "./modelFailures.js";
@@ -214,9 +215,6 @@ export const ONBOARDING_STEPS = {
   }
 };
 
-/** Whether the caller is one of the home's owners and admins, who decide whether others will use it. */
-const managesHome = (options) => hasPermission(options?.context?.permissions || [], "workspace.settings.update");
-
 // Steps waiting on a card, which typing instead moves on to "about".
 const WAITING = new Set(["ask-name", "home-for", "home-people"]);
 
@@ -288,7 +286,7 @@ export function createOnboarding({ records, chats, model, meter, notices, worksp
   /** Whether the welcome chat should still ask what the home is for: while it has no bot but its main one. */
   const offersBots = async (bot, options) => Boolean(bot.is_main) && !(await newBots.anyBesidesMain(options));
   /** Whether it should still ask if anyone else will use the home: of an owner or admin, while it has no everyone chat. */
-  const asksPeople = async (bot, options) => Boolean(bot.is_main) && managesHome(options) && !(await store.everyoneChat(options));
+  const asksPeople = async (bot, options) => Boolean(bot.is_main) && managesHome(options?.context) && !(await store.everyoneChat(options));
   /** Whether the person has met a main bot in another home, so this home's welcome is the short one (D-238). */
   const returning = (bot, options) => (bot.is_main
     ? records.makers.metMainBotElsewhere(personOf(options), homeOf(options), {
@@ -417,7 +415,7 @@ export function createOnboarding({ records, chats, model, meter, notices, worksp
     if (purpose === "home-people") {
       if (chat.onboarding_step === "home-people") await store.moveOnboarding(chat.id, "home-people", "about", txOptions);
       const bot = await scriptOf(chat, txOptions);
-      if (picks[0] === WITH_OTHERS && bot?.is_main && managesHome(txOptions)) {
+      if (picks[0] === WITH_OTHERS && bot?.is_main && managesHome(txOptions?.context)) {
         const home = await workspaces.findById(homeOf(txOptions), passedOn(txOptions));
         await store.makeEveryoneChat({ title: String(home?.name || "Everyone").slice(0, 80), bots: [String(bot.id)] }, txOptions);
       }
@@ -435,14 +433,12 @@ export function createOnboarding({ records, chats, model, meter, notices, worksp
     const main = await bots.main(txOptions);
     if (!main || !added.length) return null;
     const chat = await store.direct(main.id, txOptions);
-    const names = added.map((bot) => bot.name);
-    const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
     await messages.append(chat.id, [{
       kind: "text",
       role: "bot",
       authorBotId: String(main.id),
       body: {
-        text: `Your home's new bots are here: ${list}. Start a chat with ${added.length === 1 ? "it" : "one of them"} whenever you like.`,
+        text: `Your home's new bots are here: ${listInWords(added.map((bot) => bot.name))}. Start a chat with ${added.length === 1 ? "it" : "one of them"} whenever you like.`,
         team: added.map((bot) => ({ botId: String(bot.id), name: bot.name, color: bot.color, shape: cloudShape(bot.shape) }))
       }
     }], txOptions);

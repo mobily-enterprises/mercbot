@@ -31,7 +31,7 @@ test("a person's bots and apps across their homes, each home's public apps and i
   const homes = [];
   for (const name of ["first", "second", "third"]) {
     const [row] = await knex("workspaces").insert({ slug: `across-${name}-${stamp}`, name, owner_user_id: maker, is_personal: false }).returning("id");
-    homes.push(String(row.id ?? row));
+    homes.push(String(row.id));
   }
   const [first, second, third] = homes;
   context.after(async () => {
@@ -110,7 +110,7 @@ test("the chats a person is in, in a few homes, latest activity first, without t
   const homes = [];
   for (const name of ["first", "second", "elsewhere"]) {
     const [row] = await knex("workspaces").insert({ slug: `talks-${name}-${stamp}`, name, owner_user_id: person, is_personal: false }).returning("id");
-    homes.push(String(row.id ?? row));
+    homes.push(String(row.id));
   }
   const [first, second, elsewhere] = homes;
   context.after(async () => {

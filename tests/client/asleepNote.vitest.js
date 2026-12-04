@@ -30,7 +30,7 @@ describe("asleepNotes", () => {
   it("notes the sleeping bot once, under the first message of the person's that calls no bot", () => {
     const messages = [mine(1, 0, "<@bot:7> hi"), twiddle(2, 1), mine(3, 10, "and Sunday?"), mine(4, 40, "and Monday?"), mine(5, 41, "and Tuesday?")];
     expect([...asleepNotes(chat, messages, "1")]).toEqual([["4", "Twiddle"]]);
-    expect([...asleepNotes(chat, messages, "2")]).toEqual([], "not under another person's messages");
+    expect([...asleepNotes(chat, messages, "2")], "not under another person's messages").toEqual([]);
     expect([...asleepNotes({ ...chat, botsJoinIn: true }, messages, "1")]).toEqual([]);
   });
 

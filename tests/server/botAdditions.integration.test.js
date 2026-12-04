@@ -7,6 +7,7 @@ import { testBot, testHome } from "./testHome.js";
 import { serviceDoubles, turnDoubles } from "../support/botDoubles.mjs";
 import { memberOptions, startBotRecords } from "../support/botRecords.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
+import { cleanupStack } from "../support/cleanupStack.mjs";
 
 // A bot's additions (D-98, D-95's instructions before them), written in its Details panel or by the bot on a card the
 // person approves, and its template, changed in Details. Its name, additions and template are changed only by the bot's
@@ -17,6 +18,8 @@ const NOT_FOUND = { statusCode: 404, code: "bots_bot_not_found", message: "Bot n
 
 async function setup(context) {
   const knex = await connectTestDatabase();
+  const cleanup = cleanupStack(context);
+  cleanup.after(() => knex.destroy());
   const pat = (await knex("users").first()).id;
   const stamp = Date.now();
   const person = (name) => ({ auth_provider: "test", auth_provider_user_sid: `${name}-${stamp}`, email: `${name}-${stamp}@example.com`, username: `${name}${stamp}`, display_name: name });
@@ -33,15 +36,14 @@ async function setup(context) {
   const scratch = await testBot(knex, pat, { name: `Scratch ${stamp}`, library_template: "general" });
   // The chats a test seeds besides the bots' direct ones, deleted before the connection closes.
   const chats = [];
-  context.after(async () => {
+  cleanup.after(async () => {
     await knex("conversations").whereIn("id", chats).del();
     await knex("bots").whereIn("id", [bot.id, scratch.id]).del();
     await knex("workspace_memberships").whereIn("user_id", [kim.id, ada.id, sam.id]).del();
     await knex("workspaces").where({ id: elsewhere.id }).del();
     await knex("users").whereIn("id", [kim.id, ada.id, sam.id]).del();
-    await knex.destroy();
   });
-  const records = await startBotRecords(knex, context);
+  const records = await startBotRecords(knex, cleanup);
   const bots = createBotsService(serviceDoubles({ knex, records, approvals: { decide: async () => "allow" } }));
   const as = (userId, { home = homeId, manages = false } = {}) =>
     memberOptions({ userId, homeId: home, role: manages ? "admin" : "member", permissions: manages ? ["workspace.settings.update"] : [] });

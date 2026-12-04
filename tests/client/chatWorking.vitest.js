@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { chatsApi } from "../../src/components/mercbot/chatsApi.js";
 import { useChatEvents } from "../../src/components/mercbot/useChatEvents.js";
 import { useChatWork } from "../../src/components/mercbot/useChatWork.js";
+import { FakeEvents } from "./fakeEvents.js";
+import { nextTurn } from "./settle.js";
 
 // A bot working in a chat shows on everyone's status line (R9), not only the asker's: the server tells each person in
 // the chat ("working" events, chatSeats.js tell), and a page that didn't ask shows the asker's general wording, with
@@ -17,20 +19,6 @@ vi.mock("../../src/components/mercbot/homesApi.js", async () => {
   return { homeChanges: vueRef(0), useHomes: () => ({ current: vueRef(null), load: async () => {} }) };
 });
 
-class FakeEvents {
-  static opened = [];
-  constructor() {
-    this.handlers = new Map();
-    FakeEvents.opened.push(this);
-  }
-  addEventListener(type, handler) {
-    this.handlers.set(type, handler);
-  }
-  close() {}
-  send(type, data) {
-    return this.handlers.get(type)({ data: JSON.stringify(data) });
-  }
-}
 vi.stubGlobal("EventSource", FakeEvents);
 
 /**
@@ -68,7 +56,6 @@ function pageIn({ chats = null } = {}) {
 
 /** What each page shows: its status line and the faces of the bots working. */
 const shown = (pages) => pages.map((page) => [page.line(), page.faces()]);
-const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 /** Chat 4 as the server reads it, its bot 7 working on `step` ({ status, at }) or, with null, not. */
 const chatWith = (step) => ({ id: "4", bots: [{ botId: "7", working: step }] });
 const AT = (seconds) => new Date(Date.UTC(2026, 10, 29, 10, 0, seconds)).toISOString();
@@ -153,7 +140,7 @@ describe("every tab of everyone in the chat follows the bot's current step (R9)"
     const page = pageIn();
     const reconnect = async () => {
       page.events.send("open");
-      await flush();
+      await nextTurn();
     };
     page.events.send("open");
     page.working("7", true, "Opening facebook.com…", AT(2));
@@ -176,14 +163,14 @@ describe("every tab of everyone in the chat follows the bot's current step (R9)"
     page.events.send("messages", { chatId: "4" });
     page.working("7", false);
     answer({ chat: chatWith({ status: "Writing the reply…", at: AT(80) }) });
-    await flush();
+    await nextTurn();
     expect(shown([page])).toEqual([["", []]]);
 
     // A new turn: a read that answers an older step than the one heard leaves the line on the newer.
     page.working("7", true, "Opening example.org…", AT(95));
     chatsApi.get.mockResolvedValueOnce({ chat: chatWith({ status: "Thinking it over…", at: AT(90) }) });
     page.events.send("chat", { chatId: "4", change: "renamed" });
-    await flush();
+    await nextTurn();
     expect(shown([page])).toEqual([["Opening example.org…", ["7"]]]);
   });
 });

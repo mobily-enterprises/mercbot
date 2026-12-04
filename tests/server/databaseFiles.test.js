@@ -1,21 +1,19 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { readFile, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
-import { DB, createFileStore } from "../../packages/files/src/server/fileStore.js";
+import { DB } from "../../packages/files/src/server/fileStore.js";
+import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
 
 // Database files (D-130): the files and pictures a home's records hold, at a fixed place per table, record and field
 // under /files/db. Only the records' own writes put a file there (writeRecordFile) or take one away (removeRecordFile);
 // a person, a bot's file tools or anyone else reads and copies them, and is refused moving, renaming, deleting,
 // writing or making folders there, so a record's link never breaks.
 async function store(context) {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mercbot-db-files-"));
-  context.after(() => rm(dir, { recursive: true, force: true }));
-  const made = createFileStore({ root: "", fallback: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  const dir = await tempFolder(context, "mercbot-db-files-");
   const source = path.join(dir, "poster.png");
   await writeFile(source, "picture bytes");
-  return { dir, store: made, source };
+  return { dir, store: fileStoreIn(dir), source };
 }
 
 const protectedRefusal = (error) => error.statusCode === 403 && error.code === "files_db_protected";

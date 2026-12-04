@@ -10,6 +10,7 @@ import { BotRecordsFeature } from "../../packages/bots/src/server/records/BotRec
 import { COMPUTER_OWNS } from "../../packages/computer/src/server/ComputerFeature.js";
 import { FILES_OWNS } from "../../packages/files/src/server/FilesFeature.js";
 import { INTEGRATIONS_OWNS } from "../../packages/integrations/src/server/IntegrationsFeature.js";
+import { keepingHandles } from "./keepingHandles.mjs";
 import { requestContextOptions } from "./requestContextOptions.mjs";
 import { testFeatureEnv } from "./testEnv.mjs";
 
@@ -31,18 +32,16 @@ async function started(knex, context, { features, requires, inputs = {} }) {
   return capabilities;
 }
 
-/** `feature` as defined, keeping the handles the resource runtime gives it in `kept.handles`. */
-function keepingHandles(feature, kept) {
-  return Object.freeze({
-    ...feature,
-    setup(dependencies, setupContext) {
-      const runtime = dependencies.resourceRuntime;
-      const resourceRuntime = new Proxy({}, {
-        get: (_target, name) => (name === "own" ? async (featureId, owns, options) => (kept.handles = await runtime.own(featureId, owns, options)) : runtime[name])
-      });
-      return feature.setup({ ...dependencies, resourceRuntime }, setupContext);
-    }
+/** The bots' records, stopped when the test ends, with their own handles (by resource name) and the runtime's resources. */
+async function recordsKeepingHandles(knex, context) {
+  const kept = {};
+  const { capabilities, resources, stop } = await startTestFeatures({
+    knex,
+    features: [keepingHandles(BotRecordsFeature, kept), ...OWNERS.slice(1)],
+    requires: { records: "mercbot.bots.records" }
   });
+  context.after(stop);
+  return { records: capabilities.records, handles: kept.handles, resources };
 }
 
 /**
@@ -80,15 +79,9 @@ export async function startBotRecordsWithAccount(knex, context, env = testFeatur
  * @param {{ after: (work: () => unknown) => void }} context the test's context, for its cleanup
  */
 export async function startBotRecordsForChecks(knex, context) {
-  const kept = {};
-  const { capabilities, resources, stop } = await startTestFeatures({
-    knex,
-    features: [keepingHandles(BotRecordsFeature, kept), ...OWNERS.slice(1)],
-    requires: { records: "mercbot.bots.records" }
-  });
-  context.after(stop);
+  const { records, handles, resources } = await recordsKeepingHandles(knex, context);
   const systemContext = resources.declareSystemScope("tests.bots", "seed and read back the bots tests' homes");
-  return { records: capabilities.records, handles: kept.handles, systemContext };
+  return { records, handles, systemContext };
 }
 
 /**
@@ -100,19 +93,13 @@ export async function startBotRecordsForChecks(knex, context) {
  * @param {{ after: (work: () => unknown) => void }} context the test's context, for its cleanup
  */
 export async function startChatRecords(knex, context) {
-  const kept = {};
-  const { capabilities, resources, stop } = await startTestFeatures({
-    knex,
-    features: [keepingHandles(BotRecordsFeature, kept), ...OWNERS.slice(1)],
-    requires: { records: "mercbot.bots.records" }
-  });
-  context.after(stop);
-  const requires = { records: capabilities.records };
+  const { records, handles, resources } = await recordsKeepingHandles(knex, context);
+  const requires = { records };
   const computer = await resources.own("mercbot.computer", COMPUTER_OWNS, { requires });
   const integrations = await resources.own("mercbot.integrations", INTEGRATIONS_OWNS, { requires });
   const files = await resources.own("mercbot.files", FILES_OWNS, { requires });
   const systemContext = resources.declareSystemScope("tests.chats", "seed and read back the chat privacy tests' homes");
-  return { records: capabilities.records, handles: kept.handles, computer, files, integrations, systemContext };
+  return { records, handles, computer, files, integrations, systemContext };
 }
 
 /**

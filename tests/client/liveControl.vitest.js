@@ -8,14 +8,20 @@ vi.mock("../../src/components/mercbot/computerApi.js", () => ({ computerApi: api
 vi.mock("../../src/components/mercbot/chatsApi.js", () => ({ chatsApi: {} }));
 const { useLiveView } = await import("../../src/components/mercbot/useLiveView.js");
 
+/** The live view as the chat panel makes it, Chef leading chat 9 and any failure thrown; `parts` replaces any of it. */
+const liveView = (parts = {}) => useLiveView({
+  store: { appendMessages: () => {}, updateChat: () => {} },
+  work: { setWork: () => {}, requestReply: async () => {} },
+  chatBotFace: () => ({ name: "Chef" }),
+  chatLeader: () => ({ id: "7", name: "Chef" }),
+  reportFailure: (text, error) => { throw error || new Error(text); },
+  ...parts
+});
+/** A live view whose failures are said into `said`, with nothing to set working. */
+const liveSaying = (said) => liveView({ store: { appendMessages: () => {} }, work: {}, reportFailure: (text) => said.push(text) });
+
 async function inControl() {
-  const live = useLiveView({
-    store: { appendMessages: () => {}, updateChat: () => {} },
-    work: { setWork: () => {}, requestReply: async () => {} },
-    chatBotFace: () => ({ name: "Chef" }),
-    chatLeader: () => ({ id: "7", name: "Chef" }),
-    reportFailure: (text, error) => { throw error || new Error(text); }
-  });
+  const live = liveView();
   await live.takeOver({ chatId: "9" });
   return live;
 }
@@ -24,13 +30,7 @@ describe("a take-over the server refuses", () => {
   // Someone else having it never refuses (computerControl.js takes it from them); a computer that didn't start does.
   it("says what the server said, and stays watching", async () => {
     const said = [];
-    const live = useLiveView({
-      store: { appendMessages: () => {} },
-      work: {},
-      chatBotFace: () => ({ name: "Chef" }),
-      chatLeader: () => ({ id: "7", name: "Chef" }),
-      reportFailure: (text) => said.push(text)
-    });
+    const live = liveSaying(said);
     const takeOver = api.takeOver;
     api.takeOver = async () => {
       throw Object.assign(new Error("This chat's computer couldn't start. Try again in a minute."), { status: 409, code: "computer_not_started" });
@@ -47,13 +47,6 @@ describe("a take-over the server refuses", () => {
 describe("a refusal of the chat's computer", () => {
   // The server says why it refused (an archived chat, a busy computer): the person reads its words, not "Try again".
   const archived = () => Object.assign(new Error("This chat is archived. Unarchive it to continue."), { status: 409, code: "bots_chat_archived" });
-  const liveSaying = (said) => useLiveView({
-    store: { appendMessages: () => {} },
-    work: {},
-    chatBotFace: () => ({ name: "Chef" }),
-    chatLeader: () => ({ id: "7", name: "Chef" }),
-    reportFailure: (text) => said.push(text)
-  });
 
   it("says what the server said for a take-over and a hand-back", async () => {
     const said = [];
@@ -145,7 +138,7 @@ describe("a chat's computer minimised, and one open at a time", () => {
 });
 
 describe("the bot a live view speaks of", () => {
-  const live = () => useLiveView({
+  const live = () => liveView({
     store: { appendMessages: () => {} },
     work: {},
     chatBotFace: (chatId, botId) => ({ id: botId, name: botId === "8" ? "Shopper" : "Chef" }),
@@ -182,13 +175,7 @@ describe("settling a hand-over card", () => {
     const handedBack = [];
     const handBack = api.handBack;
     api.handBack = async (chatId) => { handedBack.push(chatId); return { messages: [] }; };
-    const live = useLiveView({
-      store: { appendMessages: () => {}, updateChat: () => {} },
-      work: { setWork: () => {}, requestReply: async () => {} },
-      chatBotFace: () => ({ name: "Chef" }),
-      chatLeader: () => ({ id: "7", name: "Chef" }),
-      reportFailure: (text, error) => { throw error || new Error(text); }
-    });
+    const live = liveView();
     return { live, settled, handedBack, restore: () => { api.handBack = handBack; } };
   }
 
@@ -220,13 +207,7 @@ describe("stopping a lesson", () => {
     const { chatsApi } = await import("../../src/components/mercbot/chatsApi.js");
     const stops = [];
     chatsApi.teachStop = async (chatId, botId) => { stops.push([chatId, botId]); return { messages: [] }; };
-    const live = useLiveView({
-      store: { appendMessages: () => {} },
-      work: { setWork: () => {} },
-      chatBotFace: () => ({ name: "Chef" }),
-      chatLeader: () => null,
-      reportFailure: (text, error) => { throw error || new Error(text); }
-    });
+    const live = liveView({ store: { appendMessages: () => {} }, work: { setWork: () => {} }, chatLeader: () => null });
     live.teach({ botId: "8", chatId: "9" });
     await Promise.all([live.finishTeaching(), live.finishTeaching()]);
     expect(stops).toEqual([["9", "8"]]);

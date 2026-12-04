@@ -190,8 +190,7 @@
   margin-top: 12px;
 }
 
-/* A category's filter chip, as Vuetify's chips are drawn here (docs/ui-style.md, section 6: 8px corners), and as the other
-   filter chips (Recurring tasks') show the one chosen: outlined, and on secondary-container when chosen. */
+/* Reached by keyboard: the shared focus ring (docs/ui-style.md, section 10). */
 .mb-apps-modal__summary:focus-visible,
 .mb-apps-modal__clear:focus-visible,
 .mb-apps-modal__result:focus-visible,

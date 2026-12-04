@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { resolveAuditActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
-import { seedChat } from "../support/chatFixtures.mjs";
+import { seedChat, seedMessage } from "../support/chatFixtures.mjs";
 import { memberOptions, startBotRecordsWithAccount } from "../support/botRecords.mjs";
 import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
 
@@ -142,7 +142,6 @@ test("a card that names nobody is answered only in a person's own chat with its 
   const as = (person) => kit.as(person, made.homeId);
   const question = { question: "Which day suits?", options: ["Monday", "Tuesday"], multi: false, chosen: null };
   const { id: room } = await seedChat(kit.knex, { homeId: made.homeId, kind: "private", people: [pat, kim], bots: [ada] });
-  const { seedMessage } = await import("../support/chatFixtures.mjs");
   const inRoom = await seedMessage(kit.knex, { homeId: made.homeId, chatId: room, kind: "choice", botId: ada, body: question });
   for (const person of [pat, kim]) {
     await assert.rejects(kit.turns.chat.answerChoice(room, inRoom, ["Monday"], as(person)), { statusCode: 403, code: "bots_card_not_yours" });

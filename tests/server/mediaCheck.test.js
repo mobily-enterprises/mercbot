@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
 import test from "node:test";
@@ -11,6 +10,7 @@ import { FilesError, createFileStore } from "../../packages/files/src/server/fil
 import { retryAfter } from "../../packages/files/src/server/mediaChecks.js";
 import { profilePictureDriver } from "../../packages/files/src/server/profilePictures.js";
 import { writeUpload } from "../../packages/files/src/server/uploadedFile.js";
+import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
 
 // A copy built on Mercbot may check every picture and video before it's kept or sent (D-90): what a file is comes from
 // its own first bytes; only pictures and videos reach the checker; a checker that fails counts as "unavailable"; and a
@@ -154,12 +154,6 @@ test("a check that can't be made is tried again after a minute, twice as long ea
   assert.deepEqual([1, 2, 3, 4, 5, 6, 10].map(retryAfter), [60, 120, 240, 480, 960, 1800, 1800]);
 });
 
-async function tempFolder(t) {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-media-test-"));
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
-  return dir;
-}
-
 /** An upload as the multipart reader streams it: `chunks`, and `truncated` once it stopped at the limit. */
 const uploaded = (chunks, truncated = false) => Object.assign(Readable.from(chunks), { truncated });
 const ITEM = Object.freeze({
@@ -169,7 +163,7 @@ const ITEM = Object.freeze({
 const refusalOf = (promise) => promise.then(() => "kept", (error) => (error instanceof FilesError ? [error.statusCode, error.code, error.message] : error));
 
 test("an upload that's a picture or video is read whole and checked before anything is written", async (t) => {
-  const dir = await tempFolder(t);
+  const dir = await tempFolder(t, "mercbot-media-test-");
   const target = (name) => path.join(dir, "Uploads", name);
   const big = Buffer.concat([PNG, Buffer.alloc(5000, 7)]);
   // Without a checker, and for any other file with one, it's written as it comes.
@@ -210,7 +204,7 @@ test("an upload that's a picture or video is read whole and checked before anyth
 });
 
 test("a new profile picture is checked before it's written: one not allowed isn't kept", async (t) => {
-  const dir = await tempFolder(t);
+  const dir = await tempFolder(t, "mercbot-media-test-");
   await fs.writeFile(path.join(dir, ".mercbot-files"), "");
   const store = createFileStore({ root: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
   const earlier = { getItemRaw: async () => null, removeItem: async () => {} };
@@ -228,7 +222,7 @@ test("a new profile picture is checked before it's written: one not allowed isn'
 });
 
 test("a copy's private folder is beside the store's own, for this server's user alone, and only while the volume is there", async (t) => {
-  const dir = await tempFolder(t);
+  const dir = await tempFolder(t, "mercbot-media-test-");
   await fs.writeFile(path.join(dir, ".mercbot-files"), "");
   const store = createFileStore({ root: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
   const folder = await store.privateFolder("kept-records");
@@ -244,9 +238,7 @@ test("a copy's private folder is beside the store's own, for this server's user 
 });
 
 test("every file a command may have written is found for its check, however many and wherever, hidden ones too", async (t) => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mb-changed-since-"));
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
-  const store = createFileStore({ root: "", fallback: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  const store = fileStoreIn(await tempFolder(t, "mb-changed-since-"));
   // A Public chat's place, where a command writes in all three folders.
   const place = store.placeFor({ homeId: "11", chatId: "12", chatKind: "public", botId: "13" });
   await store.prepare(place);

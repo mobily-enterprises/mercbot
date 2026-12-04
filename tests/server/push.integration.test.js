@@ -22,6 +22,8 @@ const knex = await connectTestDatabase();
 after(() => knex.destroy());
 
 const SECRET = "push-integration-test-only-secret";
+/** A browser's keys for its push subscription, as PushManager gives them. */
+const KEYS = Object.freeze({ p256dh: `B${"x".repeat(86)}`, auth: "abcdefghijklmnop" });
 
 /** People of their own (Anna, Ben and `extra` more) in a home of their own with a bot, cleaned up after the test. */
 async function home(context, extra = 0) {
@@ -64,7 +66,7 @@ let endpoints = 0;
 /** A browser's push subscription, as PushManager gives it. */
 const subscription = (label = "Phone") => ({
   endpoint: `https://fcm.googleapis.com/fcm/send/${randomBytes(6).toString("hex")}-${(endpoints += 1)}`,
-  keys: { p256dh: `B${"x".repeat(86)}`, auth: "abcdefghijklmnop" },
+  keys: KEYS,
   label
 });
 
@@ -124,13 +126,12 @@ test("a person's notification settings and devices are their own, and what's wro
 test("a browser whose notification service Mercbot can't send to, and a device already removed, say so and what to do", async (context) => {
   const { anna } = await home(context);
   const push = await startPush(context);
-  const keys = { p256dh: `B${"x".repeat(86)}`, auth: "abcdefghijklmnop" };
-  await assert.rejects(push.addDevice(anna, { endpoint: "https://push.other-browser.example/send/abc", keys }), {
+  await assert.rejects(push.addDevice(anna, { endpoint: "https://push.other-browser.example/send/abc", keys: KEYS }), {
     statusCode: 400,
     code: "account_push_endpoint",
     message: "This browser's notification service isn't one Mercbot can send to. Turn notifications on in Chrome, Edge, Firefox or Safari."
   });
-  const [device] = (await push.addDevice(anna, { endpoint: "https://fcm.googleapis.com/fcm/send/removed-twice", keys })).devices;
+  const [device] = (await push.addDevice(anna, { endpoint: "https://fcm.googleapis.com/fcm/send/removed-twice", keys: KEYS })).devices;
   await push.removeDevice(anna, device.id);
   await assert.rejects(push.removeDevice(anna, device.id), {
     statusCode: 404,
@@ -160,7 +161,7 @@ test("forgetting this browser's device takes its push address alone, the same st
   const counts = [];
   for (const size of [1, 200]) {
     const endpoints = Array.from({ length: size }, () => subscription().endpoint);
-    await knex("push_devices").insert(endpoints.map((endpoint) => ({ user_id: anna, endpoint, p256dh: `B${"x".repeat(86)}`, auth: "abcdefghijklmnop", failures: 0 })));
+    await knex("push_devices").insert(endpoints.map((endpoint) => ({ user_id: anna, endpoint, ...KEYS, failures: 0 })));
     counts.push(await queriesDuring(knex, () => push.forgetDevice(anna, endpoints[size - 1])));
   }
   assert.equal(counts[1], counts[0], `the same statements at 1 device and at 200 (${counts.join(", ")})`);
@@ -169,7 +170,6 @@ test("forgetting this browser's device takes its push address alone, the same st
 test("a device's push address is a known push service's, a non-object body is refused, and a label is one line", async (context) => {
   const { anna, ben } = await home(context);
   const push = await startPush(context);
-  const keys = { p256dh: `B${"x".repeat(86)}`, auth: "abcdefghijklmnop" };
   // The server POSTs to a device's address when it sends: never to one inside its own network, or anyone else's.
   for (const endpoint of [
     "https://127.0.0.1:3001/api/health",
@@ -180,7 +180,7 @@ test("a device's push address is a known push service's, a non-object body is re
     "https://fcm.googleapis.com:8443/fcm/send/x",
     "https://user:secret@fcm.googleapis.com/fcm/send/x"
   ]) {
-    await assert.rejects(push.addDevice(anna, { endpoint, keys }), { statusCode: 400, code: "account_push_endpoint" }, endpoint);
+    await assert.rejects(push.addDevice(anna, { endpoint, keys: KEYS }), { statusCode: 400, code: "account_push_endpoint" }, endpoint);
   }
   for (const endpoint of [
     "https://fcm.googleapis.com/fcm/send/abc",
@@ -188,26 +188,26 @@ test("a device's push address is a known push service's, a non-object body is re
     "https://web.push.apple.com/abc",
     "https://wns2-par02p.notify.windows.com/w/?token=abc"
   ]) {
-    await push.addDevice(anna, { endpoint, keys });
+    await push.addDevice(anna, { endpoint, keys: KEYS });
   }
   assert.equal((await push.mine(anna)).devices.length, 4, "Chrome's, Firefox's, Safari's and Edge's push services are taken");
 
   // Someone else's device can't be taken by its address alone: only the same browser (the same keys) moves to them.
   const annas = "https://fcm.googleapis.com/fcm/send/annas-phone";
-  await push.addDevice(anna, { endpoint: annas, keys });
+  await push.addDevice(anna, { endpoint: annas, keys: KEYS });
   await assert.rejects(push.addDevice(ben, { endpoint: annas, keys: { p256dh: `C${"y".repeat(86)}`, auth: "zzzzzzzzzzzzzzzz" } }), {
     statusCode: 409,
     code: "account_push_device_taken"
   });
   assert.ok((await push.mine(anna)).devices.some((device) => device.endpoint === annas), "Anna keeps her phone");
-  await push.addDevice(ben, { endpoint: annas, keys });
+  await push.addDevice(ben, { endpoint: annas, keys: KEYS });
   assert.ok((await push.mine(ben)).devices.some((device) => device.endpoint === annas), "signed in as Ben on that browser, it's his");
 
   for (const body of ["hello", 42, ["results"], true]) {
     await assert.rejects(push.saveSettings(anna, body), { statusCode: 400, code: "account_push_setting" }, JSON.stringify(body));
     await assert.rejects(push.addDevice(anna, body), { statusCode: 400 }, JSON.stringify(body));
   }
-  const labelled = await push.addDevice(anna, { endpoint: "https://fcm.googleapis.com/fcm/send/labelled", keys, label: "Phone\nAPP_ENV=production\u0007" });
+  const labelled = await push.addDevice(anna, { endpoint: "https://fcm.googleapis.com/fcm/send/labelled", keys: KEYS, label: "Phone\nAPP_ENV=production\u0007" });
   assert.equal(labelled.devices.find((device) => device.endpoint.endsWith("/labelled")).label, "Phone APP_ENV=production");
 });
 
@@ -243,13 +243,23 @@ test("only production sends; a device the push service says is gone is forgotten
   assert.equal(Number((await knex("push_devices").where({ endpoint: flaky.endpoint }).first()).failures), 1);
   assert.ok((await knex("push_devices").where({ endpoint: fine.endpoint }).first()).last_sent_at, "a send is remembered");
   // A device kept before addresses were checked, inside the server's own network: never called, and forgotten.
-  await knex("push_devices").insert({ user_id: anna, endpoint: "https://127.0.0.1:3001/api/health", p256dh: `B${"x".repeat(86)}`, auth: "abcdefghijklmnop" });
+  await knex("push_devices").insert({ user_id: anna, endpoint: "https://127.0.0.1:3001/api/health", ...KEYS });
   calls.length = 0;
   await live.send([note(anna)]);
   assert.deepEqual(calls.filter((call) => call.target.endpoint.includes("127.0.0.1")), [], "no request inside the network");
   assert.equal(await knex("push_devices").where({ endpoint: "https://127.0.0.1:3001/api/health" }).first(), undefined, "and the device is forgotten");
   for (let attempt = 1; attempt < 4; attempt += 1) await live.send([note(anna)]);
   assert.equal(await knex("push_devices").where({ endpoint: flaky.endpoint }).first(), undefined, "five failures in a row and it's forgotten");
+});
+
+/** A notification waiting in the queue: due now, or (`due` false) in a minute. */
+const queuedNote = (homeId, userId, chatId, messageId, { kind = "messages", due = true } = {}) => ({
+  workspace_id: homeId,
+  user_id: userId,
+  chat_id: chatId,
+  kind,
+  message_id: messageId,
+  send_after: knex.raw(due ? "now() - interval '1 second'" : "now() + interval '1 minute'")
 });
 
 /** The bots' records and the account's push on one database, with the sweep built over them. */
@@ -397,17 +407,9 @@ test("folding takes every one of a person's notifications for the chat, however 
     { userId: anna, body: { text: "Pine?" } },
     { userId: anna, body: { text: "Garden" } }
   ] });
-  const row = (userId, chatId, messageId, due) => ({
-    workspace_id: homeId,
-    user_id: userId,
-    chat_id: chatId,
-    kind: "messages",
-    message_id: messageId,
-    send_after: knex.raw(due ? "now() - interval '1 second'" : "now() + interval '1 minute'")
-  });
   // Ben in the garden, not due: 1,000 of them, older than anything else, beside the due people's own.
-  await knex("push_queue").insert(Array.from({ length: 1000 }, () => row(ben, garden.id, other, false)));
-  await knex("push_queue").insert([row(ben, kitchen.id, older, true), row(anna, garden.id, other, true), row(ben, kitchen.id, newer, false)]);
+  await knex("push_queue").insert(Array.from({ length: 1000 }, () => queuedNote(homeId, ben, garden.id, other, { due: false })));
+  await knex("push_queue").insert([queuedNote(homeId, ben, kitchen.id, older), queuedNote(homeId, anna, garden.id, other), queuedNote(homeId, ben, kitchen.id, newer, { due: false })]);
   await knex("chat_people").whereIn("conversation_id", [kitchen.id, garden.id]).update({ unread: true });
 
   // The places read for them are the due people's own: Ben's in the kitchen and Anna's in the garden.
@@ -474,14 +476,7 @@ test("a sweep sends everything due, however much: 250 due notifications go in on
   const chat = await seedChat(knex, { homeId, kind: "private", title: "Everyone", people, bots: [botId] });
   const [message] = await seedMessages(knex, { homeId, chatId: chat.id, rows: [{ botId, body: { text: "Results" } }] });
   await knex("chat_people").where({ conversation_id: chat.id }).update({ unread: true });
-  await knex("push_queue").insert(people.map((userId) => ({
-    workspace_id: homeId,
-    user_id: userId,
-    chat_id: chat.id,
-    kind: "results",
-    message_id: message,
-    send_after: knex.raw("now() - interval '1 second'")
-  })));
+  await knex("push_queue").insert(people.map((userId) => queuedNote(homeId, userId, chat.id, message, { kind: "results" })));
   assert.equal(await sweep.sweepOnce(), 250);
   assert.equal(new Set(sent.map((note) => note.userId)).size, 250);
   assert.equal(Number((await knex("push_queue").where({ workspace_id: homeId }).count("* as n").first()).n), 0, "nothing due is left for later");
@@ -499,14 +494,7 @@ test("a notification's unread count is the person's unread chats in its own home
     await seedChat(knex, { homeId: elsewhere.homeId, kind: "private", title: `Other ${index}`, people: [elsewhere.anna, here.ben] });
   }
   await knex("chat_people").whereIn("workspace_id", [here.homeId, elsewhere.homeId]).where({ user_id: here.ben }).update({ unread: true });
-  await knex("push_queue").insert({
-    workspace_id: here.homeId,
-    user_id: here.ben,
-    chat_id: plans.id,
-    kind: "messages",
-    message_id: message,
-    send_after: knex.raw("now() - interval '1 second'")
-  });
+  await knex("push_queue").insert(queuedNote(here.homeId, here.ben, plans.id, message));
   assert.equal(await sweep.sweepOnce(), 1);
   assert.equal(sent[0].payload.unread, 1, "this home's one unread chat");
 });
@@ -520,14 +508,7 @@ test("a notification's unread count leaves a muted chat out, as the open app doe
   // Ben has news in both chats, and muted the quiet one: the open app's icon counts only Plans.
   await knex("chat_people").where({ workspace_id: homeId, user_id: ben }).update({ unread: true });
   await knex("chat_people").where({ conversation_id: quiet.id, user_id: ben }).update({ muted: true });
-  await knex("push_queue").insert({
-    workspace_id: homeId,
-    user_id: ben,
-    chat_id: plans.id,
-    kind: "messages",
-    message_id: message,
-    send_after: knex.raw("now() - interval '1 second'")
-  });
+  await knex("push_queue").insert(queuedNote(homeId, ben, plans.id, message));
   assert.equal(await sweep.sweepOnce(), 1);
   assert.equal(sent[0].payload.unread, 1, "Plans, not the muted chat");
 });
@@ -536,7 +517,7 @@ test("the database refuses what the notification tables must never hold", async 
   const { homeId, anna, botId } = await home(context);
   const chat = await seedChat(knex, { homeId, kind: "private", title: "Plans", people: [anna], bots: [botId] });
   const [message] = await seedMessages(knex, { homeId, chatId: chat.id, rows: [{ botId, body: { text: "Hi" } }] });
-  const device = { user_id: anna, endpoint: "https://fcm.googleapis.com/fcm/send/constraints", p256dh: `B${"x".repeat(86)}`, auth: "abcdefghijklmnop" };
+  const device = { user_id: anna, endpoint: "https://fcm.googleapis.com/fcm/send/constraints", ...KEYS };
   const queued = { workspace_id: homeId, user_id: anna, chat_id: chat.id, kind: "messages", message_id: message, send_after: new Date() };
   const refused = async (table, row, constraint) => {
     await assert.rejects(knex(table).insert(row), (error) => error.constraint === constraint, `${table}: ${constraint}`);
@@ -554,4 +535,12 @@ test("the database refuses what the notification tables must never hold", async 
   await knex("push_queue").insert(queued);
   await knex("conversations").where({ id: chat.id }).del();
   assert.equal(await knex("push_queue").where({ user_id: anna }).first(), undefined);
+  const [gone] = (await knex("users").insert({
+    auth_provider: "test", auth_provider_user_sid: `push-gone-${message}`, email: `push-gone-${message}@example.com`, username: `pushgone${message}`, display_name: "Gone"
+  }).returning("id")).map((row) => String(row.id));
+  await knex("push_devices").insert({ ...device, user_id: gone, endpoint: "https://fcm.googleapis.com/fcm/send/person-gone" });
+  await knex("push_settings").insert({ user_id: gone });
+  await knex("users").where({ id: gone }).del();
+  assert.equal(await knex("push_devices").where({ user_id: gone }).first(), undefined, "a person deleted takes their devices");
+  assert.equal(await knex("push_settings").where({ user_id: gone }).first(), undefined, "and their settings");
 });

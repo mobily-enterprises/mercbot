@@ -40,6 +40,11 @@ test("the Kitchen, from the update that starts it to Pantry's answer", async (co
   const query = (screen, name, extra = {}) => runtime.query(ctx, { slug, version: "live", screen, query: name, ...extra });
   const things = async () => (await query("kitchen", "things")).records;
   const ids = Object.fromEntries((await registry.loadTables(options)).flatMap((table) => table.fields.map((field) => [`${table.key}.${field.key}`, field.id])));
+  /** What Pantry, the app's bot, is answered when it calls the app's kitchen tool: its rows. */
+  const pantryKitchen = async () => {
+    const bot = buildAppTools({ apps: capability, directory: { findBot: async () => ({ name: "Pantry" }) }, call: options, botId: "1", chatBotId: null, userId, isBuilder: false, appSlug: slug, after: [], attempted: [], via: null });
+    return JSON.parse((await bot.appCall.execute({ tool: "kitchen", input: {} }, {})).result.split("\n")[1]);
+  };
 
   await context.test("an update takes what was bought before the Kitchen as used up, once", async () => {
     const old = [await make("shopping_purchases", { item: milk.id, amount: 1, bought_on: daysFrom(-30) }), await make("shopping_purchases", { item: bread.id, amount: 1, bought_on: daysFrom(-3) })];
@@ -84,9 +89,7 @@ test("the Kitchen, from the update that starts it to Pantry's answer", async (co
     assert.deepEqual((await query("kitchen", "first")).records.map((row) => row.item), ["Bread"]);
     // An item's page shows only its own things in the kitchen.
     assert.deepEqual((await query("item", "kitchen", { params: { id: bread.id } })).records.map((row) => [row.item, row.left]), [["Bread", 1]]);
-    const bot = buildAppTools({ apps: capability, directory: { findBot: async () => ({ name: "Pantry" }) }, call: options, botId: "1", chatBotId: null, userId, isBuilder: false, appSlug: slug, after: [], attempted: [], via: null });
-    const answer = await bot.appCall.execute({ tool: "kitchen", input: {} }, {});
-    assert.deepEqual(JSON.parse(answer.result.split("\n")[1]), screen);
+    assert.deepEqual(await pantryKitchen(), screen);
   });
 
   const MORE = "More is in the kitchen than this: shown are the 100 longest there and the 100 opened and the 100 bought most lately. Mark what's used up and the rest show.";
@@ -145,8 +148,7 @@ test("the Kitchen, from the update that starts it to Pantry's answer", async (co
     assert.equal(shown.length, 201);
     assert.deepEqual(shown.slice(0, 2).map((row) => [row.item, row.state, row.left]), [["Bread", "Open", 1], ["Jam", "Open", 1]]);
     assert.ok(shown.some((row) => row.item === "Milk"), "Milk, bought today");
-    const bot = buildAppTools({ apps: capability, directory: { findBot: async () => ({ name: "Pantry" }) }, call: options, botId: "1", chatBotId: null, userId, isBuilder: false, appSlug: slug, after: [], attempted: [], via: null });
-    const answer = JSON.parse((await bot.appCall.execute({ tool: "kitchen", input: {} }, {})).result.split("\n")[1]);
+    const answer = await pantryKitchen();
     assert.deepEqual(answer.slice(0, 2).map((row) => row.item), ["Bread", "Jam"]);
     // The 100 that go off soonest, so the answer fits a bot's, and a last row saying there's more.
     assert.equal(answer.length, 101);

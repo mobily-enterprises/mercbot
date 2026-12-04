@@ -123,7 +123,6 @@ describe("a card's answer", () => {
 describe("a request between bots' Cancel", () => {
   it("is sent once when it's pressed again before the first is back", async () => {
     const { made, failures } = actions();
-    api.cancelRequest.mockReset();
     let done;
     api.cancelRequest.mockImplementation(() => new Promise((resolve) => { done = resolve; }));
     const first = made.cancelRequest("3");
@@ -135,7 +134,6 @@ describe("a request between bots' Cancel", () => {
 
   it("tells the card when it failed, so it can be pressed again", async () => {
     const { made } = actions();
-    api.cancelRequest.mockReset();
     api.cancelRequest.mockRejectedValueOnce(offline());
     const failed = [];
     await made.cancelRequest("3", () => failed.push("3"));

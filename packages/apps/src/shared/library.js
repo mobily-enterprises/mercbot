@@ -1,4 +1,4 @@
-import { isObject } from "./definitions.js";
+import { formFieldKey, isObject } from "./definitions.js";
 import { isRollup } from "./calculated.js";
 import { isFormula } from "./formulas.js";
 import { expandLines } from "./lines.js";
@@ -461,7 +461,7 @@ function recordParts(node, at, { table, screen, data, tail, free, remember, titl
     return remember({ type: "field", ...shown, ...(icon === undefined ? {} : { icon }), ...(entry.always ? {} : { hideEmpty: true }) }, `${at}.fields[${index}]`);
   });
   if (rows.length) parts.push(remember({ type: "grid", columns: 2, content: rows }, `${at}.fields`));
-  const shownFields = listed(node.fields).map((item) => (typeof item === "string" ? item : item?.field)).filter((key) => key && typing(table).includes(key));
+  const shownFields = listed(node.fields).map(formFieldKey).filter((key) => key && typing(table).includes(key));
   const editable = Array.isArray(node.edit) ? node.edit : shownFields;
   // Its own actions first, in the bar, their formulas over the shown record; then Edit and Remove.
   const over = (value) => (value === "=row" ? record : read(value));
@@ -552,7 +552,6 @@ export function pieceFor(node, screen) {
   return piece;
 }
 
-/** A path inside the part a piece stands for, under the piece's own name for the setting ("subtitle" is "supporting"). */
 /** The path the save check names a part at: the piece's, for a part a piece stands for, noting its renamed settings. */
 export function pieceAt(node, path, pieceNames) {
   const origin = PIECE_ORIGINS.get(node);
@@ -560,6 +559,7 @@ export function pieceAt(node, path, pieceNames) {
   return origin?.path ?? path;
 }
 
+/** A path inside the part a piece stands for, under the piece's own name for the setting ("subtitle" is "supporting"). */
 export function pieceNamed(path, pieceNames) {
   for (const { path: at, renames } of pieceNames) {
     const rest = path.startsWith(`${at}.`) ? path.slice(at.length + 1) : null;

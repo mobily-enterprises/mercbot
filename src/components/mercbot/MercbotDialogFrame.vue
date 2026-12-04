@@ -20,6 +20,8 @@ const props = defineProps({
 });
 const emit = defineEmits(["close", "submit"]);
 useReturnFocus(() => props.open);
+// A phone, by usePhone.js's rule, read here rather than through it: the frame is in every page's first load (JSKIT's
+// own dialogs use it), which takes no module it can do without (firstLoadImports.vitest.js).
 const display = useDisplay();
 const phone = computed(() => display.width.value < 600);
 const titleId = useId();

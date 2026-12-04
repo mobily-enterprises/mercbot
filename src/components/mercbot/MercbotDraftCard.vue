@@ -1,5 +1,6 @@
 <script setup>
 import { ref } from "vue";
+import MercbotPill from "./MercbotPill.vue";
 
 // A message the bot wrote for the person to send as themselves: an
 // editable card with From, In reply to, To and Cc, sent only by Send (or by telling the bot to).
@@ -87,10 +88,10 @@ function discard() {
         </v-menu>
         <span class="mb-draft__spacer" />
         <button type="button" class="mb-draft__discard" :aria-disabled="sending" @click="discard">Discard</button>
-        <button type="button" class="mb-set-pill mb-set-pill--dark" :disabled="!text.trim()" :aria-disabled="sending" :aria-label="sending ? 'Sending' : undefined" @click="send">
+        <MercbotPill tone="dark" :disabled="!text.trim()" :aria-disabled="sending" :aria-label="sending ? 'Sending' : undefined" @click="send">
           <v-progress-circular v-if="sending" indeterminate size="14" width="2" aria-hidden="true" />
           <template v-else>Send</template>
-        </button>
+        </MercbotPill>
       </div>
     </template>
     <template v-else>

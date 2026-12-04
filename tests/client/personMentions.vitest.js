@@ -7,7 +7,8 @@ import { theme } from "../../src/theme/index.js";
 import { buildSidebarModel, toChatRow } from "../../src/components/mercbot/chatDirectory.js";
 import { setCurrentHome } from "../../src/components/mercbot/homeApi.js";
 import { hasSeveral } from "../../src/components/mercbot/messageAuthors.js";
-import { mentionParts, plainMentions } from "../../src/components/mercbot/mentions.js";
+import { mentionParts } from "../../src/components/mercbot/mentions.js";
+import { nextTurn } from "./settle.js";
 
 // @-mentioning people in chats (D-114, B3): in a chat of several, @ offers the chat's other people (never the person
 // writing) before its bots, a chosen person is sent as <@person:ID>, a message shows a person it mentions by name (the
@@ -31,7 +32,6 @@ const BEN = { userId: "2", name: "Ben Rossi" };
 const CARLA = { userId: "3", name: "Carla Bianchi" };
 const CHEF = { chatBotId: "70", botId: "7", name: "Chef", color: "#E65100", shape: "cloud", archived: false, waitingTask: null };
 const KITCHEN = { id: "5", kind: "public", title: "Kitchen reno", directBotId: null, people: [ANNA, BEN, CARLA], bots: [CHEF] };
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** An app's component rendered as the server renders a page, its apostrophes as written, without scoped styles' marks. */
 async function rendered(component, props) {
@@ -48,8 +48,7 @@ describe("a person's mention in the text", () => {
     expect(mentionParts(text, mentions, [], people)).toEqual([
       { person: people[0] }, { text: " and " }, { bot: mentions[0] }, { text: ", ask " }, { text: "@someone" }
     ]);
-    expect(plainMentions(text, mentions, [], people)).toBe("@Ben Rossi and @Chef, ask @someone");
-    expect(plainMentions("<@person:2>", mentions), "a person marker never reads as a bot of the same id").toBe("@someone");
+    expect(mentionParts("<@person:2>", mentions), "a person marker never reads as a bot of the same id").toEqual([{ text: "@someone" }]);
   });
 });
 
@@ -70,7 +69,7 @@ describe("@ in the composer", () => {
       draft.value = text;
       field.selectionStart = field.selectionEnd = text.length;
       tokens.updateMention();
-      await settle();
+      await nextTurn();
     };
     return { draft, tokens, type };
   }
@@ -89,7 +88,7 @@ describe("@ in the composer", () => {
     const { draft, tokens, type } = composer(KITCHEN);
     await type("@");
     tokens.insertMention(tokens.mentionRows.value.find((row) => row.label === "Ben Rossi"));
-    await settle(); // the caret moves past the token on the next tick, as the person goes on typing after it
+    await nextTurn(); // the caret moves past the token on the next tick, as the person goes on typing after it
     await type(`${draft.value}and @`);
     tokens.insertMention(tokens.mentionRows.value.find((row) => row.label === "Chef"));
     expect(draft.value).toBe("@Ben Rossi and @Chef ");

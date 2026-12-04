@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { createMediaGuard } from "../../packages/account/src/server/mediaCheck.js";
@@ -10,8 +9,11 @@ import { createFileStore } from "../../packages/files/src/server/fileStore.js";
 import { createMediaChecks } from "../../packages/files/src/server/mediaChecks.js";
 import { PICTURE } from "../support/browser.mjs";
 import { moduleClock } from "../support/moduleClock.mjs";
+import { cleanupStack } from "../support/cleanupStack.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
+import { tempFolder } from "../support/tempFolder.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
+import { within } from "../support/within.mjs";
 
 // A copy that checks pictures and videos afterwards (D-90) sweeps media_checks on every server (D-15). Idle, a sweep
 // reads when the first waiting row may be taken and sleeps until then, at most a minute; a server that queues rows tells
@@ -38,20 +40,20 @@ function noticeBus() {
 
 test("a server's media check sweep, left idle and woken by another server's queued picture", async (context) => {
   const knex = await connectTestDatabase();
+  const cleanup = cleanupStack(context);
+  cleanup.after(() => knex.destroy());
   const [userId] = (await knex("users").orderBy("id").limit(1).pluck("id")).map(String);
   const [made] = await knex("workspaces")
     .insert({ slug: `media-idle-${randomBytes(5).toString("hex")}`, name: "Media idle", owner_user_id: userId, is_personal: false })
     .returning("id");
-  const home = String(made.id ?? made);
-  const volume = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-media-idle-"));
+  const home = String(made.id);
+  const volume = await tempFolder(cleanup, "mercbot-media-idle-");
   await fs.writeFile(path.join(volume, ".mercbot-files"), "");
-  context.after(async () => {
+  cleanup.after(async () => {
     await knex("media_checks").where({ workspace_id: home }).del();
     await knex("workspaces").where({ id: home }).del();
-    await knex.destroy();
-    await fs.rm(volume, { recursive: true, force: true });
   });
-  const { resources, systemContext } = (await ownedHandles(knex, context, { "mercbot.files": FILES_OWNS })).features["mercbot.files"];
+  const { resources, systemContext } = (await ownedHandles(knex, cleanup, { "mercbot.files": FILES_OWNS })).features["mercbot.files"];
   const store = createFileStore({ root: volume, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
   const place = store.placeFor({ homeId: home, chatId: "5", chatKind: "private", botId: "41" });
   await store.prepare(place);
@@ -59,7 +61,12 @@ test("a server's media check sweep, left idle and woken by another server's queu
   await fs.mkdir(path.dirname(real), { recursive: true });
   await fs.writeFile(real, PICTURE);
   const asked = [];
-  const copy = { check: async (item) => (asked.push(item.path), { verdict: "allow" }), checkText: async () => ({ verdict: "allow" }) };
+  // The copy asked to check a picture: what the sweep does before then (reading the file) sends no statement to settle on.
+  let checked;
+  const checking = new Promise((resolve) => {
+    checked = resolve;
+  });
+  const copy = { check: async (item) => (asked.push(item.path), checked(), { verdict: "allow" }), checkText: async () => ({ verdict: "allow" }) };
   const notices = noticeBus();
   const records = { messages: { appendLines: async (lines) => lines }, chats: { peopleOf: async () => new Map() } };
   const server = () => createMediaChecks({ guard: createMediaGuard(copy), mediaChecks: resources.mediaChecks, systemContext, store, records, notices });
@@ -68,7 +75,7 @@ test("a server's media check sweep, left idle and woken by another server's queu
   const sent = [];
   const counted = (query) => sent.push(String(query?.sql || ""));
   knex.on("query", counted);
-  context.after(() => knex.removeListener("query", counted));
+  cleanup.after(() => knex.removeListener("query", counted));
   /** Until the sweep's work in hand is done: nothing sent, and no statement running, three looks in a row. */
   const settle = async () => {
     for (let quiet = 0, seen = -1; quiet < 3;) {
@@ -89,7 +96,7 @@ test("a server's media check sweep, left idle and woken by another server's queu
   };
   const sweeps = server();
   sweeps.startSweeping();
-  context.after(() => sweeps.stop());
+  cleanup.after(() => sweeps.stop());
   await settle();
 
   await context.test("sends its database one statement over an idle minute: when the first waiting check falls due", async () => {
@@ -102,6 +109,7 @@ test("a server's media check sweep, left idle and woken by another server's queu
   await context.test("checks a picture another server queued as soon as that server tells it, the clock unmoved", async () => {
     const other = server();
     await other.filesLater({ place, paths: ["/files/chat/cat.png"], workspaceId: home, userId });
+    await within(checking, 10_000);
     await settle();
     assert.deepEqual(asked, ["/files/chat/cat.png"]);
     assert.equal((await knex("media_checks").where({ workspace_id: home })).length, 0, "checked and gone from the queue");

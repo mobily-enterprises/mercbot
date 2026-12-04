@@ -1,5 +1,5 @@
 import type { Locator, TestInfo } from "@playwright/test";
-import { connectTestDb, expect, homeApi, openShell, shell, test, type Page, keepShot } from "./harness";
+import { answered, connectTestDb, expect, homeApi, openShell, pastIntro, shell, test, type Page, keepShot } from "./harness";
 
 // New home (D-36, D-109, D-112) as a person meets it, on the Test Preview target. Create a home opens New home, which
 // asks only the home's name: no choice of who it's for or of how bots are shared, no teams, no cards, nothing that says
@@ -9,18 +9,6 @@ import { connectTestDb, expect, homeApi, openShell, shell, test, type Page, keep
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/new-home.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
-
-// The shell, past the introduction a person sees in their first home (a second home skips it, D-36).
-async function pastIntro(page: Page) {
-  const next = page.getByRole("button", { name: "Next" });
-  const shown = page.locator(".mb-shell");
-  await expect(shown.or(next).first()).toBeVisible();
-  if (await next.isVisible()) {
-    for (let slide = 0; slide < 2; slide += 1) await next.click();
-    await page.locator(".mb-intro").getByRole("button", { name: "Get started" }).click();
-  }
-  await expect(shown).toBeVisible();
-}
 
 const newHomeDialog = (page: Page) => page.getByRole("dialog", { name: "New home" });
 
@@ -83,7 +71,7 @@ test("New home asks only the name, and the home starts with just Mercbot and the
     await expect(create).toBeEnabled();
     await shots(page, testInfo, "new-home", page.locator(".mb-ctemp--phone"));
 
-    const made = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/workspaces");
+    const made = answered(page, "POST", "/api/workspaces");
     await create.click();
     const answer = await made;
     expect(answer.ok(), await answer.text()).toBe(true);

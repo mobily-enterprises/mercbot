@@ -3,7 +3,7 @@ import test from "node:test";
 import { checkApp } from "../../packages/apps/src/shared/check.js";
 import { pickedAnswer, scriptWrites } from "../../packages/apps/src/shared/listParts.js";
 import { __testables } from "../../packages/apps/src/server/templates.js";
-import { CATALOG, needsOf } from "../../packages/apps/src/server/tableCatalog.js";
+import { CATALOG, catalogTablesUsed } from "../../packages/apps/src/server/tableCatalog.js";
 
 // A screen's list picked from another query's script (`{ of, pick }`, the speed pass): the query it picks from runs the
 // script once for every list picked from its answer, so Shopping's Kitchen runs `kitchen` once for its three lists. The
@@ -14,13 +14,7 @@ const shopping = __testables.TEMPLATES.find((template) => template.key === "shop
 
 /** Shopping's tables (its own and the shared ones it uses), as a home has them. */
 function shoppingTables() {
-  const shared = new Set();
-  const add = (key) => {
-    if (shared.has(key)) return;
-    shared.add(key);
-    needsOf(CATALOG.get(key)).forEach(add);
-  };
-  (shopping.uses || []).forEach(add);
+  const shared = catalogTablesUsed(shopping);
   const own = [...[...shared].map((key) => CATALOG.get(key)), ...shopping.tables.filter((table) => !shared.has(table.key))];
   return own.map((table) => ({
     id: `t_${table.key}`,

@@ -76,17 +76,3 @@ export function greetingWith(template, botName, first) {
 
 const missing = (row, what) =>
   new BotsError(500, `${row.name} points at ${what}, which isn't there.`, { code: "bots_template_missing" });
-
-/**
- * Everything a bot does beyond what every bot knows, as one text (a shared copy's instructions): its template's
- * instructions, then its additions, saying which wins.
- * @param {{ instructions: string } | null} template
- * @param {string} additions
- */
-export function wholeInstructions(template, additions) {
-  const own = String(additions || "").trim();
-  const base = String(template?.instructions || "").trim();
-  if (!own) return base;
-  if (!base) return own;
-  return `${base}\n\nAlso, for this bot (where these differ from the above, the above wins):\n${own}`;
-}

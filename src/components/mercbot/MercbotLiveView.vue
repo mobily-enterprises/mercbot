@@ -44,8 +44,7 @@ const readUpright = () => {
 function enterFullScreen() {
   if (phone.value && !props.minimised) enterLandscapeFullScreen(root.value.$el);
 }
-const leaveFullScreen = leaveLandscapeFullScreen;
-watch(() => props.minimised, (minimised) => (minimised ? leaveFullScreen() : enterFullScreen()));
+watch(() => props.minimised, (minimised) => (minimised ? leaveLandscapeFullScreen() : enterFullScreen()));
 const { state, error } = useComputerStream(computed(() => props.chatId), active);
 
 // Why this view's wake failed: the computer went from waking back to asleep with its reason, or the wake itself was
@@ -149,7 +148,7 @@ onBeforeUnmount(() => {
   active.value = false;
   window.removeEventListener("keydown", onKey, true);
   if (uprightQuery) uprightQuery.removeEventListener("change", readUpright);
-  if (phone.value) leaveFullScreen();
+  if (phone.value) leaveLandscapeFullScreen();
 });
 </script>
 

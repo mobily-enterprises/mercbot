@@ -1,10 +1,10 @@
 <script setup>
 import { computed, ref } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
-import { useDisplay } from "vuetify";
 import { KIND_MEANS } from "./chatView.js";
 import { useReturnFocus } from "./useReturnFocus.js";
 import MercbotPill from "./MercbotPill.vue";
+import { usePhone } from "./usePhone.js";
 
 // New room (plan 4.3, D15), from Rooms' +: Public (the default) or Private, which can't change later, and its name,
 // which it needs. Create room makes it with the person in it and no one else; what the server says of the name shows under
@@ -21,8 +21,7 @@ const props = defineProps({
 const emit = defineEmits(["change", "close", "start"]);
 useReturnFocus(() => Boolean(props.choice));
 
-const display = useDisplay();
-const phone = computed(() => display.width.value < 600);
+const phone = usePhone();
 const nameInput = ref(null);
 const continuedBot = computed(() => props.bots.find((bot) => String(bot.id) === props.choice?.continuing?.botId) || null);
 </script>

@@ -1,4 +1,4 @@
-import { ConnectedAppError, cappedBody, localTime, unlessBusy, zoned } from "./connectedApps.js";
+import { ConnectedAppError, cappedBody, hasDotSegment, localTime, unlessBusy, zoned } from "./connectedApps.js";
 import { calendarIncomplete } from "./googleApps.js";
 
 // Bots using the person's connected Microsoft account (D-31): Outlook mail, calendar and contacts,
@@ -8,12 +8,11 @@ import { calendarIncomplete } from "./googleApps.js";
 const GRAPH = "https://graph.microsoft.com/v1.0/me";
 
 /**
- * An address in Graph, refused when a segment of its path is "." or ".." (an id, name or folder the model gave): the
- * address would resolve it away and reach another of the account's endpoints with its key.
+ * An address in Graph, refused when a segment of its path is "." or ".." (hasDotSegment).
  * @param {string} url a path under /me, or an address Graph gave (its next page)
  */
 function graphUrl(url) {
-  if (/(^|\/)(\.|%2e){1,2}(\/|$)/iu.test(String(url).split(/[?#]/u)[0])) {
+  if (hasDotSegment(url)) {
     throw new ConnectedAppError("An id, name or folder can't be \".\" or \"..\".");
   }
   return url.startsWith("http") ? url : `${GRAPH}${url}`;
@@ -870,15 +869,16 @@ export async function moveFile(key, id, { folder, name }) {
 export async function copyFile(key, id, { name, folder }) {
   // The folder it goes in and the file itself are read together: neither needs the other.
   const [parent, item] = await Promise.all([folder !== undefined ? call(key, folderPath(folder)) : null, call(key, ITEM(id))]);
+  const copyName = name || `Copy of ${item.name}`;
   await call(key, `${ITEM(id)}/copy?@microsoft.graph.conflictBehavior=rename`, {
     method: "POST",
     body: JSON.stringify({
-      name: name || `Copy of ${item.name}`,
+      name: copyName,
       ...(parent ? { parentReference: { driveId: parent.parentReference?.driveId, id: parent.id } } : {})
     })
   });
   return {
-    name: name || `Copy of ${item.name}`,
+    name: copyName,
     kind: kindOf(item),
     note: "OneDrive makes the copy in the background; it appears in a moment."
   };

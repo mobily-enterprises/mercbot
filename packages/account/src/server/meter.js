@@ -135,11 +135,6 @@ export function createMeter({ recorder, recordError }) {
     return context.run({ ...outer, ...who, onWork: heard, recorder, ...(recordError ? { recordError } : {}) }, work);
   }
 
-  /** Who the work in progress is for, to carry to another server (null outside tracked work). */
-  function currentMeter() {
-    return currentWho();
-  }
-
   /**
    * Runs work, with `calls` collecting what each AI call made inside it uses, however it is recorded: a promise per
    * call, settled once the call has ended, of its provider, its kind of AI (when its client names one) and its figures
@@ -189,7 +184,8 @@ export function createMeter({ recorder, recordError }) {
 
   return Object.freeze({
     track,
-    currentMeter,
+    // Who the work in progress is for, to carry to another server (null outside tracked work).
+    currentMeter: currentWho,
     counting,
     startComputerTime,
     startComputation

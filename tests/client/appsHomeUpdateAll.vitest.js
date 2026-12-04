@@ -1,6 +1,7 @@
 import { ref } from "vue";
 import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { promiseSteps } from "./settle.js";
 
 // Update all (D-221): owners and admins update every app with an update at once; a forked app keeps its own Has
 // updates, and one that couldn't be updated is named. The apps routes are stand-ins.
@@ -44,20 +45,17 @@ const { default: AppsHome } = await import("../../src/components/apps/AppsHome.v
 // The page tells the rest of the home its apps changed.
 const changes = [];
 vi.stubGlobal("window", { dispatchEvent: (event) => changes.push(event.type) });
-const settle = async () => {
-  for (let tick = 0; tick < 10; tick += 1) await Promise.resolve();
-};
 
 describe("Update all", () => {
   it("is offered to owners and admins only, while an app that isn't forked has an update", async () => {
     calls.canManage = false;
     const member = bareMount(AppsHome);
-    await settle();
+    await promiseSteps();
     expect(member.setup.canUpdateAll).toBe(false);
     member.unmount();
     calls.canManage = true;
     const owner = bareMount(AppsHome);
-    await settle();
+    await promiseSteps();
     expect(owner.setup.canUpdateAll).toBe(true);
     owner.setup.state.apps = owner.setup.state.apps.filter((app) => app.slug !== "study");
     expect(owner.setup.canUpdateAll).toBe(false);
@@ -66,7 +64,7 @@ describe("Update all", () => {
 
   it("says how many apps were updated, and names each one that wasn't", async () => {
     const page = bareMount(AppsHome);
-    await settle();
+    await promiseSteps();
     calls.results = [{ slug: "study", name: "Study", updated: true }, { slug: "learn", name: "Learn", updated: false, failed: true }];
     await page.setup.updateAll();
     expect(calls.updates).toBe(1);
@@ -82,7 +80,7 @@ describe("Update all", () => {
   // claim): it isn't one that failed.
   it("names only the apps whose update failed, not one another update was already taking", async () => {
     const page = bareMount(AppsHome);
-    await settle();
+    await promiseSteps();
     calls.results = [{ slug: "a", name: "A", updated: true }, { slug: "b", name: "B", updated: false, forked: false }];
     await page.setup.updateAll();
     expect([page.setup.snackbar.text, page.setup.snackbar.color, page.setup.snackbarTimeout]).toEqual(["1 app is on its new version.", undefined, 3000]);
@@ -91,7 +89,7 @@ describe("Update all", () => {
 
   it("says no app could be updated when each one failed, naming them", async () => {
     const page = bareMount(AppsHome);
-    await settle();
+    await promiseSteps();
     calls.results = [{ slug: "a", name: "A", updated: false, failed: true }, { slug: "b", name: "B", updated: false, problem: "It has its own changes." }];
     await page.setup.updateAll();
     expect([page.setup.snackbar.text, page.setup.snackbar.color]).toEqual(["No app could be updated: A, B. Open each one's Has updates to see why.", "error"]);
@@ -102,7 +100,7 @@ describe("Update all", () => {
 
   it("says every app is already on its newest version when none was left, and reads the list again", async () => {
     const page = bareMount(AppsHome);
-    await settle();
+    await promiseSteps();
     const lists = calls.lists;
     calls.results = [];
     await page.setup.updateAll();
@@ -112,7 +110,7 @@ describe("Update all", () => {
 
   it("asks again while apps are left, telling the server which it has tried, then says what happened to all of them", async () => {
     const page = bareMount(AppsHome);
-    await settle();
+    await promiseSteps();
     Object.assign(calls, { tried: [], rounds: [
       { results: [{ slug: "a", name: "A", updated: true }, { slug: "b", name: "B", updated: false, failed: true }], remaining: 1 },
       { results: [{ slug: "c", name: "C", updated: true }], remaining: 0 }
@@ -126,7 +124,7 @@ describe("Update all", () => {
 
   it("says how many apps were updated when a later round fails, beside the server's own words, and shows them", async () => {
     const page = bareMount(AppsHome);
-    await settle();
+    await promiseSteps();
     changes.length = 0;
     calls.rounds = [
       { results: [{ slug: "a", name: "A", updated: true }, { slug: "b", name: "B", updated: true }], remaining: 1 },

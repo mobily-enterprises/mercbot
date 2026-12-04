@@ -3,6 +3,7 @@ import test from "node:test";
 import { compile } from "../../packages/apps/src/server/visitorAccess.js";
 import { appsHome } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { ownerMember } from "../support/homeMembers.mjs";
 
 // The ready-made public apps' visitor rules (D-66), as installed from their templates: Event sign-ups' and Customer
 // feedback's visitors reach only what the template means them to. A visitor sees confirmed events and their public
@@ -16,7 +17,7 @@ const notFound = { statusCode: 404, code: "apps_record_not_found", message: "Tha
 async function installed(context, key) {
   const cleanup = cleanupStack(context);
   const home = await appsHome(cleanup, { slug: `fence-${key}`.slice(0, 30) });
-  await home.knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: home.userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
+  await ownerMember(home);
   const ctx = home.ctx({ type: "person", id: home.userId, name: "Pat" });
   const { app, errors } = await home.apps.installTemplate(ctx, key);
   assert.deepEqual(errors, []);

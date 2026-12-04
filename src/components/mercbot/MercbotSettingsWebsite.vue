@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from "vue";
 import { errorText } from "@/components/apps/appsApi.js";
 import { saidByServer } from "./accountApi.js";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
+import MercbotPill from "./MercbotPill.vue";
 import { websitesApi } from "./websitesApi.js";
 
 // Settings → Website (D-84): the home's own website, where people publish the pages bots write. Pages are uploaded to a
@@ -176,11 +177,11 @@ async function remove() {
     <p v-if="problem" class="mb-site-set__problem" role="alert">{{ problem }}</p>
     <p v-if="!canManage" class="mb-site-set__note mb-site-set__note--alone">The home's owners and admins set this up.</p>
     <div v-else class="mb-site-set__actions">
-      <button v-if="saved" type="button" class="mb-set-pill" :disabled="saving" @click="askRemove">Remove website</button>
+      <MercbotPill v-if="saved" :disabled="saving" @click="askRemove">Remove website</MercbotPill>
       <span v-else class="mb-site-set__note">Publishing a page puts it on the internet, for anyone.</span>
-      <button type="button" class="mb-set-pill mb-set-pill--dark" :aria-disabled="saving ? 'true' : undefined" @click="save">
+      <MercbotPill tone="dark" :aria-disabled="saving ? 'true' : undefined" @click="save">
         {{ saving ? "Checking…" : "Save" }}
-      </button>
+      </MercbotPill>
     </div>
     <MercbotConfirmDialog
       v-model="removing"

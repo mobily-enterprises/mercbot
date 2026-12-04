@@ -45,6 +45,10 @@ function page(archived) {
   return { chats, store, archived: useArchivedChats({ store, count: archived }) };
 }
 
+/** The sidebar's commands on a page's store, with its archived chats when the page keeps them. */
+const sidebarCommands = (store, archived) => useSidebarCommands({ sections: ref([]), editingSectionId: ref(""), store, team: {}, dropChat: () => {}, open: {},
+  copy: () => {}, reportFailure: (message, error) => { throw error || new Error(message); }, homeName: () => "", homeSlug: () => "rossi", more: ref({}), ...(archived ? { archived } : {}) });
+
 describe("archived chats on demand", () => {
   it("are read a page at a time when shown, once, whatever their number", async () => {
     for (const count of [2, 200]) {
@@ -80,8 +84,7 @@ describe("archived chats on demand", () => {
 
   it("open from the sidebar's Archived chats and its more", async () => {
     const { store, archived } = page(150);
-    const { runCommand } = useSidebarCommands({ sections: ref([]), editingSectionId: ref(""), store, team: {}, dropChat: () => {}, open: {},
-      copy: () => {}, reportFailure: (message, error) => { throw error || new Error(message); }, homeName: () => "", homeSlug: () => "rossi", more: ref({}), archived });
+    const { runCommand } = sidebarCommands(store, archived);
     shellPreferences.archivedExpanded = false;
     await runCommand({ name: "toggleArchived", args: {} });
     await runCommand({ name: "moreArchived", args: {} });
@@ -96,8 +99,7 @@ describe("Invite's picks", () => {
       world.requests = [];
       world.bodies = [];
       const { store } = page(0);
-      const { runCommand } = useSidebarCommands({ sections: ref([]), editingSectionId: ref(""), store, team: {}, dropChat: () => {}, open: {},
-        copy: () => {}, reportFailure: (message, error) => { throw error || new Error(message); }, homeName: () => "", homeSlug: () => "rossi", more: ref({}) });
+      const { runCommand } = sidebarCommands(store);
       const picks = Array.from({ length: count }, (_, at) => ({ kind: at % 2 ? "bot" : "person", id: String(at + 10) }));
       await runCommand({ name: "invite", args: { chatId: "1", picks } });
       expect(world.requests).toEqual(["POST /api/w/rossi/chats/1/members"]);

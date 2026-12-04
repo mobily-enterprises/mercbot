@@ -110,6 +110,7 @@
 }
 
 .mb-message__failed {
+  flex-basis: 100%;
   margin-top: 4px;
   text-align: right;
 }
@@ -192,10 +193,6 @@
 }
 
 /* A person mentioned (D-114): in the text's own colour, and marked when it's the person reading. */
-.mb-bubble__mention--person {
-  font-weight: 600;
-}
-
 .mb-bubble__mention--me {
   padding: 0 4px;
   border-radius: 4px;
@@ -208,10 +205,6 @@
    instead, a phone showed an empty band below it, where they hide until hovered. */
 .mb-message:has(> .mb-message__failed) {
   flex-wrap: wrap;
-}
-
-.mb-message__failed {
-  flex-basis: 100%;
 }
 
 .mb-message--user > .mb-bubble {

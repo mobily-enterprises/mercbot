@@ -263,7 +263,7 @@ test("a button finds its one bot without listing the home's bots", async (contex
   const { knex, userId, workspaceId, options } = h;
   const made = await knex("bots").insert(Array.from({ length: 12 }, (_, index) => ({ made_by: userId, workspace_id: workspaceId, name: `Bot ${index}`, color: "#1E86FC" }))).returning("id");
   const otto = String(made[7].id ?? made[7]);
-  h.cleanup.after(() => knex("bots").whereIn("id", made.map((row) => row.id ?? row)).del());
+  h.cleanup.after(() => knex("bots").whereIn("id", made.map((row) => row.id)).del());
   const { registry, gate, apps, runtime } = h.apps;
   await registry.createTable(h.person, { key: "companies", fields: [{ key: "name", type: "text", required: true }, { key: "founded", type: "date" }, { key: "revenue", type: "money" }] }, options);
   const acme = await gate.create({ options, actor: h.person, via: {} }, "companies", { name: "Acme" });

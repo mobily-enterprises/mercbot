@@ -319,7 +319,7 @@
           "update"
         ]
       },
-      "code": "// A claim's total adds up its items, so what an approver approved stays what's claimed: once a claim is Approved or Paid,\n// only the home's owners and admins add an item to it, change one of its items or move one in or out. A claimant (or a\n// bot, or a job) changes the items of a claim still being drafted, submitted or rejected.\nconst SETTLED = [\"Approved\", \"Paid\"];\nconst APPROVERS = [\"owner\", \"admin\"];\n\nasync function main(input) {\n  const actor = input.actor || {};\n  if (actor.type === \"person\" && APPROVERS.includes(actor.role)) return {};\n  const ids = [input.record && input.record.claim, input.previous && input.previous.claim].filter(Boolean).map(String);\n  for (const id of ids.filter((claim, index) => ids.indexOf(claim) === index)) {\n    const claim = await records.get(\"expense_claims\", id);\n    if (claim && SETTLED.includes(claim.status)) {\n      return { refuse: `${claim.title} is ${claim.status.toLowerCase()}: only an owner or admin of this home adds to it or changes what it claims.` };\n    }\n  }\n  return {};\n}",
+      "code": "// A claim's total adds up its items, so what an approver approved stays what's claimed: once a claim is Approved or Paid,\n// only the home's owners and admins add an item to it, change one of its items or move one in or out. A claimant (or a\n// bot, or a job) changes the items of a claim still being drafted, submitted or rejected.\nconst SETTLED = [\"Approved\", \"Paid\"];\nconst APPROVERS = [\"owner\", \"admin\"];\n\nasync function main(input) {\n  const actor = input.actor || {};\n  if (actor.type === \"person\" && APPROVERS.includes(actor.role)) return {};\n  const ids = [input.record && input.record.claim, input.previous && input.previous.claim].filter(Boolean).map(String);\n  for (const id of new Set(ids)) {\n    const claim = await records.get(\"expense_claims\", id);\n    if (claim && SETTLED.includes(claim.status)) {\n      return { refuse: `${claim.title} is ${claim.status.toLowerCase()}: only an owner or admin of this home adds to it or changes what it claims.` };\n    }\n  }\n  return {};\n}",
       "tests": [
         {
           "name": "a claimant doesn't add an item to an approved claim",
@@ -920,7 +920,7 @@
         "params": [
           "status"
         ],
-        "formula": "=status == \"Draft\" ? \"grey\" : status == \"Submitted\" ? \"amber\" : status == \"Approved\" ? \"blue\" : status == \"Rejected\" ? \"red\" : status == \"Paid\" ? \"green\" : \"grey\""
+        "formula": "=status == \"Submitted\" ? \"amber\" : status == \"Approved\" ? \"blue\" : status == \"Rejected\" ? \"red\" : status == \"Paid\" ? \"green\" : \"grey\""
       },
       "status_tone": {
         "params": [

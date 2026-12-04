@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { nextTurn } from "./settle.js";
 
 // A record form's link pickers (D-35): they offer the target table's first records, search the server
 // once the person's typing pauses, so a record past the first page can be picked, and always offer the
@@ -91,7 +92,7 @@ describe("a record form's link pickers", () => {
     server.hold = new Promise((resolve) => (release = resolve));
     const links = useLinkPickers();
     const opening = links.open(fields, [people, companies], null);
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await nextTurn();
     expect(server.calls.map((call) => call.table).sort(), "both fields asked before either answered").toEqual(["companies", "people"]);
     expect({ ...links.loading }).toEqual({ f_owner: true, f_company: true });
     release();

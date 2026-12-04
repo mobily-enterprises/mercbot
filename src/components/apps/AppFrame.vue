@@ -457,7 +457,7 @@ const retryingRecords = computed(() => recordTrouble.value.some((trouble) => tro
 function retryRecords(names) {
   for (const name of names) runtime.value?.load(name);
 }
-// A FAB (D-167) floats clear of the phone's bottom bar and of the open chat, and the screen's end scrolls clear of it.
+// The bar's title (D-167): the shown screen's, below the top level, once it shows; none over a problem.
 const barTitle = computed(() => (below.value && (runtime.value || settingsShown.value) && !problem.value ? screenTitle.value : ""));
 // Material 3's canonical layouts (D-170): a detail beside its list and a screen's supporting content beside it on an
 // expanded window, by the width the app's area has beside the open chat; the screen's bar actions; the snackbars' place.

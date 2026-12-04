@@ -159,20 +159,14 @@ function disconnect() {
   current?.disconnect();
 }
 
-watch(() => props.control, () => {
+// A change of control, of chat or of awake opens the screen again from the start (connect waits while it's asleep).
+function startOver() {
   disconnect();
-  failed.value = false;
-  attempts = 0;
-  connect();
-});
-
+  retry();
+}
+watch(() => props.control, startOver);
 // Only another chat's computer starts the screen over: doing it needlessly would black it out for a second or two.
-watch([() => computerKey(props.chatId), () => props.awake], ([, awake]) => {
-  disconnect();
-  failed.value = false;
-  attempts = 0;
-  if (awake) connect();
-});
+watch([() => computerKey(props.chatId), () => props.awake], startOver);
 
 onMounted(() => {
   connect();

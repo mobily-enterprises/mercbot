@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { promiseSteps } from "./settle.js";
 
 // The Activity's Who filter lists everyone who changed something in the home, which the server finds one statement per
 // person (auditReads.js actors): the list asks for them (`actors: "1"`) once, with its first read, never again as its
@@ -19,25 +20,22 @@ vi.mock("../../src/components/apps/appsApi.js", () => ({
 }));
 
 const { default: AppsActivity } = await import("../../src/components/apps/AppsActivity.vue");
-const settle = async () => {
-  for (let tick = 0; tick < 10; tick += 1) await Promise.resolve();
-};
 
 describe("the Activity's Who filter", () => {
   it("asks for everyone who changed something with the first read only, and keeps them as the filters change", async () => {
     calls.reads.length = 0;
     const list = bareMount(AppsActivity);
-    await settle();
+    await promiseSteps();
     calls.reads[0].answer([{ id: "7", type: "user", name: "Ana" }]);
-    await settle();
+    await promiseSteps();
     list.setup.filterTable = "contacts";
-    await settle();
+    await promiseSteps();
     calls.reads[1].answer(null);
-    await settle();
+    await promiseSteps();
     list.setup.filterFrom = "2026-11-01";
-    await settle();
+    await promiseSteps();
     calls.reads[2].answer(null);
-    await settle();
+    await promiseSteps();
     expect(calls.reads.map((read) => read.filters.actors)).toEqual(["1", undefined, undefined]);
     expect(list.setup.actors.map((actor) => actor.title)).toEqual(["Ana"]);
     list.unmount();
@@ -46,9 +44,9 @@ describe("the Activity's Who filter", () => {
   it("is never asked for in an app's details, which shows no filters", async () => {
     calls.reads.length = 0;
     const list = bareMount(AppsActivity, { app: "12", compact: true });
-    await settle();
+    await promiseSteps();
     calls.reads[0].answer(null);
-    await settle();
+    await promiseSteps();
     expect(calls.reads.map((read) => [read.filters.app, read.filters.actors])).toEqual([["12", undefined]]);
     list.unmount();
   });

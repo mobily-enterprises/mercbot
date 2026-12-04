@@ -105,7 +105,6 @@ export const internetApi = {
   today: () => client.request(homePath("/files/internet"))
 };
 
-
 /**
  * A file sent to a folder from the file browser, as uploadFile, telling how much has gone (`onProgress`) and stopped by
  * `signal` (a Cancel), through uploadFile.js; a refusal keeps the server's code, as uploadFile's does.

@@ -33,12 +33,16 @@ const runtime = () => reactive({
   rowScope: (_rows, record) => ({ variables: {}, values: { row: record }, record, table: null }),
   evaluate: (setting, scope = {}) => (typeof setting === "string" && setting.startsWith("=") ? scope.values?.row?.[/^=row\.(\w+)$/u.exec(setting)?.[1]] : setting)
 });
+/** The list part `node` drawn in an app's theme on a wide window, on the screen `runtime()` makes with `changes` over it. */
+async function listHtml(node, changes = {}) {
+  const app = createSSRApp({ render: () => h(AppTheme, { theme: { ...DEFAULT_THEME, color: "#0B7A5B" } }, { default: () => h(AppList, { node, path: "content/0" }) }) });
+  app.provide(APP_SCREEN_KEY, Object.assign(runtime(), changes));
+  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: { clientWidth: 1400, clientHeight: 800 } }));
+  return renderToString(app);
+}
 async function rows() {
   const node = { type: "list", rows: "=data.todos", title: "=row.name", trailing: { chip: { value: "=row.state", tone: "=row.tone" } }, empty: "None." };
-  const app = createSSRApp({ render: () => h(AppTheme, { theme: { ...DEFAULT_THEME, color: "#0B7A5B" } }, { default: () => h(AppList, { node, path: "content/0" }) }) });
-  app.provide(APP_SCREEN_KEY, runtime());
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: { clientWidth: 1400, clientHeight: 800 } }));
-  return (await renderToString(app)).split('class="v-list-item ').slice(1);
+  return (await listHtml(node)).split('class="v-list-item ').slice(1);
 }
 /** A row's chip: from its opening tag to the end of the row's actions. */
 const chipOf = (row) => (row.includes('<span class="v-chip') ? row.slice(row.indexOf('<span class="v-chip'), row.indexOf("</span>", row.lastIndexOf("v-chip__content"))) : "");
@@ -81,10 +85,7 @@ describe("a named colour", () => {
   it("fills a row's chip and avatar in that colour", async () => {
     const { namedColour } = await import("../../src/components/apps/appColours.js");
     const node = { type: "list", rows: "=data.todos", title: "=row.name", colour: "=row.colour", leading: { avatar: "=row.name" }, trailing: { chip: { value: "=row.colour", tone: "=row.colour" } }, empty: "None." };
-    const app = createSSRApp({ render: () => h(AppTheme, { theme: { ...DEFAULT_THEME, color: "#0B7A5B" } }, { default: () => h(AppList, { node, path: "content/0" }) }) });
-    app.provide(APP_SCREEN_KEY, Object.assign(runtime(), { data: { todos: [{ id: "1", name: "Warehouse", colour: "Orange" }] } }));
-    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: { clientWidth: 1400, clientHeight: 800 } }));
-    const html = await renderToString(app);
+    const html = await listHtml(node, { data: { todos: [{ id: "1", name: "Warehouse", colour: "Orange" }] } });
     const { container, on } = namedColour("Orange", false);
     const filled = `background:${container};color:${on};`;
     expect(html.split(filled).length - 1).toBe(2);
@@ -94,10 +95,7 @@ describe("a named colour", () => {
 describe("a row's line with nothing in it", () => {
   it("is left out, never a dash", async () => {
     const node = { type: "list", rows: "=data.todos", title: "=row.name", supporting: "=row.state", empty: "None." };
-    const app = createSSRApp({ render: () => h(AppTheme, { theme: { ...DEFAULT_THEME, color: "#0B7A5B" } }, { default: () => h(AppList, { node, path: "content/0" }) }) });
-    app.provide(APP_SCREEN_KEY, runtime());
-    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: { clientWidth: 1400, clientHeight: 800 } }));
-    const items = (await renderToString(app)).split('class="v-list-item ').slice(1);
+    const items = (await listHtml(node)).split('class="v-list-item ').slice(1);
     expect(items[0]).toContain("v-list-item-subtitle");
     expect(items[2]).not.toContain("v-list-item-subtitle");
     expect(words(items[2])).not.toContain("—");
@@ -108,13 +106,10 @@ describe("a row's picture field with no picture", () => {
   it("shows the first letter of the row's title, never an empty circle", async () => {
     const node = { type: "list", rows: "=data.todos", title: "=row.name", leading: { avatar: "=row.photo" }, empty: "None." };
     const table = { fields: [{ key: "name", type: "text" }, { key: "photo", type: "image" }] };
-    const app = createSSRApp({ render: () => h(AppTheme, { theme: { ...DEFAULT_THEME, color: "#0B7A5B" } }, { default: () => h(AppList, { node, path: "content/0" }) }) });
-    app.provide(APP_SCREEN_KEY, Object.assign(runtime(), {
+    const avatar = (await listHtml(node, {
       data: { todos: [{ id: "1", name: "Biscuit", photo: null }] },
       rowScope: (_rows, record) => ({ variables: {}, values: { row: record }, record, table })
-    }));
-    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: { clientWidth: 1400, clientHeight: 800 } }));
-    const avatar = (await renderToString(app)).split('class="v-avatar')[1];
+    })).split('class="v-avatar')[1];
     expect(avatar.slice(0, avatar.indexOf("</div>"))).toMatch(/>\s*B\s*</u);
   });
 });

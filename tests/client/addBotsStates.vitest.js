@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PLACE_ALERT, buttonNamed, elements, keepsFocus, rendered } from "./ssrRendered.js";
+import { PLACE_ALERT, buttonNamed, elements, keepsFocus, rendered, textOf } from "./ssrRendered.js";
+import { nextTurn } from "./settle.js";
 
 // Add bots (MercbotNewBotDialog.vue) while what it shows is read, and when it couldn't be: a template's shape while it
 // loads; a link whose bot is gone said apart from any other failure, which has Try again; the home's own templates that
@@ -47,7 +48,6 @@ const { default: MercbotNewBotDialog } = await import("../../src/components/merc
 
 const OFFLINE = Object.assign(new TypeError("Failed to fetch"), { status: 0 });
 const GONE = Object.assign(new Error("Request failed with status 404."), { status: 404 });
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const addBots = (props, drive) => rendered(MercbotNewBotDialog, { modelValue: true, ...props }, drive);
 
 beforeEach(() => {
@@ -65,7 +65,7 @@ describe("a template chosen in Add bots", () => {
 
   it("from a link whose bot is gone, says so", async () => {
     server.template = async () => { throw GONE; };
-    const { html, text } = await addBots({ templateSlug: "shared-chef" }, settle);
+    const { html, text } = await addBots({ templateSlug: "shared-chef" }, nextTurn);
     expect(html).toMatch(PLACE_ALERT);
     expect(text).toContain("There's no bot at that link. It may have been removed. Back");
   });
@@ -74,7 +74,7 @@ describe("a template chosen in Add bots", () => {
     server.template = async () => { throw OFFLINE; };
     let loaded = null;
     const { html, text } = await addBots({ templateSlug: "shared-chef" }, async (setup) => {
-      await settle();
+      await nextTurn();
       server.template = async () => ({ slug: "shared-chef", name: "Chef", tag: "chef", description: "Cooks.", creator: "Anna" });
       const again = setup.loadProblem;
       await setup.choose(setup.chosen);
@@ -98,7 +98,7 @@ describe("One bot when the home's templates didn't load", () => {
   it("says so above the templates, with Try again", async () => {
     server.homeTemplates = async () => { throw OFFLINE; };
     const { html, text } = await addBots({}, async (setup) => {
-      await settle();
+      await nextTurn();
       await setup.toPicker();
     });
     expect(html).toMatch(PLACE_ALERT);
@@ -108,7 +108,7 @@ describe("One bot when the home's templates didn't load", () => {
   it("lists them after Try again", async () => {
     server.homeTemplates = async () => { throw OFFLINE; };
     const { setup, html } = await addBots({}, async (state) => {
-      await settle();
+      await nextTurn();
       server.homeTemplates = async () => ({ templates: [{ id: "4", tag: "dinners" }] });
       await state.loadHome();
     });
@@ -183,14 +183,14 @@ describe("Name your bot", () => {
 // One way back on each inner screen (UX pass): the Back at its foot, beside what goes on, never a second link at the top.
 // (One bot's own way back, its "Add bots" link, is its only one: it stays in the page, hidden, while another screen shows.)
 describe("the inner screens of Add bots", () => {
-  const backs = (html) => [...html.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/gu)].map(([whole, inside]) => [whole, inside.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim()])
+  const backs = (html) => [...html.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/gu)].map(([whole, inside]) => [whole, textOf(inside)])
     .filter(([whole, words]) => (/mb-ctemp__step-link/u.test(whole) && !/mb-newbot__back/u.test(whole)) || words === "Back").map(([, words]) => words);
 
   it("have one Back each: a template chosen, and naming the bot", async () => {
     server.template = async () => ({ tag: "meals", name: "Pantry", description: "Plans the week.", skills: [] });
     const preview = await addBots({}, async (setup) => {
       setup.choose({ library: "weekly-meal-planner" });
-      await settle();
+      await nextTurn();
     });
     expect(backs(preview.html)).toEqual(["Back"]);
     const look = await addBots({}, (setup) => setup.choose({ general: true }));
@@ -204,7 +204,7 @@ describe("a library template chosen in Add bots", () => {
   const chosen = async (tested) => (await addBots({}, async (setup) => {
     server.template = async () => ({ tag: "meals", name: "Pantry", description: "Plans the week.", creator: "the Mercbot team", skills: [], team: true, tested });
     setup.choose({ library: "weekly-meal-planner" });
-    await settle();
+    await nextTurn();
   })).html;
 
   it("says Tested when it was checked, and nothing when it wasn't", async () => {

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { generateOnce } from "@jskit-ai/agent/server";
 import { passedOn } from "@jskit-ai/resource-core/shared/callOptions";
 import { settledWithin } from "./backgroundWork.js";
-import { BotsError } from "./botsError.js";
+import { botNotFound } from "./botsError.js";
 import { CHARS_PER_TOKEN } from "./knowledgePrompt.js";
 import { keepLease } from "./runLease.js";
 import { createCallerReaders } from "./records/recordRows.js";
@@ -61,6 +61,8 @@ const clipped = (text, chars) => (text.length > chars ? `${text.slice(0, chars -
 /** Text as one line, its runs of spaces and line breaks one space: as the memory and the common knowledge read it. */
 export const oneLine = (text) => String(text || "").replace(/\s+/gu, " ").trim();
 const counted = (count) => (count > 1000 ? "1,000+" : count.toLocaleString("en"));
+/** A moment to the minute in UTC, "2026-11-30 09:05": how the digest's input dates its lines, and a line's time when its zone isn't one. */
+const utcMinute = (at) => new Date(at).toISOString().slice(0, 16).replace("T", " ");
 
 // How a line's time is written, one format per time zone: making one costs a tenth of a millisecond, and a turn's
 // "since then" writes up to 96 lines. A format never changes, so every server keeps its own; at most ZONES_KEPT zones
@@ -119,7 +121,7 @@ export function createRoomsMemory({ records, systemContext, workspaces, model, m
     try {
       return formatIn(timeZone).format(new Date(at));
     } catch {
-      return new Date(at).toISOString().slice(0, 16).replace("T", " ");
+      return utcMinute(at);
     }
   }
 
@@ -257,7 +259,7 @@ export function createRoomsMemory({ records, systemContext, workspaces, model, m
       const lines = [];
       let left = share;
       for (const line of [...(linesOf.get(chat.id) || [])].reverse()) {
-        const text = `[${new Date(line.at).toISOString().slice(0, 16).replace("T", " ")} UTC · ${line.speaker}]: ${oneLine(line.text)}`;
+        const text = `[${utcMinute(line.at)} UTC · ${line.speaker}]: ${oneLine(line.text)}`;
         if (text.length > left && lines.length) break;
         left -= text.length;
         lines.unshift(text);
@@ -431,7 +433,7 @@ export function createRoomsMemory({ records, systemContext, workspaces, model, m
   /** A bot's rooms memory as its card shows it, for everyone in the home: `{ roomsMemory: { text, madeAt, tokens } | null }`. */
   async function roomsMemoryOf(botId, options) {
     const bot = await records.bots.find(String(botId ?? ""), options);
-    if (!bot) throw new BotsError(404, "Bot not found.", { code: "bots_bot_not_found" });
+    if (!bot) throw botNotFound();
     const digest = await records.roomsMemory.digestOf(bot.id, options);
     return { roomsMemory: digest?.text ? { text: digest.text, madeAt: digest.madeAt, tokens: digest.tokens } : null };
   }

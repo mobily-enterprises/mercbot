@@ -37,3 +37,24 @@ test("a bot card's count of the home's common knowledge answers over HTTP, exact
   const many = await pat.get(`${home.url}/common-knowledge/count`);
   assert.deepEqual([many.status, many.body], [200, { count: 50, more: true }]);
 });
+
+test("Settings' list of the home's common knowledge answers over HTTP, newest first, each entry with who told it", async () => {
+  const listed = await seedHome(knex, pat.id);
+  try {
+    await knex("common_knowledge").insert([
+      { workspace_id: listed.id, text: "The bins go out on Tuesday", by_user_id: pat.id },
+      { workspace_id: listed.id, text: "Dinner is at seven", by_user_id: pat.id }
+    ]);
+    const answer = await pat.get(`${listed.url}/common-knowledge`);
+    assert.equal(answer.status, 200);
+    // Pat signed up with no name of their own: named by their email's first part.
+    const by = { id: pat.id, name: pat.email.split("@")[0] };
+    assert.deepEqual(answer.body.entries.map(({ text, by, viaBot, canRemove }) => ({ text, by, viaBot, canRemove })), [
+      { text: "Dinner is at seven", by, viaBot: null, canRemove: true },
+      { text: "The bins go out on Tuesday", by, viaBot: null, canRemove: true }
+    ]);
+    assert.equal(answer.body.next, null);
+  } finally {
+    await forget(knex, [listed], []);
+  }
+});

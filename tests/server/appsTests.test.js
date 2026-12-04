@@ -4,10 +4,10 @@ import { checkApp } from "../../packages/apps/src/shared/check.js";
 import { toIds, toNames } from "../../packages/apps/src/shared/definitions.js";
 import { appGuide } from "../../packages/apps/src/shared/appGuide.js";
 import { createAppTests } from "../../packages/apps/src/server/appTests.js";
+import { field } from "../support/appFields.mjs";
 
 // An app's own tests (D-175): the shape the save check holds them to, the limits and their words, the table and field
 // names that go by ids like the rest of the app, and what the app guide says of them.
-const field = (id, key, type, options = {}) => ({ id, key, label: key, type, options, obsolete: false });
 const tables = [
   { id: "t_items", key: "items", label: "Items", obsolete: false, fields: [field("f_name", "name", "text", { required: true }), field("f_aisle", "aisle", "text")] },
   { id: "t_wants", key: "wants", label: "Wants", obsolete: false, fields: [field("w_item", "item", "link", { target: "t_items" }), field("w_done", "done", "yesno")] }
@@ -75,12 +75,12 @@ test("a screen or a button that doesn't exist is refused, with the ones that do"
   assert.deepEqual(press({ screen: "items", press: "Add (Enter)" }), [["tests[0].steps[0].press", 'no button "Add (Enter)" on the screen items. Buttons: "Add item", "Save". If a button was renamed, change the test\'s press to match.']]);
   const later = problems([{ name: "Try", steps: [{ press: "Add (Enter)", typed: "milk" }, { press: "Nonsense", expect: { notify: "x" } }] }]);
   assert.deepEqual(later, [["tests[0].steps[1].press", 'no screen has a button "Nonsense".']]);
-  assert.deepEqual(expectScreen("nowhere"), [["tests[0].expect.screen", '"nowhere" isn\'t a screen of this app. Screens: list, items.']]);
+  const ending = problems([{ name: "Try", steps: [{ press: "Add (Enter)", typed: "milk" }], expect: { screen: "nowhere" } }]);
+  assert.deepEqual(ending, [["tests[0].expect.screen", '"nowhere" isn\'t a screen of this app. Screens: list, items.']]);
 });
-const expectScreen = (screen) => problems([{ name: "Try", steps: [{ press: "Add (Enter)", typed: "milk" }], expect: { screen } }]);
 
 test("anything else malformed is refused where it is, in plain words", () => {
-  const one = (test) => problems([test]);
+  const one = (entry) => problems([entry]);
   assert.deepEqual(problems("none"), [["tests", 'is a list of tests: [{ "name": "...", "steps": [{ "press": "...", "expect": {} }] }].']]);
   assert.deepEqual(problems(["a test"]), [["tests[0]", 'is a test: { "name": "...", "steps": [...], "expect"?: {...} }.']]);
   assert.deepEqual(one({ steps: [{ press: "Add (Enter)", expect: { notify: "x" } }] }), [["tests[0].name", "is the test's name, in words people read, up to 80 characters."]]);

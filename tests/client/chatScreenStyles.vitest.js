@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { media, rule, stylesOf } from "./componentStyles.js";
 
 // What the chat's screens, its cards, chat details, Settings and their dialogs promise by docs/ui-style.md, read from the
 // components themselves, as the client tests draw no styles: sizes on the type scale and weights of 400 and 600
@@ -7,27 +8,9 @@ import { describe, expect, it } from "vitest";
 // skeleton rather than look-alikes (sections 6 and 9), the secondary focus ring (section 10), less motion when asked
 // (section 8) and the one phone breakpoint (section 7).
 const source = (file) => readFileSync(new URL(`../../src/components/mercbot/${file}`, import.meta.url), "utf8");
-const styles = (file) => {
-  const text = source(file);
-  const css = file.endsWith(".css") ? text : [...text.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gu)].map(([, part]) => part).join("\n");
-  return css.replace(/\/\*[\s\S]*?\*\//gu, "");
-};
 const template = (file) => /<template>([\s\S]*)<\/template>/u.exec(source(file))?.[1] || "";
-/** The declarations of every rule whose selector list includes `selector`, later ones winning, as { property: value }. */
-function rule(css, selector) {
-  const declared = {};
-  for (const [, selectors, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/gu)) {
-    if (!selectors.split(",").map((entry) => entry.trim()).includes(selector)) continue;
-    Object.assign(declared, Object.fromEntries(body.split(";").map((line) => line.split(":").map((part) => part.trim())).filter(([name]) => name)));
-  }
-  return declared;
-}
 /** Whether a template uses `name` as a class of its own (not as the start of a longer one). */
 const usesClass = (html, name) => new RegExp(`[\\s"']${name}(?![\\w-])`, "u").test(html);
-const media = (css, query) => [...css.matchAll(/@media\s*([^{]+)\{((?:[^{}]*\{[^{}]*\})*)\s*\}/gu)]
-  .filter(([, condition]) => condition.replace(/\s+/gu, " ").trim() === query)
-  .map(([, , body]) => body)
-  .join("\n");
 const RING = { outline: "2px solid rgb(var(--v-theme-secondary))", "outline-offset": "2px" };
 const REDUCED = "(prefers-reduced-motion: reduce)";
 
@@ -45,10 +28,10 @@ const SCREENS = [
 describe("type: the scale's sizes, 400 and 600 (section 2)", () => {
   for (const file of SCREENS) {
     it(`${file} sets no weight of 500 or 700`, () => {
-      expect(styles(file).match(/font-weight:\s*(500|700)\b/gu) || []).toEqual([]);
+      expect(stylesOf(file).match(/font-weight:\s*(500|700)\b/gu) || []).toEqual([]);
     });
     it(`${file} sizes its text on the scale`, () => {
-      const sizes = [...styles(file).matchAll(/font-size:\s*([\d.]+)px/gu)].map(([, size]) => Number(size));
+      const sizes = [...stylesOf(file).matchAll(/font-size:\s*([\d.]+)px/gu)].map(([, size]) => Number(size));
       expect(sizes.filter((size) => ![11, 12, 13, 14, 15, 18, 22].includes(size))).toEqual([]);
     });
   }
@@ -94,22 +77,22 @@ describe("shape: the radius of what it is (section 4)", () => {
   ];
   for (const [file, selector, radius] of RADII) {
     it(`${selector} has ${radius} corners`, () => {
-      expect(rule(styles(file), selector)["border-radius"]).toBe(radius);
+      expect(rule(stylesOf(file), selector)["border-radius"]).toBe(radius);
     });
   }
 });
 
 describe("depth: flat cards, two shadows (section 5)", () => {
   it("a card in the chat is flat, set apart by its border", () => {
-    const card = rule(styles("MercbotTimeline.css"), ".mb-card");
+    const card = rule(stylesOf("MercbotTimeline.css"), ".mb-card");
     expect([card["box-shadow"], card.border]).toEqual([undefined, "1px solid rgb(var(--v-theme-outline-variant))"]);
   });
   it("the live view's bars float on the popover shadow", () => {
-    const css = styles("MercbotLiveView.vue");
+    const css = stylesOf("MercbotLiveView.vue");
     expect(css.match(/box-shadow:[^;]*rgba/gu) || []).toEqual([]);
   });
   it("the file viewer's chosen Formatted or Source has no shadow of its own", () => {
-    expect(styles("MercbotFileViewer.vue").match(/box-shadow:[^;]*rgba/gu) || []).toEqual([]);
+    expect(stylesOf("MercbotFileViewer.vue").match(/box-shadow:[^;]*rgba/gu) || []).toEqual([]);
   });
 });
 
@@ -155,7 +138,7 @@ describe("components: the shared pill, switch and icon button (section 6)", () =
     }
   });
   it("Settings marks its open section as the sidebar marks the open chat", () => {
-    expect(rule(styles("MercbotSettingsDialog.vue"), ".mb-settings__nav-row--selected").background).toBe("rgb(var(--v-theme-secondary-container))");
+    expect(rule(stylesOf("MercbotSettingsDialog.vue"), ".mb-settings__nav-row--selected").background).toBe("rgb(var(--v-theme-secondary-container))");
   });
   it("the file viewer's spinner takes the theme's colour, not a named one", () => {
     expect(template("MercbotFileViewer.vue")).not.toMatch(/color="white"/u);
@@ -182,18 +165,18 @@ describe("the composer floats on its own surface (sections 5 and 6; the person, 
   // one-line composer's middle (12px under it, the person's gap, and 28px half its 56px) and fading out above it, so
   // nothing shows under or beside its lower half, and clicks pass through to the timeline.
   it("sits 12px above the panel's foot, which the shell already keeps clear of a phone's home bar", () => {
-    expect(rule(styles("MercbotChatPanel.css"), ".mb-chat__dock").bottom).toBe("12px");
-    expect(rule(styles("MercbotChatPanel.css"), ".mb-chat__loading-composer").bottom).toBe("12px");
+    expect(rule(stylesOf("MercbotChatPanel.css"), ".mb-chat__dock").bottom).toBe("12px");
+    expect(rule(stylesOf("MercbotChatPanel.css"), ".mb-chat__loading-composer").bottom).toBe("12px");
   });
   it("has a band behind it, solid to its middle and fading out above", () => {
     expect(template("MercbotChatPanel.vue")).toMatch(/class="mb-chat__fade mb-chat__fade--bottom"/u);
-    expect(rule(styles("MercbotChatPanel.css"), ".mb-chat__fade--bottom")).toMatchObject({
+    expect(rule(stylesOf("MercbotChatPanel.css"), ".mb-chat__fade--bottom")).toMatchObject({
       top: "auto",
       bottom: "0",
       height: "68px",
       background: "linear-gradient(to top, rgb(var(--v-theme-background)) 40px, rgba(var(--v-theme-background), 0))"
     });
-    expect(rule(styles("MercbotChatPanel.css"), ".mb-chat__fade")["pointer-events"]).toBe("none");
+    expect(rule(stylesOf("MercbotChatPanel.css"), ".mb-chat__fade")["pointer-events"]).toBe("none");
   });
 });
 
@@ -207,7 +190,7 @@ describe("a page open over the chat ends above the composer (the coordinator's 3
 
 describe("the working line keeps to one line (section 2, Overflow)", () => {
   it("its words end in an ellipsis, never wrap", () => {
-    expect(rule(styles("MercbotStatusLine.vue"), ".mb-status__text")).toMatchObject({ overflow: "hidden", "text-overflow": "ellipsis", "white-space": "nowrap" });
+    expect(rule(stylesOf("MercbotStatusLine.vue"), ".mb-status__text")).toMatchObject({ overflow: "hidden", "text-overflow": "ellipsis", "white-space": "nowrap" });
   });
 });
 
@@ -243,35 +226,35 @@ describe("keyboard focus (section 10)", () => {
   ];
   for (const [file, selector] of RINGED) {
     it(`shows the secondary ring, 2px off: ${selector}`, () => {
-      expect(rule(styles(file), selector)).toMatchObject(RING);
+      expect(rule(stylesOf(file), selector)).toMatchObject(RING);
     });
   }
   // Inside a box that clips what passes its edge, the ring sits 2px in (section 10: "-2px only inside a tight list").
   it("shows the secondary ring, 2px in, on the working screen's label, which its card clips", () => {
-    expect(rule(styles("MercbotWorkingScreen.vue"), ".mb-working-screen__label:focus-visible")).toMatchObject({ ...RING, "outline-offset": "-2px" });
+    expect(rule(stylesOf("MercbotWorkingScreen.vue"), ".mb-working-screen__label:focus-visible")).toMatchObject({ ...RING, "outline-offset": "-2px" });
   });
 });
 
 describe("less motion, when the person asks for it (section 8)", () => {
   it("a call's level bars and its connecting bar stand still", () => {
-    const reduced = media(styles("MercbotCallBar.vue"), REDUCED);
+    const reduced = media(stylesOf("MercbotCallBar.vue"), REDUCED);
     expect([rule(reduced, ".mb-call__level span").animation, rule(reduced, ".mb-call__progress span").animation]).toEqual(["none", "none"]);
   });
   it("a call's connecting bar moves by transform, not by its left edge", () => {
-    expect(styles("MercbotCallBar.vue")).not.toMatch(/@keyframes mb-call-slide\s*\{[^}]*left/u);
+    expect(stylesOf("MercbotCallBar.vue")).not.toMatch(/@keyframes mb-call-slide\s*\{[^}]*left/u);
   });
   it("the computer screen's waiting dots stand still", () => {
-    expect(rule(media(styles("MercbotVncScreen.vue"), REDUCED), ".mb-vnc__dots span").animation).toBe("none");
+    expect(rule(media(stylesOf("MercbotVncScreen.vue"), REDUCED), ".mb-vnc__dots span").animation).toBe("none");
   });
   it("a to-do list's chevron turns without moving", () => {
-    expect(rule(media(styles("MercbotTodoCard.vue"), REDUCED), ".mb-todos__chevron").transition).toBe("none");
+    expect(rule(media(stylesOf("MercbotTodoCard.vue"), REDUCED), ".mb-todos__chevron").transition).toBe("none");
   });
 });
 
 describe("one phone breakpoint, 599px (section 7)", () => {
   for (const file of ["MercbotFileViewer.vue", "MercbotPageView.vue", "MercbotHomeName.vue"]) {
     it(`${file} breaks at 599px`, () => {
-      expect(styles(file)).not.toMatch(/max-width:\s*600px\)/u);
+      expect(stylesOf(file)).not.toMatch(/max-width:\s*600px\)/u);
     });
   }
 });
@@ -279,25 +262,25 @@ describe("one phone breakpoint, 599px (section 7)", () => {
 // The UI pass's follow-ups (builder UF-B, 3 Dec 2026): the person's standing rule took each recommended answer.
 describe("the UI pass's follow-ups", () => {
   it("no pill copy is left to draw: the frame's and Connect apps' people's styles are gone with their buttons", () => {
-    expect(styles("MercbotChangeTemplateDialog.css")).not.toMatch(/\.mb-ctemp__button\b/u);
-    expect(styles("MercbotCredentials.css")).not.toMatch(/\.mb-people__pill\b/u);
+    expect(stylesOf("MercbotChangeTemplateDialog.css")).not.toMatch(/\.mb-ctemp__button\b/u);
+    expect(stylesOf("MercbotCredentials.css")).not.toMatch(/\.mb-people__pill\b/u);
   });
   it("the dialog frame's foot ends its actions on the body's gutter (section 3, steps of 2px)", () => {
-    expect(rule(styles("MercbotChangeTemplateDialog.css"), ".mb-ctemp__foot").padding).toBe("12px var(--mb-tbrowse-gutter)");
+    expect(rule(stylesOf("MercbotChangeTemplateDialog.css"), ".mb-ctemp__foot").padding).toBe("12px var(--mb-tbrowse-gutter)");
   });
   it("the composer keeps 16px corners once it grows past one line (section 6, Composer)", () => {
-    expect(rule(styles("MercbotChatPanel.css"), ".mb-composer--stacked")["border-radius"]).toBe("16px");
+    expect(rule(stylesOf("MercbotChatPanel.css"), ".mb-composer--stacked")["border-radius"]).toBe("16px");
   });
   it("keycaps keep 4px corners wherever they show (section 4)", () => {
     expect([
-      rule(styles("MercbotShortcutsDialog.vue"), ".mb-shortcuts__keys kbd")["border-radius"],
-      rule(styles("MercbotSidebarRow.vue"), ".mb-hint")["border-radius"],
-      rule(styles("MercbotChatPanel.css"), ".mb-selection-pill kbd")["border-radius"],
-      rule(styles("MercbotTooltip.vue"), ".mb-tooltip__key")["border-radius"]
+      rule(stylesOf("MercbotShortcutsDialog.vue"), ".mb-shortcuts__keys kbd")["border-radius"],
+      rule(stylesOf("MercbotSidebarRow.vue"), ".mb-hint")["border-radius"],
+      rule(stylesOf("MercbotChatPanel.css"), ".mb-selection-pill kbd")["border-radius"],
+      rule(stylesOf("MercbotTooltip.vue"), ".mb-tooltip__key")["border-radius"]
     ]).toEqual(["4px", "4px", "4px", "4px"]);
   });
   it("the timeline's new divider is secondary text, not a link (section 1)", () => {
-    const css = styles("MercbotTimeline.css");
+    const css = stylesOf("MercbotTimeline.css");
     expect(rule(css, ".mb-timeline__new").color).toBe("rgb(var(--v-theme-on-surface-variant))");
     expect(rule(css, ".mb-timeline__new::before").background).toBe("rgb(var(--v-theme-outline-variant))");
   });
@@ -308,7 +291,7 @@ describe("the UI pass's follow-ups", () => {
     expect(timeline).toMatch(/<v-tooltip\b[^>]*:target="actionTip\.target"/u);
   });
   it("a message's actions draw their icons at 18px (section 6, Icons)", () => {
-    expect(rule(styles("MercbotTimeline.css"), ".mb-action :deep(.v-icon)")["font-size"]).toBe("18px");
+    expect(rule(stylesOf("MercbotTimeline.css"), ".mb-action :deep(.v-icon)")["font-size"]).toBe("18px");
   });
   it("About Mercbot and the install guide are in the shared dialog frame (section 6, Dialog)", () => {
     for (const file of ["MercbotAboutDialog.vue", "MercbotInstallGuide.vue"]) {

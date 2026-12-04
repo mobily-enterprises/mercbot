@@ -5,7 +5,7 @@ import { ACCOUNT_OWNS } from "../../packages/account/src/server/AccountFeature.j
 import { createReports } from "../../packages/account/src/server/reports.js";
 import { createUsageRecorder } from "../../packages/account/src/server/usage.js";
 import { ownedHandles } from "../support/ownedHandles.mjs";
-import { plansDuring, queriesDuring } from "../support/queryCount.mjs";
+import { plansDuring, queriesAndAnswer, queriesDuring } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 // What a home's usage costs to read and write (D-73, D-76) at the sizes a busy home reaches: its spending report and CSV
@@ -104,8 +104,7 @@ test("a home's spending report takes the same statements, each reading its home'
   const range = { from: `${month}-01`, to: `${month}-20` };
   const owner = { userId: "1", manages: true, ...range };
   async function reportAndCount() {
-    let report = null;
-    const statements = await queriesDuring(knex, async () => { report = await reports.report(String(homeId), owner); });
+    const { answer: report, queries: statements } = await queriesAndAnswer(knex, () => reports.report(String(homeId), owner));
     return { statements, days: report.byDay.length, total: report.totalNano };
   }
   await writeTotals(knex, homeId, { from: `${month}-01`, days: 20, bots: 2, people: 2 });

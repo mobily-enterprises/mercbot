@@ -28,11 +28,9 @@ test("scripts are the draft's until it's published; a version's scripts come bac
   const app = await apps.createApp(owner, { name: "Notes" }, options);
   const saved = async (input) => assert.deepEqual((await scripts.save(owner, "notes", input, options)).errors, []);
   const live = () => scripts.runNamed("action", app.id, "greet", {}, { kind: "button" }, null, options).then((result) => result.notify);
-  const preview = async () => {
-    const draftId = (await apps.find("notes", options)).draftVersionId;
-    const practice = await practices.of(app, draftId, options);
-    return (await scripts.runNamed("action", app.id, "greet", {}, { kind: "button" }, { practice }, options)).notify;
-  };
+  /** The practice copy of the app's draft, as its preview has it. */
+  const draftPractice = async () => practices.of(app, (await apps.find("notes", options)).draftVersionId, options);
+  const preview = async () => (await scripts.runNamed("action", app.id, "greet", {}, { kind: "button" }, { practice: await draftPractice() }, options)).notify;
   const shown = async () => (await scripts.list("notes", {}, options)).scripts.map((script) => [script.key, script.draft ?? "live", script.live]);
 
   await saved(greeting("v1"));
@@ -64,9 +62,7 @@ test("scripts are the draft's until it's published; a version's scripts come bac
   // A draft's rule holds in its preview only, until it's published.
   await saved(NO_GOLD);
   await gate.create(ctx, "notes", { text: "gold" });
-  const draftId = (await apps.find("notes", options)).draftVersionId;
-  const practice = await practices.of(app, draftId, options);
-  const previewCtx = { ...ctx, via: { kind: "screen", appId: app.id }, practice };
+  const previewCtx = { ...ctx, via: { kind: "screen", appId: app.id }, practice: await draftPractice() };
   await assert.rejects(gate.create(previewCtx, "notes", { text: "gold" }), { message: "No gold here.", code: "apps_rule_refused" }, "the preview keeps the draft's rule");
   await apps.publish(owner, "notes", {}, options);
   await assert.rejects(gate.create(ctx, "notes", { text: "gold" }), { message: "No gold here.", code: "apps_rule_refused" }, "published, every save keeps it");

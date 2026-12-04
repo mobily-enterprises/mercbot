@@ -1,11 +1,10 @@
-import { hasPermission } from "@jskit-ai/kernel/shared/support";
+import { managesHome } from "@local/account/manages-home";
 import { checkRouteVisibility } from "@jskit-ai/kernel/shared/support/visibility";
 import { refusalOf } from "@local/account/meter";
 import { KNOWLEDGE_LIMITS } from "./botKnowledge.js";
 import { isId } from "./botRows.js";
-import { BotsError, archivedBotRefusal } from "./botsError.js";
+import { BotsError, archivedBotRefusal, archivedRefusal, botNotFound, chatNotFound } from "./botsError.js";
 import { isModelFailure, modelFailure } from "./modelFailures.js";
-import { chatNotFound } from "./records/chatRepository.js";
 
 /**
  * A model call that failed while a route worked, as the route answers it: our own refusal, never the provider's
@@ -69,11 +68,11 @@ export function registerRoutes(http, { bots, approvals, notices, meter, records,
     if (chatId !== undefined) {
       chat = isId(chatId) ? await records.chats.find(String(chatId), options) : null;
       if (!chat) throw chatNotFound();
-      if (chat.archived_at && writing) throw new BotsError(409, "This chat is archived. Unarchive it to continue.", { code: "bots_chat_archived" });
+      if (chat.archived_at && writing) throw archivedRefusal();
     }
     if (botId !== undefined) {
       const bot = isId(botId) ? await records.directory.findBot(String(botId), options) : null;
-      if (!bot) throw new BotsError(404, "Bot not found.", { code: "bots_bot_not_found" });
+      if (!bot) throw botNotFound();
       if (bot.archivedAt && writing) throw archivedBotRefusal(bot);
     }
     return { chat };
@@ -124,8 +123,6 @@ export function registerRoutes(http, { bots, approvals, notices, meter, records,
   // plenty for a person, and a runaway page or a script can't run up the home's AI bill (429 past it). JSKIT counts them
   // per route, by client address, in each server's memory.
   const aiWork = { ...auth, rateLimit: { max: 60, timeWindow: "1 minute" } };
-  /** Owners and admins of the home in the address may change what's shared there (D-36). */
-  const manages = (request) => hasPermission(request.permissions, "workspace.settings.update");
   const home = "/api/w/:workspaceSlug";
   const chat = `${home}/chats/:chatId`;
   const body = (request) => request.body || {};
@@ -306,8 +303,10 @@ export function registerRoutes(http, { bots, approvals, notices, meter, records,
     bots.chat.deleteRoutine(request.params.routineId, options)));
   // The home's recurring tasks (D-132): its routines and watches in the chats the person can open and its apps' jobs,
   // with what each cost as far as the person may see (owners and admins every task's, a member their own).
-  router.register("GET", `${home}/recurring-tasks`, auth, handle(async (request, user, options) =>
-    bots.chat.recurringTasks({ homeId: String(user.homeId), reader: { userId: String(user.id), manages: manages(request) } }, options)));
+  router.register("GET", `${home}/recurring-tasks`, auth, handle(async (request, user, options) => {
+    const reader = { userId: String(user.id), manages: managesHome(request) };
+    return bots.chat.recurringTasks({ homeId: String(user.homeId), reader }, options);
+  }));
   // A request between bots is cancelled by the person it's for (D-46).
   router.register("POST", `${home}/bot-requests/:requestId/cancel`, auth, handle(async (request, _user, options) =>
     bots.cancelRequest(request.params.requestId, options)));
@@ -322,7 +321,7 @@ export function registerRoutes(http, { bots, approvals, notices, meter, records,
     bot: await bots.createBot(body(request), options)
   })));
   router.register("PATCH", `${home}/bots/:botId`, auth, handle(async (request, _user, options) => {
-    if (request.body?.main !== undefined && !manages(request)) {
+    if (request.body?.main !== undefined && !managesHome(request)) {
       throw new BotsError(403, "Only the home's owners and admins can replace the main bot.", { code: "bots_main_bot_manage_forbidden" });
     }
     return { bot: await bots.updateBot(request.params.botId, body(request), options) };

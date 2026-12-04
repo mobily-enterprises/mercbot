@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { chatsApi } from "../../src/components/mercbot/chatsApi.js";
 import { useChatActions } from "../../src/components/mercbot/useChatActions.js";
 import { useChatWork } from "../../src/components/mercbot/useChatWork.js";
+import { nextTurn } from "./settle.js";
 
 // How a chat's bots answer what's written (R3, D-112), as the page has it: in a chat of one person every bot answers,
 // so the page shows them working at once; with several people only the bots called answer, and maybe none, so the page
@@ -23,7 +24,6 @@ const VERA = member("b2", "Vera");
 
 /** Chat 7, with Kim and Ada and Otto unless told otherwise. */
 const chatOf = (extra = {}) => ({ id: "7", kind: "public", title: "Kitchen", everyone: false, directBotId: null, onboardingStep: null, people: [KIM, ADA], bots: [OTTO], ...extra });
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -158,7 +158,7 @@ describe("sending", () => {
     chatsApi.answer.mockResolvedValue({ messages: [] });
     const { actions, asked } = actionsFor(chatOf());
     await actions.answerChoice({ message: { id: "90" }, selected: ["Yes"] });
-    await settle();
+    await nextTurn();
     expect(chatsApi.answer).toHaveBeenCalledWith("7", "90", ["Yes"], null);
     expect(asked).toEqual([["7", { afterCard: true }]]);
     // A GitHub card's answer names the other repository chosen on it (D-128).
@@ -167,7 +167,7 @@ describe("sending", () => {
 
     const welcome = actionsFor(chatOf({ onboardingStep: "name" }));
     await welcome.actions.answerChoice({ message: { id: "91" }, selected: ["Otto"] });
-    await settle();
+    await nextTurn();
     expect(welcome.asked).toEqual([]);
   });
 });

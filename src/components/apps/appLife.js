@@ -24,7 +24,7 @@ const TRACK_CHROMA = Object.freeze({ light: 24, dark: 8 });
 /** A colour with less chroma than this has no hue for the anchors to lean toward. */
 const ACHROMATIC = 5;
 /** The least arc a thing not yet past its life shows: its last day is a short red arc, never an empty ring. */
-export const LAST_DAY_ARC = 0.1;
+const LAST_DAY_ARC = 0.1;
 
 /**
  * The band of a thing's life: by its days left when it has them (negative once past), else by the share used; null

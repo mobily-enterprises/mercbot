@@ -1,10 +1,9 @@
 import { seal } from "../../packages/account/src/server/vaultCrypto.js";
-import { connectTestDb, expect, openShell, test } from "./harness";
+import { HOME, connectTestDb, expect, openShell, test } from "./harness";
 
 // The general connector's first apps in Connect apps (D-34), and unlinking this copy from Settings (D-31), on the Test
 // Preview target's fixtures. Signing in to the apps themselves needs a real account (the owner's five-minute test,
 // docs/apps.md); the server tests prove the sign-in against a stand-in app (tests/server/connector.integration.test.js).
-const HOME = "/w/you";
 // Connect apps' read of its list: the home's state (`?state=1`, put together with the catalogue on the page, pluginsApi.js),
 // not the installed apps alone the composer and the search palette read (`?installed=1`).
 const listRead = (url: URL) => url.pathname === `/api${HOME}/plugins` && url.searchParams.get("installed") !== "1";

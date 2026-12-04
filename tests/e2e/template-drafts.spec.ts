@@ -1,5 +1,5 @@
 import type { TestInfo } from "@playwright/test";
-import { expect, HOME, homeApi, makeBot, openShell, shell, sidebarEntry, test, type Page, keepShot } from "./harness";
+import { answered, expect, HOME, homeApi, makeBot, openShell, shell, sidebarEntry, test, type Page, keepShot } from "./harness";
 
 // A home's templates made and changed by drafting (D-98, amended 20 November; D-109): Add bots' new bot suggested for
 // what One bot's search found nothing for, its template changed on Edit, and added to the home's Bots; Change template's Start
@@ -14,7 +14,7 @@ test.use({ apiGuard: true });
 
 type Draft = { tag: string; description: string; greeting: string; instructions: string; skills: Array<{ name: string; description: string; instructions: string }> };
 const card = (page: Page, name: string) => shell.details(page, `${name}'s card`);
-const drafted = (page: Page) => page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === `/api${HOME}/bots/templates/draft`);
+const drafted = (page: Page) => answered(page, "POST", `/api${HOME}/bots/templates/draft`);
 const stamp = () => Date.now().toString(36).slice(-5);
 
 /** After a test: its bots, then its home's templates with these tags (another test's stay). */
@@ -81,7 +81,7 @@ test("Add bots: Describe the bot you need, then Edit its template: Ask for chang
 
     await dialog.getByRole("button", { name: "Use this" }).click();
     await expect(dialog.getByRole("checkbox", { name: "Add Pond" })).toBeChecked();
-    const created = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === `/api${HOME}/bots/batch`);
+    const created = answered(page, "POST", `/api${HOME}/bots/batch`);
     await dialog.getByRole("button", { name: "Add 1 bot" }).click();
     const sent = (await created).request().postDataJSON();
     expect(sent, "no section").not.toHaveProperty("section");

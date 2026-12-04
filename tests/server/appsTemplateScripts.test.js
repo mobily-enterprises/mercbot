@@ -4,7 +4,7 @@ import variant from "@jitl/quickjs-wasmfile-release-sync";
 import { newQuickJSWASMModuleFromVariant } from "quickjs-emscripten-core";
 import { createScriptPool } from "../../packages/apps/src/server/scriptPool.js";
 import { createScriptChecks } from "../../packages/apps/src/server/scriptChecks.js";
-import { CATALOG, needsOf } from "../../packages/apps/src/server/tableCatalog.js";
+import { CATALOG, catalogTablesUsed } from "../../packages/apps/src/server/tableCatalog.js";
 import { __testables } from "../../packages/apps/src/server/templates.js";
 
 // Every ready-made app's scripts (D-141) pass their own tests in the sandbox, as saving them into an installed app's draft
@@ -33,13 +33,7 @@ const shape = ({ key, label, fields }) => ({
 
 /** A template's tables as an installed app has them: the shared ones it uses with what they link to, and its own. */
 function tablesOf(template) {
-  const shared = new Set();
-  const add = (key) => {
-    if (shared.has(key)) return;
-    shared.add(key);
-    needsOf(CATALOG.get(key)).forEach(add);
-  };
-  (template.uses || []).forEach(add);
+  const shared = catalogTablesUsed(template);
   const whose = { key: "whose", type: "person", options: { owner: true } };
   const sharedTables = [...shared].map((key) => {
     const entry = CATALOG.get(key);

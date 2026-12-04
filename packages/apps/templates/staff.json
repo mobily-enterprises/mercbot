@@ -228,8 +228,8 @@
             "image": "=row.photo",
             "chips": [
               {
-                "value": "=row.status == \"\" ? \"Active\" : row.status",
-                "tone": "=status_tone(row.status == \"\" ? \"Active\" : row.status)"
+                "value": "=status_of(row.status)",
+                "tone": "=status_tone(status_of(row.status))"
               }
             ],
             "fields": [
@@ -306,7 +306,7 @@
                     }
                   },
                   {
-                    "notify": "=\"Added: open them below.\""
+                    "notify": "Added: open them below."
                   }
                 ]
               }
@@ -437,7 +437,7 @@
                     }
                   },
                   {
-                    "notify": "=\"Saved.\""
+                    "notify": "Saved."
                   },
                   {
                     "go": {
@@ -497,7 +497,13 @@
         "params": [
           "status"
         ],
-        "formula": "=status == \"Active\" ? \"success\" : status == \"On leave\" ? \"warning\" : status == \"Left\" ? \"neutral\" : \"neutral\""
+        "formula": "=status == \"Active\" ? \"success\" : status == \"On leave\" ? \"warning\" : \"neutral\""
+      },
+      "status_of": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"\" ? \"Active\" : status"
       }
     },
     "tests": [

@@ -11,7 +11,7 @@ import { GateError } from "./validate.js";
 // app's own files (its definition's `computer.files`, the draft's in a preview), read-only in their place. No internet
 // unless the app's definition says `computer.internet`. Members only: a public app's visitor never runs one (an app with
 // a computer isn't public, check.js). Each run waits for its answer: { exitCode, output, seconds, timedOut, files, kept }.
-export const COMPUTER_LIMITS = Object.freeze({
+const COMPUTER_LIMITS = Object.freeze({
   // A button's person is waiting; a job may train a small model.
   seconds: Object.freeze({ action: 20, job: 300 }),
   // A job may check many things at once, such as a course's new lessons.

@@ -2,20 +2,15 @@ import { readFileSync } from "node:fs";
 import { createSSRApp, h } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { parse } from "@vue/compiler-sfc";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
 import { APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
+import { rendered } from "./ssrRendered.js";
 
 // What a keyboard and a screen reader meet in an app (docs/ui-style.md, section 10): an app's dialog is named by its
 // title; a board's card opens with Space as with Enter, as a button does; and Point and ask, a button that stays on,
 // says whether it is on. On the server Vuetify's overlays render nothing: a dialog here renders its content in place,
 // with what it was given, as it does once open in a browser.
-vi.mock("vuetify/components/VDialog", async () => {
-  const { defineComponent, h: render } = await import("vue");
-  return { VDialog: defineComponent({ name: "VDialog", setup: (_props, { slots }) => () => render("div", { class: "v-dialog" }, slots.default?.()) }) };
-});
+vi.mock("vuetify/components/VDialog", () => import("./inPlaceDialog.js"));
 // A card, a button and a menu as plain elements, so a card can be made without a page (below).
 const cards = vi.hoisted(() => []);
 vi.mock("vuetify/components/VCard", async () => {
@@ -46,10 +41,8 @@ const tasks = { key: "tasks", fields: ["what", "when", "who"].map((key) => ({ ke
 const runtime = { dialogs: { "dialog:add": true }, evaluate: (setting) => setting, referenced: () => null, queryTable: () => null, tableNamed: () => tasks };
 
 async function dialogAt(width, content) {
-  const app = createSSRApp({ render: () => h(AppDialog, { node: { type: "dialog", key: "add", title: "Add a task", content }, path: "dialogs/0" }) });
-  app.provide(APP_SCREEN_KEY, runtime);
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: { clientWidth: width, clientHeight: 800 } }));
-  return renderToString(app);
+  const node = { type: "dialog", key: "add", title: "Add a task", content };
+  return (await rendered(AppDialog, { node, path: "dialogs/0" }, undefined, { clientWidth: width, clientHeight: 800, provide: { [APP_SCREEN_KEY]: runtime } })).html;
 }
 /** The words of the element the dialog's aria-labelledby names, or null when it names none. */
 function nameOf(html) {

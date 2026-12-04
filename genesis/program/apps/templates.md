@@ -424,6 +424,7 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 - `tests/client/templateFilter.vitest.js`
 - `tests/server/appsBotTools.integration.test.js`
 - `tests/server/appsStudy.integration.test.js`
+- `tests/server/appsStudyJobs.integration.test.js`
 - `tests/server/appsShopping.integration.test.js`
 - `tests/server/toolbox/appsLearnToProgram.toolbox.js`
 - `tests/server/toolbox/appsLlmCourse.toolbox.js`

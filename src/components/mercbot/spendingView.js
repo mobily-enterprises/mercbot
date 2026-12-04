@@ -138,7 +138,7 @@ export function rangeProblem(from, to, now = new Date()) {
 }
 
 /** A day of a month, "2026-11-05", as "5 Nov". */
-export const dayLabel = (day) => new Date(`${day}T12:00:00Z`).toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
+export const dayLabel = (day) => dayOf(day).toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
 
 /** A month, "2026-11", as "November 2026", or as "November" without its year. */
 export const monthLabel = (month, { year = true } = {}) =>

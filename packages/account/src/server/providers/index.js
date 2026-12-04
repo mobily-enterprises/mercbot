@@ -1,4 +1,5 @@
 import { appEnvironment, isStagingOrProduction } from "@jskit-ai/kernel/shared/support/appEnvironment";
+import { listInWords } from "../listInWords.js";
 import { createMeteredFetch, keepingErrors } from "../meter.js";
 import { deepinfra } from "./deepinfra.js";
 import { gemini } from "./gemini.js";
@@ -139,11 +140,6 @@ export function aiSettingsNeeded(env, kindId) {
   return needed;
 }
 
-/** Names as a sentence's list: "A", "A and B", "A, B and C". */
-function listOf(names) {
-  return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names.join("");
-}
-
 /**
  * What a bot says in place of any new work while the AI bots' work runs on (premium and economy, WORK) isn't set up
  * here, naming the settings to add; "" once both are. Bots start nothing new without it, as in a paused home
@@ -153,7 +149,7 @@ function listOf(names) {
 export function botsAiOff(env) {
   const needed = BOT_KINDS.flatMap((kindId) => aiSettingsNeeded(env, kindId));
   if (!needed.length) return "";
-  return `Bots can't work on this copy of Mercbot yet: its AI isn't set up. Whoever runs it sets ${listOf(needed)}, then starts it again.`;
+  return `Bots can't work on this copy of Mercbot yet: its AI isn't set up. Whoever runs it sets ${listInWords(needed)}, then starts it again.`;
 }
 
 // A provider setting's value is said back only when it looks like a type: a key put there by mistake never reaches a log.
@@ -243,7 +239,7 @@ export function aiFetch(env, work) {
   const ai = aiKind(env, route.kind);
   if (!ai?.apiKey) {
     const needed = aiSettingsNeeded(env, route.kind);
-    const message = `${AI_KINDS[route.kind].name} isn't set up here: ${listOf(needed)} ${needed.length > 1 ? "aren't" : "isn't"} set.`;
+    const message = `${AI_KINDS[route.kind].name} isn't set up here: ${listInWords(needed)} ${needed.length > 1 ? "aren't" : "isn't"} set.`;
     return async () => {
       throw new Error(message);
     };

@@ -384,7 +384,6 @@ test("every Sedna action is its own switch in plugin.json, and each write is an 
 });
 
 test("a file past 10 MB is refused for a Sedna message before any of it is read, whatever it was when the card was made", async () => {
-  const read = [];
   const context = {
     env: LIVE,
     call: {},
@@ -398,12 +397,8 @@ test("a file past 10 MB is refused for a Sedna message before any of it is read,
   };
   await assert.rejects(
     sendSednaMessage(context, { to: "kim@brokers.example", subject: "Recap", text: "Attached.", files: ["/files/chat/recap.pdf"] }),
-    (error) => {
-      read.push(error.message);
-      return error.message === "recap.pdf is 11 MB; attachments added from here are 10 MB at most. Nothing was changed.";
-    }
+    { message: "recap.pdf is 11 MB; attachments added from here are 10 MB at most. Nothing was changed." }
   );
-  assert.equal(read.length, 1);
 });
 
 // A Sedna card reads as the person would say it: a draft without a subject named as such, never by its id; the bot's files

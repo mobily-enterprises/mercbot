@@ -1,7 +1,7 @@
 import { createTool, textPart } from "@jskit-ai/agent/server";
 import { z } from "zod";
 import { commandDataHandler } from "./bulkData.js";
-import { listInWords } from "./eventMessage.js";
+import { listInWords } from "@local/account/list-in-words";
 import { GITHUB_CARD, githubCommandKey } from "./githubCommands.js";
 import { inputOnce } from "./toolInputs.js";
 

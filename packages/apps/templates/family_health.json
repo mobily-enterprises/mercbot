@@ -396,7 +396,7 @@
         "params": [
           "birthday"
         ],
-        "formula": "=birthday == \"\" ? \"\" : yearsSince(birthday) >= 1 ? string(yearsSince(birthday)) + (yearsSince(birthday) == 1 ? \" year old\" : \" years old\") : string(daysBetween(birthday, today()) / 30) + \" months old\""
+        "formula": "=birthday == \"\" ? \"\" : yearsSince(birthday) >= 1 ? string(yearsSince(birthday)) + (yearsSince(birthday) == 1 ? \" year old\" : \" years old\") : string(daysBetween(birthday, today()) / 30) + (daysBetween(birthday, today()) / 30 == 1 ? \" month old\" : \" months old\")"
       },
       "kind_name": {
         "params": [
@@ -510,6 +510,29 @@
               ],
               "hides": [
                 "—"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A baby a month old is 1 month old, never 1 months",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "family_members",
+            "values": {
+              "name": "Leo",
+              "birthday": "2026-04-27"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Leo",
+                "1 month old"
               ]
             }
           }

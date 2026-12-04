@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { inParallel } from "../support/inParallel.mjs";
-import { queriesDuring } from "../support/queryCount.mjs";
+import { queriesAndAnswer } from "../support/queryCount.mjs";
 import { addRecord, makeHome, viewsFixture } from "../support/viewsFixture.mjs";
 import { moduleClock } from "../support/moduleClock.mjs";
 import { RECONNECT_MS, createNotices } from "../../packages/notices/src/server/notices.js";
@@ -29,6 +29,13 @@ const dealsFields = [
 const makeDeals = (f) => f.registry.createTable(f.bot, { key: "deals", fields: dealsFields }, f.options);
 const list = (extra = {}) => ({ data: { all: { from: "deals", sort: "-amount", ...extra } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Deal", value: "=row.title" }], empty: "Nothing here yet." }] });
 const totals = (extra = {}) => ({ data: { by: { from: "deals", groupBy: "stage", sum: "amount", grandTotal: true, ...extra } }, content: [{ type: "totals", rows: "=data.by" }] });
+/** One view of several parts (list(), totals()): their data together, and their content in the order given. */
+const together = (...parts) => ({ data: Object.assign({}, ...parts.map((part) => part.data)), content: parts.flatMap((part) => part.content) });
+/** A people table and a tasks table whose `who` links to it. */
+const makePeopleAndTasks = async (f) => {
+  await f.registry.createTable(f.bot, { key: "people", fields: [{ key: "name", type: "text", required: true }] }, f.options);
+  await f.registry.createTable(f.bot, { key: "tasks", fields: [{ key: "what", type: "text" }, { key: "who", type: "link", target: "people" }] }, f.options);
+};
 const save = async (f, definition, working = {}, title = "Deals") => {
   const saved = await f.views.save(f.ctx, { title, definition, ...working.input }, { userId: f.maker, isBuilder: true, ...working });
   assert.deepEqual(saved.errors, [], JSON.stringify(saved.errors));
@@ -39,7 +46,7 @@ const ask = (f, slug, query, extra = {}) => f.runtime.query(f.ctx, { slug, scree
 test("an empty table gives an empty view, not an error", async (context) => {
   const f = await viewsFixture(context);
   await makeDeals(f);
-  const saved = await f.views.save(f.ctx, { title: "Empty", definition: { ...list(), data: { ...list().data, ...totals().data }, content: [...list().content, ...totals().content] } }, { userId: f.maker });
+  const saved = await f.views.save(f.ctx, { title: "Empty", definition: together(list(), totals()) }, { userId: f.maker });
   assert.deepEqual(saved.problems, [], "an empty table is nothing to fix");
   assert.deepEqual((await ask(f, saved.view.key, "all")).records, []);
   const by = await ask(f, saved.view.key, "by");
@@ -56,7 +63,7 @@ test("the figures are right with messy records: blanks, obsolete ones, and many 
   await addRecord(f, "deals", { title: "No stage or amount" });
   const gone = await addRecord(f, "deals", { title: "Obsolete", stage: "Open", amount: 7777 });
   await f.gate.markObsolete(f.ctx, "deals", gone.id);
-  const view = await save(f, { ...totals(), data: { ...totals().data, ...list().data }, content: [...totals().content, ...list().content] });
+  const view = await save(f, together(totals(), list()));
 
   const by = await ask(f, view.key, "by");
   assert.equal(by.grandTotal.total, 1051, "an obsolete record isn't counted");
@@ -81,7 +88,7 @@ test("past 100 rows a list stops at 100 and says how many there are", async (con
   const f = await viewsFixture(context);
   await makeDeals(f);
   await inParallel(130, (n) => addRecord(f, "deals", { title: `Deal ${n}`, stage: "Open", amount: n }));
-  const view = await save(f, { ...list(), data: { ...list().data, ...totals().data }, content: [...list().content, ...totals().content] });
+  const view = await save(f, together(list(), totals()));
   const all = await ask(f, view.key, "all");
   assert.equal(all.records.length, 100);
   assert.equal(all.total, 130);
@@ -90,8 +97,7 @@ test("past 100 rows a list stops at 100 and says how many there are", async (con
 
 test("totals group by a link, naming each group by its record", async (context) => {
   const f = await viewsFixture(context);
-  await f.registry.createTable(f.bot, { key: "people", fields: [{ key: "name", type: "text", required: true }] }, f.options);
-  await f.registry.createTable(f.bot, { key: "tasks", fields: [{ key: "what", type: "text" }, { key: "who", type: "link", target: "people" }] }, f.options);
+  await makePeopleAndTasks(f);
   const ana = await addRecord(f, "people", { name: "Ana" });
   await addRecord(f, "tasks", { what: "One", who: String(ana.id) });
   await addRecord(f, "tasks", { what: "Two", who: String(ana.id) });
@@ -104,16 +110,12 @@ test("totals group by a link, naming each group by its record", async (context) 
 
 test("totals grouped by a link cost the same queries for 5 groups and for 60", async (context) => {
   const f = await viewsFixture(context);
-  await f.registry.createTable(f.bot, { key: "people", fields: [{ key: "name", type: "text", required: true }] }, f.options);
-  await f.registry.createTable(f.bot, { key: "tasks", fields: [{ key: "what", type: "text" }, { key: "who", type: "link", target: "people" }] }, f.options);
+  await makePeopleAndTasks(f);
   const people = await inParallel(60, (index) => addRecord(f, "people", { name: `Person ${index}` }));
   const assign = (from, to) => inParallel(to - from, (offset) => addRecord(f, "tasks", { what: "Task", who: String(people[from + offset].id) }));
   const view = await save(f, { data: { by: { from: "tasks", groupBy: "who" } }, content: [{ type: "chart", kind: "bar", rows: "=data.by", measure: "count" }] });
   const measured = async (groups) => {
-    let by = null;
-    const count = await queriesDuring(f.knex, async () => {
-      by = await ask(f, view.key, "by");
-    });
+    const { answer: by, queries: count } = await queriesAndAnswer(f.knex, () => ask(f, view.key, "by"));
     assert.equal(by.totals.length, groups);
     for (const item of by.totals) assert.equal(item.label, `Person ${people.findIndex((someone) => String(someone.id) === String(item.key))}`);
     return count;
@@ -392,7 +394,7 @@ test("other homes see nothing, whichever way they ask; everyone in the home sees
   assert.deepEqual((await library.search("one", f.optionsIn(elsewhere, f.other))).files, []);
 });
 
-test("the people and bots behind a view can leave", async (context) => {
+test("the bot behind a view can leave: the view then names no one to ask, and still answers", async (context) => {
   const f = await viewsFixture(context);
   await makeDeals(f);
   const [bot] = await f.knex("bots").insert({ made_by: f.maker, workspace_id: f.workspaceId, name: "Leaving", color: "#123456" }).returning("id");

@@ -1,9 +1,5 @@
-import { createSSRApp, h } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
+import { rendered } from "./ssrRendered.js";
 
 // A screen's formulas see its records as formula records (D-35): built once each time the screen's data changes, never
 // again for each formula a part shows. A list of 100 rows whose title and supporting line are formulas built every
@@ -49,12 +45,7 @@ async function runningScreen() {
   await runtime.loadAll();
   return runtime;
 }
-async function render(runtime) {
-  const app = createSSRApp({ render: () => h(AppList, { node: list, path: "content/0" }) });
-  app.provide(APP_SCREEN_KEY, runtime);
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: { clientWidth: 1000, clientHeight: 800 } }));
-  return renderToString(app);
-}
+const render = async (runtime) => (await rendered(AppList, { node: list, path: "content/0" }, undefined, { clientWidth: 1000, clientHeight: 800, provide: { [APP_SCREEN_KEY]: runtime } })).html;
 
 describe("a screen's formulas over its records", () => {
   it("build each record's formula values once a read, not once for each formula a row shows", async () => {

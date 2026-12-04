@@ -79,10 +79,12 @@ async function publicAddress(host) {
   return found[0];
 }
 
+/** The value of the header `name` (lower case) among a request's head `lines`, trimmed; "" when it has none. */
+const headerOf = (lines, name) => lines.find((line) => line.toLowerCase().startsWith(`${name}:`))?.slice(name.length + 1).trim() ?? "";
+
 /** Whether a request's head `lines` carry the gateway's `key`, as the password of `Proxy-Authorization: Basic`. */
 function keyed(lines, key) {
-  const given = lines.find((line) => /^proxy-authorization:/iu.test(line))?.slice("proxy-authorization:".length).trim() ?? "";
-  const basic = /^basic\s+(\S+)$/iu.exec(given)?.[1];
+  const basic = /^basic\s+(\S+)$/iu.exec(headerOf(lines, "proxy-authorization"))?.[1];
   if (!basic) return false;
   const pair = Buffer.from(basic, "base64").toString("utf8");
   return sameToken(pair.slice(pair.indexOf(":") + 1), key);
@@ -191,16 +193,15 @@ export async function startGateway({ socketPath, loopback = false, key = "", sta
    */
   async function serveData(client, method, url, lines, rest) {
     if (!data) return dataAnswer(client, 503, { json: { error: "Mercbot's tables are reachable only while the bot's command runs." } });
-    const header = (name) => lines.find((line) => line.toLowerCase().startsWith(`${name}:`))?.slice(name.length + 1).trim() ?? "";
-    if (!sameToken(header("x-mercbot-data-token"), data.token)) return dataAnswer(client, 403, { json: { error: "That isn't this command's token." } });
+    if (!sameToken(headerOf(lines, "x-mercbot-data-token"), data.token)) return dataAnswer(client, 403, { json: { error: "That isn't this command's token." } });
     const now = Date.now();
     data.minute = data.minute.filter((at) => now - at < 60000);
     if (data.minute.length >= DATA_LIMITS.perMinute) {
       return dataAnswer(client, 429, { json: { error: `More than ${DATA_LIMITS.perMinute} requests a minute: send fewer, bigger files.` } });
     }
     data.minute.push(now);
-    if (/chunked/iu.test(header("transfer-encoding"))) return dataAnswer(client, 411, { json: { error: "Send the file with its length." } });
-    const length = Number(header("content-length") || 0);
+    if (/chunked/iu.test(headerOf(lines, "transfer-encoding"))) return dataAnswer(client, 411, { json: { error: "Send the file with its length." } });
+    const length = Number(headerOf(lines, "content-length") || 0);
     if (!Number.isSafeInteger(length) || length < 0) return dataAnswer(client, 400, { json: { error: "Bad Content-Length." } });
     if (length > DATA_LIMITS.body) return dataAnswer(client, 413, { json: { error: "The file is bigger than 10 MB: split it." } });
     const serving = data;

@@ -15,7 +15,7 @@ const knex = await connectTestDatabase();
 after(() => knex.destroy());
 
 /** A home of its own with the three test people in it, and a bot; removed when the test ends. */
-async function home(knex, context, name) {
+async function home(context, name) {
   const people = (await knex("users").orderBy("id").limit(3).pluck("id")).map(String);
   assert.equal(people.length, 3, "the test database needs three users");
   const [row] = await knex("workspaces").insert({ slug: `${name}-${randomBytes(5).toString("hex")}`, name, owner_user_id: people[0], is_personal: false }).returning("id");
@@ -59,7 +59,7 @@ test("the old chat tables and the bots' modes are gone, and bots name who made t
 });
 
 test("a chat keeps its rules in the database: kinds, the everyone chat, direct chats, members in its home, authors", async (context) => {
-  const { homeId, people: [anna, ben], botId } = await home(knex, context, "schema-rules");
+  const { homeId, people: [anna, ben], botId } = await home(context, "schema-rules");
   const chat = (columns) => knex("conversations").insert({ workspace_id: homeId, kind: "public", ...columns });
 
   assert.equal(await refused(chat({ kind: "group" })), "conversations_kind_check");
@@ -107,7 +107,7 @@ test("a chat keeps its rules in the database: kinds, the everyone chat, direct c
 });
 
 test("a bot or a chat going takes what hangs off it; a person's account going leaves the bots they made", async (context) => {
-  const { homeId, people: [anna, ben], botId } = await home(knex, context, "schema-cascades");
+  const { homeId, people: [anna, ben], botId } = await home(context, "schema-cascades");
   const chat = await seedChat(knex, { homeId, kind: "private", people: [anna, ben], bots: [botId], title: "Plans" });
   const seat = chat.chatBotIds.get(botId);
   await seedMessage(knex, { homeId, chatId: chat.id, botId, body: { text: "menu" } });
@@ -132,7 +132,7 @@ test("a bot or a chat going takes what hangs off it; a person's account going le
 });
 
 test("readable_from(chat) is D12: a chat reads itself, public chats, and private chats whose people include all of its own", async (context) => {
-  const { homeId, people: [anna, ben, carla], botId } = await home(knex, context, "schema-reading");
+  const { homeId, people: [anna, ben, carla], botId } = await home(context, "schema-reading");
   const make = (kind, people, title) => seedChat(knex, { homeId, kind, people, bots: [botId], title }).then((chat) => chat.id);
   const family = await make("public", [anna, ben], "Family");
   const garden = await make("public", [carla], "Garden");

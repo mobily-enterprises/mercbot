@@ -18,7 +18,8 @@ import { separateHome } from "./testHome.js";
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
-test("two reads a request starts together are in flight at once: one answers while the other waits on a lock", async (context) => {
+/** The test database's first person, Pat, owning a home of the test's own with Gmail on it and a taught skill. */
+async function patsHome(context) {
   const knex = await connectTestDatabase();
   const pat = String((await knex("users").first()).id);
   const homeId = await separateHome(knex, pat);
@@ -28,27 +29,42 @@ test("two reads a request starts together are in flight at once: one answers whi
   });
   await knex("home_plugins").insert({ workspace_id: homeId, plugin_id: "gmail", user_id: pat });
   await knex("user_skills").insert({ workspace_id: homeId, user_id: pat, name: "Skill", description: "A taught task", instructions: "Do it." });
+  return { knex, pat, homeId };
+}
+
+/**
+ * Another connection's lock on home_plugins, and `unlock()`, which releases it once, noting "lock released" in `order`.
+ * A safety release unlocks it after 30 seconds, should the reads go one after another: those waiting on it would then
+ * answer only after it.
+ */
+async function lockHomePlugins(knex, order) {
+  const blocker = await knex.transaction();
+  await blocker.raw("lock table home_plugins in access exclusive mode");
+  let release = null;
+  const unlock = () => {
+    clearTimeout(release);
+    if (!order.includes("lock released")) order.push("lock released");
+    return blocker.commit().catch(() => {});
+  };
+  release = setTimeout(unlock, 30_000);
+  release.unref();
+  return unlock;
+}
+
+test("two reads a request starts together are in flight at once: one answers while the other waits on a lock", async (context) => {
+  const { knex, pat, homeId } = await patsHome(context);
   const { features } = await ownedHandles(knex, context, { "mercbot.integrations": INTEGRATIONS_OWNS });
   const { homePlugins, userSkills } = features["mercbot.integrations"].resources;
   const owner = requestContextOptions({ user: { id: pat }, workspace: { id: homeId }, membership: { roleSid: "owner" } });
 
-  const blocker = await knex.transaction();
-  await blocker.raw("lock table home_plugins in access exclusive mode");
   const order = [];
-  const unlock = () => {
-    if (!order.includes("lock released")) order.push("lock released");
-    return blocker.commit().catch(() => {});
-  };
-  // Only a safety release, should the reads go one after another: the skills read would then answer only after it.
-  const release = setTimeout(unlock, 30_000);
-  release.unref();
+  const unlock = await lockHomePlugins(knex, order);
   const locked = homePlugins.queryAll({ fields: ["pluginId"] }, owner).then((rows) => {
     order.push("home_plugins");
     return rows;
   });
   const skills = await userSkills.queryAll({ fields: ["name"] }, owner);
   order.push("user_skills");
-  clearTimeout(release);
   await unlock();
   const plugins = await locked;
 
@@ -58,16 +74,8 @@ test("two reads a request starts together are in flight at once: one answers whi
 });
 
 test("Connect apps' list starts its six reads together: the other five, and the names they need, answer while the home's apps wait on a lock", async (context) => {
-  const knex = await connectTestDatabase();
-  const pat = String((await knex("users").first()).id);
-  const homeId = await separateHome(knex, pat);
-  context.after(async () => {
-    await knex("workspaces").where({ id: homeId }).del();
-    await knex.destroy();
-  });
-  await knex("home_plugins").insert({ workspace_id: homeId, plugin_id: "gmail", user_id: pat });
+  const { knex, pat, homeId } = await patsHome(context);
   await knex("plugin_accounts").insert({ user_id: pat, workspace_id: homeId, plugin_id: "gmail", name: "", label: "pat@example.com", status: "connected" });
-  await knex("user_skills").insert({ workspace_id: homeId, user_id: pat, name: "Skill", description: "A taught task", instructions: "Do it." });
   const { profiles, features } = await ownedHandles(knex, context, { "mercbot.integrations": INTEGRATIONS_OWNS });
   const { resources, systemContext } = features["mercbot.integrations"];
   const accounts = createAccounts({ pluginAccounts: resources.pluginAccounts, systemContext });
@@ -78,26 +86,15 @@ test("Connect apps' list starts its six reads together: the other five, and the 
     user: { id: pat }, workspace: { id: homeId }, membership: { roleSid: "owner" }, permissions: ["workspace.settings.update"]
   });
 
-  const blocker = await knex.transaction();
-  await blocker.raw("lock table home_plugins in access exclusive mode");
   // Each table the list's statements read, in the order they answer, and when the lock went.
   const order = [];
-  const unlock = () => {
-    if (!order.includes("lock released")) order.push("lock released");
-    return blocker.commit().catch(() => {});
-  };
-  // Only a safety release, should the reads go one after another: the others would then start only after it.
-  const release = setTimeout(unlock, 30_000);
-  release.unref();
+  const unlock = await lockHomePlugins(knex, order);
   const OTHERS = ["app_interest", "connector_apps", "plugin_accounts", "plugin_actions_off", "user_skills", "users"];
   const answered = (_response, query) => {
     const table = /\bfrom "(\w+)"/u.exec(String(query?.sql || ""))?.[1];
     if (!table || order.includes("lock released") && table !== "home_plugins") return;
     order.push(table);
-    if (OTHERS.every((name) => order.includes(name))) {
-      clearTimeout(release);
-      unlock();
-    }
+    if (OTHERS.every((name) => order.includes(name))) unlock();
   };
   knex.on("query-response", answered);
   context.after(() => knex.removeListener("query-response", answered));

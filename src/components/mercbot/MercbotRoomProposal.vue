@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from "vue";
 import MercbotAvatar from "./MercbotAvatar.vue";
+import MercbotPill from "./MercbotPill.vue";
 import { kindIcon, kindLabel } from "./chatView.js";
 import { initialsOf } from "./messageAuthors.js";
 
@@ -44,9 +45,9 @@ const people = computed(() => (props.room.people || []).map((person) => ({ id: S
       </li>
     </ul>
     <p class="mb-room-card__brief mb-text-14" tabindex="0" role="region" aria-label="The room's brief">{{ room.brief }}</p>
-    <button v-if="done?.chatId" type="button" class="mb-set-pill mb-set-pill--dark mb-room-card__open" @click="emit('open-chat', String(done.chatId))">
+    <MercbotPill v-if="done?.chatId" tone="dark" class="mb-room-card__open" @click="emit('open-chat', String(done.chatId))">
       <v-icon icon="$openInNew" size="16" /> Open the room
-    </button>
+    </MercbotPill>
   </div>
 </template>
 

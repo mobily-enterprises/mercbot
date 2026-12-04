@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { nextTurn } from "./settle.js";
 
 // A button whose request runs is pending while it runs (v-pending: aria-disabled, its clicks ignored), never `disabled`,
 // which drops the keyboard's focus to the page: so a person on the keyboard stays where they were, and it is still sent
@@ -46,7 +47,7 @@ const RUNNING = [
   ["MercbotSettingsPermissions.vue", '@click="remove(rule)"', "saving"],
   ["MercbotSettingsPermissions.vue", 'type="submit"', "saving"],
   ["MercbotSettingsVault.vue", '@click="more"', "loadingMore"],
-  ["MercbotSettingsVault.vue", 'type="submit" class="mb-set-pill mb-set-pill--dark"', "saving"],
+  ["MercbotSettingsVault.vue", 'type="submit"', "saving"],
   ["MercbotVaultImport.vue", '@click="run"', "busy"]
 ];
 
@@ -70,7 +71,6 @@ const discussions = vi.hoisted(() => ({ presses: [] }));
 vi.mock("../../src/components/mercbot/chatsApi.js", () => ({
   chatsApi: { discussion: (...args) => new Promise((resolve) => discussions.presses.push({ args, resolve })) }
 }));
-const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("a press while the same one runs", () => {
   it("adds an account once, however often its form is sent while it's adding", async () => {
@@ -87,7 +87,7 @@ describe("a press while the same one runs", () => {
     plugins.calls = [];
     plugins.answer = (name) => (name === "appPerson" ? Promise.resolve({ via: "none" }) : new Promise(() => {}));
     const people = bareMount(MercbotAppPeople, { plugin: { id: "p", name: "Teamwork" }, account: { id: "a1", label: "" }, managesHome: false });
-    await settled();
+    await nextTurn();
     people.setup.words = "Ada";
     people.setup.search();
     people.setup.search();

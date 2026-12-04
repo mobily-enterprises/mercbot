@@ -219,15 +219,13 @@ export async function sweepBotRequests(knex, { pauseMs = 0 } = {}) {
  */
 export async function createTables(knex, workspaceId, actor, definitions) {
   // The registry on the handles AppsFeature owns for it (the tables and fields, the audit trail), on this Knex, and AnyAPI
-  // building the home's instance from them, as AppsFeature builds both. Apps' modules load only for this.
-  const [{ createTestResourceRuntime: testResourceRuntime }, { loadTables }, { appFieldResource, appTableResource, auditEventResource }, { withPlatformSearch }] =
-    await Promise.all([
-      import("@jskit-ai/resource-runtime/test"),
-      import("../../../packages/apps/src/server/tables.js"),
-      import("../../../packages/apps/src/server/tableResources.js"),
-      import("../../../packages/apps/src/server/platformTables.js")
-    ]);
-  const runtime = await testResourceRuntime({ knex });
+  // building the home's instance from them, as AppsFeature builds both. The tables' modules load only for this.
+  const [{ loadTables }, { appFieldResource, appTableResource, auditEventResource }, { withPlatformSearch }] = await Promise.all([
+    import("../../../packages/apps/src/server/tables.js"),
+    import("../../../packages/apps/src/server/tableResources.js"),
+    import("../../../packages/apps/src/server/platformTables.js")
+  ]);
+  const runtime = await createTestResourceRuntime({ knex });
   const resources = await runtime.own("mercbot.apps", withPlatformSearch([appTableResource, appFieldResource, auditEventResource]));
   const systemContext = runtime.declareSystemScope("tests.characterization", "make a home's Apps tables as the Builder's tools do");
   const inHome = (id) => ({ context: systemContext("make a home's Apps tables").forWorkspace(String(id)) });

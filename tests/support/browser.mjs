@@ -20,12 +20,13 @@ function multipart(field, name, type, data) {
 /**
  * Calls `app`'s routes as one browser does. `json` is sent as a JSON body, `upload` as
  * `[field, fileName, type, data]`, and `headers` besides; a JSON answer comes back parsed, any other as its bytes.
+ * With `csrf: false` the request goes without the session's CSRF token, as another site's page would send it.
  * @param {import("fastify").FastifyInstance} app
  */
 export function browser(app) {
   const cookies = new Map();
   let csrfToken = null;
-  return async function request(method, url, { json, upload, headers = {} } = {}) {
+  return async function request(method, url, { json, upload, headers = {}, csrf = true } = {}) {
     const response = await app.inject({
       method,
       url,
@@ -33,7 +34,7 @@ export function browser(app) {
       headers: {
         ...(upload ? { "content-type": `multipart/form-data; boundary=${BOUNDARY}` } : json ? { "content-type": "application/json" } : {}),
         cookie: [...cookies].map(([cookie, value]) => `${cookie}=${value}`).join("; "),
-        ...(csrfToken ? { "x-csrf-token": csrfToken } : {}),
+        ...(csrfToken && csrf ? { "x-csrf-token": csrfToken } : {}),
         ...headers
       }
     });

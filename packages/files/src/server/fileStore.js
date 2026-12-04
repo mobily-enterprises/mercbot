@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
+import { listInWords } from "@local/account/list-in-words";
 import { placeTransfer } from "./fileCopies.js";
 import { createComputerFolders } from "./computerFolders.js";
 import { createRecordFileStore } from "./recordFileStore.js";
@@ -79,6 +80,9 @@ const notAnswering = () => new FilesError(503, "This home's storage isn't answer
   code: "files_storage_not_answering"
 });
 
+/** The refusal for a path outside the place's folders, or a write whose links lead out of them. */
+const outside = () => new FilesError(400, "That's not one of the bot's files.", { code: "files_path_outside" });
+
 /** A place's folders (`folders`) as [prefix, real folder, name], each it has. */
 const rootsOf = (dirs) => [[CHAT, dirs.chat, "chat"], [BOT, dirs.bot, "bot"], [SHARED, dirs.shared, "shared"], [DB, dirs.db, "db"]]
   .filter(([, dir]) => dir);
@@ -112,7 +116,7 @@ async function landsWritable(dirs, real) {
     if (dirs.readOnly.includes(name)) throw onlyReads(prefix);
     return;
   }
-  throw new FilesError(400, "That's not one of the bot's files.", { code: "files_path_outside" });
+  throw outside();
 }
 
 /** fileStore's resolve, on a place's folders already found, without checking where a write's links lead. */
@@ -128,7 +132,6 @@ function realIn(dirs, virtualPath, { reading }) {
   return null;
 }
 
-const outside = () => new FilesError(400, "That's not one of the bot's files.", { code: "files_path_outside" });
 /** The refusal for a name already taken where something would go (`target`, its real path), naming it. */
 const nameTaken = (target) => new FilesError(409, `There's already a file or folder called ${path.basename(target)} there. Choose another name.`, {
   code: "files_destination_taken",
@@ -201,7 +204,7 @@ async function existingFilesIn(foldersOf, place, virtualPaths) {
 /** The folders a place has, in words: "/files/chat, /files/bot or /files/shared". */
 function placeFolders(place) {
   const named = [...(place.chatId != null ? [CHAT] : []), ...(place.botId != null && !place.home ? [BOT] : []), SHARED];
-  return named.length > 1 ? `${named.slice(0, -1).join(", ")} or ${named.at(-1)}` : named[0];
+  return listInWords(named, "or");
 }
 
 /** Newest first, then by path: files changed at one moment (an unpacked archive) come the same way on every read. */
@@ -514,7 +517,6 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
 
   /** existingFile for many paths of one place at once (existingFilesIn). */
   const existingFiles = (place, virtualPaths) => existingFilesIn(foldersOf, place, virtualPaths);
-
 
   /**
    * An existing folder the bot may reach and change, one of its folders ("/files/chat") or a folder in one, by its

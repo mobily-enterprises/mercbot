@@ -5,6 +5,7 @@ import knex from "knex";
 import { prepareDatabaseFromApp } from "@jskit-ai/database-runtime/server/databaseSetup";
 import { createKnexMigrationConfigFromApp } from "@jskit-ai/database-runtime/server/knexMigrationConfig";
 import { createServer } from "../../server.js";
+import { browser } from "../support/browser.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 
 for (const name of ["DB_HOST", "DB_PORT", "DB_NAME", "DB_USER", "TEST_DB_NAME"]) {
@@ -32,31 +33,14 @@ const runtimeEnv = {
   SERVER_SURFACE: "all"
 };
 
-function createSession(app) {
-  const cookies = new Map();
-  let csrfToken;
-  return async function request(method, url, payload, contentType = "application/json") {
-    const response = await app.inject({
-      method,
-      url,
-      payload,
-      headers: {
-        ...(payload ? { "content-type": contentType } : {}),
-        cookie: [...cookies].map(([name, value]) => `${name}=${value}`).join("; "),
-        ...(csrfToken ? { "x-csrf-token": csrfToken } : {})
-      }
-    });
-    for (const cookie of response.cookies) {
-      cookies.set(cookie.name, cookie.value);
-    }
-    const body = response.body ? response.json() : null;
-    if (body?.csrfToken) {
-      csrfToken = body.csrfToken;
-    }
-    return { status: response.statusCode, body };
-  };
-}
+/** The profile's display name changed through the settings API: its response. */
+const rename = (request, displayName) =>
+  request("PATCH", "/api/settings/profile", {
+    json: { data: { type: "user-profiles", attributes: { displayName } } },
+    headers: { "content-type": "application/vnd.api+json" }
+  });
 
+const PASSWORD = "Migration-test-password-2026!";
 const preparation = { client: "pg", environment: runtimeEnv };
 
 test("preparing the migrated test database again selects it and runs no migrations", async () => {
@@ -80,44 +64,35 @@ test("preparing the migrated test database again selects it and runs no migratio
 test("an account's settings survive a server restart, reached again by its password", async (context) => {
   let app = await createServer({ runtimeEnv });
   context.after(() => app?.close());
-  let request = createSession(app);
+  let request = browser(app);
   const email = `migration-${randomUUID()}@example.test`;
-  const password = "Migration-test-password-2026!";
   const anonymousSession = await request("GET", "/api/session");
   assert.equal(anonymousSession.status, 200);
-  const registered = await request("POST", "/api/register", { email, password });
+  const registered = await request("POST", "/api/register", { json: { email, password: PASSWORD } });
   assert.equal(registered.status, 201, JSON.stringify(registered.body));
   const registeredSession = await request("GET", "/api/session");
   assert.equal(registeredSession.body.authenticated, true);
 
-  const patched = await request("PATCH", "/api/settings/profile", {
-    data: {
-      type: "user-profiles",
-      attributes: { displayName: "Migration tester" }
-    }
-  }, "application/vnd.api+json");
+  const patched = await rename(request, "Migration tester");
   assert.equal(patched.status, 200, JSON.stringify(patched.body));
   const settings = await request("GET", "/api/settings");
   assert.equal(settings.status, 200, JSON.stringify(settings.body));
   assert.equal(settings.body.data.attributes.profile.displayName, "Migration tester");
 
-  const loggedOut = await request("POST", "/api/logout", {});
+  const loggedOut = await request("POST", "/api/logout", { json: {} });
   assert.equal(loggedOut.status, 200);
   await app.close();
   app = null;
   app = await createServer({ runtimeEnv });
-  request = createSession(app);
+  request = browser(app);
 
   const restartedSession = await request("GET", "/api/session");
   assert.equal(restartedSession.body.authenticated, false);
   const anonymousSettings = await request("GET", "/api/settings");
   assert.equal(anonymousSettings.status, 401);
-  const wrongPassword = await request("POST", "/api/login", {
-    email,
-    password: "incorrect-password"
-  });
+  const wrongPassword = await request("POST", "/api/login", { json: { email, password: "incorrect-password" } });
   assert.equal(wrongPassword.status, 401, JSON.stringify(wrongPassword.body));
-  const loggedIn = await request("POST", "/api/login", { email, password });
+  const loggedIn = await request("POST", "/api/login", { json: { email, password: PASSWORD } });
   assert.equal(loggedIn.status, 200, JSON.stringify(loggedIn.body));
   const persistedSettings = await request("GET", "/api/settings");
   assert.equal(persistedSettings.body.data.attributes.profile.displayName, "Migration tester");
@@ -126,30 +101,19 @@ test("an account's settings survive a server restart, reached again by its passw
 test("a second account's settings are its own, and changing them leaves the first's", async (context) => {
   const app = await createServer({ runtimeEnv });
   context.after(() => app.close());
-  const password = "Migration-test-password-2026!";
-  const request = createSession(app);
+  const request = browser(app);
   await request("GET", "/api/session");
-  assert.equal((await request("POST", "/api/register", { email: `first-${randomUUID()}@example.test`, password })).status, 201);
-  assert.equal((await request("PATCH", "/api/settings/profile", {
-    data: { type: "user-profiles", attributes: { displayName: "First owner" } }
-  }, "application/vnd.api+json")).status, 200);
+  assert.equal((await request("POST", "/api/register", { json: { email: `first-${randomUUID()}@example.test`, password: PASSWORD } })).status, 201);
+  assert.equal((await rename(request, "First owner")).status, 200);
 
-  const other = createSession(app);
+  const other = browser(app);
   await other("GET", "/api/session");
   const otherName = `other-${randomUUID()}`;
-  const otherRegistration = await other("POST", "/api/register", {
-    email: `${otherName}@example.test`,
-    password
-  });
+  const otherRegistration = await other("POST", "/api/register", { json: { email: `${otherName}@example.test`, password: PASSWORD } });
   assert.equal(otherRegistration.status, 201, JSON.stringify(otherRegistration.body));
   const otherSettings = await other("GET", "/api/settings");
   assert.equal(otherSettings.body.data.attributes.profile.displayName, otherName, "its own name, from its email, never the first owner's");
-  const otherPatched = await other("PATCH", "/api/settings/profile", {
-    data: {
-      type: "user-profiles",
-      attributes: { displayName: "Second owner" }
-    }
-  }, "application/vnd.api+json");
+  const otherPatched = await rename(other, "Second owner");
   assert.equal(otherPatched.status, 200);
   assert.equal((await other("GET", "/api/settings")).body.data.attributes.profile.displayName, "Second owner");
   const originalSettings = await request("GET", "/api/settings");

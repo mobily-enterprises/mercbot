@@ -1,9 +1,5 @@
-import { createSSRApp, h } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
+import { rendered } from "./ssrRendered.js";
 
 // A page open in place of the chat: a failure in its Share dialog (its text that didn't copy) reaches the person, through
 // the page's own failure, as the shell reports every failure. Share is a stand-in that fails as it's made; the page's
@@ -22,9 +18,7 @@ const { default: MercbotPageView } = await import("../../src/components/mercbot/
 describe("a page's Share dialog failing", () => {
   it("passes the failure on to the person", async () => {
     const failures = [];
-    const app = createSSRApp({ render: () => h(MercbotPageView, { botId: "7", path: "/files/chat/plan.html", title: "Plan", onFailure: (error) => failures.push(error) }) });
-    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-    await renderToString(app);
+    await rendered(MercbotPageView, { botId: "7", path: "/files/chat/plan.html", title: "Plan", onFailure: (error) => failures.push(error) });
     expect(failures).toEqual([COPY_FAILED]);
   });
 });

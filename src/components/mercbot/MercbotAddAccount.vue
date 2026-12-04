@@ -106,5 +106,4 @@ function submit() {
   justify-content: flex-end;
   gap: 8px;
 }
-
 </style>

@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { connectTestDb, deleteBot, expect, homeApi, makeBot, openShell, shell, sidebarEntry, test, type Page, keepShot } from "./harness";
+import { connectTestDb, deleteBot, expect, homeApi, makeBot, newHome, openShell, shell, sidebarEntry, test, type Page, keepShot } from "./harness";
 
 // Spending (D-73, D-76) on the Test Preview target: what the home's work cost at its AI providers, by kind, bot and
 // person, for any period and as a CSV; no bot shows a price beside it. Nothing is held and no work is ever refused: a
@@ -19,14 +19,7 @@ let ownHomeAddress = "";
 
 /** The file's own home: a new home of the one person, made as the home switcher's New home makes it. */
 async function ownHome(page: Page) {
-  if (ownHomeAddress) return ownHomeAddress;
-  const { csrfToken } = await (await page.request.get("/api/session")).json();
-  const made = await page.request.post("/api/workspaces", {
-    headers: { "csrf-token": csrfToken, "content-type": "application/vnd.api+json", accept: "application/vnd.api+json" },
-    data: { data: { type: "workspaces", attributes: { name: `Spending ${Date.now().toString(36)}` } } }
-  });
-  expect(made.ok(), await made.text()).toBe(true);
-  ownHomeAddress = `/w/${(await made.json()).data.attributes.slug}`;
+  if (!ownHomeAddress) ownHomeAddress = (await newHome(page, `Spending ${Date.now().toString(36)}`)).path;
   return ownHomeAddress;
 }
 
@@ -79,9 +72,6 @@ const OTTO_USE: Use[] = [
   ["nobody", "economy", { calls: 5, cost_nano: 450_000_000 }]
 ];
 
-// A home page, past the first-run introduction a new account sees there once.
-const openHome = (page: Page, home: string) => openShell(page, "", home);
-
 /** Settings → Spending, from the search palette. */
 async function openSpending(page: Page) {
   await page.keyboard.press("Control+k");
@@ -109,7 +99,7 @@ test("the person sees what the home's work cost by kind, bot and person, and no 
   try {
     // The chart drawn at once, so the screenshots show its bars at their height rather than growing.
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await openHome(page, use.home);
+    await openShell(page, "", use.home);
     // No bot shows what it cost (the owner, 2026-11-20: "unnecessary and inappropriate to see"): nothing beside its chat
     // in the sidebar's Bots with the pointer over it or the keyboard on it (D3), in its chat or on
     // its card, or in search. What Otto cost is in Settings → Spending's totals by bot, below.
@@ -194,7 +184,7 @@ test("the person reads what was spent by day, week and range, and downloads it a
   try {
     // The chart drawn at once, so its screenshot shows the bars at their height rather than growing.
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await openHome(page, use.home);
+    await openShell(page, "", use.home);
     const settings = await openSpending(page);
     const report = settings.getByTestId("spending");
     await expect(report.getByTestId("report-total")).toHaveText("$21.00");
@@ -289,7 +279,7 @@ test("the person sees how much of the home's internet its bots' commands used to
   const GB = 1024 ** 3;
   try {
     await knex("internet_days").insert({ workspace_id: row.id, day: today, bytes_in: 1.5 * GB, bytes_out: 0.5 * GB, connections: 40 });
-    await openHome(page, home);
+    await openShell(page, "", home);
     let settings = await openSpending(page);
     const internet = settings.locator(".mb-internet");
     await expect(internet.getByTestId("internet-today")).toHaveText("2.0 GB of 20.0 GB");
@@ -301,7 +291,7 @@ test("the person sees how much of the home's internet its bots' commands used to
 
     // The whole day used: the bar is full, and it says when commands reach the internet again.
     await knex("internet_days").where({ workspace_id: row.id, day: today }).update({ bytes_in: 19.5 * GB, bytes_out: 0.5 * GB });
-    await openHome(page, home);
+    await openShell(page, "", home);
     settings = await openSpending(page);
     await expect(settings.getByTestId("internet-today")).toHaveText("20.0 GB of 20.0 GB");
     await expect(settings.getByTestId("internet-ways")).toHaveText("Received 19.5 GB, sent 512.0 MB. Used up: commands reach the internet again at midnight UTC.");
@@ -315,7 +305,7 @@ test("the person sees how much of the home's internet its bots' commands used to
 
 test("a bot's reply is recorded with its provider's cost, and nothing is held or refused", async ({ page }) => {
   const home = await ownHome(page);
-  await openHome(page, home);
+  await openShell(page, "", home);
   const api = await homeApi(page, home);
   const name = `Counted ${Date.now().toString(36)}`;
   // The person's direct chat with it, past its first greeting, which is an AI call of its own.
@@ -338,7 +328,7 @@ test("a bot's reply is recorded with its provider's cost, and nothing is held or
     expect(Number((await totals()).cost), "its provider's cost").toBeGreaterThan(0);
 
     // Settings → Spending counts it under the bot.
-    await openHome(page, home);
+    await openShell(page, "", home);
     const settings = await openSpending(page);
     await expect(settings.getByTestId("spending").locator(".mb-report__line").filter({ hasText: name })).toBeVisible();
   } finally {

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { hasPermission } from "@jskit-ai/kernel/shared/support";
+import { managesHome } from "@local/account/manages-home";
 import { homeOf } from "@local/homes/server/homeOf";
 import { checkRouteVisibility } from "@jskit-ai/kernel/shared/support/visibility";
 import { fieldByNames, isCalculated } from "../shared/calculated.js";
@@ -9,7 +9,7 @@ import { scopeStyle } from "./appStyle.js";
 import { templateNeedsAi, templateSummaries } from "./templates.js";
 import { withTemplateState } from "./templateFollow.js";
 import { CATALOG, needsOf } from "./tableCatalog.js";
-import { GateError } from "./validate.js";
+import { GateError, isRefusal } from "./validate.js";
 import { filesUnavailable } from "./recordFiles.js";
 import { sendingOf } from "./appSending.js";
 import { WEBHOOK_BODY_LIMIT, WEBHOOK_PATH, bodyTypeRefusal } from "./appWebhooks.js";
@@ -23,7 +23,7 @@ export async function answer(reply, work) {
   try {
     reply.code(200).send(await work());
   } catch (error) {
-    if (!(Number.isInteger(error?.statusCode) && error.statusCode < 500)) throw error;
+    if (!isRefusal(error)) throw error;
     reply.code(error.statusCode).send({ error: error.message, code: error.code, params: error.params });
   }
 }
@@ -42,7 +42,7 @@ export function handle(work) {
     };
     // Owners and admins of the home choose its settings: the Builder, looks, scripts' switches and
     // web addresses, templates. Everyone in it uses every app and table (D-66).
-    const canManage = hasPermission(request.permissions, "workspace.settings.update");
+    const canManage = managesHome(request);
     // `options` are the request's call options: every handle call is in this home, as this person.
     return work(request, { options: await request.callOptions(), workspaceId: home.workspaceId, userId: home.userId, actor, canManage });
   });
@@ -89,16 +89,6 @@ const answerWebhook = (webhooks) => async (request, reply) => {
   }
 };
 
-/**
- * The apps' routes (D-35, D-36). Every route is under the home's address; JSKIT checks membership,
- * and every app, table and record is looked up inside that home only.
- * @param {import("@jskit-ai/kernel/server/types").RuntimeHttp} http
- * @param {object} capabilities
- * @param {import("./types.js").Apps} capabilities.appsRuntime
- * @param {import("@local/notices/server/types").Notices} capabilities.notices
- * @param {Set<import("node:http").ServerResponse>} capabilities.streams the open live streams, closed on shutdown
- * @param {import("@jskit-ai/uploads-runtime/server/types").RuntimeUploads} capabilities.uploads a record's file, uploaded
- */
 /** How long one Update all request goes on starting updates: less than a proxy waits for an answer. */
 const UPDATE_ALL_MS = 20_000;
 
@@ -197,6 +187,18 @@ function registerTemplateUpdates(router, { home, testsFirst, base }, { apps, tak
   router.register("POST", `${base}/template-check`, checking, handle((_request, ctx) => checkEveryApp({ apps, catalogue }, ctx)));
 }
 
+/**
+ * The apps' routes (D-35, D-36). Every route is under the home's address; JSKIT checks membership,
+ * and every app, table and record is looked up inside that home only.
+ * @param {import("@jskit-ai/kernel/server/types").RuntimeHttp} http
+ * @param {object} capabilities
+ * @param {import("./types.js").Apps} capabilities.appsRuntime
+ * @param {import("@local/notices/server/types").Notices} capabilities.notices
+ * @param {Set<import("node:http").ServerResponse>} capabilities.streams the open live streams, closed on shutdown
+ * @param {import("@jskit-ai/uploads-runtime/server/types").RuntimeUploads} capabilities.uploads a record's file, uploaded
+ * @param {{ known: Function, freshen: Function, freshenGallery: Function }} capabilities.catalogue the BotApps repository's
+ *   templates as this server has read them (appCatalogue.js, D-221)
+ */
 export function registerRoutes(http, { appsRuntime, notices, streams, uploads, catalogue }) {
   const { registry, gate, apps, icons, practices, views, runtime, scripts, watches, homePeople, recordUploads } = appsRuntime;
   const { starterApps, takeTemplateUpdate, appBots, appRemoval, webhooks } = appsRuntime;

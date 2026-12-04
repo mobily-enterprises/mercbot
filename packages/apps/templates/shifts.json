@@ -95,7 +95,7 @@
             "title": "=row.who",
             "overline": "=row.role",
             "supporting": "=hours(row.starts, row.ends) + (row.location != \"\" ? \" · \" + row.location : \"\")",
-            "groupBy": "=day_group(row.starts) == \"This week\" || day_group(row.starts) == \"Later\" ? formatDate(row.starts, \"d MMM\") : day_group(row.starts)",
+            "groupBy": "=day_group(row.starts)",
             "image": "=row.who",
             "colour": "=role_colour(row.role)",
             "chip": {
@@ -272,7 +272,7 @@
         "params": [
           "d"
         ],
-        "formula": "=daysBetween(today(), d) < 0 ? \"Earlier\" : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : daysBetween(today(), d) <= 7 ? \"This week\" : \"Later\""
+        "formula": "=daysBetween(today(), d) < 0 ? \"Earlier\" : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : formatDate(d, \"d MMM\")"
       },
       "role_colour": {
         "params": [

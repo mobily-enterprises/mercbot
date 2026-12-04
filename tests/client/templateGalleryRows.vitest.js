@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { createSSRApp, h } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { createMemoryHistory, createRouter } from "vue-router";
@@ -6,6 +5,7 @@ import { createVuetify } from "vuetify";
 import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
+import { rule, stylesOf } from "./componentStyles.js";
 
 // The template gallery's page (TemplateBrowser.vue, D-43): each template's row opens its page, and its Add opens Mercbot
 // with it chosen, where Add bots shows all of it before anything is added (UX pass: the share page in between asked for
@@ -81,16 +81,12 @@ describe("a search that finds nothing", () => {
 
 describe("a row's Add and a section's View all", () => {
   // Read from the component's own styles: the client tests draw none.
-  const css = readFileSync(new URL("../../src/components/templates/TemplateBrowser.vue", import.meta.url), "utf8").split("<style scoped>")[1].replace(/\/\*[\s\S]*?\*\//gu, "");
-  const rule = (selector) => {
-    const found = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].find(([, selectors]) => selectors.split(",").map((part) => part.trim()).includes(selector));
-    return Object.fromEntries((found?.[2] || "").split(";").map((line) => line.split(":").map((part) => part.trim())).filter(([name]) => name));
-  };
+  const css = stylesOf("components/templates/TemplateBrowser.vue");
 
   it("each take a touch 48px high and at least 48px wide, centred on them, while they look as small as before", () => {
     const hitArea = { content: '""', position: "absolute", top: "50%", left: "50%", width: "max(100%, 48px)", height: "48px", transform: "translate(-50%, -50%)" };
-    expect([rule(".mb-tbrowse__add::before"), rule(".mb-tbrowse__view-all::before")]).toEqual([hitArea, hitArea]);
-    expect([rule(".mb-tbrowse__add"), rule(".mb-tbrowse__view-all")].map(({ position, padding, "font-size": size }) => ({ position, padding, size }))).toEqual([
+    expect([rule(css, ".mb-tbrowse__add::before"), rule(css, ".mb-tbrowse__view-all::before")]).toEqual([hitArea, hitArea]);
+    expect([rule(css, ".mb-tbrowse__add"), rule(css, ".mb-tbrowse__view-all")].map(({ position, padding, "font-size": size }) => ({ position, padding, size }))).toEqual([
       // Add is the neutral pill (MercbotPill, docs/ui-style.md section 6), which gives it its look: only its touch is its own.
       { position: "relative", padding: undefined, size: undefined },
       { position: "relative", padding: undefined, size: "13px" }

@@ -19,15 +19,18 @@ export function asDrafted(rows) {
 }
 
 /**
- * @param {Record<string, import("@jskit-ai/resource-runtime/server/types").ResourceHandle>} handles the apps feature's:
- *   appScripts, apps and appVersions
+ * @param {Record<string, import("@jskit-ai/resource-runtime/server/types").ResourceHandle> & {
+ *   holdHome: (txOptions: object) => Promise<unknown> }} handles the apps feature's: appScripts, apps and appVersions, and
+ *   createApps' holdHome
  */
-export function createScriptDrafts({ appScripts, apps: appRows, appVersions }) {
+export function createScriptDrafts({ appScripts, apps: appRows, appVersions, holdHome }) {
   /**
    * The app's draft, in the caller's transaction (a script saved goes to it): the one it has, or a new one copying its
-   * live version (an empty app when it has none). Answers the draft's version id.
+   * live version (an empty app when it has none). The home is held before the app is locked (holdHome, D-130), as its
+   * delete takes them. Answers the draft's version id.
    */
   async function ensureDraft(actor, appId, txOptions) {
+    await holdHome(txOptions);
     const app = await appRows.lock(String(appId), txOptions);
     if (app.draftVersionId) return String(app.draftVersionId);
     const live = app.liveVersionId ? await appVersions.get(String(app.liveVersionId), { fields: ["definition"] }, txOptions) : null;

@@ -1,7 +1,7 @@
 // Counting a piece of work's SQL, for the cases that check a cost doesn't grow with the rows.
 
 // AnyAPI checks its schema versions every few seconds whatever the work; those reads aren't the work's.
-const SCHEMA_CHECK = /any_(resource|field|relationship)_configs/u;
+export const SCHEMA_CHECK = /any_(resource|field|relationship)_configs/u;
 
 /**
  * How many SQL statements `work` sends through `knex`, transactions included, apart from AnyAPI's
@@ -23,6 +23,62 @@ export async function queriesDuring(knex, work, { matching = null } = {}) {
     knex.removeListener("query", counted);
   }
   return count;
+}
+
+/**
+ * What `work` answers, as `answer`, and how many SQL statements it sent, as `queries` (counted as queriesDuring counts
+ * them, with the same `matching`).
+ * @template T
+ * @param {import("knex").Knex} knex
+ * @param {() => Promise<T>} work
+ * @param {{ matching?: RegExp }} [options]
+ * @returns {Promise<{ answer: T, queries: number }>}
+ */
+export async function queriesAndAnswer(knex, work, options) {
+  let answer;
+  const queries = await queriesDuring(knex, async () => {
+    answer = await work();
+  }, options);
+  return { answer, queries };
+}
+
+/**
+ * Every row each statement `work` sends answers, as JSON, with what `work` returns: `{ answer, rows }`.
+ * @template T
+ * @param {import("knex").Knex} knex
+ * @param {() => Promise<T>} work
+ * @returns {Promise<{ answer: T, rows: string[] }>}
+ */
+export async function rowsDuring(knex, work) {
+  const rows = [];
+  const answered = (response) => rows.push(...(Array.isArray(response) ? response : response?.rows || []).map((row) => JSON.stringify(row)));
+  knex.on("query-response", answered);
+  try {
+    return { answer: await work(), rows };
+  } finally {
+    knex.removeListener("query-response", answered);
+  }
+}
+
+/**
+ * How many rows the database sends back, while `work` runs, for the statements that read `table`.
+ * @param {import("knex").Knex} knex
+ * @param {string} table
+ * @param {() => Promise<unknown>} work
+ */
+export async function rowsFrom(knex, table, work) {
+  const reads = new RegExp(`from "${table}"`, "u");
+  let rows = 0;
+  const counted = (response, query) => {
+    if (reads.test(String(query?.sql || ""))) rows += Array.isArray(response) ? response.length : response?.rows?.length ?? 0;
+  };
+  knex.on("query-response", counted);
+  try {
+    await work();
+  } finally {
+    knex.removeListener("query-response", counted);
+  }
+  return rows;
 }
 
 /**

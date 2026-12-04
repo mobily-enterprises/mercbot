@@ -1,9 +1,5 @@
-import { createSSRApp, h } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
+import { rendered } from "./ssrRendered.js";
 
 // A form's fields (D-35) are drawn with the record as the form holds it, its calculated fields worked out (D-78) for the
 // formulas that ask for it: a field whose `required` or `showIf` is a formula. Each field asked whether it's required
@@ -32,12 +28,7 @@ const runtime = createScreenRuntime({
   api: { query: async () => ({ records: [] }) }
 });
 
-async function draw(form) {
-  const app = createSSRApp({ render: () => h(AppForm, { node: form, path: "content/0" }) });
-  app.provide(APP_SCREEN_KEY, runtime);
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: { clientWidth: 1000, clientHeight: 800 } }));
-  return renderToString(app);
-}
+const draw = async (form) => (await rendered(AppForm, { node: form, path: "content/0" }, undefined, { clientWidth: 1000, clientHeight: 800, provide: { [APP_SCREEN_KEY]: runtime } })).html;
 
 describe("a form's fields drawn", () => {
   it("work the record out at most once a draw, whatever the number of fields", async () => {

@@ -1,6 +1,5 @@
 <script setup>
 import { computed, nextTick, ref, shallowRef, watch } from "vue";
-import { useDisplay } from "vuetify";
 import TemplateAvatar from "../templates/TemplateAvatar.vue";
 import TemplateBrowser from "../templates/TemplateBrowser.vue";
 import TemplateContents from "../templates/TemplateContents.vue";
@@ -21,6 +20,7 @@ import { saidByServer } from "./accountApi.js";
 import { appOf } from "./teamChoice.js";
 import { useBotPlan } from "./useBotPlan.js";
 import { useReturnFocus } from "./useReturnFocus.js";
+import { usePhone } from "./usePhone.js";
 
 // Add bots (D-109), which was New bot (D-98, amended 20 November): it opens on Describe what you need, and two ways to
 // choose yourself, One bot and A ready-made set. Describing asks Mercbot for a plan (useBotPlan.js), shown on Suggested
@@ -49,8 +49,7 @@ const open = defineModel({ type: Boolean, default: false });
 useReturnFocus(open);
 const emit = defineEmits(["create", "addTeam", "addBots"]);
 
-const display = useDisplay();
-const phone = computed(() => display.width.value < 600);
+const phone = usePhone();
 // start (Describe, and the two ways), plan (Suggested bots), pick (One bot), preview (a template chosen), look (name,
 // cloud and colour) or team (A ready-made set).
 const step = ref("start");

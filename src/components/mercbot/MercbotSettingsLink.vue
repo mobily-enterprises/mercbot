@@ -3,6 +3,7 @@ import { onBeforeUnmount, onMounted, ref } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { bridgeApi } from "./pluginsApi.js";
 import { saidByServer } from "./accountApi.js";
+import MercbotPill from "./MercbotPill.vue";
 
 // Settings → Mercbot account (D-31): link this copy to an account on another Mercbot that connects accounts for it (the
 // hub, MERCBOT_HUB_URL), so it can connect Google, Microsoft and GitHub through the hub's apps. The person who linked
@@ -149,10 +150,10 @@ onBeforeUnmount(() => clearInterval(poll));
         <template v-if="status.canUnlink">
           <template v-if="confirming">
             <span class="mb-link-set__confirm">Sign out every account connected through {{ hubName() }}?</span>
-            <button type="button" class="mb-set-pill" :disabled="busy" @click="confirming = false">Keep</button>
-            <button type="button" class="mb-set-pill mb-set-pill--danger" v-pending="busy" @click="unlink">Unlink</button>
+            <MercbotPill :disabled="busy" @click="confirming = false">Keep</MercbotPill>
+            <MercbotPill v-pending="busy" tone="danger" @click="unlink">Unlink</MercbotPill>
           </template>
-          <button v-else type="button" class="mb-set-pill" :disabled="busy" @click="confirming = true">Unlink</button>
+          <MercbotPill v-else :disabled="busy" @click="confirming = true">Unlink</MercbotPill>
         </template>
       </div>
       <div v-else-if="!status.hubUrl" class="mb-set-row">
@@ -176,9 +177,9 @@ onBeforeUnmount(() => clearInterval(poll));
             <span>Name for this copy</span>
             <input v-model="name" maxlength="80" placeholder="My Mercbot">
           </label>
-          <button type="button" class="mb-set-pill mb-set-pill--dark" v-pending="busy" @click="link">
+          <MercbotPill v-pending="busy" tone="dark" @click="link">
             {{ status.pending ? "Start again" : "Link" }}
-          </button>
+          </MercbotPill>
         </div>
         <p v-if="status.pending" class="mb-set-row mb-link-set__waiting">
           Approve the link in the tab that opened, signed in to your account on {{ hubName() }}.

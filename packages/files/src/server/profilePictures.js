@@ -75,7 +75,7 @@ export function profilePictureDriver({ folder, saved = async () => {}, earlier, 
     const before = await earlier.getItemRaw(`${PROFILE_PICTURES}:${key}`);
     if (before === null || before === undefined) return null;
     await write(file, Buffer.from(before), { replace: false });
-    await saved(String(key).split(":")[0]);
+    await saved(partsOf(key)[0]);
     await earlier.removeItem(`${PROFILE_PICTURES}:${key}`);
     return read(file);
   }
@@ -93,7 +93,7 @@ export function profilePictureDriver({ folder, saved = async () => {}, earlier, 
   async function setItemRaw(key, value) {
     const file = await fileOf(key);
     const data = Buffer.from(value);
-    const [userId] = String(key).split(":");
+    const [userId] = partsOf(key);
     const refusal = mediaRefusal(await media.check({ bytes: data, origin: "profile_picture", userId }));
     if (refusal) throw new FilesError(refusal.status, refusal.message, { code: refusal.code });
     await write(file, data);
@@ -102,7 +102,7 @@ export function profilePictureDriver({ folder, saved = async () => {}, earlier, 
 
   async function removeItem(key) {
     await fs.rm(await fileOf(key), { force: true });
-    await saved(String(key).split(":")[0]);
+    await saved(partsOf(key)[0]);
     await earlier.removeItem(`${PROFILE_PICTURES}:${key}`);
   }
 

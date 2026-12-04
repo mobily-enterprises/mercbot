@@ -7,6 +7,7 @@ import { humanize } from "./registry.js";
 import { OWNER_KEY, isPersonal } from "../shared/tableAccess.js";
 import { homeShapes, pendingUpgrades, stepWords, upgradeIds, upgradesProblems } from "./dataUpgrades.js";
 import { actingPerson } from "./tableGuard.js";
+import { isRefusal } from "./validate.js";
 import { daysBetween, movedSample } from "./sampleDays.js";
 
 // The ready-made apps (D-35, stage 3), kept as JSON next to the package: tables and fields, the app
@@ -107,30 +108,36 @@ async function prepareTables({ registry, catalog }, ctx, template) {
   // The shared tables it's built on (D-130), with those they link to, made or completed once.
   for (const shared of template.uses || []) await catalog.ensureTable(ctx, shared);
   // A roll-up adds up another table's records (D-140), so roll-ups are added once every table exists.
-  const missing = async (table) => {
-    const existing = (await registry.loadTables(options)).find((entry) => !entry.obsolete && entry.key === table.key);
+  // The home's live tables, read once and kept up to date with what's made here: a table made or a field added changes
+  // only that table, so the whole home isn't read again after each change to see what the next one lacks.
+  const live = (await registry.loadTables(options)).filter((entry) => !entry.obsolete);
+  const known = new Map(live.map((entry) => [entry.key, { ...entry, fields: [...entry.fields] }]));
+  const missing = (table) => {
+    const existing = known.get(table.key);
     const has = (wanted) => existing?.fields.some((entry) => !entry.obsolete && entry.key === wanted.key);
     return { existing, lacking: table.fields.filter((wanted) => !has(wanted)) };
   };
+  const addField = async (key, field) => known.get(key).fields.push(await registry.addField(actor, key, field, options));
   for (const table of template.tables) {
-    const { existing, lacking } = await missing(table);
+    const { existing, lacking } = missing(table);
     if (!existing) {
       // A table that's each person's own says so (D-145): it's made personal, with its Whose field.
       const made = { key: table.key, fields: table.fields.filter((field) => !field.rollup), ...(table.personal ? { personal: true } : {}) };
-      await registry.createTable(actor, made, options);
+      const created = await registry.createTable(actor, made, options);
+      known.set(created.key, { ...created, fields: [...created.fields] });
     } else {
-      for (const field of lacking.filter((wanted) => !wanted.rollup)) await registry.addField(actor, table.key, field, options);
       // A table everyone shared that its template now makes each person's own gets its Whose field, empty and not yet
       // its owner field: the template's own upgrade gives each record its person and makes it so (dataUpgrades.js own).
       const whose = existing.fields.some((field) => !field.obsolete && (field.key === OWNER_KEY || field.options?.owner === true));
-      if (table.personal && !whose) await registry.addField(actor, table.key, { key: OWNER_KEY, type: "person", label: "Whose" }, options);
+      for (const field of lacking.filter((wanted) => !wanted.rollup)) await addField(table.key, field);
+      if (table.personal && !whose) await addField(table.key, { key: OWNER_KEY, type: "person", label: "Whose" });
     }
   }
   // A roll-up of a roll-up (a course's stars, adding up its lessons' stars) comes after the one it adds up (D-143).
   const rollups = template.tables.flatMap((table) => table.fields.filter((field) => field.rollup).map((field) => ({ table, field })));
   const ofRollup = ({ field }) => rollups.some((other) => other.table.key === field.rollup.from && other.field.key === field.rollup.field);
   for (const { table, field } of [...rollups.filter((entry) => !ofRollup(entry)), ...rollups.filter(ofRollup)]) {
-    if ((await missing(table)).lacking.includes(field)) await registry.addField(actor, table.key, field, options);
+    if (missing(table).lacking.includes(field)) await addField(table.key, field);
   }
 }
 
@@ -148,18 +155,17 @@ export async function installTemplate(parts, ctx, key, { sample = false, again =
   const { registry, apps, gate, catalog, scripts, connected, connectedAccess, roleOf, today } = parts;
   const named = templateNamed(key);
   if (!named) throw new AppError(404, `There's no template "${key}".`, { code: "apps_template_missing", params: { key } });
-  let template = named;
   const { options, actor } = ctx;
   // A template makes one app in a home, and another only as a copy asked for (`again`, the person, 28 Nov), named apart:
   // "Study copy 2". Both copies use the same tables, so they show the same records.
-  const made = (await apps.templateApps(options, template.key)).get(template.key) || [];
+  const made = (await apps.templateApps(options, named.key)).get(named.key) || [];
   if (made.length && !again) {
     throw new AppError(409, `This home has ${made[0].name} from this template already: open it in BotApp Center, or install another copy.`, {
       code: "apps_template_installed",
-      params: { key: template.key, slug: made[0].slug }
+      params: { key: named.key, slug: made[0].slug }
     });
   }
-  const name = made.length ? `${template.name} copy ${made.length + 1}` : template.name;
+  const name = made.length ? `${named.name} copy ${made.length + 1}` : named.name;
   // A copy that starts fresh (`fresh`) has its own tables, named after it; one that doesn't shares the first app's.
   if (made.length && fresh && !canStartFresh(named)) {
     const why = `A copy of ${named.name} can't start fresh: what it keeps is shared with your other apps. Add a copy that shares instead.`;
@@ -173,7 +179,7 @@ export async function installTemplate(parts, ctx, key, { sample = false, again =
     throw new AppError(409, why, { code: "apps_template_share_unavailable", params: { key: named.key } });
   }
   const copy = made.length && fresh ? made.length + 1 : null;
-  template = ownCopy(named, copy);
+  const template = ownCopy(named, copy);
   // A table the home has already, everyone's, that the template makes each person's own (an app removed and installed
   // again, or a copy sharing an app's tables before its update): made so now, as the update would (dataUpgrades.js own).
   // That gives the whole home's records out, so only an owner or admin installs it then, as only they run an update's
@@ -221,7 +227,7 @@ export async function installTemplate(parts, ctx, key, { sample = false, again =
       for (const row of rows) {
         const values = sampleLinks(row, made);
         const record = values && await gate.create(sampleCtx, tableKey, values).catch((error) => {
-          if (!(Number.isInteger(error?.statusCode) && error.statusCode < 500)) throw error;
+          if (!isRefusal(error)) throw error;
           return null;
         });
         if (record) made.get(tableKey).push({ row, id: record.id });
@@ -312,7 +318,8 @@ async function mustManage(roleOf, ctx, message) {
  * version, and (`then`, Has updates' publishing) what follows. The new version's tests run before it ends (D-175). Any failure
  * rolls it all back, the records and the app exactly as they were: an upgrade that fails throws apps_template_upgrade_failed,
  * naming it, its step and why; with `strict`, a draft or script that doesn't pass, or a test that fails, throws UpdateDoesntFit.
- * The bot it comes with is made before, as its making locks the home, which the transaction holds shared.
+ * The bot it comes with is made before, as its making locks the home, which the transaction holds shared, first, before its
+ * upgrades and scripts lock any of the home's rows (D-130's holdHome, the order a delete of the home takes them).
  * An update with upgrades to run moves the whole home's records, so only an owner or admin takes it (403
  * apps_upgrade_forbidden, before anything changes), as Has updates and app_data_upgrade are theirs; one without, any member.
  * @param {object} parts registry, apps, catalog, scripts, gate, connected, roleOf
@@ -342,6 +349,7 @@ export async function updateFromTemplate(parts, ctx, slugOrId, { strict = false,
   // Its home is told once, in its Activity, as the app takes it ("Budget now comes with Nest Egg", D-148).
   const bot = found.template.bot && !before.app.botId && connected ? await connected().appBot(found.template.bot, options) : null;
   const updated = await gate.withTransaction(ctx, async (txOptions) => {
+    await apps.holdHome(txOptions);
     const inside = { ...ctx, options: txOptions, txOptions, via: { kind: "upgrade", app: before.app.slug, template: template.key } };
     const upgrades = [];
     for (const upgrade of pending) {
@@ -350,7 +358,7 @@ export async function updateFromTemplate(parts, ctx, slugOrId, { strict = false,
         upgrades.push({ id: upgrade.id, note: upgrade.note, steps });
       } catch (error) {
         // A refusal is the update's to explain; the server's own failure stays itself, never a 409 in its words.
-        if (!(Number.isInteger(error?.statusCode) && error.statusCode < 500)) throw error;
+        if (!isRefusal(error)) throw error;
         throw upgradeFailed(before.app, upgrade, error, upgrades);
       }
     }

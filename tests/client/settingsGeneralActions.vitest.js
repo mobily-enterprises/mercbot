@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 import { rendered } from "./ssrRendered.js";
+import { nextTurn } from "./settle.js";
 
 // Settings → General's buttons a copy built on Mercbot adds (extensions.js generalActions) and Settings → About's Copy
 // version: a press that fails is told, never lost. An added action that fails is passed on as a failure (the shell's
@@ -39,7 +40,6 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
-const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 const DOWN = Object.assign(new Error("The export service didn't answer."), { status: 503 });
 
 describe("an action a copy adds to Settings → General", () => {
@@ -48,7 +48,7 @@ describe("an action a copy adds to Settings → General", () => {
     const failures = [];
     const page = bareMount(MercbotSettingsGeneral, { onFailure: (error) => failures.push(error) });
     page.setup.act(page.setup.extensions.generalActions[0]);
-    await settled();
+    await nextTurn();
     expect(failures).toEqual([DOWN]);
     page.unmount();
   });
@@ -60,7 +60,7 @@ describe("an action a copy adds to Settings → General", () => {
     page.setup.act(page.setup.extensions.generalActions[1]);
     expect(added.runs).toEqual([]);
     page.setup.run(page.setup.confirming);
-    await settled();
+    await nextTurn();
     expect([added.runs, failures]).toEqual([["leave"], [DOWN]]);
     page.unmount();
   });
@@ -74,7 +74,7 @@ describe("an action a copy adds to Settings → General", () => {
     page.setup.act(exporting);
     expect([added.runs, page.setup.running]).toEqual([["export"], "Export my data"]);
     finish();
-    await settled();
+    await nextTurn();
     page.setup.act(exporting);
     expect(added.runs).toEqual(["export", "export"]);
     page.unmount();

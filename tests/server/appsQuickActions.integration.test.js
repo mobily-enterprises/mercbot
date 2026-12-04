@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
-import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { createRuntime } from "../../packages/apps/src/server/runtime.js";
-import { cleanupStack } from "../support/cleanupStack.mjs";
 
 // A row's swipe and its Undo, and a quick-add box's Enter (D-165): the server runs exactly those steps, with the swiped
 // row and what was typed.
@@ -35,10 +33,7 @@ const definition = {
 };
 
 async function setUp(context) {
-  const knex = await connectTestDatabase();
-  const cleanup = cleanupStack(context);
-  cleanup.after(() => knex.destroy());
-  const home = await appsHome(cleanup, { slug: "apps-quick", knex });
+  const home = await appsHome(context, { slug: "apps-quick" });
   const { registry, gate, apps, practices } = appsParts(home);
   const runtime = createRuntime({ apps, gate, practices, scripts: { functionsFor: async () => null } });
   const person = { type: "person", id: home.userId, name: "Pat" };

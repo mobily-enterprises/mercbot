@@ -1,5 +1,6 @@
 import { FIELD_REFERENCE, celSchema, evaluateFormula, formulaRecord, isFormula, plainValue, progressPercent, refersToRemovedField, showValue } from "../shared/formulas.js";
 import { withNamedFormulas } from "../shared/index.js";
+import { DATA_REFERENCE, formFieldKey } from "../shared/definitions.js";
 import { SHOWN_RECORDS, fromScript, pickedAnswer, rowStepPlaces } from "../shared/listParts.js";
 import { buttonsOf, placeLabel } from "../shared/presses.js";
 import { isBoard } from "../shared/boards.js";
@@ -15,7 +16,6 @@ import { GateError } from "./validate.js";
 // practice copy; Reset there clears what was tried.
 const ROWS_SHOWN = 5;
 const GROUPS_SHOWN = 8;
-const DATA_REFERENCE = /^=data\.(\w+)$/u;
 const STATE_TYPES = new Set(["string", "double", "bool"]);
 
 /** The part whose rows a press at `path` runs on (a table, list, chips or board), as the runtime finds it, or null. */
@@ -254,7 +254,7 @@ export function createTrial({ apps, runtime, scripts }) {
         case "form": {
           const table = node.table ? tableNamed(node.table) : queryTable(queryOf(node.record));
           const record = node.record ? data[queryOf(node.record)]?.record ?? null : null;
-          const fields = (node.fields || []).map((entry) => (typeof entry === "string" ? entry : entry?.field)).filter(Boolean);
+          const fields = (node.fields || []).map(formFieldKey).filter(Boolean);
           const formScope = {
             variables: { form: { ...(table ? celSchema(table) : {}), valid: "bool", changed: "bool", values: "map" } },
             values: { form: { ...formulaRecord(table, record), valid: true, changed: false, values: {} } }
@@ -308,14 +308,24 @@ export function createTrial({ apps, runtime, scripts }) {
             where: "beside the screen on a wide window, under it on a phone",
             parts: describe(node.content, `${path}/content`, scope)
           };
-        case "actions":
+        case "actions": {
+          // A button its showIf hides is hidden, as anywhere on a screen, and takes no icon's place (D-138 amended).
+          const buttons = Array.isArray(node.content) ? node.content : [];
+          const hidden = buttons.flatMap((button, index) => (
+            button?.type === "button" && button.showIf !== undefined && evaluate(button.showIf, `${path}/content/${index}/showIf`, scope) !== true ? [index] : []
+          ));
+          const described = (index) => describePart(buttons[index], `${path}/content/${index}`, scope);
           return {
             actions: "in the top bar",
-            parts: barPlaces(node.content).map(({ button, index, place }) => ({
-              ...describePart(button, `${path}/content/${index}`, scope),
-              in: place === "icon" ? "the bar, as an icon" : "the bar's ⋮ menu"
-            }))
+            parts: [
+              ...barPlaces(buttons, (button, index) => !hidden.includes(index)).map(({ index, place }) => ({
+                ...described(index),
+                in: place === "icon" ? "the bar, as an icon" : "the bar's ⋮ menu"
+              })),
+              ...hidden.map((index) => ({ ...described(index), hidden: true }))
+            ]
           };
+        }
         default:
           return null;
       }

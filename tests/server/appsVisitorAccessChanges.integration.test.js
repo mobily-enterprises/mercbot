@@ -1,13 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { startApps } from "../support/appsFeatures.mjs";
-import { connectTestDatabase } from "../support/testDatabase.mjs";
-import { __testables as anyapiTestables } from "../../packages/apps/src/server/anyapi.js";
+import { appsHome } from "../support/appsHome.mjs";
 import { compile } from "../../packages/apps/src/server/visitorAccess.js";
 import { toIds, toNames } from "../../packages/apps/src/shared/definitions.js";
 import { isListed, listedStored } from "../../packages/apps/src/shared/visitorAccess.js";
-
-const { tenantOf } = anyapiTestables;
 
 // Changing visitor access (D-66, design 3.4): apps on the earlier visitor rules, listed as the server lists them
 // (what their public screens use, reaching exactly what they reached), and a public screen's data script asking a
@@ -17,21 +13,7 @@ assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a dispos
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("apps on the earlier visitor rules are listed, then narrowed, restored and widened", async (context) => {
-  const knex = await connectTestDatabase();
-  const userId = String((await knex("users").first()).id);
-  const slug = `apps-upgrade-${Date.now()}`;
-  const [home] = await knex("workspaces").insert({ slug, name: "Upgrade test", owner_user_id: userId, is_personal: false }).returning("id");
-  const workspaceId = home.id ?? home;
-  const started = await startApps({ knex });
-  const { registry, apps } = started.apps;
-  const member = started.memberOptions(userId, { id: workspaceId, slug });
-  context.after(async () => {
-    await started.stop();
-    await knex("any_records").where({ tenant_id: tenantOf(workspaceId) }).del();
-    await knex("any_resource_configs").where({ tenant_id: tenantOf(workspaceId) }).del();
-    await knex("workspaces").where({ id: workspaceId }).del();
-    await knex.destroy();
-  });
+  const { knex, userId, workspaceId, options: member, apps: { registry, apps } } = await appsHome(context, { slug: "apps-upgrade" });
 
   const person = { type: "person", id: userId, name: "Pat" };
   await registry.createTable(person, { key: "teams", fields: [{ key: "title", type: "text", required: true }] }, member);

@@ -118,10 +118,16 @@ export async function startFakeDrive({ proxy: withProxy = true, quota = 15 * 102
   const state = { refreshes: 0, refused: false, quota, renewalDelay: 0, uploadDelay: 0, unavailable: false };
   let url = "";
 
-  /** A key Drive takes for `seconds`, and the refresh key that renews it. */
-  function issue(seconds = 3600) {
+  /** A key Drive takes for `seconds`. */
+  function accessKey(seconds) {
     const access = `drive-access-${randomBytes(9).toString("hex")}`;
     keys.set(access, Date.now() + seconds * 1000);
+    return access;
+  }
+
+  /** A key Drive takes for `seconds`, and the refresh key that renews it. */
+  function issue(seconds = 3600) {
+    const access = accessKey(seconds);
     const refresh = `drive-refresh-${randomBytes(9).toString("hex")}`;
     refreshKeys.add(refresh);
     return { access, refresh, expiresAt: Date.now() + seconds * 1000 };
@@ -164,7 +170,18 @@ export async function startFakeDrive({ proxy: withProxy = true, quota = 15 * 102
     const adding = (query.get("addParents") || "").split(",").filter(Boolean);
     const kept = file.parents.filter((parent) => !removing.includes(parent));
     file.parents = [...kept, ...adding.filter((parent) => !kept.includes(parent))];
-    if (!metadata.modifiedTime && (metadata.name !== undefined || adding.length)) file.modifiedTime = file.modifiedTime || now();
+  }
+
+  /** An upload's bytes kept, in `existing` or a new file `metadata` describes, unless they'd take the Drive past its quota. */
+  function store({ existing, metadata, mimeType, query, data }) {
+    if (used() + data.length - (existing?.data.length || 0) > state.quota) {
+      return failure(403, "storageQuotaExceeded", "The user's Drive storage quota has been exceeded.");
+    }
+    const file = existing || add({ name: metadata.name, mimeType, parents: metadata.parents || ["root"] });
+    apply(file, metadata, query);
+    file.data = data;
+    if (!metadata.modifiedTime) file.modifiedTime = now();
+    return { status: 200, body: fileJson(file) };
   }
 
   /** The two parts of a multipart/related upload: its metadata and its bytes. */
@@ -193,7 +210,7 @@ export async function startFakeDrive({ proxy: withProxy = true, quota = 15 * 102
 
   const failure = (status, reason, message) => ({
     status,
-    body: { error: { code: status, message, errors: [{ domain: status === 401 ? "global" : "global", reason, message }] } }
+    body: { error: { code: status, message, errors: [{ domain: "global", reason, message }] } }
   });
 
   async function handle(request, body) {
@@ -231,9 +248,7 @@ export async function startFakeDrive({ proxy: withProxy = true, quota = 15 * 102
       // jskit-test: fixed-wait - the latency of a renewal, which this stand-in for Google Drive simulates when a test asks
       if (state.renewalDelay) await new Promise((resolve) => setTimeout(resolve, state.renewalDelay));
       state.refreshes += 1;
-      const access = `drive-access-${randomBytes(9).toString("hex")}`;
-      keys.set(access, Date.now() + 3600 * 1000);
-      return { status: 200, body: { access_token: access, expires_in: 3599, token_type: "Bearer", scope: "https://www.googleapis.com/auth/drive" } };
+      return { status: 200, body: { access_token: accessKey(3600), expires_in: 3599, token_type: "Bearer", scope: "https://www.googleapis.com/auth/drive" } };
     }
 
     const key = /^Bearer (\S+)$/u.exec(String(request.headers.authorization || ""))?.[1];
@@ -296,13 +311,7 @@ export async function startFakeDrive({ proxy: withProxy = true, quota = 15 * 102
       if (type === "multipart") {
         const parts = multipart(body, String(request.headers["content-type"] || ""));
         if (!parts) return failure(400, "badRequest", "Malformed multipart body.");
-        const growth = parts.data.length - (existing?.data.length || 0);
-        if (used() + growth > state.quota) return failure(403, "storageQuotaExceeded", "The user's Drive storage quota has been exceeded.");
-        const file = existing || add({ name: parts.metadata.name, mimeType: parts.metadata.mimeType || parts.type, parents: parts.metadata.parents || ["root"] });
-        apply(file, parts.metadata, query);
-        file.data = parts.data;
-        if (!parts.metadata.modifiedTime) file.modifiedTime = now();
-        return { status: 200, body: fileJson(file) };
+        return store({ existing, metadata: parts.metadata, mimeType: parts.metadata.mimeType || parts.type, query, data: parts.data });
       }
       // rclone sends each chunk with POST to the session's address, Google's guide with PUT.
       if (type === "resumable" && !query.get("upload_id")) {
@@ -324,15 +333,7 @@ export async function startFakeDrive({ proxy: withProxy = true, quota = 15 * 102
           return { status: 308, headers: pending.received ? { range: `bytes=0-${pending.received - 1}` } : {} };
         }
         uploads.delete(query.get("upload_id"));
-        const data = Buffer.concat(pending.chunks);
-        if (used() + data.length - (pending.existing?.data.length || 0) > state.quota) {
-          return failure(403, "storageQuotaExceeded", "The user's Drive storage quota has been exceeded.");
-        }
-        const file = pending.existing || add({ name: pending.metadata.name, mimeType: pending.metadata.mimeType, parents: pending.metadata.parents || ["root"] });
-        apply(file, pending.metadata, pending.query);
-        file.data = data;
-        if (!pending.metadata.modifiedTime) file.modifiedTime = now();
-        return { status: 200, body: fileJson(file) };
+        return store({ existing: pending.existing, metadata: pending.metadata, mimeType: pending.metadata.mimeType, query: pending.query, data: Buffer.concat(pending.chunks) });
       }
     }
     return failure(404, "notFound", `No such call: ${request.method} ${route}.`);

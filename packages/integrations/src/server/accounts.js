@@ -1,7 +1,7 @@
 import { resolveAuditActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
 import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
-import { hasPermission } from "@jskit-ai/kernel/shared/support";
 import { isSystemContext, passedOn, resolveWorkspaceScopeValue } from "@jskit-ai/resource-runtime/server";
+import { managesHome } from "@local/account/manages-home";
 
 // The connected accounts a call reaches (D-111): every account of the call's home, for everyone in it and their bots,
 // in any chat. The person and the home come from the call's context: a request's signed-in person in the home its
@@ -92,11 +92,6 @@ export function createAccounts({ pluginAccounts, systemContext }) {
     return resolveAuditActorId(options?.context);
   }
 
-  /** Whether the call's person may change the home's accounts, from the request's own permissions. */
-  function managesHome(options) {
-    return hasPermission(options?.context?.permissions || [], "workspace.settings.update");
-  }
-
   /**
    * The accounts the call's home holds, in id order. Never in a system context, which would reach every home's.
    * @param {object} options
@@ -122,7 +117,7 @@ export function createAccounts({ pluginAccounts, systemContext }) {
 
   /** Whether the call's person may change the account: the person who added it, or one of the home's owners or admins. */
   function mayChange(account, options) {
-    return account.userId === String(personOf(options) ?? "") || managesHome(options);
+    return account.userId === String(personOf(options) ?? "") || managesHome(options?.context);
   }
 
   /** One account the call may change (mayChange), or 403 integrations_account_manage_forbidden. */
@@ -326,7 +321,6 @@ export function createAccounts({ pluginAccounts, systemContext }) {
     whenConnected,
     signInFailed,
     personOf,
-    managesHome,
     mayChange,
     reachable,
     reachableAccount,

@@ -4541,6 +4541,18 @@ Tests: `tests/server/appsFieldTypes.test.js`, `tests/server/appsSharedFields.int
 `tests/server/appsTemplates.test.js`, `tests/server/appsTemplates.integration.test.js`, `tests/server/appsStarter.integration.test.js`,
 `tests/client/fieldValues.vitest.js`, `tests/client/tableLinks.vitest.js` and `tests/e2e/apps.spec.ts`.
 
+*Amended (2026-12-04, the Deslop pass): every transaction that locks or changes one of a home's rows before it writes a
+row naming the home holds the home first (`holdHome`), not only making, drafting and publishing an app. Each of these
+deadlocked with a delete of the home started while it was part way: restoring a version, an app's own look and taking
+a field away; the home's look, a person's pins, choosing the Builder (after reading the Builder, since a home without a
+main bot makes one in a transaction of its own that locks the home), updating an app from its template, and saving a
+script to an app's draft; saving or taking away a script in an app made from a template, whose first change makes it a
+fork (D-141), so the fork's own write comes after the hold too; and switching a script off or on. Choosing the home's time
+zone writes its audit row first, which names the home, before it locks the home's settings. Tests:
+`tests/server/appsHoldHome.integration.test.js`, `tests/server/appsHomeLockOrder.integration.test.js` and
+`tests/server/appsHoldHomeSettings.integration.test.js`, each stopping the operation part way and deleting the home then
+(`tests/support/homeDelete.mjs`).*
+
 ## D-131 — A server starts in a role: web, or computers (2026-11-24)
 
 A copy built on Mercbot may run bots' computers on servers of their own (D-85). Until now such a server was a whole

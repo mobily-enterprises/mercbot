@@ -43,8 +43,7 @@ async function home(context, slug) {
     await apps.publish(person, name.toLowerCase(), {}, started.options);
     return (await apps.find(name.toLowerCase(), started.options)).id;
   };
-  const member = { type: "person", id: started.userId, name: "Pat" };
-  return { ...started, person, member, registry, gate, appsService: apps, runtime, scripts, deals, field, seed, app };
+  return { ...started, person, registry, gate, appsService: apps, runtime, scripts, deals, field, seed, app };
 }
 
 const titles = (answer) => answer.records.map((record) => record.title);
@@ -54,7 +53,7 @@ test("a list showing more than its first page is read again in one read, as chea
   const h = await home(context, "apps-list-span");
   await h.seed(0, 250);
   const appId = await h.app("Pipeline", { all: { from: "deals", sort: "title" } });
-  const ask = (page, pages) => h.runtime.query(h.ctx(h.member), { slug: appId, version: "live", screen: "main", query: "all", page, pages });
+  const ask = (page, pages) => h.runtime.query(h.ctx(h.person), { slug: appId, version: "live", screen: "main", query: "all", page, pages });
   await ask(1, 1); // the app and tables, read once
   let first = null;
   let both = null;
@@ -77,7 +76,7 @@ test("a calendar or timeline reads the days it shows, however many records come 
   // A record visited just before the month, late in UTC's day: the day around it is read too, for the home's time zone.
   await h.seed(155, 1, () => ({ due: "2026-02-20", visit: "2026-02-28T23:00:00.000Z" }));
   const appId = await h.app("Calendar", { all: { from: "deals", sort: "title" } });
-  const ask = (windows) => h.runtime.query(h.ctx(h.member), { slug: appId, version: "live", screen: "main", query: "all", windows });
+  const ask = (windows) => h.runtime.query(h.ctx(h.person), { slug: appId, version: "live", screen: "main", query: "all", windows });
 
   assert.deepEqual(titles(await ask(null)).slice(-1), ["Deal 0099"], "without its days, the first 100 of them");
   const march = { from: "2026-03-01", to: "2026-04-04" };

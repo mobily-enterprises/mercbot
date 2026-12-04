@@ -11,6 +11,28 @@ export function currentHome() {
   return slug;
 }
 
+// The home the person used last on this device, which Mercbot's main address opens (D-36). Where the browser keeps
+// nothing (private browsing), it just isn't remembered.
+const LAST_HOME_KEY = "mercbot.lastHome";
+
+/** Remembers `value` as the home used last on this device. */
+export function rememberHome(value) {
+  try {
+    localStorage.setItem(LAST_HOME_KEY, value);
+  } catch {
+    // Nothing kept: the main address opens the person's first home.
+  }
+}
+
+/** The home used last on this device, or "" when none is remembered. */
+export function lastHome() {
+  try {
+    return localStorage.getItem(LAST_HOME_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
 export const homePath = (path) => `/api/w/${encodeURIComponent(slug)}${path}`;
 
 /** Makes a request with a client to a route the current home owns. */

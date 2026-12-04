@@ -1,9 +1,6 @@
-import { createSSRApp, h, watch } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
+import { watch } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
+import { rendered } from "./ssrRendered.js";
 
 // What the file browser (D-47) makes a person wait for: opening it asks for the places and its start folder together,
 // one wait rather than the places' and then the folder's; and a drag resting on a place, which the browser repeats
@@ -42,10 +39,7 @@ const KITCHEN = { id: "9", title: "Kitchen reno", kind: "private", bots: [{ botI
  */
 async function inBrowser(props, work) {
   let seen = null;
-  const app = createSSRApp({ render: () => h(FileBrowser, props) });
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: { clientWidth: 1280 } }));
-  app.mixin({ async serverPrefetch() { if (this.$.type === FileBrowser) seen = await work(this.$.setupState); } });
-  await renderToString(app);
+  await rendered(FileBrowser, props, async (setup) => { seen = await work(setup); }, { clientWidth: 1280 });
   return seen;
 }
 

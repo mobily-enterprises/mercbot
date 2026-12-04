@@ -8,7 +8,7 @@ import { seedChat } from "../support/chatFixtures.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { buildAppTools } from "../../packages/bots/src/server/appTools.js";
 import { cleanupStack } from "../support/cleanupStack.mjs";
-import { queriesDuring } from "../support/queryCount.mjs";
+import { queriesAndAnswer } from "../support/queryCount.mjs";
 
 // The Builder reads its guide in the reply that builds (D-190): these replies have.
 const READ_GUIDE = new Set(["Building apps"]);
@@ -32,17 +32,21 @@ test("bots use the home's data; the Builder drafts apps", async (context) => {
   const { apps, userId, workspaceId: homeId, options: call } = await appsHome(cleanup, { slug: "apps-tools", knex, records });
   const { registry } = apps;
   const [bot] = await knex("bots").insert({ made_by: userId, workspace_id: homeId, name: "Tess", color: "#1E86FC" }).returning("id");
-  const botId = bot.id ?? bot;
+  const botId = bot.id;
   cleanup.after(() => knex("bots").where({ id: botId }).del());
   const { directory } = records;
   const chat = await seedChat(knex, { homeId, people: [userId], bots: [botId] });
   const chatBotId = chat.chatBotIds.get(String(botId));
   const run = (tool, input) => tool.execute(input, {});
 
-  const plain = buildAppTools({ apps, directory, call, botId, conversationId: chat.id, chatBotId, userId, isBuilder: false, after: [], attempted: [], via: null, postLead: async () => {}, attempt: async () => ({ status: "waiting_for_approval" }) });
+  /** Tess's apps tools in a turn, every change waiting for the person's approval. */
+  const toolsOf = (turn) => buildAppTools({ apps, directory, call, botId, via: null, postLead: async () => {}, attempt: async () => ({ status: "waiting_for_approval" }), ...turn });
+  const plain = toolsOf({ conversationId: chat.id, chatBotId, userId, isBuilder: false, after: [], attempted: [] });
   const after = [];
   const attempted = [];
-  const builder = buildAppTools({ apps, directory, call, botId, conversationId: null, userId: null, isBuilder: true, skillsRead: READ_GUIDE, after, attempted, via: null, postLead: async () => {}, attempt: async () => ({ status: "waiting_for_approval" }) });
+  // As the home's Builder, with its guide read in this reply.
+  const asBuilder = { conversationId: null, userId: null, isBuilder: true, skillsRead: READ_GUIDE, after, attempted };
+  const builder = toolsOf(asBuilder);
 
   await context.test("other bots get no Builder tools, and no tool publishes or deletes", async () => {
     assert.deepEqual(Object.keys(plain).sort(), ["dataAttachFile", "dataChangeMany", "dataCreate", "dataExport", "dataImport", "dataMarkObsolete", "dataQuery", "dataTables", "dataUpdate", "tableEnsure", "tableExtend", "tableFieldAdd", "viewGet", "viewList", "viewSave", "watchCreate", "watchList", "watchPause", "watchRemove", "watchResume"], "no Builder tools for other bots");
@@ -123,10 +127,7 @@ test("bots use the home's data; the Builder drafts apps", async (context) => {
     // The draft's app, its versions, its scripts and its practice copy: what the check loads.
     const loads = /from "(apps|app_versions|app_scripts|app_practices)"/u;
     const saved = async (count) => {
-      let answer = null;
-      const statements = await queriesDuring(knex, async () => {
-        answer = await run(builder.appSaveDraft, { slug: "suppliers", definition: { home: "list", screens: screens(count) }, summary: `${count} screens` });
-      }, { matching: loads });
+      const { answer, queries: statements } = await queriesAndAnswer(knex, () => run(builder.appSaveDraft, { slug: "suppliers", definition: { home: "list", screens: screens(count) }, summary: `${count} screens` }), { matching: loads });
       assert.equal(answer.status, "draft saved", JSON.stringify(answer));
       return statements;
     };
@@ -188,7 +189,7 @@ test("bots use the home's data; the Builder drafts apps", async (context) => {
     assert.ok(attempted.includes("script_save"));
     assert.deepEqual(await run(builder.scriptRemove, { app: "hiring-pipeline", key: "nope" }), { error: 'No script "nope".' });
     assert.equal((await run(builder.scriptList, { app: "hiring-pipeline" })).scripts[0].key, "initials");
-    const writer = buildAppTools({ apps, directory, call, botId, conversationId: null, userId: null, isBuilder: true, skillsRead: READ_GUIDE, after, attempted, via: null, postLead: async () => {}, attempt: async () => ({ status: "waiting_for_approval" }), scriptModel: async () => ({ summary: "Doubles", code: "function main(n) { return n * 2 }", tests: [{ name: "two", input: [2], expect: 4 }] }) });
+    const writer = toolsOf({ ...asBuilder, scriptModel: async () => ({ summary: "Doubles", code: "function main(n) { return n * 2 }", tests: [{ name: "two", input: [2], expect: 4 }] }) });
     const written = await run(writer.scriptWrite, { app: "hiring-pipeline", key: "twice", kind: "function", settings: { params: ["n"] }, job: "Double the number given." });
     assert.equal(written.status, "saved", JSON.stringify(written));
     const badName = await run(writer.scriptWrite, { app: "hiring-pipeline", key: "double", kind: "function", settings: { params: ["n"] }, job: "Double the number given." });

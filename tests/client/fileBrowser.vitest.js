@@ -1,9 +1,6 @@
-import { createSSRApp, effectScope, h, nextTick, ref } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
+import { effectScope, nextTick, ref } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
+import { rendered } from "./ssrRendered.js";
 
 // The one file browser (D-47): its places (the chat it was opened from, Home files, the bots with the main bot first,
 // the rooms and chats), the place picker's Copy here / Move here and the folders it can't take, a move inside one
@@ -248,18 +245,24 @@ describe("Add from files", () => {
 /** Until the browser shows a folder's listing (`path`'s, when given): its places and that folder have come. */
 const listed = (setup, path) => vi.waitFor(() => expect(path ? setup.current?.path : Boolean(setup.current)).toBe(path || true));
 
+/**
+ * The browser at `clientWidth`, once its places and first folder have come and `drive` has done with its own state
+ * (setup's refs and functions) what the person would: its HTML and that state. `provide` is what the app gives it beside
+ * (the shell's error report, say).
+ */
+async function inBrowser(props, { clientWidth = 1280, provide = {}, drive = () => {} } = {}) {
+  const { html, setup } = await rendered(FileBrowser, props, async (state) => {
+    await listed(state);
+    await drive(state);
+  }, { clientWidth, provide });
+  return { html, setup };
+}
+
 describe("the browser on a wide screen and on a phone", () => {
-  /** The browser's HTML at `clientWidth`, once its places and first folder have come. */
-  async function browser(props, clientWidth) {
-    const app = createSSRApp({ render: () => h(FileBrowser, props) });
-    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: { clientWidth } }));
-    app.mixin({ serverPrefetch() { return this.$.type === FileBrowser ? listed(this.$.setupState) : undefined; } });
-    return (await renderToString(app)).replaceAll("&#39;", "'").replace(/ data-v-[0-9a-f]+/gu, "");
-  }
   const text = (html) => html.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim();
 
   it("shows the places as a column, in order and grouped, opened at the room it's in", async () => {
-    const html = await browser({ chat: KITCHEN }, 1280);
+    const { html } = await inBrowser({ chat: KITCHEN });
     const nav = /<nav class="mb-files__places"[\s\S]*?<\/nav>/u.exec(html)?.[0] || "";
     expect(text(nav)).toBe("This room Home files Database files Bots Chef Ledger Rooms and chats Garden Old trip");
     expect(/<button[^>]*aria-current="true"[^>]*>[\s\S]*?<\/button>/u.exec(nav)?.[0]).toContain("This room");
@@ -271,10 +274,10 @@ describe("the browser on a wide screen and on a phone", () => {
 
   it("in an archived chat, says why nothing new can go in, where New folder and Upload are off", async () => {
     const oldTrip = { id: "21", title: "Old trip", kind: "private", bots: [], people: [], archivedAt: "2026-01-01T00:00:00Z" };
-    const html = await browser({ chat: oldTrip }, 1280);
+    const { html } = await inBrowser({ chat: oldTrip });
     expect(html).toContain("This chat is archived: nothing new can go in it.");
     expect(html).toMatch(/<button[^>]*disabled[^>]*aria-label="Upload to/u);
-    const open = await browser({ chat: KITCHEN }, 1280);
+    const { html: open } = await inBrowser({ chat: KITCHEN });
     expect(open, "a chat that isn't archived says nothing of it").not.toContain("is archived");
   });
 
@@ -284,13 +287,8 @@ describe("the browser on a wide screen and on a phone", () => {
     const oldTrip = { id: "21", title: "Old trip", kind: "private", bots: [], people: [], archivedAt: "2026-01-01T00:00:00Z" };
     let menu = [];
     let dragged = "";
-    const app = createSSRApp({ render: () => h(FileBrowser, { chat: oldTrip }) });
-    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: { clientWidth: 1280 } }));
-    app.mixin({
-      async serverPrefetch() {
-        if (this.$.type !== FileBrowser) return;
-        const setup = this.$.setupState;
-        await listed(setup);
+    await inBrowser({ chat: oldTrip }, {
+      drive: (setup) => {
         menu = setup.menuFor({ path: "/files/chat/budget.xlsx", size: 2048 }).map((item) => item.title);
         const data = { setData() {} };
         setup.startDrag({ dataTransfer: data }, { path: "/files/chat/budget.xlsx" });
@@ -299,23 +297,17 @@ describe("the browser on a wide screen and on a phone", () => {
         dragged = setup.over?.mode || "";
       }
     });
-    await renderToString(app);
     expect(menu).toEqual(["Open", "Download", "Copy to…"]);
     expect(dragged).toBe("copy");
   });
 
   it("in Database files, says they belong to their records, with no New folder or Upload, and lists them to open", async () => {
-    const app = createSSRApp({ render: () => h(FileBrowser, {}) });
-    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: { clientWidth: 1280 } }));
-    app.mixin({
-      async serverPrefetch() {
-        if (this.$.type !== FileBrowser) return;
-        await listed(this.$.setupState);
-        this.$.setupState.openPlace("db");
-        await listed(this.$.setupState, "/files/db");
+    const { html } = await inBrowser({}, {
+      drive: async (setup) => {
+        setup.openPlace("db");
+        await listed(setup, "/files/db");
       }
     });
-    const html = (await renderToString(app)).replaceAll("&#39;", "'").replace(/ data-v-[0-9a-f]+/gu, "");
     expect(html).toContain("These files belong to their table's records: open one or copy it out, but nothing here is moved, renamed or deleted.");
     expect(html).not.toContain("aria-label=\"Upload to");
     expect(html).not.toContain("aria-label=\"New folder in");
@@ -324,7 +316,7 @@ describe("the browser on a wide screen and on a phone", () => {
   });
 
   it("puts the places in a picker at the top on a phone, with no column", async () => {
-    const html = await browser({}, 390);
+    const { html } = await inBrowser({}, { clientWidth: 390 });
     expect(html).toContain("mb-files__place-picker");
     expect(html).not.toContain("mb-files__places");
     expect(api.calls.find(([name]) => name === "list")).toEqual(["list", null, "/files/shared", null]);
@@ -337,19 +329,7 @@ describe("what the browser says after Copy to… and Move to…", () => {
   /** What the browser reported while `work(setup)` ran, once its places and first folder came. */
   async function reportsOf(work) {
     const reports = [];
-    const app = createSSRApp({ render: () => h(FileBrowser, { chat: KITCHEN }) });
-    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: { clientWidth: 1280 } }));
-    app.provide("jskit.shell-web.runtime.web-error.client", { report: (event) => reports.push(event) });
-    let setup = null;
-    app.mixin({
-      async serverPrefetch() {
-        if (this.$.type !== FileBrowser) return;
-        setup = this.$.setupState;
-        await listed(setup);
-        await work(setup);
-      }
-    });
-    await renderToString(app);
+    const { setup } = await inBrowser({ chat: KITCHEN }, { provide: { "jskit.shell-web.runtime.web-error.client": { report: (event) => reports.push(event) } }, drive: work });
     return { reports, setup };
   }
   const place = (setup, key) => setup.places.find((item) => item.key === key);
@@ -386,21 +366,16 @@ describe("files going up in the browser", () => {
       if (file.name === "cat.png") throw Object.assign(new Error("This file can't be used."), { code: "media_blocked" });
       return { path: `/files/chat/${file.name}` };
     };
-    const app = createSSRApp({ render: () => h(FileBrowser, { chat: KITCHEN }) });
-    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: { clientWidth: 1280 } }));
     let listsBefore = 0;
-    app.mixin({
-      async serverPrefetch() {
-        if (this.$.type !== FileBrowser) return;
-        await listed(this.$.setupState);
+    const { html } = await inBrowser({ chat: KITCHEN }, {
+      drive: async (setup) => {
         listsBefore = api.calls.filter(([name]) => name === "list").length;
-        this.$.setupState.uploadChosen({ target: { files: [{ name: "cat.png", size: 10 }, { name: "notes.txt", size: 20 }], value: "" } });
+        setup.uploadChosen({ target: { files: [{ name: "cat.png", size: 10 }, { name: "notes.txt", size: 20 }], value: "" } });
         // Both have been tried, and the folder read again once they've gone.
         await vi.waitFor(() => expect(api.calls.filter(([name]) => name === "list").length).toBeGreaterThan(listsBefore));
-        await listed(this.$.setupState);
+        await listed(setup);
       }
     });
-    const html = (await renderToString(app)).replaceAll("&#39;", "'").replace(/ data-v-[0-9a-f]+/gu, "");
     const uploads = /<ul class="mb-files__uploads"[\s\S]*?<\/ul>/u.exec(html)?.[0] || "";
     const words = uploads.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim();
     expect(words).toBe("cat.png Didn't upload: This file can't be used. Try again Remove");
@@ -415,12 +390,7 @@ describe("files going up in the browser", () => {
 describe("finding an older room or chat", () => {
   const FIELD = "Find a room or chat";
   /** The browser's HTML at `clientWidth` once its places and first folder have come. */
-  async function browserHtml(clientWidth) {
-    const app = createSSRApp({ render: () => h(FileBrowser, { chat: KITCHEN }) });
-    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: { clientWidth } }));
-    app.mixin({ serverPrefetch() { return this.$.type === FileBrowser ? listed(this.$.setupState) : undefined; } });
-    return renderToString(app);
-  }
+  const browserHtml = async (clientWidth) => (await inBrowser({ chat: KITCHEN }, { clientWidth })).html;
   // The place picker shows it on the same condition (tests/client/placePickerSearch.vitest.js).
   it("shows the field in the browser, wide or on a phone, only when the places say there are more", async () => {
     api.more = false;

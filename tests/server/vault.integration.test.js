@@ -36,7 +36,7 @@ async function homeOf(database, email) {
     .first("workspaces.id", "workspaces.slug");
 }
 
-async function signedIn(app, email = `vault-${randomUUID()}@example.test`) {
+async function signedIn(app, email) {
   const request = browser(app);
   assert.equal((await request("GET", "/api/session")).status, 200);
   const signedUp = await request("POST", "/api/register", { json: { email, password: "Vault-test-password-2026!" } });

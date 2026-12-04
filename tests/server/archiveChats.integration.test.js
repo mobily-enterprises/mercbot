@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import test from "node:test";
 import { MockLanguageModelV4 } from "ai/test";
-import { queriesDuring } from "../support/queryCount.mjs";
+import { queriesAndAnswer } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { createBotsService } from "../../packages/bots/src/server/botsService.js";
 import { registerRoutes } from "../../packages/bots/src/server/registerRoutes.js";
 import { serviceDoubles } from "../support/botDoubles.mjs";
 import { claimedWork, memberOptions, startBotParts } from "../support/botRecords.mjs";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
+import { callRoute, registeredRoutes } from "../support/routeStandIn.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
 
 // A chat archived and unarchived (D-101, D-112), against the disposable test database, with scripted replies in place of
@@ -114,23 +115,10 @@ async function setup(context, { pausedWatches = [] } = {}) {
 
 /** The bots routes on the real service and records: one route called as a member's request in the home. */
 function routesOf({ bots, parts, homeId }) {
-  const routes = new Map();
-  registerRoutes(
-    { router: { register: (method, path, _options, handler) => routes.set(`${method} ${path}`, handler) } },
-    { bots, approvals: {}, notices: {}, meter: { track: (_meta, work) => work(), pausedMessage: async () => null }, records: parts.records, streams: new Set() }
-  );
+  const routes = registeredRoutes((http) => registerRoutes(http, {
+    bots, approvals: {}, notices: {}, meter: { track: (_meta, work) => work(), pausedMessage: async () => null }, records: parts.records, streams: new Set()
+  }));
   return async (key, params, body, userId) => {
-    const answer = {};
-    const reply = {
-      code(status) {
-        answer.status = status;
-        return reply;
-      },
-      send(sent) {
-        answer.body = sent;
-        return reply;
-      }
-    };
     const request = {
       method: key.split(" ")[0],
       params: { workspaceSlug: "hilltop", ...params },
@@ -141,8 +129,7 @@ function routesOf({ bots, parts, homeId }) {
       permissions: []
     };
     request.callOptions = async () => requestContextOptions(request);
-    await routes.get(key)(request, reply);
-    return answer;
+    return callRoute(routes.get(key).handler, request);
   };
 }
 
@@ -275,8 +262,8 @@ test("the chat list leaves archived chats out in its query and counts them, and 
     let after = null;
     let first = null;
     do {
-      let page;
-      statements.push(await queriesDuring(knex, async () => { page = await bots.chats.list({ ...params, after }, as(pat)); }));
+      const { answer: page, queries } = await queriesAndAnswer(knex, () => bots.chats.list({ ...params, after }, as(pat)));
+      statements.push(queries);
       first ??= page;
       ids.push(...page.chats.map((chat) => chat.id));
       after = page.next;

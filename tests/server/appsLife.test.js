@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { checkApp } from "../../packages/apps/src/shared/check.js";
 import { appGuide } from "../../packages/apps/src/shared/appGuide.js";
+import { field } from "../support/appFields.mjs";
 
 // A list item's life indicator (D-171): `life: { used, label }` draws a small leading ring whose colour runs from green
 // through amber to the scheme's error red as `used` (0 to 1) grows, always with its words, so colour is never the only
 // cue; and a trailing button that can be undone (`undo`, with the snackbar's Undo) and shows only on the rows its
 // `showIf` keeps. The save check takes both as written and refuses each misuse in words.
-const field = (id, key, type, options = {}) => ({ id, key, label: key, type, options, obsolete: false });
 const tables = [{ id: "t_food", key: "food", label: "Food", obsolete: false, fields: [field("f_name", "name", "text", { required: true }), field("f_used", "used", "number"), field("f_open", "open", "yesno")] }];
 const app = (list, data = { food: { from: "food" } }) => ({
   home: "kitchen",

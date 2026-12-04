@@ -443,12 +443,6 @@
       ]
     },
     "formulas": {
-      "money": {
-        "params": [
-          "cents"
-        ],
-        "formula": "=formatMoney(double(cents))"
-      },
       "due_group": {
         "params": [
           "d"

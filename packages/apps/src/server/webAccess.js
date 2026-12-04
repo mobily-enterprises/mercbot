@@ -206,4 +206,4 @@ export function createWebAccess({ resources, env, insecure = false }) {
 }
 
 /** Pure helpers and data the tests reach directly (rule 64). */
-export const __testables = Object.freeze({ isPrivateAddress, originOf });
+export const __testables = Object.freeze({ originOf });

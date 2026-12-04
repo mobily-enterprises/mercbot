@@ -71,7 +71,7 @@ watch(slide, (value) => {
 }, { immediate: true });
 
 function next() {
-  if (slide.value < 2) slide.value += 1;
+  if (slide.value < SLIDES.length - 1) slide.value += 1;
   else emit("finish");
 }
 

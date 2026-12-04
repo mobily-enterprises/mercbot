@@ -18,8 +18,8 @@ import { accessOf } from "../support/appKey.mjs";
 // What the bots and Connect apps read of a home's apps and accounts and a person's skills (D-31, D-111), against the
 // disposable test database: an app's name and card come from the catalogue, a tool asks only for the connected
 // accounts of its own apps, a turn names who connected each account, a turn and the "/" picker list skills without
-// their instructions, and a person without a display name is named the same way wherever others see them. The coming-soon apps people want are counted over
-// everyone's wishes.
+// their instructions, and a person without a display name is named the same way wherever others see them. The
+// coming-soon apps people want are counted over everyone's wishes.
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 

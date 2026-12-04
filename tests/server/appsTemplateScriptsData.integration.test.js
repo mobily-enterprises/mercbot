@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { appsHome } from "../support/appsHome.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
+import { asOwner } from "../support/templateTests.mjs";
 
 // The templates' own scripts cost what their work costs, never a record read per row they look at: each is counted at a
 // few records and at as many as a home really keeps, and its statements on the record store are the same.
@@ -12,8 +13,7 @@ const RECORDS = /any_records/u;
 /** A home whose person (a member, as a home's owner always is) installed `key`'s app and published it. */
 async function installed(context, key) {
   const home = await appsHome(context, { slug: `tpl-data-${key}`.slice(0, 30) });
-  await home.knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: home.userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
-  const ctx = home.ctx({ type: "person", id: String(home.userId), name: "Pat" });
+  const ctx = await asOwner(home);
   const { app, errors } = await home.apps.installTemplate(ctx, key);
   assert.deepEqual(errors, []);
   await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);

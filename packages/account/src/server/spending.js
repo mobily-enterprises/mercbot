@@ -1,5 +1,5 @@
-import { hasPermission } from "@jskit-ai/kernel/shared/support";
 import { dayOf, monthOf } from "./usage.js";
+import { managesHome } from "./managesHome.js";
 
 // What a home has spent (D-73): read from the totals every finished piece of work adds to, by month (kept for good)
 // and by day (kept 13 months), never by adding up calls, so it costs the same however busy the home is. Days and
@@ -33,7 +33,7 @@ export function seen(homeId, reader) {
 export function readerOf(request) {
   return {
     userId: String(request.user.id),
-    manages: hasPermission(request.permissions, "workspace.settings.update"),
+    manages: managesHome(request),
     from: typeof request.query?.from === "string" ? request.query.from : undefined,
     to: typeof request.query?.to === "string" ? request.query.to : undefined
   };

@@ -6,21 +6,12 @@ import { bareMount } from "./bareMount.js";
 // the server said nothing a person can read (the transport's "Failed to fetch", a hidden "Internal server error.", a
 // bare status). Each place is mounted with its request standing in (accountApi.js saidByServer is the rule they share).
 const api = vi.hoisted(() => ({}));
-vi.mock("../../src/components/mercbot/accountApi.js", async (original) => {
-  const real = await original();
-  return { ...real, accountApi: new Proxy({}, { get: (_target, name) => api[name] || (() => new Promise(() => {})) }) };
-});
-vi.mock("../../src/components/mercbot/filesApi.js", async (original) => ({
-  ...(await original()),
-  storageApi: new Proxy({}, { get: (_target, name) => api[name] || (() => new Promise(() => {})) })
-}));
-vi.mock("../../src/components/mercbot/pluginsApi.js", () => ({
-  pluginsApi: new Proxy({}, { get: (_target, name) => api[name] || (() => new Promise(() => {})) }),
-  openSignIn: () => {}
-}));
-vi.mock("../../src/components/mercbot/botsApi.js", () => ({
-  botsApi: new Proxy({}, { get: (_target, name) => api[name] || (() => new Promise(() => {})) })
-}));
+/** A routes module's stand-in: each call is `api`'s of that name, or one that never answers. */
+const standIn = vi.hoisted(() => () => new Proxy({}, { get: (_target, name) => api[name] || (() => new Promise(() => {})) }));
+vi.mock("../../src/components/mercbot/accountApi.js", async (original) => ({ ...(await original()), accountApi: standIn() }));
+vi.mock("../../src/components/mercbot/filesApi.js", async (original) => ({ ...(await original()), storageApi: standIn() }));
+vi.mock("../../src/components/mercbot/pluginsApi.js", () => ({ pluginsApi: standIn(), openSignIn: () => {} }));
+vi.mock("../../src/components/mercbot/botsApi.js", () => ({ botsApi: standIn() }));
 vi.mock("../../src/components/mercbot/homesApi.js", async (original) => ({
   ...(await original()),
   useHomes: () => ({ create: (...args) => api.createHome(...args), manages: computed(() => true), load: async () => [] })

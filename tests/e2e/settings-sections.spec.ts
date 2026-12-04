@@ -1,4 +1,4 @@
-import { expect, focusRing, test, type Page } from "./harness";
+import { expect, focusRing, pastIntro, settingsFromPalette, test, type Page } from "./harness";
 
 // Settings lists Mercbot's own sections, the same for everyone in a home; the API guard fails the test on any of
 // the page's calls that the server refuses or leaves unanswered.
@@ -6,17 +6,8 @@ test.use({ apiGuard: true });
 
 /** Opens the person's home (past the intro, for a new account) and Settings from the search palette. */
 async function openSettings(page: Page) {
-  const next = page.getByRole("button", { name: "Next" });
-  const shell = page.locator(".mb-shell");
-  await expect(shell.or(next).first()).toBeVisible();
-  if (await next.isVisible()) {
-    for (let slide = 0; slide < 2; slide += 1) await next.click();
-    await page.locator(".mb-intro").getByRole("button", { name: "Get started" }).click();
-  }
-  await expect(shell).toBeVisible();
-  await page.keyboard.press("Control+k");
-  await page.keyboard.type("Settings: General");
-  await page.keyboard.press("Enter");
+  await pastIntro(page);
+  await settingsFromPalette(page, "General");
   const sections = page.getByRole("navigation", { name: "Settings sections" });
   await expect(sections.getByRole("button", { name: "General" })).toBeVisible();
   return sections;

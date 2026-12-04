@@ -218,8 +218,9 @@ test("mutation: readable_from without \"every person of the chat is in it\" leak
 test("a bot's decision whether to join in, a discussion's turns and Continue with others' note read only their own chat, and none of the memory", async (context) => {
   const { kit, inputs, refresh, homeId, anna, chats } = await memoryHome(context, { together: true });
   await refresh();
-  const own = (chat) => [...CARRIERS].map((carrier) => `CANARY-${chat.name}-${carrier}`);
-  const latest = (path, chat) => inputs.filter((input) => input.path === path && (!chat || input.chatId === chat.id));
+  const own = (chat) => CARRIERS.map((carrier) => `CANARY-${chat.name}-${carrier}`);
+  /** What the stand-ins kept of `path`, in `chat` when named. */
+  const kept = (path, chat) => inputs.filter((input) => input.path === path && (!chat || input.chatId === chat.id));
 
   for (const chat of Object.values(chats)) {
     const as = kit.as(chat.people[0], homeId);
@@ -230,7 +231,7 @@ test("a bot's decision whether to join in, a discussion's turns and Continue wit
       const sent = await kit.turns.chat.sendMessage(chat.id, { text: "Is anyone free on Saturday?" }, person);
       await kit.turns.chat.reply(chat.id, { afterMessageId: sent.messages.at(-1).id }, undefined, person);
       await kit.drain();
-      const decided = latest("decision");
+      const decided = kept("decision");
       assert.deepEqual(decided.map((input) => input.bot), ["Chef", "Pulse"], `in ${chat.name}, each bot decided`);
       for (const input of decided) {
         assert.deepEqual(canaries(input.text), [`CANARY-${chat.name}-message`], `${input.bot} in ${chat.name} reads its own chat's words, and only them`);
@@ -242,7 +243,7 @@ test("a bot's decision whether to join in, a discussion's turns and Continue wit
       const card = (await kit.turns.chat.discuss(chat.id, { question: "What shall we cook on Saturday?" }, as)).messages[0];
       await kit.turns.chat.startDiscussion(chat.id, card.id, { rounds: 1, timeZone: "UTC" }, as);
       await kit.drain();
-      const turns = latest("discussion", chat);
+      const turns = kept("discussion", chat);
       assert.equal(turns.length, 2, `a round in ${chat.name}: Chef and Pulse`);
       const allowed = granted(chats, chat);
       for (const turn of turns) {

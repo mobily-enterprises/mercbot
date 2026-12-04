@@ -28,6 +28,8 @@ function view(id, { place = {}, ...extra } = {}) {
 }
 const chat = (id, options) => toChatRow(view(id, options));
 const ids = (chats) => chats.map((entry) => entry.id);
+/** The sidebar of a home with no people, bots, public rooms or sections but those given. */
+const sidebar = (options) => buildSidebarModel({ publicRooms: [], people: [], bots: [], sections: [], ...options });
 
 describe("a chat's row", () => {
   it("brings the person's place in the chat up to the row, with the latest message's preview", () => {
@@ -48,9 +50,8 @@ describe("a chat's row", () => {
 
 describe("sidebar model", () => {
   it("puts pinned rooms in Rooms in pin order, whatever their activity, and the rest newest activity first", () => {
-    const model = buildSidebarModel({ publicRooms: [], people: [], bots: [], 
-      chats: [chat("1", { place: { pinPosition: 1 } }), chat("2", { place: { pinPosition: 0 } }), chat("3"), chat("4")],
-      sections: []
+    const model = sidebar({
+      chats: [chat("1", { place: { pinPosition: 1 } }), chat("2", { place: { pinPosition: 0 } }), chat("3"), chat("4")]
     });
     expect([ids(model.tiles), ids(model.rooms.pinned), ids(model.pins)]).toEqual([[], ["2", "1"], ["2", "1"]]);
     expect(model.groups).toHaveLength(1);
@@ -61,7 +62,7 @@ describe("sidebar model", () => {
 
   it("makes the everyone chat the first row of Rooms, then the pinned rooms, before every section; a pinned direct chat stays a tile", () => {
     const sections = [{ id: "s1", name: "Work", position: 0, collapsed: false }];
-    const model = buildSidebarModel({ publicRooms: [], people: [], bots: [],
+    const model = sidebar({
       chats: [
         chat("1", { place: { pinPosition: 0 } }), chat("2", { place: { pinPosition: 2 } }), chat("3", { place: { sectionId: "s1" } }), chat("4", { everyone: true }),
         chat("5", { directBotId: "b1", place: { pinPosition: 1 } })
@@ -71,29 +72,29 @@ describe("sidebar model", () => {
     expect([ids(model.tiles), ids(model.rooms.everyone), ids(model.rooms.pinned), ids(model.pins)]).toEqual([["5"], ["4"], ["1", "2"], ["1", "5", "2"]]);
     expect(model.groups.map((group) => ids(group.chats)), "in no section").toEqual([["3"], []]);
     expect(model.visualOrder).toEqual(["5", "4", "1", "2", "3"]);
-    expect(buildSidebarModel({ publicRooms: [], people: [], bots: [], chats: [chat("1", { place: { pinPosition: 0 } }), chat("2", { place: { unread: true, pinPosition: 1 } }), chat("3")], sections: [], folded: { rooms: true } }).rooms,
+    expect(sidebar({ chats: [chat("1", { place: { pinPosition: 0 } }), chat("2", { place: { unread: true, pinPosition: 1 } }), chat("3")], folded: { rooms: true } }).rooms,
       "folded, a pinned room shows only while it needs the person").toMatchObject({ pinned: [{ id: "2" }], hiddenCount: 2 });
   });
 
   it("leaves no pinned tiles when the everyone chat is the only pinned chat", () => {
-    const model = buildSidebarModel({ publicRooms: [], people: [], bots: [], chats: [chat("1"), chat("2", { everyone: true })], sections: [] });
+    const model = sidebar({ chats: [chat("1"), chat("2", { everyone: true })] });
     expect([ids(model.tiles), ids(model.rooms.everyone), ids(model.groups[0].chats)]).toEqual([[], ["2"], ["1"]]);
     expect(model.visualOrder).toEqual(["2", "1"]);
   });
 
   it("keeps the everyone chat in a folded Rooms only while it needs the person, and a hidden one under Hidden chats", () => {
     const everyone = (place) => chat("2", { everyone: true, place });
-    const folded = (place, openId = "") => buildSidebarModel({ publicRooms: [], people: [], bots: [], chats: [chat("1"), everyone(place)], sections: [], folded: { rooms: true }, openId });
+    const folded = (place, openId = "") => sidebar({ chats: [chat("1"), everyone(place)], folded: { rooms: true }, openId });
     expect([ids(folded({}).rooms.everyone), folded({}).rooms.hiddenCount], "counted with the rooms folded away").toEqual([[], 2]);
     expect(ids(folded({ unread: true }).rooms.everyone)).toEqual(["2"]);
     expect(ids(folded({}, "2").rooms.everyone)).toEqual(["2"]);
-    const hidden = buildSidebarModel({ publicRooms: [], people: [], bots: [], chats: [chat("1"), everyone({ hidden: true })], sections: [] });
+    const hidden = sidebar({ chats: [chat("1"), everyone({ hidden: true })] });
     expect([ids(hidden.tiles), ids(hidden.rooms.everyone), ids(hidden.hidden)]).toEqual([[], [], ["2"]]);
   });
 
   it("groups by section, then Unassigned, and skips collapsed groups in the visual order", () => {
     const sections = [{ id: "s1", name: "Work", position: 0, collapsed: false }, { id: "s2", name: "Home", position: 1, collapsed: true }];
-    const model = buildSidebarModel({ publicRooms: [], people: [], bots: [], 
+    const model = sidebar({
       chats: [chat("1", { place: { sectionId: "s1" } }), chat("2", { place: { sectionId: "s2" } }), chat("3"), chat("4", { place: { sectionId: "gone" } })],
       sections
     });
@@ -104,15 +105,15 @@ describe("sidebar model", () => {
 
   it("keeps hidden chats out of the list until Hidden chats is expanded", () => {
     const chats = [chat("1"), chat("2", { place: { hidden: true } }), chat("3", { place: { hidden: true, pinPosition: 0 } })];
-    const model = buildSidebarModel({ publicRooms: [], people: [], bots: [],  chats, sections: [] });
+    const model = sidebar({ chats });
     expect([ids(model.tiles), ids(model.groups[0].chats), ids(model.hidden)]).toEqual([[], ["1"], ["3", "2"]]);
     expect(model.visualOrder).toEqual(["1"]);
-    expect(buildSidebarModel({ publicRooms: [], people: [], bots: [],  chats, sections: [], hiddenExpanded: true }).visualOrder).toEqual(["1", "3", "2"]);
+    expect(sidebar({ chats, hiddenExpanded: true }).visualOrder).toEqual(["1", "3", "2"]);
   });
 
   it("never lists a public chat the person only visits", () => {
     const chats = [chat("1"), chat("2", { place: null }), chat("3", { place: null, archivedAt: "2026-11-01T10:00:00Z" })];
-    const model = buildSidebarModel({ publicRooms: [], people: [], bots: [],  chats, sections: [{ id: "s1", name: "Work", position: 0, collapsed: false }], hiddenExpanded: true, archivedExpanded: true });
+    const model = sidebar({ chats, sections: [{ id: "s1", name: "Work", position: 0, collapsed: false }], hiddenExpanded: true, archivedExpanded: true });
     expect([ids(model.tiles), model.groups.map((group) => ids(group.chats)), ids(model.hidden), ids(model.archived)]).toEqual([[], [[], ["1"]], [], []]);
     expect(model.visualOrder).toEqual(["1"]);
   });
@@ -125,15 +126,15 @@ describe("sidebar model", () => {
       chat("3", { archivedAt: "2026-11-03T10:00:00Z", place: { sectionId: "s1" } }),
       chat("4", { archivedAt: "2026-11-02T10:00:00Z", place: { hidden: true } })
     ];
-    const model = buildSidebarModel({ publicRooms: [], people: [], bots: [],  chats, sections });
+    const model = sidebar({ chats, sections });
     expect(ids(model.archived)).toEqual(["3", "4", "2"]);
     expect([ids(model.tiles), model.groups.map((group) => ids(group.chats)), ids(model.hidden)]).toEqual([[], [[], ["1"]], []]);
     expect(model.visualOrder, "until Archived chats is expanded").toEqual(["1"]);
-    expect(buildSidebarModel({ publicRooms: [], people: [], bots: [],  chats, sections, archivedExpanded: true }).visualOrder).toEqual(["1", "3", "4", "2"]);
+    expect(sidebar({ chats, sections, archivedExpanded: true }).visualOrder).toEqual(["1", "3", "4", "2"]);
   });
 
   it("splits the rail into rooms (the pinned ones after the everyone chat), people and bots, and omits hidden and archived chats", () => {
-    const model = buildSidebarModel({ publicRooms: [], people: [], bots: [], 
+    const model = sidebar({
       chats: [
         chat("1", { place: { pinPosition: 0 } }), chat("2", { place: { sectionId: "s1" } }), chat("3"), chat("4", { place: { hidden: true } }),
         chat("5", { archivedAt: "2026-11-01T10:00:00Z" }), chat("6", { everyone: true })
@@ -199,7 +200,7 @@ describe("Rooms, People and Bots", () => {
   });
 
   it("has no one in People when the person is the home's only one", () => {
-    const alone = buildSidebarModel({ publicRooms: [], chats: [], sections: [], people: [KIM], bots: [], me: "1", now: NOW });
+    const alone = sidebar({ chats: [], people: [KIM], me: "1", now: NOW });
     expect([alone.people.count, alone.people.shown, alone.people.more]).toEqual([0, [], []]);
   });
 
@@ -220,7 +221,7 @@ describe("Rooms, People and Bots", () => {
 
   it("shows a new home's one other person and its eight new bots, all of them", () => {
     const fresh = Array.from({ length: 8 }, (_, at) => bot(`n${at}`, `New ${at}`, { createdAt: daysAgo(0), isMain: at === 0 }));
-    const built = buildSidebarModel({ publicRooms: [], chats: [], sections: [], people: [KIM, ADA], bots: fresh, me: "1", now: NOW });
+    const built = sidebar({ chats: [], people: [KIM, ADA], bots: fresh, me: "1", now: NOW });
     expect([names(built.people.shown), built.people.more]).toEqual([["Ada Byron"], []]);
     expect([built.bots.shown.length, built.bots.more], "added in the last 14 days, so never tucked away").toEqual([8, []]);
   });
@@ -303,8 +304,7 @@ describe("Rooms, People and Bots", () => {
 describe("a person's chats with apps' bots", () => {
   it("aren't rooms: they're the Apps section's, newest first, a hidden one left out", () => {
     const appChat = (id, botAppId, place = {}) => chat(id, { kind: "private", botAppId, title: `App ${id}`, place });
-    const model = buildSidebarModel({
-      publicRooms: [], people: [], bots: [], sections: [],
+    const model = sidebar({
       chats: [chat("1"), appChat("2", "a_learn"), appChat("3", "a_study"), appChat("4", "a_old", { hidden: true })]
     });
     expect(model.groups.flatMap((group) => ids(group.chats))).toEqual(["1"]);
@@ -315,8 +315,7 @@ describe("a person's chats with apps' bots", () => {
   // The person, 29 Nov: "Offer SOME way to reach this room even when/if the app is no longer there" (D-163).
   it("are in Archived chats once their app is removed, as its removal archives them", () => {
     const appChat = (id, botAppId, extra = {}) => chat(id, { kind: "private", botAppId, title: `App ${id}`, ...extra });
-    const model = buildSidebarModel({
-      publicRooms: [], people: [], bots: [], sections: [],
+    const model = sidebar({
       chats: [appChat("2", "a_learn"), appChat("3", "a_gone", { archivedAt: "2026-11-29T10:00:00Z" })]
     });
     expect([ids(model.appChats), ids(model.archived)]).toEqual([["2"], ["3"]]);

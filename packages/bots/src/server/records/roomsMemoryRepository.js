@@ -354,6 +354,17 @@ export function createRoomsMemoryRepository(resources) {
     return { query };
   }
 
+  /**
+   * The chats a bot has a seat in, as a subquery of their ids (alias "s"), through the caller's options. Answered inside
+   * an object, as linesOfChat is.
+   */
+  // Knex: subquery - the ids of the chats a bot has a seat in, for an IN of the chats or lines read
+  async function seatedChats(botId, options) {
+    const { query } = await chatBots.scopedQuery({ alias: "s" }, passedOn(options));
+    query.select(chatBots.column("conversationId", "s")).where(chatBots.column("botId", "s"), String(botId));
+    return { query };
+  }
+
   const chatFields = {
     id: conversations.column("id", "c"),
     title: conversations.column("title", "c"),
@@ -450,8 +461,7 @@ export function createRoomsMemoryRepository(resources) {
   // Knex: newest-per-group - the bot's chats the caller reads with new lines, newest activity first, each with its
   // newest lines and a bounded count as correlated subqueries of its row: rows read follow the lines shown
   async function sinceThen(botId, chatId, read, limits, options) {
-    const seats = await chatBots.scopedQuery({ alias: "s" }, passedOn(options));
-    seats.query.select(chatBots.column("conversationId", "s")).where(chatBots.column("botId", "s"), String(botId));
+    const seats = await seatedChats(botId, options);
     const [lines, counted, anyNew] = await Promise.all([
       linesOfChat(read, limits.lines, options),
       countOfChat(read, 1001, options),
@@ -486,8 +496,7 @@ export function createRoomsMemoryRepository(resources) {
   async function restOf(botId, besides, read, options) {
     // Knex: subquery - the bot's other chats the caller reads with new lines, at most 1,001 of them
     const restChats = async () => {
-      const seats = await chatBots.scopedQuery({ alias: "s" }, passedOn(options));
-      seats.query.select(chatBots.column("conversationId", "s")).where(chatBots.column("botId", "s"), String(botId));
+      const seats = await seatedChats(botId, options);
       const anyNew = await anyNewIn(read, options);
       const { query } = await conversations.scopedQuery({ alias: "c" }, passedOn(options));
       query
@@ -537,10 +546,7 @@ export function createRoomsMemoryRepository(resources) {
       .orderByRaw("ts_rank(to_tsvector('english', ?? ->> 'text'), replace(plainto_tsquery('english', ?)::text, ' & ', ' | ')::tsquery) desc, ?? desc", [body, words, messages.column("id", "m")])
       .limit(Number(limit));
     if (chatIds) query.whereIn(messages.column("conversationId", "m"), ids(chatIds));
-    if (botId) {
-      const seats = await chatBots.scopedQuery({ alias: "s" }, passedOn(options));
-      query.whereIn(messages.column("conversationId", "m"), seats.query.select(chatBots.column("conversationId", "s")).where(chatBots.column("botId", "s"), String(botId)));
-    }
+    if (botId) query.whereIn(messages.column("conversationId", "m"), (await seatedChats(botId, options)).query);
     return (await query).map(asLine);
   }
 

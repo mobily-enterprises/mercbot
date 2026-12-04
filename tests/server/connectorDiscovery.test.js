@@ -13,6 +13,14 @@ const ENV = Object.freeze({ APP_PUBLIC_URL: "https://mercbot.example" });
 
 const json = (value, status = 200, headers = {}) => new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json", ...headers } });
 const redirect = (location) => new Response(null, { status: 307, headers: { location } });
+/** The app's sign-in server describing itself, with `changes` to its description. */
+const signInServer = (changes = {}) => () => json({
+  issuer: "https://auth.tasks.example",
+  authorization_endpoint: "https://auth.tasks.example/authorize",
+  token_endpoint: "https://auth.tasks.example/token",
+  code_challenge_methods_supported: ["S256"],
+  ...changes
+});
 
 /**
  * The app as it describes itself, with `changes` to its answers by "METHOD address"; every request is recorded. An address
@@ -23,13 +31,9 @@ function standIn(changes = {}, elsewhere = () => json({ error: "not_found" }, 40
   const answers = {
     [`POST ${APP}`]: () => json({ error: "invalid_token" }, 401, { "www-authenticate": 'Bearer resource_metadata="https://tasks.example/.well-known/oauth-protected-resource/mcp"' }),
     "GET https://tasks.example/.well-known/oauth-protected-resource/mcp": () => json({ resource: APP, authorization_servers: ["https://auth.tasks.example"] }),
-    "GET https://auth.tasks.example/.well-known/oauth-authorization-server": () => json({
-      issuer: "https://auth.tasks.example",
-      authorization_endpoint: "https://auth.tasks.example/authorize",
-      token_endpoint: "https://auth.tasks.example/token",
+    "GET https://auth.tasks.example/.well-known/oauth-authorization-server": signInServer({
       registration_endpoint: "https://auth.tasks.example/register",
-      revocation_endpoint: "https://auth.tasks.example/revoke",
-      code_challenge_methods_supported: ["S256"]
+      revocation_endpoint: "https://auth.tasks.example/revoke"
     }),
     "POST https://auth.tasks.example/register": () => json({ client_id: "client-1", token_endpoint_auth_method: "none" }, 201),
     ...changes
@@ -67,15 +71,8 @@ test("an https app's own description is followed to its sign-in, which this copy
 });
 
 test("nothing in an https app's sign-in may be plain http", async () => {
-  const server = (changes) => () => json({
-    issuer: "https://auth.tasks.example",
-    authorization_endpoint: "https://auth.tasks.example/authorize",
-    token_endpoint: "https://auth.tasks.example/token",
-    code_challenge_methods_supported: ["S256"],
-    ...changes
-  });
   for (const field of ["authorization_endpoint", "token_endpoint", "registration_endpoint", "revocation_endpoint"]) {
-    const { connector, asked } = standIn({ "GET https://auth.tasks.example/.well-known/oauth-authorization-server": server({ [field]: `http://auth.tasks.example/${field}` }) });
+    const { connector, asked } = standIn({ "GET https://auth.tasks.example/.well-known/oauth-authorization-server": signInServer({ [field]: `http://auth.tasks.example/${field}` }) });
     await assert.rejects(connector.provider(PLUGIN, {}), refused("its sign-in isn't on https"), field);
     assert.equal(asked.some((key) => key.includes("http://")), false, `${field}: nothing was sent there`);
   }
@@ -106,13 +103,7 @@ test("a description is read only at https addresses, through no redirect to plai
   // A redirect to another https address of the app's is followed.
   const moved = standIn({
     "GET https://auth.tasks.example/.well-known/oauth-authorization-server": () => redirect("/.well-known/moved"),
-    "GET https://auth.tasks.example/.well-known/moved": () => json({
-      issuer: "https://auth.tasks.example",
-      authorization_endpoint: "https://auth.tasks.example/authorize",
-      token_endpoint: "https://auth.tasks.example/token",
-      registration_endpoint: "https://auth.tasks.example/register",
-      code_challenge_methods_supported: ["S256"]
-    })
+    "GET https://auth.tasks.example/.well-known/moved": signInServer({ registration_endpoint: "https://auth.tasks.example/register" })
   });
   assert.equal((await moved.connector.provider(PLUGIN, {})).client.id, "client-1");
 });
@@ -131,13 +122,6 @@ test("an app's description never leads a request into the private network: by ad
   const DESCRIPTION = "GET https://tasks.example/.well-known/oauth-protected-resource/mcp";
   const SERVER = "GET https://auth.tasks.example/.well-known/oauth-authorization-server";
   const described = (servers) => () => json({ resource: APP, authorization_servers: servers });
-  const server = (changes) => () => json({
-    issuer: "https://auth.tasks.example",
-    authorization_endpoint: "https://auth.tasks.example/authorize",
-    token_endpoint: "https://auth.tasks.example/token",
-    code_challenge_methods_supported: ["S256"],
-    ...changes
-  });
   const cases = [
     ["a sign-in server at a private address", "10.0.0.1", { [DESCRIPTION]: described(["https://10.0.0.1"]) }],
     ["one at this machine's IPv6 address", "::1", { [DESCRIPTION]: described(["https://[::1]"]) }],
@@ -145,7 +129,7 @@ test("an app's description never leads a request into the private network: by ad
     ["a description at that address written as IPv6", "::ffff:a9fe:a9fe", {
       [`POST ${APP}`]: () => json({}, 401, { "www-authenticate": 'Bearer resource_metadata="https://[::ffff:169.254.169.254]/mcp"' })
     }],
-    ["registration at a name that leads to 127.0.0.1", "localhost", { [SERVER]: server({ registration_endpoint: "https://localhost/register" }) }]
+    ["registration at a name that leads to 127.0.0.1", "localhost", { [SERVER]: signInServer({ registration_endpoint: "https://localhost/register" }) }]
   ];
   for (const [what, host, changes] of cases) {
     // What the stand-in doesn't answer goes to the guard Mercbot itself uses, which refuses before connecting.
@@ -163,13 +147,10 @@ test("the code exchange, renewals and withdrawals reach the app's sign-in server
   const oauthClient = createOAuth({ env: ENV });
   for (const [address, host] of [["https://10.0.0.1/token", "10.0.0.1"], ["https://[::1]/token", "::1"], ["https://localhost/token", "localhost"]]) {
     const { connector } = standIn({
-      "GET https://auth.tasks.example/.well-known/oauth-authorization-server": () => json({
-        issuer: "https://auth.tasks.example",
-        authorization_endpoint: "https://auth.tasks.example/authorize",
+      "GET https://auth.tasks.example/.well-known/oauth-authorization-server": signInServer({
         token_endpoint: address,
         registration_endpoint: "https://auth.tasks.example/register",
-        revocation_endpoint: address,
-        code_challenge_methods_supported: ["S256"]
+        revocation_endpoint: address
       })
     }, publicFetch());
     const provider = await connector.provider(PLUGIN, {});

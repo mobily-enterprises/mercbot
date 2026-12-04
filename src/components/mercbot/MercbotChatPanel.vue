@@ -385,14 +385,14 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
         <span class="mb-chat__phone-name">{{ title }}</span>
         <span class="mb-chat__phone-sub">{{ chatSubtitle(chat, me) }}</span>
       </button>
-      <button v-if="inviteLabel" type="button" class="mb-set-pill mb-chat__invite" @click="emit('invite')">
+      <MercbotPill v-if="inviteLabel" class="mb-chat__invite" @click="emit('invite')">
         <v-icon icon="$personAdd" size="16" /> <span>{{ inviteLabel }}</span>
-      </button>
+      </MercbotPill>
       <MercbotIconButton v-else-if="canContinue" icon="$forkRight" label="Continue with others…" tone="surface" @click="emit('continue-with-others')" />
       <MercbotIconButton icon="$info" label="Chat details" tone="surface" @click="emit('open-details')" />
-      <button v-if="canLeave" type="button" class="mb-set-pill mb-chat__leave" @click="leaving = true">
+      <MercbotPill v-if="canLeave" class="mb-chat__leave" @click="leaving = true">
         <v-icon icon="$logout" size="16" /> <span>Leave</span>
-      </button>
+      </MercbotPill>
     </header>
 
     <!-- The chats and members still on their way: the chat's shape, its header, a few messages and the composer. -->
@@ -502,13 +502,13 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
         </span>
         <v-icon icon="$info" size="16" class="mb-chip__info" />
       </button>
-      <button v-if="inviteLabel" type="button" class="mb-set-pill mb-chat__invite" @click="emit('invite')">
+      <MercbotPill v-if="inviteLabel" class="mb-chat__invite" @click="emit('invite')">
         <v-icon icon="$personAdd" size="16" /> <span>{{ inviteLabel }}</span>
-      </button>
+      </MercbotPill>
       <MercbotIconButton v-else-if="canContinue" icon="$forkRight" label="Continue with others…" tone="surface" @click="emit('continue-with-others')" />
-      <button v-if="canLeave" type="button" class="mb-set-pill mb-chat__leave" @click="leaving = true">
+      <MercbotPill v-if="canLeave" class="mb-chat__leave" @click="leaving = true">
         <v-icon icon="$logout" size="16" /> <span>Leave room</span>
-      </button>
+      </MercbotPill>
     </div>
     <MercbotConfirmDialog
       :model-value="leaving"

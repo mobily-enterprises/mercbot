@@ -18,7 +18,7 @@ describe("a press on an app in the bar, moving", () => {
   it("keeps a finger's press and hold through a tremble, and ends it on a real move", () => {
     expect(pressMoved({ computer: false, pointerType: "touch", dragging: false, from, to: at(2, 1) })).toBe("wait");
     expect(pressMoved({ computer: false, pointerType: "touch", dragging: false, from, to: at(30) })).toBe("cancel-hold");
-    expect(pressMoved({ computer: true, pointerType: "touch", dragging: false, from, to: at(2) })).toBe("wait", "a computer's touch screen holds too");
+    expect(pressMoved({ computer: true, pointerType: "touch", dragging: false, from, to: at(2) }), "a computer's touch screen holds too").toBe("wait");
   });
 });
 

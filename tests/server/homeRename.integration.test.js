@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { createServer } from "../../server.js";
 import { createNotices } from "../../packages/notices/src/server/notices.js";
+import { browser } from "../support/browser.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 
@@ -34,34 +35,12 @@ const JSON_API = "application/vnd.api+json";
 const PASSWORD = "Home-rename-test-password-2026!";
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** A browser's session with the app: its cookies and CSRF token, kept between requests. */
-function createSession(app) {
-  const cookies = new Map();
-  let csrfToken;
-  return async function request(method, url, payload, contentType = "application/json") {
-    const response = await app.inject({
-      method,
-      url,
-      payload,
-      headers: {
-        ...(payload ? { "content-type": contentType } : {}),
-        cookie: [...cookies].map(([name, value]) => `${name}=${value}`).join("; "),
-        ...(csrfToken ? { "x-csrf-token": csrfToken } : {})
-      }
-    });
-    for (const cookie of response.cookies) cookies.set(cookie.name, cookie.value);
-    const body = response.body ? response.json() : null;
-    if (body?.csrfToken) csrfToken = body.csrfToken;
-    return { status: response.statusCode, body };
-  };
-}
-
 /** Someone registered and signed in: their session and email. */
 async function person(app, label) {
-  const request = createSession(app);
+  const request = browser(app);
   const email = `${label}-${randomUUID()}@example.test`;
   assert.equal((await request("GET", "/api/session")).status, 200);
-  const registered = await request("POST", "/api/register", { email, password: PASSWORD });
+  const registered = await request("POST", "/api/register", { json: { email, password: PASSWORD } });
   assert.equal(registered.status, 201, JSON.stringify(registered.body));
   const session = await request("GET", "/api/session");
   assert.equal(session.body.authenticated, true);
@@ -75,12 +54,10 @@ async function namesSeenBy(who) {
   return new Map((listed.body.data || []).map((entry) => [entry.attributes.slug, entry.attributes.name]));
 }
 
-const rename = (who, slug, name) => who.request(
-  "PATCH",
-  `/api/w/${encodeURIComponent(slug)}`,
-  { data: { type: "workspaces", attributes: { name } } },
-  JSON_API
-);
+const rename = (who, slug, name) => who.request("PATCH", `/api/w/${encodeURIComponent(slug)}`, {
+  json: { data: { type: "workspaces", attributes: { name } } },
+  headers: { "content-type": JSON_API }
+});
 
 test("a home's owners and admins rename it for everyone in it; a member, an outsider and a bad name are refused", async (context) => {
   const app = await createServer({ runtimeEnv });
@@ -102,7 +79,7 @@ test("a home's owners and admins rename it for everyone in it; a member, an outs
 
   // Ann makes a home, as New home does, and Ada joins it as an admin and Ben as a member.
   const newHome = { data: { type: "workspaces", attributes: { name: "Shop team" } } };
-  const created = await ann.request("POST", "/api/workspaces", newHome, JSON_API);
+  const created = await ann.request("POST", "/api/workspaces", { json: newHome, headers: { "content-type": JSON_API } });
   assert.equal(created.status, 200, JSON.stringify(created.body));
   const slug = created.body.data.attributes.slug;
   const homeId = String(created.body.data.id);
@@ -167,8 +144,8 @@ test("a first home renamed keeps its new name when its owner signs in again", as
   assert.equal(firstName, `K${kim.email.slice(1, kim.email.indexOf("@"))}'s home`, "Mercbot named the first home after its person");
   assert.equal((await rename(kim, slug, "Kim and family")).status, 200);
 
-  assert.equal((await kim.request("POST", "/api/logout", {})).status, 200);
-  const signedIn = await kim.request("POST", "/api/login", { email: kim.email, password: PASSWORD });
+  assert.equal((await kim.request("POST", "/api/logout", { json: {} })).status, 200);
+  const signedIn = await kim.request("POST", "/api/login", { json: { email: kim.email, password: PASSWORD } });
   assert.equal(signedIn.status, 200, JSON.stringify(signedIn.body));
   assert.equal((await namesSeenBy(kim)).get(slug), "Kim and family", "signing in doesn't name the first home again");
 });

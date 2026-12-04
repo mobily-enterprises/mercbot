@@ -478,7 +478,6 @@ export function createBotTurns({
   return Object.freeze({
     remembered,
     withoutSecrets,
-    filePlace,
     currentState,
     withPictures,
     turnTools,

@@ -1,5 +1,4 @@
 <script setup>
-import { useDisplay } from "vuetify";
 import { computed, nextTick, ref, watch } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { useRouter } from "vue-router";
@@ -7,6 +6,7 @@ import MercbotAddAccount from "./MercbotAddAccount.vue";
 import MercbotAppPeople from "./MercbotAppPeople.vue";
 import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotCredentialsForm from "./MercbotCredentialsForm.vue";
+import MercbotPill from "./MercbotPill.vue";
 import MercbotPluginLogo from "./MercbotPluginLogo.vue";
 import MercbotRequestPace from "./MercbotRequestPace.vue";
 import MercbotSwitch from "./MercbotSwitch.vue";
@@ -40,13 +40,13 @@ import {
 } from "./appsCatalogue.js";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import { useReturnFocus } from "./useReturnFocus.js";
+import { usePhone } from "./usePhone.js";
 
 // Connect apps and skills: catalogue, app detail, Manage and private skill pages in one modal.
 // On a phone it fills the screen (D-36 UX bar).
 const paths = usePaths();
 const router = useRouter();
-const display = useDisplay();
-const phone = computed(() => display.width.value < 600);
+const phone = usePhone();
 const props = defineProps({
   mainBot: { type: Object, default: null },
   // Opens straight on one private skill, as from a skill link in the chat,
@@ -93,11 +93,6 @@ const lineOf = (account) => accountLine(account, current.value, { homeName: home
 // Remove from this home asks first, saying what goes with it.
 const confirmingUninstall = ref(false);
 const uninstallQuestion = computed(() => (current.value ? removeAppQuestion(current.value, homeName.value) : ""));
-
-/** A list a change answered with, shown at once. */
-const showPlugins = (list) => {
-  plugins.value = list;
-};
 
 async function load() {
   // The screen stays usable with the list it last had while this read is on its way, so an answer that came
@@ -357,11 +352,11 @@ function openTemplates() {
                 <p v-else class="mb-apps-modal__no-results">Nothing matches “{{ query.trim() }}”.</p>
               </div>
             </div>
-            <button type="button" class="mb-set-pill mb-apps-modal__templates" @click="openTemplates">
+            <MercbotPill class="mb-apps-modal__templates" @click="openTemplates">
               <MercbotAvatar v-if="mainBot" :bot="mainBot" :size="18" still />
               <span>Bot templates</span>
               <v-icon icon="$openInNew" size="14" />
-            </button>
+            </MercbotPill>
           </div>
 
           <div class="mb-apps-modal__chips">
@@ -416,10 +411,9 @@ function openTemplates() {
                       <span class="mb-app-row__name">{{ plugin.name }} <span v-if="rowBadge(plugin)" class="mb-badge" role="img" :aria-label="BADGES[plugin.badge]" :title="BADGES[plugin.badge]">{{ rowBadge(plugin) }}</span></span>
                     </span>
                   </button>
-                  <button
+                  <MercbotPill
                     v-pending="busyId === plugin.id"
-                    type="button"
-                    class="mb-set-pill mb-app-row__action"
+                    class="mb-app-row__action"
                     :class="{ 'mb-app-row__action--added': plugin.installed, 'mb-app-row__action--soon': plugin.soon }"
                     :disabled="plugin.installed || plugin.wanted"
                     :title="plugin.soon ? 'Coming soon: Ask for it tells Mercbot\'s team this home wants it' : ''"
@@ -427,7 +421,7 @@ function openTemplates() {
                   >
                     <v-icon v-if="plugin.installed" icon="$check" size="14" />
                     {{ busyId === plugin.id ? busyLabel : actionLabel(plugin) }}
-                  </button>
+                  </MercbotPill>
                 </div>
               </div>
             </section>
@@ -444,35 +438,33 @@ function openTemplates() {
                 View source <v-icon icon="$openInNew" size="12" />
               </a>
             </div>
-            <button type="button" class="mb-set-pill mb-detail__pill" @click="copyShareLink(current)">
+            <MercbotPill class="mb-detail__pill" @click="copyShareLink(current)">
               <v-icon icon="$link" size="16" /> Share
-            </button>
-            <button
+            </MercbotPill>
+            <MercbotPill
               v-if="current.soon"
               v-pending="busyId === current.id"
-              type="button"
-              class="mb-set-pill mb-detail__pill"
-              :class="{ 'mb-set-pill--dark': !current.wanted }"
+              class="mb-detail__pill"
+              :tone="current.wanted ? 'neutral' : 'dark'"
               :disabled="current.wanted"
               @click="install(current)"
             >
               {{ current.wanted ? "Asked for" : "Ask for it" }}
-            </button>
-            <button
+            </MercbotPill>
+            <MercbotPill
               v-else-if="current.installed ? current.canRemove : !(current.credentials?.home && !managesHome)"
-              type="button"
-              class="mb-set-pill mb-detail__pill"
               v-pending="busyId === current.id"
-              :class="{ 'mb-set-pill--dark': !current.installed }"
+              class="mb-detail__pill"
+              :tone="current.installed ? 'neutral' : 'dark'"
               @click="current.installed ? (confirmingUninstall = true) : install(current)"
             >
               {{ busyId === current.id ? busyLabel : current.installed ? "Remove from this home" : "Add to this home" }}
-            </button>
+            </MercbotPill>
           </div>
           <div v-if="confirmingUninstall" class="mb-detail__confirm" role="group" aria-label="Remove from this home">
             <span>{{ uninstallQuestion }}</span>
-            <button type="button" class="mb-set-pill" @click="confirmingUninstall = false">Keep</button>
-            <button type="button" class="mb-set-pill mb-set-pill--danger" @click="uninstall(current)">Remove</button>
+            <MercbotPill @click="confirmingUninstall = false">Keep</MercbotPill>
+            <MercbotPill tone="danger" @click="uninstall(current)">Remove</MercbotPill>
           </div>
           <p class="mb-detail__description">{{ current.description }}</p>
           <p v-if="current.soon" class="mb-detail__soon">
@@ -524,8 +516,8 @@ function openTemplates() {
                 <div class="mb-detail__account-actions">
                   <template v-if="removingAccount === account.id">
                     <span class="mb-detail__needs-auth">{{ lineOf(account).removeQuestion }}</span>
-                    <button type="button" class="mb-set-pill" @click="removingAccount = ''">Keep</button>
-                    <button type="button" class="mb-set-pill mb-set-pill--danger" @click="removeAccount(account)">Remove</button>
+                    <MercbotPill @click="removingAccount = ''">Keep</MercbotPill>
+                    <MercbotPill tone="danger" @click="removeAccount(account)">Remove</MercbotPill>
                   </template>
                   <template v-else>
                     <span
@@ -533,15 +525,10 @@ function openTemplates() {
                       :title="account.status === 'more-access' ? 'Signed in before this app asked for more access; it works with what it has until signed in again' : undefined"
                     >{{ lineOf(account).status }}</span>
                     <template v-if="lineOf(account).canChange">
-                      <button v-if="current.credentials && account.status === 'connected'" type="button" class="mb-set-pill" @click="signIn(current, account)">Change credentials</button>
-                      <button
-                        v-else-if="lineOf(account).signIn && !addingAccount"
-                        type="button"
-                        class="mb-set-pill"
-                        @click="signIn(current, account)"
-                      >
+                      <MercbotPill v-if="current.credentials && account.status === 'connected'" @click="signIn(current, account)">Change credentials</MercbotPill>
+                      <MercbotPill v-else-if="lineOf(account).signIn && !addingAccount" @click="signIn(current, account)">
                         {{ lineOf(account).signIn }}
-                      </button>
+                      </MercbotPill>
                       <button
                         type="button"
                         class="mb-detail__bin"
@@ -586,7 +573,7 @@ function openTemplates() {
               <label for="mb-paste-address">Signing in didn't come back here? Paste the whole address the sign-in tab ended on.</label>
               <div class="mb-detail__paste-row">
                 <input id="mb-paste-address" v-model="pastedAddress" placeholder="http://…/api/connections/callback?…" autocomplete="off" spellcheck="false">
-                <button v-pending="finishing" type="submit" class="mb-set-pill" :disabled="!pastedAddress.trim()">{{ finishing ? "Finishing…" : "Finish" }}</button>
+                <MercbotPill v-pending="finishing" type="submit" :disabled="!pastedAddress.trim()">{{ finishing ? "Finishing…" : "Finish" }}</MercbotPill>
               </div>
               <span v-if="pasteProblem" class="mb-detail__paste-problem" role="alert">{{ pasteProblem }}</span>
             </form>
@@ -598,7 +585,7 @@ function openTemplates() {
             v-if="current.limits && current.accounts.some(working)"
             :plugin="current"
             :accounts="current.accounts.filter(working)"
-            @changed="showPlugins"
+            @changed="plugins = $event"
           />
 
           <section v-if="current.actions?.length && current.accounts.some(working)" class="mb-detail__group">
@@ -697,9 +684,9 @@ function openTemplates() {
             </div>
             <v-menu location="bottom end" :offset="4" content-class="mb-popover">
               <template #activator="{ props: publishProps }">
-                <button v-bind="publishProps" type="button" class="mb-set-pill mb-detail__pill">
+                <MercbotPill v-bind="publishProps" class="mb-detail__pill">
                   Publish <v-icon icon="$expand" size="14" />
-                </button>
+                </MercbotPill>
               </template>
               <v-list density="compact" class="py-1" width="220">
                 <v-list-item min-height="32" class="px-3" disabled>
@@ -707,9 +694,9 @@ function openTemplates() {
                 </v-list-item>
               </v-list>
             </v-menu>
-            <button type="button" class="mb-set-pill mb-set-pill--danger mb-detail__pill" @click="deleteSkill">
+            <MercbotPill tone="danger" class="mb-detail__pill" @click="deleteSkill">
               {{ confirmingDelete ? "Delete for good?" : "Delete skill" }}
-            </button>
+            </MercbotPill>
           </div>
           <label class="mb-field">
             <span>Name</span>
@@ -724,7 +711,7 @@ function openTemplates() {
             <textarea v-model="skillDraft.instructions" rows="10" />
           </label>
           <div class="mb-skill-foot">
-            <button type="button" class="mb-set-pill mb-set-pill--dark mb-detail__pill" :disabled="!skillChanged" @click="saveSkill">Save</button>
+            <MercbotPill tone="dark" class="mb-detail__pill" :disabled="!skillChanged" @click="saveSkill">Save</MercbotPill>
           </div>
         </div>
 

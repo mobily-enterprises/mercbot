@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { buildLoggerOptions } from "../../server/lib/loggerOptions.js";
+import { tempFolder } from "../support/tempFolder.mjs";
 import { testPreviewEnv, testServerEnv, withoutOutsideSettings } from "../support/testEnv.mjs";
 
 // A test's own server or feature takes only the test database's connection and the machine's basics from the test's
@@ -78,8 +78,7 @@ test("a Test Preview's environment empties the run's credentials and names its o
 // the copy runs and its session secret; every other setting .env names is empty, so a later load of .env fills none,
 // and so is every credential the shell gives, a payment provider's test-mode key included.
 test("a test process takes no outside service's setting from .env or the shell", async (context) => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mercbot-test-env-"));
-  context.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempFolder(context, "mercbot-test-env-");
   const file = path.join(dir, ".env");
   await writeFile(file, [
     "DB_HOST=db.from-file", "DB_NAME=from_file", "TEST_DB_NAME=from_file", "APP_ENV=development",

@@ -101,6 +101,9 @@ function extensionIn(name) {
   return PAGE_FILE_TYPES[ext] ? ext : null;
 }
 
+/** An address's path, its query and fragment left out, decoded: it throws for one that doesn't decode. */
+const pathOf = (address) => decodeURIComponent(address.split(/[?#]/u)[0]);
+
 /** A copy's name: its content's hash, then a short readable stem. */
 function copyName(data, from, ext) {
   const stem = path.posix.basename(String(from).split(/[?#]/u)[0]).replace(/\.[^.]*$/u, "").toLowerCase().replace(/[^a-z0-9]+/gu, "-").replace(/^-|-$/gu, "").slice(0, 40);
@@ -182,6 +185,9 @@ export function createPageFiles({ store, insecure = false }) {
     const known = new Map();
     const fileAt = (virtualPath) =>
       (known.has(virtualPath) ? known.get(virtualPath) : store.existingFile(place, virtualPath).catch(() => null));
+    // An address in the page's own folder ("party.files/…" or "./party.files/…"), and the file it names.
+    const inOwnFolder = (address) => address.startsWith(`${folder}/`) || address.startsWith(`./${folder}/`);
+    const ownFile = (address) => path.posix.join(pageDir, pathOf(address));
 
     /** Keeps a copy in the page's folder; answers its name there. */
     async function keep(data, from, ext) {
@@ -200,7 +206,7 @@ export function createPageFiles({ store, insecure = false }) {
       if (/^https?:/iu.test(address)) return fetchOutside(address, { insecure, maxBytes: LIMITS.fileBytes, until: Math.min(Date.now() + LIMITS.seconds * 1000, deadline) });
       const virtualPath = address.startsWith("/") ? address : path.posix.join(base, address);
       if (!virtualPath.startsWith("/files/")) throw new PageFileError("it isn't one of your files or a web address");
-      const file = await fileAt(decodeURIComponent(virtualPath.split(/[?#]/u)[0]));
+      const file = await fileAt(pathOf(virtualPath));
       if (!file) throw new PageFileError("that file isn't there");
       const ext = extensionIn(virtualPath);
       if (!ext) throw new PageFileError("a page can't hold that kind of file");
@@ -230,8 +236,8 @@ export function createPageFiles({ store, insecure = false }) {
       const trimmed = address.trim();
       const value = trimmed.startsWith("//") ? `https:${trimmed}` : trimmed;
       if (!value || /^(data|blob):|^#/iu.test(value)) return undefined;
-      if (value.startsWith(`${folder}/`) || value.startsWith(`./${folder}/`)) {
-        const own = await fileAt(path.posix.join(pageDir, decodeURIComponent(value.split(/[?#]/u)[0])));
+      if (inOwnFolder(value)) {
+        const own = await fileAt(ownFile(value));
         if (own) return undefined;
         throw new PageFileError("it isn't in the page's folder");
       }
@@ -250,11 +256,11 @@ export function createPageFiles({ store, insecure = false }) {
     for (const [url] of entries) {
       const value = url.trim();
       try {
-        if (value.startsWith(`${folder}/`) || value.startsWith(`./${folder}/`)) {
-          named.add(path.posix.join(pageDir, decodeURIComponent(value.split(/[?#]/u)[0])));
+        if (inOwnFolder(value)) {
+          named.add(ownFile(value));
         } else if (!/^[a-z][a-z0-9+.-]*:|^\/\//iu.test(value)) {
           const virtualPath = value.startsWith("/") ? value : path.posix.join(pageDir, value);
-          if (virtualPath.startsWith("/files/")) named.add(decodeURIComponent(virtualPath.split(/[?#]/u)[0]));
+          if (virtualPath.startsWith("/files/")) named.add(pathOf(virtualPath));
         }
       } catch {
         // An address that doesn't decode goes as it did, when it's settled.
@@ -292,7 +298,7 @@ export function createPageFiles({ store, insecure = false }) {
     if (!value.startsWith(`${folder}/`)) return undefined;
     let virtualPath;
     try {
-      virtualPath = path.posix.join(pageDir, decodeURIComponent(value.split(/[?#]/u)[0]));
+      virtualPath = path.posix.join(pageDir, pathOf(value));
     } catch {
       return null;
     }

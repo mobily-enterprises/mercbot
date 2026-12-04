@@ -1,17 +1,16 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { instructionsFor } from "../../packages/bots/src/server/botAgent.js";
 import { buildCommandTools } from "../../packages/bots/src/server/commandTools.js";
 import { TEMPLATES_DIR } from "../../packages/bots/src/server/templateResults.js";
 import { templateFiles } from "../../packages/bots/src/server/templates.js";
+import { APP, skillFiles } from "../support/skillFiles.mjs";
 
 // A bot's command line reaches the public internet through Mercbot's gateway (D-126), so nothing a bot reads may tell
 // it otherwise: its standing rules, the run_command tool, Mercbot's skills, the connected apps' skills and the
 // templates. A bot told its commands had no internet told a person it couldn't clone their website's repository.
-
-const APP = path.dirname(TEMPLATES_DIR);
 
 // Each way of telling a bot its commands can't reach the internet or install anything.
 const NO_INTERNET = [
@@ -32,14 +31,6 @@ const runCommandOf = (privateChat, github = false, viaBot = false) => buildComma
   before: [], attempted: [], saved: new Set(), call: {},
   integrations: { connections: { github: { ready: () => github } } }, githubRepos: {}, botName: "Ada", after: []
 }).runCommand;
-
-/** Every skill a bot reads: Mercbot's own and each connected app's. */
-const skillFiles = () => [
-  ...readdirSync(path.join(APP, "packages/bots/skills")).filter((name) => name.endsWith(".md")).map((name) => `packages/bots/skills/${name}`),
-  ...readdirSync(path.join(APP, "plugins"), { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && readdirSync(path.join(APP, "plugins", entry.name)).includes("skill.md"))
-    .map((entry) => `plugins/${entry.name}/skill.md`)
-];
 
 test("nothing a bot reads says its command line has no internet or can't install anything", () => {
   const said = [

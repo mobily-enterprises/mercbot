@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { tempFolder } from "../support/tempFolder.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 
 // Mercbot started as `npm start` starts it (bin/server.js, through scripts/serve.sh and, on a person's own computer, the
@@ -14,8 +13,7 @@ import { testServerEnv } from "../support/testEnv.mjs";
 const SERVER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../bin/server.js");
 
 test("a start Mercbot refuses says why on its first line, once, naming Mercbot, and exits 1", async (context) => {
-  const folder = mkdtempSync(path.join(os.tmpdir(), "mercbot-start-"));
-  context.after(() => rmSync(folder, { recursive: true, force: true }));
+  const folder = await tempFolder(context, "mercbot-start-");
   const started = await new Promise((resolve) => {
     execFile(process.execPath, [SERVER], { cwd: folder, env: testServerEnv({ APP_ENV: "production", NODE_ENV: "development" }) },
       (error, stdout, stderr) => resolve({ status: error ? error.code : 0, stdout, stderr }));

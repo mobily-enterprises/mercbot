@@ -1,6 +1,7 @@
 import { ref } from "vue";
 import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { promiseSteps } from "./settle.js";
 
 // BotApp Center (D-35) whose list of apps or tables couldn't be read: it says so, with Try again, never an empty home with
 // no apps or tables. The apps routes are stand-ins that fail until the test says. It opens on My data, where the tables
@@ -31,21 +32,18 @@ vi.mock("../../src/components/apps/appsApi.js", () => ({
 }));
 
 const { default: AppsHome } = await import("../../src/components/apps/AppsHome.vue");
-const settle = async () => {
-  for (let tick = 0; tick < 10; tick += 1) await Promise.resolve();
-};
 
 describe("BotApp Center whose apps couldn't be read", () => {
   it("says the apps and the tables couldn't load, and shows them once Try again reads them", async () => {
     calls.failing = true;
     const page = bareMount(AppsHome);
-    await settle();
+    await promiseSteps();
     expect(page.setup.state.problem).toBe("The apps couldn't load. Try again.");
     expect(page.setup.state.tablesProblem).toBe("The tables couldn't load. Try again.");
     expect(page.setup.state.loading).toBe(false);
     calls.failing = false;
     await page.setup.load();
-    await settle();
+    await promiseSteps();
     expect(page.setup.state.problem).toBe("");
     expect(page.setup.state.tablesProblem).toBe("");
     expect(page.setup.state.apps.map((app) => app.slug)).toEqual(["shop"]);

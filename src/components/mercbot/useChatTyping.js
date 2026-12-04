@@ -1,5 +1,6 @@
 import { onScopeDispose, ref, watch } from "vue";
 import { chatsApi } from "./chatsApi.js";
+import { joinNames } from "./chatView.js";
 
 // Who is typing where, as the best chat apps show it: a chat's other people see "Ana is typing" a moment after Ana
 // starts, until she sends, empties the box or pauses, and never for long after her page stops saying so. Nothing is
@@ -43,10 +44,8 @@ export function typingNames(chat, me) {
 /** "Ana is typing", "Ana and Max are typing", "Ana, Max and Lee are typing", "Several people are typing", or "". */
 export function typingLine(names) {
   if (!names.length) return "";
-  if (names.length === 1) return `${names[0]} is typing`;
-  if (names.length === 2) return `${names[0]} and ${names[1]} are typing`;
-  if (names.length === 3) return `${names[0]}, ${names[1]} and ${names[2]} are typing`;
-  return "Several people are typing";
+  if (names.length > 3) return "Several people are typing";
+  return `${joinNames(names)} ${names.length === 1 ? "is" : "are"} typing`;
 }
 
 /**

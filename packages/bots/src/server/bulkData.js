@@ -20,6 +20,7 @@ import {
   storedFieldIds,
   toCell
 } from "@local/apps/shared";
+import { listInWords } from "@local/account/list-in-words";
 
 // A bot's bulk actions on a table (D-183): export its records as a CSV, import a CSV's rows as new records, and change
 // many records from a CSV with an id column. One set of operations on CSV text, which the bot's tools (appTools.js) and
@@ -47,7 +48,7 @@ const fromCsvCell = (cell) => (typeof cell === "string" && cell.startsWith("'") 
 const cellName = (cell) => String(cell ?? "").trim().toLowerCase();
 
 /** A refusal of a bulk action, in the bot's words; `status` is the HTTP status a command's request answers with. */
-export class BulkError extends Error {
+class BulkError extends Error {
   constructor(message, status = 400) {
     super(message);
     this.status = status;
@@ -111,7 +112,7 @@ export function wherePlan(table, where) {
     if (calculated) return { error: `"${calculated}" is calculated, so it can't be filtered on: filter on the fields it's worked out from.` };
     // Named as a sort by a field the table hasn't is (appTools.js dataQuery): that field, and the ones it may filter on.
     const filterable = [...storedFieldIds(table).keys()];
-    const listed = filterable.length > 1 ? `${filterable.slice(0, -1).join(", ")} or ${filterable.at(-1)}` : filterable[0] || "none";
+    const listed = listInWords(filterable, "or") || "none";
     const unknown = unknownField(where, new Set([...filterable, "id"]));
     return {
       error: unknown

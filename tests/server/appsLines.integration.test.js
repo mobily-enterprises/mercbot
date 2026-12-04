@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { appsHome } from "../support/appsHome.mjs";
-import { queriesDuring } from "../support/queryCount.mjs";
+import { queriesAndAnswer } from "../support/queryCount.mjs";
 
 // Line items through a screen (D-140): an invoice's screen lists its own lines, adds one already linked to it, edits
 // one in the dialog its Edit opens, and removes one, never touching or showing another invoice's lines.
@@ -89,10 +89,7 @@ test("an invoice's lines are read in the same statements for 2 lines as for 60",
   })));
   const call = { slug: appId, version: "live", screen: "invoice", params: { id: first.id } };
   const read = async () => {
-    let records = [];
-    const sent = await queriesDuring(home.knex, async () => {
-      ({ records } = await runtime.query(ctx, { ...call, query: "lines_1" }));
-    });
+    const { answer: { records }, queries: sent } = await queriesAndAnswer(home.knex, () => runtime.query(ctx, { ...call, query: "lines_1" }));
     return { sent, lines: records.length };
   };
   await add(0, 2);

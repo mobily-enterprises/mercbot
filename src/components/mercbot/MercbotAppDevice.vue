@@ -93,10 +93,12 @@ const sharedSummary = computed(() => {
   if (!count) return shared.value.text.length > 80 ? `${shared.value.text.slice(0, 79)}…` : shared.value.text;
   return count === 1 ? shared.value.files[0].name : `${count} files`;
 });
+// The chats a share can go to: the person's own, not archived.
+const listable = (chat) => !chat.visiting && !chat.archivedAt;
 const choices = computed(() => {
   const words = sharedFilter.value.trim().toLowerCase();
   return props.chats
-    .filter((chat) => !chat.visiting && !chat.archivedAt)
+    .filter(listable)
     .map((chat) => ({ id: String(chat.id), title: chatTitle(chat, props.me) }))
     .filter((chat) => !words || chat.title.toLowerCase().includes(words))
     .slice(0, 50);
@@ -104,8 +106,7 @@ const choices = computed(() => {
 // With nothing listed: no chats yet, or (only for a search) none by that name.
 const emptyWords = computed(() => {
   if (choices.value.length) return "";
-  const listable = props.chats.some((chat) => !chat.visiting && !chat.archivedAt);
-  return listable && sharedFilter.value.trim() ? "No chat by that name." : "No chats yet.";
+  return props.chats.some(listable) && sharedFilter.value.trim() ? "No chat by that name." : "No chats yet.";
 });
 async function sendTo(chatId) {
   const payload = shared.value;

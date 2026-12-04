@@ -3,7 +3,7 @@ import test, { after } from "node:test";
 import { templateOf } from "../../packages/bots/src/server/botTemplate.js";
 import { GALLERY, LIBRARY } from "../../packages/bots/src/server/templates.js";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
-import { queriesDuring } from "../support/queryCount.mjs";
+import { queriesAndAnswer, queriesDuring } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { seedHome, startSurfaces } from "./surfaceKit.mjs";
@@ -182,7 +182,7 @@ test("Change template refuses another member, another home's template or bot, a 
   const [theirs] = await knex("home_templates")
     .insert({ workspace_id: other.homeId, tag: "theirs", description: "Theirs.", instructions: "Their rules.", created_by: other.anna })
     .returning("id");
-  const theirsId = String(theirs.id ?? theirs);
+  const theirsId = String(theirs.id);
   await assert.rejects(kit.templates.changeTemplate(guarded, { home: theirsId }, "Anna", as("anna")), { statusCode: 404, code: "bots_template_not_found" });
   await assert.rejects(kit.templates.homeTemplate(theirsId, as("anna")), { statusCode: 404, code: "bots_template_not_found" });
   await assert.rejects(kit.templates.changeTemplate(guarded, { library: "weekly-meal-planner" }, "Anna", other.as("anna")), { statusCode: 404, code: "bots_bot_not_found" });
@@ -217,8 +217,7 @@ test("the Team list and one bot cost the same with 4 bots on templates as with 6
   };
   const measured = async (size) => {
     await grow(size);
-    let list = null;
-    const all = await queriesDuring(knex, async () => { list = await kit.botList.listBots(as("anna")); });
+    const { answer: list, queries: all } = await queriesAndAnswer(knex, () => kit.botList.listBots(as("anna")));
     const one = await queriesDuring(knex, () => kit.botList.listedBot(made.at(-2), as("anna")));
     assert.equal(list.bots.length, size);
     assert.ok(list.bots.every((entry) => entry.template?.tag), "every one shows its template's tag");

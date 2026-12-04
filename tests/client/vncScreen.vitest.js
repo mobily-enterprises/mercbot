@@ -1,9 +1,5 @@
-import { createSSRApp, h } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
+import { rendered } from "./ssrRendered.js";
 
 // A chat's computer's screen over VNC: a ticket is asked for the computer shown, then noVNC opens the screen with it. A
 // change of chat or of
@@ -28,16 +24,10 @@ const { default: MercbotVncScreen } = await import("../../src/components/mercbot
 
 /** Renders the screen, awake, once `act(setup)` has run on its own state and functions. */
 async function screen(act) {
-  const app = createSSRApp({ render: () => h(MercbotVncScreen, { chatId: "9", awake: true }) });
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  app.mixin({
-    async serverPrefetch() {
-      if (this.$.type !== MercbotVncScreen) return;
-      this.$.setupState.target = { querySelector: () => null };
-      await act(this.$.setupState);
-    }
+  await rendered(MercbotVncScreen, { chatId: "9", awake: true }, async (setup) => {
+    setup.target = { querySelector: () => null };
+    await act(setup);
   });
-  await renderToString(app);
 }
 // Answers the tickets asked for so far, in order: "first", "second", ...
 const answerTickets = async () => {
@@ -79,11 +69,7 @@ describe("a computer's screen while its ticket is on its way", () => {
 // A computer that didn't start (the person, 28 Nov: "Starting the desktop…" stayed up through a failure) says why, with
 // Try again, which asks the live view for another wake; one still starting says so, as before.
 describe("a computer's screen while it starts", () => {
-  const shown = async (props) => {
-    const app = createSSRApp({ render: () => h(MercbotVncScreen, { chatId: "9", ...props }) });
-    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-    return (await renderToString(app)).replaceAll("&#39;", "'").replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim();
-  };
+  const shown = async (props) => (await rendered(MercbotVncScreen, { chatId: "9", ...props })).text;
 
   it("says why it didn't start, with Try again", async () => {
     expect(await shown({ awake: false, problem: "The bot's browser didn't start." })).toBe(

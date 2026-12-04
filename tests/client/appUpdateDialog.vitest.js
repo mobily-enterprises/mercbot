@@ -1,9 +1,5 @@
-import { createSSRApp, h } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
+import { rendered } from "./ssrRendered.js";
 
 // Has updates (D-162, D-169): an update that failed (its records couldn't come along, or it doesn't fit the home) changed
 // nothing, and the app still follows its template, its update still there to take; the dialog shows the server's
@@ -23,21 +19,12 @@ const { default: AppUpdateDialog } = await import("../../src/components/apps/App
 /** The dialog for Orders, its setup run through `steps` (given its state and what it emitted) as it renders. */
 async function dialog(steps) {
   const emitted = [];
-  const app = createSSRApp({
-    render: () => h(AppUpdateDialog, {
-      app: { slug: "orders", name: "Orders", forked: false },
-      onUpdated: (message) => emitted.push(["updated", message]),
-      onClose: () => emitted.push(["close"]),
-      onFailed: (message) => emitted.push(["failed", message])
-    })
-  });
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  app.mixin({
-    async serverPrefetch() {
-      if (this.$.type === AppUpdateDialog) await steps(this.$.setupState, emitted);
-    }
-  });
-  await renderToString(app);
+  await rendered(AppUpdateDialog, {
+    app: { slug: "orders", name: "Orders", forked: false },
+    onUpdated: (message) => emitted.push(["updated", message]),
+    onClose: () => emitted.push(["close"]),
+    onFailed: (message) => emitted.push(["failed", message])
+  }, (setup) => steps(setup, emitted));
   return emitted;
 }
 

@@ -46,6 +46,16 @@ test("Home maintenance's Done today isn't offered again on a job done today, so 
   assert.deepEqual([offered("2026-06-08"), offered("2026-06-01"), offered("")], [false, true, true]);
 });
 
+test("Event sign-ups doesn't offer Mark as going on a sign-up with no status, which it shows as Going", () => {
+  const signup = partOf("event_signups", "signup", (part) => part.type === "record");
+  const statuses = ["", "Going", "Waiting list", "Cancelled"];
+  const each = (formula) => Object.fromEntries(statuses.map((status) => [status, said("event_signups", formula, { row: { status } })]));
+  assert.deepEqual(each(signup.chips[0].value), { "": "Going", Going: "Going", "Waiting list": "Waiting list", Cancelled: "Cancelled" });
+  const offered = (label) => each(signup.actions.find((action) => action.label === label).showIf);
+  assert.deepEqual(offered("Mark as going"), { "": false, Going: false, "Waiting list": true, Cancelled: true });
+  assert.deepEqual(offered("Move to the waiting list"), { "": true, Going: true, "Waiting list": false, Cancelled: true });
+});
+
 test("Workouts shows minutes a km to one decimal place, never a long fraction", () => {
   const pace = partOf("workouts", "workout", (part) => part.type === "record").fields.find((field) => field.label === "Minutes a km");
   const shown = (minutes) => said("workouts", pace.value, { row: { pace: minutes } });

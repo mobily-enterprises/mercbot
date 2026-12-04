@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { ConnectedAppError, connectedKey, sendOrSimulate } from "./connectedApps.js";
-import { eventMessage, listInWords } from "./eventMessage.js";
+import { listInWords } from "@local/account/list-in-words";
+import { eventMessage } from "./eventMessage.js";
 import { UPLOAD_MAX_BYTES } from "./sednaApi.js";
 import * as sedna from "./sednaChanges.js";
 
@@ -14,7 +15,7 @@ import * as sedna from "./sednaChanges.js";
 // copy makes.
 
 /** Why the person can't use Sedna, and what they do about it, as the bot is told it. */
-export function nobodyInSedna(who) {
+function nobodyInSedna(who) {
   const fix = "Say so plainly in a line; don't use Sedna another way.";
   if (who.asked) {
     return `The person picked ${who.asked.name} as themselves in Sedna; an owner or admin of the home still has to confirm that in Connect apps (Sedna, People) before their bot uses Sedna. ${fix}`;

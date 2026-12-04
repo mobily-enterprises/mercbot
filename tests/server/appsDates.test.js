@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { evaluateFormula, isTimeZone, periodLabel, useTimeZoneSource } from "../../packages/apps/src/shared/formulas.js";
 import { checkApp } from "../../packages/apps/src/shared/check.js";
+import { field } from "../support/appFields.mjs";
 
 // Dates in formulas (D-140): days and months added, days between, a week's Monday and a month's first, all on plain
 // YYYY-MM-DD dates; "today" in the home's time zone; a totals group's period as people read it.
@@ -69,7 +70,6 @@ test("a period's group as people read it, and the check of a grouping by period"
   assert.equal(periodLabel("year", "2026-01-01"), "2026");
   assert.equal(periodLabel("day", "2026-11-27"), "27 Nov 2026");
   assert.equal(periodLabel("month", null), "(none)");
-  const field = (id, key, type) => ({ id, key, label: key, type, options: {}, obsolete: false });
   const tables = [{ id: "t1", key: "orders", label: "Orders", titleFieldId: "f1", fields: [field("f1", "name", "text"), field("f2", "ordered_on", "date"), field("f3", "amount", "money")] }];
   const app = (query) => ({ home: "s", screens: { s: { data: { q: query }, content: [{ type: "totals", label: "By month", rows: "=data.q" }] } } });
   assert.deepEqual(checkApp(app({ from: "orders", groupBy: "ordered_on", by: "month", sum: "amount" }), tables), []);

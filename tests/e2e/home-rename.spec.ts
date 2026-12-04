@@ -1,4 +1,4 @@
-import { connectTestDb, expect, openShell, shell, test, type Page, keepShot } from "./harness";
+import { connectTestDb, expect, openShell, settingsFromPalette, shell, test, type Page, keepShot } from "./harness";
 
 // Renaming a home (D-103) as a person does it, on the Test Preview target: in a home of their own, its owner opens
 // Settings → General, where Home name refuses a name of spaces, and saving a new one shows it at once in the sidebar and
@@ -10,9 +10,7 @@ import { connectTestDb, expect, openShell, shell, test, type Page, keepShot } fr
 test.use({ apiGuard: true });
 
 async function openGeneral(page: Page) {
-  await page.keyboard.press("Control+k");
-  await page.keyboard.type("Settings: General");
-  await page.keyboard.press("Enter");
+  await settingsFromPalette(page, "General");
   const settings = page.getByRole("dialog", { name: "Settings" });
   await expect(settings).toBeVisible();
   return settings;

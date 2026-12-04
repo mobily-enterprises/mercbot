@@ -4,6 +4,7 @@ import { createVuetify } from "vuetify";
 import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
+import { rendered } from "./ssrRendered.js";
 
 // Material 3's canonical layouts in an app's frame (D-170): on an expanded window a screen opened from a list shows
 // beside that list, its item selected, and Up closes it; a screen's supporting content sits in a pane on its right, and
@@ -151,6 +152,10 @@ function partsIn(html, id) {
   return [...html.slice(tag, end).matchAll(/data-part="([^"]*)" data-selected(?:="([^"]*)")?/gu)].map(([, part, selected]) => (selected ? `${part}[${selected}]` : part));
 }
 const mainParts = (html) => [...html.slice(html.indexOf("<main"), html.indexOf("</main>")).matchAll(/data-part="([^"]*)"/gu)].map(([, part]) => part);
+/** The frame's top app bar, its overflow menu, and that menu's entries' words. */
+const barOf = (html) => html.slice(html.indexOf("<header"), html.indexOf("</header>"));
+const menuOf = (bar) => bar.slice(bar.indexOf('class="v-menu"'));
+const entries = (menu) => [...menu.matchAll(/<div class="v-list-item-title"[^>]*>([^<]*)</gu)].map(([, title]) => title.trim());
 
 describe("list-detail", () => {
   it("shows a screen opened from a list beside that list on an expanded window, its item selected", async () => {
@@ -273,8 +278,7 @@ describe("a screen's actions in its top app bar", () => {
   });
 
   it("are icon buttons named by their labels, two at most, the rest in the overflow menu with the destructive one last", async () => {
-    const html = await frame(["item", "7"], 1400);
-    const bar = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
+    const bar = barOf(await frame(["item", "7"], 1400));
     const actions = bar.slice(bar.indexOf('class="app-bar-actions"'));
     const icons = [...actions.slice(0, actions.indexOf('class="v-menu"')).matchAll(/aria-label="([^"]*)"/gu)].map(([, label]) => label);
     expect(icons).toEqual(["Edit", "Share"]);
@@ -306,10 +310,8 @@ describe("a field on a record's page", () => {
         queryTable: () => ({ key: "items", fields: [{ key: "fruit", label: "Open once bought", type: "yesno" }] }),
         evaluate: (setting) => setting
       };
-      const app = createSSRApp({ render: () => h(AppField, { node: { type: "field", label: "Open once bought", value: "=data.item.fruit" } }) });
-      app.provide(APP_SCREEN_KEY, runtime);
-      app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-      return /<dd class="app-field__value"[^>]*>(?:<!--\[-->)?([^<]*)(?:<!--\]-->)?<\/dd>/u.exec(await renderToString(app))?.[1];
+      const { html } = await rendered(AppField, { node: { type: "field", label: "Open once bought", value: "=data.item.fruit" } }, undefined, { provide: { [APP_SCREEN_KEY]: runtime } });
+      return /<dd class="app-field__value"[^>]*>(?:<!--\[-->)?([^<]*)(?:<!--\]-->)?<\/dd>/u.exec(html)?.[1];
     };
     expect([await shown(null), await shown(false), await shown(true)]).toEqual(["No", "No", "Yes"]);
   });
@@ -320,10 +322,7 @@ describe("a field on a record's page", () => {
 // screen's other actions, the destructive one last in error, then the platform's entries), its groups apart by a divider
 // only where both have entries.
 describe("a record's bar on a phone", () => {
-  const barOf = (html) => html.slice(html.indexOf("<header"), html.indexOf("</header>"));
   const buttons = (bar) => [...bar.matchAll(/<button\b[^>]*>/gu)].map(([tag]) => /aria-label="([^"]*)"/u.exec(tag)?.[1] ?? "(words)");
-  const menuOf = (bar) => bar.slice(bar.indexOf('class="v-menu"'));
-  const entries = (menu) => [...menu.matchAll(/<div class="v-list-item-title"[^>]*>([^<]*)</gu)].map(([, title]) => title.trim());
 
   it("shows the screen's title, its first action as an icon and one More menu, nothing else", async () => {
     const bar = barOf(await frame(["item", "7"], 390));
@@ -355,10 +354,8 @@ describe("a record's bar on a phone", () => {
 
 describe("the bar's overflow menu on a wide window", () => {
   it("draws no divider when the screen's actions are its only group", async () => {
-    const html = await frame(["item", "7"], 1400);
-    const bar = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
-    const menu = bar.slice(bar.indexOf('class="v-menu"'));
-    expect([...menu.matchAll(/<div class="v-list-item-title"[^>]*>([^<]*)</gu)].map(([, title]) => title.trim())).toEqual(["Star", "Remove this item"]);
+    const menu = menuOf(barOf(await frame(["item", "7"], 1400)));
+    expect(entries(menu)).toEqual(["Star", "Remove this item"]);
     expect(menu).not.toMatch(/v-divider/u);
   });
 });

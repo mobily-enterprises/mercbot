@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { chmod, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { OPEN_CHECKED, craftCommand, reopenCommand } from "../../packages/computer/src/server/openApps.js";
+import { tempFolder } from "../support/tempFolder.mjs";
 
 // An office app on the computer's desktop opens its file by path, inside the desktop's sandbox, where the browser's
 // profile is too (/profile: cookies, saved logins, coding tools' sign-ins). A bot can put a link where a file was after
@@ -35,8 +35,7 @@ function check(dir, app, ...args) {
 }
 
 async function standInApp(context) {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-open-check-"));
-  context.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempFolder(context, "mb-open-check-");
   const app = path.join(dir, "app");
   await writeFile(app, `#!/bin/sh\necho "$HOME $*" > ${dir}/ran\n`);
   await chmod(app, 0o755);

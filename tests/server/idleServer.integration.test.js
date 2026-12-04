@@ -4,6 +4,7 @@ import diagnosticsChannel from "node:diagnostics_channel";
 import test, { after, before } from "node:test";
 import { createServer } from "../../server.js";
 import { moduleClock } from "../support/moduleClock.mjs";
+import { SCHEMA_CHECK } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 import { insertRows } from "./characterization/seed.mjs";
@@ -37,8 +38,6 @@ const BACKGROUND = [
   "packages/computer/src/server/",
   "packages/account/src/server/"
 ];
-// AnyAPI's schema checks, which every server sends whatever its work (tests/support/queryCount.mjs leaves them out too).
-const SCHEMA_CHECK = /any_(resource|field|relationship)_configs/u;
 
 let knex;
 let userId;

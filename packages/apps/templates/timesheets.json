@@ -290,12 +290,6 @@
       ]
     },
     "formulas": {
-      "money": {
-        "params": [
-          "cents"
-        ],
-        "formula": "=formatMoney(double(cents))"
-      },
       "hours_words": {
         "params": [
           "hours"

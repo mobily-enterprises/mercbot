@@ -2,6 +2,7 @@
 import { computed, reactive, ref } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { saidByServer } from "./accountApi.js";
+import MercbotPill from "./MercbotPill.vue";
 import { pluginsApi } from "./pluginsApi.js";
 
 // An app's API credentials, entered by an owner or admin of the home (D-93): the fields its plugin.json declares, checked
@@ -59,10 +60,10 @@ async function save() {
     <a v-if="page" class="mb-credentials__page" :href="page.url" target="_blank" rel="noopener">{{ page.label }}</a>
     <span v-if="problem" class="mb-credentials__problem" role="alert">{{ problem }}</span>
     <div class="mb-credentials__actions">
-      <button v-pending="saving" type="submit" class="mb-set-pill mb-set-pill--dark mb-credentials__pill" :disabled="!filled">
+      <MercbotPill v-pending="saving" type="submit" tone="dark" class="mb-credentials__pill" :disabled="!filled">
         {{ saving ? "Checking with " + plugin.name + "…" : "Save credentials" }}
-      </button>
-      <button type="button" class="mb-set-pill mb-credentials__pill" :disabled="saving" @click="emit('cancel')">Cancel</button>
+      </MercbotPill>
+      <MercbotPill class="mb-credentials__pill" :disabled="saving" @click="emit('cancel')">Cancel</MercbotPill>
     </div>
   </form>
 </template>

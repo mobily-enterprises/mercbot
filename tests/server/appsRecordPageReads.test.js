@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { expandApp } from "../../packages/apps/src/shared/library.js";
 import { __testables } from "../../packages/apps/src/server/templates.js";
-import { CATALOG, needsOf } from "../../packages/apps/src/server/tableCatalog.js";
+import { CATALOG, catalogTablesUsed } from "../../packages/apps/src/server/tableCatalog.js";
 
 // A record page's piece (`"type": "record"`, D-177) reads its record with the screen's own query of it when the screen
 // has one (`{ "record": <its table>, "id": "=params.id" }`), so the page asks for the record once, not twice (the speed
@@ -10,13 +10,7 @@ import { CATALOG, needsOf } from "../../packages/apps/src/server/tableCatalog.js
 
 /** A template's tables (its own and the shared ones it uses), as a home has them, by names. */
 function tablesOf(template) {
-  const shared = new Set();
-  const add = (key) => {
-    if (shared.has(key)) return;
-    shared.add(key);
-    needsOf(CATALOG.get(key)).forEach(add);
-  };
-  (template.uses || []).forEach(add);
+  const shared = catalogTablesUsed(template);
   const own = [...[...shared].map((key) => CATALOG.get(key)), ...template.tables.filter((table) => !shared.has(table.key))];
   return own.map((table) => ({
     id: `t_${table.key}`,

@@ -2,9 +2,9 @@ import { mayChangeBot } from "./botAdditions.js";
 import { botLeaves, leaderChooser, tellLeadChanges } from "./chatLeader.js";
 import { memberAdder } from "./chatInvites.js";
 import { leaderIn } from "./records/leader.js";
-import { BotsError, directChatRefusal } from "./botsError.js";
+import { BotsError, botNotFound, chatNotFound, directChatRefusal, personNotFound } from "./botsError.js";
 import { cleanName, cloudShape, isId, previewOf, toMessage, toSection } from "./botRows.js";
-import { chatNotFound, isDirect } from "./records/chatRepository.js";
+import { isDirect } from "./records/chatRepository.js";
 import { createCallerReaders } from "./records/recordRows.js";
 import { createPersonBlocks } from "./personBlocks.js";
 
@@ -287,12 +287,8 @@ export function createChatMembers({ records, notices, computer, systemContext, p
     if (Boolean(withBot) === Boolean(withPerson)) {
       throw new BotsError(400, "Name one bot or one person.", { code: "bots_shared_needs_one" });
     }
-    if (withBot && !(await records.directory.findBot(String(withBot), options))) {
-      throw new BotsError(404, "Bot not found.", { code: "bots_bot_not_found" });
-    }
-    if (withPerson && !(await chats.isHomeMember(withPerson, options))) {
-      throw new BotsError(404, "That person isn't in this home.", { code: "bots_person_not_found" });
-    }
+    if (withBot && !(await records.directory.findBot(String(withBot), options))) throw botNotFound();
+    if (withPerson && !(await chats.isHomeMember(withPerson, options))) throw personNotFound();
     const page = await chats.tuckedAwayWith(options, {
       botId: withBot ? String(withBot) : null,
       userId: withPerson ? String(withPerson) : null,

@@ -5,6 +5,7 @@ import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
 import { bareMount } from "./bareMount.js";
+import { promiseSteps } from "./settle.js";
 
 // A view on its card or in its viewer (D-55): one that isn't there any more (404: retired, D-62) says so; one whose read
 // failed (the server, the connection) says it couldn't load, with Try again, never that it was retired. The view's
@@ -23,9 +24,6 @@ vi.mock("../../src/components/apps/appsApi.js", () => ({
 }));
 
 const { default: ViewSurface } = await import("../../src/components/apps/ViewSurface.vue");
-const settle = async () => {
-  for (let tick = 0; tick < 10; tick += 1) await Promise.resolve();
-};
 const failing = (status) => () => Promise.reject(Object.assign(new Error("No"), { status }));
 const VIEW = { app: { id: "v1", slug: "deals", name: "Deals" }, version: { id: "1" }, definition: { screens: { main: { content: [] } } }, tables: [] };
 
@@ -34,7 +32,7 @@ describe("a view's surface whose read didn't answer", () => {
     calls.answers = [failing(404)];
     const heard = [];
     const surface = bareMount(ViewSurface, { slug: "deals", onMissing: () => heard.push("missing") });
-    await settle();
+    await promiseSteps();
     expect(heard).toEqual(["missing"]);
     surface.unmount();
   });
@@ -43,7 +41,7 @@ describe("a view's surface whose read didn't answer", () => {
     calls.answers = [failing(500), async () => VIEW];
     const heard = [];
     const surface = bareMount(ViewSurface, { slug: "deals", onMissing: () => heard.push("missing"), onLoaded: () => heard.push("loaded") });
-    await settle();
+    await promiseSteps();
     expect(heard).toEqual([]);
     expect(surface.setup.failed).toBe(true);
     await surface.setup.load();
@@ -76,12 +74,12 @@ describe("a view's cards", () => {
     calls.parts = [];
     const heard = [];
     const cards = [1, 2, 3].map(() => bareMount(ViewSurface, { slug: "deals", card: true, onLoaded: (loaded) => heard.push(loaded) }));
-    await settle();
+    await promiseSteps();
     expect(calls.parts).toEqual([["deals", { look: true }]]);
     expect(heard.map((loaded) => [loaded.app.name, loaded.theme.color, loaded.definition.screens.main.content])).toEqual(Array(3).fill(["Deals", "#336699", []]));
     cards.forEach((card) => card.unmount());
     const later = bareMount(ViewSurface, { slug: "deals", card: true });
-    await settle();
+    await promiseSteps();
     expect(calls.parts).toEqual([["deals", { look: true }], ["deals", { look: true }]]);
     later.unmount();
   });

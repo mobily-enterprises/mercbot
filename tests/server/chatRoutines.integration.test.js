@@ -14,7 +14,11 @@ assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match 
 const knex = await connectTestDatabase();
 after(() => knex.destroy());
 
-/** Anna and Ben's home with Chef in a public chat of both, Anna's private chat, and Ben's direct chat, a routine each. */
+/**
+ * Anna and Ben's home with Chef in a public chat of both, Anna's private chat, and Ben's direct chat, a routine each;
+ * `askedBy(userId)` is a routine action's context as Chef's turn in the Kitchen runs it, for the person who asked: on the
+ * model's reader for Chef there.
+ */
 async function kitchen(context) {
   const kit = await startSurfaces(knex, context);
   const home = await seedHome(knex, context);
@@ -26,8 +30,14 @@ async function kitchen(context) {
   const routine = async (chat, name, madeBy, columns = {}) => String((await knex("bot_routines").insert({
     workspace_id: homeId, chat_bot_id: chat.chatBotIds.get(chef), name, schedule: "Sundays at 5pm", made_by: madeBy, ...columns
   }).returning("id"))[0].id);
+  const askedBy = (userId) => ({
+    work: kit.records.work,
+    call: { context: kit.records.readers.forBot({ homeId, botId: chef, chatId: kitchenChat.id, askerId: userId }) },
+    chatBotId: kitchenChat.chatBotIds.get(chef),
+    userId
+  });
   return {
-    kit, ...home, chef, kitchenChat, secret, bens,
+    kit, ...home, chef, kitchenChat, secret, bens, askedBy,
     menu: await routine(kitchenChat, "Weekly menu", anna, { cron: "0 17 * * 0", timezone: "Europe/Rome", enabled: false, failures: 3 }),
     party: await routine(secret, "Party list", anna),
     shopping: await routine(bens, "Shopping", ben)
@@ -90,15 +100,7 @@ test("anyone who can open its chat pauses or deletes a routine; only the person 
 });
 
 test("asked in chat, a bot resumes or changes a routine only for the person it runs as; anyone in its chat has it paused", async (context) => {
-  const { kit, homeId, anna, ben, chef, kitchenChat, menu } = await kitchen(context);
-  const chatBotId = kitchenChat.chatBotIds.get(chef);
-  // update_routine as a turn runs it: on the model's reader for Chef in Kitchen, for the person who asked.
-  const askedBy = (userId) => ({
-    work: kit.records.work,
-    call: { context: kit.records.readers.forBot({ homeId, botId: chef, chatId: kitchenChat.id, askerId: userId }) },
-    chatBotId,
-    userId
-  });
+  const { anna, ben, menu, askedBy } = await kitchen(context);
   const stored = () => knex("bot_routines").where({ id: menu }).first("enabled", "instructions", "name");
   const refusal = 'Only the person who set up "Weekly menu" can resume or change it: it runs as them. Anyone in this chat can pause it.';
 
@@ -119,14 +121,8 @@ test("asked in chat, a bot resumes or changes a routine only for the person it r
 // A routine switched back on by asking a bot says what happened to it: "Started" for one set up paused that never ran,
 // "Resumed" for one that ran before it was paused, as its switch's Resume says.
 test("asked in chat to run a paused routine, a bot says Started for one that never ran and Resumed for one that ran", async (context) => {
-  const { kit, homeId, anna, chef, kitchenChat, menu } = await kitchen(context);
-  const asAnna = {
-    work: kit.records.work,
-    call: { context: kit.records.readers.forBot({ homeId, botId: chef, chatId: kitchenChat.id, askerId: anna }) },
-    chatBotId: kitchenChat.chatBotIds.get(chef),
-    userId: anna
-  };
-  const running = async (value) => (await ACTIONS.update_routine.run(asAnna, { routine: "Weekly menu", running: value })).body.text;
+  const { anna, menu, askedBy } = await kitchen(context);
+  const running = async (value) => (await ACTIONS.update_routine.run(askedBy(anna), { routine: "Weekly menu", running: value })).body.text;
   assert.equal(await running("true"), "Started routine", "set up paused, it never ran");
   assert.equal(await running("false"), "Paused routine");
   await knex("bot_routines").where({ id: menu }).update({ last_run_at: new Date("2026-11-29T16:00:00Z") });
@@ -162,13 +158,8 @@ test("a bot's card in a chat reads that bot's routines there in the query, never
 // The line a routine's setting up writes says when it runs, in the bot's words with the time zone, so the chat shows it
 // without opening Chat details (D-241); one set up paused, which doesn't run yet, names it alone.
 test("a routine's line in the chat says when it runs, after its name", async (context) => {
-  const { kit, homeId, anna, chef, kitchenChat } = await kitchen(context);
-  const asked = {
-    work: kit.records.work,
-    call: { context: kit.records.readers.forBot({ homeId, botId: chef, chatId: kitchenChat.id, askerId: anna }) },
-    chatBotId: kitchenChat.chatBotIds.get(chef),
-    userId: anna
-  };
+  const { anna, askedBy } = await kitchen(context);
+  const asked = askedBy(anna);
   const plan = { name: "Weekly chores rota", schedule: "Every Monday around 9:00 (Europe/London)", cron: "0 9 * * 1", timezone: "Europe/London", instructions: "Share the rota." };
   const made = await ACTIONS.create_routine.run(asked, plan);
   assert.deepEqual([made.body.text, made.body.name], ["Created routine", "Weekly chores rota · Every Monday around 9:00 (Europe/London)"]);
@@ -177,14 +168,9 @@ test("a routine's line in the chat says when it runs, after its name", async (co
 });
 
 test("two routines of one name set up at once for a bot in a chat make one, and the second is refused plainly", async (context) => {
-  const { kit, homeId, anna, chef, kitchenChat } = await kitchen(context);
+  const { anna, chef, kitchenChat, askedBy } = await kitchen(context);
   const chatBotId = kitchenChat.chatBotIds.get(chef);
-  const asked = {
-    work: kit.records.work,
-    call: { context: kit.records.readers.forBot({ homeId, botId: chef, chatId: kitchenChat.id, askerId: anna }) },
-    chatBotId,
-    userId: anna
-  };
+  const asked = askedBy(anna);
   const plan = (instructions) => ({ name: "Daily plan", schedule: "Every day at 9:00 (UTC)", cron: "0 9 * * *", timezone: "UTC", instructions });
 
   // Both cards were checked before either was approved; their yeses land together, on two servers.

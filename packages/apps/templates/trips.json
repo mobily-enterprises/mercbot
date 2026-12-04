@@ -165,7 +165,7 @@
             "image": "=row.name",
             "chip": {
               "value": "=countdown(row.starts, row.ends)",
-              "tone": "=status_tone(trip_status(row.status))"
+              "tone": "=status_tone(status_of(row.status))"
             },
             "open": "trip",
             "preset": {
@@ -239,8 +239,8 @@
             },
             "chips": [
               {
-                "value": "=trip_status(row.status)",
-                "tone": "=status_tone(trip_status(row.status))"
+                "value": "=status_of(row.status)",
+                "tone": "=status_tone(status_of(row.status))"
               }
             ],
             "notices": [
@@ -266,7 +266,7 @@
               {
                 "label": "Mark as booked",
                 "icon": "done",
-                "showIf": "=trip_status(row.status) == \"Dreaming\" || row.status == \"Planning\"",
+                "showIf": "=status_of(row.status) == \"Dreaming\" || row.status == \"Planning\"",
                 "do": [
                   {
                     "update": {
@@ -284,7 +284,7 @@
               {
                 "label": "Back to planning",
                 "icon": "edit",
-                "showIf": "=trip_status(row.status) == \"Dreaming\"",
+                "showIf": "=status_of(row.status) == \"Dreaming\"",
                 "do": [
                   {
                     "update": {
@@ -438,7 +438,7 @@
         ],
         "formula": "=formatMoney(double(cents))"
       },
-      "trip_status": {
+      "status_of": {
         "params": [
           "status"
         ],
@@ -448,7 +448,7 @@
         "params": [
           "status"
         ],
-        "formula": "=status == \"Booked\" ? \"success\" : status == \"Planning\" ? \"primary\" : status == \"Done\" ? \"neutral\" : \"neutral\""
+        "formula": "=status == \"Booked\" ? \"success\" : status == \"Planning\" ? \"primary\" : \"neutral\""
       },
       "trip_dates": {
         "params": [
