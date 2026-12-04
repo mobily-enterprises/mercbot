@@ -8967,3 +8967,30 @@ database: a kept field can't be removed or renamed, its label can change; a link
 by update, updateMany, put away and putting away many, its notes and the home's own contact changed freely; the lock
 first seen letting a change through when it misread a link) and `appsCalendarTemplate.integration.test.js` (a person's
 and a bot's change to a linked event refused by the platform, after the app's rule went).
+
+## D-253 — Write-through: a linked event changed anywhere changes in its calendar first (2026-12-04)
+*Amends D-252's lock for events. The owner, 4 Dec 2026: "MAYBE we should have a system even that will automatically map
+the fields in that table to a call to the remote system, so that the app itself (which is pretty stupid, remember)
+doesn't even have to know that it's magic." Decided: calendars both ways now.*
+
+- **The data gate is wrapped** (`layerWrites.js` `withLayerWrites`, in `appsRuntime.js`): an update, a many-update, a
+  put-away or a put-away-many of the home's `events`, by anyone but the layer, finds the call's linked events in one read
+  of their links and one of their calendars, then, for each: title, times and notes through the layer's `changeEvent`,
+  a cancellation or a put-away through its `removeEvent`, its calendar first and here once it took it; the rest of the
+  call goes to the gate as it came, its checks and rules unchanged. Another status is refused: a linked event is
+  cancelled or removed. The D-252 lock still refuses anything that comes round the wrapper.
+- **As the person who linked the calendar** (`calendars.linked_by`, through the platform's system context and the bots'
+  connected apps in "button" mode), since everything linked is the home's: any member's change is made. A calendar kept
+  from before (no one recorded as linking it) goes as the person changing it. A person's own change is theirs
+  (`personAsked`); a bot's or a script's waits for the yes its person's approval rules ask for.
+- **Refused or waiting, nothing changes here**, in the layer's words: `apps_layer_refused` (422, the calendar's reason)
+  and `apps_layer_waiting` (409). No transaction is held across a provider's call. A home whose apps don't use the
+  calendar layer's tables, and a visitor (who reaches only their own records), go straight to the gate.
+- **Still to come:** a new event made in the calendar chosen for new events, contacts the same way, and the Calendar
+  app's Change and Remove becoming plain form steps.
+
+Proved by `appsCalendarTemplate.integration.test.js` (a person's form change goes to Google first with their yes; a
+refusal changes nothing and says why; a bot's change waits; putting an event away deletes it there first; another
+status refused; an upgraded app's calendar, with no Google connected, refuses in Google's words), each failing without
+the wrapper; and every apps, calendar and contacts test file run once (1531 tests), which found two defects fixed here
+(a home without the calendar tables, and visitors).

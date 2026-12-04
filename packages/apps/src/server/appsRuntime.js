@@ -7,6 +7,7 @@ import { createAppRemoval } from "./appRemoval.js";
 import { createAppTests } from "./appTests.js";
 import { createAppsRepository } from "./appsRepository.js";
 import { createDataGate } from "./dataGate.js";
+import { withLayerWrites } from "./layerWrites.js";
 import { createHomeZone } from "./homeZone.js";
 import { createPractices } from "./practice.js";
 import { createRegistry } from "./registry.js";
@@ -79,7 +80,8 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
     ...target,
     ...Object.fromEntries(names.map((name) => [name, (ctx, ...rest) => homeZone.inHomeZone(ctx.options, () => target[name](ctx, ...rest))]))
   });
-  const gate = zoned(createDataGate({
+  // Write-through (D-253): a linked event's change goes to its Google or Outlook calendar first, from wherever it's made.
+  const gate = zoned(withLayerWrites(createDataGate({
     resources,
     repository,
     anyapi,
@@ -89,7 +91,7 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
     beforeSaveEach: (...args) => scripts.beforeSaveEach(...args),
     people,
     recordFiles: () => recordFiles
-  }), ["read", "get", "getMany", "create", "createMany", "update", "updateMany", "markObsolete", "markObsoleteMany", "restore", "totals", "grandTotal", "count", "importRecords", "changeRecords", "attachFile", "makeDocument", "related", "activity"]);
+  }), { registry, connected, systemContext }), ["read", "get", "getMany", "create", "createMany", "update", "updateMany", "markObsolete", "markObsoleteMany", "restore", "totals", "grandTotal", "count", "importRecords", "changeRecords", "attachFile", "makeDocument", "related", "activity"]);
   const apps = createApps({ resources, records, registry, anyapi, practices, notices, homes });
   const icons = createAppIcon({ resources, apps, files: () => recordFiles });
   // Every app's bot to talk to (D-147): who it is, each person's chat with it, and what its turn is told of the app.

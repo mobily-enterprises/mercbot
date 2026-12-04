@@ -21,8 +21,8 @@ A linked calendar belongs to the home, not to you: everyone in the home sees its
 ## Changes go both ways
 
 - **From Google or Outlook:** a change there shows here within moments, as Google and Outlook tell your Mercbot. If they won't, the change still comes within 15 minutes, and the calendar's row says so.
-- **From here:** use **Change** or **Remove** on the event's page. The change is made in Google or Outlook first, and here once it took it. If it's refused, or waits for your yes, nothing changes here and you're told why.
-- A linked event's details can't be changed any other way, such as in a form or the Data tab, so the two never drift apart.
+- **From here:** change a linked event anywhere: **Change** on its page, a form, the Data tab, another app, or a bot. The change is made in Google or Outlook first, as the person who linked the calendar, and here once it took it. If it's refused, or waits for a yes, nothing changes here and you're told why.
+- Removing a linked event removes it in Google or Outlook too. Its title, times and notes can never be removed or renamed as fields, so every app can rely on them.
 
 ## What each calendar's row tells you
 

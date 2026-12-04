@@ -147,10 +147,10 @@ test("a linked event changes in its provider first, and here only once it took t
   const [timed, allDay] = [...tables.events.keys()];
 
   reply = { status: "waiting_for_approval" };
-  assert.deepEqual(await layer.changeEvent(timed, { title: "Dentist" }), { notify: "Google Calendar is waiting for your yes, so nothing has changed here yet: it shows here once it has it." });
+  assert.deepEqual(await layer.changeEvent(timed, { title: "Dentist" }), { notify: "Google Calendar is waiting for your yes, so nothing has changed here yet: it shows here once it has it.", waiting: true });
   assert.equal(tables.events.get(timed).title, "Event e1");
   reply = { error: "Rate limit" };
-  assert.deepEqual(await layer.changeEvent(timed, { title: "Dentist" }), { notify: "Google Calendar didn't take the change, so nothing changed: Rate limit." });
+  assert.deepEqual(await layer.changeEvent(timed, { title: "Dentist" }), { notify: "Google Calendar didn't take the change, so nothing changed: Rate limit.", waiting: false });
   reply = { status: "done", result: { etag: "v2" } };
   assert.deepEqual(await layer.changeEvent(timed, { title: "Dentist", starts: "2030-03-04T17:00:00.000Z", ends: "2030-03-04T18:00:00.000Z" }), { notify: "Changed here and in Google Calendar.", changed: true });
   assert.equal(tables.events.get(timed).title, "Dentist");

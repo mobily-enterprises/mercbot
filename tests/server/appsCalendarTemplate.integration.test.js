@@ -66,7 +66,6 @@ function providers() {
 
 const DENTIST = { title: "Dentist", starts: "2030-03-04T15:00:00.000Z", ends: "2030-03-04T15:30:00.000Z", status: "Confirmed", notes: "Bring the forms" };
 const MOVED = { title: "Dentist at 4", starts: "2030-03-04T16:00:00.000Z", ends: "2030-03-04T16:30:00.000Z", notes: "Bring the forms" };
-const REFUSAL = { code: "apps_layer_locked", message: "This event is in Google Calendar: change it with Change on its page in the Calendar app (or ask Planner), so Google Calendar changes too." };
 /** A record's link or person as its id, as the gate gives it. */
 const idOf = (value) => (value && typeof value === "object" ? String(value.id) : value === null || value === undefined ? null : String(value));
 
@@ -264,17 +263,51 @@ test("the Calendar app links the home's calendars and changes a linked event in 
     assert.deepEqual(await linkNow(link.id), { externalId, changedHere: false });
   });
 
-  await context.test("a person's change to a linked event in a form or the Data tab is refused", async () => {
+  // Write-through (D-253): a change made anywhere goes to the event's calendar first, as the person who linked it.
+  await context.test("a person's change to a linked event in a form or the Data tab goes to Google Calendar first", async () => {
+    const { event, link, externalId } = await anEvent();
+    stand.next = "done";
+    stand.calls.length = 0;
+    await gate.update(ctx, "events", event.id, { starts: MOVED.starts, ends: MOVED.ends });
+    assert.deepEqual(stand.calls.map(({ app, action, input, account, mode }) => [app, action, input.eventId, input.start, input.personAsked, account, mode]), [
+      ["google-calendar", "change_calendar_event", externalId, "2030-03-04T16:00:00Z", true, "pat@example.com", "button"]
+    ]);
+    assert.deepEqual(await eventNow(event.id), { ...DENTIST, starts: MOVED.starts, ends: MOVED.ends });
+    assert.deepEqual(await linkNow(link.id), { externalId, changedHere: true });
+  });
+
+  await context.test("when Google refuses a form's change, nothing changes here and the person reads why", async () => {
     const { event } = await anEvent();
-    await assert.rejects(gate.update(ctx, "events", event.id, { starts: MOVED.starts }), REFUSAL);
+    stand.next = "That event was deleted";
+    await assert.rejects(gate.update(ctx, "events", event.id, { title: "Dentist (moved)" }), {
+      statusCode: 422, code: "apps_layer_refused", message: "Google Calendar didn't take the change, so nothing changed: That event was deleted."
+    });
     assert.deepEqual(await eventNow(event.id), DENTIST);
   });
 
-  await context.test("a bot's change to a linked event with its record tools is refused", async () => {
+  await context.test("a bot's change to a linked event waits for the person's yes, and changes nothing here yet", async () => {
     const { event } = await anEvent();
+    stand.next = "waiting";
+    stand.calls.length = 0;
     const bot = home.ctx({ type: "bot", id: "77", name: "Planner" }, { kind: "bot" });
-    await assert.rejects(gate.update(bot, "events", event.id, { title: "Dentist (moved)" }), REFUSAL);
+    await assert.rejects(gate.update(bot, "events", event.id, { title: "Dentist (moved)" }), { statusCode: 409, code: "apps_layer_waiting" });
+    assert.equal(stand.calls[0].input.personAsked, undefined, "a bot's change is not the person's own");
     assert.deepEqual(await eventNow(event.id), DENTIST);
+  });
+
+  await context.test("putting a linked event away removes it in Google Calendar first", async () => {
+    const { event, link, externalId } = await anEvent();
+    stand.next = "done";
+    stand.calls.length = 0;
+    await gate.markObsolete(ctx, "events", event.id);
+    assert.deepEqual(stand.calls.map(({ action, input }) => [action, input.eventId]), [["delete_calendar_event", externalId]]);
+    assert.deepEqual(await linkNow(link.id), { externalId: null, changedHere: true });
+    assert.equal((await gate.get(ctx, "events", event.id)).obsolete, true);
+  });
+
+  await context.test("a linked event's status changes only by cancelling it", async () => {
+    const { event } = await anEvent();
+    await assert.rejects(gate.update(ctx, "events", event.id, { status: "Planned" }), { statusCode: 409, code: "apps_layer_locked" });
   });
 
   await context.test("an event of the home's own changes freely in a form", async () => {
@@ -347,8 +380,8 @@ test("an app on the old Calendar takes the new one: its calendars and its events
     [String(swim.id), calendars[0].id, "g-1", "\"7\"", false, null, false],
     [String(fair.id), calendars[0].id, "g-2", "\"8\"", true, "2030-03-06", true]
   ]);
-  // A linked event still changes only through Change, its calendar first; one of the home's own changes freely.
-  await assert.rejects(gate.update(ctx, "events", swim.id, { title: "Swim at 9" }), REFUSAL);
+  // A linked event still changes in its calendar first (no Google is connected here); one of the home's own changes freely.
+  await assert.rejects(gate.update(ctx, "events", swim.id, { title: "Swim at 9" }), { code: "apps_layer_refused" }, "no Google here, so Google can't take it");
   await gate.update(ctx, "events", lunch.id, { title: "Long lunch" });
   // A calendar is linked, so Month no longer asks to bring calendars in.
   const linked = await home.apps.runtime.query(ctx, { slug: app.slug, screen: "month", query: "linked" });

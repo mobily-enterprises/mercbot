@@ -237,7 +237,7 @@ export function createCalendarSync({ rec, ask, notices, budget = { pages: 4, pag
       });
       const failed = answer?.error ? `: ${why(answer)}` : "";
       const refused = refusal(answer, calendar, `didn't take the change, so nothing changed${failed}.`, "nothing has changed here yet: it shows here once it has it");
-      if (refused) return { notify: refused };
+      if (refused) return { notify: refused, waiting: answer?.status === "waiting_for_approval" };
       // The version the provider keeps, so this change coming back changes nothing (D-215).
       const version = String(answer.result?.etag || answer.result?.updated || link.version || "");
       await rec("update", "calendar_events", link.id, { version, changed_here: true });
@@ -253,7 +253,7 @@ export function createCalendarSync({ rec, ask, notices, budget = { pages: 4, pag
       const { link, calendar } = linked;
       const answer = await ask(calendar, "delete_calendar_event", { eventId: link.external_id, calendarId: calendar.external_id });
       const refused = refusal(answer, calendar, `didn't remove it, so it's still here${answer?.error ? `: ${why(answer)}` : ""}.`, "it's still here: it goes once it has been removed there");
-      if (refused) return { notify: refused };
+      if (refused) return { notify: refused, waiting: answer?.status === "waiting_for_approval" };
       await rec("update", "calendar_events", link.id, { external_id: "", changed_here: true });
     }
     await rec("update", "events", eventId, { status: "Cancelled" });
