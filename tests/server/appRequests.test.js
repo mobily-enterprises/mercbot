@@ -14,9 +14,10 @@ async function connectable() {
   const found = [];
   for (const id of await readdir(PLUGINS)) {
     const plugin = JSON.parse(await readFile(new URL(`${id}/plugin.json`, PLUGINS), "utf8").catch(() => "null"));
-    // An app that reaches mail servers over IMAP and SMTP (`servers: "mail"`, an Email account) makes no web requests,
-    // so it has no Request pace, and no web limit to declare.
-    if (plugin && (plugin.oauth || plugin.mcp || plugin.credentials) && plugin.servers !== "mail") found.push({ id, ...plugin });
+    // An app reaching mail servers over IMAP and SMTP (`servers: "mail"`, an Email account) makes no web requests, so it
+    // has no Request pace; one reaching a server the person names (`servers: "dav"`, CalDAV) has no published limit, and
+    // is paced at the unknown one (appRequests.js UNKNOWN_LIMITS), with no choice of pace.
+    if (plugin && (plugin.oauth || plugin.mcp || plugin.credentials) && !plugin.servers) found.push({ id, ...plugin });
   }
   return found;
 }

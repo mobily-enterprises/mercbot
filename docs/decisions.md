@@ -9137,3 +9137,31 @@ stand-in mailbox in memory, `tests/support/fakeImap.mjs`, with IMAP's `n:*` as s
 (every Gmail action but filters, each answered by the tools) and `appMessages.test.js` (an app's sending takes Email
 mailboxes), each failing with its rule removed.
 
+## D-258 — CalDAV calendars as a provider of the calendar layer and the bots' calendar tools (2026-12-04)
+*Plan item 12 (open-standard services, the owner's yes on 4 Dec), its CalDAV part; ICS feeds and CardDAV follow.*
+
+- **Sign-in** (`davCredentials.js`, `caldav` kind, a personal account): a server address, a username and an app
+  password, checked by discovery (RFC 6764, the principal, the calendar home), the home kept with the credentials and
+  answered as the key's `api` (`connectedKeys` now puts it on the key). Every request through `cappedFetch(publicFetch())`.
+  The Connect app `caldav` has a setup guide (iCloud, Fastmail, Nextcloud; Google and Outlook pointed to their own
+  connections) and `servers: "dav"`: a server the person names publishes no limit, so it's paced at the unknown one with
+  no choice of pace.
+- **Provider** (`caldavApps.js`, in `CALENDARS`): every function the bots' calendar tools and the layer call. Every
+  address used must be the home's origin, refused before the password is sent elsewhere. Changes by WebDAV sync
+  (RFC 6578): the change list read again from the same token on each page, a slice by offset, the objects read by
+  multiget, the first page's token kept at the end (nothing changed meanwhile lost); a refusal of the token is the one
+  answering for the collection itself, not an object's 404. Writes are iCalendar PUT with If-Match (412 said in words)
+  and DELETE; invitations and one date of a repeating event are refused in words; `watch` answers `{ none: true }`.
+- **The layer**: a repeating event's occurrences come with `series` and `span`, and `closeSeries` cancels the ones
+  kept within the span that no longer come, or all of them when the series is gone; `watch.none` keeps no problem; the
+  linked-row reads follow the provider maps (`linkedWhere`); CalDAV is offered in an app's Calendars only once its
+  owners allow it, Google and Outlook always (`ALWAYS_OFFERED`).
+- **The catalog** adds a choice a shared table's field lacks (`registry.addChoices`: added in order after its own,
+  none taken away, audited), so a home's `calendars` table made before gains `CalDAV` when a template using it is
+  installed or updated, or a bot or Planner adds it.
+
+Proved by `caldavApps.test.js` (a stand-in server, `tests/support/fakeDav.mjs`), `calendarSync.test.js` (a series
+closed within its span, an older occurrence kept, a removed series, no notices with no problem, CalDAV offered only
+once allowed), `appsCatalog.integration.test.js` (a choice added, the home's own kept, a record's value kept) and
+`appCalendars.vitest.js` (a CalDAV account and its Connect), each failing with its rule removed.
+

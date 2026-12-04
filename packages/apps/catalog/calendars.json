@@ -19,7 +19,8 @@
       "choices": [
         "This app",
         "Google",
-        "Outlook"
+        "Outlook",
+        "CalDAV"
       ]
     },
     {

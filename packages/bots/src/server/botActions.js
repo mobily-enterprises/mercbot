@@ -2,6 +2,7 @@
 // the tools share with them: the calendar apps, how a time zone is said, an app's card and
 // finding a routine.
 import { connectedKey, sendOrSimulate } from "./connectedApps.js";
+import * as caldav from "./caldavApps.js";
 import * as github from "./githubApps.js";
 import * as google from "./googleApps.js";
 import * as microsoft from "./microsoftApps.js";
@@ -38,7 +39,8 @@ export function commonKnowledgeRefusal(text) {
   return null;
 }
 // Which code speaks to each calendar app (D-31).
-export const CALENDARS = { "google-calendar": google, outlook: microsoft };
+// A CalDAV calendar (iCloud, Fastmail, Nextcloud…) answers as Google's and Outlook's do (docs/providers.md).
+export const CALENDARS = { "google-calendar": google, outlook: microsoft, caldav };
 
 /** A time zone as people say it: Australia/Perth is "Perth time". */
 export const zoneName = (zone) => (zone && zone !== "UTC" ? `${zone.split("/").pop().replace(/_/gu, " ")} time` : "UTC");

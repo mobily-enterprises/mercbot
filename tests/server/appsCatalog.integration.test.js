@@ -58,6 +58,26 @@ test("a home's own table of a shared table's key is reused: it keeps its fields 
   assert.equal(kept[table.fields.find((field) => field.key === "company").id], "Acme");
 });
 
+test("a shared table made before gains a choice the catalog added, keeping its own and every record's value", async (context) => {
+  const { registry, gate, ctx, person, catalog, home } = await setup(context, "apps-catalog-choices");
+  // As a home had it before CalDAV joined the calendar layer, with a choice of its own.
+  await registry.createTable(person, { key: "calendars", fields: [{ key: "name", type: "text", required: true }, { key: "provider", type: "choice", choices: ["This app", "Google", "Outlook", "Paper"] }] }, home.options);
+  const family = await gate.create(ctx, "calendars", { name: "Family", provider: "Google" });
+  const { table } = await catalog.ensureTable(ctx, "calendars");
+  const provider = table.fields.find((field) => field.key === "provider");
+  assert.deepEqual(provider.options.choices, ["This app", "Google", "Outlook", "Paper", "CalDAV"]);
+  assert.equal((await gate.get(ctx, "calendars", family.id))[provider.id], "Google");
+  const work = await gate.create(ctx, "calendars", { name: "Work", provider: "CalDAV" });
+  assert.equal((await gate.get(ctx, "calendars", work.id))[provider.id], "CalDAV");
+
+  // Asked again, nothing changes; a field that isn't a choice takes none.
+  await catalog.ensureTable(ctx, "calendars");
+  const again = (await registry.loadTables(home.options)).find((entry) => entry.key === "calendars").fields.find((field) => field.key === "provider");
+  assert.deepEqual(again.options.choices, ["This app", "Google", "Outlook", "Paper", "CalDAV"]);
+  const name = table.fields.find((field) => field.key === "name");
+  await assert.rejects(registry.addChoices(person, name.id, ["X"], home.options), { code: "apps_field_not_choice" });
+});
+
 test("an extension holds one row per record of its base, made once, and never takes a shared table's name", async (context) => {
   const { registry, gate, ctx, person, catalog, home } = await setup(context, "apps-catalog-extend");
   const vip = await catalog.ensureExtension(ctx, "contacts", { key: "vip_details", label: "VIP details", fields: [{ key: "tier", type: "choice", choices: ["Gold", "Silver"] }] });

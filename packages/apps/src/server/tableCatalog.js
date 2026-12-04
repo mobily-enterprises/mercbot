@@ -184,6 +184,12 @@ export function createTableCatalog({ registry, gate }) {
         if (error?.code !== "apps_field_key_taken") throw error;
       });
     }
+    // A choice the catalog has that a field made before it lacks (a layer's new provider) is added; none is taken away.
+    for (const wanted of entry.fields.filter((field) => field.type === "choice" && field.choices?.length)) {
+      const have = existing.fields.find((field) => !field.obsolete && field.key === wanted.key && field.type === "choice");
+      const missing = have && wanted.choices.some((choice) => !(have.options?.choices || []).includes(choice));
+      if (missing) await registry.addChoices(actor, have.id, wanted.choices, options);
+    }
     return made;
   }
 

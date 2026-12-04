@@ -6,7 +6,7 @@ import { ICON_PATHS } from "./appRuntime.js";
 import { problemWords, providerLogo, syncedWords, useProviderConnect } from "./layerPart.js";
 import { APP_SCREEN_KEY } from "./screenKeys.js";
 
-// A `calendars` part (D-246): the calendars of the home's connected Google and Outlook accounts the app may use, each
+// A `calendars` part (D-246): the calendars of the home's connected Google, Outlook and CalDAV accounts the app may use, each
 // account a card with its provider's logo and address and each calendar a row with its own colour, its name and a switch
 // that links it into the home's calendars, or unlinks it (its events stay). A linked one says how its sync stands. What's
 // linked is the home's: everyone in it sees it (the owner's rule), which the part says before anything is linked. A
@@ -20,7 +20,8 @@ const runtime = inject(APP_SCREEN_KEY);
 
 const PROVIDERS = Object.freeze({
   Google: Object.freeze({ plugin: "google-calendar", name: "Google Calendar" }),
-  Outlook: Object.freeze({ plugin: "outlook", name: "Outlook" })
+  Outlook: Object.freeze({ plugin: "outlook", name: "Outlook" }),
+  CalDAV: Object.freeze({ plugin: "caldav", name: "CalDAV calendar" })
 });
 const title = computed(() => String(runtime.evaluate(props.node.title ?? "", {}) || "Your calendars"));
 const live = computed(() => runtime.version !== "draft");

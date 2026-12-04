@@ -51,6 +51,14 @@ address first by sending `validationToken` gets it back as plain text (Microsoft
 stops by itself; the layer asks again a day before. A provider with no notices refuses `watch` with `{ error }`: the
 calendar then syncs every 15 minutes, and its row says so.
 
+**A server keeping a repeating event as one object** (CalDAV, `caldavApps.js`): its changes come as the object's
+occurrences, 30 days back to a year ahead and at most 100, each `{ …, series, span }` with id `<object>#<its original
+start>`; the layer (`closeSeries`) cancels an occurrence kept for that series within the span that no longer comes,
+leaves older ones, and cancels them all for `{ id: <object>, cancelled: true, series: <object> }`. One occurrence is
+changed or removed only in the person's calendar app. A provider with no live notices answers `watch` with
+`{ none: true }`: the calendar comes every 15 minutes, and its row says so without a problem. A provider other than
+Google and Outlook is offered in an app's Calendars only once its owners allow it (`ALWAYS_OFFERED`).
+
 ## Contacts
 
 | Action | Module function | Takes | Answers |
@@ -101,8 +109,7 @@ with nothing (Sedna: at its newest events). A position the provider forgot answe
 2. Its Connect app (`plugins/<id>/plugin.json`): the actions above as switches, and the access each needs.
 3. Its name in the maps: the layer's (`CALENDAR_PROVIDERS` / `CONTACT_PROVIDERS`) and the bots' (`CALENDARS`,
    `CONTACTS`, `CONTACT_APPS`); as a choice of the catalog's `provider` field (`calendars.json`, `address_books.json`);
-   and in the reads of linked rows, which name the providers (`calendarSync.js` `catchUp` and `available`,
-   `contactsSync.js` and `homeLayers.js` `LINKED_WHERE`).
+   the layers' reads of linked rows follow those maps (`calendarSync.js` `linkedWhere`).
    For mail, its name in `scriptMail.js` `MAIL_PROVIDERS` and its arrived read as an action of its tools.
 4. A layer test with its stand-in answering as above (as `calendarSync.test.js`, `contactsSync.test.js`).
 

@@ -646,6 +646,30 @@ export function createRegistry({ resources, anyapi, notices, trustMs = TRUST_MS 
   }
 
   /**
+   * Choices added to a choice or tags field, in their order after the ones it has; none taken away, so no record's value
+   * stops being one. The shared tables' catalog adds a new choice of its own so (a layer's new provider). Audited.
+   */
+  async function addChoices(actor, fieldId, choices, options) {
+    const field = await appFields.withTransaction(options, async (txOptions) => {
+      const record = await appFields.get(String(fieldId), {}, { ...txOptions, missing: "skip" });
+      if (!record || record.obsoleteAt) throw new RegistryError(404, "No such field.", { code: "apps_field_not_found" });
+      if (!["choice", "tags"].includes(record.type)) {
+        throw new RegistryError(409, `${record.key} isn't a choice field.`, { code: "apps_field_not_choice", params: { field: record.key } });
+      }
+      const have = record.options?.choices || [];
+      const asked = [...new Set((choices || []).map((choice) => String(choice).trim()).filter(Boolean))];
+      const added = asked.filter((choice) => !have.includes(choice));
+      if (!added.length) return toField(record);
+      const next = { ...record.options, choices: [...have, ...added] };
+      await appFields.patch(record.id, { options: next }, { ...txOptions, returning: "none" });
+      await audit(actor, record.tableId, { addedChoices: { id: record.id, key: record.key, added } }, txOptions);
+      return toField({ ...record, options: next });
+    });
+    await changed(options);
+    return field;
+  }
+
+  /**
    * Who may read and who may change a table's records (D-138), as an owner or admin chooses: `read` and `change` each
    * everyone, managers (owners and admins) or people (named, `people`: members' ids, owners and admins too); changing
    * needs no less than reading. Audited.
@@ -706,6 +730,7 @@ export function createRegistry({ resources, anyapi, notices, trustMs = TRUST_MS 
     addField,
     renameField,
     changeFormula,
-    changeChecks
+    changeChecks,
+    addChoices
   });
 }

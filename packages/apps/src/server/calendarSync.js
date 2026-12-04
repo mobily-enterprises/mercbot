@@ -9,9 +9,25 @@ import { NOT_ALLOWED } from "./scriptConnected.js";
 // answers in the same shapes (calendarTools.js `calendar_info`), so nothing here knows Google from Outlook but its name.
 
 /** A calendar's provider, by the `provider` its record keeps, as the connected app it is. */
-export const CALENDAR_PROVIDERS = Object.freeze({ Google: "google-calendar", Outlook: "outlook" });
+export const CALENDAR_PROVIDERS = Object.freeze({ Google: "google-calendar", Outlook: "outlook", CalDAV: "caldav" });
 /** The provider names a calendar is linked by. */
 export const LINKED = Object.freeze(Object.keys(CALENDAR_PROVIDERS));
+/**
+ * A read of the rows linked to a provider of `names` (a layer's own list), as a script's `records.list` takes it.
+ * @param {readonly string[]} names
+ */
+export const linkedWhere = (names) => ({
+  where: `=${names.map((_name, index) => `provider == params.p${index}`).join(" || ")}`,
+  params: Object.fromEntries(names.map((name, index) => [`p${index}`, name]))
+});
+const LINKED_CALENDARS = linkedWhere(LINKED);
+/**
+ * The providers every app's calendars are offered from, whose refusal is always said; CalDAV is offered once a home's
+ * owner or admin allows it for the app (most homes never use it, so its refusal would only be noise).
+ */
+const ALWAYS_OFFERED = Object.freeze(["Google", "Outlook"]);
+/** The most occurrences of one repeating event read in, and the span they're read for (servers keeping it as one object). */
+const SERIES_MOST = 100;
 
 const DAY_MS = 86400000;
 const HOUR_MS = 3600000;
@@ -74,7 +90,7 @@ export function placed(event) {
  * @param {() => Date} [dependencies.now]
  */
 export function createCalendarSync({ rec, ask, notices, schedule, budget = { pages: 4, pageSize: 50 }, now = () => new Date() }) {
-  const providerName = (calendar) => (calendar.provider === "Outlook" ? "Outlook" : "Google");
+  const providerName = (calendar) => (LINKED.includes(calendar.provider) ? calendar.provider : "Google");
 
   /** One page of a calendar's events applied here: each made, changed or cancelled by its id. Answers how many changed. */
   async function applyPage(calendar, events) {
@@ -101,7 +117,45 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
       }
       changed += 1;
     }
-    return changed;
+    return changed + await closeSeries(calendar, events);
+  }
+
+  /**
+   * A repeating event from a server keeping it as one object (CalDAV, docs/providers.md): its occurrences come together,
+   * each naming its `series` (the object's id) and the `span` they were read for. An occurrence kept here for that series,
+   * within the span, that didn't come is gone there, and cancelled here; one outside the span is left as it is. A series
+   * removed comes as one cancelled event whose id is the series': every occurrence kept for it is cancelled. One read of
+   * a series' links (at most its occurrences' count) and one of their events. Answers how many were cancelled.
+   */
+  async function closeSeries(calendar, events) {
+    const series = new Map();
+    for (const event of events.filter((entry) => entry.series)) {
+      const one = series.get(event.series) || { ids: new Set(), span: event.span || null, removed: false };
+      one.ids.add(String(event.id));
+      if (event.cancelled && String(event.id) === String(event.series)) one.removed = true;
+      series.set(event.series, one);
+    }
+    let cancelled = 0;
+    for (const [id, { ids, span, removed }] of series) {
+      const links = await rec("list", "calendar_events", {
+        where: "=calendar == params.calendar && (external_id == params.id || external_id.startsWith(params.prefix))",
+        params: { calendar: calendar.id, id, prefix: `${id}#` },
+        limit: SERIES_MOST + 1
+      });
+      const gone = links.filter((link) => link.external_id && (removed || !ids.has(link.external_id)));
+      if (!gone.length) continue;
+      const shown = await rec("list", "events", { where: "=id in params.ids", params: { ids: gone.map((link) => link.event) }, limit: gone.length });
+      const startsOf = new Map(shown.map((event) => [String(event.id), event.starts]));
+      for (const link of gone) {
+        const starts = Date.parse(startsOf.get(String(link.event)) || "");
+        const inSpan = removed || !span || (starts >= Date.parse(span.from) && starts <= Date.parse(span.to));
+        if (!inSpan) continue;
+        await rec("update", "events", link.event, { status: "Cancelled" });
+        await rec("update", "calendar_events", link.id, { external_id: "", changed_here: false });
+        cancelled += 1;
+      }
+    }
+    return cancelled;
   }
 
   /**
@@ -153,6 +207,11 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
     const channelId = `cal-${calendar.id}-${now().getTime()}`;
     const channelToken = notices.token(calendar.id);
     const watch = await ask(calendar, "calendar_info", { action: "watch", calendarId: calendar.external_id, address, channelId, channelToken });
+    // A server with no live notices (CalDAV) says so plainly: its changes come every 15 minutes, which is no problem.
+    if (watch?.none) {
+      await rec("update", "calendars", calendar.id, { channel_id: "", channel_resource: "", channel_ends: null, live_problem: "" });
+      return false;
+    }
     if (!watch || watch.error) {
       const problem = `${providerName(calendar)} won't send changes, so they come in every 15 minutes, and it's asked again within the hour: ${why(watch)}.`;
       await rec("update", "calendars", calendar.id, { channel_id: "", channel_resource: "", channel_ends: null, live_problem: problem });
@@ -366,8 +425,7 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
 
   /** Every linked calendar kept current (each 15 minutes): the ones synced longest ago first, at most `most` a run. */
   async function catchUp({ most = 3 } = {}) {
-    const where = "=provider == params.google || provider == params.outlook";
-    const linked = await rec("list", "calendars", { where, params: { google: "Google", outlook: "Outlook" }, sort: "synced", limit: most });
+    const linked = await rec("list", "calendars", { ...LINKED_CALENDARS, sort: "synced", limit: most });
     for (const calendar of linked) await keepCurrent(calendar.id);
     return { synced: linked.map((calendar) => calendar.id) };
   }
@@ -377,14 +435,15 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
    * is linked here, the home's calendar for it; a provider the app can't reach is named with why, never left out quietly.
    */
   async function available() {
-    const linked = await rec("list", "calendars", { where: "=provider == params.google || provider == params.outlook", params: { google: "Google", outlook: "Outlook" }, limit: 200 });
+    const linked = await rec("list", "calendars", { ...LINKED_CALENDARS, limit: 200 });
     const here = new Map(linked.map((calendar) => [`${calendar.provider}\n${calendar.account}\n${calendar.external_id}`, calendar]));
     const calendars = [];
     const problems = [];
     for (const provider of LINKED) {
       const answer = await ask({ provider, account: "" }, "calendar_info", { action: "calendars" });
       if (!answer || answer.error) {
-        problems.push({ provider, problem: why(answer), notAllowed: answer?.code === NOT_ALLOWED });
+        const unasked = answer?.code === NOT_ALLOWED && !ALWAYS_OFFERED.includes(provider);
+        if (!unasked) problems.push({ provider, problem: why(answer), notAllowed: answer?.code === NOT_ALLOWED });
         continue;
       }
       for (const { account, calendars: found = [] } of answer.accounts || []) {

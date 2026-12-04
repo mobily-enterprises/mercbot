@@ -1,4 +1,4 @@
-import { CALENDAR_PROVIDERS, LINKED, createCalendarSync } from "./calendarSync.js";
+import { CALENDAR_PROVIDERS, LINKED, createCalendarSync, linkedWhere } from "./calendarSync.js";
 import { homeIdOf } from "./callOptions.js";
 import { LINKED_BOOKS } from "./contactsSync.js";
 import { layerAsk, layerRecords } from "./layerAccess.js";
@@ -8,7 +8,7 @@ import { layerAsk, layerRecords } from "./layerAccess.js";
 // calendar listed and linked from a chat, as the Calendars part links one, as the person the bot works for (the card
 // they said yes to), its tables made when the home has none yet.
 
-const LINKED_WHERE = { where: "=provider == params.google || provider == params.outlook", params: { google: "Google", outlook: "Outlook" }, limit: 100 };
+
 const hasTable = (tables, key) => tables.some((table) => !table.obsolete && table.key === key);
 
 /**
@@ -33,8 +33,9 @@ export function createHomeLayers({ gate, registry, catalog, connected, systemCon
     const tables = await registry.loadTables(options);
     const rec = layerRecords(gate, system(options), tables);
     const named = (rows) => rows.map((row) => `${row.name} (${row.account})`).join(", ");
-    const calendars = hasTable(tables, "calendars") ? (await rec("list", "calendars", LINKED_WHERE)).filter((row) => LINKED.includes(row.provider)) : [];
-    const books = hasTable(tables, "address_books") ? (await rec("list", "address_books", LINKED_WHERE)).filter((row) => LINKED_BOOKS.includes(row.provider)) : [];
+    const linkedTo = async (key, names) => (hasTable(tables, key) ? rec("list", key, { ...linkedWhere(names), limit: 100 }) : []);
+    const calendars = await linkedTo("calendars", LINKED);
+    const books = await linkedTo("address_books", LINKED_BOOKS);
     const parts = [...(calendars.length ? [`calendars ${named(calendars)}`] : []), ...(books.length ? [`address books ${named(books)}`] : [])];
     if (!parts.length) return "";
     return `Linked to the home (everyone in it sees them; Mercbot keeps them in step): ${parts.join("; ")}. Read and change their ` +

@@ -1,4 +1,4 @@
-import { why } from "./calendarSync.js";
+import { linkedWhere, why } from "./calendarSync.js";
 import { NOT_ALLOWED } from "./scriptConnected.js";
 
 // The contacts layer (D-249): address books of a home's Google and Outlook accounts read into the home's shared contacts
@@ -27,7 +27,7 @@ const FIELD_NAMES = Object.freeze({
   address: "address",
   birthday: "birthday"
 });
-const LINKED_WHERE = { where: "=provider == params.google || provider == params.outlook", params: { google: "Google", outlook: "Outlook" } };
+const LINKED_WHERE = linkedWhere(LINKED_BOOKS);
 
 /**
  * Where a contact comes from, in the person's words (D-249's source, shown by every app using the home's contacts):

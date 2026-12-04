@@ -1,0 +1,179 @@
+{
+  "id": "caldav",
+  "name": "CalDAV calendar",
+  "category": "Productivity",
+  "kind": "add",
+  "description": "Your calendars on iCloud, Fastmail, Nextcloud or any CalDAV server, with an app password.",
+  "color": "#00695C",
+  "icon": "calendar",
+  "recommended": false,
+  "connectors": [],
+  "skills": [],
+  "info": {
+    "capabilities": "Reads your calendars and changes events, always asking before changes",
+    "developer": "Your calendar provider",
+    "website": null,
+    "availability": "You enter your calendar server, username and an app password"
+  },
+  "credentials": {
+    "kind": "caldav",
+    "home": false,
+    "what": "calendar server, username and app password",
+    "button": "Enter your calendar details",
+    "help": "Your calendar server, your username and an app password: a password your provider makes for one program, which you can take back at any time. \"How to set it up\" has each provider's steps. Mercbot checks them with the server before saving.",
+    "fields": [
+      {
+        "id": "server",
+        "label": "Calendar server",
+        "maxLength": 300,
+        "hint": "For example caldav.icloud.com, caldav.fastmail.com or your Nextcloud's address"
+      },
+      {
+        "id": "username",
+        "label": "Username",
+        "maxLength": 254,
+        "hint": "Usually your email address"
+      },
+      {
+        "id": "password",
+        "label": "App password",
+        "secret": true,
+        "maxLength": 200,
+        "hint": "Made in your provider's settings, not your account's own password"
+      }
+    ],
+    "setup": [
+      {
+        "id": "icloud",
+        "name": "iCloud Calendar",
+        "domains": [
+          "icloud.com",
+          "me.com",
+          "mac.com"
+        ],
+        "steps": [
+          "Your Apple Account needs two-factor authentication, which most have.",
+          "Sign in at account.apple.com, open Sign-In and Security, then App-Specific Passwords, and make one named Mercbot.",
+          "Type caldav.icloud.com as the calendar server, your Apple Account's email address as the username, and the app-specific password."
+        ],
+        "link": {
+          "label": "Open your Apple Account",
+          "url": "https://account.apple.com"
+        }
+      },
+      {
+        "id": "fastmail",
+        "name": "Fastmail",
+        "domains": [
+          "fastmail.com",
+          "fastmail.fm"
+        ],
+        "steps": [
+          "In Fastmail, open Settings, then Privacy & Security, and make a new app password with access to calendars (CalDAV).",
+          "Type caldav.fastmail.com as the calendar server, your whole Fastmail address as the username, and the app password."
+        ],
+        "link": {
+          "label": "Fastmail's help on calendar programs",
+          "url": "https://www.fastmail.help/hc/en-us/articles/1500000278342"
+        }
+      },
+      {
+        "id": "nextcloud",
+        "name": "Nextcloud",
+        "steps": [
+          "In Nextcloud, open your Settings, then Security, and under Devices & sessions make a new app password named Mercbot.",
+          "Type your Nextcloud's address followed by /remote.php/dav as the calendar server (for example cloud.example.com/remote.php/dav), your Nextcloud username, and the app password."
+        ],
+        "link": {
+          "label": "Nextcloud's help on app passwords",
+          "url": "https://docs.nextcloud.com/server/stable/user_manual/en/files/access_webdav.html"
+        }
+      },
+      {
+        "id": "google",
+        "name": "Google Calendar",
+        "domains": [
+          "gmail.com",
+          "googlemail.com"
+        ],
+        "steps": [
+          "Google Calendar connects with Google's own sign-in: add Google Calendar in Connect apps instead."
+        ]
+      },
+      {
+        "id": "outlook",
+        "name": "Outlook and Microsoft 365",
+        "domains": [
+          "outlook.com",
+          "hotmail.com",
+          "live.com",
+          "msn.com"
+        ],
+        "steps": [
+          "Outlook's calendars don't speak CalDAV: add Outlook in Connect apps instead."
+        ]
+      },
+      {
+        "id": "other",
+        "name": "Any other provider",
+        "steps": [
+          "Find your provider's CalDAV server address in its help, often under \"calendar settings for other apps\".",
+          "If it makes app passwords, make one for Mercbot; if not, use your password.",
+          "Mercbot connects only over https, so a server without it can't be connected."
+        ]
+      }
+    ]
+  },
+  "rank": 21,
+  "servers": "dav",
+  "actions": [
+    {
+      "id": "calendar_events",
+      "name": "List and read events"
+    },
+    {
+      "id": "calendar_info.calendars",
+      "name": "List calendars"
+    },
+    {
+      "id": "calendar_info.event",
+      "name": "Read an event"
+    },
+    {
+      "id": "calendar_info.occurrences",
+      "name": "List a repeating event's dates"
+    },
+    {
+      "id": "calendar_info.availability",
+      "name": "Check availability"
+    },
+    {
+      "id": "calendar_info.search",
+      "name": "Search events"
+    },
+    {
+      "id": "calendar_info.changes",
+      "name": "Read what changed (for apps keeping a calendar in sync)"
+    },
+    {
+      "id": "calendar_info.watch",
+      "name": "Hear about changes (for apps keeping a calendar in sync)"
+    },
+    {
+      "id": "calendar_info.stop",
+      "name": "Stop hearing about changes"
+    },
+    {
+      "id": "add_calendar_event",
+      "name": "Create events"
+    },
+    {
+      "id": "change_calendar_event",
+      "name": "Update events"
+    },
+    {
+      "id": "delete_calendar_event",
+      "name": "Delete events"
+    }
+  ]
+}

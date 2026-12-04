@@ -149,6 +149,7 @@ export const turnPerson = (call) => String(resolveAuditActorId(call?.context) ??
 // The apps' own names, so an account can be named by its app ("the Google one").
 const APP_NAMES = {
   gmail: "Gmail",
+  caldav: "CalDAV",
   email: "Email",
   "google-calendar": "Google Calendar",
   "google-contacts": "Google Contacts",
@@ -252,7 +253,9 @@ export async function connectedKeys(access, pluginIds, name, wanted = "") {
   const { integrations, call } = access;
   return Promise.all(chosen.map(async (entry) => {
     const token = await integrations.connections.accessToken(entry.id, call);
-    return { ...entry, key: { token: token.accessToken, fetch: token.fetch }, ...(token.api ? { api: token.api } : {}) };
+    // `api` on the key too: a provider whose server the person names (CalDAV's home) reaches only that address.
+    const api = token.api ? { api: token.api } : {};
+    return { ...entry, key: { token: token.accessToken, fetch: token.fetch, ...api }, ...api };
   }));
 }
 

@@ -27,14 +27,15 @@ function home() {
       Object.assign(row, args[1]);
       return { ...row };
     }
-    // The where formulas the layer asks: "field == params.x" or "field in params.x", joined by && and ||.
+    // The where formulas the layer asks: "field == params.x", "field in params.x" and "field.startsWith(params.x)", joined
+    // by &&, || and parentheses, as the formula language reads them.
     const { where, params, limit, sort } = args[0];
-    const holds = (row, condition) => {
-      const [, field, operator, name] = /(\w+) (==|in) params\.(\w+)/u.exec(condition);
-      return operator === "in" ? params[name].includes(row[field]) : String(row[field]) === String(params[name]);
-    };
-    const matches = (row) => where.slice(1).split("||").some((either) => either.split("&&").every((condition) => holds(row, condition)));
-    const found = [...rows.values()].filter(matches);
+    const condition = where.slice(1)
+      .replace(/(\w+)\.startsWith\(params\.(\w+)\)/gu, "String(row.$1 ?? '').startsWith(params.$2)")
+      .replace(/(\w+) in params\.(\w+)/gu, "params.$2.includes(row.$1)")
+      .replace(/(\w+) == params\.(\w+)/gu, "String(row.$1) === String(params.$2)");
+    const matches = new Function("row", "params", `return ${condition};`);
+    const found = [...rows.values()].filter((row) => matches(row, params));
     if (sort) found.sort((x, y) => String(x[sort] ?? "").localeCompare(String(y[sort] ?? "")));
     return found.slice(0, limit).map((row) => ({ ...row }));
   };
@@ -234,6 +235,7 @@ test("the calendars a home's accounts have come with their colour, whether each 
       { provider: "Google", account: "pat@example.com", id: "pat@example.com", name: "Pat", colour: "#9fe1e7", primary: true, writable: true, linked: mine.id, status },
       { provider: "Google", account: "pat@example.com", id: "hol@group", name: "Holidays", colour: "", primary: false, writable: false, linked: null, status: null }
     ],
+    // Google and Outlook are always offered, so a refusal of either is named; CalDAV only once the app may use it.
     problems: [{ provider: "Outlook", problem: "This app may not use Outlook: the home's owners allow it in the app's Logic tab", notAllowed: true }]
   });
 });
@@ -325,3 +327,30 @@ test("the schedule hears of a calendar linked, kept current and unlinked; keepin
   assert.deepEqual([SCHEDULE.noted, SCHEDULE.forgotten], [[calendar.id, calendar.id], [calendar.id]]);
   assert.equal(tables.calendars.size, 1);
 });
+
+test("a repeating event kept as one object: an occurrence gone within the span read is cancelled, one outside it kept, all with the series", async () => {
+  const { tables, rec } = home();
+  const series = "https://dav.example/cal/weekly.ics";
+  const span = { from: "2030-02-01T00:00:00.000Z", to: "2031-03-01T00:00:00.000Z" };
+  const occurrence = (start) => event(`${series}#${start}`, "o1", { start, end: start.replace("T15", "T16"), series, span });
+  let pages = [[occurrence("2030-03-04T15:00:00Z"), occurrence("2030-03-11T15:00:00Z"), event("https://dav.example/cal/one.ics", "s1", { series: "https://dav.example/cal/one.ics", span })]];
+  const { ask } = provider({ watch: { none: true }, changes: () => ({ expired: false, events: pages.shift() || [], nextPageToken: "", syncToken: "t" }) });
+  const layer = createCalendarSync({ schedule: SCHEDULE, rec, ask, notices, now: NOW });
+  const { calendar } = await layer.link({ provider: "CalDAV", account: "pat at dav.example", externalId: "https://dav.example/cal/", name: "Family" });
+  const live = () => [...tables.events.values()].filter((row) => row.status !== "Cancelled").map((row) => row.starts).sort();
+  assert.deepEqual(live(), ["2030-03-04T15:00:00.000Z", "2030-03-04T15:00:00.000Z", "2030-03-11T15:00:00.000Z"]);
+  assert.deepEqual([tables.calendars.get(String(calendar.id)).channel_id, tables.calendars.get(String(calendar.id)).live_problem], ["", ""], "no notices, and no problem said");
+
+  // An occurrence kept from before the span (read later, its span moved on) stays; the one no longer there goes.
+  const old = await rec("create", "events", { title: "Earlier", starts: "2030-01-07T15:00:00.000Z", status: "Confirmed" });
+  await rec("create", "calendar_events", { event: old.id, calendar: calendar.id, external_id: `${series}#2030-01-07T15:00:00Z`, version: "o0" });
+  pages = [[{ ...occurrence("2030-03-04T15:00:00Z"), etag: "o2" }]];
+  await layer.sync(calendar.id);
+  assert.deepEqual(live(), ["2030-01-07T15:00:00.000Z", "2030-03-04T15:00:00.000Z", "2030-03-04T15:00:00.000Z"]);
+
+  // The series removed there: every occurrence kept for it cancelled, the other object's event untouched.
+  pages = [[{ id: series, cancelled: true, series, etag: "", span }]];
+  await layer.sync(calendar.id);
+  assert.deepEqual(live(), ["2030-03-04T15:00:00.000Z"]);
+});
+

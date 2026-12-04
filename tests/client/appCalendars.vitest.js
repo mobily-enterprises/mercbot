@@ -94,6 +94,15 @@ describe("the Calendars part", () => {
     unmount();
   });
 
+  it("shows a CalDAV account's calendars, and connects CalDAV when it can't be reached", async () => {
+    const family = { ...FAMILY, provider: "CalDAV", account: "pat at dav.example", id: "https://dav.example/cal/pat/family/" };
+    const { state, unmount } = await part({ listed: () => ({ calendars: [family], problems: [{ provider: "CalDAV", problem: "CalDAV isn't connected" }] }) });
+    expect(state().accounts.map((group) => [group.provider, group.account])).toEqual([["CalDAV", "pat at dav.example"]]);
+    state().connect("CalDAV");
+    expect(opened.at(-1)).toEqual(["/connect", "caldav"]);
+    unmount();
+  });
+
   it("says who allows a provider the app may not use, without offering to connect it", async () => {
     const { state, unmount } = await part({ listed: () => ({ calendars: [], problems: [] }) });
     expect(state().problemWords({ provider: "Outlook", problem: "this app may not use outlook: …", notAllowed: true }, "Outlook")).toEqual({

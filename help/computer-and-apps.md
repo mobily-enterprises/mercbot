@@ -214,6 +214,10 @@ Mercbot checks the credentials with Sedna before keeping them: a wrong ID or sec
 
 Mercbot connects only over encrypted connections. Outlook.com, Hotmail and Microsoft 365 don't accept passwords from mail programs any more: connect **Outlook** instead. Proton Mail needs its Bridge on your own computer, so it can't be connected. On an Email account, labels are folders, and a folder is deleted only once it's empty, since deleting a folder deletes the mail in it.
 
+### Calendars on iCloud, Fastmail or Nextcloud: CalDAV
+
+**CalDAV calendar** connects calendars on any server that speaks CalDAV, the open standard most calendars use: iCloud, Fastmail, Nextcloud and many more. In Connect apps, open **CalDAV calendar**, add an account and select **Enter your calendar details**: the calendar server (caldav.icloud.com, caldav.fastmail.com, or your Nextcloud's address followed by /remote.php/dav), your username and an app password. **How to set it up** has each provider's steps. Mercbot checks them with the server before saving. Your bots then read your calendars, find free time and add, change or remove events, asking you first as with Google. Invitations are sent and answered from your calendar app.
+
 ### Everyone in the home uses its accounts
 
 Every account connected in a home is the home's. Everyone in the home, and every bot there, can use it, in any chat, Public or Private. Each account's line says so in plain words, such as **Everyone in Smith family, and their bots, can read and send from `pat@example.com`.** for a mailbox, then who added it (**Added by Pat.**, or **Added by you.**).

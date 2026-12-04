@@ -1,0 +1,101 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import * as caldav from "../../packages/bots/src/server/caldavApps.js";
+import { DAV_HOME, fakeDav } from "../support/fakeDav.mjs";
+
+// A CalDAV calendar (plan item 12) answering what the calendar layer and the bots' tools ask of Google's, against a
+// stand-in server (fakeDav.mjs): its calendars, its changes a page at a time from a sync token with repeating events
+// as their occurrences, events added, changed (If-Match) and removed, no live notices, and never an address of another
+// server, which would carry the person's password there.
+
+const FAMILY = `${DAV_HOME}family/`;
+const ics = (uid, lines) => ["BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", `UID:${uid}`, ...lines, "END:VEVENT", "END:VCALENDAR", ""].join("\r\n");
+const at = (offsetDays, hour) => {
+  const day = new Date(Date.now() + offsetDays * 86400000);
+  day.setUTCHours(hour, 0, 0, 0);
+  return day.toISOString().replace(/[-:]/gu, "").replace(/\.\d{3}Z$/u, "Z");
+};
+
+function account(options) {
+  const server = fakeDav(options);
+  return { server, key: { token: "Basic cGF0OmFwcA==", fetch: server.fetch, api: DAV_HOME } };
+}
+
+test("a CalDAV account's calendars are its home's collections that hold events, by their addresses", async () => {
+  const { key, server } = account({ calendars: [{ path: "family/", name: "Family", colour: "#0B8043FF" }, { path: "todo/", name: "Tasks", components: ["VTODO"] }] });
+  assert.deepEqual(await caldav.listCalendars(key), [{ id: FAMILY, name: "Family", access: "owner", colour: "#0B8043" }]);
+  assert.ok(server.asked.every((request) => request.auth === "Basic cGF0OmFwcA=="));
+});
+
+test("an address of another server is refused before anything is sent there with the password", async () => {
+  const { key, server } = account();
+  await assert.rejects(caldav.calendarChanges(key, { calendarId: "https://evil.example/cal/" }), /isn't a calendar or an event of this CalDAV account/u);
+  await assert.rejects(caldav.deleteCalendarEvent(key, { eventId: "https://evil.example/cal/x.ics" }), /isn't a calendar or an event/u);
+  assert.equal(server.asked.length, 0);
+});
+
+test("a calendar's changes come a page at a time from one token, a repeating event as its occurrences, a gone one cancelled", async () => {
+  const { key, server } = account();
+  server.put("/cal/pat/family/a.ics", ics("a", [`DTSTART:${at(2, 9)}`, `DTEND:${at(2, 10)}`, "SUMMARY:Dentist"]));
+  server.put("/cal/pat/family/b.ics", ics("b", [`DTSTART:${at(-7, 15)}`, `DTEND:${at(-7, 16)}`, "RRULE:FREQ=WEEKLY;COUNT=4", "SUMMARY:Swim"]));
+  server.put("/cal/pat/family/c.ics", ics("c", ["DTSTART;VALUE=DATE:20300704", "DTEND;VALUE=DATE:20300705", "SUMMARY:Holiday"]));
+
+  const first = await caldav.calendarChanges(key, { calendarId: FAMILY, pageSize: 2 });
+  assert.deepEqual([first.expired, first.nextPageToken, first.syncToken], [false, "tok-1|2", ""]);
+  assert.deepEqual(first.events.map((event) => event.title), ["Dentist", "Swim", "Swim", "Swim", "Swim"]);
+  const swims = first.events.filter((event) => event.title === "Swim");
+  assert.ok(swims.every((event) => event.series === `${FAMILY}b.ics` && event.id.startsWith(`${FAMILY}b.ics#`) && event.span?.from));
+  assert.equal(new Set(swims.map((event) => event.id)).size, 4);
+  const [dentist] = first.events;
+  assert.deepEqual([dentist.id, dentist.series, dentist.start.length > 10], [`${FAMILY}a.ics`, `${FAMILY}a.ics`, true]);
+
+  // The next page reads the list again from the same place, and keeps the first page's token at the end.
+  const second = await caldav.calendarChanges(key, { calendarId: FAMILY, pageToken: first.nextPageToken, pageSize: 2 });
+  assert.deepEqual([second.events.map((event) => [event.title, event.start]), second.nextPageToken, second.syncToken], [[["Holiday", "2030-07-04"]], "", "tok-1"]);
+
+  // From a token: what changed, a gone object as one cancelled event of its series; a forgotten token is expired.
+  server.state.changes = [{ href: `${FAMILY}b.ics`, gone: true }];
+  const gone = await caldav.calendarChanges(key, { calendarId: FAMILY, syncToken: "tok-1" });
+  assert.deepEqual(gone.events.map((event) => [event.id, event.cancelled, event.series]), [[`${FAMILY}b.ics`, true, `${FAMILY}b.ics`]]);
+  server.state.refuseToken = "tok-0";
+  assert.deepEqual(await caldav.calendarChanges(key, { calendarId: FAMILY, syncToken: "tok-0" }), { expired: true, events: [], nextPageToken: "", syncToken: "" });
+});
+
+test("an event is added in UTC, changed only if no one changed it there meanwhile, and removed; one date of a series isn't", async () => {
+  const { key, server } = account();
+  const added = await caldav.addCalendarEvent(key, { calendarId: FAMILY, title: "Lunch, with Kim", start: "2030-03-04T12:00:00Z", end: "2030-03-04T13:00:00Z" });
+  assert.match(added.id, new RegExp(`^${FAMILY}[0-9a-f-]{36}\\.ics$`, "u"));
+  const stored = server.objects.get(added.id);
+  assert.match(stored.data, /DTSTART:20300304T120000Z\r\nDTEND:20300304T130000Z\r\nSUMMARY:Lunch\\, with Kim/u);
+  assert.equal(added.etag, stored.etag);
+
+  const changed = await caldav.changeCalendarEvent(key, { eventId: added.id, title: "Lunch moved", start: "2030-03-04T13:00:00Z", end: "2030-03-04T14:00:00Z" });
+  assert.deepEqual([changed.title, changed.start, server.asked.at(-1).ifMatch], ["Lunch moved", "2030-03-04T13:00:00.000Z", stored.etag]);
+  assert.match(server.objects.get(added.id).data, /SUMMARY:Lunch moved/u);
+
+  // Someone changed it there between the read and the write: refused, and said.
+  const fetch = key.fetch;
+  const racing = { ...key, fetch: async (url, init = {}) => (init.method === "PUT" ? new Response("", { status: 412 }) : fetch(url, init)) };
+  await assert.rejects(caldav.changeCalendarEvent(racing, { eventId: added.id, title: "Again" }), /changed in the calendar meanwhile/u);
+  await assert.rejects(caldav.changeCalendarEvent(key, { eventId: `${added.id}#20300304T130000Z`, title: "One date" }), /one date of a repeating event/u);
+
+  assert.deepEqual(await caldav.deleteCalendarEvent(key, { eventId: added.id }), { removed: true });
+  assert.equal(server.objects.has(added.id), false);
+  await assert.rejects(caldav.addCalendarEvent(key, { calendarId: FAMILY, title: "Meeting", start: "2030-03-04T12:00:00Z", attendees: ["kim@example.com"] }), /Invitations aren't sent/u);
+});
+
+test("CalDAV sends no notices, so the layer's watch is answered none", async () => {
+  assert.deepEqual(await caldav.watchCalendar(), { none: true });
+  assert.deepEqual(await caldav.stopWatching(), { stopped: true });
+});
+
+test("the bots read a calendar's events between two times, in the person's zone, with a repeating one's dates", async () => {
+  const { key, server } = account();
+  server.put("/cal/pat/family/b.ics", ics("b", ["DTSTART:20300304T150000Z", "DTEND:20300304T160000Z", "RRULE:FREQ=WEEKLY;COUNT=3", "SUMMARY:Swim"]));
+  const { events, timeZone } = await caldav.calendarEvents(key, { from: "2030-03-01T00:00", to: "2030-03-15T00:00", timeZone: "Europe/London" });
+  assert.equal(timeZone, "Europe/London");
+  assert.deepEqual(events.map((event) => [event.title, event.start, event.calendar, Boolean(event.repeats)]), [
+    ["Swim", "2030-03-04T15:00+00:00", "Family", true],
+    ["Swim", "2030-03-11T15:00+00:00", "Family", true]
+  ]);
+});
