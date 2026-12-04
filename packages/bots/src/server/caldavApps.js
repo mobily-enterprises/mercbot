@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import ICAL from "ical.js";
-import { calendarMultiGet, createObject, deleteObject, fetchCalendarObjects, fetchCalendars, syncCollection, updateObject } from "tsdav";
+import { calendarMultiGet, createObject, deleteObject, fetchCalendarObjects, fetchCalendars, updateObject } from "tsdav";
 import { ConnectedAppError, localTime, zoned } from "./connectedApps.js";
+import { headersOf, ownAddress, syncPage, textOf } from "./davCommon.js";
 import { calendarIncomplete } from "./googleApps.js";
 
 // A CalDAV calendar (iCloud, Fastmail, Nextcloud and any server speaking the standard, plan item 12), answering what the
@@ -20,22 +21,8 @@ const PAGE = 25;
 const PAGE_MOST = 50;
 const SHOWN = 250;
 
-const headersOf = (key, extra = {}) => ({ authorization: key.token, ...extra });
-
-/** An address of the account's own server, or a refusal: never the password sent anywhere else. */
-function own(key, address) {
-  const home = new URL(String(key.api || ""));
-  let url;
-  try {
-    url = new URL(String(address || ""), home);
-  } catch {
-    url = null;
-  }
-  if (!url || url.origin !== home.origin) {
-    throw new ConnectedAppError("That isn't a calendar or an event of this CalDAV account: list its calendars, and use the ids they give.");
-  }
-  return url.href;
-}
+/** An address of the account's own server, or a refusal (davCommon.js). */
+const own = (key, address) => ownAddress(key, address, "a calendar or an event", "CalDAV");
 
 /** An occurrence's id: its object's address, and for one of a repeating event's, its original start. */
 const seriesOf = (eventId) => String(eventId).split("#")[0];
@@ -85,9 +72,6 @@ const spanFrom = (now = Date.now()) => ({
   to: new Date(now + SPAN.aheadDays * DAY_MS).toISOString()
 });
 
-/** The text of a DAV property as tsdav parses it: a string, or `{ _text }`. */
-const textOf = (value) => (typeof value === "string" ? value : value?._text ?? value?._cdata ?? "");
-
 /** One object of the account's server: its text and version, or null when it's gone. */
 async function objectOf(key, href) {
   const response = await key.fetch(own(key, href), { method: "GET", headers: headersOf(key) });
@@ -121,23 +105,11 @@ export async function listCalendars(key) {
 export async function calendarChanges(key, { calendarId, syncToken = "", pageToken = "", pageSize = PAGE }) {
   const url = own(key, calendarId);
   const size = Math.min(Math.max(Number(pageSize) || PAGE, 1), PAGE_MOST);
-  const since = syncToken || undefined;
-  const answers = await syncCollection({ url, props: { "d:getetag": {} }, syncLevel: 1, syncToken: since, headers: headersOf(key), fetch: key.fetch });
-  // A refusal of the token answers for the collection itself; an object gone since it answers 404 for its own address.
-  const refused = answers.length === 1 && answers[0].status >= 400 && (!answers[0].href || own(key, answers[0].href) === url);
-  if (syncToken && refused) return { expired: true, events: [], nextPageToken: "", syncToken: "" };
-  if (refused) throw new ConnectedAppError(`The CalDAV server answered ${answers[0].status} reading the calendar's changes.`);
-  const cut = pageToken.lastIndexOf("|");
-  const firstToken = pageToken ? pageToken.slice(0, cut) : textOf(answers[0]?.raw?.multistatus?.syncToken);
-  const offset = pageToken ? Number(pageToken.slice(cut + 1)) : 0;
-  const members = answers
-    .filter((answer) => answer.href && own(key, answer.href) !== url)
-    .map((answer) => ({ href: own(key, answer.href), gone: answer.status === 404, etag: textOf(answer.props?.getetag) }))
-    .sort((a, b) => a.href.localeCompare(b.href));
-  const page = members.slice(offset, offset + size);
+  const page = await syncPage(key, url, { syncToken, pageToken, size, own: (address) => own(key, address), service: "CalDAV" });
+  if (page.expired) return { expired: true, events: [], nextPageToken: "", syncToken: "" };
   const span = spanFrom();
-  const events = page.filter((member) => member.gone).map((member) => ({ id: member.href, cancelled: true, series: member.href, etag: "", span }));
-  const wanted = page.filter((member) => !member.gone).map((member) => member.href);
+  const events = page.members.filter((member) => member.gone).map((member) => ({ id: member.href, cancelled: true, series: member.href, etag: "", span }));
+  const wanted = page.members.filter((member) => !member.gone).map((member) => member.href);
   if (wanted.length) {
     const read = await calendarMultiGet({
       url,
@@ -152,8 +124,7 @@ export async function calendarChanges(key, { calendarId, syncToken = "", pageTok
       if (data) events.push(...eventsOf(own(key, object.href), textOf(object.props?.getetag), data, span));
     }
   }
-  const more = offset + size < members.length;
-  return { expired: false, events, nextPageToken: more ? `${firstToken}|${offset + size}` : "", syncToken: more ? "" : firstToken };
+  return { expired: false, events, nextPageToken: page.nextPageToken, syncToken: page.syncToken };
 }
 
 /** A calendar's events between two local times, as the bots' calendar tools read Google's, with its occurrences. */

@@ -96,6 +96,15 @@ describe("the Address books part", () => {
     unmount();
   });
 
+  it("shows a CardDAV account's address books, and connects CardDAV when it can't be reached", async () => {
+    const book = { ...WORK, provider: "CardDAV", account: "CardDAV: pat at dav.example", id: "https://dav.example/cal/pat/contacts/" };
+    const { state, unmount } = await part({ listed: () => ({ books: [book], problems: [{ provider: "CardDAV", problem: "CardDAV isn't connected" }] }) });
+    expect(state().accounts.map((group) => [group.provider, group.account])).toEqual([["CardDAV", "CardDAV: pat at dav.example"]]);
+    state().connect("CardDAV");
+    expect(opened.at(-1)).toEqual(["/connect", "carddav"]);
+    unmount();
+  });
+
   it("names a provider it can't reach, with the way to connect it, and asks nothing on a draft", async () => {
     const { state, unmount } = await part({ listed: () => ({ books: [], problems: [{ provider: "Outlook", problem: "There's no connected contacts account." }] }) });
     state().connect("Outlook");

@@ -1,4 +1,4 @@
-import { linkedWhere, why } from "./calendarSync.js";
+import { ALWAYS_OFFERED, linkedWhere, why } from "./calendarSync.js";
 import { NOT_ALLOWED } from "./scriptConnected.js";
 
 // The contacts layer (D-249): address books of a home's Google and Outlook accounts read into the home's shared contacts
@@ -11,7 +11,7 @@ import { NOT_ALLOWED } from "./scriptConnected.js";
 // from Outlook but its name. A page's contacts are read and written together: a few calls a page, never a call a contact.
 
 /** An address book's provider, by the `provider` its record keeps, as the connected app it is. */
-export const CONTACT_PROVIDERS = Object.freeze({ Google: "google-contacts", Outlook: "outlook" });
+export const CONTACT_PROVIDERS = Object.freeze({ Google: "google-contacts", Outlook: "outlook", CardDAV: "carddav" });
 /** The provider names an address book is linked by. */
 export const LINKED_BOOKS = Object.freeze(Object.keys(CONTACT_PROVIDERS));
 
@@ -213,7 +213,9 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
     for (const provider of LINKED_BOOKS) {
       const answer = await ask({ provider, account: "" }, "contacts_info", { action: "books" });
       if (!answer || answer.error) {
-        problems.push({ provider, problem: why(answer), notAllowed: answer?.code === NOT_ALLOWED });
+        // Google and Outlook are always offered; CardDAV once a home's owner or admin allows it for the app (as CalDAV).
+        const unasked = answer?.code === NOT_ALLOWED && !ALWAYS_OFFERED.includes(provider);
+        if (!unasked) problems.push({ provider, problem: why(answer), notAllowed: answer?.code === NOT_ALLOWED });
         continue;
       }
       for (const { account, books: found = [] } of answer.accounts || []) {

@@ -49,7 +49,7 @@ test("bots use the home's data; the Builder drafts apps", async (context) => {
   const builder = toolsOf(asBuilder);
 
   await context.test("other bots get no Builder tools, and no tool publishes or deletes", async () => {
-    assert.deepEqual(Object.keys(plain).sort(), ["dataAttachFile", "dataChangeMany", "dataCreate", "dataExport", "dataImport", "dataMarkObsolete", "dataQuery", "dataTables", "dataUpdate", "tableEnsure", "tableExtend", "tableFieldAdd", "viewGet", "viewList", "viewSave", "watchCreate", "watchList", "watchPause", "watchRemove", "watchResume"], "no Builder tools for other bots");
+    assert.deepEqual(Object.keys(plain).sort(), ["calendarsLink", "dataAttachFile", "dataChangeMany", "dataCreate", "dataExport", "dataImport", "dataMarkObsolete", "dataQuery", "dataTables", "dataUpdate", "tableEnsure", "tableExtend", "tableFieldAdd", "viewGet", "viewList", "viewSave", "watchCreate", "watchList", "watchPause", "watchRemove", "watchResume"], "no Builder tools for other bots");
     assert.ok(!Object.keys(builder).some((name) => /publish|delete/iu.test(name)), "no tool publishes or deletes");
   });
 

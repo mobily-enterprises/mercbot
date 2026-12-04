@@ -177,6 +177,10 @@ linked, and the layer itself uses `calendar_info`'s changes, watch and stop.
 Fastmail, Nextcloud or other CalDAV account, only at its own server's addresses; invitations and one date of a repeating
 event are done in the person's calendar app, said in words.
 
+**CardDAV contacts** (D-259): `carddavApps.js` answers `find_contact`, `contacts_info` and `contact_change` for an
+iCloud, Fastmail, Nextcloud or other CardDAV account; with CalDAV it shares `davCommon.js` (the own-server check and the
+paged sync).
+
 **Email from any provider** (D-257): `imapApps.js` is a third mail provider beside Gmail and Outlook in `MAIL`, over
 IMAP and SMTP through `@local/account/mail-servers`: ids `<uid>@<folder>`, labels as folders (deleted only while
 empty), drafts in Drafts, sending through the person's own server with a copy in Sent (Gmail keeps its own), sorting as

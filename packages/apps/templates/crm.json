@@ -208,7 +208,7 @@
             "search": "Find a contact",
             "empty": "No contacts yet: add one with the button.",
             "chip": {
-              "value": "=row.comes_from.startsWith(\"Google\") ? \"Google\" : (row.comes_from.startsWith(\"Outlook\") ? \"Outlook\" : \"\")",
+              "value": "=row.comes_from.startsWith(\"Google\") ? \"Google\" : (row.comes_from.startsWith(\"Outlook\") ? \"Outlook\" : (row.comes_from.startsWith(\"CardDAV\") ? \"CardDAV\" : \"\"))",
               "tone": "neutral"
             }
           }

@@ -156,7 +156,9 @@ test("the picker lists each account's books with how a linked one's reading stan
   });
   const answers = {
     Google: { accounts: [{ account: GOOGLE.account, books: [{ id: "contactGroups/myContacts", name: "My Contacts", count: 120, primary: true }, { id: "contactGroups/work", name: "Work", count: 12, primary: false }] }] },
-    Outlook: { error: "There's no connected contacts account." }
+    Outlook: { error: "There's no connected contacts account." },
+    // CardDAV is offered once the app may use it: until then its refusal is no problem to name.
+    CardDAV: { error: "this app may not use carddav", code: "apps_connected_not_allowed" }
   };
   const sync = createContactsSync({ schedule: SCHEDULE, rec, ask: (book, action, input) => (input.action === "books" ? answers[book.provider] : ask(book, action, input)), budget: { pages: 1, pageSize: 50 }, now: NOW });
   const { book } = await sync.link({ ...GOOGLE, externalId: "contactGroups/work", name: "Work" });

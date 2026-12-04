@@ -3,6 +3,7 @@ import { z } from "zod";
 import { connectedKey } from "./connectedApps.js";
 import { eventMessage } from "./eventMessage.js";
 import { inputOnce } from "./toolInputs.js";
+import * as carddav from "./carddavApps.js";
 import * as google from "./googleApps.js";
 import * as microsoft from "./microsoftApps.js";
 
@@ -12,7 +13,7 @@ import * as microsoft from "./microsoftApps.js";
 // contacts changes Google's or Outlook's too; a bot may also use them for the person's own address book. Nothing goes to
 // anyone else, so a test copy makes them too. Only the fields the layer keeps (first email, phone, organisation,
 // address) change; the rest the person keeps there stays.
-const CONTACT_APPS = { "google-contacts": google, outlook: microsoft };
+const CONTACT_APPS = { "google-contacts": google, outlook: microsoft, carddav };
 const NAME = "contacts";
 
 const who = (args) => args.changes?.name || [args.changes?.firstName, args.changes?.lastName].filter(Boolean).join(" ") || args.contact || "a contact";

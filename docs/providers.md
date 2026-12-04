@@ -74,6 +74,9 @@ organisation, role, address, birthday }`, `emails` and `phones` lists (the layer
 a name (the layer finds or adds the home's organisation), `birthday` `YYYY-MM-DD` or "". A contact deleted, or no longer
 in the book, comes `removed: true`.
 
+CardDAV (`carddavApps.js`, D-259) answers the same: address books from the account's home, changes by WebDAV sync
+paged as CalDAV's are (`davCommon.js` `syncPage`), vCards read and written with ical.js, a change written with If-Match.
+
 **Writing.** `changes` holds only the fields being changed, by these names: `name`, `firstName`, `lastName`, `email`,
 `phone`, `organisation` (a name), `role`, `address`, `birthday` ("" clears one). A provider changes exactly those and
 keeps what the person has there that the home doesn't: other emails and phones stay, the new one first.

@@ -1,0 +1,64 @@
+import { syncCollection } from "tsdav";
+import { ConnectedAppError } from "./connectedApps.js";
+
+// What CalDAV and CardDAV providers share (caldavApps.js, carddavApps.js, plan item 12): the account's key (HTTP Basic
+// and its home, davCredentials.js), the rule that every address used is the home's origin (an app's script passes ids
+// back, so one pointing anywhere else is refused before the password is sent with it), and WebDAV sync (RFC 6578) a
+// page at a time.
+
+export const headersOf = (key, extra = {}) => ({ authorization: key.token, ...extra });
+
+/** The text of a DAV property as tsdav parses it: a string, or `{ _text }`. */
+export const textOf = (value) => (typeof value === "string" ? value : value?._text ?? value?._cdata ?? "");
+
+/**
+ * An address of the account's own server, or a refusal naming what it was meant to be: never the password sent anywhere
+ * else.
+ * @param {{ api: string }} key
+ * @param {string} address
+ * @param {string} what "a calendar or an event", "an address book or a contact"
+ * @param {string} service "CalDAV", "CardDAV"
+ */
+export function ownAddress(key, address, what, service) {
+  const home = new URL(String(key.api || ""));
+  let url;
+  try {
+    url = new URL(String(address || ""), home);
+  } catch {
+    url = null;
+  }
+  if (!url || url.origin !== home.origin) throw new ConnectedAppError(`That isn't ${what} of this ${service} account: list them, and use the ids they give.`);
+  return url.href;
+}
+
+/**
+ * One page of a collection's changes (RFC 6578): from `syncToken`, or every member without one. The list of changes is
+ * read again from the same token on each page and sliced by offset, so the token kept at the end is the first page's
+ * and nothing changed meanwhile is lost (a member changed twice just comes twice). A refusal of the token answers for
+ * the collection itself, a member gone since it 404 for its own address. Answers `{ expired }`, or the page's members
+ * (`{ href, gone, etag }`, sorted by address) with `nextPageToken` and `syncToken` as Google's changes answer them.
+ * @param {{ token: string, fetch: typeof fetch, api: string }} key
+ * @param {string} url the collection's own address, already checked
+ * @param {{ syncToken?: string, pageToken?: string, size: number, own: (address: string) => string, service: string }} read
+ */
+export async function syncPage(key, url, { syncToken = "", pageToken = "", size, own, service }) {
+  const since = syncToken || undefined;
+  const answers = await syncCollection({ url, props: { "d:getetag": {} }, syncLevel: 1, syncToken: since, headers: headersOf(key), fetch: key.fetch });
+  const refused = answers.length === 1 && answers[0].status >= 400 && (!answers[0].href || own(answers[0].href) === url);
+  if (syncToken && refused) return { expired: true };
+  if (refused) throw new ConnectedAppError(`The ${service} server answered ${answers[0].status} reading the changes.`);
+  const cut = pageToken.lastIndexOf("|");
+  const firstToken = pageToken ? pageToken.slice(0, cut) : textOf(answers[0]?.raw?.multistatus?.syncToken);
+  const offset = pageToken ? Number(pageToken.slice(cut + 1)) : 0;
+  const members = answers
+    .filter((answer) => answer.href && own(answer.href) !== url)
+    .map((answer) => ({ href: own(answer.href), gone: answer.status === 404, etag: textOf(answer.props?.getetag) }))
+    .sort((a, b) => a.href.localeCompare(b.href));
+  const more = offset + size < members.length;
+  return {
+    expired: false,
+    members: members.slice(offset, offset + size),
+    nextPageToken: more ? `${firstToken}|${offset + size}` : "",
+    syncToken: more ? "" : firstToken
+  };
+}

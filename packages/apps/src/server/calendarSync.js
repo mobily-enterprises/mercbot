@@ -25,7 +25,7 @@ const LINKED_CALENDARS = linkedWhere(LINKED);
  * The providers every app's calendars are offered from, whose refusal is always said; CalDAV is offered once a home's
  * owner or admin allows it for the app (most homes never use it, so its refusal would only be noise).
  */
-const ALWAYS_OFFERED = Object.freeze(["Google", "Outlook"]);
+export const ALWAYS_OFFERED = Object.freeze(["Google", "Outlook"]);
 /** The most occurrences of one repeating event read in, and the span they're read for (servers keeping it as one object). */
 const SERIES_MOST = 100;
 

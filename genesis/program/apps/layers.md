@@ -45,7 +45,8 @@ linked calendar and book is the home's: everyone in it sees its events and conta
 - Bots (D-255): AppsFeature's `layers`: `stateLine(options)` names the linked calendars and books in every bot's state
   note; `calendarChoices` and `linkCalendar` back the bots' `calendars_link` tool.
 - Providers answer the interface in `docs/providers.md`: Google, Outlook and CalDAV calendars (D-258; a repeating
-  CalDAV event as its occurrences, closed by series within the span read), Google and Outlook address books.
+  CalDAV event as its occurrences, closed by series within the span read), Google, Outlook and CardDAV address books
+  (D-259); a provider other than Google and Outlook is offered in an app only once its owners allow it.
 - A layer reaches a provider only through the bots' connected apps, as the person who linked it; never with a key of
   its own, and never for a fenced visitor.
 - A sync reads at most a few pages per turn, so a big calendar or book comes in over several turns; one link's failure
@@ -57,5 +58,5 @@ linked calendar and book is the home's: everyone in it sees its events and conta
 - `tests/server/calendarSync.test.js`, `tests/server/contactsSync.test.js`
 - `tests/server/appsCalendarLayer.integration.test.js`, `tests/server/appsContactsLayer.integration.test.js`
 - `tests/server/appsCalendarTemplate.integration.test.js`, `tests/server/appsLayerSchedule.integration.test.js`
-- `tests/server/appsHomeLayers.integration.test.js`, `tests/server/layerTools.test.js`, `tests/server/caldavApps.test.js`
+- `tests/server/appsHomeLayers.integration.test.js`, `tests/server/layerTools.test.js`, `tests/server/caldavApps.test.js`, `tests/server/carddavApps.test.js`
 - `tests/client/appAddressBooks.vitest.js`

@@ -130,7 +130,7 @@
             ],
             "empty": "No one yet: add the people you know.",
             "chip": {
-              "value": "=row.comes_from.startsWith(\"Google\") ? \"Google\" : (row.comes_from.startsWith(\"Outlook\") ? \"Outlook\" : \"\")",
+              "value": "=row.comes_from.startsWith(\"Google\") ? \"Google\" : (row.comes_from.startsWith(\"Outlook\") ? \"Outlook\" : (row.comes_from.startsWith(\"CardDAV\") ? \"CardDAV\" : \"\"))",
               "tone": "neutral"
             }
           },

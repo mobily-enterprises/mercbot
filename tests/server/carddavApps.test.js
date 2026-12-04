@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import * as carddav from "../../packages/bots/src/server/carddavApps.js";
+import { DAV_HOME, fakeDav } from "../support/fakeDav.mjs";
+
+// A CardDAV address book (plan item 12) answering what the contacts layer and the bots' contact tools ask of Google's,
+// against a stand-in server (fakeDav.mjs): its address books, their contacts a page at a time by WebDAV sync, a contact
+// changed only in the fields asked (the rest the person keeps there staying, the new email first), added, removed and
+// found by name; never an address of another server.
+
+const BOOK = `${DAV_HOME}contacts/`;
+const vcard = (uid, lines) => ["BEGIN:VCARD", "VERSION:3.0", `UID:${uid}`, ...lines, "END:VCARD", ""].join("\r\n");
+const KIM = vcard("kim", ["FN:Kim Broker", "N:Broker;Kim;;;", "EMAIL;TYPE=WORK:kim@brokers.example", "EMAIL:kim@home.example", "TEL;TYPE=CELL:+44 7700 900123",
+  "ORG:Brokers Ltd;Sales", "TITLE:Partner", "ADR;TYPE=WORK:;;1 High St;London;;EC1;UK", "BDAY:1980-05-04", "NOTE:keep me"]);
+
+function account() {
+  const server = fakeDav({ calendars: [], books: [{ path: "contacts/", name: "Contacts" }, { path: "work/", name: "Work" }] });
+  return { server, key: { token: "Basic cGF0OmFwcA==", fetch: server.fetch, api: DAV_HOME } };
+}
+
+test("a CardDAV account's address books are its home's, by their addresses, the first its main one", async () => {
+  const { key } = account();
+  assert.deepEqual(await carddav.addressBooks(key), [
+    { id: BOOK, name: "Contacts", count: null, primary: true },
+    { id: `${DAV_HOME}work/`, name: "Work", count: null, primary: false }
+  ]);
+  await assert.rejects(carddav.contactChanges(key, { bookId: "https://evil.example/book/" }), /isn't an address book or a contact of this CardDAV account/u);
+});
+
+test("an address book's contacts come a page at a time, as the layer reads them; a gone one is removed", async () => {
+  const { key, server } = account();
+  server.put("/cal/pat/contacts/kim.vcf", KIM);
+  server.put("/cal/pat/contacts/sam.vcf", vcard("sam", ["FN:Sam Lee", "N:Lee;Sam;;;"]));
+  const first = await carddav.contactChanges(key, { bookId: BOOK, pageSize: 1 });
+  assert.deepEqual([first.nextPageToken, first.syncToken], ["tok-1|1", ""]);
+  const [kim] = first.contacts;
+  assert.deepEqual(kim, {
+    id: `${BOOK}kim.vcf`, etag: server.objects.get(`${BOOK}kim.vcf`).etag, removed: false, name: "Kim Broker", firstName: "Kim", lastName: "Broker",
+    emails: ["kim@brokers.example", "kim@home.example"], phones: ["+44 7700 900123"], organisation: "Brokers Ltd", role: "Partner",
+    address: "1 High St, London, EC1, UK", birthday: "1980-05-04"
+  });
+  const second = await carddav.contactChanges(key, { bookId: BOOK, pageToken: first.nextPageToken, pageSize: 1 });
+  assert.deepEqual([second.contacts.map((contact) => contact.name), second.syncToken], [["Sam Lee"], "tok-1"]);
+
+  server.state.changes = [{ href: `${BOOK}sam.vcf`, gone: true }];
+  assert.deepEqual((await carddav.contactChanges(key, { bookId: BOOK, syncToken: "tok-1" })).contacts, [{ id: `${BOOK}sam.vcf`, etag: "", removed: true }]);
+  server.state.refuseToken = "tok-0";
+  assert.deepEqual(await carddav.contactChanges(key, { bookId: BOOK, syncToken: "tok-0" }), { expired: true, contacts: [], nextPageToken: "", syncToken: "" });
+});
+
+test("a contact changes only in the fields asked: the new email first, the other kept, the person's own notes untouched", async () => {
+  const { key, server } = account();
+  const etag = server.put("/cal/pat/contacts/kim.vcf", KIM);
+  const changed = await carddav.updateContact(key, { contactId: `${BOOK}kim.vcf`, changes: { email: "kim@new.example", role: "", organisation: "Shipping Co" } });
+  assert.deepEqual([changed.emails, changed.role, changed.organisation, changed.phones], [["kim@new.example", "kim@home.example"], "", "Shipping Co", ["+44 7700 900123"]]);
+  assert.equal(server.asked.at(-1).ifMatch, etag);
+  const stored = server.objects.get(`${BOOK}kim.vcf`).data;
+  assert.match(stored, /NOTE:keep me/u);
+  assert.doesNotMatch(stored, /TITLE:/u);
+
+  const fetch = key.fetch;
+  const racing = { ...key, fetch: async (url, init = {}) => (init.method === "PUT" ? new Response("", { status: 412 }) : fetch(url, init)) };
+  await assert.rejects(carddav.updateContact(racing, { contactId: `${BOOK}kim.vcf`, changes: { role: "Boss" } }), /changed in the address book meanwhile/u);
+});
+
+test("a contact is added to an address book, found by name, and removed", async () => {
+  const { key, server } = account();
+  const made = await carddav.createContact(key, { bookId: `${DAV_HOME}work/`, changes: { firstName: "Ada", lastName: "Lovelace", email: "ada@engines.example", phone: "+44 20 7946 0000" } });
+  assert.match(made.id, new RegExp(`^${DAV_HOME}work/[0-9a-f-]{36}\\.vcf$`, "u"));
+  assert.deepEqual([made.name, made.firstName, made.lastName, made.emails, made.phones], ["Ada Lovelace", "Ada", "Lovelace", ["ada@engines.example"], ["+44 20 7946 0000"]]);
+  assert.deepEqual(await carddav.findContacts(key, "lovelace"), [{ name: "Ada Lovelace", emails: ["ada@engines.example"], phones: ["+44 20 7946 0000"] }]);
+  assert.deepEqual(await carddav.deleteContact(key, { contactId: made.id }), { id: made.id, removed: true });
+  assert.equal(server.objects.has(made.id), false);
+});

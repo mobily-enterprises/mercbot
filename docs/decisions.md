@@ -9165,3 +9165,22 @@ closed within its span, an older occurrence kept, a removed series, no notices w
 once allowed), `appsCatalog.integration.test.js` (a choice added, the home's own kept, a record's value kept) and
 `appCalendars.vitest.js` (a CalDAV account and its Connect), each failing with its rule removed.
 
+## D-259 — CardDAV address books as a provider of the contacts layer and the bots' contact tools (2026-12-04)
+*Plan item 12, its CardDAV part, beside D-258's CalDAV.*
+
+- **Sign-in:** the `carddav` credentials kind (`davCredentials.js`, the address book home kept); the Connect app
+  `carddav` with a setup guide (iCloud `contacts.icloud.com`, Fastmail `carddav.fastmail.com`, Nextcloud
+  `/remote.php/dav`; Google and Outlook pointed to their own connections), `servers: "dav"`.
+- **Provider** (`carddavApps.js`, in the contacts tools' maps): address books, changes a page at a time, a contact
+  changed only in the fields asked with the new email or phone first and the person's other fields kept (If-Match, a
+  412 said in words), added (If-None-Match), removed, and found by name (an addressbook-query text match). vCards are
+  read and written with ical.js (no new library). What CalDAV and CardDAV share moved to `davCommon.js`: the key's
+  headers, the own-server check and the paged sync.
+- **The layer and apps:** `CardDAV` joins `CONTACT_PROVIDERS` and the catalog's `address_books` choices; it's offered
+  in an app's Address books only once its owners allow it (`ALWAYS_OFFERED`, now shared with calendars); the Address
+  books part knows it; Contacts and CRM show `CardDAV` as a contact's source chip.
+
+Proved by `carddavApps.test.js` (the stand-in `fakeDav.mjs` now has address books), `contactsSync.test.js` (CardDAV not
+named until allowed), `appAddressBooks.vitest.js` and the catalogue check of both templates, each failing with its
+rule removed; `appsBotTools.integration.test.js`'s list of a bot's tools gains D-255's `calendarsLink`, which it lacked.
+

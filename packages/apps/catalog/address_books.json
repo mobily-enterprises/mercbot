@@ -20,7 +20,8 @@
       "choices": [
         "This app",
         "Google",
-        "Outlook"
+        "Outlook",
+        "CardDAV"
       ]
     },
     {

@@ -22,7 +22,8 @@ const runtime = inject(APP_SCREEN_KEY);
 
 const PROVIDERS = Object.freeze({
   Google: Object.freeze({ plugin: "google-contacts", name: "Google Contacts" }),
-  Outlook: Object.freeze({ plugin: "outlook", name: "Outlook" })
+  Outlook: Object.freeze({ plugin: "outlook", name: "Outlook" }),
+  CardDAV: Object.freeze({ plugin: "carddav", name: "CardDAV contacts" })
 });
 const title = computed(() => String(runtime.evaluate(props.node.title ?? "", {}) || "Your address books"));
 const live = computed(() => runtime.version !== "draft");

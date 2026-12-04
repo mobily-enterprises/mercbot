@@ -4,7 +4,7 @@ Your home's contacts are shared by every app that uses them: the **Contacts** an
 
 ## Before you start
 
-Connect the account the address book is in, from **Connect apps**: **Google Contacts** for Google, **Outlook** for Outlook. The app must also be allowed to use it: an owner or admin turns it on in the app's **Logic** tab, under **Connected apps its scripts may use**. If either is missing, the Address books list says so.
+Connect the account the address book is in, from **Connect apps**: **Google Contacts** for Google, **Outlook** for Outlook, **CardDAV contacts** for iCloud, Fastmail, Nextcloud or another CardDAV server. The app must also be allowed to use it: an owner or admin turns it on in the app's **Logic** tab, under **Connected apps its scripts may use**. If either is missing, the Address books list says so; a CardDAV address book shows in an app once **CardDAV contacts** is turned on there.
 
 ## Link an address book
 

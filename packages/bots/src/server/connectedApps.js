@@ -150,6 +150,7 @@ export const turnPerson = (call) => String(resolveAuditActorId(call?.context) ??
 const APP_NAMES = {
   gmail: "Gmail",
   caldav: "CalDAV",
+  carddav: "CardDAV",
   email: "Email",
   "google-calendar": "Google Calendar",
   "google-contacts": "Google Contacts",

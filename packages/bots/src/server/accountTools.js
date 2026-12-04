@@ -7,6 +7,7 @@ import { appCard } from "./botActions.js";
 import { buildCalendarTools } from "./calendarTools.js";
 import { ConnectedAppError, appBusy, busyAnswer, connectedKey, connectedKeys } from "./connectedApps.js";
 import * as github from "./githubApps.js";
+import * as carddav from "./carddavApps.js";
 import * as google from "./googleApps.js";
 import * as microsoft from "./microsoftApps.js";
 import { MAIL, buildMailTools } from "./mailTools.js";
@@ -17,7 +18,8 @@ import { SECRETS_HIDDEN, hiddenInEmail } from "./signInSecrets.js";
 import { buildContactTools } from "./contactTools.js";
 
 // Which code speaks to each contacts app (D-31).
-const CONTACTS = { "google-contacts": google, outlook: microsoft };
+// A CardDAV address book (iCloud, Fastmail, Nextcloud…) answers as Google's and Outlook's do (docs/providers.md).
+const CONTACTS = { "google-contacts": google, outlook: microsoft, carddav };
 
 /**
  * A document's text as simple HTML for Drive to turn into a Google Doc: "# " headings, "- "

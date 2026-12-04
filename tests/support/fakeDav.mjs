@@ -1,4 +1,4 @@
-// A stand-in for a CalDAV server, as the account's fetch reaches it: a calendar home with calendars, each holding
+// A stand-in for a CalDAV and CardDAV server, as the account's fetch reaches it: a calendar home with calendars, each holding
 // iCalendar objects with versions (etags), answering the requests tsdav makes (PROPFIND, REPORT sync-collection,
 // calendar-multiget and calendar-query) and the object reads and writes (GET, PUT with If-Match, DELETE), every request
 // kept. `changes` is what a sync-collection from a token answers: the objects changed or gone since it.
@@ -8,15 +8,15 @@ const MULTISTATUS = Object.freeze({ status: 207, headers: { "content-type": "app
 export const DAV_HOME = `${ORIGIN}/cal/pat/`;
 
 const xml = (responses, extra = "") => `<?xml version="1.0" encoding="utf-8"?>
-<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:a="http://apple.com/ns/ical/">${responses.join("")}${extra}</d:multistatus>`;
+<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:card="urn:ietf:params:xml:ns:carddav" xmlns:a="http://apple.com/ns/ical/">${responses.join("")}${extra}</d:multistatus>`;
 const response = (href, props, status = "HTTP/1.1 200 OK") =>
   `<d:response><d:href>${href}</d:href>${props === null ? `<d:status>${status}</d:status>` : `<d:propstat><d:prop>${props}</d:prop><d:status>${status}</d:status></d:propstat>`}</d:response>`;
 const escapeXml = (text) => String(text).replace(/&/gu, "&amp;").replace(/</gu, "&lt;");
 
 /**
- * @param {{ calendars?: Array<{ path: string, name: string, colour?: string, components?: string[] }> }} [options]
+ * @param {{ calendars?: Array<{ path: string, name: string, colour?: string, components?: string[] }>, books?: Array<{ path: string, name: string }> }} [options]
  */
-export function fakeDav({ calendars = [{ path: "family/", name: "Family", colour: "#0B8043FF" }] } = {}) {
+export function fakeDav({ calendars = [{ path: "family/", name: "Family", colour: "#0B8043FF" }], books = [] } = {}) {
   const asked = [];
   const objects = new Map();
   let version = 1;
@@ -40,7 +40,9 @@ export function fakeDav({ calendars = [{ path: "family/", name: "Family", colour
         `<d:resourcetype><d:collection/><c:calendar/></d:resourcetype><d:displayname>${calendar.name}</d:displayname>` +
           (calendar.colour ? `<a:calendar-color>${calendar.colour}</a:calendar-color>` : "") +
           `<c:supported-calendar-component-set>${(calendar.components || ["VEVENT"]).map((name) => `<c:comp name="${name}"/>`).join("")}</c:supported-calendar-component-set>`));
-      return new Response(xml([response("/cal/pat/", "<d:resourcetype><d:collection/></d:resourcetype>"), ...listed]), MULTISTATUS);
+      const addressBooks = books.map((book) => response(`/cal/pat/${book.path}`,
+        `<d:resourcetype><d:collection/><card:addressbook/></d:resourcetype><d:displayname>${book.name}</d:displayname>`));
+      return new Response(xml([response("/cal/pat/", "<d:resourcetype><d:collection/></d:resourcetype>"), ...listed, ...addressBooks]), MULTISTATUS);
     }
     if (method === "PROPFIND") return new Response(xml([response(path, "<d:supported-report-set/>")]), MULTISTATUS);
     if (method === "REPORT" && body.includes("sync-collection")) {
@@ -54,6 +56,18 @@ export function fakeDav({ calendars = [{ path: "family/", name: "Family", colour
         ? response(member.href.slice(ORIGIN.length), null, "HTTP/1.1 404 Not Found")
         : response(member.href.slice(ORIGIN.length), `<d:getetag>${objects.get(member.href)?.etag || ""}</d:getetag>`)));
       return new Response(xml(rows, `<d:sync-token>${state.token}</d:sync-token>`), MULTISTATUS);
+    }
+    if (method === "REPORT" && body.includes("addressbook-multiget")) {
+      const wanted = [...body.matchAll(/<d?:?href>([^<]+)</gu)].map((match) => new URL(match[1], ORIGIN).href);
+      const rows = wanted.filter((key) => objects.has(key)).map((key) =>
+        response(key.slice(ORIGIN.length), `<d:getetag>${objects.get(key).etag}</d:getetag><card:address-data>${escapeXml(objects.get(key).data)}</card:address-data>`));
+      return new Response(xml(rows), MULTISTATUS);
+    }
+    if (method === "REPORT" && body.includes("addressbook-query")) {
+      const words = (/<card:text-match[^>]*>([^<]*)</u.exec(body)?.[1] || "").toLowerCase();
+      const rows = [...objects.keys()].filter((key) => key.startsWith(href) && (/\nFN:([^\r\n]*)/u.exec(objects.get(key).data)?.[1] || "").toLowerCase().includes(words))
+        .map((key) => response(key.slice(ORIGIN.length), `<d:getetag>${objects.get(key).etag}</d:getetag><card:address-data>${escapeXml(objects.get(key).data)}</card:address-data>`));
+      return new Response(xml(rows), MULTISTATUS);
     }
     if (method === "REPORT" && body.includes("calendar-multiget")) {
       const wanted = [...body.matchAll(/<d?:?href>([^<]+)</gu)].map((match) => new URL(match[1], ORIGIN).href);
@@ -73,6 +87,7 @@ export function fakeDav({ calendars = [{ path: "family/", name: "Family", colour
       const current = objects.get(href);
       const ifMatch = new Headers(init.headers).get("if-match");
       if (ifMatch && current && current.etag !== ifMatch) return new Response("", { status: 412 });
+      if (new Headers(init.headers).get("if-none-match") === "*" && current) return new Response("", { status: 412 });
       const etag = put(path, body);
       return new Response(null, { status: current ? 204 : 201, headers: { etag } });
     }
