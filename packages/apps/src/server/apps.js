@@ -14,7 +14,7 @@ import { listedStored } from "../shared/visitorAccess.js";
 import { createAppVisitorAccess } from "./appVisitorAccess.js";
 import { homeIdOf } from "./callOptions.js";
 import { internalOnly } from "./appConnectedAccess.js";
-import { RegistryError, frozen, keepOwnerField, newId } from "./registry.js";
+import { RegistryError, frozen, keepLayerField, keepOwnerField, newId } from "./registry.js";
 import { asDrafted, createScriptDrafts } from "./scriptDrafts.js";
 import { versionGuide } from "./appBots.js";
 import { createBuilderOf } from "./appBuilder.js";
@@ -697,6 +697,7 @@ export function createApps({ resources, records, registry, anyapi, practices, no
         });
       }
       keepOwnerField(field, table); // a personal table's Whose stays (D-145)
+      keepLayerField(field, table); // a field a layer keeps stays (D-252)
       await appFields.patch(field.id, { obsoleteAt: new Date().toISOString() }, { ...txOptions, returning: "none" });
       if (table.titleFieldId === field.id) {
         // The next title is a stored text field: titles are looked for in the database.

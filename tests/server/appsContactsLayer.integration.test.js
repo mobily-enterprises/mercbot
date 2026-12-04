@@ -15,7 +15,7 @@ import { createLayerParts } from "../../packages/apps/src/server/layerParts.js";
 // appConnected.js's `run` does.
 
 const catalog = (key) => JSON.parse(readFileSync(new URL(`../../packages/apps/catalog/${key}.json`, import.meta.url), "utf8"));
-const CONTACT_FIELDS = ["name", "first_name", "last_name", "email", "phone", "organisation", "role", "address", "birthday"];
+const CONTACT_FIELDS = ["name", "first_name", "last_name", "email", "phone", "organisation", "role", "address", "birthday", "notes"];
 const BOOK_SIZE = 200;
 const person = (index) => ({
   id: `people/c${index}`,
@@ -140,6 +140,24 @@ test("the Address books part reads a whole address book into the home's contacts
   assert.equal(google.asked.at(-1).input.syncToken, "s1");
   assert.ok(!(await all("address_books"))[0].problem, "read with nothing new");
   await assert.rejects(ask("delete"), { statusCode: 400, code: "apps_address_books_ask" });
+
+  // The layer's locks (D-252): the fields it keeps are never removed or renamed, and on a contact of a linked book they
+  // change only through the layer, whoever writes; its other fields, and the home's own contacts, change freely.
+  const field = (key) => tables.find((table) => table.key === "contacts").fields.find((entry) => entry.key === key);
+  await assert.rejects(apps.removeField(owner, field("email").id, options), { statusCode: 409, code: "apps_field_layer_kept" });
+  await assert.rejects(registry.renameField(owner, field("name").id, { key: "full_name" }, options), { code: "apps_field_layer_kept" });
+  assert.equal((await registry.renameField(owner, field("name").id, { label: "Full name" }, options)).label, "Full name", "its words may change");
+  const synced = contacts.find((contact) => contact.name === "Person 3");
+  const ours = contacts.find((contact) => contact.name === "Person Seven (from the fair)");
+  const locked = { statusCode: 409, code: "apps_layer_locked", message: "This contact comes from Google Contacts: change it there, and it changes here." };
+  await assert.rejects(gate.update(ctx, "contacts", synced.id, { phone: "+34 600" }), locked);
+  await assert.rejects(gate.updateMany(ctx, "contacts", [{ id: ours.id, values: { name: "Seven" } }, { id: synced.id, values: { name: "Three" } }]), locked);
+  await assert.rejects(gate.markObsolete(ctx, "contacts", synced.id), locked);
+  await assert.rejects(gate.markObsoleteMany(ctx, "contacts", [synced.id]), locked);
+  await gate.update(ctx, "contacts", synced.id, { notes: "Met at the fair" });
+  await gate.update(ctx, "contacts", ours.id, { name: "Seven" });
+  assert.deepEqual((await all("contacts")).filter((contact) => [synced.id, ours.id].includes(contact.id)).map((contact) => [contact.name, contact.phone ?? "", contact.notes]).sort(),
+    [["Person 3", "", "Met at the fair"], ["Seven", "", null]]);
   // An app its owners haven't let use Outlook hears so, as not allowed, and the part says who allows it.
   await knex("apps").where({ id: app.id }).update({ connected_access: JSON.stringify(["google-contacts"]) });
   assert.deepEqual((await ask("available")).problems.map((problem) => [problem.provider, problem.notAllowed]), [["Outlook", true]]);

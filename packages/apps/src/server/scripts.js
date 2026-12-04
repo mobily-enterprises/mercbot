@@ -467,9 +467,10 @@ export function createScripts({
     const tableFor = async (key) => (await gate.tableFor(String(key), ctx.options)).table;
     const groupedQuery = groupedQueryFor(ctx, row, tableFor);
     const webhookCall = webhooks.forRun(ctx, row, tableFor);
-    // The home's layers (D-246, D-249): calendars' record calls are the run's own, address books' have their own allowance.
-    const hostWith = (data) => realHost(ctx, { ...limits, data }, row);
-    const layerCall = layers.forRun({ ctx, limits, row, call: (...args) => call(...args), hostWith, webhookCall, personOfRun });
+    // The home's layers (D-246, D-249): their record calls are the layer's (`layer`, which its locks let through, D-252),
+    // with an allowance of their own.
+    const hostWith = (data) => realHost({ ...ctx, layer: true }, { ...limits, data }, row);
+    const layerCall = layers.forRun({ ctx, limits, row, hostWith, webhookCall, personOfRun });
     const call = async (group, name, args) => {
       const refusal = ctx.readOnly ? readOnlyRefusal(group, name, args) : null;
       if (refusal) throw new Error(refusal);

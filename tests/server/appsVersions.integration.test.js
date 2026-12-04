@@ -13,10 +13,10 @@ test("an app's versions: drafts, publishing, restore and pins, each in turn on o
   const builder = { type: "bot", id: "1", name: "Builder" };
   const person = { type: "person", id: String(userId), name: "Owner" };
 
-  const contacts = await registry.createTable(builder, { key: "contacts", fields: [{ key: "name", type: "text" }, { key: "phone", type: "phone" }] }, options);
+  const contacts = await registry.createTable(builder, { key: "clients", fields: [{ key: "name", type: "text" }, { key: "phone", type: "phone" }] }, options);
   const definition = (column) => ({
     home: "list",
-    screens: { list: { data: { all: { from: "contacts", sort: "name" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Name", value: "=row.name" }, { label: "Phone", value: `=row.${column}` }], empty: "Nothing here yet." }] } }
+    screens: { list: { data: { all: { from: "clients", sort: "name" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Name", value: "=row.name" }, { label: "Phone", value: `=row.${column}` }], empty: "Nothing here yet." }] } }
   });
   let crm = null;
   let first = null;
@@ -29,7 +29,7 @@ test("an app's versions: drafts, publishing, restore and pins, each in turn on o
 
   await context.test("a broken draft is refused, saying why, and nothing is stored", async () => {
     const refused = await apps.saveDraft(builder, "our-crm", definition("fone"), "First try", options);
-    assert.deepEqual(refused.errors, [{ path: "screens.list.content[0].columns[1].value", message: 'contacts has no field "fone". Did you mean "phone"?' }]);
+    assert.deepEqual(refused.errors, [{ path: "screens.list.content[0].columns[1].value", message: 'clients has no field "fone". Did you mean "phone"?' }]);
     assert.equal((await apps.get("our-crm", {}, options)).version, null);
   });
 

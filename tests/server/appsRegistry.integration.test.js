@@ -61,8 +61,8 @@ test("tables and fields made on one server work on another", async (context) => 
   const actor = { type: "person", id: userId };
 
   const contacts = await a.registry.createTable(actor, {
-    key: "contacts",
-    label: "Contacts",
+    key: "clients",
+    label: "Clients",
     fields: [{ key: "name", type: "text", required: true }, { key: "email", type: "email" }, { key: "stage", type: "choice", choices: ["New", "Won"] }]
   }, options);
   const field = (key, table = contacts) => table.fields.find((entry) => entry.key === key).id;
@@ -70,7 +70,7 @@ test("tables and fields made on one server work on another", async (context) => 
 
   await context.test("a table's or field's key is refused when taken, malformed or one of the formulas' words", async () => {
     assert.equal(contacts.titleFieldId, field("name"));
-    await assert.rejects(a.registry.createTable(actor, { key: "contacts" }, options), { code: "apps_table_key_taken", message: 'There is already a table called "contacts".' });
+    await assert.rejects(a.registry.createTable(actor, { key: "clients" }, options), { code: "apps_table_key_taken", message: 'There is already a table called "clients".' });
     await assert.rejects(a.registry.createTable(actor, { key: "Bad Key!" }, options), {
       code: "apps_key_invalid",
       message: 'Table name "Bad Key!" must start with a letter and use only a–z, 0–9 and _ (up to 64).'
@@ -80,7 +80,7 @@ test("tables and fields made on one server work on another", async (context) => 
       await assert.rejects(a.registry.createTable(actor, { key: "notes", fields: [{ key: word, type: "text" }] }, options), { code: "apps_key_reserved" }, word);
     }
     await assert.rejects(a.registry.createTable(actor, { key: "package" }, options), { code: "apps_key_reserved" });
-    await assert.rejects(a.registry.addField(actor, "contacts", { key: "x", type: "choice" }, options), { code: "apps_choice_field_choices_missing", message: "A choice field needs at least one choice." });
+    await assert.rejects(a.registry.addField(actor, "clients", { key: "x", type: "choice" }, options), { code: "apps_choice_field_choices_missing", message: "A choice field needs at least one choice." });
   });
 
   await context.test("a server that has never seen a table builds its instance from the registry", async () => {
@@ -106,7 +106,7 @@ test("tables and fields made on one server work on another", async (context) => 
   });
 
   await context.test("a link field points to the table it names", async () => {
-    const deals = await a.registry.createTable(actor, { key: "deals", fields: [{ key: "title", type: "text" }, { key: "contact", type: "link", target: "contacts" }] }, options);
+    const deals = await a.registry.createTable(actor, { key: "deals", fields: [{ key: "title", type: "text" }, { key: "contact", type: "link", target: "clients" }] }, options);
     assert.equal(deals.fields.find((entry) => entry.key === "contact").options.target, contacts.id);
   });
 
@@ -137,7 +137,7 @@ test("each server keeps a home's tables until they change, and past a missed not
   // A server whose cached tables are never trusted without news: what a missed notice costs at most.
   const bounded = server(home, bus, { trustMs: 0 });
   const actor = { type: "person", id: userId };
-  const contacts = await a.registry.createTable(actor, { key: "contacts", fields: [{ key: "name", type: "text" }] }, options);
+  const contacts = await a.registry.createTable(actor, { key: "clients", fields: [{ key: "name", type: "text" }] }, options);
   const keysOn = async (one) => (await one.registry.loadTables(options))[0].fields.map((field) => field.key);
 
   // Read once, then from memory however often it's asked; nobody can change the shared copy.

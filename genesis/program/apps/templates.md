@@ -104,7 +104,7 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 - **Calendar (D-214, D-250):** events on the shared `events`, its calendars on the home's calendar layer (`calendars`,
   `calendar_events`, `calendar_notices`, D-246), with `cal_event_details` of its own. `change_event` and `remove_event`
   change a linked event in its Google or Outlook calendar first (`calendars.change`, `calendars.remove`); the rule
-  `linked_change_here` refuses any other change to it; `take_notices` and `catch_up` keep it in sync through the layer;
+  the data gate's layer locks (D-252) refuse any other change to it; `take_notices` and `catch_up` keep it in sync through the layer;
   its Calendars screen is the ready-made Calendars part. It comes with Planner.
 
 
@@ -285,9 +285,9 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   "Bring in your calendars" until one is linked. Change and Remove run `change_event` and `remove_event`, which call
   `calendars.change` and `calendars.remove`: a linked event changes in its Google or Outlook calendar first, and here
   only once it took it, a refusal or a change waiting for the person's yes leaving it as it was, with words saying why.
-  Its rule `linked_change_here` refuses any other change to a linked event's title, times, notes or status, naming
-  Google or Outlook; a script's changes go through. `take_notices` (watching `calendar_notices`) and `catch_up` (every
-  15 minutes) keep its linked calendars current; `events_shown` gives Today each event's calendar name and nearest
+  The data gate's layer locks (D-252) refuse any other change to a linked event's title, times, notes or status, naming
+  Google or Outlook; the layer's own changes go through. `take_notices` (watching `calendar_notices`) and `catch_up`
+  (every 15 minutes) keep its linked calendars current; `events_shown` gives Today each event's calendar name and nearest
   named colour, by the home's day, and `event_calendar` an event's page its calendar. An app on the old Calendar moves
   its calendars and links into the shared tables with the upgrade `calendar-layer`; the old `cal_calendars` and
   `cal_event_links` stay, as "Old calendars" and "Old linked events". It comes with Planner (D-212).

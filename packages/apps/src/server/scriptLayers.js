@@ -18,10 +18,13 @@ export function createScriptLayers({ connectedApps, webhooks }) {
 
   /**
    * One run's layers, as `(group, name, args)`.
-   * @param {object} run as scriptCalendars.js's, with `hostWith(data)`: a host of the run whose record calls have an
-   *   allowance of their own, made only when an address book is read (its contacts are many)
+   * @param {object} run as scriptCalendars.js's, with `hostWith(data)`: a host of the run as the layer (D-252), whose
+   *   record calls have an allowance of their own: the run's for calendars, more for address books (their contacts are
+   *   many); each made only when its layer is used
    */
-  function forRun({ ctx, limits, row, call, hostWith, webhookCall, personOfRun }) {
+  function forRun({ ctx, limits, row, hostWith, webhookCall, personOfRun }) {
+    let calendarRecords = null;
+    const call = (...args) => (calendarRecords ||= hostWith(limits.data))(...args);
     const calendarsCall = calendars.forRun({ ctx, limits, row, call, webhookCall, personOfRun });
     let bookRecords = null;
     const records = (...args) => (bookRecords ||= hostWith(BOOK_RECORDS))(...args);

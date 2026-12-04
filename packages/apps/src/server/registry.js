@@ -11,6 +11,7 @@ import { LIMITED_TYPES, PATTERN_TYPES, UNIQUE_TYPES, patternProblem } from "../s
 import { cleanValueOf } from "./validate.js";
 import { INDEXED_SLOTS, SLOTS } from "./schema.js";
 import { loadTables, toField } from "./tables.js";
+import { layerTableOf } from "./tableCatalog.js";
 
 // Tables and fields of a home (D-35). Ids are permanent; keys (what the Builder writes) and labels
 // (what people see) can change. Nothing is deleted: tables and fields are marked obsolete.
@@ -48,6 +49,20 @@ export function keepOwnerField(field, table) {
   if (field.options?.owner !== true) return;
   throw new RegistryError(409, `${field.label} says whose each ${table.label} record is, so it stays.`, {
     code: "apps_personal_owner_kept",
+    params: { field: field.label, table: table.label }
+  });
+}
+
+/**
+ * A field a layer keeps (D-252: an event's title and times, a contact's name and emails) is never removed or renamed, by
+ * any app or person: the layer fills it, and every app built on the table reads it.
+ */
+export function keepLayerField(field, table) {
+  const kept = layerTableOf(table.key);
+  if (!kept?.managed.includes(field.key)) return;
+  const layer = kept.layer === "calendars" ? "calendar" : "contacts";
+  throw new RegistryError(409, `${field.label} is kept by the ${layer} layer, so it can't be removed or renamed.`, {
+    code: "apps_field_layer_kept",
     params: { field: field.label, table: table.label }
   });
 }
@@ -537,6 +552,7 @@ export function createRegistry({ resources, anyapi, notices, trustMs = TRUST_MS 
       const changes = {};
       if (input?.key !== undefined) {
         const key = cleanKey(input.key, "Field name");
+        if (key !== record.key) keepLayerField(record, await liveTable(record.tableId, txOptions));
         if (key !== record.key && (await liveField(record.tableId, key, txOptions))) {
           throw new RegistryError(409, `That table already has a field "${key}".`, { code: "apps_field_rename_taken", params: { key } });
         }

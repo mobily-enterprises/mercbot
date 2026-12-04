@@ -8936,3 +8936,34 @@ reach nothing.*
   uploads do), noVNC's socket (it drives the socket itself from its first moment, with the computer's one-use ticket and
   the "binary" subprotocol), the service worker's and offline page's own fetches (plain files the server serves), and
   registering the service worker for web push and the offline page.
+
+## D-252 — Layer tables: the home's events and contacts are kept by their layer, and its fields are locked (2026-12-04)
+*The owner, 4 Dec 2026: "we create a way so that the layers *automatically* sync up with a table... an app should 'know'
+that a table is linked up with a layer... The CRM module would use that table as the base one and extend it as it sees
+fit -- the only requirement is that it doesn't delete or rename the fields handled by the layer... And they should be
+'locked' -- changing one of those will need to go through the layer api." Decided: one shared table per kind (`events`,
+`contacts`), which apps extend; "the fields handled by the layer would be locked"; the platform owns the sync, and apps
+can nudge it. Write-through, the platform's sync and nudging follow in their own steps.*
+
+- **Declared in the catalog.** `events.json` has `"layer": "calendars"` and `"managed"` (title, starts, ends, notes,
+  status); `contacts.json` `"layer": "contacts"` (name, first and last names, email, phone, organisation, role, address,
+  birthday). The catalog's check refuses an unknown layer, a managed field the table lacks, and managed fields without
+  a layer. `layerTableOf(key)` answers a home table's layer by its key: a home's `events` and `contacts` are the shared
+  ones.
+- **Never removed or renamed** (`registry.js` `keepLayerField`): removing a managed field (`apps.removeField`) or changing
+  its key (`renameField`) is refused, in words naming the layer (`apps_field_layer_kept`); its label may change, and every
+  other field, an app's own fields and its extension tables stay free.
+- **Locked on a linked record** (`layerLocks.js`, called by the data gate's update and put-away, single and many): a
+  change by anyone but the layer to a managed field of an event of a linked calendar, or a contact of a linked address
+  book, is refused in words naming Google or Outlook (`apps_layer_locked`), whoever writes: a form, the Data tab, a bot's
+  record tools, an app's script, an import. Its other fields, unlinked records, the home's own records and visitors'
+  own records change freely. A call's records are checked together, one read of their sources and one of their calendars
+  or books. The layer's own writes pass: the layers' record calls run as the layer (`ctx.layer`, scriptLayers.js).
+- **The Calendar app drops its own rule** (`linked_change_here`, D-214): the platform refuses the same change, in the
+  same words, for every app.
+
+Proved by `tableCatalog.test.js` (each broken declaration named), `appsContactsLayer.integration.test.js` (on the test
+database: a kept field can't be removed or renamed, its label can change; a linked contact's phone or name refused alike
+by update, updateMany, put away and putting away many, its notes and the home's own contact changed freely; the lock
+first seen letting a change through when it misread a link) and `appsCalendarTemplate.integration.test.js` (a person's
+and a bot's change to a linked event refused by the platform, after the app's rule went).

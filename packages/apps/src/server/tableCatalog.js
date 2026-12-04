@@ -7,6 +7,8 @@ import { RegistryError } from "./registry.js";
 // table needs the tables its links point to; the catalog is checked as the server starts, and a broken file stops it,
 // naming the problem. Read once; they're data.
 const folder = new URL("../../catalog/", import.meta.url);
+/** The layers a catalog table may be kept by (D-252). */
+const LAYERS = Object.freeze(["calendars", "contacts"]);
 
 /** Whether a field type is one tables have. */
 export const knownType = (type) => Object.hasOwn(STORAGE_TYPES, String(type));
@@ -66,6 +68,12 @@ export function catalogProblems(entries) {
       if (other && other !== entry.key) problems.push(`${at}: the name "${name}" is also "${other}"'s.`);
       names.set(name, entry.key);
     }
+    // A layer table (D-252): the layer that fills it is known, and every field it keeps is the table's own.
+    if (entry.layer !== undefined && !LAYERS.includes(entry.layer)) problems.push(`${at}: its layer "${entry.layer}" is none of ${LAYERS.join(", ")}.`);
+    for (const key of entry.managed || []) {
+      if (!fieldKeys.has(key)) problems.push(`${at}: its layer keeps field "${key}", which it lacks.`);
+    }
+    if ((entry.managed || []).length && entry.layer === undefined) problems.push(`${at}: it names fields a layer keeps, but no layer.`);
     for (const row of entry.seed || []) {
       for (const name of Object.keys(row).filter((name) => !fieldKeys.has(name))) problems.push(`${at}: a seed row names field "${name}", which it lacks.`);
     }
@@ -98,6 +106,16 @@ function loadCatalog() {
 
 /** The catalog, by key. */
 export const CATALOG = loadCatalog();
+
+/**
+ * A home's table the layer keeps fields of (D-252): the catalog's `events` (the calendar layer) and `contacts` (the contacts
+ * layer), by the home table's key. Answers `{ layer, managed }`, the managed fields' keys, or null.
+ * @param {string} tableKey
+ */
+export function layerTableOf(tableKey) {
+  const entry = CATALOG.get(String(tableKey));
+  return entry?.layer ? { layer: entry.layer, managed: entry.managed || [] } : null;
+}
 
 /**
  * The catalog table a name means, by its key, label or one of its aliases, singular or plural ("contact", "Tasks",

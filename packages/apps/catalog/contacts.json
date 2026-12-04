@@ -11,6 +11,18 @@
     "address book",
     "contact list"
   ],
+  "layer": "contacts",
+  "managed": [
+    "name",
+    "first_name",
+    "last_name",
+    "email",
+    "phone",
+    "organisation",
+    "role",
+    "address",
+    "birthday"
+  ],
   "fields": [
     {
       "key": "name",

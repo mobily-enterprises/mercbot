@@ -38,6 +38,10 @@ test("each kind of broken catalog file is named, table by table", () => {
     { ...base, key: "hens", label: "Hens", fields: [{ key: "egg", type: "link", target: "eggs" }] }
   ), ["Catalog tables need each other in a circle: eggs → hens → eggs."]);
   assert.deepEqual(problems(base, { ...base, key: "items", label: "Items", aliases: ["things"] }), ['Catalog table "items": the name "things" is also "things"\'s.']);
+  // A layer table (D-252): a layer there is, keeping fields the table has.
+  assert.deepEqual(problems({ ...base, layer: "mail", managed: ["name"] }), ['Catalog table "things": its layer "mail" is none of calendars, contacts.']);
+  assert.deepEqual(problems({ ...base, layer: "contacts", managed: ["name", "email"] }), ['Catalog table "things": its layer keeps field "email", which it lacks.']);
+  assert.deepEqual(problems({ ...base, managed: ["name"] }), ['Catalog table "things": it names fields a layer keeps, but no layer.']);
   assert.deepEqual(problems({ ...base, seed: [{ colour: "red" }] }), ['Catalog table "things": a seed row names field "colour", which it lacks.']);
   assert.deepEqual(problems({ ...base, fields: [{ key: "name", type: "text" }, { key: "name", type: "text" }] }), ['Catalog table "things": field "name" appears twice.']);
 });

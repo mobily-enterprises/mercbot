@@ -66,7 +66,7 @@ function providers() {
 
 const DENTIST = { title: "Dentist", starts: "2030-03-04T15:00:00.000Z", ends: "2030-03-04T15:30:00.000Z", status: "Confirmed", notes: "Bring the forms" };
 const MOVED = { title: "Dentist at 4", starts: "2030-03-04T16:00:00.000Z", ends: "2030-03-04T16:30:00.000Z", notes: "Bring the forms" };
-const REFUSAL = { code: "apps_rule_refused", message: "This event is in Google Calendar: change it with Change on its page in the Calendar app (or ask Planner), so Google Calendar changes too." };
+const REFUSAL = { code: "apps_layer_locked", message: "This event is in Google Calendar: change it with Change on its page in the Calendar app (or ask Planner), so Google Calendar changes too." };
 /** A record's link or person as its id, as the gate gives it. */
 const idOf = (value) => (value && typeof value === "object" ? String(value.id) : value === null || value === undefined ? null : String(value));
 

@@ -7,6 +7,14 @@
     "occasions",
     "gigs"
   ],
+  "layer": "calendars",
+  "managed": [
+    "title",
+    "starts",
+    "ends",
+    "notes",
+    "status"
+  ],
   "fields": [
     {
       "key": "title",

@@ -14,6 +14,7 @@ import { bothWhere } from "./sqlPlan.js";
 import { GateError, cleanRecord } from "./validate.js";
 import { fromSheet } from "./sheetInput.js";
 import { createRecordChecks } from "./recordChecks.js";
+import { createLayerLocks } from "./layerLocks.js";
 import { createAuditReads } from "./auditReads.js";
 import { createRecordFiles } from "./recordFiles.js";
 import { createRelatedRecords } from "./relatedRecords.js";
@@ -443,6 +444,7 @@ export function createDataGate({
         throw new GateError(404, "That record doesn't exist.", { code: "apps_record_not_found" });
       }
       values = guard.keepOwner(table, values, before); // whose it is never changes (D-145)
+      if (!access && action !== "restore") await checks.locks.check(ctx, tables, table, [{ id, before, values: action === "obsolete" ? null : values }]);
       if (action === "update") {
         const ruled = await beforeSave(ctx, table, "update", values, before, cleanRecord);
         if (ruled !== values) await checkLinks(api, tables, table, (values = ruled), new Map(), ctx);
@@ -695,7 +697,7 @@ export function createDataGate({
   }
 
   const reads = { guard, apiFor, linkTitles, membersByName, rowsById };
-  const checks = { checkLinks, checkPeople, checkNew, uniqueTakenIn, beforeSaveEach };
+  const checks = { checkLinks, checkPeople, checkNew, uniqueTakenIn, beforeSaveEach, locks: createLayerLocks({ read }) };
   const writes = { withTransaction, within, auditEvents, auditRow, dataChanged, followed, toRecord, createdChanges };
   const { createMany, updateMany, markObsoleteMany } = createManyRecords({ reads, checks, writes: { ...writes, files } });
   return Object.freeze({

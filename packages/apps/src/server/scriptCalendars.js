@@ -30,8 +30,8 @@ export function createScriptCalendars({ connectedApps, webhooks }) {
    * @param {object} run.ctx the run's
    * @param {object} run.limits the run's
    * @param {{ kind: string }} run.row the script's
-   * @param {(group: string, name: string, args: unknown[]) => Promise<any>} run.call the run's own host, whose record
-   *   calls are counted against its limits as the script's are
+   * @param {(group: string, name: string, args: unknown[]) => Promise<any>} run.call the run's host as the layer
+   *   (scriptLayers.js: its writes pass the layers' locks, D-252), its record calls as many as the run's
    * @param {(operation: string, args: unknown[]) => Promise<any>} run.webhookCall the run's webhooks host
    * @param {(ctx: object, row: object) => Promise<{ id: string } | null>} run.personOfRun the run's person (scriptPeople.js)
    */

@@ -19,14 +19,14 @@ export const MANY_MAX = 100;
  * @param {object} dependencies the gate's own
  * @param {{ guard: object, apiFor: Function, rowsById: Function, tableAs: Function }} dependencies.reads
  * @param {{ checkNew: Function, checkLinks: Function, checkPeople: Function, uniqueTakenIn: Function,
- *   beforeSaveEach: Function }} dependencies.checks
+ *   beforeSaveEach: Function, locks: { check: Function } }} dependencies.checks (locks: the layers' locks, layerLocks.js)
  * @param {{ within: Function, auditEvents: object, auditRow: Function, dataChanged: Function, followed: Function,
  *   toRecord: Function, createdChanges: Function, files: { removeAll: Function } }} dependencies.writes (files: a record's
  *   files, recordFiles.js)
  */
 export function createManyRecords({ reads, checks, writes }) {
   const { guard, apiFor, rowsById } = reads;
-  const { checkNew, checkLinks, checkPeople, uniqueTakenIn, beforeSaveEach } = checks;
+  const { checkNew, checkLinks, checkPeople, uniqueTakenIn, beforeSaveEach, locks } = checks;
   const { within, auditEvents, auditRow, dataChanged, followed, toRecord, createdChanges, files } = writes;
 
   const tooMany = (count) => {
@@ -137,6 +137,7 @@ export function createManyRecords({ reads, checks, writes }) {
       } finally {
         await rules.flush(); // the rules' runs are recorded together
       }
+      await locks.check(inTx, tables, table, checked); // a linked record's layer fields change only through its layer (D-252)
       // A one-to-one link or unique value held by one record at most, once the changes are in (an obsolete record isn't
       // checked, as a single change doesn't check it).
       const live = checked.filter(({ before }) => !before[OBSOLETE]);
@@ -187,6 +188,7 @@ export function createManyRecords({ reads, checks, writes }) {
         }
         changes.push({ id, before, values: guard.keepOwner(table, { [OBSOLETE]: at }, before) });
       }
+      await locks.check(ctx, tables, table, changes.map(({ id, before }) => ({ id, before, values: null })));
       await api.resources[table.id].patchMany(
         { data: changes.map(({ id, values }) => ({ id, ...values })), transaction: txOptions.trx },
         { includeObsolete: true }
