@@ -194,6 +194,35 @@ test("recent starts at the newest event, then reads on from the person's place, 
   assert.equal(calls.at(-2).url.pathname.endsWith("/event/latest"), true, "a week-old place starts again at the newest event");
 });
 
+test("since reads on from the caller's own position, oldest first, and never moves the person's place", async (context) => {
+  const event = (id, msg, time) => ({ id, attributes: { eventType: "event.message.received", time }, relationships: { message: { data: { id: msg } } } });
+  fakeSedna(context, {
+    ...MESSAGES,
+    "GET /event/latest": [200, { data: [event("e1", "1001", "2026-11-19T07:00:00Z")], links: { next: "https://x.example/event/latest?page%5Bcursor%5D=c1" } }],
+    "GET /event": (url) => ({
+      c1: [200, { data: [event("e3", "1003", "2026-11-19T09:00:00Z"), event("e4", "1002", "2026-11-19T08:30:00Z"), event("e2", "1001", "2026-11-19T08:00:00Z")], links: { next: "https://x.example/event?page%5Bcursor%5D=c2" } }],
+      c2: [200, { data: [], links: { next: "https://x.example/event?page%5Bcursor%5D=c3" } }]
+    })[url.searchParams.get("page[cursor]") || ""]
+  });
+  // Two teams, so one team's mail is kept apart from the other's.
+  const { sednaMessages, places } = tools({ person: { ...PAT, teams: [...PAT.teams, { id: "12", name: "Bunkers" }] } });
+
+  // No position: it starts at the newest event, and answers the position to keep.
+  const first = await sednaMessages.execute({ action: "since" });
+  assert.deepEqual(first.result.messages.map((entry) => entry.id), ["1001"]);
+  assert.deepEqual(JSON.parse(first.result.position), { cursor: "c1", seen: ["e1"] });
+
+  // From that position: what came in after it, oldest first, one team's, with the next position; the person's own place untouched.
+  const next = await sednaMessages.execute({ action: "since", position: first.result.position, team: "11" });
+  assert.deepEqual([next.result.messages.map((entry) => entry.id), next.result.more], [["1001", "1003"], false]);
+  assert.deepEqual(JSON.parse(next.result.position), { cursor: "c2", seen: [] });
+  assert.equal(places.size, 0, "the person's place for recent stays as it was");
+
+  // A position it never answered, and a team that isn't the person's, are refused in words.
+  assert.match((await sednaMessages.execute({ action: "since", position: "not a position" })).error, /isn't a position a mail read answered/u);
+  assert.match((await sednaMessages.execute({ action: "since", position: first.result.position, team: "99" })).error, /isn't one of the person's Sedna teams/u);
+});
+
 test("a read Sedna fails is reported in Sedna's own words", async (context) => {
   fakeSedna(context, { "GET /event/latest": [500, { code: 500, message: "HTTP 500 Internal Server Error" }] });
   const { sednaMessages, places } = tools();
@@ -258,7 +287,7 @@ test("a busy Sedna is waited out once when it asks briefly, then reported; a ref
 });
 
 test("each read is its own switch: a tool with none left isn't offered", () => {
-  const off = tools({ removed: ["sedna_messages.recent", "sedna_messages.by_tag", "sedna_messages.by_job", "sedna_messages.read", "sedna_lists.contacts"] });
+  const off = tools({ removed: ["sedna_messages.recent", "sedna_messages.since", "sedna_messages.by_tag", "sedna_messages.by_job", "sedna_messages.read", "sedna_lists.contacts"] });
   assert.equal(off.sednaMessages, undefined);
   assert.deepEqual(off.sednaLists.inputSchema.shape.action.options, ["tags", "jobs", "teams", "contact", "templates", "template"]);
 });

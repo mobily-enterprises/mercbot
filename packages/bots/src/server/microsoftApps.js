@@ -38,10 +38,9 @@ async function call(key, url, options = {}) {
   // An answer with no words of its own is said plainly, never as its bare status code; the status stays on the error
   // for a caller that reads it (a delta link Graph forgot is 410).
   if (!response.ok) {
-    const refused = new ConnectedAppError(body.error?.message ||
-      (response.status >= 500 ? "Microsoft had a problem just now. Try again in a few minutes." : "Microsoft refused this without saying why."));
-    refused.status = response.status;
-    throw refused;
+    const words = body.error?.message ||
+      (response.status >= 500 ? "Microsoft had a problem just now. Try again in a few minutes." : "Microsoft refused this without saying why.");
+    throw new ConnectedAppError(words, { status: response.status });
   }
   return body;
 }
@@ -355,6 +354,47 @@ export async function recentEmails(key, since) {
     `/mailFolders/inbox/messages?$top=10&$orderby=receivedDateTime desc&$select=id,from,subject,receivedDateTime&$filter=${encodeURIComponent(filter)}`
   );
   return value.map((message) => ({ id: message.id, from: sender(message), subject: message.subject || "", date: message.receivedDateTime }));
+}
+
+/** The messages a mail read hands at most, and when it isn't told. */
+const ARRIVED_MOST = 50;
+const ARRIVED_PAGE = 25;
+
+/**
+ * What arrived in a mailbox since `position` (the mail interface, D-256): a folder, the inbox unless named, its messages
+ * received at or after the position's time, oldest first, those at that very time already handed out left out; at most
+ * `pageSize` a read. No position starts now, with nothing. The position is `<time>|<ids received at that time>`.
+ */
+export async function mailArrived(key, { mailbox = "inbox", position = "", pageSize = ARRIVED_PAGE }) {
+  if (!position) return { messages: [], position: `${new Date().toISOString()}|`, more: false };
+  const [from, seenIds = ""] = String(position).split("|");
+  if (Number.isNaN(Date.parse(from))) throw new ConnectedAppError("That isn't a position a mail read answered: start again with none.");
+  const seen = new Set(seenIds.split(",").filter(Boolean));
+  const size = Math.min(Math.max(Number(pageSize) || ARRIVED_PAGE, 1), ARRIVED_MOST);
+  const filter = encodeURIComponent(`receivedDateTime ge ${new Date(from).toISOString()}`);
+  const select = "$select=id,conversationId,from,toRecipients,subject,receivedDateTime,bodyPreview,isRead";
+  // One more than the page, and the ones already handed out, so a full page says there is more.
+  const { value = [] } = await call(
+    key,
+    `/mailFolders/${encodeURIComponent(mailbox)}/messages?$filter=${filter}&$orderby=receivedDateTime asc&$top=${size + seen.size + 1}&${select}`
+  );
+  const fresh = value.filter((message) => !seen.has(message.id));
+  const messages = fresh.slice(0, size).map((message) => ({
+    id: message.id,
+    threadId: message.conversationId || "",
+    from: sender(message),
+    to: addresses(message.toRecipients),
+    subject: message.subject || "",
+    received: new Date(message.receivedDateTime).toISOString(),
+    snippet: message.bodyPreview || "",
+    unread: !message.isRead
+  }));
+  const last = messages.at(-1);
+  if (!last) return { messages, position: String(position), more: false };
+  // The ids at the last message's time: those handed out before, if it is the same time, and this read's.
+  const atLast = messages.filter((message) => message.received === last.received).map((message) => message.id);
+  const kept = last.received === new Date(from).toISOString() ? [...seen, ...atLast] : atLast;
+  return { messages, position: `${last.received}|${[...new Set(kept)].join(",")}`, more: fresh.length > size };
 }
 
 export async function readEmail(key, id) {

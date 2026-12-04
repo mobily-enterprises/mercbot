@@ -98,7 +98,8 @@ test("refusals: an app that isn't one, an action it lacks or that lives in a cha
 
 test("the actions a script may call: the allowed, connected apps' own, never the chat's", async () => {
   const listed = await connectedApps(fakeIntegrations({ connected: ["gmail"] })).actions(call, ["gmail", "outlook"]);
-  assert.equal(listed.length, 22);
+  assert.equal(listed.length, 23);
+  assert.ok(listed.some((entry) => entry.action === "mail_account.arrived"), "new mail since a position, for the mail interface (D-256)");
   assert.ok(listed.every((entry) => entry.app === "gmail"), "Outlook isn't connected");
   assert.ok(!listed.some((entry) => ["show_draft", "send_draft"].includes(entry.action)));
   assert.deepEqual(await connectedApps().actions(call, []), [], "nothing allowed, nothing listed");

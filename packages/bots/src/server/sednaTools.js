@@ -33,7 +33,7 @@ import { inputOnce } from "./toolInputs.js";
 // ("sedna_messages.read", "sedna_mail.send").
 
 export const SEDNA_READS = Object.freeze({
-  sedna_messages: ["recent", "by_tag", "by_job", "read"],
+  sedna_messages: ["recent", "since", "by_tag", "by_job", "read"],
   sedna_lists: ["tags", "jobs", "teams", "contacts", "contact", "templates", "template"],
   sedna_attachments: ["list", "save", "save_all"]
 });
@@ -47,7 +47,9 @@ export const SEDNA_WRITES = Object.freeze({
 const DESCRIPTIONS = {
   sedna_messages:
     "Read the home's Sedna, the shared email of the person's teams: recent gives what came into the person's teams since " +
-    "they last asked, newest first (the first time, mail from now on; since: a date or time narrows it); by_tag the newest with a tag (tag: its name or id); by_job the newest linked to a job " +
+    "they last asked, newest first (the first time, mail from now on; since: a date or time narrows it); since gives what came in after a position " +
+    "its last answer gave (none: starts at the newest), oldest first, with the position to ask from next (team: one team's only); " +
+    "by_tag the newest with a tag (tag: its name or id); by_job the newest linked to a job " +
     "reference (job: its name, e.g. a voyage or deal number, or id); read one message by its id (id, from a list): who sent it " +
     "to whom, its text, its tags and job references, who it's assigned to, the team's comments and its attachments. Only the " +
     "person's own teams' messages can be read. Comments are read only: Sedna's API can't add one to a message.",
@@ -197,6 +199,28 @@ export function buildSednaTools({
   }
 
   /**
+   * What came into the person's teams after `position` (the mail interface, D-256), from Sedna's events feed, oldest
+   * first: the caller keeps the position (JSON of the feed's `{ cursor, seen }`); none starts at the newest. `team`
+   * keeps one of the person's teams' messages.
+   */
+  async function mailSince(access, person, position, team) {
+    let from = null;
+    if (position) {
+      try {
+        from = JSON.parse(position);
+      } catch {
+        from = null;
+      }
+      if (!from?.cursor) throw new ConnectedAppError("That isn't a position a mail read answered: start again with none.");
+    }
+    const wanted = team ? person.teams.find((entry) => entry.id === String(team) || entry.name === String(team)) : null;
+    if (team && !wanted) throw new ConnectedAppError(`"${team}" isn't one of the person's Sedna teams: sedna_lists teams lists them.`);
+    const read = await feedSince(access, person, from);
+    const messages = wanted ? read.messages.filter((message) => message.teams.includes(wanted.name)) : read.messages;
+    return { messages, position: JSON.stringify(read.position), more: read.more };
+  }
+
+  /**
    * A read: its answer, with Sedna's text marked as information. It reads as the person's own Sedna user, only what
    * their own teams see, so nothing in it is hidden as another person's mail is (D-111).
    */
@@ -255,10 +279,13 @@ export function buildSednaTools({
         tag: z.string().max(200).optional().describe("A tag's name or id (by_tag)"),
         job: z.string().max(200).optional().describe("A job reference's name or id (by_job)"),
         since: z.string().max(30).optional().describe("recent: only mail received since, e.g. 2026-11-19 or 2026-11-19T08:00:00Z"),
+        position: z.string().max(20000).optional().describe("since: the position its last answer gave"),
+        team: z.string().max(200).optional().describe("since: one of the person's teams, by its id or name"),
         limit: z.number().int().min(1).max(25).optional().describe("How many messages, 10 unless asked (by_tag, by_job)")
       })),
-      execute: ({ action, id, tag, job, since, limit = 10 }) => run("sedna_messages", action, (access, person, entry, app) => {
+      execute: ({ action, id, tag, job, since, position, team, limit = 10 }) => run("sedna_messages", action, (access, person, entry, app) => {
         if (action === "recent") return recentMail(access, person, entry, app, since);
+        if (action === "since") return mailSince(access, person, position, team);
         if (action === "by_tag") return messagesByTag(access, person, tag, { limit });
         if (action === "by_job") return messagesByJob(access, person, job, { limit });
         return readMessage(access, person, id);

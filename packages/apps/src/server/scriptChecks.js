@@ -37,11 +37,13 @@ const WRITES = { create: true, createMany: true, update: true, updateMany: true,
 // The writes that make, change or put away many records in one call (manyRecords.js): each record counts as a call.
 export const MANY_CALLS = new Set(["createMany", "updateMany", "markObsoleteMany"]);
 // The host groups a test answers by operation, from its own `ai`, `notify`, `docs`, `computer` and `chat`.
-const ANSWERED = new Set(["ai", "notify", "docs", "computer", "chat", "webhooks", "calendars", "addressBooks", "layers"]);
+const ANSWERED = new Set(["ai", "notify", "docs", "computer", "chat", "webhooks", "calendars", "addressBooks", "layers", "mail"]);
 // The calendar layer's calls (D-246, scriptCalendars.js), for a button or a job.
 const CALENDAR_CALLS = Object.freeze(Object.fromEntries(["available", "link", "unlink", "sync", "newEvents", "change", "remove", "takeNotices", "catchUp"].map((name) => [name, true])));
 // The contacts layer's calls (D-249, scriptAddressBooks.js), for a button or a job.
 const ADDRESS_BOOK_CALLS = Object.freeze(Object.fromEntries(["available", "link", "unlink", "sync", "newContacts", "catchUp"].map((name) => [name, true])));
+// The mail interface's calls (D-256, scriptMail.js), for a button or a job (a job's draft is refused: it only reads).
+const MAIL_CALLS = Object.freeze(Object.fromEntries(["mailboxes", "arrived", "read", "draft"].map((name) => [name, true])));
 // A test's own day for the script's today() (D-166, amended): without one, the day in UTC as it runs.
 const DAY = /^\d{4}-\d{2}-\d{2}$/u;
 
@@ -229,6 +231,8 @@ export const hostFor = (kind) =>
           ...(kind === "source" ? {} : { addressBooks: ADDRESS_BOOK_CALLS }),
           // An app's nudge to the layers' schedule (D-254): bring a linked calendar's or address book's sync forward.
           ...(kind === "source" ? {} : { layers: { refresh: true } }),
+          // The mail interface (D-256): the home's Gmail, Outlook and Sedna mailboxes, read when asked, nothing kept.
+          ...(kind === "source" ? {} : { mail: MAIL_CALLS }),
           // Sending without a button press (D-137): a job's, when the app's owners and admins switched it on.
           ...(kind === "job" ? { notify: { member: true, email: true } } : {})
         };

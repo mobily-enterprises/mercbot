@@ -1,4 +1,4 @@
-# Providers of the calendar and contacts layers
+# Providers of the calendar and contacts layers, and of mail
 
 The calendar and contacts layers (D-246 to D-255) keep a home's linked calendars and address books in its shared
 `events` and `contacts` tables, both ways. They never call Google or Microsoft themselves: each provider is one module
@@ -70,6 +70,26 @@ in the book, comes `removed: true`.
 `phone`, `organisation` (a name), `role`, `address`, `birthday` ("" clears one). A provider changes exactly those and
 keeps what the person has there that the home doesn't: other emails and phones stay, the new one first.
 
+## Mail
+
+Mail has no layer table (the owner, 4 Dec: too much for the database): apps' scripts read it when they ask, through
+`scriptMail.js` (`mail.mailboxes`, `arrived`, `read`, `draft`), and the caller keeps its position. Each provider answers:
+
+| Action | Module function | Takes | Answers |
+| --- | --- | --- | --- |
+| `mail_account` `labels` (Gmail, Outlook) | `mailLabels(key)` | | `[{ id, name, system? }]`: the mailboxes (Gmail's inbox and the person's labels; Outlook's folders) |
+| `mail_account` `arrived` (Gmail, Outlook) | `mailArrived(key, …)` | `mailbox`, `position`, `pageSize` | `{ messages, position, more, expired? }` |
+| `read_email` (Gmail, Outlook) | `readEmail(key, id)` | `id` | `{ id, from, to, cc, subject, date, text }` |
+| `mail_drafts` `create` (Gmail, Outlook) | `createDraft(key, …)` | `to`, `cc`, `subject`, `text` | the draft |
+| `sedna_lists` `teams`, `sedna_messages` `since` and `read`, `sedna_mail` `save_draft` | `sednaApi.js` | as the others, a team as the mailbox | as the others, under `result` |
+
+**Arrived.** Oldest first, at most `pageSize` a read, each message `{ id, threadId, from, to, subject, received, snippet,
+unread }`. The position is opaque to the caller and the provider's own: Gmail's history id (`users.history.list`, the
+page token after a `|` when a read stopped part way), Outlook's `<time>|<ids at that time>` (messages received at or
+after it, the ones already handed out at that very time left out), Sedna's feed cursor as JSON. No position starts now,
+with nothing (Sedna: at its newest events). A position the provider forgot answers `expired: true` with a fresh one.
+`more` says another read now has more. A provider never sends: drafts are the only way out.
+
 ## Adding a provider
 
 1. Its module in `packages/bots/src/server`, answering the functions above for the layer it serves, with its tests
@@ -79,6 +99,7 @@ keeps what the person has there that the home doesn't: other emails and phones s
    `CONTACTS`, `CONTACT_APPS`); as a choice of the catalog's `provider` field (`calendars.json`, `address_books.json`);
    and in the reads of linked rows, which name the providers (`calendarSync.js` `catchUp` and `available`,
    `contactsSync.js` and `homeLayers.js` `LINKED_WHERE`).
+   For mail, its name in `scriptMail.js` `MAIL_PROVIDERS` and its arrived read as an action of its tools.
 4. A layer test with its stand-in answering as above (as `calendarSync.test.js`, `contactsSync.test.js`).
 
 The parts show each provider with its Connect app's logo (`layerPart.js` `providerLogo`), so they need nothing more.

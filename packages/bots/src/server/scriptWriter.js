@@ -55,6 +55,13 @@ Records are by field name: links are the linked record's id, ` +
   `{ status: "done", result }. A refusal (the app said no, it isn't connected or allowed) throws, its reason the error's ` +
   `message; a test answers one with { "error": "the reason" }. Gmail's and ` +
   `Outlook's mail_drafts.create and update also take attach: [{ table, id, field }] (up to 3 files of records, 3 MB each).
+- await mail.mailboxes() → { mailboxes: [{ provider, account, id, name }], problems }: the home's Gmail, Outlook and Sedna ` +
+  `mailboxes this app may use; await mail.arrived(mailbox, position) → { messages: [{ id, threadId, from, to, subject, ` +
+  `received, snippet, unread }], position, more }: what came in after position (none: starts now, with nothing), oldest ` +
+  `first; keep the answer's position in the app's own records and give it next time (a job checking every 15min); ` +
+  `await mail.read(mailbox, id) → { from, to, cc, subject, date, text }; await mail.draft(mailbox, { to: [addresses], ` +
+  `cc, subject, text }) → a saved draft, never sent (a button only). Buttons and jobs only, the mail apps the owners ` +
+  `allowed; nothing of the mail is kept unless the script writes it to records. A test gives them as mail: { arrived: answer, … }.
 - await people.me() → { id, name, role } (buttons, screens' data and jobs: the person pressing, opening or the job's ` +
   `person; null for a public app's visitor). A test gives it as me: { id, name, role }.
 - await ai.bots() → [{ name, isMain }]; await ai.work({ bot: "default" | "a bot's name", task, items: [{ record: { table, id }, ` +

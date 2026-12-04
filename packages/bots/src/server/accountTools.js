@@ -305,7 +305,7 @@ export function buildAccountTools({
       execute: (input, options) => readEmail(input, options)
     })
   );
-  Object.assign(tools, buildMailTools({ appFor, attempt, removed, failed, account, statusLine, personAsked }));
+  Object.assign(tools, buildMailTools({ appFor, attempt, removed, failed, account, statusLine, personAsked, untrustedMail }));
   async function findContact({ name, account: wanted }) {
     try {
       const accounts = await connectedKeys(appFor("find_contact"), Object.keys(CONTACTS), "contacts", wanted);

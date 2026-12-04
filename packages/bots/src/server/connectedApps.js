@@ -13,11 +13,12 @@ import { appEnvironment } from "@jskit-ai/kernel/shared/support/appEnvironment";
 export class ConnectedAppError extends Error {
   /**
    * @param {string} message
-   * @param {{ person?: string }} [words]
+   * @param {{ person?: string, status?: number }} [words] `status`: the service's HTTP status, for a caller that reads it
    */
-  constructor(message, { person = "" } = {}) {
+  constructor(message, { person = "", status } = {}) {
     super(message);
     if (person) this.person = person;
+    if (status) this.status = status;
   }
 }
 

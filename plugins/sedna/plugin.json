@@ -62,6 +62,10 @@
       "name": "Read new messages"
     },
     {
+      "id": "sedna_messages.since",
+      "name": "Read new messages since a position"
+    },
+    {
       "id": "sedna_messages.by_tag",
       "name": "Find messages by tag"
     },

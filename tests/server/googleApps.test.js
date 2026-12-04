@@ -653,3 +653,57 @@ test("an Outlook contact changed keeps its other emails and phones, its first ph
   const made = await microsoft.createContact(appKey("key"), { bookId: "f1", changes: { name: "Bo" } });
   assert.deepEqual([calls.find((call) => call.method === "POST").body, made.id], [{ displayName: "Bo" }, "o9"]);
 });
+
+test("Gmail's new mail since a position: none starts now, then its history oldest first, a page at a time, a forgotten one starting again", async (context) => {
+  const metadata = (id, subject) => ({ id, threadId: `t-${id}`, internalDate: "1764842400000", snippet: `${subject}…`, labelIds: ["INBOX", "UNREAD"], payload: { headers: [{ name: "From", value: "Kim <kim@example.com>" }, { name: "Subject", value: subject }] } });
+  const calls = fakeApis(context, {
+    "/profile": [200, { historyId: "500" }],
+    "startHistoryId=1&": [404, { error: { message: "Requested entity was not found." } }],
+    "pageToken=p2": [200, { history: [{ messagesAdded: [{ message: { id: "m3", labelIds: ["INBOX"] } }] }], historyId: "520" }],
+    "/history?": [200, { history: [{ messagesAdded: [{ message: { id: "m1", labelIds: ["INBOX", "UNREAD"] } }, { message: { id: "m2", labelIds: ["SENT"] } }] }], nextPageToken: "p2", historyId: "510" }],
+    "/messages/m1": [200, metadata("m1", "Quote")],
+    "/messages/m3": [404, { error: { message: "Requested entity was not found." } }]
+  });
+  const key = appKey("key-1");
+
+  assert.deepEqual(await google.mailArrived(key, {}), { messages: [], position: "500", more: false });
+  const first = await google.mailArrived(key, { position: "500" });
+  assert.deepEqual(first, {
+    messages: [{ id: "m1", threadId: "t-m1", from: "Kim <kim@example.com>", to: "", subject: "Quote", received: "2025-12-04T10:00:00.000Z", snippet: "Quote…", unread: true }],
+    position: "500|p2",
+    more: true
+  });
+  const history = new URL(calls.find((call) => call.url.includes("/history?")).url).searchParams;
+  assert.deepEqual([history.get("startHistoryId"), history.get("historyTypes"), history.get("labelId")], ["500", "messageAdded", "INBOX"]);
+  assert.ok(!calls.some((call) => call.url.includes("/messages/m2")), "a message added to another label isn't read");
+
+  // The page left part way, then the end: a message deleted since it arrived is left out; the position is the history's latest.
+  assert.deepEqual(await google.mailArrived(key, { position: first.position }), { messages: [], position: "520", more: false });
+  assert.deepEqual(await google.mailArrived(key, { position: "1" }), { messages: [], position: "500", more: false, expired: true });
+});
+
+test("Outlook's new mail since a position: oldest first by time, those already handed out at the same time left out", async (context) => {
+  const at = (id, time) => ({ id, conversationId: `c-${id}`, subject: id, receivedDateTime: time, bodyPreview: "", isRead: id === "a3", from: { emailAddress: { name: "Kim", address: "kim@example.com" } }, toRecipients: [{ emailAddress: { address: "pat@example.com" } }] });
+  const calls = fakeApis(context, {
+    "/mailFolders/inbox/messages": [200, { value: [at("a1", "2026-12-04T10:00:00Z"), at("a2", "2026-12-04T10:00:00Z"), at("a3", "2026-12-04T10:05:00Z"), at("a4", "2026-12-04T10:06:00Z")] }]
+  });
+  const key = appKey("key-1");
+
+  const start = await microsoft.mailArrived(key, {});
+  assert.deepEqual([start.messages, start.more], [[], false]);
+  assert.match(start.position, /^\d{4}-\d\d-\d\dT[\d:.]+Z\|$/u);
+
+  const read = await microsoft.mailArrived(key, { position: "2026-12-04T10:00:00.000Z|a1", pageSize: 2 });
+  assert.deepEqual([read.messages.map((message) => message.id), read.more, read.position], [["a2", "a3"], true, "2026-12-04T10:05:00.000Z|a3"]);
+  assert.deepEqual(read.messages[1], { id: "a3", threadId: "c-a3", from: "Kim <kim@example.com>", to: "pat@example.com", subject: "a3", received: "2026-12-04T10:05:00.000Z", snippet: "", unread: false });
+  const asked = new URL(calls.at(-1).url);
+  assert.deepEqual(
+    [asked.searchParams.get("$filter"), asked.searchParams.get("$orderby"), asked.searchParams.get("$top")],
+    ["receivedDateTime ge 2026-12-04T10:00:00.000Z", "receivedDateTime asc", "4"]
+  );
+
+  // A page ending at the position's own time keeps every id handed out at it.
+  const same = await microsoft.mailArrived(key, { position: "2026-12-04T10:00:00.000Z|a1", pageSize: 1 });
+  assert.deepEqual([same.messages.map((message) => message.id), same.position], [["a2"], "2026-12-04T10:00:00.000Z|a1,a2"]);
+  await assert.rejects(microsoft.mailArrived(key, { position: "yesterday" }), /isn't a position a mail read answered/u);
+});

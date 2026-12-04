@@ -51,6 +51,10 @@
       "name": "List folders"
     },
     {
+      "id": "mail_account.arrived",
+      "name": "Read new mail since a position"
+    },
+    {
       "id": "show_draft",
       "name": "Write emails for you to send"
     },

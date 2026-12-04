@@ -35,10 +35,12 @@ export async function call(key, url, options = {}) {
   if (response.status === 403) {
     throw new ConnectedAppError(`Google refused: ${body.error?.message || "this isn't allowed for this account"}.`);
   }
-  // An answer with no words of its own is said plainly, never as its bare status code.
+  // An answer with no words of its own is said plainly, never as its bare status code; the status stays on the error
+  // for a caller that reads it (a mailbox history Gmail forgot is 404).
   if (!response.ok) {
-    throw new ConnectedAppError(body.error?.message ||
-      (response.status >= 500 ? "Google had a problem just now. Try again in a few minutes." : "Google refused this without saying why."));
+    const words = body.error?.message ||
+      (response.status >= 500 ? "Google had a problem just now. Try again in a few minutes." : "Google refused this without saying why.");
+    throw new ConnectedAppError(words, { status: response.status });
   }
   return body;
 }

@@ -9070,3 +9070,35 @@ line names it and the choices show it linked; only Google and Outlook are linked
 free and as the person; a link asks on a card with the calendar as listed; one not the person's or already linked never
 reaches a card; no person, no link; the card always asks, says the home sees it, and links as the person who said yes),
 each seen failing with its behaviour removed; `toolSchemasOnce.test.js` counts the new tool.
+
+## D-256 — Mail is an interface, never copied into the home (2026-12-04)
+*The owner, 4 Dec 2026, choosing between this, dropping mail from the calendars plan and the plan's shared mail tables:
+"Mail interface with no copied mail". Earlier the same day: email is not a layer table, too much for the database.*
+
+- **One read each provider lacked: what arrived since a position.** Gmail `mailArrived` (the History API's messages
+  added to one label, oldest first, each message's summary read; the position its history id, with the page token when
+  a read stopped part way; a forgotten one, 404, answers `expired` and a fresh position), Outlook `mailArrived` (a
+  folder's messages received at or after the position's time, oldest first, the ids already handed out at that very time
+  left out; the position `<time>|<ids>`), as `mail_account.arrived` in both Connect apps; Sedna `sedna_messages.since`
+  (its feed from the caller's position, one team's if asked, never moving the person's own place for `recent`). No
+  position starts now, with nothing (Sedna: at its newest events). Google's errors now keep their HTTP status, as
+  Microsoft's do (`ConnectedAppError`'s `status`).
+- **Apps' scripts get `mail`** (`scriptMail.js`, routed with the layers' groups): `mailboxes()`, `arrived(mailbox,
+  position)`, `read(mailbox, id)` and `draft(mailbox, { to, cc, subject, text })`, one shape for all three, over the
+  connected apps the app may use, as the run's person, a button's draft through the person's approval rules, a job only
+  reading, 10 connected calls a run. The app keeps the position in its own records: the platform keeps nothing of a
+  mailbox, so there is no table, migration or schedule.
+- **Not now:** live notices for new mail (a job looks every few minutes; Gmail's push needs a Pub/Sub topic) and a
+  ready-made Mailboxes part (an app picks from `mail.mailboxes()`). Bots keep their own mail tools, which are the
+  providers this interface uses; the plan's "bots prefer the layers" has nothing more to do for mail, as nothing is
+  linked.
+
+Proved by `googleApps.test.js` (Gmail: starting now, history oldest first with its label and type, another label's
+message never read, the page left part way, a deleted message left out, a forgotten position; Outlook: starting now,
+oldest first, the same instant's ids kept and left out, the page's query, a bad position refused), `sednaTools.test.js`
+(since from the caller's position, one team's, the person's place untouched, a bad position and another team refused)
+and `appsScriptMail.integration.test.js` (on the test database: an app's scripts list the Gmail and Sedna mailboxes,
+Gmail's spam label left out and Outlook, not allowed, a problem; both providers' new mail and a message in one shape;
+every request as sent; a draft through approvals; the run's own allowance; no table made), each failing with its rule
+removed; `appConnected.test.js` lists the new action.
+

@@ -52,6 +52,10 @@
       "name": "List labels"
     },
     {
+      "id": "mail_account.arrived",
+      "name": "Read new mail since a position"
+    },
+    {
       "id": "mail_account.filters",
       "name": "List mail filters"
     },

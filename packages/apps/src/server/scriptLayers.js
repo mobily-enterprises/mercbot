@@ -1,14 +1,16 @@
 import { homeIdOf } from "./callOptions.js";
 import { BOOK_RECORDS, createScriptAddressBooks } from "./scriptAddressBooks.js";
 import { createScriptCalendars } from "./scriptCalendars.js";
+import { createScriptMail } from "./scriptMail.js";
 
 // The home's layers for apps' scripts and their screens' parts: `calendars` (D-246, scriptCalendars.js) and
 // `addressBooks` (D-249, scriptAddressBooks.js), each over the home's shared tables through the app's connected apps;
 // and `layers.refresh(kind, id?)` (D-254), an app's nudge: the platform keeps them current on its schedule, and a nudge
-// brings a linked calendar's or address book's turn (or every one of a kind) forward to now.
+// brings a linked calendar's or address book's turn (or every one of a kind) forward to now. And `mail` (D-256,
+// scriptMail.js), the mail interface: no layer table, the home's mailboxes read when a script asks.
 
 /** The scripts' host groups the layers answer. */
-export const LAYERS = Object.freeze(["calendars", "addressBooks", "layers"]);
+export const LAYERS = Object.freeze(["calendars", "addressBooks", "layers", "mail"]);
 /** What `layers.refresh` names, as the schedule keeps it. */
 const KINDS = Object.freeze({ calendars: "calendars", addressBooks: "address_books" });
 
@@ -22,6 +24,7 @@ const KINDS = Object.freeze({ calendars: "calendars", addressBooks: "address_boo
 export function createScriptLayers({ connectedApps, webhooks, schedule }) {
   const calendars = createScriptCalendars({ connectedApps, webhooks, schedule });
   const addressBooks = createScriptAddressBooks({ connectedApps, schedule });
+  const mail = createScriptMail({ connectedApps });
 
   /** An app's nudge: `layers.refresh("calendars" | "addressBooks", id?)`. */
   async function refresh(ctx, [kind, id]) {
@@ -43,7 +46,9 @@ export function createScriptLayers({ connectedApps, webhooks, schedule }) {
     let bookRecords = null;
     const records = (...args) => (bookRecords ||= hostWith(BOOK_RECORDS))(...args);
     const addressBooksCall = addressBooks.forRun({ ctx, limits, row, records, personOfRun });
+    const mailCall = mail.forRun({ ctx, limits, row });
     return (group, name, args) => {
+      if (group === "mail") return mailCall(name, args);
       if (group === "layers") {
         if (name !== "refresh") throw new Error(`layers.${name} isn't available here`);
         return refresh(ctx, args);

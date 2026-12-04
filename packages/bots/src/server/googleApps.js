@@ -242,6 +242,60 @@ export async function recentEmails(key, since) {
   return found.filter((message) => new Date(message.date) >= since).sort((a, b) => b.date.localeCompare(a.date));
 }
 
+/** The messages a mail read hands at most, and when it isn't told. */
+const ARRIVED_MOST = 50;
+const ARRIVED_PAGE = 25;
+
+/**
+ * What arrived in a mailbox since `position` (the mail interface, D-256): a label, the inbox unless named, read from
+ * Gmail's history of messages added, oldest first, each message's summary read; at most `pageSize` history entries a
+ * read. No position starts now, with nothing; a position Gmail forgot (404) answers `expired` and starts again now. The
+ * position is the history id to ask from next, with the page token after it when a read stopped part way.
+ */
+export async function mailArrived(key, { mailbox = "INBOX", position = "", pageSize = ARRIVED_PAGE }) {
+  const now = async () => String((await call(key, `${GMAIL}/profile`)).historyId || "");
+  if (!position) return { messages: [], position: await now(), more: false };
+  const [startHistoryId, pageToken = ""] = String(position).split("|");
+  const size = String(Math.min(Math.max(Number(pageSize) || ARRIVED_PAGE, 1), ARRIVED_MOST));
+  const query = new URLSearchParams({ startHistoryId, historyTypes: "messageAdded", labelId: mailbox, maxResults: size });
+  if (pageToken) query.set("pageToken", pageToken);
+  let answer;
+  try {
+    answer = await call(key, `${GMAIL}/history?${query}`);
+  } catch (error) {
+    if (error?.status === 404) return { messages: [], position: await now(), more: false, expired: true };
+    throw error;
+  }
+  const added = (answer.history || []).flatMap((entry) => (entry.messagesAdded || []).map((item) => item.message))
+    .filter((message) => message?.id && (message.labelIds || []).includes(mailbox));
+  const ids = [...new Set(added.map((message) => message.id))];
+  const messages = (await Promise.all(ids.map((id) => arrivedMessage(key, id)))).filter(Boolean);
+  return answer.nextPageToken
+    ? { messages, position: `${startHistoryId}|${answer.nextPageToken}`, more: true }
+    : { messages, position: String(answer.historyId || startHistoryId), more: false };
+}
+
+/** One message as a mail read lists it, or null when it was deleted since it arrived. */
+async function arrivedMessage(key, id) {
+  const headers = ["From", "To", "Subject", "Date"].map((name) => `metadataHeaders=${name}`).join("&");
+  try {
+    const message = await call(key, `${GMAIL}/messages/${encodeURIComponent(id)}?format=metadata&${headers}`);
+    return {
+      id,
+      threadId: message.threadId || "",
+      from: header(message, "From"),
+      to: header(message, "To"),
+      subject: header(message, "Subject"),
+      received: new Date(Number(message.internalDate)).toISOString(),
+      snippet: message.snippet || "",
+      unread: Boolean(message.labelIds?.includes("UNREAD"))
+    };
+  } catch (error) {
+    if (error?.status === 404) return null;
+    throw error;
+  }
+}
+
 /** The text of a message part tree: plain text when there is some, otherwise the HTML's words. */
 export function bodyText(part) {
   const decode = (data) => Buffer.from(String(data || ""), "base64url").toString("utf8");

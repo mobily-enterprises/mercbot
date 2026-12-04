@@ -220,17 +220,30 @@ export const MAIL_CHANGES = Object.keys(MAIL_ACTIONS);
  * @param {import("./types.js").AccountField} shared.account
  * @param {import("zod").ZodType} shared.statusLine
  * @param {import("zod").ZodType} shared.personAsked
+ * @param {(text: string) => string} shared.untrustedMail a sender's words, marked as information for the bot
  */
-export function buildMailTools({ appFor, attempt, removed, failed, account, statusLine, personAsked }) {
+export function buildMailTools({ appFor, attempt, removed, failed, account, statusLine, personAsked, untrustedMail }) {
   const tools = {};
   /** The actions of a grouped tool that are still on somewhere. */
   const on = (toolId, names) => names.filter((name) => !removed.includes(`${toolId}.${name}`));
   const recipients = z.array(z.string().email()).max(20);
 
-  const infoActions = on("mail_account", ["whoami", "labels", "filters"]);
+  const infoActions = on("mail_account", ["whoami", "labels", "filters", "arrived"]);
   if (infoActions.length) {
-    async function mailAccount({ action, account: wanted }) {
+    /** What arrived in one mailbox since a position (the mail interface, D-256), for a bot or an app's script. */
+    async function arrived({ account: wanted, mailbox, position }) {
+      const entry = await connectedKey(appFor("mail_account.arrived"), Object.keys(MAIL), "email", wanted);
+      const read = await MAIL[entry.pluginId].mailArrived(entry.key, { ...(mailbox ? { mailbox } : {}), position: position || "" });
+      const messages = read.messages.map((message) => {
+        // Sign-in codes and links only from mailboxes the person whose turn it is connected (D-111).
+        const shown = entry.mine ? message : hiddenInEmail(message);
+        return { ...shown, from: untrustedMail(shown.from), subject: untrustedMail(shown.subject), snippet: untrustedMail(shown.snippet) };
+      });
+      return { account: entry.account, ...read, messages };
+    }
+    async function mailAccount({ action, account: wanted, mailbox, position }) {
       try {
+        if (action === "arrived") return await arrived({ account: wanted, mailbox, position });
         const call = { whoami: "mailAccount", labels: "mailLabels", filters: "mailFilters" }[action];
         const accounts = await connectedKeys(appFor(`mail_account.${action}`), Object.keys(MAIL), "email", wanted);
         return {
@@ -246,8 +259,14 @@ export function buildMailTools({ appFor, attempt, removed, failed, account, stat
       Object.freeze({
         id: "mail_account",
         description:
-          "About the person's connected mailboxes (every one unless you name one): whoami gives the address and the addresses it can send as; labels lists its labels (Outlook: folders) with their ids; filters lists Gmail's filters.",
-        inputSchema: inputOnce(`mail_account:${infoActions}`, [account, statusLine, personAsked], () => z.object({ action: z.enum(infoActions), account: account("One mailbox, by address or label; leave out for all") })),
+          "About the person's connected mailboxes (every one unless you name one): whoami gives the address and the addresses it can send as; labels lists its labels (Outlook: folders) with their ids; filters lists Gmail's filters; " +
+          "arrived gives what came into one mailbox since a position it answered before (none: starts now), oldest first, with the position to ask from next.",
+        inputSchema: inputOnce(`mail_account:${infoActions}`, [account, statusLine, personAsked], () => z.object({
+          action: z.enum(infoActions),
+          account: account("One mailbox, by address or label; leave out for all"),
+          mailbox: z.string().max(200).optional().describe("arrived: a label's or folder's id from labels; the inbox when left out"),
+          position: z.string().max(4000).optional().describe("arrived: the position its last answer gave")
+        })),
         execute: (input, options) => mailAccount(input, options)
       })
     );

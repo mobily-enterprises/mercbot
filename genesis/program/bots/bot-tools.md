@@ -173,6 +173,11 @@ on a card that always asks (everyone in the home sees it), as the person who sai
 (`homeLayers.js`), which makes the home's calendar tables when it has none. The calendar tools stay for calendars not
 linked, and the layer itself uses `calendar_info`'s changes, watch and stop.
 
+**New mail since a position** (D-256): `mail_account`'s `arrived` (Gmail's history, Outlook's folder by received
+time) and `sedna_messages`' `since` (Sedna's feed from the caller's own position, never the person's `recent` place)
+answer what came into one mailbox after a position, oldest first, with the position to ask from next; apps' scripts use
+them through the mail interface (`scriptMail.js`), and their snippets are hidden and marked as a search's are.
+
 **The home's connected accounts** (D-31, D-111): every account is the home's, used in any chat as the person who
 asked; the state note names who connected each ("connected by them", or by <name>). Tools: `calendar_events`,
 `add_calendar_event`, `change_calendar_event`, `delete_calendar_event`, `answer_invitation` and `calendar_info`

@@ -7,6 +7,7 @@ admins allowed it, and never in a public app.
 ## Sources
 
 - Main: `packages/apps/src/server/scriptConnected.js`
+- `packages/apps/src/server/scriptMail.js`
 - `packages/apps/src/server/scriptAi.js`
 - `packages/apps/src/server/appConnectedAccess.js`
 - `packages/apps/src/server/appJobs.js`
@@ -41,11 +42,21 @@ admins allowed it, and never in a public app.
   a run, 100 items of 8,000 characters, a task of 2,000, 3 batches of an app waiting or running (counted in the
   database), 5 `ai.picture` a run. A preview queues nothing. The Logic tab lists the app's newest 20 jobs with done of
   total and why one failed (`app_jobs.error`).
-- Script tests answer `connected` by `"app.action"` (and `"actions"`) and `ai` by `"bots" | "work" | "picture"`.
+- The mail interface (D-256), `mail.mailboxes()`, `mail.arrived(mailbox, position)`, `mail.read(mailbox, id)` and
+  `mail.draft(mailbox, { to, cc, subject, text })` for `action` and `job` scripts: one shape for Gmail, Outlook and Sedna
+  over `connected.run` (`mail_account.labels` / `sedna_lists.teams`, `mail_account.arrived` / `sedna_messages.since`,
+  `read_email` / `sedna_messages.read`, `mail_drafts.create` / `sedna_mail.save_draft`), so the same allowance, person
+  and approval rules apply, with 10 connected calls a run of its own. `mailboxes` answers `{ mailboxes: [{ provider,
+  account, id, name }], problems }` (a provider not allowed or not connected is a problem, `notAllowed` for the former);
+  `arrived` answers `{ messages, position, more, expired? }`, the position the app keeps; nothing of the mail is kept by
+  the platform. `docs/providers.md` says what each provider answers.
+- Script tests answer `connected` by `"app.action"` (and `"actions"`), `ai` by `"bots" | "work" | "picture"` and `mail`
+  by `"mailboxes" | "arrived" | "read" | "draft"`.
 
 ## Proved by
 
 - `tests/server/appsConnected.integration.test.js`
+- `tests/server/appsScriptMail.integration.test.js`
 - `tests/server/appsAi.integration.test.js`
 - `tests/server/appsCanary.integration.test.js`
 - `tests/client/apps.vitest.js`
