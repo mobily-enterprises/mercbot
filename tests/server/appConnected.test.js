@@ -94,7 +94,11 @@ test("refusals: an app that isn't one, an action it lacks or that lives in a cha
   await assert.rejects(apps.run(call, { app: "nope", action: "search_email" }, "read"), { code: "apps_connected_unknown" });
   await assert.rejects(apps.run(call, { app: "outlook", action: "show_draft" }, "button"), { code: "apps_connected_no_action" });
   await assert.rejects(apps.run(call, { app: "outlook", action: "github_issues" }, "read"), { code: "apps_connected_no_action" });
-  await assert.rejects(apps.run(call, { app: "gmail", action: "search_email" }, "read"), { code: "apps_connected_not_connected" });
+  // Said to the person who needs it (a part shows it beside Connect): what's missing and where it's added.
+  await assert.rejects(apps.run(call, { app: "gmail", action: "search_email" }, "read"), {
+    code: "apps_connected_not_connected",
+    message: "No Gmail account is connected yet: one is added in Connect apps."
+  });
 });
 
 test("an Email account offers apps every mail action Gmail does but its filters, each one its tools answer", async () => {

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { NOT_ALLOWED } from "./scriptConnected.js";
 
 // The calendar layer (D-246): a home's calendars kept in sync with Google or Outlook, for every app that uses the home's
@@ -28,6 +29,23 @@ export const linkedWhere = (names) => ({
   params: Object.fromEntries(names.map((name, index) => [`p${index}`, name]))
 });
 const LINKED_CALENDARS = linkedWhere(LINKED);
+/**
+ * The id a calendar feed's calendar and events are named by: made from its link, the feed's secret, which never reaches
+ * the home's people in a picker or in its events' ids (the Data tab shows them). The feed provider names them by it
+ * (icsApps.js), and a feed linked by its link before is matched in the picker by it.
+ */
+export const feedIdOf = (link) => `feed:${createHash("sha256").update(String(link)).digest("base64url").slice(0, 22)}`;
+/**
+ * An account's name as a picker matches linked rows by it: its address, the title's last part ("Work · pat@example.com"
+ * or "Google Contacts: pat@example.com"), which a rename in Connect apps never changes.
+ */
+export function accountKeyOf(account) {
+  const text = String(account || "");
+  const last = text.includes(" · ") ? text.slice(text.lastIndexOf(" · ") + 3) : text;
+  return last.includes(": ") ? last.slice(last.lastIndexOf(": ") + 2) : last;
+}
+/** The id the picker lists a linked calendar by: a feed linked by its link before, by the id made from it. */
+const listedIdOf = (calendar) => (READ_ONLY.includes(calendar.provider) && /^https:\/\//u.test(String(calendar.external_id)) ? feedIdOf(calendar.external_id) : calendar.external_id);
 /**
  * The providers every app's calendars are offered from, whose refusal is always said; CalDAV is offered once a home's
  * owner or admin allows it for the app (most homes never use it, so its refusal would only be noise).
@@ -60,6 +78,15 @@ const dayBefore = (day) => new Date(Date.parse(`${day}T00:00:00Z`) - DAY_MS).toI
 const utc = (value) => new Date(value).toISOString().replace(/\.\d{3}Z$/u, "Z");
 /** A provider's refusal in words, for the person: its error without its last full stop. */
 export const why = (answer) => String(answer?.error || "no answer").replace(/[.\s]+$/u, "");
+/**
+ * What a provider's answer to a change means here: null when it took it, else the person's words for why not, the
+ * calendar or book named (`name`, "Google Calendar"), `done` saying what didn't happen and `waiting` what waits for a yes.
+ */
+export function refusalWords(answer, name, done, waiting) {
+  if (answer?.status === "done") return null;
+  const named = capitalised(name);
+  return answer?.status === "waiting_for_approval" ? `${named} is waiting for your yes, so ${waiting}.` : `${named} ${done}`;
+}
 /**
  * A calendar of an account as the picker shows it: its calendar here when it is linked, with how its sync stands (last
  * synced, whether its provider's notices come, its problems), or none.
@@ -115,32 +142,69 @@ export function placed(event) {
 export function createCalendarSync({ rec, ask, notices, schedule, budget = { pages: 4, pageSize: 50 }, now = () => new Date() }) {
   const providerName = (calendar) => (LINKED.includes(calendar.provider) ? calendar.provider : "Google");
 
-  /** One page of a calendar's events applied here: each made, changed or cancelled by its id. Answers how many changed. */
+  /** Many records written together, at most PAGE a call (the gate's own most). */
+  async function inChunks(operation, table, list) {
+    const done = [];
+    for (let start = 0; start < list.length; start += PAGE) done.push(...await rec(operation, table, list.slice(start, start + PAGE)));
+    return done;
+  }
+
+  /**
+   * One page of a calendar's events applied here: each made, changed or cancelled by its id, the page's links read in one
+   * call and its writes made together (a few calls a page, never a call an event). Answers how many changed, and what
+   * counts the calendar's events: `live` (its events in the page), `made` and `gone` (here).
+   */
   async function applyPage(calendar, events) {
     const ids = events.map((event) => String(event.id));
     const byIds = "=calendar == params.calendar && external_id in params.ids";
-    const found = ids.length ? await rec("list", "calendar_events", { where: byIds, params: { calendar: calendar.id, ids }, limit: ids.length * 2 }) : [];
+    const found = [];
+    for (let start = 0; start < ids.length; start += PAGE) {
+      const chunk = ids.slice(start, start + PAGE);
+      found.push(...await rec("list", "calendar_events", { where: byIds, params: { calendar: calendar.id, ids: chunk }, limit: PAGE }));
+    }
     const links = new Map(found.map((link) => [link.external_id, link]));
+    const eventChanges = [];
+    const linkChanges = [];
+    const toMake = [];
     let changed = 0;
+    let cancelled = 0;
     for (const event of events) {
       const link = links.get(String(event.id));
       if (link && link.version === event.etag) continue;
+      changed += 1;
       if (event.cancelled) {
-        if (link) await rec("update", "events", link.event, { status: "Cancelled" });
+        if (link) {
+          eventChanges.push({ id: link.event, values: { status: "Cancelled" } });
+          cancelled += 1;
+        }
       } else {
         const where = placed(event);
         const values = { title: event.title || "(no title)", starts: where.starts, ends: where.ends, notes: event.description || "" };
+        const kept = { version: event.etag, all_day: where.allDay, day: where.day };
         if (link) {
-          await rec("update", "events", link.event, values);
-          await rec("update", "calendar_events", link.id, { version: event.etag, changed_here: false, all_day: where.allDay, day: where.day });
+          eventChanges.push({ id: link.event, values });
+          linkChanges.push({ id: link.id, values: { ...kept, changed_here: false } });
         } else {
-          const made = await rec("create", "events", { ...values, status: "Confirmed" });
-          await rec("create", "calendar_events", { event: made.id, calendar: calendar.id, external_id: String(event.id), version: event.etag, all_day: where.allDay, day: where.day });
+          toMake.push({ event, values, kept });
         }
       }
-      changed += 1;
     }
-    return changed + await closeSeries(calendar, events);
+    if (eventChanges.length) await inChunks("updateMany", "events", eventChanges);
+    if (linkChanges.length) await inChunks("updateMany", "calendar_events", linkChanges);
+    const made = toMake.length ? await inChunks("createMany", "events", toMake.map(({ values }) => ({ ...values, status: "Confirmed" }))) : [];
+    if (made.length) {
+      const links = toMake.map(({ event, kept }, index) => ({
+        event: made[index].id,
+        calendar: calendar.id,
+        external_id: String(event.id),
+        ...kept
+      }));
+      await inChunks("createMany", "calendar_events", links);
+    }
+    const closed = await closeSeries(calendar, events);
+    // What the page changed, and for the calendar's count: its events there, those new here and those cancelled here.
+    const live = events.filter((event) => !event.cancelled).length;
+    return { changed: changed + closed, live, made: toMake.length, gone: cancelled + closed };
   }
 
   /**
@@ -197,13 +261,17 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
     let cursor = calendar.cursor || "";
     let page = calendar.page_cursor || "";
     let changed = 0;
-    const total = () => Number(calendar.events_in || 0) + changed;
+    // Its count of events: a whole read (no cursor) counts what is there, from nothing at its first page; a read of the
+    // changes adds the events new here and takes off the ones cancelled, so a change or a read again counts none twice.
+    let count = !cursor && !page ? 0 : Number(calendar.events_in || 0);
+    const total = () => count;
     const changes = () => ask(calendar, "calendar_info", { action: "changes", calendarId: calendar.external_id, syncToken: cursor, pageToken: page, pageSize });
     for (let read = 0; read < pages; read += 1) {
       let answer = await changes();
       if (answer?.expired) {
         cursor = "";
         page = "";
+        count = 0;
         answer = await changes();
       }
       if (!answer || answer.error) {
@@ -211,7 +279,9 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
         await rec("update", "calendars", calendar.id, { problem });
         return { changed, done: false, total: total(), problem };
       }
-      changed += await applyPage(calendar, answer.events || []);
+      const applied = await applyPage(calendar, answer.events || []);
+      changed += applied.changed;
+      count = Math.max(0, count + (cursor ? applied.made - applied.gone : applied.live));
       if (!answer.nextPageToken) {
         await rec("update", "calendars", calendar.id, { cursor: answer.syncToken || cursor, page_cursor: "", events_in: total(), synced: now().toISOString(), problem: "" });
         return { changed, done: true, total: total() };
@@ -294,13 +364,6 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
     return calendar && LINKED.includes(calendar.provider) ? { link, calendar } : null;
   }
 
-  /** What a provider's answer to a change means here: null when it took it, else the person's words for why not. */
-  function refusal(answer, calendar, done, waiting) {
-    if (answer?.status === "done") return null;
-    const name = capitalised(calendarWords(calendar));
-    return answer?.status === "waiting_for_approval" ? `${name} is waiting for your yes, so ${waiting}.` : `${name} ${done}`;
-  }
-
   /**
    * An event changed (D-214): a linked one in its provider first, and here only once the provider made the change; when it
    * refuses, or waits for the person's yes, nothing changes here and `notify` says why.
@@ -334,7 +397,7 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
         description: String(values.notes || "")
       });
       const failed = answer?.error ? `: ${why(answer)}` : "";
-      const refused = refusal(answer, calendar, `didn't take the change, so nothing changed${failed}.`, "nothing has changed here yet: it shows here once it has it");
+      const refused = refusalWords(answer, calendarWords(calendar), `didn't take the change, so nothing changed${failed}.`, "nothing has changed here yet: it shows here once it has it");
       if (refused) return { notify: refused, waiting: answer?.status === "waiting_for_approval" };
       // The version the provider keeps, so this change coming back changes nothing (D-215).
       const version = String(answer.result?.etag || answer.result?.updated || link.version || "");
@@ -364,7 +427,7 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
       description: String(values.notes || "")
     });
     const failed = answer?.error ? `: ${why(answer)}` : "";
-    const refused = refusal(answer, calendar, `didn't take the new event, so nothing was added${failed}.`, "nothing has been added yet: it shows here once it has it");
+    const refused = refusalWords(answer, calendarWords(calendar), `didn't take the new event, so nothing was added${failed}.`, "nothing has been added yet: it shows here once it has it");
     if (refused) return { notify: refused, waiting: answer?.status === "waiting_for_approval" };
     return { calendar, externalId: String(answer.result?.id || ""), version: String(answer.result?.etag || "") };
   }
@@ -388,7 +451,7 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
     if (linked) {
       const { link, calendar } = linked;
       const answer = await ask(calendar, "delete_calendar_event", { eventId: link.external_id, calendarId: calendar.external_id });
-      const refused = refusal(answer, calendar, `didn't remove it, so it's still here${answer?.error ? `: ${why(answer)}` : ""}.`, "it's still here: it goes once it has been removed there");
+      const refused = refusalWords(answer, calendarWords(calendar), `didn't remove it, so it's still here${answer?.error ? `: ${why(answer)}` : ""}.`, "it's still here: it goes once it has been removed there");
       if (refused) return { notify: refused, waiting: answer?.status === "waiting_for_approval" };
       await rec("update", "calendar_events", link.id, { external_id: "", changed_here: true });
     }
@@ -465,7 +528,7 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
    */
   async function available() {
     const linked = await everyRow(rec, "calendars", LINKED_CALENDARS);
-    const here = new Map(linked.map((calendar) => [`${calendar.provider}\n${calendar.account}\n${calendar.external_id}`, calendar]));
+    const here = new Map(linked.map((calendar) => [`${calendar.provider}\n${accountKeyOf(calendar.account)}\n${listedIdOf(calendar)}`, calendar]));
     const calendars = [];
     const problems = [];
     for (const provider of LINKED) {
@@ -485,7 +548,7 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
             colour: entry.colour || "",
             primary: Boolean(entry.primary),
             writable: ["owner", "writer"].includes(entry.access),
-            ...linkedState(here.get(`${provider}\n${account}\n${entry.id}`))
+            ...linkedState(here.get(`${provider}\n${accountKeyOf(account)}\n${entry.id}`))
           });
         }
       }

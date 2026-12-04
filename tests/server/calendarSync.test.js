@@ -27,6 +27,14 @@ function home() {
       Object.assign(row, args[1]);
       return { ...row };
     }
+    if (operation === "createMany") {
+      return args[0].map((values) => {
+        const row = { id: String(next++), ...values };
+        rows.set(row.id, row);
+        return { ...row };
+      });
+    }
+    if (operation === "updateMany") return args[0].map(({ id, values }) => ({ ...Object.assign(rows.get(String(id)), values) }));
     // The where formulas the layer asks: "field == params.x", "field in params.x" and "field.startsWith(params.x)", joined
     // by &&, || and parentheses, as the formula language reads them.
     // At most a hundred rows a read, a page at a time, as a script's records.list and the layer's reads answer.
@@ -98,7 +106,7 @@ test("a sync changes only what changed, cancels what went, and reads everything 
   const before = [...tables.events.values()].map((row) => ({ ...row }));
 
   answer = { expired: false, events: [event("e1", "v1"), event("e2", "v2", { title: "Moved" }), event("e3", "", { cancelled: true })], nextPageToken: "", syncToken: "s2" };
-  assert.deepEqual(await layer.sync(calendar.id), { changed: 2, done: true, total: 4 }, "e1 left alone; e2 changed; e3, never here, counted and skipped");
+  assert.deepEqual(await layer.sync(calendar.id), { changed: 2, done: true, total: 2 }, "e1 left alone; e2 changed; e3, never here, counted and skipped; the calendar still holds two");
   assert.deepEqual(tables.events.get(before[0].id), before[0], "an event at the version kept is left alone");
   assert.equal(tables.events.get(before[1].id).title, "Moved");
 
@@ -397,4 +405,64 @@ test("the picker shows every linked calendar as linked, past the first hundred",
     : { error: "no account", code: "apps_connected_not_allowed" });
   const { calendars } = await createCalendarSync({ schedule: SCHEDULE, rec, ask, notices, now: NOW }).available();
   assert.deepEqual(calendars.filter((entry) => !entry.linked).map((entry) => entry.id), []);
+});
+
+test("a feed linked by its link before shows linked in the picker, which lists it by the id made from its link", async () => {
+  const { rec } = home();
+  const link = "https://club.example/fixtures.ics";
+  const before = await rec("create", "calendars", { name: "Club", provider: "Calendar feed", account: "Club fixtures", external_id: link });
+  const { createHash } = await import("node:crypto");
+  const id = `feed:${createHash("sha256").update(link).digest("base64url").slice(0, 22)}`;
+  const ask = async (calendar) => (calendar.provider === "Calendar feed"
+    ? { accounts: [{ account: "Club fixtures", calendars: [{ id, name: "Club", access: "reader" }] }] }
+    : { error: "no account", code: "apps_connected_not_allowed" });
+  const { calendars } = await createCalendarSync({ schedule: SCHEDULE, rec, ask, notices, now: NOW }).available();
+  assert.deepEqual(calendars.map((entry) => [entry.id, entry.linked]), [[id, before.id]]);
+});
+
+// A page's events are written together: the same few calls for a page of 5 as of 50, never two writes an event.
+test("a page of events costs the same few calls however many it holds, made or changed", async () => {
+  const callsFor = async (size) => {
+    const { rec, calls } = home();
+    let version = "v1";
+    const page = () => ({ expired: false, events: Array.from({ length: size }, (_, index) => event(`e${index}`, version)), nextPageToken: "", syncToken: "s1" });
+    const layer = createCalendarSync({ schedule: SCHEDULE, rec, ask: provider({ watch: { none: true }, changes: page }).ask, notices, now: NOW });
+    const { calendar } = await layer.link({ provider: "Google", account: "pat@example.com", externalId: "fam@group", name: "Family" });
+    const linking = calls.length;
+    version = "v2";
+    const before = calls.length;
+    await layer.sync(calendar.id);
+    return [linking, calls.length - before];
+  };
+  assert.deepEqual(await callsFor(50), await callsFor(5));
+});
+
+test("a calendar's count is its events: a change, or the whole calendar read again after its place expired, never adds them twice", async () => {
+  const { rec, tables } = home();
+  let answer = { expired: false, events: [event("a", "1"), event("b", "1"), event("c", "1")], nextPageToken: "", syncToken: "s1" };
+  const changes = (input) => (input.syncToken === "gone" ? { expired: true } : answer);
+  const layer = createCalendarSync({ schedule: SCHEDULE, rec, ask: provider({ watch: { none: true }, changes }).ask, notices, now: NOW });
+  const { calendar } = await layer.link({ provider: "Google", account: "pat@example.com", externalId: "fam@group", name: "Family" });
+  const count = () => tables.calendars.get(String(calendar.id)).events_in;
+  assert.equal(count(), 3);
+  answer = { expired: false, events: [event("a", "2"), event("d", "1")], nextPageToken: "", syncToken: "s2" };
+  await layer.sync(calendar.id);
+  assert.equal(count(), 4, "one changed, one new");
+  answer = { expired: false, events: [{ ...event("b", "2"), cancelled: true }], nextPageToken: "", syncToken: "s3" };
+  await layer.sync(calendar.id);
+  assert.equal(count(), 3, "one cancelled");
+  tables.calendars.get(String(calendar.id)).cursor = "gone";
+  answer = { expired: false, events: [event("a", "2"), event("c", "1"), event("d", "1")], nextPageToken: "", syncToken: "s4" };
+  await layer.sync(calendar.id);
+  assert.equal(count(), 3, "read whole again, each counted once");
+});
+
+test("a calendar linked before its account was renamed still shows linked in the picker: matched by the account's address", async () => {
+  const { rec } = home();
+  const before = await rec("create", "calendars", { name: "Family", provider: "Google", account: "Work · pat@example.com", external_id: "fam@group" });
+  const ask = async (calendar) => (calendar.provider === "Google"
+    ? { accounts: [{ account: "Personal · pat@example.com", calendars: [{ id: "fam@group", name: "Family", access: "owner" }] }] }
+    : { error: "no account", code: "apps_connected_not_allowed" });
+  const { calendars } = await createCalendarSync({ schedule: SCHEDULE, rec, ask, notices, now: NOW }).available();
+  assert.deepEqual(calendars.map((entry) => entry.linked), [before.id]);
 });

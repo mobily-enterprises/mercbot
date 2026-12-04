@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as ics from "../../packages/bots/src/server/icsApps.js";
+import { feedIdOf } from "../../packages/apps/src/server/calendarSync.js";
 import { createIcsCredentials, feedLink } from "../../packages/integrations/src/server/icsCredentials.js";
 
 // A calendar feed (ICS, plan item 12): its link (webcal: as https, http refused) checked by reading it; its events read
@@ -45,7 +46,8 @@ test("a feed's events come whole as one series, nothing when unchanged, one gone
     ["home", [`DTSTART:${at(3, 15)}`, `DTEND:${at(3, 17)}`, "SUMMARY:Home match"]],
     ["training", [`DTSTART:${at(-1, 18)}`, `DTEND:${at(-1, 19)}`, "RRULE:FREQ=WEEKLY;COUNT=3", "SUMMARY:Training"]]
   ]));
-  assert.deepEqual(await ics.listCalendars(key), [{ id: LINK, name: "Club fixtures", access: "reader" }]);
+  // Listed by the id made from its link, never the link (its secret); the link itself still reads a feed linked by it before.
+  assert.deepEqual(await ics.listCalendars(key), [{ id: feedIdOf(LINK), name: "Club fixtures", access: "reader" }]);
   const first = await ics.calendarChanges(key, { calendarId: LINK });
   assert.deepEqual(first.events.map((event) => event.title), ["Training", "Home match", "Training", "Training"]);
   assert.ok(first.events.every((event) => event.series === LINK && event.id.startsWith(`${LINK}#`) && event.span));
@@ -105,4 +107,20 @@ test("a feed read in an earlier week comes again, unchanged or not, so its repea
   assert.equal((await ics.calendarChanges(key, { calendarId: LINK, syncToken: first.syncToken })).events.length, 0, "this week, nothing new");
   const lastWeek = first.syncToken.replace(/^w(\d+)~/u, (_all, week) => `w${Number(week) - 1}~`);
   assert.ok((await ics.calendarChanges(key, { calendarId: LINK, syncToken: lastWeek })).events.length > 0);
+});
+
+// A feed's link is its secret (anyone holding it reads the feed): it never reaches the home's people, in the picker or in
+// its events' ids (which the Data tab shows). The calendar's id is made from it instead; a feed linked by its link before
+// keeps its ids, so nothing is brought in twice.
+test("a feed's calendar and events are named by an id made from its link, never by the link itself", async () => {
+  const { key } = served(feed([["a", [`DTSTART:${at(2, 9)}`, "SUMMARY:Match"]]]));
+  const [calendar] = await ics.listCalendars(key);
+  assert.match(calendar.id, /^feed:[\w-]{22}$/u);
+  const changes = await ics.calendarChanges(key, { calendarId: calendar.id });
+  const shown = JSON.stringify([calendar, changes.events]);
+  assert.doesNotMatch(shown, /club\.example/u, "the link appears nowhere");
+  assert.equal(changes.events[0].id, `${calendar.id}#a`);
+  const before = await ics.calendarChanges(key, { calendarId: LINK });
+  assert.equal(before.events[0].id, `${LINK}#a`, "a feed linked by its link before keeps its events' ids");
+  await assert.rejects(ics.calendarChanges(key, { calendarId: "feed:somebodyElsesFeedxx" }), /isn't this calendar feed/u);
 });

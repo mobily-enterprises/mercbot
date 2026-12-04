@@ -184,20 +184,23 @@ async function checkEveryApp({ apps, catalogue }, ctx) {
 }
 
 /**
- * The routes that bring a home's apps up to their templates: Has updates for one (D-162), Update all (D-221) and Check
- * for updates (D-248).
- */
-/**
  * The ready-made layer parts' asks (layerParts.js): Calendars' (D-246) and Address books' (D-249), the calendars or
  * address books to link, and one linked, unlinked or synced, as the member using the app.
  */
 function registerLayerParts(router, { home, base }, { apps, scripts }) {
   const parts = createLayerParts({ apps, scripts });
   const asks = (type) => handle((request, ctx) => parts.ask(ctx.options, type, { ...(request.body || {}), slug: request.params.slug }));
-  router.register("POST", `${base}/:slug/calendars`, home, asks("calendars"));
-  router.register("POST", `${base}/:slug/address-books`, home, asks("address_books"));
+  // Each ask reaches the home's calendar and contact services (every provider's list, a page of a sync): one address
+  // makes at most 120 a minute, room for a part reading a big address book on (layerPart.js), never a flood of calls.
+  const reaching = Object.freeze({ ...home, rateLimit: { max: 120, timeWindow: "1 minute" } });
+  router.register("POST", `${base}/:slug/calendars`, reaching, asks("calendars"));
+  router.register("POST", `${base}/:slug/address-books`, reaching, asks("address_books"));
 }
 
+/**
+ * The routes that bring a home's apps up to their templates: Has updates for one (D-162), Update all (D-221) and Check
+ * for updates (D-248).
+ */
 function registerTemplateUpdates(router, { home, testsFirst, base }, { apps, takeTemplateUpdate, catalogue }) {
   // Has updates: an app that follows its template takes its latest version, the repository's read first (as in
   // updateEveryApp), with no AI. Owners and admins; a fork is refused (409 apps_template_forked), the Builder's to merge.

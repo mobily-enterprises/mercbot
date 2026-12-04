@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { feedIdOf } from "@local/apps/server/calendarSync";
 import { coveredTo, eventsOfParts, overlaps, placeFrom, placeOf, spanFrom, toEvent, withZones } from "./caldavApps.js";
 import { ConnectedAppError, zoned } from "./connectedApps.js";
 
@@ -15,15 +16,22 @@ const READ_ONLY = "A calendar feed is read-only here: it changes where it's publ
 
 const hashOf = (text) => createHash("sha256").update(String(text)).digest("base64url").slice(0, 22);
 
-/** The feed's own address, or a refusal: a feed account reads only its link. */
-function own(key, address) {
-  if (String(address || key.api) !== String(key.api)) throw new ConnectedAppError("That isn't this calendar feed: list its calendars, and use the id they give.");
-  return key.api;
+/**
+ * What a feed's calendar and events are named by for a calendar id it was given: its id made from the link, or, for a
+ * feed linked by its link before, the link itself (its events keep their ids, so nothing comes in twice); any other id is
+ * refused, as a feed account reads only its own link.
+ */
+function baseOf(key, calendarId) {
+  const given = String(calendarId || feedIdOf(key.api));
+  if (given === String(key.api) || given === feedIdOf(key.api)) return given;
+  throw new ConnectedAppError("That isn't this calendar feed: list its calendars, and use the id they give.");
 }
+/** An event id's feed base: the link for a feed linked by its link before, else the id made from it. */
+const baseOfEvent = (key, eventId) => (String(eventId).startsWith(`${key.api}#`) ? key.api : feedIdOf(key.api));
 
 /** The feed's text and its name. */
 async function feedOf(key) {
-  const response = await key.fetch(own(key), { headers: { accept: "text/calendar, */*" } });
+  const response = await key.fetch(key.api, { headers: { accept: "text/calendar, */*" } });
   if (!response.ok) throw new ConnectedAppError(`The calendar feed didn't answer (it gave ${response.status}): its link may have changed.`);
   const text = await response.text();
   if (!/BEGIN:VCALENDAR/u.test(text)) throw new ConnectedAppError("The calendar feed's link no longer gives a calendar.");
@@ -45,16 +53,16 @@ function byUidOf(parts) {
  * Every event of the feed within `span`, each an event of its UID, all of the feed's series; at most FEED_MOST, the
  * span then ending before the first one left out.
  */
-function feedEvents(key, text, span) {
-  return withZones(text, (parts) => eventsWithin(key, byUidOf(parts), span));
+function feedEvents(base, text, span) {
+  return withZones(text, (parts) => eventsWithin(base, byUidOf(parts), span));
 }
 
-/** The events of a feed's parts by UID within `span` (feedEvents, above, with the feed's zones known). */
-function eventsWithin(key, byUid, span) {
+/** The events of a feed's parts by UID within `span` (feedEvents, above, with the feed's zones known), named by `base`. */
+function eventsWithin(base, byUid, span) {
   const events = [];
   for (const [uid, parts] of byUid) {
     const version = hashOf(parts.map((part) => part.toString()).join("\n"));
-    events.push(...eventsOfParts(`${key.api}#${encodeURIComponent(uid)}`, version, parts, span).map((event) => ({ ...event, series: key.api })));
+    events.push(...eventsOfParts(`${base}#${encodeURIComponent(uid)}`, version, parts, span).map((event) => ({ ...event, series: base })));
   }
   const inSpan = events.filter((event) => overlaps(event, span)).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
   if (inSpan.length <= FEED_MOST) return inSpan;
@@ -65,7 +73,7 @@ function eventsWithin(key, byUid, span) {
 /** The feed as one calendar, which can only be read. */
 export async function listCalendars(key) {
   const { name } = await feedOf(key);
-  return [{ id: key.api, name, access: "reader" }];
+  return [{ id: feedIdOf(key.api), name, access: "reader" }];
 }
 
 /**
@@ -73,15 +81,15 @@ export async function listCalendars(key) {
  * changed (one page), none when it hasn't; a feed left with none in the span comes as its series removed.
  */
 export async function calendarChanges(key, { calendarId, syncToken = "" }) {
-  own(key, calendarId);
+  const base = baseOf(key, calendarId);
   const { text } = await feedOf(key);
   // The feed's hash, marked with the week its repeating dates were worked out in: unchanged this week, nothing comes.
   const hash = hashOf(text);
   const token = placeOf(hash);
   if (placeFrom(syncToken) === hash) return { expired: false, events: [], nextPageToken: "", syncToken: token };
   const span = spanFrom();
-  const events = feedEvents(key, text, span);
-  return { expired: false, events: events.length ? events : [{ id: key.api, cancelled: true, series: key.api, etag: "", span }], nextPageToken: "", syncToken: token };
+  const events = feedEvents(base, text, span);
+  return { expired: false, events: events.length ? events : [{ id: base, cancelled: true, series: base, etag: "", span }], nextPageToken: "", syncToken: token };
 }
 
 /** The feed's events between two local times, as the bots' calendar tools read Google's. */
@@ -89,16 +97,18 @@ export async function calendarEvents(key, { from, to, timeZone, q = "" }) {
   const { text, name } = await feedOf(key);
   const span = { from: new Date(zoned(from, timeZone)).toISOString(), to: new Date(zoned(to, timeZone)).toISOString() };
   const words = String(q || "").toLowerCase();
-  const found = feedEvents(key, text, span).filter((event) => !event.cancelled && (!words || `${event.title} ${event.description} ${event.location}`.toLowerCase().includes(words)));
-  return { timeZone, events: found.map((event) => toEvent({ id: key.api, name }, event, timeZone)), ...(words ? { searched: true } : {}) };
+  const calendar = { id: feedIdOf(key.api), name };
+  const found = feedEvents(calendar.id, text, span).filter((event) => !event.cancelled && (!words || `${event.title} ${event.description} ${event.location}`.toLowerCase().includes(words)));
+  return { timeZone, events: found.map((event) => toEvent(calendar, event, timeZone)), ...(words ? { searched: true } : {}) };
 }
 
 /** One of the feed's events, by its id. */
 export async function getCalendarEvent(key, { eventId, timeZone = "UTC" }) {
   const { text, name } = await feedOf(key);
-  const event = feedEvents(key, text, spanFrom()).find((entry) => entry.id === eventId || entry.id.startsWith(`${eventId}#`));
+  const base = baseOfEvent(key, eventId);
+  const event = feedEvents(base, text, spanFrom()).find((entry) => entry.id === eventId || entry.id.startsWith(`${eventId}#`));
   if (!event) throw new ConnectedAppError("That event isn't in the calendar feed any more.");
-  return toEvent({ id: key.api, name }, event, timeZone);
+  return toEvent({ id: base, name }, event, timeZone);
 }
 
 /** A repeating event's occurrences between two local times. */
@@ -106,8 +116,9 @@ export async function eventOccurrences(key, { eventId, from, to, timeZone }) {
   const { text, name } = await feedOf(key);
   const series = String(eventId).split("#").slice(0, 2).join("#");
   const span = { from: new Date(zoned(from, timeZone)).toISOString(), to: new Date(zoned(to, timeZone)).toISOString() };
-  const events = feedEvents(key, text, span).filter((event) => event.id === series || event.id.startsWith(`${series}#`));
-  return { timeZone, events: events.map((event) => toEvent({ id: key.api, name }, event, timeZone)) };
+  const base = baseOfEvent(key, eventId);
+  const events = feedEvents(base, text, span).filter((event) => event.id === series || event.id.startsWith(`${series}#`));
+  return { timeZone, events: events.map((event) => toEvent({ id: base, name }, event, timeZone)) };
 }
 
 export async function addCalendarEvent() {

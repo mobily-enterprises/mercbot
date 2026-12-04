@@ -85,11 +85,38 @@ describe("the Address books part", () => {
     unmount();
   });
 
+  it("draws each row as an app's list item of its lines: its name, its count or sync, then its progress or New contacts line", async () => {
+    const { state, unmount } = await part({ listed: () => ({ books: [ALL, WORK, OUTLOOK], problems: [] }) });
+    expect(state().linesOf({ ...WORK, count: null })).toBe("one");
+    expect(state().linesOf(WORK)).toBe("two");
+    expect(state().linesOf(OUTLOOK)).toBe("three");
+    expect(state().linesOf({ ...ALL, linked: "3", status: { synced: null, problem: "", contactsIn: 150, reading: true } })).toBe("three");
+    expect(state().linesOf({ ...OUTLOOK, status: { ...OUTLOOK.status, problem: "Outlook signed out." } })).toBe("two");
+    unmount();
+  });
+
   it("puts new contacts in a linked book with its button, and reads again", async () => {
     const linked = { ...OUTLOOK };
     const { state, asked, unmount } = await part({ listed: () => ({ books: [linked], problems: [] }) });
     await state().newContactsTo(linked);
     expect(asked.slice(1, 3)).toEqual([["content/0", "newContacts", { id: "4" }], ["content/0", "available", undefined]]);
+    unmount();
+  });
+
+  it("reads again when its window regains focus, and takes a row's second press while its first is on its way as nothing", async () => {
+    let release = () => {};
+    const { state, asked, unmount } = await part({ listed: () => ({ books: [WORK], problems: [] }), linked: () => new Promise((resolve) => { release = () => resolve({ id: "9", done: true }); }) });
+    window.dispatchEvent(new Event("focus"));
+    await settle();
+    expect(asked.filter(([, op]) => op === "available")).toHaveLength(2);
+    const first = state().toggle(WORK, true);
+    await settle();
+    await state().toggle(WORK, true);
+    await state().newContactsTo(WORK);
+    expect(asked.filter(([, op]) => op === "link" || op === "newContacts")).toHaveLength(1);
+    release();
+    await first;
+    expect(state().pending.size).toBe(0);
     unmount();
   });
 
@@ -131,5 +158,18 @@ describe("the Address books part", () => {
     const before = closed.asked.filter(([, op]) => op === "sync").length;
     for (let tick = 0; tick < 20; tick += 1) await settle();
     expect(closed.asked.filter(([, op]) => op === "sync").length).toBeLessThanOrEqual(before + 1);
+  });
+});
+
+describe("the Address books part's switches", () => {
+  it("each names the book as its row does, and its account; a linked one, read or still reading, unlinks", async () => {
+    const reading = { ...ALL, linked: "4", status: { synced: null, problem: "", contactsIn: 10, reading: true, newContacts: false } };
+    const { state, unmount } = await part({ listed: () => ({ books: [ALL, WORK], problems: [] }) });
+    expect([state().labelOf(ALL), state().labelOf(WORK), state().labelOf(reading)]).toEqual([
+      "Link All contacts, Google Contacts: pat@example.com",
+      "Link Work, Google Contacts: pat@example.com",
+      "Unlink All contacts, Google Contacts: pat@example.com"
+    ]);
+    unmount();
   });
 });

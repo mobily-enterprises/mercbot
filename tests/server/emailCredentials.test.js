@@ -135,6 +135,22 @@ test("an account makes at most five tests in ten minutes, and only an app with a
   await assert.rejects(testCredentials(parts({ sedna: { normalize: (values) => values } }), "9", body, {}), { code: "integrations_credentials_untestable" });
 });
 
+test("only someone who may change an account tests it: anyone else is refused before a server is reached", async () => {
+  const { kind, used } = servers();
+  const refused = Object.assign(new Error("Only the person who added this account and the home's owners and admins can change it."), {
+    statusCode: 403,
+    code: "integrations_account_manage_forbidden"
+  });
+  const parts = {
+    // The accounts service answers who may change an account (accounts.js manageableAccount); a reach alone isn't enough.
+    accounts: { manageableAccount: async () => { throw refused; }, reachableAccount: async (id) => ({ id, pluginId: "email" }) },
+    pluginOf: (id) => ({ id, name: id, credentials: { kind: id, fields: [{ id: "address", label: "Email address" }, { id: "password", label: "App password" }] } }),
+    credentialKinds: { email: kind }
+  };
+  await assert.rejects(testCredentials(parts, "8", typed(), {}), { statusCode: 403, code: "integrations_account_manage_forbidden" });
+  assert.deepEqual([used.imap.length, used.smtp.length], [0, 0], "no server was reached");
+});
+
 test("what went wrong reaching a mail server is said in words, never as a bare code", () => {
   assert.match(mailProblem({ code: "PRIVATE_ADDRESS" }, "mail.internal"), /isn't an address on the internet/u);
   assert.match(mailProblem({ code: "ENOTFOUND" }, "mail.nowhere.example"), /couldn't be found/u);

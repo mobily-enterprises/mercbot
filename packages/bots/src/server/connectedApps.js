@@ -210,6 +210,9 @@ function named(entry, wanted) {
   const exact = [entry.label, entry.name, accountTitle(entry), `${appName(entry)}: ${accountTitle(entry)}`]
     .some((value) => String(value || "").toLowerCase() === wanted);
   if (exact) return true;
+  // A title kept from before the account was renamed ("Old name · pat@example.com", with or without its app's name, as a
+  // linked calendar keeps it): its last part, the address, never changes.
+  if (wanted.includes(" · ") && wanted.slice(wanted.lastIndexOf(" · ") + 3) === String(entry.label || "").toLowerCase()) return true;
   const words = appName(entry).toLowerCase().split(" ");
   const address = wanted.match(/[^\s<>,;"]+@[^\s<>,;"]+/u)?.[0];
   // The app is named outside the address: "sam@gmail.com" doesn't say Gmail.

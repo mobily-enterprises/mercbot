@@ -119,3 +119,49 @@ test("the platform keeps a linked calendar current at its turn, brought forward 
   await schedule.runDue();
   assert.equal(await link(), undefined);
 });
+
+// The platform's turn of a linked address book writes its contacts as a page at a time (createMany, updateMany,
+// markObsoleteMany), as the layer itself reads and writes them (layerAccess.js), with no app's job: new contacts come in
+// with their sources, a changed one changes, one gone from the book is put away.
+test("the platform keeps a linked address book current at its turn: contacts made, changed and put away", async (context) => {
+  const cleanup = cleanupStack(context);
+  const person = (id, etag, name, extra = {}) => ({ id, etag, removed: false, name, firstName: "", lastName: "", emails: [`${id}@example.com`], phones: [], organisation: "", role: "", address: "", birthday: null, ...extra });
+  const book = { contacts: [person("c1", "1", "Ana"), person("c2", "1", "Ben")], token: "s1" };
+  const provider = {
+    usable: () => true,
+    choices: async () => [],
+    actions: async () => [],
+    async run(_call, request) {
+      if (request.input.action !== "changes") throw new Error(`unexpected ${request.action}`);
+      return { expired: false, contacts: book.contacts, nextPageToken: "", syncToken: book.token };
+    }
+  };
+  const home = await appsHome(cleanup, { slug: "apps-layer-schedule-books", extras: { inputs: { "mercbot.app-connected": provider } } });
+  const { knex, userId, options } = home;
+  const { resources, registry, gate, systemContext } = appsParts(home, { trustMs: Infinity });
+  await knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
+  const env = testServerEnv({ APP_ENV: "test", APP_PUBLIC_URL: "https://copy.test", AUTH_LOCAL_SESSION_SECRET: "layer schedule books secret" });
+  const webhooks = createAppWebhooks({ resources, systemContext, gate, env });
+  const schedule = createLayerSchedule({ resources, gate, registry, connected: () => provider, systemContext, webhooks });
+  const owner = { type: "person", id: String(userId), name: "Pat" };
+  await registry.createTable(owner, { key: "organisations", fields: catalog("organisations").fields.filter((field) => field.key === "name") }, options);
+  const contactFields = ["name", "first_name", "last_name", "email", "phone", "organisation", "role", "address", "birthday", "comes_from"];
+  await registry.createTable(owner, { key: "contacts", fields: catalog("contacts").fields.filter((field) => contactFields.includes(field.key)) }, options);
+  for (const key of ["address_books", "contact_sources"]) await registry.createTable(owner, { key, fields: catalog(key).fields }, options);
+  const ctx = { ...home.ctx(owner), layer: true };
+  const made = await gate.create(ctx, "address_books", { name: "My Contacts", provider: "Google", account: "Google Contacts: pat@example.com", external_id: "contactGroups/myContacts", linked_by: String(userId) });
+  await schedule.note(home.workspaceId, "address_books", String(made.id), String(userId));
+  const tables = await registry.loadTables(options);
+  const nameField = tables.find((table) => table.key === "contacts").fields.find((field) => field.key === "name");
+  const names = async () => (await gate.read(home.ctx(owner), "contacts", { page: { size: 50, number: 1 } })).records.map((record) => record[nameField.id]).sort();
+  const sources = async () => (await gate.read(home.ctx(owner), "contact_sources", { page: { size: 50, number: 1 } })).records.length;
+
+  await schedule.runDue();
+  assert.deepEqual([await names(), await sources()], [["Ana", "Ben"], 2], "the book's contacts come in, each with its source");
+
+  book.contacts = [person("c1", "2", "Ana Ruiz"), { ...person("c2", "2", "Ben"), removed: true }];
+  book.token = "s2";
+  await schedule.nudge(home.workspaceId, "address_books");
+  await schedule.runDue();
+  assert.deepEqual(await names(), ["Ana Ruiz"], "a changed contact changes, and one gone from the book is put away");
+});

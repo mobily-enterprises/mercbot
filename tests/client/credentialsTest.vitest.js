@@ -86,4 +86,20 @@ describe("an Email account's form", () => {
     expect(page.setup.problem).toBe("That's 5 tests in 10 minutes: wait a few minutes before testing again.");
     page.unmount();
   });
+
+  it("shows a test's results only for the values tested, says each step's outcome in words, and holds Save while a test runs", async () => {
+    const page = bareMount(MercbotCredentialsForm, { plugin: EMAIL, account: { id: "4" } });
+    Object.assign(page.setup.values, { address: "pat@gmail.com", password: "abcd" });
+    page.setup.test();
+    expect(page.setup.saveHeld).toBe(true);
+    const steps = [{ id: "read", ok: true, words: "Signed in to read." }, { id: "send", ok: false, words: "smtp.gmail.com wants an app password." }];
+    held.calls[0].resolve({ ok: false, steps });
+    await nextTurn();
+    expect(page.setup.saveHeld).toBe(false);
+    expect(steps.map(page.setup.stepWords)).toEqual(["Done: Signed in to read.", "Failed: smtp.gmail.com wants an app password."]);
+    page.setup.values.password = "efgh";
+    await nextTurn();
+    expect(page.setup.tested).toBe(null);
+    page.unmount();
+  });
 });

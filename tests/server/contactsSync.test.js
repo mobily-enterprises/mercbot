@@ -203,7 +203,9 @@ test("a linked contact changes in its book first, here once it took it; refused 
     notify: "Google Contacts didn't take the change, so nothing changed: Request had insufficient authentication scopes.", waiting: false
   });
   answer = { status: "waiting_for_approval" };
-  assert.equal((await sync.changeContact(ana.id, { phone: "+34 800" })).waiting, true);
+  assert.deepEqual(await sync.changeContact(ana.id, { phone: "+34 800" }), {
+    notify: "Google Contacts is waiting for your yes, so nothing has changed here yet: it shows here once it has it.", waiting: true
+  });
   assert.equal(live("contacts")[0].phone, "+34 700", "nothing changed here");
   answer = { status: "done", result: { id: "a", removed: true } };
   assert.deepEqual(await sync.removeContact(ana.id), { notify: "Removed.", removed: true });
@@ -248,4 +250,23 @@ test("a CardDAV book is named as what it is when reading or changing it fails, n
   const sync = createContactsSync({ schedule: SCHEDULE, rec, ask: async () => ({ error: "Forbidden." }), now: NOW });
   const book = await rec("create", "address_books", { name: "Friends", provider: "CardDAV", account: "pat at dav.example", external_id: "https://dav.example/ab/" });
   assert.equal((await sync.sync(book.id)).problem, "Reading the CardDAV address book failed: Forbidden. It's tried again every 15 minutes.");
+});
+
+test("a book's count is its contacts: a change, or the whole book read again after its place expired, never adds them twice", async () => {
+  const { rec, tables } = home();
+  let answer = { expired: false, contacts: [person("a", "1"), person("b", "1"), person("c", "1")], nextPageToken: "", syncToken: "s1" };
+  const sync = createContactsSync({ schedule: SCHEDULE, rec, ask: provider({ changes: (input) => (input.syncToken === "gone" ? { expired: true } : answer) }).ask, now: NOW });
+  const { book } = await sync.link(GOOGLE);
+  const count = () => tables.address_books.get(String(book.id)).contacts_in;
+  assert.equal(count(), 3);
+  answer = { expired: false, contacts: [person("a", "2", { name: "Ana" }), person("d", "1")], nextPageToken: "", syncToken: "s2" };
+  await sync.sync(book.id);
+  assert.equal(count(), 4, "one changed, one new");
+  answer = { expired: false, contacts: [{ ...person("b", "2"), removed: true }], nextPageToken: "", syncToken: "s3" };
+  await sync.sync(book.id);
+  assert.equal(count(), 3, "one gone");
+  tables.address_books.get(String(book.id)).cursor = "gone";
+  answer = { expired: false, contacts: [person("a", "2", { name: "Ana" }), person("c", "1"), person("d", "1")], nextPageToken: "", syncToken: "s4" };
+  await sync.sync(book.id);
+  assert.equal(count(), 3, "read whole again, each counted once");
 });

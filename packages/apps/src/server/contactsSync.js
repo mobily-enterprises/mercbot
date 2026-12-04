@@ -1,4 +1,4 @@
-import { ALWAYS_OFFERED, capitalised, everyRow, linkedWhere, why } from "./calendarSync.js";
+import { ALWAYS_OFFERED, accountKeyOf, everyRow, linkedWhere, refusalWords, why } from "./calendarSync.js";
 import { NOT_ALLOWED } from "./scriptConnected.js";
 
 // The contacts layer (D-249): address books of a home's Google and Outlook accounts read into the home's shared contacts
@@ -89,7 +89,10 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
     return gone.length;
   }
 
-  /** One page of a book's contacts applied here (see above). Answers how many changed. */
+  /**
+   * One page of a book's contacts applied here (see above). Answers how many changed, and for its count: `live`, `made`
+   * and `gone`.
+   */
   async function applyPage(book, contacts) {
     const ids = contacts.map((contact) => String(contact.id));
     const found = ids.length
@@ -127,7 +130,10 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
         version: contact.etag
       })));
     }
-    return kept.length + (await removeAll(gone));
+    const removed = await removeAll(gone);
+    // What the page changed, and for the book's count: its contacts there, those new here and those put away here.
+    const live = contacts.filter((contact) => !contact.removed).length;
+    return { changed: kept.length + removed, live, made: toMake.length, gone: removed };
   }
 
   /**
@@ -143,13 +149,17 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
     let cursor = book.cursor || "";
     let page = book.page_cursor || "";
     let changed = 0;
-    const total = () => Number(book.contacts_in || 0) + changed;
+    // Its count of contacts: a whole read (no cursor) counts what is there, from nothing at its first page; a read of
+    // the changes adds the contacts new here and takes off the ones put away, so none is counted twice.
+    let count = !cursor && !page ? 0 : Number(book.contacts_in || 0);
+    const total = () => count;
     const changes = () => ask(book, "contacts_info", { action: "changes", bookId: book.external_id, syncToken: cursor, pageToken: page, pageSize });
     for (let read = 0; read < pages; read += 1) {
       let answer = await changes();
       if (answer?.expired) {
         cursor = "";
         page = "";
+        count = 0;
         answer = await changes();
       }
       if (!answer || answer.error) {
@@ -157,7 +167,9 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
         await rec("update", "address_books", book.id, { problem });
         return { changed, done: false, total: total(), problem };
       }
-      changed += await applyPage(book, answer.contacts || []);
+      const applied = await applyPage(book, answer.contacts || []);
+      changed += applied.changed;
+      count = Math.max(0, count + (cursor ? applied.made - applied.gone : applied.live));
       if (!answer.nextPageToken) {
         await rec("update", "address_books", book.id, { cursor: answer.syncToken || cursor, page_cursor: "", contacts_in: total(), synced: now().toISOString(), problem: "" });
         return { changed, done: true, total: total() };
@@ -210,7 +222,7 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
    */
   async function available() {
     const linked = await everyRow(rec, "address_books", LINKED_WHERE);
-    const here = new Map(linked.map((book) => [`${book.provider}\n${book.account}\n${book.external_id}`, book]));
+    const here = new Map(linked.map((book) => [`${book.provider}\n${accountKeyOf(book.account)}\n${book.external_id}`, book]));
     const books = [];
     const problems = [];
     for (const provider of LINKED_BOOKS) {
@@ -223,7 +235,7 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
       }
       for (const { account, books: found = [] } of answer.accounts || []) {
         for (const entry of found) {
-          const book = here.get(`${provider}\n${account}\n${entry.id}`);
+          const book = here.get(`${provider}\n${accountKeyOf(account)}\n${entry.id}`);
           books.push({
             provider,
             account,
@@ -247,13 +259,6 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
     const [source] = await rec("list", "contact_sources", { where: "=contact == params.id", params: { id: String(contactId) }, limit: 1 });
     const book = source?.external_id && source.address_book ? await rec("get", "address_books", source.address_book) : null;
     return book && LINKED_BOOKS.includes(book.provider) ? { source, book } : null;
-  }
-
-  /** What a provider's answer to a change means here: null when it took it, else the person's words for why not. */
-  function refusal(answer, book, done, waiting) {
-    if (answer?.status === "done") return null;
-    const name = capitalised(bookWords(book));
-    return answer?.status === "waiting_for_approval" ? `${name} is waiting for your yes, so ${waiting}.` : `${name} ${done}`;
   }
 
   /** A home's contact's fields as the provider's change takes them, its organisation by name. */
@@ -285,7 +290,7 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
         changes: await providerChanges(values)
       });
       const failed = answer?.error ? `: ${why(answer)}` : "";
-      const refused = refusal(answer, book, `didn't take the change, so nothing changed${failed}.`, "nothing has changed here yet: it shows here once it has it");
+      const refused = refusalWords(answer, bookWords(book), `didn't take the change, so nothing changed${failed}.`, "nothing has changed here yet: it shows here once it has it");
       if (refused) return { notify: refused, waiting: answer?.status === "waiting_for_approval" };
       // The version the book keeps, so this change coming back changes nothing.
       await rec("update", "contact_sources", source.id, { version: String(answer.result?.etag || source.version || "") });
@@ -301,7 +306,7 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
     const { source, book } = linked;
     const contact = await rec("get", "contacts", String(contactId));
     const answer = await ask(book, "contact_change.remove", { contactId: source.external_id, contact: contact?.name || "" });
-    const refused = refusal(answer, book, `didn't remove it, so it's still here${answer?.error ? `: ${why(answer)}` : ""}.`, "it's still here: it goes once it has been removed there");
+    const refused = refusalWords(answer, bookWords(book), `didn't remove it, so it's still here${answer?.error ? `: ${why(answer)}` : ""}.`, "it's still here: it goes once it has been removed there");
     if (refused) return { notify: refused, waiting: answer?.status === "waiting_for_approval" };
     await rec("update", "contact_sources", source.id, { external_id: "" });
     return { notify: "Removed.", removed: true };
@@ -318,7 +323,7 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
     if (!book || !LINKED_BOOKS.includes(book.provider)) return null;
     const answer = await ask(book, "contact_change.add", { bookId: book.external_id, contact: String(values.name || ""), changes: await providerChanges(values) });
     const failed = answer?.error ? `: ${why(answer)}` : "";
-    const refused = refusal(answer, book, `didn't take the new contact, so nothing was added${failed}.`, "nothing has been added yet: it shows here once it has it");
+    const refused = refusalWords(answer, bookWords(book), `didn't take the new contact, so nothing was added${failed}.`, "nothing has been added yet: it shows here once it has it");
     if (refused) return { notify: refused, waiting: answer?.status === "waiting_for_approval" };
     return { book, externalId: String(answer.result?.id || ""), version: String(answer.result?.etag || "") };
   }

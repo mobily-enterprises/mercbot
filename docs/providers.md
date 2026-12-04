@@ -61,8 +61,10 @@ changed or removed only in the person's calendar app. A provider with no live no
 `{ none: true }`: the calendar comes every 15 minutes, and its row says so without a problem. A provider other than
 Google and Outlook is offered in an app's Calendars only once its owners allow it (`ALWAYS_OFFERED`).
 
-**A calendar feed** (ICS, `icsApps.js`, D-260) is read whole each time and read-only: its events all come as one series
-(the feed's link), so one gone from it is cancelled (a feed past 200 events says its span ends before the first left
+**A calendar feed** (ICS, `icsApps.js`, D-260) is read whole each time and read-only: its calendar and its events are
+named by an id made from its link (`feed:<hash>`, `calendarSync.js` `feedIdOf`), never the link, which is the feed's
+secret (a feed linked by its link before keeps the link as its id, and the picker matches it by the id made from it); its events all come as
+one series (that id), so one gone from it is cancelled (a feed past 200 events says its span ends before the first left
 out); the feed's hash, marked with the week, is the sync token, so nothing comes when it hasn't changed that week; a feed with no events left comes as its series removed. Its writes are refused, and the layer refuses changes
 to its events in words before asking (`READ_ONLY`).
 

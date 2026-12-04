@@ -21,6 +21,7 @@ linked calendar and book is the home's: everyone in it sees its events and conta
 - `src/components/apps/AppCalendars.vue`
 - `src/components/apps/AppAddressBooks.vue`
 - `src/components/apps/layerPart.js`
+- `src/components/apps/layerPart.css`
 - `migrations/20261230120000_layer_links.cjs`
 - `docs/providers.md`
 

@@ -32,13 +32,13 @@ export function createScriptCalendars({ connectedApps, webhooks, schedule }) {
    * @param {object} run.ctx the run's
    * @param {object} run.limits the run's
    * @param {{ kind: string }} run.row the script's
-   * @param {(group: string, name: string, args: unknown[]) => Promise<any>} run.call the run's host as the layer
+   * @param {(group: string, name: string, args: unknown[]) => Promise<any>} run.host the run's host as the layer
    *   (scriptLayers.js: its writes pass the layers' locks, D-252), its record calls as many as the run's
    * @param {(ctx: object, row: object) => Promise<{ id: string } | null>} run.personOfRun the run's person (scriptPeople.js)
    */
-  function forRun({ ctx, limits, row, call, personOfRun }) {
+  function forRun({ ctx, limits, row, host, personOfRun }) {
     const homeId = homeIdOf(ctx.options);
-    const records = (operation, ...args) => call("records", operation, args);
+    const records = (operation, ...args) => host("records", operation, args);
     const connectedCall = connectedApps.forRun(ctx, { ...limits, connected: CALENDAR_CALLS }, row);
     // A provider's refusal is the calendar's problem, said in words, never a failed run.
     const ask = async (calendar, action, input) => {

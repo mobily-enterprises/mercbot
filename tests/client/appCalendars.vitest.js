@@ -78,6 +78,15 @@ describe("the Calendars part", () => {
     unmount();
   });
 
+  it("draws each row as an app's list item of its lines: its name, its status, its New events line", async () => {
+    const { state, unmount } = await part({ listed: () => ({ calendars: [FAMILY, WORK], problems: [] }) });
+    expect(state().linesOf(FAMILY)).toBe("one");
+    expect(state().linesOf({ ...FAMILY, primary: true })).toBe("two");
+    expect(state().linesOf(WORK)).toBe("three");
+    expect(state().linesOf({ ...WORK, writable: false })).toBe("two");
+    unmount();
+  });
+
   it("puts new events in a linked calendar with its button, and reads again", async () => {
     let calendars = [FAMILY, WORK];
     const { state, asked, unmount } = await part({ listed: () => ({ calendars, problems: [] }) });
@@ -173,6 +182,32 @@ describe("the Calendars part", () => {
     unmount();
   });
 
+  it("reads again when its window regains focus (back from connecting an account), and not once closed", async () => {
+    const { asked, unmount } = await part({ listed: () => ({ calendars: [WORK], problems: [] }) });
+    window.dispatchEvent(new Event("focus"));
+    await settle();
+    expect(asked.filter(([, op]) => op === "available")).toHaveLength(2);
+    unmount();
+    window.dispatchEvent(new Event("focus"));
+    await settle();
+    expect(asked.filter(([, op]) => op === "available")).toHaveLength(2);
+  });
+
+  it("takes a row's second press while its first is still on its way as nothing", async () => {
+    let release = () => {};
+    const answers = { link: () => new Promise((resolve) => { release = () => resolve({ id: "9", done: true }); }) };
+    const { state, asked, unmount } = await part({ listed: () => ({ calendars: [FAMILY], problems: [] }), answers });
+    const first = state().toggle(FAMILY, true);
+    await settle();
+    await state().toggle(FAMILY, true);
+    await state().newEventsTo(FAMILY);
+    expect(asked.filter(([, op]) => op === "link" || op === "newEvents")).toHaveLength(1);
+    release();
+    await first;
+    expect(state().pending.size).toBe(0);
+    unmount();
+  });
+
   it("says why changes don't come live, and lets new events stop going to a calendar", async () => {
     const why = "Google won't send changes, so they come in every 15 minutes, and it's asked again within the hour: Not Found.";
     const { state, asked, unmount } = await part({ listed: () => ({ calendars: [WORK], problems: [] }) });
@@ -188,5 +223,24 @@ describe("a provider's refusal in a part", async () => {
   it("shows the person its first sentence: what's wrong, never the bot's next steps", () => {
     const problem = { problem: "There's no connected calendar account called pat@x.example. Offer to connect it in Connect apps, or use the website in your browser instead." };
     expect(problemWords(problem, "Google Calendar")).toEqual({ text: "There's no connected calendar account called pat@x.example.", connect: true });
+  });
+});
+
+describe("the Calendars part's switches", () => {
+  it("each says what it does, the calendar's name and its account, so two accounts' switches never sound alike", async () => {
+    const { state, unmount } = await part({ listed: () => ({ calendars: [FAMILY, WORK], problems: [] }) });
+    expect([state().labelOf(FAMILY), state().labelOf(WORK)]).toEqual(["Link Family, pat@example.com", "Unlink Work, pat@work.example"]);
+    unmount();
+  });
+});
+
+describe("a provider's logo in a part", () => {
+  it("is the provider's own while it loads, and the part's icon once it can't be (some apps have none we may show)", async () => {
+    const { state, unmount } = await part({ listed: () => ({ calendars: [WORK], problems: [] }) });
+    expect(state().logos.src("outlook")).toMatch(/\/api\/plugins\/outlook\/logo\.svg\?tile=1$/u);
+    state().logos.failed("outlook");
+    expect(state().logos.src("outlook")).toBe(null);
+    expect(state().logos.src("google-calendar")).toMatch(/google-calendar/u);
+    unmount();
   });
 });

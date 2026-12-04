@@ -1,5 +1,5 @@
 <script setup>
-import { computed, reactive, ref } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { saidByServer } from "./accountApi.js";
 import MercbotPill from "./MercbotPill.vue";
@@ -44,6 +44,15 @@ const page = computed(() => {
   const tenant = String(values.tenant || "").trim().toLowerCase();
   return link && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u.test(tenant) ? { label: link.label, url: link.url.replace("{tenant}", tenant) } : null;
 });
+
+// A test's results are for the values it tried: a value changed since clears them, so they never speak for others.
+watch(values, () => {
+  tested.value = null;
+});
+/** Save waits while a test runs (a save then would be refused for a moment, and look as though nothing happened). */
+const saveHeld = computed(() => !filled.value || testing.value);
+/** A step's outcome in words, which a screen reader says too (its icon is only a picture). */
+const stepWords = (step) => `${step.ok ? "Done" : "Failed"}: ${step.words}`;
 
 async function test() {
   if (testing.value || saving.value) return;
@@ -106,14 +115,16 @@ async function save() {
     </MercbotPill>
     <a v-if="page" class="mb-credentials__page" :href="page.url" target="_blank" rel="noopener">{{ page.label }}</a>
     <span v-if="problem" class="mb-credentials__problem" role="alert">{{ problem }}</span>
-    <ul v-if="tested" class="mb-credentials__tested" aria-label="Test results" aria-live="polite">
-      <li v-for="step in tested.steps" :key="step.id" :class="{ 'mb-credentials__tested--failed': !step.ok }">
-        <v-icon :icon="step.ok ? '$checkCircleFilled' : '$errorFilled'" size="18" />
-        <span>{{ step.words }}</span>
-      </li>
-    </ul>
+    <div aria-live="polite">
+      <ul v-if="tested" class="mb-credentials__tested" aria-label="Test results">
+        <li v-for="step in tested.steps" :key="step.id" :class="{ 'mb-credentials__tested--failed': !step.ok }" :aria-label="stepWords(step)">
+          <v-icon :icon="step.ok ? '$checkCircleFilled' : '$errorFilled'" size="18" />
+          <span aria-hidden="true">{{ step.words }}</span>
+        </li>
+      </ul>
+    </div>
     <div class="mb-credentials__actions">
-      <MercbotPill v-pending="saving" type="submit" tone="dark" class="mb-credentials__pill" :disabled="!filled">
+      <MercbotPill v-pending="saving" type="submit" tone="dark" class="mb-credentials__pill" :disabled="saveHeld">
         {{ saving ? "Checking with " + plugin.name + "…" : "Save credentials" }}
       </MercbotPill>
       <MercbotPill v-if="plugin.credentials.test" v-pending="testing" class="mb-credentials__pill" :disabled="!filled || saving" @click="test">

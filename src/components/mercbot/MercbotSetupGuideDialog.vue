@@ -5,7 +5,8 @@ import MercbotPill from "./MercbotPill.vue";
 
 // How to set up an app connected with credentials, provider by provider (an Email account's "How to set it up", plan
 // item 14): the steps plugin.json's `credentials.setup` lists for each, the provider's own page beside them. It opens on
-// the provider of the address typed (`guess`), or on the first, and one provider's steps show at a time.
+// the provider of the address typed (`guess`), or on the first, and one provider's steps show at a time, picked with
+// Mercbot's filter chips (docs/ui-style.md, section 6).
 const props = defineProps({
   open: { type: Boolean, required: true },
   plugin: { type: Object, required: true },
@@ -28,8 +29,8 @@ watch(() => props.open, (open) => {
         :key="provider.id"
         type="button"
         role="tab"
-        class="mb-setup__provider"
-        :class="{ 'mb-setup__provider--on': shown === provider.id }"
+        class="mb-filter-chip"
+        :class="{ 'mb-filter-chip--chosen': shown === provider.id }"
         :aria-selected="shown === provider.id"
         @click="shown = provider.id"
       >
@@ -55,6 +56,13 @@ watch(() => props.open, (open) => {
 </template>
 
 <style scoped>
+/* The dialog's words on the type scale, as its other dialogs' are (docs/ui-style.md, section 2): 13px rows. */
+.mb-setup__lead,
+.mb-setup__steps {
+  font-size: 13px;
+  line-height: 18px;
+}
+
 .mb-setup__lead {
   margin: 0 0 12px;
   color: rgb(var(--v-theme-on-surface-variant));
@@ -65,29 +73,6 @@ watch(() => props.open, (open) => {
   flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 16px;
-}
-
-.mb-setup__provider {
-  min-height: 32px;
-  padding: 0 12px;
-  border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 8px;
-  background: transparent;
-  color: rgb(var(--v-theme-on-surface-variant));
-  font: inherit;
-  font-size: 0.875rem;
-  cursor: pointer;
-}
-
-.mb-setup__provider--on {
-  border-color: transparent;
-  background: rgb(var(--v-theme-secondary-container));
-  color: rgb(var(--v-theme-on-secondary-container));
-}
-
-.mb-setup__provider:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-primary));
-  outline-offset: 2px;
 }
 
 .mb-setup__steps ol {
@@ -108,6 +93,5 @@ watch(() => props.open, (open) => {
   gap: 4px;
   align-items: center;
   margin-top: 16px;
-  color: rgb(var(--v-theme-primary));
 }
 </style>

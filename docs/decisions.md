@@ -9046,6 +9046,15 @@ calendar is still kept current; one unlinked leaves the schedule; failing with t
 platform's address, no app webhook opened, the link on the schedule, a forged or another home's address refused) and
 `appsMemberRoutes.test.js` (the route: 202, 404, Microsoft's check).
 
+*Amended 4 Dec (data pass): the layer's own records (`layerAccess.js`) take createMany, updateMany and
+markObsoleteMany, which the contacts layer writes a page with, and refuse any other operation; until then the platform's
+turn of a linked address book wrote nothing (the address book's contacts came only while a part or an app's job read it).
+A calendar's page is written together too (a few calls whatever its size); a calendar's or book's count is what it
+holds, never a change counted twice; a linked calendar or book keeps working after its account is renamed in Connect
+apps (matched by the account's address). Proved by `appsLayerSchedule.integration.test.js`, `calendarSync.test.js`,
+`contactsSync.test.js`, `connectedAccountNames.test.js` and `layerLinksDue.integration.test.js` (the schedule's claim by
+its index at 5,000 links).*
+
 ## D-255 — Bots work with the home's layers; Planner links calendars from the chat (2026-12-04)
 *The calendars plan's item 5 and item 11 (bots prefer the layers): a bot should use a linked calendar's events and
 contacts as the home's records, and a person should be able to link a calendar by asking, as easily as by picking.*
@@ -9201,7 +9210,10 @@ rule removed; `appsBotTools.integration.test.js`'s list of a bot's tools gains D
   past 200 events, or a series past its cap, says its span ends where it was cut (`coveredTo`), so nothing left out is
   cancelled; the sync token (CalDAV's and the feed's) carries the week its repeating dates were worked out in, and a new
   week reads the calendar whole again, so the dates move on; each file's time zones are known only while it is read
-  (`withZones`); one broken object is passed over; a request to a person's server is https only, 30 s at most.*
+  (`withZones`); one broken object is passed over; a request to a person's server is https only, 30 s at most. Security
+  pass, 4 Dec: a feed's link is its secret, so its calendar and events are named by an id made from it (`feed:<hash>`),
+  never the link, in the picker or the events' ids the Data tab shows; a feed linked by its link before keeps its ids, and
+  the picker matches it by the id made from its link.*
 - **The layer:** `Calendar feed` joins the providers and the catalog's choices, offered in an app only once allowed;
   `READ_ONLY` refuses a change, a removal and new events for it in words, asking nothing; refusals name each calendar
   as a sentence does (`calendarWords`: "the CalDAV calendar", "the calendar feed").

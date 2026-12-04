@@ -1,0 +1,167 @@
+/* The layer parts' look (AppCalendars.vue, AppAddressBooks.vue): a title and its note, a card an account, each row an
+   app's list item with its switch, and loading rows of the final rows' sizes. Each part adds its leading mark. */
+.app-layer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+}
+.app-layer__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: rgb(var(--v-theme-on-surface));
+}
+.app-layer__title {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+}
+.app-layer__note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: rgb(var(--v-theme-on-surface-variant));
+}
+.app-layer__card {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid rgb(var(--v-theme-outline-variant));
+  border-radius: 12px;
+  background: rgb(var(--v-theme-surface));
+  overflow: hidden;
+}
+/* The placeholder keeps the card's height: each of its rows the height of the row that replaces it. */
+.app-layer__placeholder {
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.app-layer__placeholder--account {
+  height: 45px;
+}
+.app-layer__bone {
+  display: block;
+  flex: none;
+  background: rgba(var(--v-theme-on-surface), 0.08);
+  border-radius: 8px;
+}
+.app-layer__bone--logo {
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+}
+.app-layer__bone--line {
+  flex: 1;
+  max-width: 180px;
+  height: 12px;
+}
+.app-layer__bone--switch {
+  width: 36px;
+  height: 20px;
+  margin-left: auto;
+  border-radius: 10px;
+}
+.app-layer__account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid rgb(var(--v-theme-outline-variant));
+}
+.app-layer__address {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.app-layer__provider {
+  font-size: 12px;
+  line-height: 16px;
+  color: rgb(var(--v-theme-on-surface-variant));
+}
+/* An app list's items (AppList.vue): 56px a line, 72 with two, 88 with three, the words 16px after a 24px leading slot
+   or a 40px avatar. */
+.app-layer__row,
+.app-layer__problem {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 16px;
+  min-height: 56px;
+  padding: 8px 16px;
+}
+.app-layer__row--two,
+.app-layer__problem {
+  min-height: 72px;
+}
+.app-layer__row--three {
+  min-height: 88px;
+}
+.app-layer__placeholder.app-layer__row--one {
+  height: 56px;
+}
+.app-layer__placeholder.app-layer__row--two {
+  height: 72px;
+}
+.app-layer__problem {
+  flex-wrap: wrap;
+}
+.app-layer__row + .app-layer__row {
+  border-top: 1px solid rgb(var(--v-theme-outline-variant));
+}
+.app-layer__words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.app-layer__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+  line-height: 24px;
+  color: rgb(var(--v-theme-on-surface));
+}
+.app-layer__status {
+  font-size: 14px;
+  line-height: 20px;
+  color: rgb(var(--v-theme-on-surface-variant));
+}
+/* The third line: "New events go here" with its Stop, or the Put new events here text button, its words on the keyline
+   (a book's: its reading's progress too). */
+.app-layer__new {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 16px;
+  min-height: 24px;
+  font-size: 14px;
+  line-height: 20px;
+  color: rgb(var(--v-theme-primary));
+}
+/* Its words keep to one line; on a phone Stop goes under them, its label on the keyline as Put new … here's is. */
+.app-layer__new-words {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.app-layer__choose {
+  margin-inline-start: -12px;
+}
+.app-layer__choose--alone {
+  align-self: flex-start;
+}
+/* The words take the room they need; with too little, Connect goes under them. */
+.app-layer__problem .app-layer__words {
+  flex: 1 1 200px;
+}
+.app-layer__status--error {
+  color: rgb(var(--v-theme-error));
+}

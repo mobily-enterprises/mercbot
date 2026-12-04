@@ -223,7 +223,7 @@ export function createAppConnected({ integrations, profiles, env, records, apps,
     input = rest;
     const { tools, asked, connected } = await toolsFor(call, entry.id, mode, outcome, null, attachOf(entry.id, String(action), attach));
     if (!connected.includes(entry.id)) {
-      throw new AppConnectedError(`${entry.name} isn't connected for this person.`, "apps_connected_not_connected");
+      throw new AppConnectedError(`No ${entry.name} account is connected yet: one is added in Connect apps.`, "apps_connected_not_connected");
     }
     const byId = (id) => tools.find((tool) => tool.id === id);
     let tool;

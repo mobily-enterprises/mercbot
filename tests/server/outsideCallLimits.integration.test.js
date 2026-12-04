@@ -61,3 +61,20 @@ test("asking a hub for this copy's link is refused 429 past ten a minute", async
 test("claiming this copy's link from a hub is refused 429 past ten a minute", async () => {
   await refusedOnTheEleventh(() => pat.post("/api/bridge/link/check", {}));
 });
+
+test("testing an account's typed credentials, which signs in to its servers and sends a message, is refused 429 past ten a minute", async () => {
+  await refusedOnTheEleventh(() => pat.post(`${home.url}/plugin-accounts/999999999/credentials/test`, {}));
+});
+
+// A screen's Calendars or Address books part reaches the home's calendar and contact services on each ask (every
+// provider's list, a page of a sync): one address makes at most 120 a minute, room for a part reading a big book on.
+test("asking a screen's calendars or address books part is refused 429 past 120 a minute", async () => {
+  for (const part of ["calendars", "address-books"]) {
+    for (let attempt = 1; attempt <= 120; attempt += 1) {
+      const answer = await pat.post(`${home.url}/apps/no-such-app/${part}`, { screen: "s", path: "content/0", op: "available" });
+      assert.notEqual(answer.status, 429, `${part} attempt ${attempt}`);
+    }
+    const refused = await pat.post(`${home.url}/apps/no-such-app/${part}`, { screen: "s", path: "content/0", op: "available" });
+    assert.deepEqual([refused.status, refused.body.code], [429, "kernel.http.rateLimited"], part);
+  }
+});

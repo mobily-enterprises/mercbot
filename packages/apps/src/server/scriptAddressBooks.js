@@ -32,12 +32,12 @@ export function createScriptAddressBooks({ connectedApps, schedule }) {
    * @param {object} run.ctx the run's
    * @param {object} run.limits the run's
    * @param {{ kind: string }} run.row the script's
-   * @param {(group: string, name: string, args: unknown[]) => Promise<any>} run.records a host whose record calls have
-   *   the layer's own allowance (BOOK_RECORDS)
+   * @param {(group: string, name: string, args: unknown[]) => Promise<any>} run.host the run's host as the layer
+   *   (scriptLayers.js), its record calls the layer's own allowance (BOOK_RECORDS)
    * @param {(ctx: object, row: object) => Promise<{ id: string } | null>} run.personOfRun the run's person (scriptPeople.js)
    */
-  function forRun({ ctx, limits, row, records, personOfRun }) {
-    const rec = (operation, ...args) => records("records", operation, args);
+  function forRun({ ctx, limits, row, host, personOfRun }) {
+    const rec = (operation, ...args) => host("records", operation, args);
     const connectedCall = connectedApps.forRun(ctx, { ...limits, connected: BOOK_CALLS }, row);
     // A provider's refusal is the address book's problem, said in words, never a failed run.
     const ask = async (book, action, input) => {

@@ -13,6 +13,7 @@
     "./server/types": "./src/server/types.js",
     "./shared/visitorAccess": "./src/shared/visitorAccess.js",
     "./server/appStyle": "./src/server/appStyle.js",
+    "./server/calendarSync": "./src/server/calendarSync.js",
     "./server/registerRoutes": "./src/server/registerRoutes.js",
     "./server/registry": "./src/server/registry.js",
     "./server/tableCatalog": "./src/server/tableCatalog.js",

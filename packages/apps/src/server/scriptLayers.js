@@ -40,12 +40,13 @@ export function createScriptLayers({ connectedApps, webhooks, schedule }) {
    *   many); each made only when its layer is used
    */
   function forRun({ ctx, limits, row, hostWith, personOfRun }) {
-    let calendarRecords = null;
-    const call = (...args) => (calendarRecords ||= hostWith(limits.data))(...args);
-    const calendarsCall = calendars.forRun({ ctx, limits, row, call, personOfRun });
-    let bookRecords = null;
-    const records = (...args) => (bookRecords ||= hostWith(BOOK_RECORDS))(...args);
-    const addressBooksCall = addressBooks.forRun({ ctx, limits, row, records, personOfRun });
+    /** A host of the run as the layer with `allowance` record calls, made the first time it's called. */
+    const hostOnUse = (allowance) => {
+      let made = null;
+      return (...args) => (made ||= hostWith(allowance))(...args);
+    };
+    const calendarsCall = calendars.forRun({ ctx, limits, row, host: hostOnUse(limits.data), personOfRun });
+    const addressBooksCall = addressBooks.forRun({ ctx, limits, row, host: hostOnUse(BOOK_RECORDS), personOfRun });
     const mailCall = mail.forRun({ ctx, limits, row });
     return (group, name, args) => {
       if (group === "mail") return mailCall(name, args);

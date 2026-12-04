@@ -6,9 +6,13 @@ import { scriptRecord, whereFor } from "./scriptChecks.js";
 
 const READ_MOST = 100;
 
+/** The many-record writes a layer makes a page at a time (contactsSync.js), as a script's records make them. */
+const MANY = Object.freeze(["createMany", "updateMany", "markObsoleteMany"]);
+
 /**
  * The home's records as the layer reads and writes them: (operation, tableKey, ...args) for get, list (a page of at most
- * a hundred, `page` the one asked), create, update.
+ * a hundred, `page` the one asked), create, update, and createMany, updateMany and markObsoleteMany for a page of them
+ * together; any other is refused, never taken for a read.
  * @param {object} gate the data gate, unwrapped
  * @param {object} ctx the caller's
  * @param {object[]} tables the home's
@@ -21,6 +25,9 @@ export function layerRecords(gate, ctx, tables) {
     if (operation === "get") return gate.get(layer, key, String(args[0])).then(shaped, () => null);
     if (operation === "create") return shaped(await gate.create(layer, key, args[0]));
     if (operation === "update") return shaped(await gate.update(layer, key, String(args[0]), args[1]));
+    if (operation === "markObsoleteMany") return gate.markObsoleteMany(layer, key, args[0].map(String));
+    if (MANY.includes(operation)) return (await gate[operation](layer, key, args[0])).map(shaped);
+    if (operation !== "list") throw new Error(`the layer's records have no ${operation}`);
     const { where, params, limit = READ_MOST, page = 1 } = args[0] || {};
     const asked = { size: Math.min(limit, READ_MOST), number: Number(page) || 1 };
     const { records } = await gate.read(layer, key, { where: whereFor(table(key), where, params), page: asked });
