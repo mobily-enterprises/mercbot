@@ -354,3 +354,18 @@ test("a repeating event kept as one object: an occurrence gone within the span r
   assert.deepEqual(live(), ["2030-03-04T15:00:00.000Z"]);
 });
 
+test("a calendar feed's events are only read here: a change, a removal or new events there are refused in words", async () => {
+  const { tables, rec } = home();
+  const feedEvent = event("https://club.example/f.ics#final", "f1", { series: "https://club.example/f.ics", span: { from: "2030-01-01T00:00:00.000Z", to: "2031-01-01T00:00:00.000Z" } });
+  const { asked, ask } = provider({ watch: { none: true }, changes: { expired: false, events: [feedEvent], nextPageToken: "", syncToken: "h1" } });
+  const layer = createCalendarSync({ schedule: SCHEDULE, rec, ask, notices, now: NOW });
+  const { calendar } = await layer.link({ provider: "Calendar feed", account: "Club fixtures", externalId: "https://club.example/f.ics", name: "Club fixtures" });
+  const [kept] = [...tables.events.values()];
+  const before = asked.length;
+  const words = "This event comes from a calendar feed, which is read-only here: it changes where the feed is published.";
+  assert.deepEqual(await layer.changeEvent(kept.id, { title: "Final (moved)" }), { notify: words });
+  assert.deepEqual(await layer.removeEvent(kept.id), { notify: words });
+  await assert.rejects(layer.chooseNewEvents(calendar.id), /can't go to a calendar feed/u);
+  assert.deepEqual([asked.length, tables.events.get(kept.id).title], [before, "Event https://club.example/f.ics#final"], "nothing asked of the feed, nothing changed here");
+});
+

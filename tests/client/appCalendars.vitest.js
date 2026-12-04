@@ -103,6 +103,15 @@ describe("the Calendars part", () => {
     unmount();
   });
 
+  it("shows a calendar feed, which can't take new events, and connects one when it can't be reached", async () => {
+    const fixtures = { ...FAMILY, provider: "Calendar feed", account: "Club fixtures", id: "https://club.example/f.ics", writable: false };
+    const { state, unmount } = await part({ listed: () => ({ calendars: [fixtures], problems: [{ provider: "Calendar feed", problem: "Calendar feed isn't connected" }] }) });
+    expect(state().accounts.map((group) => [group.provider, group.account])).toEqual([["Calendar feed", "Club fixtures"]]);
+    state().connect("Calendar feed");
+    expect(opened.at(-1)).toEqual(["/connect", "ics-feed"]);
+    unmount();
+  });
+
   it("says who allows a provider the app may not use, without offering to connect it", async () => {
     const { state, unmount } = await part({ listed: () => ({ calendars: [], problems: [] }) });
     expect(state().problemWords({ provider: "Outlook", problem: "this app may not use outlook: …", notAllowed: true }, "Outlook")).toEqual({

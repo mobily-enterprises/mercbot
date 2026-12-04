@@ -9,7 +9,14 @@ import { NOT_ALLOWED } from "./scriptConnected.js";
 // answers in the same shapes (calendarTools.js `calendar_info`), so nothing here knows Google from Outlook but its name.
 
 /** A calendar's provider, by the `provider` its record keeps, as the connected app it is. */
-export const CALENDAR_PROVIDERS = Object.freeze({ Google: "google-calendar", Outlook: "outlook", CalDAV: "caldav" });
+export const CALENDAR_PROVIDERS = Object.freeze({ Google: "google-calendar", Outlook: "outlook", CalDAV: "caldav", "Calendar feed": "ics-feed" });
+/** The providers whose calendars are only read here: a feed is changed where it's published. */
+const READ_ONLY = Object.freeze(["Calendar feed"]);
+const READ_ONLY_WORDS = "This event comes from a calendar feed, which is read-only here: it changes where the feed is published.";
+/** A calendar as a sentence names it, by its provider. */
+const CALENDAR_WORDS = Object.freeze({ Google: "Google Calendar", Outlook: "Outlook Calendar", CalDAV: "the CalDAV calendar", "Calendar feed": "the calendar feed" });
+const calendarWords = (calendar) => CALENDAR_WORDS[calendar.provider] || CALENDAR_WORDS.Google;
+const capitalised = (text) => `${text[0].toUpperCase()}${text.slice(1)}`;
 /** The provider names a calendar is linked by. */
 export const LINKED = Object.freeze(Object.keys(CALENDAR_PROVIDERS));
 /**
@@ -26,8 +33,11 @@ const LINKED_CALENDARS = linkedWhere(LINKED);
  * owner or admin allows it for the app (most homes never use it, so its refusal would only be noise).
  */
 export const ALWAYS_OFFERED = Object.freeze(["Google", "Outlook"]);
-/** The most occurrences of one repeating event read in, and the span they're read for (servers keeping it as one object). */
-const SERIES_MOST = 100;
+/**
+ * The most events one series brings (a CalDAV object's occurrences, at most 100; an ICS feed's events, at most 200): a
+ * series' links are read whole within it.
+ */
+const SERIES_MOST = 200;
 
 const DAY_MS = 86400000;
 const HOUR_MS = 3600000;
@@ -271,7 +281,7 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
   /** What a provider's answer to a change means here: null when it took it, else the person's words for why not. */
   function refusal(answer, calendar, done, waiting) {
     if (answer?.status === "done") return null;
-    const name = `${providerName(calendar)} Calendar`;
+    const name = capitalised(calendarWords(calendar));
     return answer?.status === "waiting_for_approval" ? `${name} is waiting for your yes, so ${waiting}.` : `${name} ${done}`;
   }
 
@@ -293,8 +303,9 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
     if (!values.title.trim()) return { notify: "An event needs a title." };
     if (values.ends && values.starts && new Date(values.ends) < new Date(values.starts)) return { notify: "It can't end before it starts." };
     const linked = await linkOf(eventId);
+    if (linked && READ_ONLY.includes(linked.calendar.provider)) return { notify: READ_ONLY_WORDS };
     if (linked?.link.all_day && (String(values.starts) !== String(event.starts) || String(values.ends ?? "") !== String(event.ends ?? ""))) {
-      return { notify: `This all-day event's days change in ${providerName(linked.calendar)} Calendar; here you can change its title and notes.` };
+      return { notify: `This all-day event's days change in ${calendarWords(linked.calendar)}; here you can change its title and notes.` };
     }
     if (linked) {
       const { link, calendar } = linked;
@@ -314,7 +325,7 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
       await rec("update", "calendar_events", link.id, { version, changed_here: true });
     }
     await rec("update", "events", eventId, values);
-    return { notify: linked ? `Changed here and in ${providerName(linked.calendar)} Calendar.` : "Changed.", changed: true };
+    return { notify: linked ? `Changed here and in ${calendarWords(linked.calendar)}.` : "Changed.", changed: true };
   }
 
   /**
@@ -349,6 +360,7 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
     if (!calendarId) return { newEvents: null };
     const calendar = await rec("get", "calendars", String(calendarId));
     if (!calendar || !LINKED.includes(calendar.provider)) throw new Error("new events go to a linked calendar");
+    if (READ_ONLY.includes(calendar.provider)) throw new Error("new events can't go to a calendar feed, which is read-only here");
     await rec("update", "calendars", calendar.id, { new_events: true });
     return { newEvents: calendar.id };
   }
@@ -356,6 +368,7 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
   /** An event removed (D-214): a linked one deleted in its provider first, and cancelled here only once it was. */
   async function removeEvent(eventId) {
     const linked = await linkOf(eventId);
+    if (linked && READ_ONLY.includes(linked.calendar.provider)) return { notify: READ_ONLY_WORDS };
     if (linked) {
       const { link, calendar } = linked;
       const answer = await ask(calendar, "delete_calendar_event", { eventId: link.external_id, calendarId: calendar.external_id });

@@ -24,7 +24,8 @@ function google() {
     async run(_call, request) {
       asked.push(request);
       const { input } = request;
-      if (request.app !== "google-calendar") return { error: `${request.app === "outlook" ? "Outlook" : "CalDAV"} isn't connected` };
+      const names = { outlook: "Outlook", caldav: "CalDAV", "ics-feed": "Calendar feed" };
+      if (request.app !== "google-calendar") return { error: `${names[request.app]} isn't connected` };
       if (input.action === "calendars") return { accounts: [{ account: "pat@example.com", calendars: [{ id: "family@group", name: "Family", access: "owner" }] }] };
       if (input.action === "watch") return { channelId: input.channelId, resourceId: "res-1", ends: "2099-01-01T00:00:00.000Z" };
       if (input.action === "changes") {
@@ -56,7 +57,7 @@ test("a calendar linked from a chat makes the home's calendar tables, reads its 
   const before = await layers.calendarChoices(ctx, userId);
   assert.deepEqual(before.calendars.map((entry) => [entry.provider, entry.account, entry.id, entry.linked]), [["Google", "pat@example.com", "family@group", null]]);
   // Not connected is said for every provider, CalDAV's too: the person may connect one.
-  assert.deepEqual(before.problems.map((entry) => [entry.provider, entry.problem]), [["Outlook", "Outlook isn't connected"], ["CalDAV", "CalDAV isn't connected"]]);
+  assert.deepEqual(before.problems.map((entry) => [entry.provider, entry.problem]), [["Outlook", "Outlook isn't connected"], ["CalDAV", "CalDAV isn't connected"], ["Calendar feed", "Calendar feed isn't connected"]]);
 
   // Linked as the person: the tables made, its events read in, on the schedule as them.
   const linked = await layers.linkCalendar(ctx, userId, { provider: "Google", account: "pat@example.com", id: "family@group", name: "Family" });

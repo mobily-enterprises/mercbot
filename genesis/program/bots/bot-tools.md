@@ -177,6 +177,9 @@ linked, and the layer itself uses `calendar_info`'s changes, watch and stop.
 Fastmail, Nextcloud or other CalDAV account, only at its own server's addresses; invitations and one date of a repeating
 event are done in the person's calendar app, said in words.
 
+**Calendar feeds** (D-260): `icsApps.js` in `CALENDARS` reads a published calendar's ICS link for the calendar tools;
+it can't be changed, said in words.
+
 **CardDAV contacts** (D-259): `carddavApps.js` answers `find_contact`, `contacts_info` and `contact_change` for an
 iCloud, Fastmail, Nextcloud or other CardDAV account; with CalDAV it shares `davCommon.js` (the own-server check and the
 paged sync).

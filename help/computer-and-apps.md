@@ -218,6 +218,10 @@ Mercbot connects only over encrypted connections. Outlook.com, Hotmail and Micro
 
 **CalDAV calendar** connects calendars on any server that speaks CalDAV, the open standard most calendars use: iCloud, Fastmail, Nextcloud and many more. In Connect apps, open **CalDAV calendar**, add an account and select **Enter your calendar details**: the calendar server (caldav.icloud.com, caldav.fastmail.com, or your Nextcloud's address followed by /remote.php/dav), your username and an app password. **How to set it up** has each provider's steps. Mercbot checks them with the server before saving. Your bots then read your calendars, find free time and add, change or remove events, asking you first as with Google. Invitations are sent and answered from your calendar app.
 
+### Calendar feeds
+
+**Calendar feed** reads a calendar someone publishes, from its iCal (ICS) link: a school's term dates, a club's fixtures, a team's rota, or a read-only copy of your own. In Connect apps, open **Calendar feed**, add an account and paste the link (it starts with https:// or webcal://). Mercbot reads it every 15 minutes and never changes it: your bots can read its events and find free time around them, and an app's Calendars links it into the home's events, where its events can't be changed. A private link is like a password: anyone who has it can read that calendar.
+
 ### Contacts on iCloud, Fastmail or Nextcloud: CardDAV
 
 **CardDAV contacts** connects address books on any server that speaks CardDAV, the open standard for contacts: iCloud (contacts.icloud.com), Fastmail (carddav.fastmail.com), Nextcloud (its address followed by /remote.php/dav) and many more. It's set up as **CalDAV calendar** is, with your username and an app password, and **How to set it up** has each provider's steps. Your bots then find, add, change and remove contacts, asking first, and apps' **Address books** link them into the home's contacts, each showing **CardDAV** as where it comes from.

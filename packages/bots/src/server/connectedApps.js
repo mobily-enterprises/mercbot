@@ -151,6 +151,7 @@ const APP_NAMES = {
   gmail: "Gmail",
   caldav: "CalDAV",
   carddav: "CardDAV",
+  "ics-feed": "Calendar feed",
   email: "Email",
   "google-calendar": "Google Calendar",
   "google-contacts": "Google Contacts",

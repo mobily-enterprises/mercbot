@@ -5,6 +5,7 @@ import { connectedKey, sendOrSimulate } from "./connectedApps.js";
 import * as caldav from "./caldavApps.js";
 import * as github from "./githubApps.js";
 import * as google from "./googleApps.js";
+import * as ics from "./icsApps.js";
 import * as microsoft from "./microsoftApps.js";
 import { describeRun, nextRunAt } from "./routineSchedule.js";
 import { MAIL_ACTIONS } from "./mailTools.js";
@@ -40,7 +41,7 @@ export function commonKnowledgeRefusal(text) {
 }
 // Which code speaks to each calendar app (D-31).
 // A CalDAV calendar (iCloud, Fastmail, Nextcloud…) answers as Google's and Outlook's do (docs/providers.md).
-export const CALENDARS = { "google-calendar": google, outlook: microsoft, caldav };
+export const CALENDARS = { "google-calendar": google, outlook: microsoft, caldav, "ics-feed": ics };
 
 /** A time zone as people say it: Australia/Perth is "Perth time". */
 export const zoneName = (zone) => (zone && zone !== "UTC" ? `${zone.split("/").pop().replace(/_/gu, " ")} time` : "UTC");

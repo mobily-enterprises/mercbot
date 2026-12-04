@@ -1,0 +1,117 @@
+import { createHash } from "node:crypto";
+import { eventsOfParts, overlaps, partsOf, spanFrom, toEvent } from "./caldavApps.js";
+import { ConnectedAppError, zoned } from "./connectedApps.js";
+
+// A calendar feed (ICS, plan item 12), read-only: the bots' calendar tools read it, and the calendar layer keeps its
+// events, as a Google calendar's, from the feed read whole each time (it has no changes to ask for). The feed is one
+// series to the layer (calendarSync.js `closeSeries`): every event of it comes each time it changed, at most 200 within
+// the span, so one gone from it is cancelled here; nothing is read in when the feed hasn't changed (its hash is the
+// sync token). An event's id is the feed's link and its UID (an occurrence's adds its original start), its version a
+// hash of what it says. Nothing is ever written to a feed: it changes where it's published.
+
+const FEED_MOST = 200;
+const READ_ONLY = "A calendar feed is read-only here: it changes where it's published.";
+
+const hashOf = (text) => createHash("sha256").update(String(text)).digest("base64url").slice(0, 22);
+
+/** The feed's own address, or a refusal: a feed account reads only its link. */
+function own(key, address) {
+  if (String(address || key.api) !== String(key.api)) throw new ConnectedAppError("That isn't this calendar feed: list its calendars, and use the id they give.");
+  return key.api;
+}
+
+/** The feed's text, its name and its events' parts, by UID. */
+async function feedOf(key) {
+  const response = await key.fetch(own(key), { headers: { accept: "text/calendar, */*" } });
+  if (!response.ok) throw new ConnectedAppError(`The calendar feed didn't answer (it gave ${response.status}): its link may have changed.`);
+  const text = await response.text();
+  if (!/BEGIN:VCALENDAR/u.test(text)) throw new ConnectedAppError("The calendar feed's link no longer gives a calendar.");
+  const byUid = new Map();
+  for (const part of partsOf(text)) {
+    const uid = String(part.getFirstPropertyValue("uid") || hashOf(part.toString()));
+    byUid.set(uid, [...(byUid.get(uid) || []), part]);
+  }
+  const name = /^X-WR-CALNAME:(.+)$/mu.exec(text)?.[1]?.trim() || new URL(key.api).host;
+  return { text, name, byUid };
+}
+
+/** Every event of the feed within `span`, each an event of its UID, all of the feed's series; at most FEED_MOST. */
+function feedEvents(key, byUid, span) {
+  const events = [];
+  for (const [uid, parts] of byUid) {
+    const version = hashOf(parts.map((part) => part.toString()).join("\n"));
+    events.push(...eventsOfParts(`${key.api}#${encodeURIComponent(uid)}`, version, parts, span).map((event) => ({ ...event, series: key.api })));
+  }
+  return events.filter((event) => overlaps(event, span)).sort((a, b) => String(a.start).localeCompare(String(b.start))).slice(0, FEED_MOST);
+}
+
+/** The feed as one calendar, which can only be read. */
+export async function listCalendars(key) {
+  const { name } = await feedOf(key);
+  return [{ id: key.api, name, access: "reader" }];
+}
+
+/**
+ * The feed's events, as a calendar's changes are answered (D-215): all of them within the span whenever the feed
+ * changed (one page), none when it hasn't; a feed left with none in the span comes as its series removed.
+ */
+export async function calendarChanges(key, { calendarId, syncToken = "" }) {
+  own(key, calendarId);
+  const { text, byUid } = await feedOf(key);
+  const token = hashOf(text);
+  if (syncToken === token) return { expired: false, events: [], nextPageToken: "", syncToken: token };
+  const span = spanFrom();
+  const events = feedEvents(key, byUid, span);
+  return { expired: false, events: events.length ? events : [{ id: key.api, cancelled: true, series: key.api, etag: "", span }], nextPageToken: "", syncToken: token };
+}
+
+/** The feed's events between two local times, as the bots' calendar tools read Google's. */
+export async function calendarEvents(key, { from, to, timeZone, q = "" }) {
+  const { name, byUid } = await feedOf(key);
+  const span = { from: new Date(zoned(from, timeZone)).toISOString(), to: new Date(zoned(to, timeZone)).toISOString() };
+  const words = String(q || "").toLowerCase();
+  const found = feedEvents(key, byUid, span).filter((event) => !event.cancelled && (!words || `${event.title} ${event.description} ${event.location}`.toLowerCase().includes(words)));
+  return { timeZone, events: found.map((event) => toEvent({ id: key.api, name }, event, timeZone)), ...(words ? { searched: true } : {}) };
+}
+
+/** One of the feed's events, by its id. */
+export async function getCalendarEvent(key, { eventId, timeZone = "UTC" }) {
+  const { name, byUid } = await feedOf(key);
+  const event = feedEvents(key, byUid, spanFrom()).find((entry) => entry.id === eventId || entry.id.startsWith(`${eventId}#`));
+  if (!event) throw new ConnectedAppError("That event isn't in the calendar feed any more.");
+  return toEvent({ id: key.api, name }, event, timeZone);
+}
+
+/** A repeating event's occurrences between two local times. */
+export async function eventOccurrences(key, { eventId, from, to, timeZone }) {
+  const { name, byUid } = await feedOf(key);
+  const series = String(eventId).split("#").slice(0, 2).join("#");
+  const span = { from: new Date(zoned(from, timeZone)).toISOString(), to: new Date(zoned(to, timeZone)).toISOString() };
+  const events = feedEvents(key, byUid, span).filter((event) => event.id === series || event.id.startsWith(`${series}#`));
+  return { timeZone, events: events.map((event) => toEvent({ id: key.api, name }, event, timeZone)) };
+}
+
+export async function addCalendarEvent() {
+  throw new ConnectedAppError(READ_ONLY);
+}
+
+export async function changeCalendarEvent() {
+  throw new ConnectedAppError(READ_ONLY);
+}
+
+export async function deleteCalendarEvent() {
+  throw new ConnectedAppError(READ_ONLY);
+}
+
+export async function answerInvitation() {
+  throw new ConnectedAppError(READ_ONLY);
+}
+
+/** A feed sends no notices: it's read every 15 minutes. */
+export async function watchCalendar() {
+  return { none: true };
+}
+
+export async function stopWatching() {
+  return { stopped: true };
+}

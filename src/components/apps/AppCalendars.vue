@@ -21,7 +21,8 @@ const runtime = inject(APP_SCREEN_KEY);
 const PROVIDERS = Object.freeze({
   Google: Object.freeze({ plugin: "google-calendar", name: "Google Calendar" }),
   Outlook: Object.freeze({ plugin: "outlook", name: "Outlook" }),
-  CalDAV: Object.freeze({ plugin: "caldav", name: "CalDAV calendar" })
+  CalDAV: Object.freeze({ plugin: "caldav", name: "CalDAV calendar" }),
+  "Calendar feed": Object.freeze({ plugin: "ics-feed", name: "Calendar feed" })
 });
 const title = computed(() => String(runtime.evaluate(props.node.title ?? "", {}) || "Your calendars"));
 const live = computed(() => runtime.version !== "draft");

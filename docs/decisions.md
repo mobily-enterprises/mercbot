@@ -9184,3 +9184,21 @@ Proved by `carddavApps.test.js` (the stand-in `fakeDav.mjs` now has address book
 named until allowed), `appAddressBooks.vitest.js` and the catalogue check of both templates, each failing with its
 rule removed; `appsBotTools.integration.test.js`'s list of a bot's tools gains D-255's `calendarsLink`, which it lacked.
 
+## D-260 — Calendar feeds (ICS), read only (2026-12-04)
+*Plan item 12, its last part: CalDAV with calendar feed (ICS) links.*
+
+- **Sign-in** (`icsCredentials.js`, kind `ics`): the feed's link (webcal: taken as https; plain http and a link with a
+  password in it refused), kept sealed as credentials are since a private link is its own secret, checked by reading it
+  (it must be a calendar; its X-WR-CALNAME labels the account). The Connect app `ics-feed` lists only the calendar
+  reads, with a setup guide (a published calendar; Google's secret iCal address and Outlook's published ICS link as
+  read-only copies, their own connections recommended to change them; iCloud's public calendar).
+- **Provider** (`icsApps.js`, in `CALENDARS`): the feed read whole, its events (each UID's master and exceptions,
+  CalDAV's reading shared: `eventsOfParts`) within the span, at most 200, one series to the layer so a gone event is
+  cancelled; its hash the sync token; writes refused. `SERIES_MOST` is 200 so a feed's links are read whole.
+- **The layer:** `Calendar feed` joins the providers and the catalog's choices, offered in an app only once allowed;
+  `READ_ONLY` refuses a change, a removal and new events for it in words, asking nothing; refusals name each calendar
+  as a sentence does (`calendarWords`: "the CalDAV calendar", "the calendar feed").
+
+Proved by `icsFeed.test.js`, `calendarSync.test.js` (read-only refusals) and `appCalendars.vitest.js`, each failing with
+its rule removed.
+

@@ -33,9 +33,21 @@ const whenOf = (time) => (time.isDate ? time.toString().slice(0, 10) : time.toJS
 
 /** The events of one object (its iCalendar text): one event, or a repeating one's occurrences within `span`. */
 function eventsOf(href, etag, data, span) {
+  return eventsOfParts(href, etag, partsOf(data), span);
+}
+
+/** An iCalendar text's events (VEVENTs), its time zones made known first. */
+export function partsOf(data) {
   const calendar = new ICAL.Component(ICAL.parse(String(data)));
   for (const zone of calendar.getAllSubcomponents("vtimezone")) ICAL.TimezoneService.register(zone);
-  const parts = calendar.getAllSubcomponents("vevent");
+  return calendar.getAllSubcomponents("vevent");
+}
+
+/**
+ * One event's parts (its master and the exceptions of its repeats, sharing a UID) as events: itself, or its occurrences
+ * within `span`, each id'd by `href` and naming it as their series (an ICS feed's provider reads a feed's this way).
+ */
+export function eventsOfParts(href, etag, parts, span) {
   const masterPart = parts.find((part) => !part.hasProperty("recurrence-id")) || parts[0];
   if (!masterPart) return [];
   const master = new ICAL.Event(masterPart);
@@ -67,7 +79,7 @@ function eventsOf(href, etag, data, span) {
 }
 
 /** The span a read of occurrences covers, from now. */
-const spanFrom = (now = Date.now()) => ({
+export const spanFrom = (now = Date.now()) => ({
   from: new Date(now - SPAN.backDays * DAY_MS).toISOString(),
   to: new Date(now + SPAN.aheadDays * DAY_MS).toISOString()
 });
@@ -141,11 +153,11 @@ async function eventsBetween(key, calendar, { from, to, timeZone }) {
 }
 
 /** Whether an event's time falls within a span, even in part. */
-const overlaps = (event, span) =>
+export const overlaps = (event, span) =>
   Date.parse(event.end || event.start) >= Date.parse(span.from) && Date.parse(event.start) <= Date.parse(span.to);
 
 /** An event as the bots' calendar tools show Google's: its times in the person's zone. */
-const toEvent = (calendar, event, timeZone) => ({
+export const toEvent = (calendar, event, timeZone) => ({
   id: event.id,
   calendarId: calendar.id,
   calendar: calendar.name,

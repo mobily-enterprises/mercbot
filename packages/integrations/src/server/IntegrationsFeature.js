@@ -13,6 +13,7 @@ import { registerRoutes } from "./registerRoutes.js";
 import { createSednaCredentials } from "./sednaCredentials.js";
 import { cappedFetch, createDavCredentials } from "./davCredentials.js";
 import { createEmailCredentials } from "./emailCredentials.js";
+import { createIcsCredentials } from "./icsCredentials.js";
 import { testCredentials } from "./credentials.js";
 import { publicFetch, publicHost } from "@local/account/public-address";
 import {
@@ -60,6 +61,7 @@ function credentialKinds(env) {
     sedna: createSednaCredentials({ standIn: url && !isStagingOrProduction(env) ? url : "" }),
     caldav: createDavCredentials({ service: "caldav", fetch: davFetch }),
     carddav: createDavCredentials({ service: "carddav", fetch: davFetch }),
+    ics: createIcsCredentials({ fetch: davFetch }),
     // Mail servers are the person's to name too: a test copy's stand-ins on this machine only with MERCBOT_TEST_LOCAL_SERVERS.
     email: createEmailCredentials({
       connecting: local ? { resolve: (host) => publicHost(host, true) } : {},

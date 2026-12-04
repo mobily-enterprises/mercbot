@@ -1,0 +1,123 @@
+{
+  "id": "ics-feed",
+  "name": "Calendar feed",
+  "category": "Productivity",
+  "kind": "add",
+  "description": "A calendar someone publishes, such as a school's, a club's or your own, from its iCal (ICS) link. Read only.",
+  "color": "#BF360C",
+  "icon": "calendar",
+  "recommended": false,
+  "connectors": [],
+  "skills": [],
+  "info": {
+    "capabilities": "Reads the calendar's events; never changes it",
+    "developer": "Whoever publishes the calendar",
+    "website": null,
+    "availability": "You paste the calendar's link"
+  },
+  "credentials": {
+    "kind": "ics",
+    "home": false,
+    "what": "calendar's link",
+    "button": "Paste the calendar's link",
+    "help": "The calendar's iCal (ICS) link: it starts with https:// or webcal:// and often ends in .ics. Mercbot reads it every 15 minutes and never changes it. Keep a private link private: anyone who has it can read that calendar.",
+    "fields": [
+      {
+        "id": "link",
+        "label": "Calendar link",
+        "secret": true,
+        "maxLength": 2000,
+        "hint": "Starts with https:// or webcal://"
+      }
+    ],
+    "setup": [
+      {
+        "id": "published",
+        "name": "A school's, club's or team's calendar",
+        "steps": [
+          "Look on its website for Subscribe, Add to calendar, iCal or ICS, and copy that link.",
+          "Paste it here."
+        ]
+      },
+      {
+        "id": "google",
+        "name": "Your Google calendar",
+        "domains": [
+          "gmail.com",
+          "googlemail.com"
+        ],
+        "steps": [
+          "To work with your own Google calendars, add Google Calendar in Connect apps instead: it can change them too.",
+          "For a read-only copy, open Google Calendar's Settings, pick the calendar, and under Integrate calendar copy the Secret address in iCal format. Paste it here."
+        ]
+      },
+      {
+        "id": "outlook",
+        "name": "Your Outlook calendar",
+        "domains": [
+          "outlook.com",
+          "hotmail.com",
+          "live.com",
+          "msn.com"
+        ],
+        "steps": [
+          "To work with your own Outlook calendars, add Outlook in Connect apps instead: it can change them too.",
+          "For a read-only copy, in Outlook on the web open Settings, Calendar, Shared calendars, publish a calendar, and copy its ICS link. Paste it here."
+        ]
+      },
+      {
+        "id": "icloud",
+        "name": "An iCloud calendar",
+        "domains": [
+          "icloud.com",
+          "me.com",
+          "mac.com"
+        ],
+        "steps": [
+          "In the Calendar app, share the calendar as a public calendar and copy its link (it starts with webcal://). Paste it here.",
+          "To change your iCloud calendars too, use CalDAV calendar in Connect apps instead."
+        ]
+      }
+    ]
+  },
+  "rank": 23,
+  "servers": "dav",
+  "actions": [
+    {
+      "id": "calendar_events",
+      "name": "List and read events"
+    },
+    {
+      "id": "calendar_info.calendars",
+      "name": "List calendars"
+    },
+    {
+      "id": "calendar_info.event",
+      "name": "Read an event"
+    },
+    {
+      "id": "calendar_info.occurrences",
+      "name": "List a repeating event's dates"
+    },
+    {
+      "id": "calendar_info.availability",
+      "name": "Check availability"
+    },
+    {
+      "id": "calendar_info.search",
+      "name": "Search events"
+    },
+    {
+      "id": "calendar_info.changes",
+      "name": "Read what changed (for apps keeping a calendar in sync)"
+    },
+    {
+      "id": "calendar_info.watch",
+      "name": "Hear about changes (for apps keeping a calendar in sync)"
+    },
+    {
+      "id": "calendar_info.stop",
+      "name": "Stop hearing about changes"
+    }
+  ]
+}
