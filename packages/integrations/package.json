@@ -16,7 +16,8 @@
     "@local/account": "0.1.0",
     "@local/homes": "0.1.0",
     "oauth4webapi": "^3.8.8",
-    "simple-icons": "^16.36.0"
+    "simple-icons": "^16.36.0",
+    "tsdav": "2.5.2"
   },
   "jskit": {
     "kind": "runtime",

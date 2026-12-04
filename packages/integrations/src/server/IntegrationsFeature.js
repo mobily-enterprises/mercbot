@@ -11,6 +11,8 @@ import { ACTION_SWITCH_FILTERS, SKILL_FILTERS, createIntegrationsService } from 
 import { PROVIDERS, createOAuth } from "./oauth.js";
 import { registerRoutes } from "./registerRoutes.js";
 import { createSednaCredentials } from "./sednaCredentials.js";
+import { cappedFetch, createDavCredentials } from "./davCredentials.js";
+import { publicFetch } from "@local/account/public-address";
 import {
   TABLE_RESOURCES,
   oauthStateResource,
@@ -48,7 +50,15 @@ function standInGoogle(env) {
  */
 function credentialKinds(env) {
   const url = String(env.MERCBOT_TEST_SEDNA_URL || "").trim();
-  return { sedna: createSednaCredentials({ standIn: url && !isStagingOrProduction(env) ? url : "" }) };
+  // A DAV server is the person's to name: reached at public addresses only, unless a test copy runs a stand-in on this
+  // machine (MERCBOT_TEST_DAV, outside staging and production only).
+  const local = Boolean(String(env.MERCBOT_TEST_DAV || "").trim()) && !isStagingOrProduction(env);
+  const davFetch = cappedFetch(publicFetch(local));
+  return {
+    sedna: createSednaCredentials({ standIn: url && !isStagingOrProduction(env) ? url : "" }),
+    caldav: createDavCredentials({ service: "caldav", fetch: davFetch }),
+    carddav: createDavCredentials({ service: "carddav", fetch: davFetch })
+  };
 }
 
 /**

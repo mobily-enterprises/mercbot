@@ -132,6 +132,9 @@ export function createConnections({
   const sealed = (value) => seal(value, key());
   const opened = (value) => unseal(value, key());
   const pluginOf = (pluginId) => catalogue.find((entry) => entry.id === pluginId) || null;
+  // An account's paced way to its app (D-96), through its credentials kind's own fetch when it names one (davCredentials.js).
+  const accountFetch = (account, plugin) =>
+    requests.fetchFor(account, plugin, plugin?.credentials ? credentialKinds[plugin.credentials.kind]?.via : undefined);
   /** The sign-in in progress with this state, or null. */
   const signInRow = async (state, options) => (state ? oauthStates.get(String(state), {}, { ...passedOn(options), missing: "skip" }) : null);
   const connector = createConnector({ connectorApps: resources.connectorApps, env, sealed, opened, fetch: fetchImpl });
@@ -288,7 +291,7 @@ export function createConnections({
   async function accessToken(accountId, options, { refused = "" } = {}) {
     const account = await accounts.reachableAccount(accountId, options, { tokens: true });
     const plugin = pluginOf(account.pluginId);
-    const paced = requests.fetchFor(account, plugin);
+    const paced = accountFetch(account, plugin);
     if (plugin?.credentials) return { ...await credentialToken(account, options, refused), fetch: paced };
     const { provider } = await signInFor(account.pluginId, options);
     if (account.tokens) {
@@ -345,10 +348,10 @@ export function createConnections({
     }
     const values = kind.normalize(credentialValues(plugin, body));
     const minted = await kind.mint(values);
-    const access = { token: minted.access, fetch: requests.fetchFor(account, plugin) };
+    const access = { token: minted.access, fetch: accountFetch(account, plugin) };
     const checked = await kind.check({ values, access, people: await homePeople(options) });
     await accounts.connectedHere(account, {
-      tokens: sealed({ values, access: minted.access, expiresAt: minted.expiresAt }),
+      tokens: sealed({ values: checked.values || values, access: minted.access, expiresAt: minted.expiresAt }),
       label: checked.label,
       status: "connected",
       signInState: null,
@@ -362,7 +365,7 @@ export function createConnections({
     links: resources.pluginAccountPeople,
     kindOf: (account) => credentialKind(pluginOf(account.pluginId), credentialKinds),
     keyFor: async (account, options) => ({
-      access: { token: (await credentialToken(account, options, "")).accessToken, fetch: requests.fetchFor(account, pluginOf(account.pluginId)) },
+      access: { token: (await credentialToken(account, options, "")).accessToken, fetch: accountFetch(account, pluginOf(account.pluginId)) },
       values: opened(account.tokens).values
     }),
     homePeople,
