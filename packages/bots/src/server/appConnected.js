@@ -184,7 +184,8 @@ export function createAppConnected({ integrations, profiles, env, records, apps,
         before: [],
         after: []
       }),
-      ...buildConnectorTools({ integrations: oneApp, call, attempt, postLead: quiet })
+      // A script has no chat to show an app's link in (D-265): the app is told no.
+      ...buildConnectorTools({ integrations: oneApp, call, attempt, postLead: quiet, showLink: async () => false })
     };
     return { tools: Object.values(tools), asked, connected: switches.connected };
   }

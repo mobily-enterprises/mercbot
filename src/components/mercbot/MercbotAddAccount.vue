@@ -7,7 +7,8 @@ import MercbotPill from "./MercbotPill.vue";
 
 // The Add account step (D-110), the same on an app's page in Connect apps and from a bot's connect card: a label, which
 // may stay empty (the account is then shown by its address), that everyone in the home and their bots will use it
-// (D-111), what happens next, and the button that does it, never disabled for want of a label.
+// (D-111), what happens next, and the button that does it, never disabled for want of a label. An app each person reaches
+// at their own address (D-265: a Vibe64 workspace) asks for it first, as plugin.json's "mcp": { "address" } names it.
 const props = defineProps({
   plugin: { type: Object, required: true },
   homeName: { type: String, default: "this home" },
@@ -18,15 +19,37 @@ const emit = defineEmits(["add", "cancel"]);
 const step = computed(() => addAccountStep(props.plugin, signInInThisTab()));
 const shared = computed(() => sharedWith(props.plugin, props.homeName));
 const label = ref("");
+const address = ref("");
+const asksAddress = computed(() => props.plugin.mcp?.address || null);
+const addressNeeded = (value) => Boolean(String(value || "").trim()) || `Give ${asksAddress.value?.label.replace(/^Your /u, "your ") || "its address"}.`;
 
 function submit() {
   if (props.busy) return;
-  emit("add", { label: label.value.trim() });
+  if (asksAddress.value && addressNeeded(address.value) !== true) return;
+  emit("add", { label: label.value.trim(), ...(asksAddress.value ? { address: address.value.trim() } : {}) });
 }
 </script>
 
 <template>
   <form class="mb-add-account" @submit.prevent="submit">
+    <v-text-field
+      v-if="asksAddress"
+      v-model="address"
+      :label="asksAddress.label"
+      class="mb-add-account__input"
+      :placeholder="asksAddress.example || ''"
+      :rules="[addressNeeded]"
+      type="url"
+      inputmode="url"
+      autocomplete="url"
+      autocapitalize="off"
+      spellcheck="false"
+      maxlength="300"
+      autofocus
+      persistent-placeholder
+      variant="outlined" density="comfortable"
+      @keydown.esc.stop.prevent="emit('cancel')"
+    />
     <v-text-field
       v-model="label"
       label="Label (optional)"
@@ -34,7 +57,7 @@ function submit() {
       aria-label="Label for the new account (optional)"
       placeholder="e.g. Work"
       maxlength="80"
-      autofocus
+      :autofocus="!asksAddress"
       persistent-placeholder
       variant="outlined" density="comfortable" hide-details="auto"
       @keydown.esc.stop.prevent="emit('cancel')"

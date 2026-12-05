@@ -83,10 +83,10 @@ export function useConnectApps({ reportFailure, currentChat }) {
   }
 
   /** The Add account step's answer, from the explainer: the account is made, then signed in. */
-  async function continueConnect({ plugin, label }) {
+  async function continueConnect({ plugin, label, address }) {
     explainerOpen.value = false;
     try {
-      const { plugins, accountId } = await pluginsApi.addAccount(plugin.id, label);
+      const { plugins, accountId } = await pluginsApi.addAccount(plugin.id, label, ...(address ? [address] : []));
       const added = plugins.find((entry) => entry.id === plugin.id);
       const card = fromCard;
       fromCard = null;

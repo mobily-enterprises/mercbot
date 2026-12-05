@@ -10,6 +10,8 @@ export const pluginAccountResource = defineTableResource({
   tableName: "plugin_accounts",
   ownership: "workspace",
   schema: {
+    // The account's own connection point, for an app each person reaches at their own address (D-265); else null.
+    address: { type: "string", maxLength: 300, noTrim: true, nullable: true },
     bridgeRef: { type: "string", maxLength: 64, noTrim: true, nullable: true },
     connectedAt: { type: "dateTime", nullable: true },
     label: { type: "string", maxLength: 200, noTrim: true, nullable: true },
@@ -19,6 +21,9 @@ export const pluginAccountResource = defineTableResource({
     pluginId: { type: "string", maxLength: 64, noTrim: true, required: true, search: true },
     signInState: { type: "string", maxLength: 16, noTrim: true, nullable: true },
     status: { type: "string", maxLength: 16, noTrim: true, search: true },
+    // The server holding the account's event stream, and until when on the database's clock (D-265); null when none.
+    streamHolder: { type: "string", maxLength: 36, noTrim: true, nullable: true, search: true },
+    streamUntil: { type: "dateTime", nullable: true },
     tokens: { type: "object", nullable: true, additionalProperties: true },
     userId: { type: "id", required: true, search: true },
     workspaceId: { type: "id", hidden: true, search: true }
@@ -195,6 +200,22 @@ export const connectorAppResource = defineTableResource({
   }
 });
 
+/** connector_watches
+ * what a person asked to be told of through an account's event stream (D-265), as the app's own watch action's input,
+ * applied by whichever server holds the stream
+ */
+export const connectorWatchResource = defineTableResource({
+  name: "connectorWatches",
+  tableName: "connector_watches",
+  ownership: "workspace",
+  schema: {
+    accountId: { type: "id", required: true, search: true },
+    createdAt: { type: "dateTime" },
+    input: { type: "object", required: true, additionalProperties: true },
+    workspaceId: { type: "id", hidden: true, search: true }
+  }
+});
+
 /** Every table resource this feature owns, in table order. */
 export const TABLE_RESOURCES = Object.freeze([
   pluginAccountResource,
@@ -207,5 +228,6 @@ export const TABLE_RESOURCES = Object.freeze([
   appInterestResource,
   pluginActionsOffResource,
   bridgeLinkResource,
-  connectorAppResource
+  connectorAppResource,
+  connectorWatchResource
 ]);

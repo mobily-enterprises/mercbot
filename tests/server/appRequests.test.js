@@ -16,7 +16,8 @@ async function connectable() {
     const plugin = JSON.parse(await readFile(new URL(`${id}/plugin.json`, PLUGINS), "utf8").catch(() => "null"));
     // An app reaching mail servers over IMAP and SMTP (`servers: "mail"`, an Email account) makes no web requests, so it
     // has no Request pace; one reaching a server the person names (`servers: "dav"`, CalDAV) has no published limit, and
-    // is paced at the unknown one (appRequests.js UNKNOWN_LIMITS), with no choice of pace.
+    // is paced at the unknown one (appRequests.js UNKNOWN_LIMITS), with no choice of pace, as is a workspace the person
+    // names (`servers: "workspace"`, a Vibe64 workspace, D-265).
     if (plugin && (plugin.oauth || plugin.mcp || plugin.credentials) && !plugin.servers) found.push({ id, ...plugin });
   }
   return found;

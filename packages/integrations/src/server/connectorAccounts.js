@@ -1,4 +1,4 @@
-import { ConnectorAuthError } from "./connector.js";
+import { ConnectorAuthError, atAddress } from "./connector.js";
 import { ConnectionError, fresh } from "./oauth.js";
 
 // How long a server keeps an account's list of an app's actions before asking the app again.
@@ -24,11 +24,14 @@ export function createConnectorAccounts({ connector, accounts, oauthClient, plug
   // list before using an app, and each action it runs is checked against it.
   const toolLists = new Map();
 
-  /** Right after a sign-in: the label (who signed in) and the app's actions, kept for its page's switches. */
+  /**
+   * Right after a sign-in: the label (who signed in) and the app's actions, kept for its page's switches. `plugin` is the
+   * app at the account's address (atAddress).
+   */
   async function signedIn(plugin, access, options) {
     try {
       const { tools, label } = await connector.signedIn(plugin, access);
-      await connector.storeTools(plugin.id, tools, options);
+      await connector.storeTools(plugin, tools, options);
       return label;
     } catch (error) {
       console.warn(`Reading ${plugin.name}'s actions after a sign-in failed; it's connected anyway.`, error?.message || error);
@@ -66,14 +69,16 @@ export function createConnectorAccounts({ connector, accounts, oauthClient, plug
    */
   async function withKey(accountId, options, work) {
     const account = await accounts.reachableAccount(accountId, options, { tokens: true });
-    const plugin = pluginOf(account.pluginId);
-    if (!plugin?.mcp) {
-      throw new ConnectionError(400, `${plugin?.name || "That app"} has its own tools, not a connection point.`, {
+    const listed = pluginOf(account.pluginId);
+    if (!listed?.mcp) {
+      throw new ConnectionError(400, `${listed?.name || "That app"} has its own tools, not a connection point.`, {
         code: "integrations_connector_not_connector",
-        params: { app: plugin?.name || account.pluginId }
+        params: { app: listed?.name || account.pluginId }
       });
     }
-    if (!account.tokens || account.status !== "connected") throw notConnected(account, plugin);
+    if (!account.tokens || account.status !== "connected") throw notConnected(account, listed);
+    // The app at the account's own address, for an app each person reaches at theirs (D-265).
+    const plugin = atAddress(listed, account.address);
     const provider = await connector.provider(plugin, options);
     let tokens = opened(account.tokens);
     const renew = async () => {
@@ -123,33 +128,46 @@ export function createConnectorAccounts({ connector, accounts, oauthClient, plug
     return withKey(accountId, options, async (plugin, access, account) => {
       const kept = toolLists.get(account.id);
       if (kept && kept.at > Date.now() - TOOLS_MINUTES * 60000) return kept.tools;
-      const listed = await connector.tools(plugin, access);
-      toolLists.set(account.id, { at: Date.now(), tools: listed });
-      await connector.storeTools(plugin.id, listed, options).catch(() => {});
-      return listed;
+      const found = await connector.tools(plugin, access);
+      toolLists.set(account.id, { at: Date.now(), tools: found });
+      await connector.storeTools(plugin, found, options).catch(() => {});
+      return found;
     });
   }
 
-  /** Runs one of the app's actions as the account: what the app answered (`content`, `isError`). */
-  function call(accountId, name, input, options) {
-    return withKey(accountId, options, (plugin, access) => connector.call(plugin, access, name, input));
+  /**
+   * Runs one of the app's actions as the account: what the app answered (`content`, `isError`), `waiting` with the
+   * `links` shown when it waits for the person on its own page (D-265, connector.call's `onLink`).
+   */
+  function call(accountId, name, input, options, { onLink } = {}) {
+    return withKey(accountId, options, (plugin, access) => connector.call(plugin, access, name, input, { onLink }));
+  }
+
+  /**
+   * The account's events (D-265), for as long as `handlers.signal` lets them come: one held stream (connector.stream),
+   * its key renewed first when it's about to run out, and once more when the app refuses it. Answers why it ended.
+   */
+  function stream(accountId, options, handlers) {
+    return withKey(accountId, options, (plugin, access) => connector.stream(plugin, { token: access.token }, handlers));
   }
 
   /** On removing an account (or whoever runs the copy disconnecting it): the app withdraws its permission too, where it can. */
   async function withdraw(account, options) {
     toolLists.delete(account.id);
-    const plugin = pluginOf(account.pluginId);
-    if (!account.tokens || !plugin?.mcp) return;
+    const listed = pluginOf(account.pluginId);
+    if (!account.tokens || !listed?.mcp) return;
     const tokens = opened(account.tokens);
-    await connector.provider(plugin, options)
+    await Promise.resolve()
+      .then(() => connector.provider(atAddress(listed, account.address), options))
       .then((provider) => oauthClient.revoke(provider, tokens.refresh || tokens.access))
-      .catch((error) => console.warn(`Withdrawing the ${plugin.name} sign-in at the app failed; it is removed here anyway.`, error?.message || error));
+      .catch((error) => console.warn(`Withdrawing the ${listed.name} sign-in at the app failed; it is removed here anyway.`, error?.message || error));
   }
 
   return Object.freeze({
     signedIn,
     tools,
     call,
+    stream,
     withdraw
   });
 }

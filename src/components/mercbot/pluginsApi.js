@@ -60,7 +60,8 @@ export const pluginsApi = {
   install: (pluginId) => listing(`/plugins/${pluginId}/install`, { method: "POST", body: {} }),
   uninstall: (pluginId) => listing(`/plugins/${pluginId}`, { method: "DELETE" }),
   // An account of the home, for everyone in it (D-111); the label may be empty (D-110).
-  addAccount: (pluginId, name) => listing(`/plugins/${pluginId}/accounts`, { method: "POST", body: { name } }),
+  // An app each person reaches at their own address (D-265) is given it here.
+  addAccount: (pluginId, name, address) => listing(`/plugins/${pluginId}/accounts`, { method: "POST", body: { name, ...(address ? { address } : {}) } }),
   // One account as Connect apps shows it, while the screen waits for its sign-in.
   account: (accountId) => requestInHome(client, `/plugin-accounts/${accountId}`),
   renameAccount: (accountId, name) => listing(`/plugin-accounts/${accountId}`, { method: "PATCH", body: { name } }),

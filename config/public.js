@@ -37,6 +37,10 @@ config.workspaceSettings = {
 // refused before it is reached. Or it turns WebDAV storage off (`enabled: false`): Settings → Files then doesn't offer it
 // and the server refuses it; a home already on it keeps its files there until it chooses another place.
 config.webdavStorage = { enabled: true, privateAddresses: true };
+// An app each person reaches at their own address (D-265: a Vibe64 workspace) is given a whole address in Connect apps.
+// A copy built on Mercbot whose people all use one host may let them give only a name, by saying how an address is made
+// of it in config/extensions.js (`connectorAddresses: { vibe64: { fromName: "https://{name}.example.com/mcp", example } }`).
+config.connectorAddresses = {};
 // Notifications on people's devices (D-133, D-262), through JSKIT's push-core and push-web: the kinds of news a person
 // turns on or off (the sweep's), Mercbot's own service worker, which loads JSKIT's (src/public/sw.js), and on an
 // Android phone one channel for each kind, which the phone's settings show by name.

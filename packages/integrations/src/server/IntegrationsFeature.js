@@ -6,6 +6,9 @@ import { ACCOUNT_FILTERS, createAccounts } from "./accounts.js";
 import { createFeedPositions } from "./feedPositions.js";
 import { loadCatalogue } from "./catalogue.js";
 import { SIGN_IN_STATE_FILTERS, createConnections } from "./connections.js";
+import { createConnectorStreams } from "./connectorStreams.js";
+import { WATCH_FILTERS, createConnectorWatches } from "./connectorWatches.js";
+import { connectionPoint } from "./connector.js";
 import { createDepartures } from "./departures.js";
 import { ACTION_SWITCH_FILTERS, SKILL_FILTERS, createIntegrationsService } from "./integrationsService.js";
 import { PROVIDERS, createOAuth } from "./oauth.js";
@@ -18,6 +21,7 @@ import { testCredentials } from "./credentials.js";
 import { publicFetch, publicHost } from "@local/account/public-address";
 import {
   TABLE_RESOURCES,
+  connectorWatchResource,
   oauthStateResource,
   pluginAccountPersonResource,
   pluginAccountFeedResource,
@@ -103,6 +107,35 @@ export function runsThisCopyOf(copyRunners) {
   return async (userId, options) => Boolean(copyRunners) && Boolean(await copyRunners.runsThisCopy(String(userId), passedOn(options)));
 }
 
+/**
+ * The catalogue with what this copy's configuration says of the apps each person reaches at their own address (D-265,
+ * `connectorAddresses`: by app, a `fromName` that makes an address of a bare name and the `example` the form shows), so
+ * a copy whose people all use one host lets them give only their name there.
+ * @param {import("./catalogue.js").Catalogue} catalogue
+ * @param {Record<string, { fromName?: string, example?: string }>} [addresses]
+ */
+export function withAddresses(catalogue, addresses = {}) {
+  return catalogue.map((plugin) => {
+    const given = plugin.mcp?.address && addresses[plugin.id];
+    if (!given) return plugin;
+    const address = { ...plugin.mcp.address };
+    if (typeof given.fromName === "string" && given.fromName.includes("{name}")) address.fromName = given.fromName;
+    if (typeof given.example === "string" && given.example.trim()) address.example = given.example.trim();
+    return { ...plugin, mcp: { ...plugin.mcp, address } };
+  });
+}
+
+/**
+ * The connection point a person gives for an app each person reaches at their own address (D-265, connector.js
+ * connectionPoint): plain http only for a test copy's stand-ins on its own machine (MERCBOT_TEST_LOCAL_SERVERS,
+ * outside staging and production), as for DAV servers.
+ * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} env
+ */
+export function addressOfFor(env) {
+  const local = Boolean(String(env.MERCBOT_TEST_LOCAL_SERVERS || "").trim()) && !isStagingOrProduction(env);
+  return (plugin, typed) => connectionPoint(plugin, typed, { local });
+}
+
 /** Each owned table's search entries, by resource. */
 const OWNS_ENTRIES = new Map([
   [pluginAccountResource, { searchSchema: ACCOUNT_FILTERS }],
@@ -111,6 +144,8 @@ const OWNS_ENTRIES = new Map([
   [pluginAccountFeedResource, { searchSchema: { userIdNot: ACCOUNT_FILTERS.userIdNot } }],
   [oauthStateResource, { searchSchema: SIGN_IN_STATE_FILTERS }],
   [pluginActionsOffResource, { searchSchema: ACTION_SWITCH_FILTERS }],
+  // The watches of the accounts whose streams a server holds (D-265).
+  [connectorWatchResource, { searchSchema: WATCH_FILTERS }],
   // A person's own skills reach the model only in a private chat whose one person they are (the bots' rule, D-112).
   [userSkillResource, { rowPolicy: ({ requires, ...args }) => requires.records.rules.personalRule(args), searchSchema: SKILL_FILTERS }]
 ]);
@@ -129,7 +164,7 @@ const IntegrationsFeature = defineFeature({
   domain: "integrations",
   owns: INTEGRATIONS_OWNS,
   systemScope:
-    "finish provider sign-ins, which no one is signed in to; act on a person's own wishes, switches and skills for a job; withdraw the accounts of someone no longer in a home; count app demand; pace each connected account's requests to its app",
+    "finish provider sign-ins, which no one is signed in to; act on a person's own wishes, switches and skills for a job; withdraw the accounts of someone no longer in a home; count app demand; pace each connected account's requests to its app; hold each connected account's event stream on one server",
   requires: {
     records: "mercbot.bots.records",
     http: "runtime.http",
@@ -137,9 +172,13 @@ const IntegrationsFeature = defineFeature({
     events: "runtime.events",
     profiles: "users.profiles",
     memberships: "workspaces.memberships",
-    apps: "mercbot.apps"
+    apps: "mercbot.apps",
+    // A change of an account's watches, told to the server holding its stream (D-265).
+    notices: "mercbot.notices"
   },
   optional: {
+    // The app's configuration: how people give the address of an app each reaches at their own (D-265).
+    config: "runtime.config",
     bridgedSignIns: "mercbot.integrations.bridged-sign-ins",
     // Who runs this copy (D-84), who alone may link it to a hub (D-31).
     copyRunners: "mercbot.copy-runners"
@@ -163,8 +202,11 @@ const IntegrationsFeature = defineFeature({
    * @param {Record<string, any>} capabilities.resources this feature's handles
    * @param {(reason: string) => object} capabilities.systemContext
    */
-  async setup({ http, env, events, profiles, memberships, apps, bridgedSignIns, copyRunners = null, resources, systemContext }) {
-    const catalogue = await loadCatalogue();
+  async setup(capabilities) {
+    const { http, env, events, profiles, memberships, apps, notices, bridgedSignIns, resources, systemContext } = capabilities;
+    const { copyRunners = null } = capabilities;
+    const { config = {} } = capabilities;
+    const catalogue = withAddresses(await loadCatalogue(), config.connectorAddresses);
     const accounts = createAccounts({ pluginAccounts: resources.pluginAccounts, systemContext });
     const kinds = credentialKinds(env);
     const pluginOf = (pluginId) => catalogue.find((entry) => entry.id === pluginId) || null;
@@ -190,7 +232,16 @@ const IntegrationsFeature = defineFeature({
       // Where each person last read an app's events feed (D-225): Sedna's, for their recent mail.
       ...createFeedPositions({ accounts, feeds: resources.pluginAccountFeeds })
     });
-    const integrations = createIntegrationsService({ resources, accounts, catalogue, connections, profiles, systemContext });
+    // The event streams of the apps that tell of events (D-265), held by the web servers the bots start them on.
+    const watches = createConnectorWatches({ watches: resources.connectorWatches, notices, systemContext });
+    const streams = createConnectorStreams({
+      accounts, watches, notices, catalogue, connectorStream: connections.connectorAccounts.stream, systemContext
+    });
+    // An account just connected has its stream taken at once on the server it connected on, if that one holds streams.
+    accounts.whenConnected((connection) => (streams.streams(connection.pluginId) ? () => streams.sweep().then(() => {}) : undefined));
+    const integrations = createIntegrationsService({
+      resources, accounts, catalogue, connections, profiles, systemContext, streams, watches, addressOf: addressOfFor(env)
+    });
     const departures = createDepartures({
       accounts,
       connections,

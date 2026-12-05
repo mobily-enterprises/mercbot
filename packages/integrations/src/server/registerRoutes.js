@@ -113,7 +113,7 @@ export function registerRoutes(http, { integrations, catalogue, env }) {
   }
 
   function addAccount(request, options) {
-    return integrations.addAccount(request.params.pluginId, request.body?.name, options);
+    return integrations.addAccount(request.params.pluginId, request.body?.name, options, { address: request.body?.address });
   }
 
   function renameAccount(request, options) {

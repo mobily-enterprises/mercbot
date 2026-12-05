@@ -27,10 +27,10 @@ export function useAppAccounts({ plugins, signIn, onFailure }) {
   }
 
   /** The Add account step's answer: the account is made, then signed in (or its credentials entered). */
-  async function addAccount(plugin, { label }) {
+  async function addAccount(plugin, { label, address }) {
     adding.value = true;
     try {
-      const result = await pluginsApi.addAccount(plugin.id, label);
+      const result = await pluginsApi.addAccount(plugin.id, label, ...(address ? [address] : []));
       plugins.value = result.plugins;
       addingAccount.value = false;
       const updated = result.plugins.find((entry) => entry.id === plugin.id);

@@ -69,6 +69,8 @@ function toAccount(account, { lacksAccess, github }, names, options, accounts) {
     canChange: accounts.mayChange(account, options),
     // Its Request pace (D-96): the one chosen in Connect apps, or Gentle.
     pace: paceOf(account),
+    // The account's own address, for an app each person reaches at theirs (D-265).
+    ...(account.address ? { address: account.address } : {}),
     ...(githubApp ? { github: githubApp } : {})
   };
 }
@@ -107,6 +109,23 @@ export function homePart(plugins) {
   return part;
 }
 
+// An input named as a secret (D-265): what an app that takes secrets only on its own pages is never sent.
+const SECRET_NAME = /secret|passw(or)?d|passphrase|api[_-]?key|private[_-]?key|access[_-]?token|refresh[_-]?token|credential|^token$|^value$/iu;
+
+/**
+ * The name of the first input, at any depth, that is named as a secret and holds a value; "" for none.
+ * @param {unknown} input
+ */
+export function secretInput(input, depth = 0) {
+  if (!input || typeof input !== "object" || depth > 5) return "";
+  for (const [name, value] of Object.entries(input)) {
+    if (SECRET_NAME.test(name) && (typeof value === "string" ? value.trim() : typeof value === "number")) return name;
+    const inner = secretInput(value, depth + 1);
+    if (inner) return inner;
+  }
+  return "";
+}
+
 /** @typedef {ReturnType<typeof import("./connections.js").createConnections>} Connections */
 
 /**
@@ -124,8 +143,16 @@ export function homePart(plugins) {
  * @param {Connections} dependencies.connections
  * @param {import("@jskit-ai/users-core/server/types").UsersProfiles} dependencies.profiles users.profiles
  * @param {(reason: string) => object} dependencies.systemContext the feature's system scope
+ * @param {ReturnType<typeof import("./connectorStreams.js").createConnectorStreams>} dependencies.streams the event streams
+ *   of the apps that tell of events (D-265)
+ * @param {(plugin: object, typed: unknown) => string} dependencies.addressOf the connection point a person gives for an
+ *   app each person reaches at their own address (D-265, connector.js connectionPoint), or 400
+ * @param {import("./types.js").ConnectorWatches} dependencies.watches what people asked an account's event stream to
+ *   watch (D-265)
  */
-export function createIntegrationsService({ resources, accounts, catalogue, connections, profiles, systemContext }) {
+export function createIntegrationsService({
+  resources, accounts, catalogue, connections, profiles, systemContext, streams, addressOf, watches
+}) {
   const { homePlugins, userSkills, appInterest, pluginActionsOff } = resources;
 
   function plugin(pluginId) {
@@ -332,12 +359,14 @@ export function createIntegrationsService({ resources, accounts, catalogue, conn
    * The Add account step (D-110): an account of the home's, added by the call's person, with the label they give it
    * (e.g. "work"), or none, when the list shows it by its address once signed in; the app goes on the home's list too.
    * Anyone in the home adds one, except of an app whose API credentials are the home's: its owners and admins. That app
-   * keeps one unlabelled account a home (D-94), so another needs a label.
+   * keeps one unlabelled account a home (D-94), so another needs a label. An app each person reaches at their own
+   * address (D-265) takes it here, as they give it (`addressOf`).
    */
-  async function addAccount(pluginId, label, options) {
+  async function addAccount(pluginId, label, options, { address: typed = "" } = {}) {
     const entry = plugin(pluginId);
     if (entry.credentials?.home && !managesHome(options.context)) throw homeAppForbidden(entry);
     const name = String(label || "").trim().slice(0, 80);
+    const address = entry.mcp?.address ? addressOf(entry, typed) : null;
     const add = async (txOptions) => {
       if (!name && entry.credentials?.home) {
         const found = await accounts.reachable(txOptions, { filters: { pluginId: entry.id } });
@@ -346,7 +375,7 @@ export function createIntegrationsService({ resources, accounts, catalogue, conn
         }
       }
       await addToHome(entry, txOptions);
-      return accounts.addAccount({ pluginId: entry.id, name }, txOptions);
+      return accounts.addAccount({ pluginId: entry.id, name, ...(address ? { address } : {}) }, txOptions);
     };
     // The home's one unlabelled account (ix_plugin_accounts_home_app_unlabelled): of two added at once, the second finds
     // the first's and is asked for a label, as it would have been a moment later.
@@ -583,7 +612,10 @@ export function createIntegrationsService({ resources, accounts, catalogue, conn
   async function connectorActions(accountId, options) {
     const found = await accounts.reachableAccount(accountId, options);
     const switchedOff = (await actionsOff(options)).get(found.pluginId) || new Set();
-    const tools = await connections.connectorTools(found.id, options);
+    // An app's actions for another kind of client (plugin.json "mcp": { "hidden" }) aren't a bot's: Vibe64's
+    // wait_for_events is for a client that can't hear its stream, which Mercbot holds (D-265).
+    const hidden = new Set(plugin(found.pluginId).mcp?.hidden || []);
+    const tools = (await connections.connectorAccounts.tools(found.id, options)).filter((tool) => !hidden.has(tool.name));
     return {
       tools: tools.filter((tool) => !switchedOff.has(tool.name)),
       off: tools.filter((tool) => switchedOff.has(tool.name)).map((tool) => tool.title || tool.name)
@@ -592,12 +624,22 @@ export function createIntegrationsService({ resources, accounts, catalogue, conn
 
   /**
    * Runs one of an app's actions through one of the call's accounts, unless the person switched it
-   * off: what the app answered, as text, and whether it was an error the app reported.
-   * @returns {Promise<{ text: string, isError: boolean }>}
+   * off: what the app answered, as text, and whether it was an error the app reported. An app that asks the person
+   * things on its own pages (D-265) may answer `waiting`, with the `links` that `onLink` showed them; one that takes
+   * secrets only there ("mcp": { "secrets": "own-pages" }) is never sent an input named as a secret.
+   * @param {{ onLink?: (link: { url: string, message: string }) => Promise<boolean> }} [handlers]
+   * @returns {Promise<{ text: string, isError: boolean, waiting?: boolean, links?: Array<{ url: string, message: string }> }>}
    */
-  async function useConnector(accountId, name, input, options) {
+  async function useConnector(accountId, name, input, options, { onLink } = {}) {
     const found = await accounts.reachableAccount(accountId, options);
     const entry = plugin(found.pluginId);
+    const secret = entry.mcp?.secrets === "own-pages" ? secretInput(input) : "";
+    if (secret) {
+      throw new IntegrationsError(400, `Mercbot never sends ${entry.name} a secret (${secret}): ${entry.name} asks the person for it on its own page, where they type it. Use ${entry.name}'s request for it instead.`, {
+        code: "integrations_connector_secret_input",
+        params: { app: entry.name, input: secret }
+      });
+    }
     if ((await actionsOff(options)).get(entry.id)?.has(name)) {
       // Named as its switch on the app's page shows it, so the bot's words match what the person finds there.
       const shown = actionsOf(entry, await connectorActionLists(options))?.find((action) => action.id === name)?.name || name;
@@ -606,8 +648,39 @@ export function createIntegrationsService({ resources, accounts, catalogue, conn
         params: { app: entry.name, action: shown }
       });
     }
-    const result = await connections.connectorCall(found.id, name, input, options);
-    return { text: resultText(result), isError: Boolean(result?.isError) };
+    const kept = entry.mcp?.stream ? await keptWatches(found, entry, name, input, options) : null;
+    if (kept) return kept;
+    const result = await connections.connectorAccounts.call(found.id, name, input, options, { onLink });
+    return {
+      text: resultText(result),
+      isError: Boolean(result?.isError),
+      ...(result?.waiting ? { waiting: true } : {}),
+      ...(result?.links?.length ? { links: result.links.map(({ url, message }) => ({ url, message })) } : {})
+    };
+  }
+
+  /**
+   * An app's watch actions, for an app that tells of events on a stream (D-265): its watches live on the connection that
+   * made them, which is the stream one server holds, so Mercbot keeps them (connectorWatches.js) and that server asks
+   * the app for them. Watching, ending one by its id and listing them answer here; null for any other action.
+   */
+  async function keptWatches(found, entry, name, input, options) {
+    const { watch, unwatch, list: listing } = entry.mcp.stream;
+    if (![watch, unwatch, listing].includes(name)) return null;
+    if (found.status !== "connected") {
+      throw new IntegrationsError(409, `${entry.name} isn't connected. Connect it in Connect apps.`, {
+        code: "integrations_account_signed_out",
+        params: { account: found.name, provider: entry.name }
+      });
+    }
+    if (name === watch) {
+      const made = await watches.add(found, input, options);
+      const told = "Mercbot tells the person in their chat with it when it happens.";
+      return { text: JSON.stringify({ watch: { watchId: made.id, ...made.input }, told }), isError: false };
+    }
+    if (name === unwatch) return { text: JSON.stringify({ ok: await watches.remove(found, input?.watchId, options) }), isError: false };
+    const listed = (await watches.list(found, options)).map((kept) => ({ watchId: kept.id, ...kept.input }));
+    return { text: JSON.stringify({ watches: listed }), isError: false };
   }
 
   return Object.freeze({
@@ -645,7 +718,9 @@ export function createIntegrationsService({ resources, accounts, catalogue, conn
       // The apps that host their own connection point (D-34), from the catalogue.
       apps: () => catalogue.filter((entry) => entry.mcp),
       actions: connectorActions,
-      use: useConnector
+      use: useConnector,
+      // The event streams one server holds for each account of an app that tells of events (D-265).
+      streams
     }),
     connections
   });

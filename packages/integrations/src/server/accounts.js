@@ -10,7 +10,7 @@ import { managesHome } from "@local/account/manages-home";
 // remove it.
 
 /** What a read answers; tokens only when this package's own sign-ins ask for them. */
-const ACCOUNT_FIELDS = Object.freeze(["pluginId", "name", "label", "status", "signInState", "bridgeRef", "pace", "userId"]);
+const ACCOUNT_FIELDS = Object.freeze(["pluginId", "name", "label", "status", "signInState", "bridgeRef", "pace", "userId", "address"]);
 // The account's home, for the reads across homes that answer it. A hidden field (tableResources.js) costs its read a
 // statement of its own, so a read scoped to the call's home, whose home that is, never names it.
 const ACROSS_HOMES = Object.freeze([...ACCOUNT_FIELDS, "workspaceId"]);
@@ -50,7 +50,15 @@ export const ACCOUNT_FILTERS = Object.freeze({
       query.whereNotNull(column("bridgeRef"));
     }
   },
-  statusNot: { type: "string", actualField: "status", filterOperator: "!=" }
+  statusNot: { type: "string", actualField: "status", filterOperator: "!=" },
+  // A connected account whose event stream no server holds: none ever did, or its lease lapsed (D-265).
+  streamFree: {
+    type: "boolean",
+    applyFilter(query, _value, { column }) {
+      query.where(column("status"), "connected")
+        .where((free) => free.whereNull(column("streamUntil")).orWhereRaw("?? < now()", [column("streamUntil")]));
+    }
+  }
 });
 
 /**
@@ -69,6 +77,7 @@ function toRecord(record, withTokens) {
     bridgeRef: record.bridgeRef ?? null,
     pace: record.pace ?? null,
     userId: String(record.userId),
+    address: record.address ?? null,
     ...(withTokens ? { tokens: record.tokens ?? null } : {})
   };
 }
@@ -232,9 +241,9 @@ export function createAccounts({ pluginAccounts, systemContext }) {
     return { ...passedOn(options), context: systemContext("finish a sign-in a provider sent back, for the one account its unguessable state names") };
   }
 
-  /** The account a sign-in's state names, for the callback: `{ id, pluginId, status, label, userId, workspaceId }` or null. */
+  /** The account a sign-in's state names, for the callback: `{ id, pluginId, status, label, userId, workspaceId, address }` or null. */
   async function signingIn(accountId, options) {
-    const fields = ["pluginId", "status", "label", "userId", "workspaceId"];
+    const fields = ["pluginId", "status", "label", "userId", "workspaceId", "address"];
     const record = await pluginAccounts.get(String(accountId), { fields }, { ...signInOptions(options), missing: "skip" });
     if (!record) return null;
     return {
@@ -243,7 +252,8 @@ export function createAccounts({ pluginAccounts, systemContext }) {
       status: record.status,
       label: record.label ?? null,
       userId: String(record.userId),
-      workspaceId: String(record.workspaceId)
+      workspaceId: String(record.workspaceId),
+      address: record.address ?? null
     };
   }
 
@@ -314,7 +324,68 @@ export function createAccounts({ pluginAccounts, systemContext }) {
     );
   }
 
+  // ---- Event streams (D-265): one server holds each connected account's stream, under a lease on the database's clock ----
+
+  const streamOptions = (options) => ({
+    ...passedOn(options),
+    context: systemContext("hold each connected account's event stream on one server, in every home")
+  });
+  const secondsFromNow = (seconds) => pluginAccounts.raw("now() + make_interval(secs => ?)", [Number(seconds)]);
+  const heldBy = (id, holder) => ({ id: [String(id)], streamHolder: String(holder) });
+
+  /**
+   * Takes up to `take` connected accounts of these apps whose stream no server holds (SKIP LOCKED: another server
+   * claiming at once skips them), for `holder` for `seconds`, in every home. Answers `{ id, pluginId, userId,
+   * workspaceId, address }` for each.
+   * @param {string[]} pluginIds
+   * @param {string} holder this server's holding
+   * @param {{ take: number, seconds: number }} lease
+   */
+  async function claimStreams(pluginIds, holder, { take, seconds }, options = {}) {
+    if (!pluginIds.length) return [];
+    return pluginAccounts.withTransaction(streamOptions(options), async (txOptions) => {
+      const found = await pluginAccounts.claim(
+        { filters: { pluginIds, streamFree: true }, sort: ["id"], take },
+        { ...txOptions, fields: ["pluginId", "userId", "workspaceId", "address"] }
+      );
+      if (!found.length) return [];
+      await pluginAccounts.patchWhere(
+        { ids: found.map((record) => String(record.id)) },
+        { streamHolder: String(holder), streamUntil: secondsFromNow(seconds) },
+        { ...txOptions, returning: "none" }
+      );
+      return found.map((record) => ({
+        id: String(record.id),
+        pluginId: record.pluginId,
+        userId: String(record.userId),
+        workspaceId: String(record.workspaceId),
+        address: record.address ?? null
+      }));
+    });
+  }
+
+  /** Keeps a held stream's lease `seconds` more while its account is connected; answers whether `holder` still holds it. */
+  async function renewStream(id, holder, seconds, options = {}) {
+    const renewed = await pluginAccounts.patchWhere(
+      { ...heldBy(id, holder), status: "connected" },
+      { streamUntil: secondsFromNow(seconds) },
+      { ...streamOptions(options), returning: "count" }
+    );
+    return Number(renewed) > 0;
+  }
+
+  /** Hands a held stream over now (its server stops, or stops holding it): its lease ends, so a sweep takes it at once. */
+  async function handOverStream(id, holder, options = {}) {
+    await pluginAccounts.patchWhere(heldBy(id, holder), { streamUntil: pluginAccounts.raw("now()") }, {
+      ...streamOptions(options),
+      returning: "none"
+    });
+  }
+
   return Object.freeze({
+    claimStreams,
+    renewStream,
+    handOverStream,
     signingIn,
     signedIn,
     connectedHere,

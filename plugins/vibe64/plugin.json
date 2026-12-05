@@ -1,0 +1,60 @@
+{
+  "id": "vibe64",
+  "name": "Vibe64",
+  "categories": [
+    "Code"
+  ],
+  "kind": "add",
+  "description": "Follow and steer your Vibe64 sessions: what each is doing, its questions, its messages and your releases.",
+  "color": "#4C1D95",
+  "icon": "code",
+  "recommended": false,
+  "connectors": [
+    "vibe64"
+  ],
+  "skills": [
+    {
+      "name": "vibe64-sessions",
+      "description": "Follow sessions and releases, answer questions, and leave secrets and saves to Vibe64's own page"
+    }
+  ],
+  "info": {
+    "capabilities": "Read your sessions and act in them as you, always asking before changes",
+    "developer": "Vibe64",
+    "website": null,
+    "availability": "Sign in with your Vibe64 workspace"
+  },
+  "mcp": {
+    "address": {
+      "label": "Your Vibe64 workspace's address",
+      "path": "/mcp",
+      "example": "https://vibe64.example.com"
+    },
+    "elicitation": "url",
+    "secrets": "own-pages",
+    "stream": {
+      "notification": {
+        "method": "notifications/message",
+        "logger": "vibe64.watch"
+      },
+      "watch": "watch",
+      "unwatch": "unwatch",
+      "list": "list_watches",
+      "page": "/app/project/{projectSlug}",
+      "words": {
+        "reply": "{sessionId} in {projectSlug} replied",
+        "question": "{sessionId} in {projectSlug} is asking you something",
+        "finished": "{sessionId} in {projectSlug} has finished",
+        "failure": "{sessionId} in {projectSlug} failed",
+        "save": "{sessionId} in {projectSlug} was saved",
+        "ended": "stopped watching: {reason}",
+        "other": "{projectSlug}: {source}, {reason}"
+      }
+    },
+    "hidden": [
+      "wait_for_events"
+    ]
+  },
+  "rank": 1075,
+  "servers": "workspace"
+}

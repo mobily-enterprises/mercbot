@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { publicFetch } from "@local/account/public-address";
 import { AppBusyError, busyFor } from "./appRequests.js";
@@ -14,8 +15,14 @@ import { ConnectionError, callbackUrl, credentials } from "./oauth.js";
 // - people sign in with PKCE through the same callback, consent screen and account rows as Google's
 //   (connections.js), naming the app's address as the resource (RFC 8707);
 // - its actions are its MCP tools, listed and called over the Streamable HTTP transport.
+// An app each person reaches at their own address (plugin.json "mcp": { "address" }, D-265: a Vibe64 workspace) is
+// signed in to at the account's address, each address being a sign-in server of its own with its own registration; it
+// may ask the person things on its own pages while an action runs (URL elicitation, "elicitation": "url"), and may tell
+// of events on a stream this copy holds open ("stream").
 
 const PROTOCOL_VERSION = "2025-06-18";
+// The protocol's version that has URL elicitation, for an app that asks people things on its own pages (D-265).
+const ELICITING_VERSION = "2025-11-25";
 const DISCOVERY_MS = 15000;
 const CALL_MS = 60000;
 const TOOL_PAGES = 10;
@@ -23,11 +30,101 @@ const TOOL_PAGES = 10;
 const REDIRECTS = 3;
 // Who this copy is, as each conversation with an app starts.
 const INITIALIZE = Object.freeze({ protocolVersion: PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: "Mercbot", version: "1" } });
+// The same for an app that asks people things on its own pages: Mercbot shows its links, never a form of the app's
+// (a value the person types never passes through Mercbot or a model).
+const ELICITING = Object.freeze({ ...INITIALIZE, protocolVersion: ELICITING_VERSION, capabilities: { elicitation: { url: {} } } });
+const initializeFor = (plugin) => (plugin.mcp.elicitation === "url" ? ELICITING : INITIALIZE);
+// MCP's "this needs the person on the app's own page first" error (URLElicitationRequiredError).
+const ELICITATION_REQUIRED = -32042;
 
 /** The app refused the key it was sent (401 or 403): connectorAccounts.js renews it once, or signs the account out. */
 export class ConnectorAuthError extends Error {}
 
 const plain = (url) => String(url || "").replace(/\/+$/u, "");
+
+/**
+ * The key an app's registration is kept under in connector_apps: its id, or for an app each person reaches at their own
+ * address (D-265), its id and a hash of that address, as each address is a sign-in server of its own.
+ * @param {{ id: string, mcp: { url: string, address?: object } }} plugin
+ */
+export function registrationKey(plugin) {
+  if (!plugin.mcp.address) return plugin.id;
+  return `${plugin.id}@${createHash("sha256").update(plain(plugin.mcp.url)).digest("hex").slice(0, 24)}`;
+}
+
+/** The app a registration key is of. */
+const appOfKey = (key) => String(key).split("@")[0];
+
+/**
+ * The app as one account reaches it (D-265): for an app each person reaches at their own address, the catalogue's entry
+ * with the account's address as its connection point; any other app as the catalogue has it.
+ * @param {{ name: string, mcp?: { url?: string, address?: object } }} plugin
+ * @param {string | null | undefined} address the account's
+ */
+export function atAddress(plugin, address) {
+  if (!plugin?.mcp?.address) return plugin;
+  if (!address) {
+    throw new ConnectionError(409, `This ${plugin.name} account has no address: remove it, then add it again with your ${plugin.name} address.`, {
+      code: "integrations_connector_address_missing",
+      params: { app: plugin.name }
+    });
+  }
+  return { ...plugin, mcp: { ...plugin.mcp, url: address } };
+}
+
+/**
+ * The connection point a person gives for an app each person reaches at their own address (D-265), as it is kept: https
+ * (http only with `local`, a test copy's stand-ins on this machine), a host with a dot in it (a name alone is no
+ * address), no name or password in it, nothing after its path,
+ * and the app's own path (plugin.json "address": { "path" }) when they gave none. A bare name (`acme`) becomes the
+ * address this copy's configuration makes of it (`fromName`, "https://{name}.example.com/mcp"), where it says one.
+ * Whether it's public is checked when it's reached (publicFetch).
+ * @param {{ name: string, mcp: { address: { path?: string, fromName?: string, example?: string } } }} plugin
+ * @param {unknown} typed what the person gave
+ * @param {{ local?: boolean }} [options]
+ */
+export function connectionPoint(plugin, typed, { local = false } = {}) {
+  const { path = "", fromName = "", example = "" } = plugin.mcp.address || {};
+  const given = String(typed ?? "").trim();
+  const named = fromName && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/iu.test(given) ? fromName.replace("{name}", given.toLowerCase()) : given;
+  const text = /^[a-z][a-z0-9+.-]*:\/\//iu.test(named) ? named : `https://${named}`;
+  const url = given && URL.canParse(text) ? new URL(text) : null;
+  const usable = url && (url.protocol === "https:" || (local && url.protocol === "http:")) && url.hostname.includes(".") && !url.username && !url.password;
+  if (!usable) {
+    throw new ConnectionError(400, `That isn't a ${plugin.name} address. Give your ${plugin.name} workspace's address${example ? `, such as ${example}` : ""}.`, {
+      code: "integrations_connector_address_invalid",
+      params: { app: plugin.name }
+    });
+  }
+  url.search = "";
+  url.hash = "";
+  if (url.pathname === "/" && path) url.pathname = path;
+  if (url.href.length > 300) {
+    throw new ConnectionError(400, `That ${plugin.name} address is too long.`, { code: "integrations_connector_address_invalid", params: { app: plugin.name } });
+  }
+  return url.href;
+}
+
+/**
+ * A link an app asks Mercbot to show the person (URL elicitation, D-265), as Mercbot shows it: on the app's own address
+ * only (https, or http for an app on this machine in tests), so an app can't send people to someone else's page in its
+ * name. Null for anything else: a form of the app's own, which Mercbot never shows (its values would pass through it),
+ * or a link elsewhere.
+ * @param {{ mcp: { url: string } }} plugin the app at its address
+ * @param {Record<string, unknown> | null | undefined} params the elicitation's
+ * @returns {{ url: string, message: string, elicitationId: string } | null}
+ */
+export function shownLink(plugin, params) {
+  if (params?.mode !== "url" || !URL.canParse(String(params.url || ""))) return null;
+  const link = new URL(String(params.url));
+  const app = new URL(plugin.mcp.url);
+  if (link.origin !== app.origin || !["https:", "http:"].includes(link.protocol)) return null;
+  return {
+    url: link.href,
+    message: String(params.message || "").replace(/\s+/gu, " ").trim().slice(0, 300),
+    elicitationId: String(params.elicitationId || "")
+  };
+}
 
 /** An address's path without its trailing slash, "" for the root. */
 const pathOf = (url) => (url.pathname === "/" ? "" : url.pathname.replace(/\/+$/u, ""));
@@ -61,6 +158,9 @@ function metadataUrls(issuer) {
 function challengeParam(header, name) {
   return new RegExp(`${name}="([^"]*)"`, "u").exec(String(header || ""))?.[1] || "";
 }
+
+/** Where nothing can show a link the app asks to show (an app's script, a sign-in): it is declined. */
+const declineLinks = async () => false;
 
 /** The first email address in a text, or null. */
 const firstEmail = (text) => /[^\s"'<>(),;:]+@[^\s"'<>(),;:]+\.[A-Za-z]{2,}/u.exec(String(text || ""))?.[0] || null;
@@ -131,7 +231,7 @@ export function createConnector({ connectorApps, env, sealed, opened, fetch: fet
     const probe = await fetchImpl(resource.href, {
       method: "POST",
       headers: { accept: "application/json, text/event-stream", "content-type": "application/json", "user-agent": "Mercbot" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 0, method: "initialize", params: INITIALIZE }),
+      body: JSON.stringify({ jsonrpc: "2.0", id: 0, method: "initialize", params: initializeFor(plugin) }),
       redirect: "manual",
       signal: AbortSignal.timeout(DISCOVERY_MS)
     }).catch(unanswered(plugin));
@@ -225,8 +325,8 @@ export function createConnector({ connectorApps, env, sealed, opened, fetch: fet
     return { id: body.client_id, secret: body.client_secret || null, method };
   }
 
-  async function storedRow(pluginId, options) {
-    const [row] = await connectorApps.queryAll({ filters: { pluginId }, fields: ["redirectUri", "server", "client", "tools"] }, passedOn(options));
+  async function storedRow(key, options) {
+    const [row] = await connectorApps.queryAll({ filters: { pluginId: key }, fields: ["redirectUri", "server", "client", "tools"] }, passedOn(options));
     return row || null;
   }
 
@@ -236,24 +336,26 @@ export function createConnector({ connectorApps, env, sealed, opened, fetch: fet
    * finishes, and one may register again while another still runs, so each reads the table: D-15). A registration for
    * another return address (this copy moved) or found at another connection point (the app moved) is replaced; of two
    * servers registering at once, the first one stored wins.
-   * @param {{ id: string, name: string, mcp: { url: string, env?: string, scopes?: string[] } }} plugin
+   * @param {{ id: string, name: string, mcp: { url: string, env?: string, scopes?: string[] } }} plugin the app at its
+   *   address (atAddress)
    * @param {object} options
    */
   async function provider(plugin, options) {
     const redirectUri = callbackUrl(env);
-    let row = await storedRow(plugin.id, options);
+    const key = registrationKey(plugin);
+    let row = await storedRow(key, options);
     if (!row || row.redirectUri !== redirectUri || row.server?.url !== plugin.mcp.url) {
       const server = await discover(plugin);
       const fields = { redirectUri, server, client: sealed(await register(plugin, server)), updatedAt: new Date().toISOString() };
       if (row) {
         await connectorApps.patch(String(row.id), fields, { ...passedOn(options), returning: "none", missing: "skip" });
       } else {
-        await connectorApps.createMany([{ pluginId: plugin.id, ...fields }], {
+        await connectorApps.createMany([{ pluginId: key, ...fields }], {
           ...passedOn(options),
           onConflict: { keys: ["pluginId"], action: "ignore" }
         });
       }
-      row = await storedRow(plugin.id, options);
+      row = await storedRow(key, options);
     }
     return {
       name: plugin.name,
@@ -268,32 +370,36 @@ export function createConnector({ connectorApps, env, sealed, opened, fetch: fet
   }
 
   /** Forgets the app's registration, which it no longer knows (invalid_client): the next sign-in registers again. */
-  async function forget(pluginId, options) {
-    await connectorApps.deleteWhere({ pluginId }, passedOn(options));
+  async function forget(plugin, options) {
+    await connectorApps.deleteWhere({ pluginId: registrationKey(plugin) }, passedOn(options));
   }
 
-  /** The JSON-RPC answer with this id, from a stream of server-sent events. */
-  async function fromEvents(body, id) {
+  /**
+   * Each message of a stream of server-sent events, in order, to `visit` with its event's id, until `visit` answers true
+   * (true) or the stream ends (false). An event that isn't JSON is skipped.
+   */
+  async function eachEvent(body, visit) {
     const reader = body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
     try {
       for (;;) {
         const { value, done } = await reader.read();
-        if (done) return null;
+        if (done) return false;
         buffer += decoder.decode(value, { stream: true }).replace(/\r\n/gu, "\n");
         let end;
         while ((end = buffer.indexOf("\n\n")) >= 0) {
-          const event = buffer.slice(0, end);
+          const lines = buffer.slice(0, end).split("\n");
           buffer = buffer.slice(end + 2);
-          const data = event.split("\n").filter((line) => line.startsWith("data:")).map((line) => line.slice(5).replace(/^ /u, "")).join("\n");
+          const data = lines.filter((line) => line.startsWith("data:")).map((line) => line.slice(5).replace(/^ /u, "")).join("\n");
+          const eventId = lines.find((line) => line.startsWith("id:"))?.slice(3).trim() || "";
           let message = null;
           try {
             message = data ? JSON.parse(data) : null;
           } catch {
             message = null;
           }
-          if (message?.id === id && ("result" in message || "error" in message)) return message;
+          if (message && (await visit(message, eventId))) return true;
         }
       }
     } finally {
@@ -302,89 +408,214 @@ export function createConnector({ connectorApps, env, sealed, opened, fetch: fet
   }
 
   /**
+   * What this copy answers a request the app sends it: a ping; a link to show the person (URL elicitation, D-265),
+   * accepted once `show` has put it in front of them, declined when it isn't one Mercbot shows (shownLink) or nothing
+   * shows it; anything else (a form, a model of Mercbot's, its folders) refused.
+   */
+  async function answerFor(plugin, message, show) {
+    if (message.method === "ping") return { result: {} };
+    if (message.method === "elicitation/create") {
+      const link = shownLink(plugin, message.params);
+      const shown = link
+        ? await show(link).catch((error) => {
+          console.warn(`Showing ${plugin.name}'s link to the person failed, so it was declined: ${error?.message || error}`);
+          return false;
+        })
+        : false;
+      return { result: { action: shown ? "accept" : "decline" } };
+    }
+    return { error: { code: -32601, message: "Mercbot doesn't offer that." } };
+  }
+
+  /**
    * One conversation with the app's connection point over Streamable HTTP: it starts (initialize),
-   * runs `work` with its `request`, then ends. Every conversation is short and starts afresh, so any
-   * server may hold the next one (D-15). `access` is the account's key and its own way to the app, which waits each
-   * request's turn in the account's Request pace (D-96): the work's requests go that way, each one the app does
-   * something for, while opening and ending the session are the protocol's own messages, sent directly. Right after a
-   * sign-in, before an account uses it, the key alone: every request is sent directly, as every sign-in step is. An
-   * app that answers busy (429, or 503 with a Retry-After) is an AppBusyError either way.
+   * runs `work` with its `request` (and `listen`, the app's own stream), then ends. Every conversation is short and
+   * starts afresh, so any server may hold the next one (D-15), but for a held stream (D-265). `access` is the account's
+   * key and its own way to the app, which waits each request's turn in the account's Request pace (D-96): the work's
+   * requests go that way, each one the app does something for, while opening and ending the session, answering the
+   * app's own requests and listening are the protocol's own messages, sent directly. Right after a sign-in, before an
+   * account uses it, the key alone: every request is sent directly, as every sign-in step is. An app that answers busy
+   * (429, or 503 with a Retry-After) is an AppBusyError either way. A request waits `timeout` for its answer, from its
+   * start or from the last link the app asked to show the person (`onLink`), who answers on the app's page meanwhile.
    * @param {object} plugin
    * @param {{ token: string, fetch?: typeof fetch }} access
    */
-  async function conversation(plugin, { token, fetch: paced = fetchImpl }, work, { timeout = CALL_MS } = {}) {
-    const state = { session: "", version: "" };
+  async function conversation(plugin, { token, fetch: paced = fetchImpl }, work, { timeout = CALL_MS, onLink = declineLinks } = {}) {
+    const state = { session: "", version: "", lastEvent: "" };
     let nextId = 0;
 
-    async function post(message, send = paced) {
-      const headers = {
-        accept: "application/json, text/event-stream",
-        "content-type": "application/json",
-        authorization: `Bearer ${token}`,
-        "user-agent": "Mercbot",
-        ...(state.session ? { "mcp-session-id": state.session } : {}),
-        ...(state.version ? { "mcp-protocol-version": state.version } : {})
-      };
-      // The key goes only to the connection point itself: an answer sending it elsewhere is an error.
-      const response = await send(plugin.mcp.url, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ jsonrpc: "2.0", ...message }),
-        redirect: "manual",
-        signal: AbortSignal.timeout(timeout)
-      }).catch((error) => {
-        // The app busy for now (D-96): nothing was sent, or it did nothing; the caller says when to try again.
-        if (error instanceof AppBusyError) throw error;
-        const late = error?.name === "TimeoutError";
-        throw new ConnectionError(502, late ? `${plugin.name} took too long to answer.` : `Couldn't reach ${plugin.name}. Try again in a few minutes.`, {
-          code: late ? "integrations_connector_slow" : "integrations_connector_unreachable",
-          params: { app: plugin.name }
-        });
+    const headers = (extra) => ({
+      authorization: `Bearer ${token}`,
+      "user-agent": "Mercbot",
+      ...(state.session ? { "mcp-session-id": state.session } : {}),
+      ...(state.version ? { "mcp-protocol-version": state.version } : {}),
+      ...extra
+    });
+
+    /** A request that failed on the way: the app busy for now (D-96), too slow, or out of reach. */
+    const lost = (error) => {
+      // The app busy for now (D-96): nothing was sent, or it did nothing; the caller says when to try again.
+      if (error instanceof AppBusyError || error instanceof ConnectionError) return error;
+      const late = error?.name === "TimeoutError";
+      return new ConnectionError(502, late ? `${plugin.name} took too long to answer.` : `Couldn't reach ${plugin.name}. Try again in a few minutes.`, {
+        code: late ? "integrations_connector_slow" : "integrations_connector_unreachable",
+        params: { app: plugin.name }
       });
+    };
+
+    /** Answers a request the app sent (answerFor), directly: the app answers it 202 with no body. */
+    async function respond(message, shownAgain) {
+      const reply = await answerFor(plugin, message, async (link) => {
+        const shown = Boolean(await onLink(link));
+        if (shown) shownAgain();
+        return shown;
+      });
+      const response = await fetchImpl(plugin.mcp.url, {
+        method: "POST",
+        headers: headers({ accept: "application/json, text/event-stream", "content-type": "application/json" }),
+        body: JSON.stringify({ jsonrpc: "2.0", id: message.id, ...reply }),
+        redirect: "manual",
+        signal: AbortSignal.timeout(DISCOVERY_MS)
+      }).catch(() => null);
+      await response?.body?.cancel().catch(() => {});
+    }
+
+    async function post(message, send = paced) {
+      // The request's time, started again by a link shown to the person.
+      const stop = new AbortController();
+      let timer = null;
+      const arm = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => stop.abort(new DOMException(`${plugin.name} took too long to answer.`, "TimeoutError")), timeout);
+        timer.unref();
+      };
+      arm();
+      try {
+        // The key goes only to the connection point itself: an answer sending it elsewhere is an error.
+        const response = await send(plugin.mcp.url, {
+          method: "POST",
+          headers: headers({ accept: "application/json, text/event-stream", "content-type": "application/json" }),
+          body: JSON.stringify({ jsonrpc: "2.0", ...message }),
+          redirect: "manual",
+          signal: stop.signal
+        }).catch((error) => {
+          // Whatever shape the abort takes on the way, this request's own time running out is the reason.
+          throw lost(stop.signal.aborted ? stop.signal.reason : error);
+        });
+        if (response.status === 401 || response.status === 403) {
+          await response.body?.cancel().catch(() => {});
+          throw new ConnectorAuthError(`${plugin.name} refused the key (${response.status}).`);
+        }
+        const busy = response.ok ? null : await busyFor(response);
+        if (busy !== null) {
+          await response.body?.cancel().catch(() => {});
+          throw new AppBusyError(plugin.name, busy);
+        }
+        if (!response.ok) {
+          const said = (await response.text().catch(() => "")).replace(/\s+/gu, " ").slice(0, 200);
+          throw new ConnectionError(502, `${plugin.name} answered with an error (status ${response.status}${said ? `: ${said}` : ""}).`, {
+            code: "integrations_connector_failed",
+            params: { app: plugin.name, status: response.status }
+          });
+        }
+        state.session = response.headers.get("mcp-session-id") || state.session;
+        if (message.id === undefined) {
+          await response.body?.cancel().catch(() => {});
+          return null;
+        }
+        const type = response.headers.get("content-type") || "";
+        let answer = null;
+        try {
+          if (type.includes("text/event-stream")) {
+            await eachEvent(response.body, async (event) => {
+              if (event.id === message.id && ("result" in event || "error" in event)) {
+                answer = event;
+                return true;
+              }
+              // The app asks something of this copy while it works on the request (a link to show the person).
+              if (event.method && event.id !== undefined) await respond(event, arm);
+              return false;
+            });
+          } else {
+            answer = [].concat(await response.json().catch(() => null)).find((entry) => entry?.id === message.id);
+          }
+        } catch (error) {
+          throw lost(stop.signal.aborted ? stop.signal.reason : error);
+        }
+        if (!answer) {
+          throw new ConnectionError(502, `${plugin.name} didn't answer.`, { code: "integrations_connector_silent", params: { app: plugin.name } });
+        }
+        if (answer.error) {
+          // The app needs the person on its own page first (D-265): the links it names, for the caller to show.
+          if (answer.error.code === ELICITATION_REQUIRED && Array.isArray(answer.error.data?.elicitations)) {
+            return { elicitationsRequired: answer.error.data.elicitations };
+          }
+          const said = String(answer.error.message || "an error").slice(0, 300);
+          throw new ConnectionError(502, `${plugin.name} refused that: ${said}`, {
+            code: "integrations_connector_refused",
+            params: { app: plugin.name, reason: said }
+          });
+        }
+        return answer.result;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    /**
+     * The app's own stream (GET, D-265) until it ends or `signal` aborts: once it's open, `onOpen` (not waited for, as
+     * the stream is read meanwhile), then each notification to `onNotification`, each request the app sends answered
+     * (respond). Answers "ended" when the app closed it, "gone" when the session is no more (404), "none" when the app
+     * offers no stream (405), "stopped" when `signal` aborted.
+     */
+    async function listen(signal, onNotification, onOpen) {
+      const response = await fetchImpl(plugin.mcp.url, {
+        method: "GET",
+        headers: headers({ accept: "text/event-stream", ...(state.lastEvent ? { "last-event-id": state.lastEvent } : {}) }),
+        redirect: "manual",
+        signal
+      }).catch((error) => {
+        if (signal.aborted) return null;
+        throw lost(error);
+      });
+      if (!response) return "stopped";
       if (response.status === 401 || response.status === 403) {
         await response.body?.cancel().catch(() => {});
         throw new ConnectorAuthError(`${plugin.name} refused the key (${response.status}).`);
       }
-      const busy = response.ok ? null : await busyFor(response);
-      if (busy !== null) {
+      if (response.status === 404 || response.status === 405) {
         await response.body?.cancel().catch(() => {});
-        throw new AppBusyError(plugin.name, busy);
+        return response.status === 404 ? "gone" : "none";
       }
-      if (!response.ok) {
-        const said = (await response.text().catch(() => "")).replace(/\s+/gu, " ").slice(0, 200);
-        throw new ConnectionError(502, `${plugin.name} answered with an error (status ${response.status}${said ? `: ${said}` : ""}).`, {
+      if (!response.ok || !(response.headers.get("content-type") || "").includes("text/event-stream")) {
+        await response.body?.cancel().catch(() => {});
+        throw new ConnectionError(502, `${plugin.name} answered with an error (status ${response.status}).`, {
           code: "integrations_connector_failed",
           params: { app: plugin.name, status: response.status }
         });
       }
-      state.session = response.headers.get("mcp-session-id") || state.session;
-      if (message.id === undefined) {
-        await response.body?.cancel().catch(() => {});
-        return null;
-      }
-      const type = response.headers.get("content-type") || "";
-      const answer = type.includes("text/event-stream")
-        ? await fromEvents(response.body, message.id)
-        : [].concat(await response.json().catch(() => null)).find((entry) => entry?.id === message.id);
-      if (!answer) {
-        throw new ConnectionError(502, `${plugin.name} didn't answer.`, { code: "integrations_connector_silent", params: { app: plugin.name } });
-      }
-      if (answer.error) {
-        const said = String(answer.error.message || "an error").slice(0, 300);
-        throw new ConnectionError(502, `${plugin.name} refused that: ${said}`, {
-          code: "integrations_connector_refused",
-          params: { app: plugin.name, reason: said }
+      // What the app is asked once its stream can carry the answers (the app's notifications go only to an open stream).
+      onOpen().catch((error) => console.warn(`Asking ${plugin.name} for what its stream tells failed: ${error?.message || error}`));
+      try {
+        await eachEvent(response.body, async (event, eventId) => {
+          if (eventId) state.lastEvent = eventId;
+          if (event.method && event.id !== undefined) await respond(event, () => {});
+          else if (event.method) await onNotification(event);
+          return false;
         });
+      } catch (error) {
+        if (signal.aborted) return "stopped";
+        throw lost(error);
       }
-      return answer.result;
+      return signal.aborted ? "stopped" : "ended";
     }
 
     const request = (method, params) => post({ id: ++nextId, method, params });
-    const started = await post({ id: ++nextId, method: "initialize", params: INITIALIZE }, fetchImpl);
+    const started = await post({ id: ++nextId, method: "initialize", params: initializeFor(plugin) }, fetchImpl);
     state.version = started?.protocolVersion || PROTOCOL_VERSION;
     await post({ method: "notifications/initialized" }, fetchImpl);
     try {
-      return await work(request);
+      return await work(request, { listen });
     } finally {
       if (state.session) {
         // Ending the session is a courtesy the app may not offer; nothing waits on it.
@@ -425,15 +656,60 @@ export function createConnector({ connectorApps, env, sealed, opened, fetch: fet
     return conversation(plugin, access, listTools);
   }
 
-  /** One action, with its input: what the app answered (`content`, `isError`). */
-  function call(plugin, access, name, input) {
-    return conversation(plugin, access, (request) => request("tools/call", { name, arguments: input || {} }));
+  /**
+   * One action, with its input: what the app answered (`content`, `isError`). An app may ask the person something on its
+   * own page while it works (URL elicitation, D-265): each link it asks to show goes to `onLink`, which answers whether
+   * the person now has it in front of them, and the call waits CALL_MS from the last link shown. An app that answers it
+   * needs the person first (ELICITATION_REQUIRED), or no answer in that time, makes the call `waiting`, with the `links`
+   * shown, the person answering on the app's page. A value they type there never passes through Mercbot.
+   * @param {(link: { url: string, message: string, elicitationId: string }) => Promise<boolean>} [onLink]
+   */
+  async function call(plugin, access, name, input, { onLink = declineLinks } = {}) {
+    const links = [];
+    const show = async (link) => {
+      const shown = Boolean(await onLink(link));
+      if (shown) links.push(link);
+      return shown;
+    };
+    const waiting = () => ({ content: [], isError: false, waiting: true, links });
+    try {
+      const result = await conversation(plugin, access, (request) => request("tools/call", { name, arguments: input || {} }), { onLink: show });
+      if (!result?.elicitationsRequired) return links.length ? { ...result, links } : result;
+      for (const params of result.elicitationsRequired) {
+        const link = shownLink(plugin, params);
+        if (link) await show(link);
+      }
+      if (links.length) return waiting();
+      throw new ConnectionError(502, `${plugin.name} needs the person on its own page first, and sent no link Mercbot can show.`, {
+        code: "integrations_connector_link_unshown",
+        params: { app: plugin.name }
+      });
+    } catch (error) {
+      // The app is still waiting for the person on its page: what it asked is in front of them.
+      if (links.length && error?.code === "integrations_connector_slow") return waiting();
+      throw error;
+    }
+  }
+
+  /**
+   * One account's events (D-265), until `signal` aborts or the app ends them: a conversation that listens on the app's
+   * stream and, once it's open, hands `onOpen` its way of asking the app things on this very connection (`request`):
+   * what to watch, as the app's watches live on the connection that made them. Each notification goes to
+   * `onNotification`, each link the app asks to show to `onLink`. Answers why it ended (listen's "ended", "gone", "none"
+   * or "stopped"); the key refused is a ConnectorAuthError.
+   * @param {{ signal: AbortSignal, onOpen: (request: (method: string, params: object) => Promise<any>) => Promise<void>,
+   *   onNotification: (message: object) => Promise<void>, onLink: (link: object) => Promise<boolean> }} handlers
+   */
+  function stream(plugin, access, { signal, onOpen, onNotification, onLink }) {
+    const work = (request, { listen }) => listen(signal, onNotification, () => onOpen(request));
+    return conversation(plugin, access, work, { timeout: DISCOVERY_MS, onLink });
   }
 
   /**
    * Right after a sign-in: the app's actions, and who signed in, to label the account. An app names a
    * tool that says who the person is (plugin.json "mcp": { "whoami" }), whose answer's first email
-   * address, or else its name, is the label.
+   * address, or else its name, is the label; an app each person reaches at their own address is labelled with that
+   * address's host when it says nothing else (D-265).
    */
   async function signedIn(plugin, token) {
     return conversation(plugin, { token }, async (request) => {
@@ -443,26 +719,35 @@ export function createConnector({ connectorApps, env, sealed, opened, fetch: fet
         const text = resultText(await request("tools/call", { name: plugin.mcp.whoami, arguments: {} }).catch(() => null));
         label = firstEmail(text);
       }
+      if (!label && plugin.mcp.address) label = new URL(plugin.mcp.url).host;
       return { tools: listed, label: label ? label.slice(0, 200) : null };
     }, { timeout: DISCOVERY_MS });
   }
 
   /** The app's actions as the switches on its page show them, stored when they change. */
-  async function storeTools(pluginId, listed, options) {
+  async function storeTools(plugin, listed, options) {
     const shown = listed.map((tool) => ({
       id: tool.name,
       name: tool.title || tool.name,
       reads: tool.annotations?.readOnlyHint === true
     }));
-    const row = await storedRow(pluginId, options);
+    const row = await storedRow(registrationKey(plugin), options);
     if (!row || JSON.stringify(row.tools || []) === JSON.stringify(shown)) return;
     await connectorApps.patch(String(row.id), { tools: shown, updatedAt: new Date().toISOString() }, { ...passedOn(options), returning: "none", missing: "skip" });
   }
 
-  /** Every connector app's actions as last stored, by app: `{ id, name, reads }`. */
+  /**
+   * Every connector app's actions as last stored, by app: `{ id, name, reads }`. An app each person reaches at their own
+   * address (D-265) has a registration for each: its actions are the first one's that listed any.
+   */
   async function storedTools(options) {
     const rows = await connectorApps.queryAll({ fields: ["pluginId", "tools"] }, passedOn(options));
-    return new Map(rows.map((row) => [row.pluginId, row.tools || []]));
+    const byApp = new Map();
+    for (const row of rows) {
+      const app = appOfKey(row.pluginId);
+      if (!byApp.get(app)?.length) byApp.set(app, row.tools || []);
+    }
+    return byApp;
   }
 
   return Object.freeze({
@@ -470,6 +755,7 @@ export function createConnector({ connectorApps, env, sealed, opened, fetch: fet
     forget,
     tools,
     call,
+    stream,
     signedIn,
     storeTools,
     storedTools

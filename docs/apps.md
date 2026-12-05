@@ -95,6 +95,7 @@ let Mercbot register itself; each was checked against its own published sign-in 
 | Calendly | `https://mcp.calendly.com/` | Calendly's own (calendly.com), PKCE; scheduling (read, write), the scopes Calendly gives clients that register themselves (its description also lists notetaker, which its MCP documentation doesn't issue); needs an https address | cancelling a meeting, booking for an invitee, inviting people to the organisation |
 | Notion | `https://mcp.notion.com/mcp` | Notion's own (mcp.notion.com), PKCE; the person picks the workspace | comments |
 | Todoist | `https://ai.todoist.net/mcp` | Todoist's own (todoist.com), PKCE; read and write | comments, assigning tasks |
+| Vibe64 (D-265) | each account's own: the person's Vibe64 workspace's address, `/mcp` added | the workspace's own, PKCE, Mercbot registering with each workspace once | nothing: it reaches no other people |
 
 Next, in the same order: **Trello** (`https://mcp.trello.com/v1`, Atlassian's sign-in, which lets Mercbot
 register itself; checked 2026-11-11). Dropbox, Zoom, Slack and Canva need an app registered by hand

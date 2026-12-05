@@ -94,4 +94,13 @@ describe("signing in from a connect card", () => {
     await nextTurn();
     expect(failing.failures).toEqual(["Your bot won't carry on by itself after you sign in. Ask it once you're connected."]);
   });
+
+  it("an app each person reaches at their own address sends the address the Add account step was given (D-265)", async () => {
+    server.calls = [];
+    server.failToTell = false;
+    const { apps } = connecting(null);
+    const vibe64 = { id: "vibe64", name: "Vibe64", mcp: { address: { label: "Your Vibe64 workspace's address" } }, accounts: [] };
+    await apps.continueConnect({ plugin: vibe64, label: "", address: "https://vibe64.example.com" });
+    expect(server.calls).toEqual(['add vibe64 "" and ["https://vibe64.example.com"]', "sign in vibe64 account 77"]);
+  });
 });

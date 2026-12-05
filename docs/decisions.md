@@ -9343,3 +9343,68 @@ its keys apart. So:
 - **Bots** never open a sealed value: the account opens the home's logins that mention the site's domain (`openLogins`) and the values to keep out of
   replies (`openSecrets`), and seals what the secure form saves.
 
+## D-265 — Vibe64 as a connected app: an address per account, held event streams, links for secrets (2026-12-05)
+*Builds on D-34, D-15, D-19 and D-111.*
+
+A person follows and steers their Vibe64 work from Mercbot, in a chat or by voice: Vibe64 serves an MCP server at each
+workspace's own address, and Mercbot reaches it through the general connector (D-34), extended where Vibe64 needs it.
+
+- **An address per account.** An app whose plugin.json says `"mcp": { "address": { label, path, example } }` has no
+  connection point in the catalogue: the Add account step asks for it, and the account keeps it
+  (`plugin_accounts.address`, `20270105120000_connector_addresses_and_streams.cjs`). It is https, with the app's path
+  added when none was given, and no name, password, query or fragment (`connector.js` `connectionPoint`); plain http
+  only for a test copy's stand-ins on its own machine (`MERCBOT_TEST_LOCAL_SERVERS`). Whether it's public is checked
+  when it's reached, as for every app (`publicFetch`). A copy whose people all use one host may make an address of a
+  bare name (config `connectorAddresses: { vibe64: { fromName: "https://{name}.…/mcp", example } }`, `withAddresses`).
+- **Each address is a sign-in server.** Discovery, self-registration, PKCE and the resource (RFC 9728, 8414, 7591, 8707)
+  run at the account's address, and the registration is kept in `connector_apps` under `<app>@<hash of the address>`
+  (`registrationKey`), so two workspaces are two registrations and one workspace's people share one. The account is
+  labelled with the workspace's host. Removing it withdraws its sign-in at the workspace (its revocation address). Its
+  keys are sealed as every account's are (D-264: under `MERCBOT_VAULT_KEY`, not a home's Vault key). It is the home's,
+  as every account is (D-111): the bots of everyone in the home may use it, each change asking first unless its person
+  asked for exactly that.
+- **Its actions** are the bots' through `connected_app_actions` and `use_connected_app`, as any such app's, with its skill
+  (`plugins/vibe64/skill.md`).
+- **Links, never values.** An app marked `"elicitation": "url"` is spoken to with the protocol's version that has URL
+  elicitation (2025-11-25), Mercbot saying it shows links and nothing else. While an action runs, a link the app asks
+  to show (Vibe64's one-time request page for a secret or a confirmation) is posted in the chat at once as an event line
+  with an **Open Vibe64** button, and the app is told it's shown; the action then waits a full minute from that moment.
+  An app answering that it needs the person first (MCP's -32042), or no answer in that minute, leaves the action
+  waiting: the bot is told to send the person to the button, never to ask for the value, and the outcome comes later.
+  A link that isn't on the app's own address, or a form of the app's own, is never shown, and the app is told no
+  (`shownLink`). An app marked `"secrets": "own-pages"` is never sent an input named as a secret, at any depth
+  (`secretInput`, 400 `integrations_connector_secret_input`), before anything reaches it.
+- **Watches Mercbot keeps.** An app with `"stream"` tells of events as they happen, never polled, on watches that live
+  on the connection that made them (Vibe64: a session's question, reply, finished, failure or save, or a source such as
+  a project's release; at most 32 a connection, once unless `once: false`). So a bot's use of the app's watch, unwatch
+  and list actions (`"watch"`, `"unwatch"`, `"list"`) never reaches the app directly: Mercbot keeps each watch
+  (`connector_watches`, the app's watch input as the bot gave it, at most 30 an account, `connectorWatches.js`), tells
+  the servers ("connector-watches" notices), and the server holding the account's stream asks the app for it on that
+  connection, and for every kept watch again on each connection it opens. A watch made once goes when it reports; one
+  the app ends, or refuses, goes, and the person is told why. Actions for another kind of client are hidden from bots
+  (`"hidden"`: Vibe64's `wait_for_events`).
+- **Held event streams.** For each connected account of such an app one web server holds its stream: a conversation
+  that opens the app's own stream (GET) and, once it's open, asks for the kept watches on that connection. The account
+  is claimed across servers with SKIP LOCKED under a 90-second lease on the database's clock
+  (`plugin_accounts.stream_holder`, `stream_until`), renewed every 20 seconds while its account is connected; a stream
+  no renewal reached in time stops a beat before its lease could lapse, so two servers never hold one. Every web server
+  sweeps for free streams every 30 seconds, and at once on the server where an account was just connected. A stream
+  that ends is opened again after 5 seconds, then 30, 2 and 5 minutes while it keeps failing. A stopping server hands
+  its streams over (D-19), so the next sweep anywhere takes them (`connectorStreams.js`).
+- **Events reach their person.** An event is the notification plugin.json names (Vibe64: MCP's `notifications/message`
+  with logger `vibe64.watch`, the event in its `data`), worded by the template of its condition (`"words"`, filled from
+  the event's fields, its summary after it) with a link to its page (`"page"`, on the app's own address). Each, and each
+  link the app asks to show outside any action, goes to the person who connected the account, as an event line from the
+  home's main bot in their direct chat with it, made the first time, with a button to the app's page: unread for them,
+  on their devices as any bot's message is (D-133), and their open pages hear of it
+  (`packages/bots/src/server/appEvents.js`). The line's detail, which a bot reading the chat later gets, is the event's
+  fields marked as information only.
+- **What isn't proven here.** The tests use a stand-in Vibe64 workspace (`tests/support/fakeVibe64.mjs`) that follows
+  public Vibe64's Colleague MCP server (its action names, results, watches and log-message events) as its first commit
+  describes it; a run against that server itself is the proof still to come.
+
+Proved by `tests/server/vibe64Links.test.js` (links, forms and other sites refused, -32042, the minute's wait, the held
+stream, an event's words, the address rules), `vibe64Connector.integration.test.js` (an address per account, two
+workspaces, the secret input refused, removal withdrawing, kept watches asked on the held stream and reported once,
+listed, ended and refused, another server taking a stream over with its watches), `connectorTools.test.js` (links in
+the chat), `appEvents.integration.test.js` and `tests/client/connectFromCard.vitest.js`.

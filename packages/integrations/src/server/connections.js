@@ -3,7 +3,7 @@ import { publicFetch } from "@local/account/public-address";
 import { seal, unseal, vaultKey } from "@local/account/vault-crypto";
 import { resolveActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
-import { createConnector } from "./connector.js";
+import { atAddress, createConnector } from "./connector.js";
 import { createConnectorAccounts } from "./connectorAccounts.js";
 import { createHttpHub, createHubLink } from "./hubLink.js";
 import { createAppPeople } from "./appPeople.js";
@@ -64,6 +64,16 @@ function missingScopes(tokens, scopes) {
     Boolean(granted) &&
     scopes.some((scope) => !granted.some((entry) => entry === scope || entry.endsWith(`/${scope}`) || scope.endsWith(`/${entry}`)))
   );
+}
+
+/**
+ * The app a connector sign-in is for, at its account's own address (D-265); null once the account is gone.
+ * @param {{ accounts: import("./types.js").Accounts, pluginOf: (pluginId: string) => object | null }} parts
+ */
+async function connectingApp({ accounts, pluginOf }, row, options) {
+  const account = row.accountId ? await accounts.signingIn(row.accountId, options) : null;
+  const plugin = pluginOf(account?.pluginId ?? "");
+  return plugin?.mcp ? atAddress(plugin, account.address) : null;
 }
 
 /**
@@ -169,15 +179,15 @@ export function createConnections({
   }
 
   /**
-   * A plugin people can sign in to, with its provider: this copy's own registered app for Google,
-   * Microsoft or GitHub (D-31), or for an app that hosts its own connection point, the sign-in it
-   * describes and the client this copy registered there (D-34).
+   * A plugin people can sign in to, with its provider: this copy's own registered app for Google, Microsoft or GitHub
+   * (D-31), or for an app that hosts its own connection point, the sign-in it describes and the client this copy
+   * registered there (D-34), at the account's `address` for an app each person reaches at their own (D-265).
    */
-  async function signInFor(pluginId, options) {
+  async function signInFor(pluginId, options, address = null) {
     const plugin = pluginOf(pluginId);
     // Entered in Connect apps, never signed in to, on this copy or through the hub (D-93).
     if (plugin?.credentials) throw credentialsOnly(plugin);
-    if (plugin?.mcp) return { plugin, provider: await connector.provider(plugin, options), scopes: [] };
+    if (plugin?.mcp) return { plugin, provider: await connector.provider(atAddress(plugin, address), options), scopes: [] };
     const provider = plugin?.oauth && providers[plugin.oauth.provider];
     if (!provider) {
       const app = plugin?.name || "this app";
@@ -228,7 +238,7 @@ export function createConnections({
   async function connect(accountId, options) {
     const account = await accounts.manageableAccount(accountId, options);
     key();
-    const { plugin, provider, scopes } = await signInFor(account.pluginId, options);
+    const { plugin, provider, scopes } = await signInFor(account.pluginId, options, account.address);
     // An app that hosts its own connection point is signed in to directly by every copy, never through the hub.
     if (plugin.mcp || credentials(provider, env)) {
       // Until it comes back, the account shows Needs auth with Reconnect.
@@ -293,7 +303,7 @@ export function createConnections({
     const plugin = pluginOf(account.pluginId);
     const paced = accountFetch(account, plugin);
     if (plugin?.credentials) return { ...await credentialToken(account, options, refused), fetch: paced };
-    const { provider } = await signInFor(account.pluginId, options);
+    const { provider } = await signInFor(account.pluginId, options, account.address);
     if (account.tokens) {
       const stored = opened(account.tokens);
       if (fresh(stored) && stored.access !== refused) {
@@ -489,9 +499,9 @@ export function createConnections({
   }
 
   async function finishSignIn(row, query, options) {
-    const connecting = row.provider === CONNECTOR ? pluginOf(await signInPluginId(row, options)) : null;
+    const connecting = row.provider === CONNECTOR ? await connectingApp({ accounts, pluginOf }, row, options) : null;
     if (row.provider === CONNECTOR && !connecting) throw linkExpired();
-    const provider = connecting ? (await signInFor(connecting.id, options)).provider : providers[row.provider];
+    const provider = connecting ? await connector.provider(connecting, options) : providers[row.provider];
     if (query.error) {
       const pluginId = await signInPluginId(row, options);
       if (needsAdmin(provider, query)) {
@@ -521,7 +531,7 @@ export function createConnections({
       console.error(`${provider.name} sign-in failed: ${reason}`);
       // The app no longer knows this copy's registration: the next sign-in registers again.
       if (connecting && /invalid_client/iu.test(reason)) {
-        connector.forget(connecting.id, options).catch(() => {});
+        connector.forget(connecting, options).catch(() => {});
       }
       const expired = /invalid_grant|expired|already (been )?(used|redeemed)/iu.test(reason);
       if (expired) {
@@ -677,9 +687,9 @@ export function createConnections({
   const github = createGithubAccess({ accounts, connections: { accessToken }, app: githubApp, sealed, opened });
 
   return Object.freeze({
-    // Apps that host their own connection point (D-34): an account's actions, one run, and every app's actions as stored.
-    connectorTools: connectorAccounts.tools,
-    connectorCall: connectorAccounts.call,
+    // Apps that host their own connection point (D-34): an account's actions (tools), a run (call) and its events (stream,
+    // D-265), and every app's actions as stored.
+    connectorAccounts,
     storedConnectorActions: connector.storedTools,
     connect,
     saveCredentials,

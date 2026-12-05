@@ -5,6 +5,7 @@ import { createBotLoops } from "./botLoops.js";
 import { createBotsService } from "./botsService.js";
 import { NO_TEMPLATE_LINKS } from "./botTemplates.js";
 import { createAppConnected } from "./appConnected.js";
+import { createAppEvents } from "./appEvents.js";
 import { createBuilderTakeover } from "./builderTakeover.js";
 import { createAppMessages } from "./appMessages.js";
 import { botsMeter, createChatModel } from "./model.js";
@@ -41,7 +42,7 @@ const BotsFeature = defineFeature({
   },
   // Requests between bots, goal rounds, routines, Apps tasks and replies left part-way are claimed
   // across every home, then each runs as a job for its person in its own home.
-  systemScope: "run the bots' queued work and resume their replies in every home; seat a home's people in its chats as they join and leave, pausing what someone who left made",
+  systemScope: "run the bots' queued work and resume their replies in every home; seat a home's people in its chats as they join and leave, pausing what someone who left made; tell people of events from the apps they connected",
   provides: {
     bots: "mercbot.bots",
     // Provided so the shutdown hook can drain the loops.
@@ -113,10 +114,19 @@ const BotsFeature = defineFeature({
       templateLinks: templateLinks ?? NO_TEMPLATE_LINKS
     });
     const botLoops = createBotLoops({ records, systemContext, notices, files, apps, computer, bots, push, workspaces });
+    // Events from the apps that tell of them (D-265) reach their person as a message from the home's main bot.
+    const appEvents = createAppEvents({ records, systemContext, notices });
+    const appStreams = integrations.connectors.streams;
     // Only a web server claims the bots' work (D-131): a computers server, which has none of their AI, would answer it
-    // "this copy's AI isn't set up".
+    // "this copy's AI isn't set up". The same servers hold the apps' event streams.
     fastify.addHook("onListen", () => {
-      if (claimsSharedWork(env)) botLoops.start();
+      if (!claimsSharedWork(env)) return;
+      botLoops.start();
+      appStreams?.start(appEvents.deliver).catch((error) => console.warn(`Starting the apps' event streams failed; the next sweep tries again: ${error?.message || error}`));
+    });
+    // Shutting down (D-19): the event streams are handed over, so another server takes them at its next sweep.
+    fastify.addHook("preClose", async () => {
+      await appStreams?.drain(5000);
     });
     // Shutting down (D-19): close live streams so pages reconnect elsewhere; the shutdown hook then
     // drains the loops, after the bots' computers were put away (serveComputers).

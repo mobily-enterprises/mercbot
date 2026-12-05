@@ -12,7 +12,7 @@ import { buildBotRequestTools } from "./botRequestTools.js";
 import { buildCardTools } from "./cardTools.js";
 import { buildCodingTools } from "./codingTools.js";
 import { buildCommandTools } from "./commandTools.js";
-import { buildConnectorTools } from "./connectorTools.js";
+import { buildConnectorTools, linkMessage } from "./connectorTools.js";
 import { buildDraftTools } from "./draftTools.js";
 import { buildFileTools } from "./fileTools.js";
 import { buildRoomTools } from "./roomTools.js";
@@ -265,7 +265,9 @@ export function buildTools({
         place,
         apps,
         // Everyone who can open this chat, whose reads an action's records keep to (D-112).
-        chatReaders: readersOfChat
+        chatReaders: readersOfChat,
+        // Adds messages to the chat at once: a link an app asks to show while the action runs (D-265).
+        post
       };
       ran = await action.run(context, args);
     } catch (error) {
@@ -398,7 +400,12 @@ export function buildTools({
     })
   );
   // Apps that host their own connection point, through the general connector (D-34).
-  Object.assign(tools, buildConnectorTools({ integrations, call, attempt, postLead }));
+  // A link an app asks to show while an action runs (D-265) is in the chat at once, as a button to its page.
+  const showLink = async (plugin, link) => {
+    await post([linkMessage(plugin, link)]);
+    return true;
+  };
+  Object.assign(tools, buildConnectorTools({ integrations, call, attempt, postLead, showLink }));
   // Sign-in codes from the asker's own inbox (D6) and coding, in any chat (D14): what they sign the chat's computer in
   // to is the chat's, said at each sign-in. Never for work another bot asked for, or in a routine or Apps task, which
   // run without the person and can be set off by what others write (a watch reads the app's data) (D-77). There the

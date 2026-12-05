@@ -166,3 +166,61 @@ test("the connect card offers to sign in to such an app, not to ask for it", asy
   const connected = buildCardTools({ integrations: { ...integrations, hasConnected: async () => true }, reach: {}, notebook: null, after: [], call: {} });
   assert.equal((await connected.suggestConnect.execute({ app: "Tasks", task: "x" })).error, "Tasks is already connected; use it with use_connected_app.");
 });
+
+// D-265: an app that asks the person something on its own page while an action runs (a Vibe64 secret or confirmation).
+const LINK = Object.freeze({ url: "https://tasks.example/requests/req-1", message: "Tasks needs your client secret" });
+const WAITING = "Tasks is waiting for the person to answer on Tasks's own page: the button is in the chat. Tell them to open it. " +
+  "Never ask them for the value in the chat and never put a secret in an action's input. Tasks tells its outcome once they've answered.";
+
+/** Integrations whose app shows LINK while an action runs, then keeps it waiting on the person. */
+function askingApp() {
+  return {
+    appNamed: () => TASKS,
+    app: () => TASKS,
+    reachableAccounts: async () => [{ id: "4", pluginId: "tasks", name: "", label: "pat@example.com", status: "connected" }],
+    connectors: {
+      apps: () => [TASKS],
+      actions: async () => ({ tools: TOOLS, off: [] }),
+      use: async (_accountId, _name, _input, _call, { onLink }) => {
+        assert.equal(await onLink(LINK), true, "the app is told it's shown");
+        return { text: "", isError: false, waiting: true, links: [LINK] };
+      }
+    }
+  };
+}
+
+test("a link an app asks to show while a read runs goes to the person at once, and the bot is told the app waits on them", async () => {
+  const shown = [];
+  const tools = buildConnectorTools({
+    integrations: askingApp(),
+    call: {},
+    attempt: async () => ({ status: "asked" }),
+    postLead: async () => {},
+    showLink: async (plugin, link) => shown.push([plugin.id, link]) > 0
+  });
+  assert.deepEqual(await tools.useConnectedApp.execute({ app: "Tasks", action: "list-tasks", summary: "list" }), { app: "Tasks", account: "pat@example.com", waiting: WAITING });
+  assert.deepEqual(shown, [["tasks", LINK]]);
+});
+
+test("an approved change an app keeps waiting on the person shows its link in the chat, as a button to the app's page", async () => {
+  const posted = [];
+  const context = { integrations: askingApp(), call: {}, env: { APP_ENV: "production" }, post: async (messages) => posted.push(...messages) };
+  const done = await CONNECTOR_ACTIONS.connected_app_change.run(context, { pluginId: "tasks", app: "Tasks", action: "add-task", input: {}, summary: "set the secret" });
+  assert.deepEqual(posted, [{
+    kind: "event",
+    role: "bot",
+    body: {
+      text: "Tasks: Tasks needs your client secret",
+      detail: "Tasks: Tasks needs your client secret (a button in the chat opens Tasks's page, where the person answers)",
+      link: LINK.url,
+      linkText: "Open Tasks",
+      app: "tasks"
+    }
+  }]);
+  assert.deepEqual(done.body, { text: "Tasks: waiting for you on its page (set the secret)", detail: "Tasks (pat@example.com) is waiting for the person on its own page: set the secret." });
+  assert.equal(done.result.waiting, WAITING);
+
+  // Confirmed later from its card, with no reply to post in: the button is on the action's own line.
+  const later = await CONNECTOR_ACTIONS.connected_app_change.run({ ...context, post: undefined }, { pluginId: "tasks", app: "Tasks", action: "add-task", input: {}, summary: "set the secret" });
+  assert.deepEqual([later.body.link, later.body.linkText, later.body.app], [LINK.url, "Open Tasks", "tasks"]);
+});

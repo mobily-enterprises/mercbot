@@ -92,7 +92,7 @@
     },
     {
       "feature": "mercbot.bots",
-      "systemScope": "run the bots' queued work and resume their replies in every home; seat a home's people in its chats as they join and leave, pausing what someone who left made"
+      "systemScope": "run the bots' queued work and resume their replies in every home; seat a home's people in its chats as they join and leave, pausing what someone who left made; tell people of events from the apps they connected"
     },
     {
       "feature": "mercbot.apps",
@@ -100,7 +100,7 @@
     },
     {
       "feature": "mercbot.integrations",
-      "systemScope": "finish provider sign-ins, which no one is signed in to; act on a person's own wishes, switches and skills for a job; withdraw the accounts of someone no longer in a home; count app demand; pace each connected account's requests to its app"
+      "systemScope": "finish provider sign-ins, which no one is signed in to; act on a person's own wishes, switches and skills for a job; withdraw the accounts of someone no longer in a home; count app demand; pace each connected account's requests to its app; hold each connected account's event stream on one server"
     },
     {
       "feature": "mercbot.account",

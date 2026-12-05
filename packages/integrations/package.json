@@ -32,7 +32,8 @@
         "users.profiles",
         "workspaces.memberships",
         "mercbot.apps",
-        "mercbot.bots.records"
+        "mercbot.bots.records",
+        "mercbot.notices"
       ]
     },
     "runtime": {

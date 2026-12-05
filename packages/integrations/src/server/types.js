@@ -4,6 +4,8 @@
 /** @typedef {ReturnType<typeof import("./integrationsService.js").createIntegrationsService>} Integrations */
 /** @typedef {ReturnType<typeof import("./accounts.js").createAccounts>} Accounts */
 /** @typedef {ReturnType<typeof import("./oauth.js").createOAuth>} OAuthClient */
+/** What people asked accounts' event streams to watch (D-265). */
+/** @typedef {ReturnType<typeof import("./connectorWatches.js").createConnectorWatches>} ConnectorWatches */
 /**
  * An account that turned connected, as `connections.whenConnected` listeners are told of it: its app, who added it, and
  * its home, whose account it is (D-111).
