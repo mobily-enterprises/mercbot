@@ -5,6 +5,7 @@ import path from "node:path";
 import test, { after } from "node:test";
 import { createKnexMigrationConfigFromApp } from "@jskit-ai/database-runtime/server/knexMigrationConfig";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
+import { testServerEnv } from "../support/testEnv.mjs";
 
 // Mercbot's notification devices and settings carried into push-core's tables (D-262), on the disposable test
 // database: the migrations a database that had Mercbot's own tables runs, in their order (Mercbot's tables, put aside,
@@ -107,7 +108,7 @@ test("every device and setting Mercbot kept is in push-core's tables, exactly, a
 
 test("a database that ran Mercbot's push migration runs what is left in that order: aside, push-core's, then the rows", async () => {
   const root = path.resolve(import.meta.dirname, "..", "..");
-  const { migrations } = await createKnexMigrationConfigFromApp({ client: "pg", environment: { ...process.env, APP_ENV: "test" }, appRoot: root });
+  const { migrations } = await createKnexMigrationConfigFromApp({ client: "pg", environment: testServerEnv({ APP_ENV: "test" }), appRoot: root });
   const folders = migrations.directory.map((directory) => path.relative(root, directory));
   const at = (folder) => folders.indexOf(folder);
   const pushCore = folders.findIndex((folder) => folder.endsWith(path.join("@jskit-ai", "push-core", "migrations")));
