@@ -44,7 +44,8 @@ test("the owner enters Sedna's API credentials in Connect apps, then picks who t
     // Asked as Connect apps asks every change that answers its list: with the home's state (pluginsApi.js).
     expectRefusal(`400 POST /api${HOME}/plugin-accounts/${accountId}/credentials?state=1`);
     await form.getByRole("button", { name: "Save" }).click();
-    await expect(form.getByRole("alert")).toHaveText("Sedna didn't accept that client ID and secret for acme.sednanetwork.com. Check them in Sedna's API credential management.");
+    // The form's own alert, not one of its fields' message areas, which are alerts too.
+    await expect(form.locator('.mb-credentials__problem[role="alert"]')).toHaveText("Sedna didn't accept that client ID and secret for acme.sednanetwork.com. Check them in Sedna's API credential management.");
     expect((await knex("plugin_accounts").where({ id: accountId }).first()).status).toBe("needs-auth");
 
     await form.getByLabel("Client secret").fill("acme-secret");
