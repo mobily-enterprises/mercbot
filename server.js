@@ -4,8 +4,10 @@ import { createCachedResponseSerializerFactory, resolveTrustedProxies } from "@j
 import fastifyStatic from "@fastify/static";
 import { registerHealth } from "./server/lib/health.js";
 import { buildLoggerOptions } from "./server/lib/loggerOptions.js";
+import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
+import { brotliCompressSync, constants as zlibConstants, gzipSync } from "node:zlib";
 import {
   createInstalledRuntime,
   registerSurfaceRequestConstraint,
@@ -25,7 +27,14 @@ import { surfaceRuntime } from "./server/lib/surfaceRuntime.js";
 /** @typedef {import("@jskit-ai/kernel/server/types").RuntimeEnv} RuntimeEnv */
 
 const SPA_INDEX_FILE = "index.html";
-const BUILT_FILE = Object.freeze({ maxAge: 365 * 24 * 60 * 60 * 1000, immutable: true });
+// Vite names each built file under assets/ after its content (`index-BxY3kz9a.js`), so a browser may keep one for good:
+// a new build references new names. The page and every other file are checked anew on every load (CHECKED_FILE).
+const HASHED_ASSET = /^assets\/(?:.+\/)?[^/]+-[\w-]{8}\.[a-z0-9]+$/u;
+const HASHED_ASSET_CACHE = Object.freeze({ maxAge: 365 * 24 * 60 * 60 * 1000, immutable: true });
+// A file not named by its content: its own headers (checkedFile), none of fastify-static's. Its date says nothing: a
+// reproducible build dates every file alike (SOURCE_DATE_EPOCH, 1970), so fastify-static's validator (size and date)
+// called the next release's service worker, the same length, unchanged.
+const CHECKED_FILE = Object.freeze({ cacheControl: false, etag: false, lastModified: false });
 const STATIC_GLOBAL_UI_PATHS = Object.freeze([
   "/assets",
   "/favicon.svg",
@@ -71,6 +80,70 @@ function toStaticFilePath(pathname) {
   }
 
   return normalizedRelativePath;
+}
+
+/** A weak validator of `content`: the same bytes, sent compressed or not, always have it, and other bytes never. */
+function contentTag(content) {
+  return `W/"${createHash("sha256").update(content).digest("base64url").slice(0, 27)}"`;
+}
+
+/** Whether the request's If-None-Match names `tag`, so the browser's copy is current (RFC 9110 13.1.2, weak comparison). */
+function holdsCurrent(request, tag) {
+  const asked = String(request.headers["if-none-match"] || "");
+  return asked.trim() === "*" || asked.split(",").some((one) => one.trim().replace(/^W\//u, "") === tag.replace(/^W\//u, ""));
+}
+
+/** The encoding to send to a request whose Accept-Encoding takes it (a `q` above 0): Brotli first, then gzip, else none. */
+function acceptedEncoding(request) {
+  const taken = new Map(String(request.headers["accept-encoding"] || "").split(",").map((part) => {
+    const [name, ...params] = part.trim().toLowerCase().split(";");
+    const q = params.map((param) => param.trim()).find((param) => param.startsWith("q="));
+    return [name, q ? Number(q.slice(2)) : 1];
+  }));
+  return ["br", "gzip"].find((encoding) => (taken.get(encoding) ?? taken.get("*") ?? 0) > 0) || "";
+}
+
+/**
+ * The page as every page path answers it: its text, a validator of it, and its Brotli and gzip copies, made once, as
+ * the page is read once.
+ * @param {string} spaDocument
+ */
+function pageAnswer(spaDocument) {
+  const body = Buffer.from(spaDocument, "utf8");
+  const brotli = brotliCompressSync(body, {
+    params: { [zlibConstants.BROTLI_PARAM_QUALITY]: zlibConstants.BROTLI_MAX_QUALITY, [zlibConstants.BROTLI_PARAM_SIZE_HINT]: body.length }
+  });
+  const gzip = gzipSync(body, { level: zlibConstants.Z_BEST_COMPRESSION });
+  return { tag: contentTag(body), bodies: { "": body, br: brotli.length < body.length ? brotli : body, gzip: gzip.length < body.length ? gzip : body } };
+}
+
+/** Sends the page: checked anew on every load, "not modified" while the browser's copy is current, compressed if asked. */
+function sendPage(request, reply, page) {
+  reply.header("cache-control", "no-cache").header("etag", page.tag).header("vary", "accept-encoding");
+  if (holdsCurrent(request, page.tag)) return reply.code(304).send();
+  const encoding = acceptedEncoding(request);
+  const body = page.bodies[encoding];
+  if (encoding && body !== page.bodies[""]) reply.header("content-encoding", encoding);
+  return reply.type("text/html; charset=utf-8").send(body);
+}
+
+/**
+ * The validator of each built file not named by its content, made from its bytes when first asked and again only once
+ * the file changes on disk (its inode, size, or change or modification time).
+ * @returns {(file: string) => string} the file's validator, "" for a file no longer there
+ */
+function fileTags() {
+  const known = new Map();
+  return (file) => {
+    const stat = statSync(file, { bigint: true, throwIfNoEntry: false });
+    if (!stat) return "";
+    const seen = `${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`;
+    const kept = known.get(file);
+    if (kept?.seen === seen) return kept.tag;
+    const tag = contentTag(readFileSync(file));
+    known.set(file, { seen, tag });
+    return tag;
+  };
 }
 
 /** The built page, or "" when there is none. */
@@ -120,6 +193,8 @@ function notFound(reply, method, pathname) {
  */
 function pageFallback({ distRoot, spaDocument }) {
   const hasWebBuild = Boolean(spaDocument);
+  const page = hasWebBuild ? pageAnswer(spaDocument) : null;
+  const tagOf = fileTags();
   return async (request, reply) => {
     const pathname = toRequestPathname(request?.url);
     const method = String(request?.method || "GET").trim().toUpperCase();
@@ -129,10 +204,15 @@ function pageFallback({ distRoot, spaDocument }) {
     if (namesFile(pathname)) {
       const staticFilePath = toStaticFilePath(pathname);
       if (hasWebBuild && staticFilePath && canServeStaticFile(distRoot, staticFilePath)) {
-        // Vite names every built file in assets/ by its content's hash, so a browser may keep it for
-        // good: a page load then asks for none of them again (each was a request answered "304 Not
-        // Modified" before, about 140 a load). Everything else, the page included, is asked for anew.
-        return staticFilePath.startsWith("assets/") ? reply.sendFile(staticFilePath, BUILT_FILE) : reply.sendFile(staticFilePath);
+        // A file named by its content's hash is kept for good: a page load then asks for none of them again (each was a
+        // request answered "304 Not Modified" before, about 140 a load). Every other file is asked for anew, and answered
+        // "not modified" while its content is the browser's.
+        if (HASHED_ASSET.test(staticFilePath)) return reply.sendFile(staticFilePath, HASHED_ASSET_CACHE);
+        const tag = tagOf(path.resolve(distRoot, staticFilePath));
+        reply.header("cache-control", "no-cache");
+        if (tag) reply.header("etag", tag);
+        if (tag && holdsCurrent(request, tag)) return reply.code(304).header("vary", "accept-encoding").send();
+        return reply.sendFile(staticFilePath, CHECKED_FILE);
       }
       return notFound(reply, method, pathname);
     }
@@ -141,14 +221,14 @@ function pageFallback({ distRoot, spaDocument }) {
         error: "Frontend build is not available. Run `npm run build`."
       });
     }
-    return reply.type("text/html; charset=utf-8").send(spaDocument);
+    return sendPage(request, reply, page);
   };
 }
 
 /**
  * The web build, as the answer to what no route takes (pageFallback): its built files, each sent as the Brotli or gzip
  * copy the build wrote beside it (server/lib/precompress.js) when the request accepts one, else as it is, with the same
- * type and cache headers either way and `Vary: accept-encoding`; and the page.
+ * type and cache headers either way and `Vary: accept-encoding`; and the page, compressed as it is read.
  * @param {import("fastify").FastifyInstance} app
  * @param {{ distRoot: string, spaDocument: string }} build
  */

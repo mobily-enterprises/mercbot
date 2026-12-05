@@ -127,6 +127,14 @@ export function registerRoutes(http, { files, records, uploads }) {
     const file = await find(request);
     const inline = !request.query?.download && Boolean(INLINE[file.ext]);
     headers(reply, { name: file.name, type: inline ? INLINE[file.ext] : "application/octet-stream", inline });
+    // The browser keeps the file and checks it each time it's opened: "not modified" until it changes (its inode, size
+    // and modification time, a web server's usual file validator).
+    const tag = `W/"${[file.stat.ino, file.stat.size, Math.round(file.stat.mtimeMs * 1000)].map((part) => part.toString(36)).join("-")}"`;
+    reply.header("etag", tag);
+    if (String(request.headers["if-none-match"] || "").split(",").some((asked) => asked.trim() === tag)) {
+      reply.code(304).send();
+      return;
+    }
     reply.send(fs.createReadStream(file.real));
   }));
 

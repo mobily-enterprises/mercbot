@@ -1,4 +1,4 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, readdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { brotliCompress, constants, gzip } from "node:zlib";
@@ -7,7 +7,7 @@ const brotli = promisify(brotliCompress);
 const gzipped = promisify(gzip);
 
 // The built files worth compressing: text and WebAssembly. Fonts (woff2) and pictures are compressed already.
-const COMPRESSIBLE = /\.(?:js|mjs|css|svg|json|wasm|map|txt)$/u;
+const COMPRESSIBLE = /\.(?:js|mjs|css|svg|json|webmanifest|html|wasm|map|txt)$/u;
 // Below this, a compressed copy saves less than its own headers cost.
 const SMALLEST = 1024;
 
@@ -39,25 +39,32 @@ export async function precompressFile(file) {
   return written;
 }
 
-/** Whether a built file's name is one precompressBuild compresses: a hashed file in assets/ of a kind worth it. */
+/** Whether a built file is one precompressBuild compresses: a kind worth it, of a kilobyte or more. */
 export function compressible(fileName, size) {
-  return fileName.startsWith("assets/") && COMPRESSIBLE.test(fileName) && size >= SMALLEST;
+  return COMPRESSIBLE.test(fileName) && size >= SMALLEST;
 }
 
 /**
- * Vite's build writes a Brotli and a gzip copy beside each of its hashed files in assets/ (compressible), which the
- * server sends a browser that accepts one (server.js, fastify-static's preCompressed), so a page load transfers each
- * file compressed with no compressing per request. The page itself (index.html) is sent from memory, and the files at
- * the site's root (the service worker, the manifest, the offline page) are sent as they are.
+ * Vite's build writes a Brotli and a gzip copy beside each built file worth it (compressible): its hashed files in
+ * assets/ and the files at the site's root (the service worker, the manifest, the offline page), which the server sends
+ * a browser that accepts one (server.js, fastify-static's preCompressed), so a page load transfers each file compressed
+ * with no compressing per request. It runs after every other plugin has written its files (the service worker's release
+ * is written in then, workerRelease.js), so each copy is of the file as served. The page itself (index.html) is sent
+ * from memory, compressed as the server reads it.
  */
 export function precompressBuild() {
   return {
     name: "mercbot-precompress",
     apply: "build",
-    async writeBundle(options, bundle) {
-      const sizeOf = (output) => (output.type === "chunk" ? Buffer.byteLength(output.code) : output.source.length);
-      const names = Object.entries(bundle).filter(([name, output]) => compressible(name, sizeOf(output))).map(([name]) => name);
-      await Promise.all(names.map((name) => precompressFile(path.join(options.dir, name))));
+    writeBundle: {
+      order: "post",
+      sequential: true,
+      async handler(options) {
+        const names = (await readdir(options.dir, { recursive: true })).map((name) => name.split(path.sep).join("/"));
+        const sized = await Promise.all(names.map(async (name) => [name, await stat(path.join(options.dir, name))]));
+        const files = sized.filter(([name, info]) => info.isFile() && compressible(name, info.size)).map(([name]) => name);
+        await Promise.all(files.map((name) => precompressFile(path.join(options.dir, name))));
+      }
     }
   };
 }

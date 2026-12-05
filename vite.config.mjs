@@ -95,7 +95,8 @@ function noServiceWorkerInApp() {
       appOutDir = config.mode === "mobile" ? path.resolve(config.root, config.build.outDir) : "";
     },
     closeBundle() {
-      if (appOutDir) rmSync(path.join(appOutDir, "sw.js"), { force: true });
+      if (!appOutDir) return;
+      for (const file of ["sw.js", "sw.js.br", "sw.js.gz"]) rmSync(path.join(appOutDir, file), { force: true });
     }
   };
 }
@@ -160,7 +161,7 @@ export default defineConfig({
     ownPageThroughVite(apiProxyTarget),
     // The service worker names its built files' cache by the release (src/public/sw.js, D-133).
     workerRelease(),
-    // A Brotli and a gzip copy beside each built file in assets/, which the server sends when the browser accepts one.
+    // A Brotli and a gzip copy beside each built file worth it, which the server sends when the browser accepts one.
     precompressBuild(),
     linkedFilesInModuleCacheKey()
   ],

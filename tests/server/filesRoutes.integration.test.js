@@ -40,12 +40,33 @@ async function homes(knex) {
 function filesRoutes({ store, records }) {
   const moved = [];
   const routes = registeredRoutes((http) => registerRoutes(http, { files: { store, apps: null, storage: null, pages: { pathChanged: async (change) => moved.push(change) } }, records, uploads: null }));
-  async function call(method, route, { homeId, userId, query = {}, body = undefined }) {
-    const request = { params: { workspaceSlug: `home-${homeId}` }, query, body, workspace: { id: homeId }, user: { id: userId }, callOptions: async () => memberOptions({ userId, homeId }) };
-    const { status, body: answered } = await callRoute(routes.get(`${method} /api/w/:workspaceSlug/files${route}`).handler, request, { status: 200 });
+  const requestOf = ({ homeId, userId, query = {}, body = undefined, headers = {} }) =>
+    ({ params: { workspaceSlug: `home-${homeId}` }, query, body, headers, workspace: { id: homeId }, user: { id: userId }, callOptions: async () => memberOptions({ userId, homeId }) });
+  async function call(method, route, asked) {
+    const { status, body: answered } = await callRoute(routes.get(`${method} /api/w/:workspaceSlug/files${route}`).handler, requestOf(asked), { status: 200 });
     return { status, body: answered };
   }
-  return { call, moved };
+  /** A file as a browser opens it (GET /content), with the request's `headers`: the answer's status, headers and body. */
+  async function opened(asked) {
+    const answer = { status: 200, headers: {} };
+    const reply = {
+      code(status) {
+        answer.status = status;
+        return reply;
+      },
+      header(name, value) {
+        answer.headers[name.toLowerCase()] = value;
+        return reply;
+      },
+      send(sent) {
+        answer.body = sent;
+        return reply;
+      }
+    };
+    await routes.get("GET /api/w/:workspaceSlug/files/content").handler(requestOf(asked), reply);
+    return answer;
+  }
+  return { call, opened, moved };
 }
 
 /**
@@ -160,6 +181,32 @@ test("an archived chat's files can still be read and downloaded, and nothing is 
   assert.equal(await fs.readFile(kept, "utf8"), "- [ ] Rome in May", "the file is where it was, as it was");
   assert.deepEqual(await fs.readdir(path.dirname(kept)), ["plan.md"]);
   assert.deepEqual(moved, []);
+});
+
+test("a file is checked anew each time it's opened, and answered \"not modified\" until it changes", async (context) => {
+  const { knex, anna, home, bot, store, opened } = await setup(context, "mercbot-files-validator-");
+  const homeId = await home("Rossi", [anna]);
+  const plans = await seedChat(knex, { homeId, kind: "private", title: "Plans", people: [anna], bots: [await bot(homeId, "Tripbot")] });
+  const file = await store.resolve(store.placeFor({ homeId, chatId: plans.id, chatKind: "private" }), "/files/chat/plan.txt");
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.writeFile(file, "Rome in May");
+  const open = (headers) => opened({ homeId, userId: anna, query: { chat: plans.id, path: "/files/chat/plan.txt" }, headers });
+
+  const first = await open({});
+  assert.equal(first.status, 200);
+  assert.equal(first.headers["cache-control"], "private, no-cache");
+  assert.match(first.headers.etag ?? "", /^W\/"[\w-]+"$/u);
+  assert.equal(await text(first.body), "Rome in May");
+  const same = await open({ "if-none-match": first.headers.etag });
+  assert.deepEqual([same.status, same.body, same.headers.etag], [304, undefined, first.headers.etag]);
+  // Changed later, to the same length.
+  await fs.writeFile(file, "Oslo in May");
+  const later = new Date(Date.now() + 2000);
+  await fs.utimes(file, later, later);
+  const changed = await open({ "if-none-match": first.headers.etag });
+  assert.equal(changed.status, 200);
+  assert.notEqual(changed.headers.etag, first.headers.etag);
+  assert.equal(await text(changed.body), "Oslo in May");
 });
 
 test("ticking a checklist item that has changed since the page was read is refused, saying to reload the page", async (context) => {
