@@ -73,9 +73,14 @@ test("Add bots opens on two ways to choose, and One bot's templates are calm", a
   await dialog.getByRole("button", { name: /^One bot/u }).click();
   await expect(dialog.getByRole("heading", { name: "One bot" })).toBeVisible();
   await expect(dialog.getByRole("searchbox", { name: "Search templates" })).toBeFocused();
+  // A select field: its areas are the options of the menu it opens, from the keyboard as a person may (the field's
+  // shown choice covers its input, so a pointer opens it on the choice instead).
   const area = dialog.getByRole("combobox", { name: "Area" });
-  await expect(area.locator("option").first()).toHaveText("All areas");
-  await expect(area.locator("option", { hasText: "Mercbot team" })).toHaveCount(0);
+  await area.press("Enter");
+  const areas = page.getByRole("listbox").getByRole("option");
+  await expect(areas.first()).toHaveText("All areas");
+  await expect(areas.filter({ hasText: "Mercbot team" })).toHaveCount(0);
+  await areas.first().click();
   const rows = dialog.locator(".mb-tbrowse__row");
   await expect(rows.first()).toBeVisible();
   await expect(dialog.getByRole("button", { name: /^General helper/u })).toBeVisible();
@@ -83,7 +88,8 @@ test("Add bots opens on two ways to choose, and One bot's templates are calm", a
   await expect(dialog.locator(".mb-tbrowse__list"), "no byline").not.toContainText("by the Mercbot team");
   await expect(dialog.locator(".mb-tbrowse__list")).not.toContainText("Not tested yet");
   // An area shows only its own.
-  await area.selectOption({ label: "Home and family" });
+  await area.press("Enter");
+  await page.getByRole("option", { name: "Home and family" }).click();
   await expect(dialog.getByRole("region", { name: "Home and family" })).toBeVisible();
   await expect(dialog.locator(".mb-tbrowse__section")).toHaveCount(1);
   await dialog.getByRole("button", { name: "Add bots", exact: true }).click();
