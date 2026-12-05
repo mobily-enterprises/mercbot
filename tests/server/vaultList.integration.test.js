@@ -81,7 +81,7 @@ test("the Vault answers its newest 50 items with each tab's count, and the next 
   const first = await account.vault({}, inHome(homeId));
   assert.equal(first.items.length, 50);
   assert.deepEqual(first.items.slice(0, 3).map((item) => item.label), ["Contact 120", "Visa •••• 0119", "site-118.example"]);
-  assert.deepEqual(first.counts, { all: 120, login: 40, card: 40, contact: 40 });
+  assert.deepEqual(first.counts, { all: 120, login: 40, card: 40, secret: 0, contact: 40 });
   const second = await account.vault({ after: first.next }, inHome(homeId));
   assert.equal(second.items[0].label, "site-70.example");
   assert.equal(second.items.length, 50);
@@ -108,7 +108,7 @@ test("the Vault's search matches an item's label and plain fields, in any case, 
   assert.deepEqual(await labels({ q: "secret" }), [], "a field's name");
   assert.deepEqual(await labels({ q: "100%" }), [], "its own wildcards match themselves");
   // The counts are the tabs', whatever is searched.
-  assert.deepEqual((await account.vault({ q: "perth" }, inHome(homeId))).counts, { all: 30, login: 10, card: 10, contact: 10 });
+  assert.deepEqual((await account.vault({ q: "perth" }, inHome(homeId))).counts, { all: 30, login: 10, card: 10, secret: 0, contact: 10 });
 });
 
 test("a Vault page refuses a kind it doesn't know and a page mark that isn't one", async (context) => {
@@ -117,7 +117,7 @@ test("a Vault page refuses a kind it doesn't know and a page mark that isn't one
   await assert.rejects(account.vault({ kind: "note" }, inHome(homeId)), {
     statusCode: 400,
     code: "account_vault_kind_unknown",
-    message: "Choose a login, a card or contact info."
+    message: "Choose a login, a card, a secret or contact info."
   });
   await assert.rejects(account.vault({ after: "x" }, inHome(homeId)), {
     statusCode: 400,

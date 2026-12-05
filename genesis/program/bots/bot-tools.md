@@ -18,6 +18,7 @@ that chat may not read (D12, D13, D14).
 - `packages/bots/src/server/signInSecrets.js`
 - `packages/bots/src/server/codingTools.js`
 - `packages/bots/src/server/cardTools.js`
+- `packages/bots/src/server/vaultTools.js`
 - `packages/bots/src/server/draftTools.js`
 - `packages/bots/src/server/accountTools.js`
 - `packages/bots/src/server/connectedApps.js`
@@ -150,6 +151,16 @@ sign-in page first), `ask_for_login` (a
 `secure_form` card), then `ask_for_help`. At each sign-in the chat gets D14's one line, naming the site (D-233,
 `signInLine`): "Signed in to GitHub on this chat's computer. Everyone who can open this chat can use it.", and the
 computer notes it in its sign-ins list.
+
+**The home's Vault** (D8, D-263, `vaultTools.js`), for every bot of the home in any chat: `vault_list {kind?, q?,
+after?}` reads a page of the Vault through `account.vault` (searched and paged by the server) and answers each item by
+what identifies it (a login's website and username, a card's brand, last four digits and expiry, a secret's name, a
+contact's label), with `next` and the first page's counts, never a sealed value. `vault_card {item}` posts one
+`vault_item` card for an item of the home (`account.vaultItem`; "not found" otherwise), and `vault_card {add: {kind:
+login | secret, label, site?}}` one asking the person to save it; a later card for the same item in a reply takes the
+earlier one's place. The model reads a card as "(Vault card shown for …)", or an asking card as added or not added
+yet, never a value. A login's or secret's value read on a page is blanked out of the reply (`vaultPasswords`, from
+`account.sealedSecrets`).
 
 **Sign-in codes** (`signInCodes.js`, D6, D-77): `fill_sign_in_code` first checks the computer's page is registered as
 the site the bot names (the Public Suffix List through `tldts`, with private suffixes, so two sites under ltd.uk or
@@ -316,6 +327,8 @@ offer to try it. A recording it can't learn from gets a short explanation and no
 
 ## Proved by
 
+- `tests/server/vaultTools.test.js`
+- `tests/server/vaultLogins.test.js`
 - `tests/server/transferFileCard.integration.test.js`
 - `tests/server/startRoomCard.integration.test.js`
 - `tests/server/botTalk.integration.test.js`

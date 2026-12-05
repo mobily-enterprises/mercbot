@@ -9,8 +9,10 @@ import MercbotPill from "./MercbotPill.vue";
 const props = defineProps({
   site: { type: String, required: true },
   form: { type: String, default: "login" },
-  // The home whose vault a login is saved to.
-  homeName: { type: String, default: "" }
+  // The home whose vault a login is saved to, and whether the person may save it there: only its owners and admins
+  // change the Vault (D-263).
+  homeName: { type: String, default: "" },
+  canSave: { type: Boolean, default: false }
 });
 const emit = defineEmits(["submit", "close"]);
 // In the shared dialog frame (docs/ui-style.md, section 6), which gives the focus back to what opened it as it closes.
@@ -28,7 +30,7 @@ function submit() {
   if (!ready.value) return;
   emit("submit", props.form === "code"
     ? { code: code.value.trim() }
-    : { username: username.value.trim(), password: password.value, save: save.value });
+    : { username: username.value.trim(), password: password.value, save: props.canSave && save.value });
   open.value = false;
 }
 
@@ -55,7 +57,7 @@ function close() {
             </button>
           </span>
         </label>
-        <label class="mb-secure__check"><input v-model="save" type="checkbox"> Save securely to {{ vaultName(homeName) }}</label>
+        <label v-if="canSave" class="mb-secure__check"><input v-model="save" type="checkbox"> Save securely to {{ vaultName(homeName) }}</label>
       </template>
       <p class="mb-secure__note"><v-icon icon="$key" size="16" />Your bot never sees this. It's only filled in on {{ site }}.</p>
     </form>

@@ -57,6 +57,10 @@ D-76, docs/architecture.md §3.8).
 - `src/components/mercbot/MercbotSettingsTemplates.vue`
 - `src/components/mercbot/MercbotSettingsMainBot.vue`
 - `src/components/mercbot/MercbotSettingsCommonKnowledge.vue`
+- `src/components/mercbot/MercbotVaultItemDialog.vue`
+- `src/components/mercbot/MercbotVaultShown.vue`
+- `src/components/mercbot/vaultReveal.js`
+- `src/components/mercbot/vaultSave.js`
 - `src/components/mercbot/MercbotVaultImport.vue`
 - `src/components/mercbot/vaultImport.js`
 - `src/components/mercbot/MercbotVaultPhoto.vue`
@@ -355,24 +359,34 @@ Help centre and each of the person's homes ("Home: <name>", which opens it).
 load, rows in their shape, and a failed read says "Your home's templates didn't load." (or the server's refusal) with
 Try again. Its rules and
   routes are in the bot templates module (`genesis/program/bots/templates.md`).
-- **Vault (D-17, D8):** the home's, used by its bots in any chat of it. Tabs with counts, search, New item (login,
-  card, contact info, Import from a CSV file), and dialogs that save only when valid. `GET/POST
-  /api/w/:workspaceSlug/vault` and `DELETE /api/w/:workspaceSlug/vault/:itemId`, the home's routes, keep items in `vault_items`, the home's, each with who added it (`madeBy`, null once their account
-  goes). `GET` answers one page of 50, newest first (`?kind=` a tab, `?q=` words in an item's label or plain fields, never
-  its sealed secret, `?after=` the page before's `next`), with each tab's count on the first page (one read grouped by
-  kind); the page (`src/components/mercbot/vaultList.js`) sends the tab at once and the search once typing pauses, and
-  Show more reads the next page. The first page loads as rows' shapes, a failed read says so in place with Try
-  again, and an empty tab ("No <kind> saved yet. Use New item to add one.") differs from a search that found nothing,
-  which offers Clear search. Anyone in the home adds, and an item is deleted by whoever added it or the home's owners and admins (403
-  `account_vault_delete_forbidden` "Only the person who added this, or the home's owners and admins, can delete
-  it."). What makes an item complete is one set of
-  rules, `packages/account/src/shared/vault.js` (`vaultProblem`), which the forms, the
-  CSV import's preview and the server all check. Contact info is plain. A login's password
-  and notes, and a card's number, code and billing address, are sealed with
-  AES-256-GCM under `MERCBOT_VAULT_KEY` (32 bytes, base64); only the website and
-  username, or the card's brand, last four digits and expiry, stay plain. Card
-  numbers must pass the Luhn check and expiry is MM/YY. Without the key, logins and
-  cards are refused with 503 ("… Contact info can still be saved; whoever runs this copy sets MERCBOT_VAULT_KEY."). Secrets are never sent back.
+- **Vault (D-17, D8, D-263):** the home's password and secret manager, used by its bots in any chat of it. Tabs with
+  counts (All, Logins, Cards, Secrets, Contact info), search, and, for the home's owners and admins only, New item
+  (login, card, secret, contact info, Import from a CSV file) and each row's Change and Delete; a member reads "Owners
+  and admins change the Vault.". `GET/POST /api/w/:workspaceSlug/vault`, `GET/PATCH/DELETE
+  /api/w/:workspaceSlug/vault/:itemId` and `POST /api/w/:workspaceSlug/vault/:itemId/reveal`, the home's routes, keep
+  items in `vault_items`, the home's, each with who added it (`madeBy`, null once their account goes). `GET` answers one
+  page of 50, newest first (`?kind=` a tab, `?q=` words in an item's label or plain fields, never its sealed secret,
+  `?after=` the page before's `next`), with each tab's count and `manages` (whether the person changes the Vault) on the
+  first page (one read grouped by kind); the page (`src/components/mercbot/vaultList.js`) sends the tab at once and the
+  search once typing pauses, and Show more reads the next page. The first page loads as rows' shapes, a failed read
+  says so in place with Try again, and an empty tab ("No <kind> saved yet.", with " Use New item to add one." for
+  owners and admins) differs from a search that found nothing, which offers Clear search. Only the home's owners and
+  admins add, import, change, delete and read a photo for it (`mustManageVault`, checked before anything else: 403
+  `account_vault_manage_forbidden` "Only the home's owners and admins can change the Vault."). Changing an item
+  (`updateVaultItem`, `MercbotVaultItemDialog.vue`, shared with New item and a chat's Vault card) keeps its kind, and a
+  hidden field left empty keeps its saved value; the merged item is checked and sealed as a new one is. Show (the row's
+  eye, `vaultReveal.js`, `MercbotVaultShown.vue`) is for everyone in the home: `revealVaultItem` answers a login's
+  password and notes, a secret's value and notes, or a card's number, code and billing address (contact info: 400
+  `account_vault_nothing_hidden`), with `Cache-Control: no-store`; one item shows at a time, each value with Copy, and
+  is forgotten on Hide, another Show, leaving the screen or after a minute. An item not in the home is 404
+  `account_vault_item_missing`. What makes an item complete is one set of rules,
+  `packages/account/src/shared/vault.js` (`vaultProblem`), which the forms, the CSV import's preview and the server
+  all check. Contact info is plain. A login's password and notes, a secret's value and notes, and a card's number,
+  code and billing address, are sealed with AES-256-GCM under `MERCBOT_VAULT_KEY` (32 bytes, base64); only the website
+  and username, a secret's name, or the card's brand, last four digits and expiry, stay plain. Card numbers must pass
+  the Luhn check and expiry is MM/YY. Without the key, logins, secrets and cards are refused with 503 ("… Contact info
+  can still be saved; whoever runs this copy sets MERCBOT_VAULT_KEY."). `sealedSecrets` gives the bots the logins' and
+  secrets' sealed values to blank out of replies (bots `vaultLogins.js`).
   - **Import from a CSV file** (`MercbotVaultImport.vue`, `vaultImport.js`): the file
     (at most 10 MB and 5,000 rows) is parsed in the browser with csv-parse; its column names
     are matched to the chosen kind's fields by the names password managers, browsers
@@ -433,9 +447,11 @@ answered: the refused or given-up Flex attempt is never counted (Q7).
 
 - `tests/server/vault.test.js`
 - `tests/server/vault.integration.test.js`
+- `tests/server/vaultChanges.integration.test.js`
 - `tests/server/mediaCheck.test.js`
 - `tests/server/publicAddresses.test.js`
 - `tests/client/vaultImport.vitest.js`
+- `tests/client/vaultRights.vitest.js`
 - `tests/client/vaultPhotoNote.vitest.js`
 - `tests/e2e/vault.spec.ts`
 - `tests/server/aiKinds.test.js`

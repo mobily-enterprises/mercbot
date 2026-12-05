@@ -3,6 +3,7 @@ import { AccountError } from "./accountError.js";
 import { mediaRefusal } from "./mediaCheck.js";
 import { readerOf } from "./spending.js";
 import { PHOTO_LIMIT } from "./vaultPhoto.js";
+import { mustManageVault } from "./accountService.js";
 
 // The account menu's routes. A route's answer is the service's result, or the refusal it raised
 // with its status code, message and code; any other failure is the server's own (a hidden 500).
@@ -64,7 +65,7 @@ export function registerRoutes(http, { account, spending, uploads, track, media 
     }
   }
 
-  // A page of the Vault: ?kind= (login, card or contact; every kind without it), ?q= (words in an item's label or plain
+  // A page of the Vault: ?kind= (login, card, secret or contact; every kind without it), ?q= (words in an item's label or plain
   // fields) and ?after= (the page before's next).
   async function vault(request) {
     const { kind, q, after } = request.query || {};
@@ -75,6 +76,28 @@ export function registerRoutes(http, { account, spending, uploads, track, media 
     return account.addVaultItem(request.body || {}, await request.callOptions());
   }
 
+  // One item, as a chat's Vault card shows it (D-263); 404 once it's gone.
+  async function vaultItem(request) {
+    const item = await account.vaultItem(request.params.itemId, await request.callOptions());
+    if (!item) throw new AccountError(404, "That item isn't in the Vault any more.", { code: "account_vault_item_missing" });
+    return { item };
+  }
+
+  async function updateVaultItem(request) {
+    return account.updateVaultItem(request.params.itemId, request.body || {}, await request.callOptions());
+  }
+
+  // An item's hidden values, for anyone in the home (Show, D-263). A POST, so nothing prefetches it, and never kept by
+  // a cache on the way.
+  async function revealVaultItem(request, reply) {
+    try {
+      const answer = await account.revealVaultItem(request.params.itemId, await request.callOptions());
+      reply.header("cache-control", "no-store").send(answer);
+    } catch (error) {
+      refuse(reply, error);
+    }
+  }
+
   async function importVaultItems(request) {
     return account.importVaultItems(request.body || {}, await request.callOptions());
   }
@@ -83,6 +106,9 @@ export function registerRoutes(http, { account, spending, uploads, track, media 
   // person, so a failure of the images AI is kept with the AI providers' other failures (meter.js), and what the call
   // used is recorded for the home it's read in (D-73), which may refuse it (meter.js refuseWork).
   async function readVaultPhoto(request) {
+    // Reading a photo fills in a new item, which only the home's owners and admins add (D-263): refused before the
+    // photo is read, checked or sent on.
+    mustManageVault(request);
     const part = await uploads.readSingleMultipartFile(request, { fieldName: "photo", label: "Photo", maxBytes: PHOTO_LIMIT, required: true });
     const data = await uploads.readUploadBuffer(part.stream, { fieldName: "photo", label: "Photo", maxBytes: PHOTO_LIMIT });
     const type = uploads.detectCommonMimeTypeFromBuffer(data);
@@ -110,5 +136,8 @@ export function registerRoutes(http, { account, spending, uploads, track, media 
   http.router.register("POST", "/api/w/:workspaceSlug/vault", IN_HOME, answering(addVaultItem));
   http.router.register("POST", "/api/w/:workspaceSlug/vault/import", IN_HOME, answering(importVaultItems));
   http.router.register("POST", "/api/w/:workspaceSlug/vault/read-photo", IN_HOME_PAID, answering(readVaultPhoto));
+  http.router.register("GET", "/api/w/:workspaceSlug/vault/:itemId", IN_HOME, answering(vaultItem));
+  http.router.register("PATCH", "/api/w/:workspaceSlug/vault/:itemId", IN_HOME, answering(updateVaultItem));
+  http.router.register("POST", "/api/w/:workspaceSlug/vault/:itemId/reveal", IN_HOME, revealVaultItem);
   http.router.register("DELETE", "/api/w/:workspaceSlug/vault/:itemId", IN_HOME, answering(deleteVaultItem));
 }

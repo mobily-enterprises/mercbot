@@ -252,6 +252,9 @@ export function registerRoutes(http, { bots, approvals, notices, meter, records,
     bots.chat.settleHandover(request.params.chatId, request.params.messageId, request.body?.outcome, options)));
   router.register("POST", `${chat}/secure-forms/:messageId`, auth, handle(async (request, _user, options) =>
     bots.chat.settleSecureForm(request.params.chatId, request.params.messageId, body(request), options)));
+  // An item added from a Vault card that asked for it (D-263).
+  router.register("POST", `${chat}/vault-cards/:messageId`, auth, handle(async (request, _user, options) =>
+    bots.chat.settleVaultCard(request.params.chatId, request.params.messageId, body(request), options)));
   // The person started signing in from a connect card: the bot finishes the task once it's connected.
   router.register("POST", `${chat}/connect-cards/:messageId`, auth, handle(async (request, _user, options) =>
     bots.chat.connectFromCard(request.params.chatId, request.params.messageId, body(request), options)));

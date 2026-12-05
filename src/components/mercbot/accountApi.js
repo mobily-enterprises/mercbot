@@ -137,6 +137,11 @@ export const accountApi = {
     form.append("photo", photo, "photo.jpg");
     return client.request(homePath("/vault/read-photo"), { method: "POST", body: form });
   },
+  // One item (a chat's Vault card), an item changed in place by the home's owners and admins, and an item's hidden values
+  // for anyone in the home (Show), D-263.
+  vaultItem: (itemId) => client.request(homePath(`/vault/${encodeURIComponent(itemId)}`)),
+  updateVaultItem: (itemId, data) => client.request(homePath(`/vault/${encodeURIComponent(itemId)}`), { method: "PATCH", body: { data } }),
+  revealVaultItem: (itemId) => client.request(homePath(`/vault/${encodeURIComponent(itemId)}/reveal`), { method: "POST", body: {} }),
   deleteVaultItem: (itemId) => client.request(homePath(`/vault/${encodeURIComponent(itemId)}`), { method: "DELETE" }),
   resetComputers: () => client.request(homePath("/computers/reset"), { method: "POST", body: {} })
 };

@@ -22,6 +22,7 @@ import MercbotDraftCard from "./MercbotDraftCard.vue";
 import MercbotAppDraftCard from "../apps/MercbotAppDraftCard.vue";
 import MercbotFieldRemovalCard from "../apps/MercbotFieldRemovalCard.vue";
 import MercbotSecureForm from "./MercbotSecureForm.vue";
+import MercbotVaultCard from "./MercbotVaultCard.vue";
 import MercbotGithubRepoPick from "./MercbotGithubRepoPick.vue";
 import MercbotRoomProposal from "./MercbotRoomProposal.vue";
 import MercbotLightbox from "./MercbotLightbox.vue";
@@ -800,6 +801,8 @@ const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
         <MercbotPill v-if="message.body.status === 'pending' && !waitingFor(message)" tone="dark" @click="secureForm = message">Open</MercbotPill>
       </section>
 
+      <MercbotVaultCard v-else-if="message.kind === 'vault_item'" :chat-id="chatId" :message="message" :manages="manages" />
+
       <MercbotTodoCard v-else-if="message.kind === 'todos'" :message="message" />
 
       <MercbotRequestCard
@@ -928,6 +931,7 @@ const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
       :site="secureForm.body.site"
       :form="secureForm.body.form"
       :home-name="homeName"
+      :can-save="manages"
       @submit="answerSecureForm({ action: 'submit', ...$event })"
       @close="answerSecureForm({ action: 'close' })"
     />

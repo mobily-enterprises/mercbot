@@ -62,6 +62,7 @@ follow-ups after a sign-in, summaries of long chats, and the news every open pag
 - `src/components/mercbot/MercbotDraftCard.vue`
 - `src/components/mercbot/MercbotRequestCard.vue`
 - `src/components/mercbot/MercbotSecureForm.vue`
+- `src/components/mercbot/MercbotVaultCard.vue`
 - `src/components/mercbot/MercbotHandoverCard.vue`
 - `src/components/mercbot/MercbotWorkingScreen.vue`
 - `src/components/mercbot/liveScreens.js`
@@ -243,8 +244,14 @@ of the chat's computer: under the working line while it works and its computer i
 the other open cards folded to their row, `liveScreens.js`),
 `…/secure-forms/:messageId {action: "submit", username, password | code, save} | {action: "close"}` fills the bot's
 page (reopening the card's sign-in page if the computer moved on), seals the login into the home's Vault when `save`
-is set and marks the card `submitted`, or `closed`, which the model reads as a no (closing the form's dialog sends that answer, so the bot isn't left
-waiting); `…/connect-cards/:messageId
+is set by one of the home's owners and admins (the form offers the box only to them, `canSave`; the account refuses
+anyone else's save and the login is still typed in, D-263) and marks the card `submitted`, or `closed`, which the model reads as a no (closing the form's dialog sends that answer, so the bot isn't left
+waiting); `…/vault-cards/:messageId {data}` adds the item a `vault_item` card asks for (claimed `asking` → `adding`,
+then `added` with its `itemId`; 409 `bots_vault_card_closed` once settled; a refusal, such as a member's 403
+`account_vault_manage_forbidden`, puts the card back) and starts no turn: the card (`MercbotVaultCard.vue`) reads its
+item live (`GET …/vault/:itemId`, "No longer in the Vault." once gone), with Show for everyone, Edit and Add for the
+home's owners and admins, "Only owners and admins can change this." for the others, and "All items: Settings → Vault";
+`…/connect-cards/:messageId
 {timeZone, language}` marks a Connect card `connecting` (409 `bots_connect_card_closed` once settled);
 `…/drafts/:messageId {action: "send", text, subject?} | {action: "discard"}` keeps the person's edits and sends exactly
 that text (from a connected mailbox, or Sedna as the person's own user, D-94; else by the bot on its computer) or
@@ -467,6 +474,8 @@ chat (`chatId`).
 
 ## Proved by
 
+- `tests/client/vaultCard.vitest.js`
+- `tests/client/secureForm.vitest.js`
 - `tests/server/leftoversCheck.test.js`
 - `tests/server/workJobEnded.test.js`
 - `tests/server/chatSpeaking.integration.test.js`

@@ -1,9 +1,14 @@
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import test from "node:test";
+import { setTestSettings } from "../support/testEnv.mjs";
 import { resolveAuditActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
 import { seedChat, seedMessage } from "../support/chatFixtures.mjs";
 import { memberOptions, startBotRecordsWithAccount } from "../support/botRecords.mjs";
 import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
+
+// A Vault card adds a secret, which is sealed with the vault key (D-263).
+setTestSettings({ MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") });
 
 // What a bot may use in a chat (D-112, R4): everything connected to the home, and the home's Vault, in any chat, as the
 // person who asked; the cards it makes are theirs alone to answer. Against the disposable test database, a scripted
@@ -113,25 +118,44 @@ test("in a chat with others, codes and coding are offered, and a sign-in on the 
   assert.equal(lines[0].body.detail, line);
 });
 
-test("the Vault is the home's: everyone in it reads its items, and an item is deleted by who added it or an owner", async (context) => {
+test("the Vault is the home's: everyone in it reads its items, and its owners and admins change them (D-263)", async (context) => {
   const kit = await startChatTurns(context);
   const { homeId, people: [pat, kim, lee] } = await homeOfPeople(kit, ["Pat", "Kim", "Lee"]);
   const { account } = await startBotRecordsWithAccount(kit.knex, kit.cleanup);
   const as = (person, permissions = []) => memberOptions({ userId: person, homeId, permissions });
   const owner = as(pat, ["workspace.settings.update"]);
+  const admin = as(lee, ["workspace.settings.update"]);
 
-  const { item } = await account.addVaultItem({ kind: "contact", data: { label: "Office", fullName: "Front desk" } }, as(kim));
-  assert.equal(item.madeBy, kim);
-  assert.deepEqual((await account.vault({}, as(lee))).items.map((entry) => entry.id), [item.id], "Lee reads Kim's item: it's the home's");
-  await assert.rejects(account.deleteVaultItem(item.id, as(lee)), { statusCode: 403, code: "account_vault_delete_forbidden" });
-  const second = (await account.addVaultItem({ kind: "contact", data: { fullName: "Courier" } }, as(lee))).item;
-  assert.deepEqual(await account.deleteVaultItem(second.id, as(lee)), { deleted: second.id }, "who added it deletes it");
+  const { item } = await account.addVaultItem({ kind: "contact", data: { label: "Office", fullName: "Front desk" } }, admin);
+  assert.equal(item.madeBy, lee);
+  assert.deepEqual((await account.vault({}, as(kim))).items.map((entry) => entry.id), [item.id], "Kim reads Lee's item: it's the home's");
+  await assert.rejects(account.addVaultItem({ kind: "contact", data: { fullName: "Courier" } }, as(kim)), { statusCode: 403, code: "account_vault_manage_forbidden" });
+  await assert.rejects(account.deleteVaultItem(item.id, as(kim)), { statusCode: 403, code: "account_vault_manage_forbidden" });
   assert.deepEqual(await account.deleteVaultItem(item.id, owner), { deleted: item.id }, "an owner deletes anyone's");
   assert.deepEqual((await account.vault({}, as(kim))).items, []);
   // Another home's Vault is another home's.
   const other = await homeOfPeople(kit, ["Sam"]);
-  await account.addVaultItem({ kind: "contact", data: { fullName: "Elsewhere" } }, memberOptions({ userId: other.people[0], homeId: other.homeId }));
+  await account.addVaultItem({ kind: "contact", data: { fullName: "Elsewhere" } }, memberOptions({ userId: other.people[0], homeId: other.homeId, permissions: ["workspace.settings.update"] }));
   assert.deepEqual((await account.vault({}, as(kim))).items, []);
+});
+
+test("a Vault card's item is added once, by an owner or admin, and the card then shows it (D-263)", async (context) => {
+  const kit = await startChatTurns(context);
+  const { homeId, people: [pat, kim] } = await homeOfPeople(kit, ["Pat", "Kim"]);
+  const [ada] = await botsOf(kit, homeId, pat, ["Ada"]);
+  const { id: chat } = await seedChat(kit.knex, { homeId, people: [pat, kim], bots: [ada] });
+  const card = await seedMessage(kit.knex, { homeId, chatId: chat, kind: "vault_item", botId: ada, body: { kind: "secret", label: "Office Wi-Fi", status: "asking" } });
+  const member = memberOptions({ userId: kim, homeId });
+  const owner = memberOptions({ userId: pat, homeId, permissions: ["workspace.settings.update"] });
+  const data = { name: "Office Wi-Fi", value: "Purple-Llama-9" };
+
+  await assert.rejects(kit.turns.chat.settleVaultCard(chat, card, { data }, member), { statusCode: 403, code: "account_vault_manage_forbidden" });
+  assert.equal((await kit.knex("messages").where({ id: card }).first("body")).body.status, "asking", "a refused add leaves the card asking");
+  const added = await kit.turns.chat.settleVaultCard(chat, card, { data }, owner);
+  assert.deepEqual([added.item.kind, added.item.label], ["secret", "Office Wi-Fi"]);
+  assert.deepEqual((await kit.knex("messages").where({ id: card }).first("body")).body, { kind: "secret", label: "Office Wi-Fi", status: "added", itemId: added.item.id });
+  await assert.rejects(kit.turns.chat.settleVaultCard(chat, card, { data }, owner), { statusCode: 409, code: "bots_vault_card_closed" });
+  assert.equal(await kit.knex("vault_items").where({ workspace_id: homeId }).count("* as n").first().then((row) => Number(row.n)), 1);
 });
 
 test("a card that names nobody is answered only in a person's own chat with its bot, by them", async (context) => {

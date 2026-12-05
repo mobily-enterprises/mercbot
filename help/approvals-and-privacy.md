@@ -116,12 +116,12 @@ Bots never ask for passwords, card numbers or codes in the chat, and you shouldn
 
 1. **A login you gave for this task.** If your message already included one (a demo shop's published test login, say), the bot may type it into that site's sign-in form, one field at a time. It only types a password you gave in this chat, never one it read on a page.
 2. **A saved login from the home's vault.** Mercbot fills it into the page itself. The bot never sees the password.
-3. **A secure form.** A card titled "Sign in to *site*" (or "Code for *site*") opens a small form. What you type goes straight into that site's page and the bot never sees it. Tick **Save securely to *home*'s vault** to keep the login for next time. Closing the form means no.
+3. **A secure form.** A card titled "Sign in to *site*" (or "Code for *site*") opens a small form. What you type goes straight into that site's page and the bot never sees it. The home's owners and admins can tick **Save securely to *home*'s vault** to keep the login for next time. Closing the form means no.
 4. **Handing the screen over.** The bot posts a **Your turn** card and you sign in yourself with **Take over**. Passkeys, phone approvals and bank checks always come to you this way.
 
 A few more protections:
 
-- A password you keep in the vault never shows in a bot's reply, even if the bot read it somewhere.
+- A password or secret you keep in the vault never shows in a bot's reply, even if the bot read it somewhere.
 - Bots never see a saved card's number or security code.
 - When you teach a bot a task by recording it, what you type into password and card fields isn't recorded.
 
@@ -154,7 +154,7 @@ Approvals are the safety net behind this. Text on a page can't press Go ahead fo
 | Sedna's API credentials | **Connect apps**, the bin on Sedna's line (owners and admins) | Mercbot deletes them, with who each person is in Sedna; no bot reads Sedna until they're entered again. To stop them working everywhere, delete the credential on Sedna's API Credential Management page |
 | Who you are in Sedna | **Connect apps**, Sedna, **That's not me** (or **Undo** under **People**, for owners and admins) | Your bots read nothing in Sedna until you pick yourself again and it's confirmed |
 | One action of an app | **Connect apps**, the app's **Tools** (owners and admins) | No bot in the home can do it any more |
-| A login, card or contact | **Settings**, **Vault** | It's deleted |
+| A login, secret, card or contact | **Settings**, **Vault** (owners and admins) | It's deleted |
 | Website sign-ins on chats' computers | **Settings**, **Computer**, **Reset** | The computers in the chats where you're the only person start afresh; open pages close and saved sign-ins and website data are cleared |
 | A routine | The chat's details | Pause it, or delete it |
 | A chat | The chat's details, **Delete room** (**Delete chat** for a chat with a person or a bot; its maker, owners and admins) | The chat, its files and its computer are gone for good, and its bots forget a Public chat at once |

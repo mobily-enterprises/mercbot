@@ -153,6 +153,8 @@ module per provider.
 The Vault saves logins with their passwords and cards with their numbers and
 security codes. Secrets are encrypted at rest with a key from the environment
 (`MERCBOT_VAULT_KEY`), never stored in plain text and never shown back in full.
+*Since D-263 everyone in the home may show one item's hidden values at a time; they're still never stored in plain
+text, and bots still never see them.*
 
 ## D-18 — Features are designed here (2026-10-25)
 
@@ -9284,3 +9286,30 @@ JSKIT's push-core and push-web (0.1.6 with JSKIT 0.2.157), which send to browser
 Proved by `tests/server/pushCoreRows.integration.test.js` (old rows carried across exactly), `pushRules.test.js` (the
 same key as before D-262), `pushRoutes.integration.test.js` (push-core's routes in Mercbot's server, with the key made
 from the secret), `push.integration.test.js` (the sweep's batches) and `tests/client/installedApp.vitest.js`.
+
+## D-263 — The Vault is the home's password and secret manager (2026-12-05)
+*Amends D-17, and who adds and deletes a Vault item.*
+
+A home is a shared place: what's in it is everyone's in it. The Vault follows that, and becomes the one place a home
+keeps its logins and secrets. A login or secret only some people should see goes in a home of their own; making one is
+cheap. So there are no rights per item.
+
+- **Who changes it.** Only the home's owners and admins (`workspace.settings.update`) add, import, change and delete
+  items, and read a photo for one (`accountService.js` `mustManageVault`, checked before anything else, 403
+  `account_vault_manage_forbidden`). The person who added an item no longer deletes it for that alone. Everyone in the
+  home sees every item.
+- **Showing values.** Everyone in the home may show one item's hidden values (`POST …/vault/:itemId/reveal`, never
+  cached): a login's password and notes, a secret's value and notes, a card's number, security code and billing
+  address. D-17's "never shown back in full" holds no more for people. A value still never reaches a bot or an AI's
+  prompt (§3.1 rule 2 of docs/architecture.md), and a login's or secret's value a bot reads is blanked out of its reply.
+- **Changing in place.** An item is changed where it is (`PATCH …/vault/:itemId`); its kind stays, and a hidden field
+  left empty keeps its saved value.
+- **Secrets.** A fourth kind, `secret`: a name with a sealed value and notes (an API key, a Wi-Fi password).
+  `ck_vault_items_kind` allows it (`20261231120000_vault_items_secret_kind.cjs`). Bots don't use secrets' values.
+- **Bots and the Vault.** Every bot of the home lists the Vault by what identifies each item (`vault_list`) and shows
+  one item, or asks for one, on a `vault_item` card (`vault_card`); the card reads the item live, offers Show to
+  everyone and Edit or Add to owners and admins, and links to Settings → Vault.
+- **The secure form** offers "Save securely to the home's vault" only to owners and admins; anyone else's login is
+  typed in and not kept.
+- **What stays apart.** Apps' secret headers, connected accounts' tokens, a home's own storage details and saved
+  browsers are sealed with the same key but are not Vault items, and nobody changes them here.

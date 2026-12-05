@@ -21,13 +21,14 @@ import { buildSkillTools } from "./skillTools.js";
 import { buildRoutineTools } from "./routineTools.js";
 import { buildSignInCodeTools, signInLine } from "./signInCodes.js";
 import { buildWebTools } from "./webTools.js";
+import { buildVaultTools } from "./vaultTools.js";
 
 // A step that hangs mustn't hang the reply: after two minutes the bot stops waiting for it and carries on or reports.
 // The step itself may still finish (a page's click, a document made), so the bot is told to look before doing it again,
 // never that it failed: a retry would do it twice.
 const STEP_MS = 2 * 60 * 1000;
 // Cards other than a file's, which a reply may call "the card below".
-const REPLY_CARDS = new Set(["handover", "choice", "secure_form", "connect", "draft", "app_draft", "view"]);
+const REPLY_CARDS = new Set(["handover", "choice", "secure_form", "connect", "draft", "app_draft", "view", "vault_item"]);
 
 export function inTime(work, what) {
   let timer;
@@ -306,6 +307,8 @@ export function buildTools({
   });
   Object.assign(tools, drafts);
   Object.assign(tools, buildCardTools({ integrations, after, call }));
+  // The home's Vault, for every bot of the home in any chat (D8, D-263): what's saved, and a card to show one item.
+  Object.assign(tools, buildVaultTools({ account, call, after }));
   // Searching what the bot knows that's too long to keep in mind (D-107).
   Object.assign(tools, knowledgeTools);
   // Its rooms memory of its other chats, and telling every bot in the home, on a card (D-113).

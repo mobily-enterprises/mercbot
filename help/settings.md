@@ -136,7 +136,7 @@ The chips at the top show only routines, watches, app jobs, paused tasks or the 
 
 ### Vault
 
-The home's saved logins, cards and contact info, with tabs, search and **New item**. Everyone in the home shares it. An item can be deleted by the person who added it and by the home's owners and admins: its row has a delete button for them. See [The vault: saved logins and secrets](/help/vault).
+The home's saved logins, cards, secrets and contact info, with tabs and search. Everyone in the home shares it and can show an item's hidden values with the eye button on its row. Only the home's owners and admins add, change and delete items: they have **New item** and the pencil and bin buttons. See [The vault: saved logins and secrets](/help/vault).
 
 ## Spending
 

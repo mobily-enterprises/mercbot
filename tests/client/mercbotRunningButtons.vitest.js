@@ -47,7 +47,7 @@ const RUNNING = [
   ["MercbotSettingsPermissions.vue", '@click="remove(rule)"', "saving"],
   ["MercbotSettingsPermissions.vue", 'type="submit"', "saving"],
   ["MercbotSettingsVault.vue", '@click="more"', "loadingMore"],
-  ["MercbotSettingsVault.vue", 'type="submit"', "saving"],
+  ["MercbotVaultItemDialog.vue", 'type="submit"', "saving"],
   ["MercbotVaultImport.vue", '@click="run"', "busy"]
 ];
 

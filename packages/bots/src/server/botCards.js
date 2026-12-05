@@ -342,6 +342,8 @@ export function createBotCards({
         await reopen();
         throw new BotsError(409, "The bot's page has no form to fill in right now.", { code: "bots_form_missing" });
       }
+      // Only the home's owners and admins save to its Vault (D-263); the account refuses anyone else, and the login is
+      // still typed in.
       const saved = input.save && message.body.form === "login"
         ? await saveLogin(account, env, message.body.site, values.username, values.password, options).catch(() => null)
         : null;
@@ -353,6 +355,29 @@ export function createBotCards({
     if (input.action !== "submit" && !(await messages.claimBody(message.id, "pending", body, options))) throw formClosed();
     const settled = await messages.setBody(message.id, body, options);
     return { messages: [settled, ...await posted(seat, lines, options)], chat: await chatOf(seat.chat_id, options) };
+  }
+
+  /**
+   * An item added from a Vault card that asked for it (D-263): by one of the home's owners or admins, whom the account
+   * checks, in a chat they can open. The card is claimed first, so two presses add it once; a refused or failed add
+   * leaves it asking. The card then shows the item; no bot turn starts.
+   */
+  async function settleVaultCard(chatId, messageId, input = {}, options) {
+    const closed = () => new BotsError(409, "That card has already been dealt with.", { code: "bots_vault_card_closed" });
+    await chatOf(chatId, options);
+    const message = await messages.messageIn(String(chatId), String(messageId), options, { kind: "vault_item" });
+    if (!message || message.body.status !== "asking") throw closed();
+    if (!(await messages.claimBody(message.id, "asking", { ...message.body, status: "adding" }, options))) throw closed();
+    let added;
+    try {
+      added = await account.addVaultItem({ kind: message.body.kind, data: input.data || {} }, options);
+    } catch (error) {
+      await messages.setBody(message.id, message.body, options);
+      throw error;
+    }
+    const settled = await messages.setBody(message.id, { ...message.body, itemId: added.item.id, label: added.item.label, status: "added" }, options);
+    await seats.tell(String(chatId), { type: "messages" }, options);
+    return { messages: [settled], item: added.item };
   }
 
   /**
@@ -479,6 +504,7 @@ export function createBotCards({
     answerChoice,
     settleHandover,
     settleSecureForm,
+    settleVaultCard,
     settleDraft,
     cancelRequest
   });

@@ -20,7 +20,7 @@ vi.mock("vuetify", () => ({ useDisplay: () => ({ width: { value: 1280 } }) }));
 vi.mock("vue-router", () => ({ useRouter: () => ({ push: async () => {} }), useRoute: () => ({ query: {} }) }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => path }) }));
 
-const { default: MercbotSettingsVault } = await import("../../src/components/mercbot/MercbotSettingsVault.vue");
+const { default: MercbotVaultItemDialog } = await import("../../src/components/mercbot/MercbotVaultItemDialog.vue");
 const { default: MercbotSettingsFiles } = await import("../../src/components/mercbot/MercbotSettingsFiles.vue");
 const { default: MercbotVaultPhoto } = await import("../../src/components/mercbot/MercbotVaultPhoto.vue");
 const { default: MercbotCredentialsForm } = await import("../../src/components/mercbot/MercbotCredentialsForm.vue");
@@ -55,10 +55,9 @@ describe("a failed save says the server's refusal, else the place's own words", 
   it("in the Vault's new item", async () => {
     const said = await saidFor([failed(409, "That login is already in the vault."), HIDDEN, OFFLINE], {
       call: "addVaultItem",
-      mount: () => bareMount(MercbotSettingsVault, { homeName: "Rossi family" }),
+      mount: () => bareMount(MercbotVaultItemDialog, { modelValue: "contact" }),
       act: async (setup) => {
-        setup.dialog = "contact";
-        setup.contact = { fullName: "Ada Rossi" };
+        setup.form = { ...setup.form, fullName: "Ada Rossi" };
         await setup.save();
       },
       shown: (setup) => setup.error

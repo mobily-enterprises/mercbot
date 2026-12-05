@@ -73,7 +73,7 @@ describe("Settings → Vault", () => {
   const VAULT = { items: [{ id: "1", kind: "login", label: "example.com", madeBy: "2", data: { username: "ada" } }], next: null, counts: { all: 2, login: 2, card: 0, contact: 0 } };
 
   it("shows its rows' shape while it's read, and no empty words", async () => {
-    const { html, text } = await place(MercbotSettingsVault, { me: "2" }, (setup) => { setup.load(); });
+    const { html, text } = await place(MercbotSettingsVault, {}, (setup) => { setup.load(); });
     expect(html.split("v-skeleton-loader__list-item-two-line").length - 1).toBe(3);
     expect(text).not.toContain("Nothing saved yet");
   });
@@ -92,7 +92,7 @@ describe("Settings → Vault", () => {
 
   it("lists the items once Try again reads them", async () => {
     api.vault = async () => { throw OFFLINE; };
-    const { html, text } = await place(MercbotSettingsVault, { me: "2" }, async (setup) => {
+    const { html, text } = await place(MercbotSettingsVault, {}, async (setup) => {
       await setup.load();
       api.vault = async () => VAULT;
       await setup.load();
@@ -100,19 +100,23 @@ describe("Settings → Vault", () => {
     expect([PLACE_ALERT.test(html), text.includes("example.com")]).toEqual([false, true]);
   });
 
-  it("says an empty tab holds none of its kind yet, and how to add one, not that nothing matches", async () => {
+  it("says an empty tab holds none of its kind yet, and to its owners and admins how to add one, not that nothing matches", async () => {
     api.vault = async (params = {}) => (params.kind === "card" ? { items: [], next: null, counts: VAULT.counts } : VAULT);
-    const { text } = await place(MercbotSettingsVault, { me: "2" }, async (setup) => {
+    const emptyCards = async (props) => (await place(MercbotSettingsVault, props, async (setup) => {
       setup.tab = "card";
       await setup.load();
-    });
-    expect(text).toContain("No cards saved yet. Use New item to add one.");
-    expect(text).not.toContain("Nothing matches");
+    })).text;
+    const managing = await emptyCards({ manages: true });
+    expect(managing).toContain("No cards saved yet. Use New item to add one.");
+    expect(managing).not.toContain("Nothing matches");
+    const member = await emptyCards({});
+    expect(member).toContain("No cards saved yet.");
+    expect(member).not.toContain("Use New item");
   });
 
   it("says a search found nothing, with Clear search", async () => {
     api.vault = async (params = {}) => (params.q ? { items: [], next: null, counts: VAULT.counts } : VAULT);
-    const { text } = await place(MercbotSettingsVault, { me: "2" }, async (setup) => {
+    const { text } = await place(MercbotSettingsVault, {}, async (setup) => {
       setup.query = "bank";
       await setup.load();
     });
@@ -121,7 +125,7 @@ describe("Settings → Vault", () => {
 
   it("shows the whole tab again on Clear search", async () => {
     api.vault = async () => VAULT;
-    const vault = bareMount(MercbotSettingsVault, { me: "2" });
+    const vault = bareMount(MercbotSettingsVault, {});
     vault.setup.query = "bank";
     vault.setup.clearSearch();
     expect(vault.setup.query).toBe("");
@@ -130,7 +134,7 @@ describe("Settings → Vault", () => {
 
   it("keeps the item's name in Delete's question while it closes", async () => {
     api.vault = async () => VAULT;
-    const { html } = await place(MercbotSettingsVault, { me: "2" }, async (setup) => {
+    const { html } = await place(MercbotSettingsVault, {}, async (setup) => {
       await setup.load();
       setup.pendingDelete = VAULT.items[0];
       setup.pendingDelete = null;

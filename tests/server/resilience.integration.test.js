@@ -22,6 +22,9 @@ assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a dispos
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 // The Vault key of the features this file makes (testFeatureEnv): a login saved to the Vault, a bot's saved browser.
 setTestSettings({ MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") });
+
+/** The person's request as one of the home's owners and admins, who change its Vault (D-263). */
+const managing = (userId, homeId) => memberOptions({ userId, homeId, role: "owner", permissions: ["workspace.settings.update"] });
 const { createBrowserState } = await import("../../packages/computer/src/server/browserState.js");
 const { toModelHistory } = await import("../../packages/bots/src/server/botAgent.js");
 const { COMPUTER_OWNS } = await import("../../packages/computer/src/server/ComputerFeature.js");
@@ -320,7 +323,7 @@ test("a secure form fills the bot's page, can save to the vault, and closing it 
   const computer = { fill: async (_botId, values) => { filled.push(values); return { filled: ["username", "password"], url: values.url || "", screenshot: "s" }; } };
   const bots = start({ computer });
   const card = await botPosts("secure_form", { site: "practice.example", form: "login", status: "pending", url: "https://practice.example/login" });
-  const result = await bots.chat.settleSecureForm(bot.conversation_id, card.id, { action: "submit", username: "tester", password: "s3cret!", save: true }, as(userId));
+  const result = await bots.chat.settleSecureForm(bot.conversation_id, card.id, { action: "submit", username: "tester", password: "s3cret!", save: true }, managing(userId, bot.workspace_id));
   assert.equal(result.messages[0].body.status, "submitted");
   assert.equal(filled[0].password, "s3cret!");
   assert.equal(filled[0].url, "https://practice.example/login");
@@ -494,14 +497,35 @@ test("asking again after a card was answered returns the same reply instead of s
   assert.deepEqual(third.messages.map((message) => message.id), afterCard.messages.map((message) => message.id));
 });
 
+test("a member's login from the secure form is typed in and never saved to the vault (D-263)", async (context) => {
+  const { knex, as, userId, bot, start, botPosts } = await setup(context);
+  const computer = { fill: async () => ({ filled: ["username", "password"], url: "", screenshot: "s" }) };
+  const bots = start({ computer });
+  const card = await botPosts("secure_form", { site: "member.example", form: "login", status: "pending" });
+  const result = await bots.chat.settleSecureForm(bot.conversation_id, card.id, { action: "submit", username: "kim", password: "Kim-secret-1", save: true }, as(userId));
+  assert.equal(result.messages[0].body.status, "submitted");
+  assert.equal(result.messages[0].body.vaultItem, undefined);
+  assert.equal(await knex("vault_items").where({ workspace_id: bot.workspace_id, label: "member.example" }).first(), undefined);
+});
+
 test("a vault password never shows in a bot's reply", async (context) => {
   const { knex, parts, as, userId, bot, start } = await setup(context);
-  const saved = await saveLogin(parts.account, testFeatureEnv, "secret-test.example", "tester", "Zebra-Quartz-77", as(userId));
+  const saved = await saveLogin(parts.account, testFeatureEnv, "secret-test.example", "tester", "Zebra-Quartz-77", managing(userId, bot.workspace_id));
   const bots = start({ reply: async () => ({ text: "Signed in as tester with Zebra-Quartz-77.", transcript: [] }) });
   const sent = await bots.chat.sendMessage(bot.conversation_id, { text: "Sign me in", clientId: "pending-secret" }, as(userId));
   const result = await bots.chat.reply(bot.conversation_id, { afterMessageId: sent.messages[0].id }, undefined, as(userId));
   assert.equal(result.messages.find((message) => message.kind === "text").body.text, "Signed in as tester with •••.");
   await knex("vault_items").where({ id: saved.id }).del();
+});
+
+test("a vault secret's value never shows in a bot's reply", async (context) => {
+  const { knex, parts, as, userId, bot, start } = await setup(context);
+  const { item } = await parts.account.addVaultItem({ kind: "secret", data: { name: "Office Wi-Fi", value: "Purple-Llama-9" } }, managing(userId, bot.workspace_id));
+  const bots = start({ reply: async () => ({ text: "The Wi-Fi password is Purple-Llama-9.", transcript: [] }) });
+  const sent = await bots.chat.sendMessage(bot.conversation_id, { text: "What's the Wi-Fi?", clientId: "pending-wifi" }, as(userId));
+  const result = await bots.chat.reply(bot.conversation_id, { afterMessageId: sent.messages[0].id }, undefined, as(userId));
+  assert.equal(result.messages.find((message) => message.kind === "text").body.text, "The Wi-Fi password is •••.");
+  await knex("vault_items").where({ id: item.id }).del();
 });
 
 test("a bot only types a password the person gave it, and sign-in clicks never wait for approval", async (context) => {

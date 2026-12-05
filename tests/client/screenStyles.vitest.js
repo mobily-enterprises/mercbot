@@ -19,8 +19,8 @@ describe("keyboard focus on fields and card buttons", () => {
     ["MercbotNewBotDialog.css", ".mb-newbot__way:focus-visible"],
     ["MercbotNewBotDialog.css", ".mb-newbot__lead:focus-visible"],
     ["MercbotSettingsVault.vue", ".mb-vault__search:focus-within"],
-    ["MercbotSettingsVault.vue", ".mb-item__plain:focus-visible"],
-    ["MercbotSettingsVault.vue", ".mb-item__input:focus-within"],
+    ["MercbotVaultItemDialog.vue", ".mb-item__plain:focus-visible"],
+    ["MercbotVaultItemDialog.vue", ".mb-item__input:focus-within"],
     ["MercbotNewHomeDialog.vue", ".mb-newhome__input:focus-visible"],
     ["MercbotSettingsFiles.vue", ".mb-files-set__field input:focus-visible"],
     ["MercbotSettingsWebsite.vue", ".mb-site-set__field input:focus-visible"],
@@ -64,7 +64,8 @@ describe("the design guide, in the shell's screens", () => {
     "MercbotAppsModal.css", "MercbotAppsModalDetail.css", "MercbotMemberCard.css", "MercbotChatList.css", "MercbotChatRow.vue",
     "MercbotSidebarRow.vue", "MercbotSearchPalette.vue", "MercbotNewBotDialog.css", "MercbotTeamScreen.vue", "MercbotTemplateDraft.css",
     "MercbotHandoverCard.vue", "MercbotPageWebsite.vue", "MercbotPageShare.vue", "MercbotPageCard.vue", "MercbotConfirmDialog.vue",
-    "MercbotConnectExplainer.vue", "MercbotNotifyNudge.vue", "MercbotRoomProposal.vue", "MercbotAppDock.vue", "MercbotSettingsVault.vue",
+    "MercbotConnectExplainer.vue", "MercbotNotifyNudge.vue", "MercbotRoomProposal.vue", "MercbotAppDock.vue", "MercbotSettingsVault.vue", "MercbotVaultItemDialog.vue",
+    "MercbotVaultCard.vue", "MercbotVaultShown.vue",
     "MercbotSettingsCommonKnowledge.vue", "MercbotBotMain.vue", "MercbotSettingsRecurringTasks.vue", "MercbotSpendingReport.vue",
     "MercbotMarkdownPage.vue", "MercbotCredentials.css"
   ];
@@ -112,7 +113,7 @@ describe("the shared controls, in the shell's screens", () => {
   });
 
   it("puts its own dialogs in the shared dialog frame (section 6)", () => {
-    const files = ["MercbotConfirmDialog.vue", "MercbotPageShare.vue", "MercbotPageVersions.vue", "MercbotConnectExplainer.vue", "MercbotSettingsVault.vue", "MercbotNotifyNudge.vue"];
+    const files = ["MercbotConfirmDialog.vue", "MercbotPageShare.vue", "MercbotPageVersions.vue", "MercbotConnectExplainer.vue", "MercbotVaultItemDialog.vue", "MercbotNotifyNudge.vue"];
     expect(files.filter((file) => !/<MercbotDialogFrame\b/u.test(source(file)) || /<v-dialog\b/u.test(source(file)))).toEqual([]);
   });
 });

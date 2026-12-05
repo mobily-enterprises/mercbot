@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { rendered } from "./ssrRendered.js";
 
-// Settings → Vault (D-17, D-110): the home's vault, which everyone in the home shares. An item is deleted by the person
-// who added it or the home's owners and admins, as the server allows (accountService.js deleteVaultItem), so only their
-// rows have the delete button. The vault's route is a stand-in answering three items; the list is read as the page
-// mounts, so here as the server renders (onMounted runs as onServerPrefetch for the vault alone).
+// Settings → Vault (D-17, D-263): the home's vault, which everyone in the home shares. Only its owners and admins
+// change it, as the server allows (accountService.js mustManageVault), so only they have Change and Delete on its rows;
+// everyone has Show on an item with hidden values (a login, a card, a secret), and contact info has none. The vault's
+// route is a stand-in; the list is read as the page mounts, so here as the server renders (onMounted runs as
+// onServerPrefetch for the vault alone).
 
 vi.mock("vue", async (importOriginal) => {
   const vue = await importOriginal();
@@ -17,8 +18,8 @@ vi.mock("../../src/components/mercbot/accountApi.js", async (importOriginal) => 
     vault: async () => ({
       items: [
         { id: "1", kind: "login", label: "Bank", data: { username: "anna" }, madeBy: "1" },
-        { id: "2", kind: "login", label: "Gym", data: { username: "ben" }, madeBy: "2" },
-        { id: "3", kind: "login", label: "Old site", data: { username: "x" }, madeBy: null }
+        { id: "2", kind: "secret", label: "Wi-Fi", data: { name: "Wi-Fi" }, madeBy: "2" },
+        { id: "3", kind: "contact", label: "Office", data: { fullName: "Front desk" }, madeBy: null }
       ]
     })
   }
@@ -30,13 +31,23 @@ const { default: MercbotSettingsVault } = await import("../../src/components/mer
 const { vaultName } = await import("../../src/components/mercbot/accountApi.js");
 
 const vault = async (props) => (await rendered(MercbotSettingsVault, { homeName: "Rossi family", ...props })).html;
-const deletable = (html) => [...html.matchAll(/aria-label="Delete ([^"]*)"/gu)].map(([, label]) => label);
+const buttons = (html, verb) => [...html.matchAll(new RegExp(`aria-label="${verb} ([^"]*)"`, "gu"))].map(([, label]) => label);
 
 describe("the home's vault", () => {
-  it("offers Delete on the items the person added, and on every item to the home's owners and admins", async () => {
-    expect(deletable(await vault({ me: "2" }))).toEqual(["Gym"]);
-    expect(deletable(await vault({ me: "2", manages: true }))).toEqual(["Bank", "Gym", "Old site"]);
-    expect(deletable(await vault({ me: "" })), "no one signed in").toEqual([]);
+  it("offers Change and Delete on every item to the home's owners and admins, and to nobody else", async () => {
+    const managing = await vault({ manages: true });
+    expect([buttons(managing, "Change"), buttons(managing, "Delete")]).toEqual([["Bank", "Wi-Fi", "Office"], ["Bank", "Wi-Fi", "Office"]]);
+    const member = await vault({});
+    expect([buttons(member, "Change"), buttons(member, "Delete")]).toEqual([[], []]);
+  });
+
+  it("offers Show to everyone, on the items with hidden values", async () => {
+    expect(buttons(await vault({}), "Show")).toEqual(["Bank", "Wi-Fi"]);
+  });
+
+  it("tells a member who changes it", async () => {
+    expect(await vault({})).toContain("Owners and admins change the Vault.");
+    expect(await vault({ manages: true })).not.toContain("Owners and admins change the Vault.");
   });
 
   it("is named after the home", () => {

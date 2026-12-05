@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import test from "node:test";
 import { seal } from "../../packages/account/src/server/vaultCrypto.js";
-import { savedLogin } from "../../packages/bots/src/server/vaultLogins.js";
+import { savedLogin, vaultPasswords } from "../../packages/bots/src/server/vaultLogins.js";
 
 // sign_in_with_saved_login's login from the home's Vault (D8, D-17): the one saved for the site the bot names, matched
 // as the site is registered (the Public Suffix List, as sign-in codes are, signInCodes.js), so a name that is only a
@@ -36,4 +36,12 @@ test("another site under a shared suffix finds no saved login", async () => {
   assert.equal(await found("mallory.github.io"), null);
   assert.equal(await found("evil-bank.com"), null);
   assert.equal(await found("192.168.1.2"), null);
+});
+
+test("the values kept out of a bot's reply are the saved logins' passwords and secrets' values (D-263)", async () => {
+  const sealed = [
+    { kind: "login", data: { secret: seal({ password: "bank-secret", notes: "" }, KEY) } },
+    { kind: "secret", data: { secret: seal({ value: "Purple-Llama-9", notes: "Guest" }, KEY) } }
+  ];
+  assert.deepEqual(await vaultPasswords({ sealedSecrets: async () => sealed }, ENV, {}), ["bank-secret", "Purple-Llama-9"]);
 });

@@ -2,10 +2,15 @@ import { VAULT_FIELDS, cardDigits, vaultProblem, vaultText as text } from "../sh
 import { AccountError } from "./accountError.js";
 import { seal } from "./vaultCrypto.js";
 
-// The Vault (D-17). Contact info is kept as plain fields. A login's password and notes,
-// and a card's number, code and billing address, are sealed with the vault key; only what's
+// The Vault (D-17, D-263). Contact info is kept as plain fields. A login's password and notes, a secret's value
+// and notes, and a card's number, code and billing address, are sealed with the vault key; only what's
 // needed to recognise an item (website and username, card ending and expiry) is plain. What makes
 // an item complete is in ../shared/vault.js, which the Vault's forms check too.
+
+/** The refusal while the server has no vault key: only contact info, which is kept plain, can be saved. */
+export const vaultUnavailable = () => new AccountError(503, "The vault isn't set up to keep passwords and cards on this server. Contact info can still be saved; whoever runs this copy sets MERCBOT_VAULT_KEY.", {
+  code: "account_vault_unavailable"
+});
 
 // vault_items.label's length.
 const LABEL_LIMIT = 120;
@@ -28,11 +33,7 @@ function cardBrand(digits) {
  */
 export function vaultEntry(input, key) {
   const data = input.data || {};
-  if (input.kind !== "contact" && !key) {
-    throw new AccountError(503, "The vault isn't set up to keep passwords and cards on this server. Contact info can still be saved; whoever runs this copy sets MERCBOT_VAULT_KEY.", {
-      code: "account_vault_unavailable"
-    });
-  }
+  if (input.kind !== "contact" && !key) throw vaultUnavailable();
   const problem = vaultProblem(input.kind, data);
   if (problem) throw new AccountError(400, problem.message, { code: problem.code });
   if (input.kind === "contact") {
@@ -48,6 +49,13 @@ export function vaultEntry(input, key) {
         username: text(data.username),
         secret: seal({ password: String(data.password).slice(0, 500), notes: text(data.notes, 2000) }, key)
       }
+    };
+  }
+  if (input.kind === "secret") {
+    const name = text(data.name);
+    return {
+      label: text(name, LABEL_LIMIT),
+      data: { name, secret: seal({ value: String(data.value).slice(0, 4000), notes: text(data.notes, 2000) }, key) }
     };
   }
   const digits = cardDigits(data.number);

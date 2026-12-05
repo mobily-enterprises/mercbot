@@ -40,7 +40,8 @@ export async function savedLogin(account, env, site, options) {
 }
 
 /**
- * A login given through the secure form, saved in the home's vault for next time when they ticked the box.
+ * A login given through the secure form, saved in the home's vault for next time when they ticked the box, which only
+ * the home's owners and admins have (D-263): the account refuses anyone else.
  * @param {{ saveLogin: (login: { label: string, data: object }, options: object) => Promise<{ id: string, label: string }> }} account
  * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} env
  * @param {string} site
@@ -64,13 +65,16 @@ export async function saveLogin(account, env, site, username, password, options)
 }
 
 /**
- * Every saved password, for keeping them out of what a bot writes.
- * @param {{ savedLogins: (options: object) => Promise<object[]> }} account
+ * Every saved password and secret's value (D-263), for keeping them out of what a bot writes.
+ * @param {{ sealedSecrets: (options: object) => Promise<Array<{ kind: string, data: object }>> }} account
  * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} env
  * @param {object} options the call's options
  */
 export async function vaultPasswords(account, env, options) {
   const key = vaultKey(env);
   if (!key) return [];
-  return (await account.savedLogins(options)).map((login) => String(unseal(login.data.secret, key).password || ""));
+  return (await account.sealedSecrets(options)).map((item) => {
+    const open = unseal(item.data.secret, key);
+    return String((item.kind === "secret" ? open.value : open.password) || "");
+  });
 }

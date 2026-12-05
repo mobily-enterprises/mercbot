@@ -103,7 +103,7 @@ When several accounts fit a request (two Gmail accounts), the bot asks which one
 
 **Computers.** Each chat has one computer, "This chat's computer", used by the bot that leads the chat. It belongs to that chat: everyone who can open the chat can watch it, take it over and use what's signed in there. See [The chat's computer](/help/chats#the-chat-s-computer).
 
-**Vault.** The home's saved logins, cards and contacts are the home's, like its accounts. See [The vault](/help/vault).
+**Vault.** The home's saved logins, secrets, cards and contacts are the home's, like its accounts: everyone in it sees them, and its owners and admins change them. See [The vault](/help/vault).
 
 ## Apps in a home
 

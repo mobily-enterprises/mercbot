@@ -2,11 +2,32 @@ import { resolveActorId, resolveAuditActorId } from "@jskit-ai/kernel/server/act
 import { passedOn, resolveWorkspaceScopeValue } from "@jskit-ai/resource-runtime/server";
 import { likeLiteral } from "./likeLiteral.js";
 import { AccountError } from "./accountError.js";
-import { vaultKey } from "./vaultCrypto.js";
-import { vaultEntry } from "./vaultEntry.js";
+import { unseal, vaultKey } from "./vaultCrypto.js";
+import { vaultEntry, vaultUnavailable } from "./vaultEntry.js";
 import { readContactPhoto } from "./vaultPhoto.js";
 import { VAULT_FIELDS, VAULT_IMPORT_LIMIT, vaultProblem } from "../shared/vault.js";
 import { managesHome } from "./managesHome.js";
+
+/**
+ * Refuses a person who isn't one of the home's owners and admins (D-263): they change the Vault, everyone in the home
+ * sees and uses it. Checked before anything else, so a member learns nothing from what an item would have needed.
+ * @param {object | null | undefined} context the call's context, or the request: what carries the person's permissions
+ */
+export function mustManageVault(context) {
+  if (!managesHome(context)) {
+    throw new AccountError(403, "Only the home's owners and admins can change the Vault.", { code: "account_vault_manage_forbidden" });
+  }
+}
+
+/** What a Vault item's sealed secret holds, by kind, as Show reveals it (D-263). Contact info has nothing sealed. */
+const REVEALED = Object.freeze({
+  login: ["password", "notes"],
+  secret: ["value", "notes"],
+  card: ["number", "code", "billing"]
+});
+
+/** The answer for an item that isn't in the home's Vault (any more). */
+const itemMissing = () => new AccountError(404, "That item isn't in the Vault any more.", { code: "account_vault_item_missing" });
 
 /** The items a page of the Vault shows (Settings → Vault, Show more for the next). */
 const VAULT_PAGE = 50;
@@ -16,6 +37,8 @@ const VAULT_PAGE = 50;
 /** The Vault's filters beyond its table's own search fields: the page after an id, and the words searched for. */
 export const VAULT_SEARCH = Object.freeze({
   before: Object.freeze({ type: "id", actualField: "id", filterOperator: "<" }),
+  // Items of any of these kinds (a bot's reply is kept clear of logins' and secrets' values, D-263).
+  kinds: Object.freeze({ type: "array", actualField: "kind", filterOperator: "in" }),
   // The items whose label or one of their plain fields holds the words, in any case: every field of `data` but the sealed
   // `secret` (vaultEntry.js).
   matching: Object.freeze({
@@ -36,11 +59,12 @@ export const VAULT_SEARCH = Object.freeze({
  * @param {Record<string, any>} record
  */
 function toItem(record) {
+  const { secret: _secret, ...plain } = record.data || {};
   return {
     id: String(record.id),
     kind: record.kind,
     label: record.label,
-    data: { ...record.data, secret: undefined },
+    data: plain,
     madeBy: record.madeBy == null ? null : String(record.madeBy),
     createdAt: new Date(record.createdAt).toISOString()
   };
@@ -116,15 +140,68 @@ export function createAccountService({ resources, env, copyRunners }) {
     const answer = { items: records.map(toItem), next: page.hasMore && records.length ? String(records.at(-1).id) : null };
     if (mark) return answer;
     const groups = await vaultItems.aggregate({ measures: { items: { count: "*" } }, groupBy: ["kind"] }, inHome(options));
-    const counts = { all: 0, login: 0, card: 0, contact: 0 };
+    const counts = { all: 0, login: 0, card: 0, secret: 0, contact: 0 };
     for (const group of groups) {
       if (Object.hasOwn(counts, group.kind)) counts[group.kind] = Number(group.items);
       counts.all += Number(group.items);
     }
-    return { ...answer, counts };
+    return { ...answer, counts, manages: managesHome(options?.context) };
+  }
+
+  /** One item of the home's Vault as the Vault shows it (a chat's Vault card, D-263), or null. */
+  async function vaultItem(itemId, options) {
+    const id = String(itemId ?? "");
+    if (!/^\d+$/u.test(id)) return null;
+    const found = await vaultItems.get(id, {}, { ...inHome(options), missing: "skip" });
+    return found ? toItem(found) : null;
+  }
+
+  /** An item's record in the home, or the 404 that says it's gone. */
+  async function recordOf(itemId, options) {
+    const id = String(itemId ?? "");
+    const found = /^\d+$/u.test(id) ? await vaultItems.get(id, {}, { ...inHome(options), missing: "skip" }) : null;
+    if (!found) throw itemMissing();
+    return found;
+  }
+
+  /**
+   * An item's hidden values, for anyone in the home to see (Show, D-263): a login's password and notes, a secret's
+   * value and notes, a card's number, security code and billing address. Contact info has none.
+   */
+  async function revealVaultItem(itemId, options) {
+    const record = await recordOf(itemId, options);
+    const fields = REVEALED[record.kind];
+    if (!fields) throw new AccountError(400, "Nothing in this item is hidden.", { code: "account_vault_nothing_hidden" });
+    if (!key) throw vaultUnavailable();
+    const open = unseal(record.data.secret, key);
+    return { id: String(record.id), kind: record.kind, values: Object.fromEntries(fields.map((field) => [field, String(open[field] ?? "")])) };
+  }
+
+  /**
+   * An item changed in place by the home's owners and admins (D-263). Its kind stays; a hidden field left empty keeps
+   * its saved value, and the result is checked and sealed as a new item is (vaultEntry.js).
+   */
+  async function updateVaultItem(itemId, input, options) {
+    mustManageVault(options?.context);
+    const record = await recordOf(itemId, options);
+    const given = input?.data && typeof input.data === "object" ? input.data : {};
+    let kept = {};
+    if (REVEALED[record.kind]) {
+      if (!key) throw vaultUnavailable();
+      kept = unseal(record.data.secret, key);
+    }
+    const data = { ...record.data, ...kept, secret: undefined };
+    for (const [field, value] of Object.entries(given)) {
+      const hidden = REVEALED[record.kind]?.includes(field);
+      if (!hidden || String(value ?? "").trim()) data[field] = value;
+    }
+    const entry = vaultEntry({ kind: record.kind, data }, key);
+    const saved = await vaultItems.patch(String(record.id), { label: entry.label, data: entry.data }, inHome(options));
+    return { item: toItem(saved) };
   }
 
   async function addVaultItem(input, options) {
+    mustManageVault(options?.context);
     const entry = vaultEntry(input, key);
     const made = { kind: input.kind, label: entry.label, data: entry.data, madeBy: maker(options) };
     const record = await vaultItems.create(made, inHome(options));
@@ -139,6 +216,7 @@ export function createAccountService({ resources, env, copyRunners }) {
    * @param {object} options
    */
   async function importVaultItems(input, options) {
+    mustManageVault(options?.context);
     const rows = Array.isArray(input.items) ? input.items : [];
     if (!rows.length || rows.length > VAULT_IMPORT_LIMIT) {
       throw new AccountError(400, `Send from 1 to ${VAULT_IMPORT_LIMIT} items at a time.`, {
@@ -171,19 +249,11 @@ export function createAccountService({ resources, env, copyRunners }) {
     return readContactPhoto(env, photo);
   }
 
-  /**
-   * An item out of the home's Vault: by the person who added it, or one of the home's owners or admins (403 otherwise);
-   * one that isn't there is already gone.
-   */
+  /** An item out of the home's Vault, by one of its owners or admins (D-263); one that isn't there is already gone. */
   async function deleteVaultItem(itemId, options) {
+    mustManageVault(options?.context);
     const id = String(itemId ?? "");
     if (!/^\d+$/u.test(id)) return { deleted: id };
-    const found = await vaultItems.get(id, { fields: ["madeBy"] }, { ...inHome(options), missing: "skip" });
-    if (!found) return { deleted: id };
-    const manages = managesHome(options?.context);
-    if (String(found.madeBy ?? "") !== maker(options) && !manages) {
-      throw new AccountError(403, "Only the person who added this, or the home's owners and admins, can delete it.", { code: "account_vault_delete_forbidden" });
-    }
     await vaultItems.delete(id, { ...inHome(options), missing: "skip" });
     return { deleted: id };
   }
@@ -200,6 +270,16 @@ export function createAccountService({ resources, env, copyRunners }) {
   }
 
   /** One of the home's saved logins, or null. */
+  /**
+   * The home's sealed secrets that must never show in a bot's reply: its logins' and secrets' (bots vaultLogins.js).
+   * @param {object} options
+   * @returns {Promise<Array<{ kind: string, data: Record<string, any> }>>}
+   */
+  async function sealedSecrets(options) {
+    const records = await vaultItems.queryAll({ filters: { kinds: ["login", "secret"] }, fields: ["kind", "data"] }, inHome(options));
+    return records.map((record) => ({ kind: record.kind, data: record.data || {} }));
+  }
+
   async function savedLogin(id, options) {
     const found = /^\d+$/u.test(String(id ?? ""))
       ? (await vaultItems.queryAll({ filters: { id: String(id), kind: "login" }, fields: ["label", "data"] }, inHome(options)))[0]
@@ -215,6 +295,7 @@ export function createAccountService({ resources, env, copyRunners }) {
    * @returns {Promise<{ id: string, label: string }>}
    */
   async function saveLogin({ label, data }, options) {
+    mustManageVault(options?.context);
     const id = await vaultItems.create({ kind: "login", label, data, madeBy: maker(options) }, { ...inHome(options), returning: "id" });
     return { id: String(id), label };
   }
@@ -222,11 +303,15 @@ export function createAccountService({ resources, env, copyRunners }) {
   return Object.freeze({
     runsThisCopy,
     vault,
+    vaultItem,
+    revealVaultItem,
     addVaultItem,
+    updateVaultItem,
     importVaultItems,
     readVaultPhoto,
     deleteVaultItem,
     savedLogins,
+    sealedSecrets,
     savedLogin,
     saveLogin
   });

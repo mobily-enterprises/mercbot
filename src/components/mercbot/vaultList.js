@@ -10,7 +10,7 @@ import { accountApi, saidByServer } from "./accountApi.js";
 /** How long typing pauses before the Vault is searched. */
 export const SEARCH_PAUSE = 300;
 
-const NO_COUNTS = Object.freeze({ all: 0, login: 0, card: 0, contact: 0 });
+const NO_COUNTS = Object.freeze({ all: 0, login: 0, card: 0, secret: 0, contact: 0 });
 
 /**
  * @param {{ onFailure: (error: unknown) => void }} options what a failed Show more tells the page
@@ -88,11 +88,16 @@ export function useVaultList({ onFailure }) {
     counted(item.kind, 1);
   }
 
+  /** An item changed here (D-263): shown as it is now, in its place. */
+  function changed(item) {
+    items.value = items.value.map((entry) => (entry.id === item.id ? item : entry));
+  }
+
   /** An item deleted here: out of the list and its tab's count. */
   function removed(item) {
     items.value = items.value.filter((entry) => entry.id !== item.id);
     counted(item.kind, -1);
   }
 
-  return { items, counts, tab, query, loaded, loadingMore, problem, searched, hasMore, load, more, added, removed };
+  return { items, counts, tab, query, loaded, loadingMore, problem, searched, hasMore, load, more, added, changed, removed };
 }

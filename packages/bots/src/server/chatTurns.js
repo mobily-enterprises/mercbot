@@ -248,6 +248,7 @@ export function createChatTurns({
       answerChoice: cards.answerChoice,
       settleHandover: cards.settleHandover,
       settleSecureForm: cards.settleSecureForm,
+      settleVaultCard: cards.settleVaultCard,
       connectFromCard: connectFollowUps.connectFromCard,
       settleDraft: cards.settleDraft,
       recordVoiceCall: chat.recordVoiceCall,

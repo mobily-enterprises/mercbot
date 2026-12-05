@@ -83,7 +83,7 @@ function openApp(slug) {
   open.value = false;
   showApp({ slug });
 }
-// The Vault's New item menu sits in the title row; it tells the Vault which dialog to open, or to
+// The Vault's New item menu sits in the title row, for the home's owners and admins (D-263); it tells the Vault which dialog to open, or to
 // import a CSV file.
 const vaultCreate = ref("");
 const current = computed(() => sections.value.find((entry) => entry.value === section.value) || SETTINGS_SECTIONS[0]);
@@ -119,13 +119,14 @@ const helpLink = computed(() => {
           <a :href="helpLink" target="_blank" rel="noopener" class="mb-settings__help" :aria-label="`Help with ${current.title}`">
             <v-icon icon="$help" size="16" /><span class="mb-settings__help-words">Help</span>
           </a>
-          <v-menu v-if="section === 'vault' && !current.component" location="bottom end" :offset="4" content-class="mb-popover">
+          <v-menu v-if="section === 'vault' && !current.component && manages" location="bottom end" :offset="4" content-class="mb-popover">
             <template #activator="{ props: newProps }">
               <MercbotPill v-bind="newProps" tone="dark">New item <v-icon icon="$expand" size="14" /></MercbotPill>
             </template>
             <v-list density="compact" class="py-1" width="200">
               <v-list-item min-height="32" class="px-3" @click="vaultCreate = 'login'"><span class="mb-settings__menu">Login</span></v-list-item>
               <v-list-item min-height="32" class="px-3" @click="vaultCreate = 'card'"><span class="mb-settings__menu">Card</span></v-list-item>
+              <v-list-item min-height="32" class="px-3" @click="vaultCreate = 'secret'"><span class="mb-settings__menu">Secret</span></v-list-item>
               <v-list-item min-height="32" class="px-3" @click="vaultCreate = 'contact'"><span class="mb-settings__menu">Contact info</span></v-list-item>
               <v-divider class="my-1" />
               <v-list-item min-height="32" class="px-3" @click="vaultCreate = 'import'"><span class="mb-settings__menu">Import from a CSV file</span></v-list-item>
@@ -163,7 +164,6 @@ const helpLink = computed(() => {
           <MercbotSettingsVault
             v-else-if="section === 'vault'"
             v-model:create="vaultCreate"
-            :me="me"
             :manages="manages"
             :home-name="homeName"
             @failure="emit('failure', $event)"

@@ -21,7 +21,7 @@ vi.mock("../../src/components/mercbot/accountApi.js", () => ({
       const items = found.slice(0, 50);
       const next = found.length > 50 ? items.at(-1).id : null;
       if (params.after) return { items, next };
-      const counts = { all: server.items.length, login: 0, card: 0, contact: 0 };
+      const counts = { all: server.items.length, login: 0, card: 0, secret: 0, contact: 0 };
       for (const item of server.items) counts[item.kind] += 1;
       return { items, next, counts };
     }
@@ -51,7 +51,7 @@ describe("the Vault's list", () => {
     const list = await opened();
     expect(server.calls).toEqual([{}]);
     expect(list.items.value.length).toBe(50);
-    expect(list.counts.value).toEqual({ all: 120, login: 120, card: 0, contact: 0 });
+    expect(list.counts.value).toEqual({ all: 120, login: 120, card: 0, secret: 0, contact: 0 });
     expect(list.hasMore.value).toBe(true);
     await list.more();
     expect(server.calls.at(-1)).toEqual({ after: "71" });
@@ -118,10 +118,10 @@ describe("the Vault's list", () => {
     const list = await opened();
     list.added({ id: "4", kind: "card", label: "Visa •••• 4242", data: {} });
     expect(list.items.value[0].id).toBe("4");
-    expect(list.counts.value).toEqual({ all: 4, login: 3, card: 1, contact: 0 });
+    expect(list.counts.value).toEqual({ all: 4, login: 3, card: 1, secret: 0, contact: 0 });
     list.removed(list.items.value[1]);
     expect(list.items.value.map((item) => item.id)).toEqual(["4", "2", "1"]);
-    expect(list.counts.value).toEqual({ all: 3, login: 2, card: 1, contact: 0 });
+    expect(list.counts.value).toEqual({ all: 3, login: 2, card: 1, secret: 0, contact: 0 });
     expect(server.calls.length).toBe(1);
   });
 });

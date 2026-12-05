@@ -25,7 +25,7 @@ test("an item is refused for the same reasons wherever it's checked", () => {
   assert.equal(vaultProblem("card", { number: CARD, expiry: "7/28" })?.code, "account_vault_card_expiry_invalid");
   assert.equal(vaultProblem("card", { number: CARD, expiry: "13/28" })?.code, "account_vault_card_expiry_invalid");
   assert.equal(vaultProblem("card", { number: CARD, expiry: "07/28" }), null);
-  assert.deepEqual(vaultProblem("note", {}), { message: "Choose a login, a card or contact info.", code: "account_vault_kind_unknown" });
+  assert.deepEqual(vaultProblem("note", {}), { message: "Choose a login, a card, a secret or contact info.", code: "account_vault_kind_unknown" });
 });
 
 test("saving an item seals its secrets exactly as given, and keeps contact info plain", () => {

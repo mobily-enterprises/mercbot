@@ -6,6 +6,7 @@ import { createAccountService } from "../../packages/account/src/server/accountS
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
+import { memberOptions } from "../support/botRecords.mjs";
 
 // What the Vault's and Connect apps' tables may hold (D-17, D-31), kept by the database as well as by the code that
 // writes them: a row the code would never write is refused there too.
@@ -32,16 +33,17 @@ async function refusedBy(knex, table, row) {
   return error?.constraint ?? null;
 }
 
-test("the Vault keeps only logins, cards and contact info: another kind is refused, by the Vault and by the database", async (context) => {
+test("the Vault keeps only logins, cards, secrets and contact info: another kind is refused, by the Vault and by the database", async (context) => {
   const { knex, cleanup, ownerId, homeId } = await setup(context);
   const { features } = await ownedHandles(knex, cleanup, { "mercbot.account": ACCOUNT_OWNS });
-  const { resources, systemContext } = features["mercbot.account"];
+  const { resources } = features["mercbot.account"];
   const account = createAccountService({ resources, env: { MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") }, copyRunners: null });
-  const inHome = { context: systemContext("the Vault's kinds, for its test").forWorkspace(homeId, { actorId: ownerId }) };
+  // Its owner, who changes the Vault (D-263).
+  const inHome = memberOptions({ userId: ownerId, homeId, role: "owner", permissions: ["workspace.settings.update"] });
   await assert.rejects(account.addVaultItem({ kind: "note", data: { text: "x" } }, inHome), {
     statusCode: 400,
     code: "account_vault_kind_unknown",
-    message: "Choose a login, a card or contact info."
+    message: "Choose a login, a card, a secret or contact info."
   });
   assert.equal(await refusedBy(knex, "vault_items", { workspace_id: homeId, kind: "note", label: "x" }), "ck_vault_items_kind");
   assert.equal(await refusedBy(knex, "vault_items", { workspace_id: homeId, kind: "contact", label: "Kim" }), null, "contact info is kept");

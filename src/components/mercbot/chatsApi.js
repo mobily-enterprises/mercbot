@@ -151,6 +151,8 @@ export const chatsApi = {
     post(chat(chatId, `/choices/${messageId}`), { selected, ...(repository ? { repository } : {}) }),
   settleHandover: (chatId, messageId, outcome) => post(chat(chatId, `/handover/${messageId}`), { outcome }),
   settleSecureForm: (chatId, messageId, answer) => post(chat(chatId, `/secure-forms/${messageId}`), answer),
+  // An item added from a Vault card that asked for it (D-263) → { messages, item }.
+  settleVaultCard: (chatId, messageId, data) => post(chat(chatId, `/vault-cards/${messageId}`), { data }),
   // The person started signing in from a connect card: the bot finishes its task once the app is connected.
   connectFromCard: (chatId, messageId) => post(chat(chatId, `/connect-cards/${messageId}`), where()),
   settleDraft: (chatId, messageId, answer) => post(chat(chatId, `/drafts/${messageId}`), answer),

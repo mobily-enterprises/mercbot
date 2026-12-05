@@ -128,6 +128,7 @@ export function previewOf(row) {
   if (row.kind === "files") return body.files.map((file) => file.name).join(", ");
   if (row.kind === "page") return body.title;
   if (row.kind === "view") return `View: ${body.title}`;
+  if (row.kind === "vault_item") return `Vault: ${body.label}`;
   if (row.kind === "chart") return `Chart: ${body.title}`;
   if (row.kind === "pictures") return `Picture: ${body.images[0]?.title || ""}`;
   if (row.kind === "voice") return "Voice memo";

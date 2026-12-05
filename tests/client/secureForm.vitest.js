@@ -31,10 +31,10 @@ const FORM = {
 };
 
 /** The timeline with the card's form open, the form's setup run through `steps`: the answers the timeline emitted. */
-async function answersAfter(steps) {
+async function answersAfter(steps, { manages = true } = {}) {
   const answers = [];
   const app = createSSRApp({
-    render: () => h(MercbotTimeline, { chat: CHAT, me: "1", messages: [FORM], onSecureForm: (answer) => answers.push(answer) })
+    render: () => h(MercbotTimeline, { chat: CHAT, me: "1", manages, messages: [FORM], onSecureForm: (answer) => answers.push(answer) })
   });
   app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
   app.mixin({
@@ -55,6 +55,18 @@ describe("a secure form", () => {
       form.submit();
     });
     expect(answers).toEqual([{ message: FORM, answer: { action: "submit", username: "anna@rossi.it", password: "hunter2", save: true } }]);
+  });
+
+  it("never asks to save the login for someone who doesn't change the home's Vault (D-263)", async () => {
+    const answers = await answersAfter((form) => {
+      form.username = "anna@rossi.it";
+      form.password = "hunter2";
+      form.submit();
+    }, { manages: false });
+    expect(answers).toEqual([{ message: FORM, answer: { action: "submit", username: "anna@rossi.it", password: "hunter2", save: false } }]);
+    const { text } = await rendered(MercbotSecureForm, { modelValue: true, site: "ikea.com", homeName: "Rossi family" });
+    expect(text).not.toContain("Save securely");
+    expect((await rendered(MercbotSecureForm, { modelValue: true, site: "ikea.com", homeName: "Rossi family", canSave: true })).text).toContain("Save securely to Rossi family's vault");
   });
 
   it("answers its card with no on Close, so the bot isn't left waiting", async () => {

@@ -8,7 +8,7 @@ import { PICTURE, browser } from "../support/browser.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 
 // The Vault's routes on the real server (D-17), each the home's (D8), at its address: an import from a CSV file is
-// checked, sealed and saved whole or not at all, an item is deleted by whoever added it, and a photo goes to Gemini (a
+// checked, sealed and saved whole or not at all, Show reveals one item's hidden values, an owner deletes an item, and a photo goes to Gemini (a
 // stand-in here) only when it's a picture. The server reads its database as it starts, so this
 // file runs on its own copy of TEST_DB_NAME (npm test, `jskit test --databases`).
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
@@ -164,8 +164,15 @@ test("the Vault imports a file's items whole or not at all, sealed, and reads co
   assert.ok(logged.includes(line), "the failure is in the server log");
   assert.deepEqual(await recorded(), { images: "0", cost: "300000", calls: "2" }, "a failed read is recorded, at no cost");
 
-  // An item is deleted by whoever added it, and is gone.
+  // Show answers one item's hidden values, which no cache on the way keeps (D-263); the item itself is read alone.
   const [first] = logins.body.items;
+  const shown = await request("POST", `${vault}/${logins.body.items[1].id}/reveal`, { json: {} });
+  assert.equal(shown.status, 200, JSON.stringify(shown.body));
+  assert.deepEqual(shown.body.values, { password: "Second-secret-2", notes: "Private note" });
+  assert.equal(shown.headers["cache-control"], "no-store");
+  assert.equal((await request("GET", `${vault}/${first.id}`)).body.item.label, "first.example");
+
+  // The home's owner deletes an item, and it's gone.
   assert.deepEqual((await request("DELETE", `${vault}/${first.id}`)).body, { deleted: first.id });
   assert.deepEqual((await items()).map((item) => item.label), ["Visa •••• 4242", "second.example"]);
 

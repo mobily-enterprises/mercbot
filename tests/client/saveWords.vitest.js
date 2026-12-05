@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { rendered } from "./ssrRendered.js";
 
-// Forms say what their Save saves, and each has a way out: the vault's three New item forms (Save login, Save card,
-// Save contact info, each beside Cancel) and an app's API credentials (Save credentials). The vault's routes are
+// Forms say what their Save saves, and each has a way out: the vault's four New item forms (Save login, Save card,
+// Save secret, Save contact info, each beside Cancel) and an app's API credentials (Save credentials). The vault's routes are
 // stand-ins; its dialog renders in place, as it does once open in a browser.
 vi.mock("vuetify/components/VDialog", () => import("./inPlaceDialog.js"));
 vi.mock("../../src/components/mercbot/vaultList.js", async () => {
@@ -29,6 +29,7 @@ describe("the vault's New item forms", () => {
   it("each say what Save saves, beside Cancel", async () => {
     expect(await formButtons("login")).toEqual(["Cancel", "Save login"]);
     expect(await formButtons("card")).toEqual(["Cancel", "Save card"]);
+    expect(await formButtons("secret")).toEqual(["Cancel", "Save secret"]);
     expect(await formButtons("contact")).toEqual(["Cancel", "Save contact info"]);
   });
 });

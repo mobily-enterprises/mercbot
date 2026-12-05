@@ -528,6 +528,15 @@ function ownOrPerson(message) {
   if (message.kind === "page") {
     return [{ role: "assistant", content: `(Page "${message.body.title}" saved at ${message.body.path})` }];
   }
+  // A Vault card (D-263): which item it shows, or whether the one it asked for was added; never a value.
+  if (message.kind === "vault_item") {
+    const said = message.body.status === "shown"
+      ? `(Vault card shown for "${message.body.label}"; its id is ${message.body.itemId})`
+      : message.body.status === "added"
+        ? `(Vault card asking for "${message.body.label}": added to the vault; its id is ${message.body.itemId})`
+        : `(Vault card asking for "${message.body.label}": not added yet)`;
+    return [{ role: "assistant", content: said }];
+  }
   if (message.kind === "view") {
     return [{ role: "assistant", content: `(View "${message.body.title}" shown, always live; its key is ${message.body.path})` }];
   }

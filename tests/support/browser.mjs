@@ -42,6 +42,6 @@ export function browser(app) {
     const isJson = String(response.headers["content-type"] || "").includes("json");
     const body = isJson ? response.json() : response.rawPayload;
     if (body?.csrfToken) csrfToken = body.csrfToken;
-    return { status: response.statusCode, body };
+    return { status: response.statusCode, body, headers: response.headers };
   };
 }
