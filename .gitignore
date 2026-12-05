@@ -20,3 +20,5 @@ types/typed-router.d.ts
 artifacts/
 /.agents/skills/genesis-*/
 /.agents/skills/.genesis-managed.json
+/.claude/skills/genesis-*
+/.opencode/plugins/genesis-project-guidance.js
