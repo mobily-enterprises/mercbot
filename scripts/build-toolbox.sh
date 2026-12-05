@@ -161,8 +161,10 @@ done
 
 # Installed inside gVisor, without network, as the root of its own user namespace
 cat > "$BOX/install.sh" <<'EOF'
-set -e
-# The sandbox started: a failure from here on is the install's own (scripts/toolbox-run.sh).
+set -eE
+# The sandbox started: a failure from here on is the install's own (scripts/toolbox-run.sh), which names the
+# command it failed at.
+trap 'printf "%s\n" "$BASH_COMMAND" > /install.failed' ERR
 : > /install.started
 export DEBIAN_FRONTEND=noninteractive
 # Only root is mapped here, so setting other owners fails; package scripts that do it (dbus's
@@ -190,7 +192,7 @@ cp "$BOX/install.sh" "$NEW/install.sh"
 cat > "$BOX/config.json" <<EOF
 {
   "ociVersion": "1.0.0",
-  "process": { "user": { "uid": 0, "gid": 0 }, "args": ["/bin/sh", "/install.sh"], "env": ["PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LANG=C.UTF-8"], "cwd": "/" },
+  "process": { "user": { "uid": 0, "gid": 0 }, "args": ["/bin/bash", "/install.sh"], "env": ["PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LANG=C.UTF-8"], "cwd": "/" },
   "root": { "path": "$NEW", "readonly": false },
   "hostname": "toolbox",
   "mounts": [

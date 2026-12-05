@@ -14,7 +14,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 
 // runsc's stand-in. `delete` stops what `run` left behind; `run` acts as the variables say: REFUSED fails before
 // the sandbox starts; otherwise the install marks its start, prints a line and exits with INSTALL_STATUS (0), with
-// an error line first when that isn't 0, after shutting down the socket it was given as output (SHUTS_OUTPUT) and
+// an error line first when that isn't 0 (and, with FAILED_AT, the command the install says it failed at, as
+// install.sh's ERR trap writes it to /install.failed), after shutting down the socket it was given as output (SHUTS_OUTPUT) and
 // leaving a process running that holds that output (OUTLIVES).
 const RUNSC = `#!/usr/bin/env bash
 if [ "$1" != "--rootless" ]; then
@@ -27,6 +28,7 @@ if [ -n "\${REFUSED:-}" ]; then echo "creating the sandbox: operation not permit
 : > "$PLACE/rootfs/install.started"
 echo "Installing the toolbox's packages"
 if [ "\${INSTALL_STATUS:-0}" != 0 ]; then echo "dpkg: error processing package tmux" >&2; fi
+if [ -n "\${FAILED_AT:-}" ]; then printf '%s\n' "$FAILED_AT" > "$PLACE/rootfs/install.failed"; fi
 if [ -n "\${OUTLIVES:-}" ]; then sleep 30 & echo $! > "$PLACE/left.pid"; fi
 if [ -n "\${SHUTS_OUTPUT:-}" ] && [ -S /proc/self/fd/1 ]; then
   "$NODE" -e 'new (require("node:net").Socket)({ fd: 1, readable: false }).end()'
@@ -131,6 +133,15 @@ test("a host that won't start the sandbox is told apart from an install that fai
   assert.equal(failed.status, 1);
   assert.equal(failed.stdout, "Installing the toolbox's packages\n", "the install's output is shown");
   assert.equal(failed.stderr, "dpkg: error processing package tmux\nThe toolbox's install failed inside its sandbox (status 3); its output is above.\n", "the end of its errors, then what failed");
+}));
+
+// A test machine's check shows only the end of the build's output, so the line saying the install failed names the
+// command it failed at (install.sh's ERR trap), and the file saying so goes with the run.
+test("an install that fails inside its sandbox names the command it failed at, on the failure's own line", () => withPlace(async (place) => {
+  const failed = await build(place, { INSTALL_STATUS: "1", FAILED_AT: "unzip -q /chrome.zip -d /opt" });
+  assert.equal(failed.status, 1);
+  assert.equal(failed.stderr, "dpkg: error processing package tmux\nThe toolbox's install failed inside its sandbox (status 1) at: unzip -q /chrome.zip -d /opt; its output is above.\n");
+  assert.equal(existsSync(path.join(place, "rootfs/install.failed")), false, "the file goes with the run");
 }));
 
 test("the build's own output closing stops it with that write's status, never as a host that refuses sandboxes", () => withPlace(async (place) => {
