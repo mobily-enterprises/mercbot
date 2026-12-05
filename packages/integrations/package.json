@@ -9,10 +9,10 @@
     "./server/types": "./src/server/types.js"
   },
   "dependencies": {
-    "@jskit-ai/database-runtime": "0.1.305",
-    "@jskit-ai/kernel": "0.2.46",
-    "@jskit-ai/resource-core": "0.1.237",
-    "@jskit-ai/resource-runtime": "0.2.72",
+    "@jskit-ai/database-runtime": "0.1.306",
+    "@jskit-ai/kernel": "0.2.47",
+    "@jskit-ai/resource-core": "0.1.238",
+    "@jskit-ai/resource-runtime": "0.2.74",
     "@local/account": "0.1.0",
     "@local/homes": "0.1.0",
     "oauth4webapi": "^3.8.8",

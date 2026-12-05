@@ -10,9 +10,9 @@
   "description": "Each bot's computer: a small desktop (Xvfb, openbox, Chrome launched by Stagehand) shown over VNC (D-11 to D-13).",
   "dependencies": {
     "@browserbasehq/stagehand": "4.4.0",
-    "@jskit-ai/database-runtime": "0.1.305",
-    "@jskit-ai/kernel": "0.2.46",
-    "@jskit-ai/resource-core": "0.1.237",
+    "@jskit-ai/database-runtime": "0.1.306",
+    "@jskit-ai/kernel": "0.2.47",
+    "@jskit-ai/resource-core": "0.1.238",
     "@local/account": "0.1.0",
     "@local/files": "0.1.0",
     "@local/homes": "0.1.0",
