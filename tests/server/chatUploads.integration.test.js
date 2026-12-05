@@ -73,7 +73,7 @@ async function filesRoutes(context) {
   const routes = registeredRoutes((http) => registerRoutes(http, { files: { store, apps, storage: null, pages, media }, records, uploads }));
   /** A person's request to the files route `route` (its path after /api/w/:workspaceSlug/files): its status and body. */
   async function call(method, route, { homeId, userId, query = {}, body = undefined, upload = undefined }) {
-    const request = { params: { workspaceSlug: `home-${homeId}` }, query, body, upload, workspace: { id: homeId }, user: { id: userId }, callOptions: async () => memberOptions({ userId, homeId }) };
+    const request = { params: { workspaceSlug: `home-${homeId}` }, query, body, upload, headers: {}, workspace: { id: homeId }, user: { id: userId }, callOptions: async () => memberOptions({ userId, homeId }) };
     return callRoute(routes.get(`${method} /api/w/:workspaceSlug/files${route}`).handler, request, { status: 200 });
   }
   return { call, store, checked, checker };
