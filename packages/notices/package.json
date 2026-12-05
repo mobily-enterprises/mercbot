@@ -11,7 +11,7 @@
     "./server/wakeLoop": "./src/server/wakeLoop.js"
   },
   "dependencies": {
-    "@jskit-ai/kernel": "0.2.47",
+    "@jskit-ai/kernel": "0.2.48",
     "pg": "8.23.1"
   },
   "jskit": {
