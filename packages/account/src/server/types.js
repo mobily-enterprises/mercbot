@@ -129,4 +129,16 @@
  * }} MediaCheck
  */
 
+/**
+ * A keeper of each home's own Vault key (D-264): it locks a home's 32-byte key into text the account stores, and unlocks
+ * it again; the key never leaves this server otherwise. Mercbot's own keeper locks under MERCBOT_VAULT_KEY
+ * (localKeeper.js); a copy built on Mercbot may provide another (`mercbot.vault-keeper`). `name` is stored with each
+ * locked key, so a key keeps opening with the keeper that locked it until the upkeep moves it. A failure throws.
+ * @typedef {{
+ *   name: string,
+ *   lock: (homeId: string, key: Buffer) => Promise<string>,
+ *   unlock: (homeId: string, locked: string) => Promise<Buffer>
+ * }} VaultKeeper
+ */
+
 export {};

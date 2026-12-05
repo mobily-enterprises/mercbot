@@ -9313,3 +9313,27 @@ cheap. So there are no rights per item.
   typed in and not kept.
 - **What stays apart.** Apps' secret headers, connected accounts' tokens, a home's own storage details and saved
   browsers are sealed with the same key but are not Vault items, and nobody changes them here.
+
+## D-264 — Each home's Vault has a key of its own, kept by a key keeper (2026-12-05)
+*Builds on D-17 and D-263.*
+
+A stolen copy of the database and of the server's files should reveal no Vault value where whoever runs the copy keeps
+its keys apart. So:
+
+- **Home keys.** Each home gets a random 32-byte key the first time it seals a Vault value (`vault_home_keys`, one row
+  per home, made once: two first saves at once keep one). Its hidden values are sealed under it (`v: 2`); the key is
+  stored only locked, never in the clear. A server keeps an unlocked key a few minutes, so a page of items or a bot's
+  turn asks the keeper once (`packages/account/src/server/vaultKeys.js`).
+- **Keepers.** Mercbot's own keeper locks home keys under `MERCBOT_VAULT_KEY`, the home's id bound in
+  (`localKeeper.js`). A copy built on Mercbot may provide another (`mercbot.vault-keeper`: `name`, `lock`, `unlock`);
+  each locked key names its keeper, so it keeps opening until it's moved. A keeper that fails is 503
+  `account_vault_keeper_missing` to people and one log line without any key.
+- **Moving.** Values sealed before home keys (`v: 1`, under `MERCBOT_VAULT_KEY`) still open. Each web server's upkeep (the
+  one that keeps the usage tables, at start and hourly) seals them again under their home's key and moves every home
+  key a keeper no longer in use locked to the one in use, in bounded batches, each row changed only while it's as read.
+  There is no command to run: a copy changes keeper by changing its settings.
+- **Only the Vault.** Connected accounts' tokens, a home's storage details, scripts' secret headers, websites' keys and
+  bots' saved browsers stay sealed under `MERCBOT_VAULT_KEY`.
+- **Bots** never open a sealed value: the account opens the home's logins (`openLogins`) and the values to keep out of
+  replies (`openSecrets`), and seals what the secure form saves.
+

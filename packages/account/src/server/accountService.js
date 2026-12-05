@@ -2,8 +2,9 @@ import { resolveActorId, resolveAuditActorId } from "@jskit-ai/kernel/server/act
 import { passedOn, resolveWorkspaceScopeValue } from "@jskit-ai/resource-runtime/server";
 import { likeLiteral } from "./likeLiteral.js";
 import { AccountError } from "./accountError.js";
-import { unseal, vaultKey } from "./vaultCrypto.js";
+import { createLocalKeeper } from "./localKeeper.js";
 import { vaultEntry, vaultUnavailable } from "./vaultEntry.js";
+import { createVaultKeys } from "./vaultKeys.js";
 import { readContactPhoto } from "./vaultPhoto.js";
 import { VAULT_FIELDS, VAULT_IMPORT_LIMIT, vaultProblem } from "../shared/vault.js";
 import { managesHome } from "./managesHome.js";
@@ -29,6 +30,11 @@ const REVEALED = Object.freeze({
 /** The answer for an item that isn't in the home's Vault (any more). */
 const itemMissing = () => new AccountError(404, "That item isn't in the Vault any more.", { code: "account_vault_item_missing" });
 
+/** The service's own home keys run no upkeep: AccountFeature's do, with its system context. */
+function upkeepElsewhere() {
+  throw new Error("account: the Vault keys' upkeep runs in AccountFeature, with its system context.");
+}
+
 /** The items a page of the Vault shows (Settings → Vault, Show more for the next). */
 const VAULT_PAGE = 50;
 
@@ -39,6 +45,13 @@ export const VAULT_SEARCH = Object.freeze({
   before: Object.freeze({ type: "id", actualField: "id", filterOperator: "<" }),
   // Items of any of these kinds (a bot's reply is kept clear of logins' and secrets' values, D-263).
   kinds: Object.freeze({ type: "array", actualField: "kind", filterOperator: "in" }),
+  // Items whose hidden values were sealed before home keys (`v: 1`, D-264), which the upkeep seals again.
+  sealedBefore: Object.freeze({
+    type: "boolean",
+    applyFilter(query, _input, { column }) {
+      query.whereRaw("(?? -> 'secret' ->> 'v') = '1'", [column("data")]);
+    }
+  }),
   // The items whose label or one of their plain fields holds the words, in any case: every field of `data` but the sealed
   // `secret` (vaultEntry.js).
   matching: Object.freeze({
@@ -70,8 +83,6 @@ function toItem(record) {
   };
 }
 
-/** A saved login as a chat's computer fills it in: with its sealed secret. */
-const toLogin = (record) => ({ id: String(record.id), label: record.label, data: record.data || {} });
 
 /**
  * The account menu's services (D-16, D-17, D-61): who runs this copy and the home's Vault (D8: used in any chat of the
@@ -84,9 +95,25 @@ const toLogin = (record) => ({ id: String(record.id), label: record.label, data:
  * @param {{ runsThisCopy: (userId: string, options: object) => Promise<boolean> } | null} dependencies.copyRunners who runs
  *   this copy (`mercbot.copy-runners`): its one person (@local/single-user) or a copy built on Mercbot's own, or null
  */
-export function createAccountService({ resources, env, copyRunners }) {
+export function createAccountService({
+  resources,
+  env,
+  copyRunners,
+  vaultKeys = createVaultKeys({ resources, keeper: null, localKeeper: createLocalKeeper(env), env, systemContext: upkeepElsewhere })
+}) {
   const { vaultItems } = resources;
-  const key = vaultKey(env);
+
+  /**
+   * The home's key for sealing an item of `kind` (D-264): none for contact info, which is kept plain. Without any key
+   * keeper the Vault's 503 comes first, then what the item lacks, and only a complete item makes the home's key.
+   */
+  async function keyFor(kind, data, options) {
+    if (kind === "contact") return null;
+    if (!vaultKeys.inUse && Object.hasOwn(VAULT_FIELDS, kind)) throw vaultUnavailable();
+    const problem = vaultProblem(kind, data || {});
+    if (problem) throw new AccountError(400, problem.message, { code: problem.code });
+    return vaultKeys.homeKey(options);
+  }
 
   /**
    * The options for the home's Vault (D8): a request in the home, or a job in it acting for a person (a bot's turn, as
@@ -145,7 +172,7 @@ export function createAccountService({ resources, env, copyRunners }) {
       if (Object.hasOwn(counts, group.kind)) counts[group.kind] = Number(group.items);
       counts.all += Number(group.items);
     }
-    return { ...answer, counts, manages: managesHome(options?.context) };
+    return { ...answer, counts };
   }
 
   /** One item of the home's Vault as the Vault shows it (a chat's Vault card, D-263), or null. */
@@ -172,8 +199,7 @@ export function createAccountService({ resources, env, copyRunners }) {
     const record = await recordOf(itemId, options);
     const fields = REVEALED[record.kind];
     if (!fields) throw new AccountError(400, "Nothing in this item is hidden.", { code: "account_vault_nothing_hidden" });
-    if (!key) throw vaultUnavailable();
-    const open = unseal(record.data.secret, key);
+    const open = await vaultKeys.open(record.data.secret, options);
     return { id: String(record.id), kind: record.kind, values: Object.fromEntries(fields.map((field) => [field, String(open[field] ?? "")])) };
   }
 
@@ -185,24 +211,20 @@ export function createAccountService({ resources, env, copyRunners }) {
     mustManageVault(options?.context);
     const record = await recordOf(itemId, options);
     const given = input?.data && typeof input.data === "object" ? input.data : {};
-    let kept = {};
-    if (REVEALED[record.kind]) {
-      if (!key) throw vaultUnavailable();
-      kept = unseal(record.data.secret, key);
-    }
+    const kept = REVEALED[record.kind] ? await vaultKeys.open(record.data.secret, options) : {};
     const data = { ...record.data, ...kept, secret: undefined };
     for (const [field, value] of Object.entries(given)) {
       const hidden = REVEALED[record.kind]?.includes(field);
       if (!hidden || String(value ?? "").trim()) data[field] = value;
     }
-    const entry = vaultEntry({ kind: record.kind, data }, key);
+    const entry = vaultEntry({ kind: record.kind, data }, await keyFor(record.kind, data, options));
     const saved = await vaultItems.patch(String(record.id), { label: entry.label, data: entry.data }, inHome(options));
     return { item: toItem(saved) };
   }
 
   async function addVaultItem(input, options) {
     mustManageVault(options?.context);
-    const entry = vaultEntry(input, key);
+    const entry = vaultEntry(input, await keyFor(input.kind, input.data, options));
     const made = { kind: input.kind, label: entry.label, data: entry.data, madeBy: maker(options) };
     const record = await vaultItems.create(made, inHome(options));
     return { item: toItem(record) };
@@ -225,6 +247,7 @@ export function createAccountService({ resources, env, copyRunners }) {
       });
     }
     const madeBy = maker(options);
+    const key = input.kind === "contact" ? null : vaultKeys.inUse ? await vaultKeys.homeKey(options) : null;
     const entries = rows.map((item, index) => {
       const row = Number.isSafeInteger(item?.row) ? item.row : index + 1;
       try {
@@ -259,45 +282,49 @@ export function createAccountService({ resources, env, copyRunners }) {
   }
 
   /**
-   * The home's saved logins (D-17, D8), newest first, with their sealed secrets, for filling into a
-   * chat's computer (bots vaultLogins.js).
+   * The home's saved logins (D-17, D8), newest first, each with its password opened, for filling into a chat's computer
+   * (bots vaultLogins.js): the bot itself never sees them.
    * @param {object} options
-   * @returns {Promise<Array<{ id: string, label: string, data: Record<string, any> }>>}
+   * @returns {Promise<Array<{ id: string, label: string, website: string, username: string, password: string }>>}
    */
-  async function savedLogins(options) {
+  async function openLogins(options) {
     const records = await vaultItems.queryAll({ filters: { kind: "login" }, sort: ["-id"], fields: ["label", "data"] }, inHome(options));
-    return records.map(toLogin);
+    const logins = [];
+    for (const record of records) {
+      const open = await vaultKeys.open(record.data.secret, options);
+      logins.push({ id: String(record.id), label: record.label, website: record.data.website || "", username: record.data.username || "", password: String(open.password || "") });
+    }
+    return logins;
   }
 
-  /** One of the home's saved logins, or null. */
   /**
-   * The home's sealed secrets that must never show in a bot's reply: its logins' and secrets' (bots vaultLogins.js).
+   * The values that must never show in a bot's reply (D-263): every saved login's password and secret's value.
    * @param {object} options
-   * @returns {Promise<Array<{ kind: string, data: Record<string, any> }>>}
+   * @returns {Promise<string[]>}
    */
-  async function sealedSecrets(options) {
+  async function openSecrets(options) {
     const records = await vaultItems.queryAll({ filters: { kinds: ["login", "secret"] }, fields: ["kind", "data"] }, inHome(options));
-    return records.map((record) => ({ kind: record.kind, data: record.data || {} }));
-  }
-
-  async function savedLogin(id, options) {
-    const found = /^\d+$/u.test(String(id ?? ""))
-      ? (await vaultItems.queryAll({ filters: { id: String(id), kind: "login" }, fields: ["label", "data"] }, inHome(options)))[0]
-      : null;
-    return found ? toLogin(found) : null;
+    const values = [];
+    for (const record of records) {
+      const open = await vaultKeys.open(record.data.secret, options);
+      values.push(String((record.kind === "secret" ? open.value : open.password) || ""));
+    }
+    return values;
   }
 
   /**
-   * A login the person gave through the secure form, saved in the home's Vault for next time, as theirs
-   * (bots vaultLogins.js): `data` carries its sealed secret.
-   * @param {{ label: string, data: Record<string, any> }} login
+   * A login the person gave through the secure form, saved in the home's Vault for next time, as theirs (bots
+   * vaultLogins.js): by one of the home's owners or admins (D-263), sealed here under the home's key (D-264).
+   * @param {{ website: string, username?: string, password: string }} login
    * @param {object} options
    * @returns {Promise<{ id: string, label: string }>}
    */
-  async function saveLogin({ label, data }, options) {
+  async function saveLogin({ website, username = "", password }, options) {
     mustManageVault(options?.context);
-    const id = await vaultItems.create({ kind: "login", label, data, madeBy: maker(options) }, { ...inHome(options), returning: "id" });
-    return { id: String(id), label };
+    const data = { website, username, password };
+    const entry = vaultEntry({ kind: "login", data }, await keyFor("login", data, options));
+    const id = await vaultItems.create({ kind: "login", label: entry.label, data: entry.data, madeBy: maker(options) }, { ...inHome(options), returning: "id" });
+    return { id: String(id), label: entry.label };
   }
 
   return Object.freeze({
@@ -310,9 +337,8 @@ export function createAccountService({ resources, env, copyRunners }) {
     importVaultItems,
     readVaultPhoto,
     deleteVaultItem,
-    savedLogins,
-    sealedSecrets,
-    savedLogin,
+    openLogins,
+    openSecrets,
     saveLogin
   });
 }

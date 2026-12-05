@@ -19,6 +19,22 @@ export const vaultItemResource = defineTableResource({
   }
 });
 
+/** vault_home_keys
+ * each home's own Vault key (D-264), stored only locked by its key keeper (`keeper`: "local", Mercbot's own, or a copy's)
+ */
+export const vaultHomeKeyResource = defineTableResource({
+  name: "vaultHomeKeys",
+  tableName: "vault_home_keys",
+  ownership: "workspace",
+  schema: {
+    createdAt: { type: "dateTime" },
+    keeper: { type: "string", maxLength: 40, noTrim: true, required: true, search: true },
+    lockedKey: { type: "string", noTrim: true, required: true },
+    updatedAt: { type: "dateTime" },
+    workspaceId: { type: "id", hidden: true, search: true }
+  }
+});
+
 /** The fields every usage table keeps of a piece of work: what it used and what it cost at its provider. */
 const USED = Object.freeze({
   botId: { type: "integer", search: true },

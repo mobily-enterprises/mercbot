@@ -1,6 +1,8 @@
 // readable-check: allow no-direct-knex - infrastructure: hands the database connection to retention.js, which makes, archives and drops the usage tables' partitions
 import { defineFeature } from "@jskit-ai/kernel/server/features";
 import { VAULT_SEARCH, createAccountService } from "./accountService.js";
+import { createLocalKeeper } from "./localKeeper.js";
+import { VAULT_HOME_KEY_SEARCH, createVaultKeys } from "./vaultKeys.js";
 import { createMediaGuard } from "./mediaCheck.js";
 import { createMeter, logAiFailure } from "./meter.js";
 import { registerRoutes } from "./registerRoutes.js";
@@ -16,12 +18,14 @@ import {
   usageJobResource,
   usageMonthlyResource,
   usageTaskDailyResource,
+  vaultHomeKeyResource,
   vaultItemResource
 } from "./tableResources.js";
 
 /** The tables the account feature owns, with their search entries. */
 export const ACCOUNT_OWNS = Object.freeze([
   { resource: vaultItemResource, searchSchema: VAULT_SEARCH },
+  { resource: vaultHomeKeyResource, searchSchema: VAULT_HOME_KEY_SEARCH },
   { resource: usageEventResource, searchSchema: USAGE_FILTERS.usageEvents },
   { resource: usageDailyResource, searchSchema: USAGE_FILTERS.usageDaily },
   { resource: usageMonthlyResource, searchSchema: USAGE_FILTERS.usageMonthly },
@@ -38,6 +42,7 @@ const UPKEEP_MS = 60 * 60 * 1000;
 // by a copy built on Mercbot that records it its own way (`mercbot.usage-recorder`), which then also answers what a
 // home has spent. The AI providers' failures go to `mercbot.provider-failures` when a feature provides it, and to the server
 // log otherwise. A photo the Vault reads is checked first by a copy that checks pictures (`mercbot.media-check`, D-90).
+// Each home's Vault key is locked by a copy's own key keeper (`mercbot.vault-keeper`, D-264), else by Mercbot's own.
 const AccountFeature = defineFeature({
   id: "mercbot.account",
   domain: "account",
@@ -57,7 +62,8 @@ const AccountFeature = defineFeature({
     aiFailures: "mercbot.provider-failures",
     usageRecorder: "mercbot.usage-recorder",
     copyRunners: "mercbot.copy-runners",
-    mediaCheck: "mercbot.media-check"
+    mediaCheck: "mercbot.media-check",
+    vaultKeeper: "mercbot.vault-keeper"
   },
   provides: {
     account: "mercbot.account",
@@ -80,13 +86,16 @@ const AccountFeature = defineFeature({
    * @param {{ runsThisCopy: (userId: string, options: object) => Promise<boolean> } | null} capabilities.copyRunners whom a
    *   copy names as its runners
    * @param {import("./types.js").MediaCheck | null} capabilities.mediaCheck how a copy checks pictures before they're used (D-90)
+   * @param {import("./types.js").VaultKeeper | null} capabilities.vaultKeeper a copy's own keeper of homes' Vault keys (D-264)
    * @param {Record<string, any>} capabilities.resources this feature's handles
    * @param {(reason: string) => object} capabilities.systemContext
    */
   async setup({
-    records, http, uploads, env, database, fastify, profiles, aiFailures, usageRecorder, copyRunners, mediaCheck, resources, systemContext
+    records, http, uploads, env, database, fastify, profiles, aiFailures, usageRecorder, copyRunners, mediaCheck, vaultKeeper, resources,
+    systemContext
   }) {
-    const account = createAccountService({ resources, env, copyRunners });
+    const vaultKeys = createVaultKeys({ resources, keeper: vaultKeeper, localKeeper: createLocalKeeper(env), env, systemContext });
+    const account = createAccountService({ resources, env, copyRunners, vaultKeys });
     const recorder = usageRecorder || createUsageRecorder({ resources, systemContext, directory: records.directory });
     const spending = usageRecorder?.spending || {
       ...createSpending({ resources, systemContext }),
@@ -103,7 +112,14 @@ const AccountFeature = defineFeature({
     // Every serving web server keeps the usage tables (D-15), every hour and once at start so their partitions are
     // there; a failure is logged and tried again next time. A computers server leaves them to the web servers (D-131).
     const timers = [];
-    const upkeep = () => retention.sweep().catch((error) => console.warn("Keeping the usage tables failed; the next sweep tries again.", error));
+    // The same upkeep moves homes' Vault keys to the keeper in use and seals again under its home's key each Vault value
+    // sealed before home keys (D-264), a bounded batch each time.
+    const upkeep = () => Promise.all([
+      retention.sweep().catch((error) => console.warn("Keeping the usage tables failed; the next sweep tries again.", error)),
+      vaultKeys.rewrap()
+        .then(() => vaultKeys.reseal())
+        .catch((error) => console.warn(`Moving the Vault's keys failed; the next sweep tries again. ${error?.message || error}`))
+    ]);
     fastify.addHook("onListen", () => {
       if (!claimsSharedWork(env)) return;
       upkeep();

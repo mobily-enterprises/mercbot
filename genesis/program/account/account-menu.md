@@ -30,6 +30,8 @@ D-76, docs/architecture.md §3.8).
 - `packages/account/src/server/providers/gemini.js`
 - `packages/bots/src/server/model.js`
 - `packages/account/src/server/vaultCrypto.js`
+- `packages/account/src/server/vaultKeys.js`
+- `packages/account/src/server/localKeeper.js`
 - `packages/account/src/server/publicAddress.js`
 - `packages/account/package.json`
 - `migrations/20261113120000_baseline.cjs`
@@ -366,7 +368,7 @@ Try again. Its rules and
   /api/w/:workspaceSlug/vault/:itemId` and `POST /api/w/:workspaceSlug/vault/:itemId/reveal`, the home's routes, keep
   items in `vault_items`, the home's, each with who added it (`madeBy`, null once their account goes). `GET` answers one
   page of 50, newest first (`?kind=` a tab, `?q=` words in an item's label or plain fields, never its sealed secret,
-  `?after=` the page before's `next`), with each tab's count and `manages` (whether the person changes the Vault) on the
+  `?after=` the page before's `next`), with each tab's count on the
   first page (one read grouped by kind); the page (`src/components/mercbot/vaultList.js`) sends the tab at once and the
   search once typing pauses, and Show more reads the next page. The first page loads as rows' shapes, a failed read
   says so in place with Try again, and an empty tab ("No <kind> saved yet.", with " Use New item to add one." for
@@ -385,8 +387,12 @@ Try again. Its rules and
   code and billing address, are sealed with AES-256-GCM under `MERCBOT_VAULT_KEY` (32 bytes, base64); only the website
   and username, a secret's name, or the card's brand, last four digits and expiry, stay plain. Card numbers must pass
   the Luhn check and expiry is MM/YY. Without the key, logins, secrets and cards are refused with 503 ("… Contact info
-  can still be saved; whoever runs this copy sets MERCBOT_VAULT_KEY."). `sealedSecrets` gives the bots the logins' and
-  secrets' sealed values to blank out of replies (bots `vaultLogins.js`).
+  can still be saved; whoever runs this copy sets MERCBOT_VAULT_KEY."). Each home's hidden values are sealed under a key of its own (D-264, `vaultKeys.js`,
+  table `vault_home_keys`), stored only locked by a key keeper: a copy's (`mercbot.vault-keeper`, contract `VaultKeeper`
+  in `types.js`) or Mercbot's own under `MERCBOT_VAULT_KEY` (`localKeeper.js`); a keeper that fails is 503
+  `account_vault_keeper_missing`. Values sealed before (`v: 1`) still open, and the web servers' upkeep seals them again
+  and moves keys to the keeper in use. The bots get the home's logins opened (`openLogins`), the values to blank out of
+  replies (`openSecrets`, bots `vaultLogins.js`), and the secure form's login sealed by `saveLogin`.
   - **Import from a CSV file** (`MercbotVaultImport.vue`, `vaultImport.js`): the file
     (at most 10 MB and 5,000 rows) is parsed in the browser with csv-parse; its column names
     are matched to the chosen kind's fields by the names password managers, browsers
@@ -448,6 +454,8 @@ answered: the refused or given-up Flex attempt is never counted (Q7).
 - `tests/server/vault.test.js`
 - `tests/server/vault.integration.test.js`
 - `tests/server/vaultChanges.integration.test.js`
+- `tests/server/vaultHomeKeys.integration.test.js`
+- `tests/server/vaultKeys.test.js`
 - `tests/server/mediaCheck.test.js`
 - `tests/server/publicAddresses.test.js`
 - `tests/client/vaultImport.vitest.js`

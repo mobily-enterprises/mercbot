@@ -122,6 +122,10 @@ test("the API routes that answer without a session are exactly those that prove 
     "GET /api/connections/github/installed",
     "GET /api/connections/sign-in-page.js",
     "GET /api/health",
+    // The phone app's screens, fetched before anyone signs in, from JSKIT's live updates (mobile-live-updates-core,
+    // `auth: "public"`): the current bundle and its files, nothing about anyone.
+    "GET /api/mobile/bundles/:id/download",
+    "GET /api/mobile/bundles/current",
     "GET /api/oauth/:provider/start",
     // An integration's built-in source and logos, and the release's catalogue of them, the same for everyone.
     "GET /api/plugins/:pluginId/logo.png",
@@ -137,16 +141,30 @@ test("the API routes that answer without a session are exactly those that prove 
     "POST /api/files/drive-token",
     // An app's webhook, proved by its address's token (D-213).
     "POST /api/hooks/:token",
+    // A linked calendar's notice, proved by the address the server sealed (D-254).
+    "POST /api/hooks/layers/:token",
     "POST /api/login",
     "POST /api/login/otp/request",
     "POST /api/login/otp/verify",
     "POST /api/logout",
+    // The phone app's report of installing a bundle (mobile-live-updates-core, public, as the two reads are).
+    "POST /api/mobile/bundles/report",
+    // Sign in with Apple's form_post and its server-to-server notices, proved by the attempt's state and Apple's
+    // signature (JSKIT auth-web, public).
+    "POST /api/oauth/apple/callback",
+    "POST /api/oauth/apple/notifications",
     "POST /api/oauth/complete",
     "POST /api/password/forgot",
     "POST /api/password/recovery",
     "POST /api/password/reset",
     "POST /api/register",
     "POST /api/register/confirm",
-    "POST /api/register/confirmation/resend"
+    "POST /api/register/confirmation/resend",
+    // The phone app's own sign-in and session (JSKIT auth-web, public and rate-limited): a sign-in proved by its
+    // provider's token and nonce, and a session refreshed or revoked by its own token.
+    "POST /api/session/app/native-nonce",
+    "POST /api/session/app/native-sign-in",
+    "POST /api/session/app/refresh",
+    "POST /api/session/app/revoke"
   ]);
 });

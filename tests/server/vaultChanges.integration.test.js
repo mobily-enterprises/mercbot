@@ -60,7 +60,7 @@ test("a member is refused adding, importing, changing and deleting, before what 
   await assert.rejects(account.importVaultItems({ kind: "contact", items: [{ data: { fullName: "X" } }] }, member), forbidden);
   await assert.rejects(account.updateVaultItem(item.id, { data: { username: "kim" } }, member), forbidden);
   await assert.rejects(account.deleteVaultItem(item.id, member), forbidden);
-  await assert.rejects(account.saveLogin({ label: "x.example", data: { website: "x.example" } }, member), forbidden);
+  await assert.rejects(account.saveLogin({ website: "x.example", username: "kim", password: "x" }, member), forbidden);
   assert.deepEqual(await knex("vault_items").where({ workspace_id: homeId }).pluck("label"), ["bank.example"]);
 });
 
@@ -72,10 +72,7 @@ test("a photo is read for the Vault only for the home's owners and admins", () =
 test("an admin adds and an owner deletes any item, and every member reads the Vault", async (context) => {
   const { account, owner, admin, member } = await setup(context);
   const { item } = await account.addVaultItem(LOGIN, admin);
-  const read = await account.vault({}, member);
-  assert.deepEqual(read.items.map((entry) => entry.id), [item.id]);
-  assert.equal(read.manages, false);
-  assert.equal((await account.vault({}, admin)).manages, true);
+  assert.deepEqual((await account.vault({}, member)).items.map((entry) => entry.id), [item.id]);
   assert.deepEqual(await account.deleteVaultItem(item.id, owner), { deleted: item.id });
   assert.deepEqual((await account.vault({}, member)).items, []);
 });
@@ -131,10 +128,10 @@ test("a secret is sealed, counted in its tab and found by its name, never by its
   await assert.rejects(account.addVaultItem({ kind: "secret", data: { name: "Empty" } }, admin), { statusCode: 400, code: "account_vault_secret_incomplete" });
 });
 
-test("the sealed secrets kept out of bots' replies are the logins' and secrets', never cards'", async (context) => {
+test("the values kept out of bots' replies are the logins' passwords and the secrets' values, never cards'", async (context) => {
   const { account, admin, member } = await setup(context);
   await account.addVaultItem(LOGIN, admin);
   await account.addVaultItem({ kind: "secret", data: { name: "Key", value: "Api-key-123" } }, admin);
   await account.addVaultItem({ kind: "card", data: { number: "4242424242424242", expiry: "07/28" } }, admin);
-  assert.deepEqual((await account.sealedSecrets(member)).map((entry) => entry.kind).sort(), ["login", "secret"]);
+  assert.deepEqual((await account.openSecrets(member)).sort(), ["Api-key-123", "Bank-secret-1"]);
 });

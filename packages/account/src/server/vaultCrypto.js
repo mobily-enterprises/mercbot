@@ -27,6 +27,20 @@ export function unseal(sealed, key) {
   return JSON.parse(text);
 }
 
+/**
+ * A Vault value as it was sealed (D-264): `v: 2` under its home's own key, `v: 1` (before home keys) under
+ * MERCBOT_VAULT_KEY. Null for a key that isn't there; the caller says why.
+ * @param {{ v?: number, iv: string, tag: string, data: string }} sealed
+ * @param {{ homeKey?: Buffer | null, envKey?: Buffer | null }} keys
+ */
+export function openVaultSecret(sealed, { homeKey = null, envKey = null }) {
+  const key = sealed?.v === 2 ? homeKey : envKey;
+  return key ? unseal(sealed, key) : null;
+}
+
+/** A Vault value sealed under its home's own key (D-264): `v: 2`. */
+export const sealForHome = (value, homeKey) => ({ ...seal(value, homeKey), v: 2 });
+
 /** Binary secrets, such as a bot's saved browser profile (D-19): sealed bytes, same key and mode. */
 export function sealBytes(buffer, key) {
   const iv = randomBytes(12);

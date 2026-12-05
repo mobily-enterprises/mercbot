@@ -1,5 +1,4 @@
 import { getDomain } from "tldts";
-import { seal, unseal, vaultKey } from "@local/account/vault-crypto";
 
 // Logins in the home's vault (D-17, D8), for filling into a bot's browser without the bot ever seeing the password.
 
@@ -23,58 +22,58 @@ const sameSite = (a, b) => {
   return a === b || (Boolean(site) && site === registered(b));
 };
 
+/** The home's logins opened by the account (D-264), or none while this server keeps no Vault. */
+async function openedLogins(account, options) {
+  try {
+    return await account.openLogins(options);
+  } catch (error) {
+    if (error?.code === "account_vault_unavailable") return [];
+    throw error;
+  }
+}
+
 /**
  * The person's saved login for a site, with its password, or null. The person is the call's.
- * @param {{ savedLogins: (options: object) => Promise<object[]> }} account the account capability
- * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} env
+ * @param {{ openLogins: (options: object) => Promise<Array<{ id: string, label: string, website: string, username: string, password: string }>> }} account
+ *   the account capability, which opens the home's logins
  * @param {string} site
  * @param {object} options the call's options
  */
-export async function savedLogin(account, env, site, options) {
-  const key = vaultKey(env);
-  if (!key) return null;
+export async function savedLogin(account, site, options) {
   const wanted = siteOf(site);
-  const login = (await account.savedLogins(options)).find((entry) => sameSite(siteOf(entry.data.website), wanted));
+  const login = (await openedLogins(account, options)).find((entry) => sameSite(siteOf(entry.website), wanted));
   if (!login) return null;
-  return { id: String(login.id), label: login.label, username: login.data.username || "", password: unseal(login.data.secret, key).password };
+  return { id: login.id, label: login.label, username: login.username, password: login.password };
 }
 
 /**
  * A login given through the secure form, saved in the home's vault for next time when they ticked the box, which only
- * the home's owners and admins have (D-263): the account refuses anyone else.
- * @param {{ saveLogin: (login: { label: string, data: object }, options: object) => Promise<{ id: string, label: string }> }} account
- * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} env
+ * the home's owners and admins have (D-263): the account refuses anyone else, and seals it under the home's key (D-264).
+ * @param {{ saveLogin: (login: { website: string, username: string, password: string }, options: object) => Promise<{ id: string, label: string }> }} account
  * @param {string} site
  * @param {string} username
  * @param {string} password
  * @param {object} options the call's options
  */
-export async function saveLogin(account, env, site, username, password, options) {
-  const key = vaultKey(env);
-  if (!key) return null;
-  const website = siteOf(site);
+export async function saveLogin(account, site, username, password, options) {
   const saved = await account.saveLogin({
-    label: website,
-    data: {
-      website,
-      username: String(username || "").slice(0, 200),
-      secret: seal({ password: String(password).slice(0, 500), notes: "" }, key)
-    }
+    website: siteOf(site),
+    username: String(username || "").slice(0, 200),
+    password: String(password).slice(0, 500)
   }, options);
   return { id: String(saved.id), label: saved.label };
 }
 
 /**
  * Every saved password and secret's value (D-263), for keeping them out of what a bot writes.
- * @param {{ sealedSecrets: (options: object) => Promise<Array<{ kind: string, data: object }>> }} account
- * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} env
+ * @param {{ openSecrets: (options: object) => Promise<string[]> }} account
  * @param {object} options the call's options
  */
-export async function vaultPasswords(account, env, options) {
-  const key = vaultKey(env);
-  if (!key) return [];
-  return (await account.sealedSecrets(options)).map((item) => {
-    const open = unseal(item.data.secret, key);
-    return String((item.kind === "secret" ? open.value : open.password) || "");
-  });
+export async function vaultPasswords(account, options) {
+  try {
+    return await account.openSecrets(options);
+  } catch (error) {
+    if (error?.code === "account_vault_unavailable") return [];
+    throw error;
+  }
 }

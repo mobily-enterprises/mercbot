@@ -345,7 +345,7 @@ export function createBotCards({
       // Only the home's owners and admins save to its Vault (D-263); the account refuses anyone else, and the login is
       // still typed in.
       const saved = input.save && message.body.form === "login"
-        ? await saveLogin(account, env, message.body.site, values.username, values.password, options).catch(() => null)
+        ? await saveLogin(account, message.body.site, values.username, values.password, options).catch(() => null)
         : null;
       body = { ...message.body, status: "submitted", filled: result.filled, ...(saved ? { vaultItem: saved.label } : {}) };
       const line = signInLine(message.body.site);

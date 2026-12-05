@@ -111,7 +111,7 @@ Select **Close** if you'd rather not sign in. The bot takes that as a no.
 
 ## Who sees saved values
 
-Saved passwords, secrets' values, card numbers and security codes are sealed when they're stored. Mercbot unseals them only on its own servers: to show one item to someone in the home who asks for it with the eye button or **Show**, to type a login into a website for a bot, and to keep them out of bots' replies.
+Saved passwords, secrets' values, card numbers and security codes are sealed when they're stored, each home's under a key of its own. That home key is itself stored only locked: by the server's vault key, or by a separate key service when whoever runs your copy of Mercbot has set one up. With a key service, a stolen copy of the database and of the server's files together still reveals no saved value. Mercbot unseals them only on its own servers: to show one item to someone in the home who asks for it with the eye button or **Show**, to type a login into a website for a bot, and to keep them out of bots' replies.
 
 This means:
 

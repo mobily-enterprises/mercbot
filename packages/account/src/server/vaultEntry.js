@@ -1,6 +1,6 @@
 import { VAULT_FIELDS, cardDigits, vaultProblem, vaultText as text } from "../shared/vault.js";
 import { AccountError } from "./accountError.js";
-import { seal } from "./vaultCrypto.js";
+import { sealForHome as seal } from "./vaultCrypto.js";
 
 // The Vault (D-17, D-263). Contact info is kept as plain fields. A login's password and notes, a secret's value
 // and notes, and a card's number, code and billing address, are sealed with the vault key; only what's
@@ -29,7 +29,7 @@ function cardBrand(digits) {
 /**
  * A Vault item as it is stored: its label and its data, with the secret parts sealed.
  * @param {{ kind?: string, data?: Record<string, unknown> }} input
- * @param {Buffer | null} key
+ * @param {Buffer | null} key the home's own Vault key (D-264), which seals the hidden parts as `v: 2`
  */
 export function vaultEntry(input, key) {
   const data = input.data || {};

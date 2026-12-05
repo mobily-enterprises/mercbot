@@ -151,6 +151,11 @@ describe("Settings' pills", () => {
     expect(pills((await rendered(MercbotSettingsComputer)).html)).toEqual(['class="mb-set-pill mb-set-pill--danger" type="button" | Reset']);
   });
 
+  it("never offers the Vault's New item to someone who doesn't change the Vault (D-263)", async () => {
+    const { html } = await rendered(MercbotSettingsDialog, { modelValue: true, section: "vault" });
+    expect(pills(html)).toEqual([]);
+  });
+
   it("draws the Vault's New item as the main action", async () => {
     const { html } = await rendered(MercbotSettingsDialog, { modelValue: true, section: "vault", manages: true });
     expect(pills(html)).toEqual(['aria-controls="(menu)" aria-expanded="false" aria-haspopup="menu" aria-owns="(menu)" class="mb-set-pill mb-set-pill--dark" type="button" | New item ◆']);

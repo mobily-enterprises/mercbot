@@ -323,7 +323,7 @@ what each recurring task (a routine's or a watch's runs) used and cost per day, 
 D-132), the meter around that work and the recorder that counts it, which a copy built on Mercbot may replace
 (`mercbot.usage-recorder`), the spending reports (D-76), the archive of old usage, Mercbot's three kinds of AI and
 their providers (D-16, D-72), who runs this copy (whom `mercbot.copy-runners` names: Mercbot's one person, or a copy built on Mercbot's
-own), the server's role (web or computers, D-131), the Vault (D-17), people's notifications on their devices and Mercbot as an installed app (D-133; since D-262 sent and kept by JSKIT's push-core and push-web, whose `push_devices` and `push_settings` they are, with the keys made here from `MERCBOT_PUSH_SECRET`, `pushKeys.js`, and Mercbot's own screens on push-core's routes), the check a copy built on Mercbot may make of every picture and video (`mercbot.media-check`, its
+own), the server's role (web or computers, D-131), the Vault (D-17, D-263: the home's password and secret manager, which its owners and admins change and everyone in it sees, the bots reading it only through this feature's `mercbot.account`; D-264: each home's own key, locked by a copy's keeper, `mercbot.vault-keeper`, or Mercbot's own under `MERCBOT_VAULT_KEY`), people's notifications on their devices and Mercbot as an installed app (D-133; since D-262 sent and kept by JSKIT's push-core and push-web, whose `push_devices` and `push_settings` they are, with the keys made here from `MERCBOT_PUSH_SECRET`, `pushKeys.js`, and Mercbot's own screens on push-core's routes), the check a copy built on Mercbot may make of every picture and video (`mercbot.media-check`, its
 guard and the sniffer of what a file is, D-90; the Vault's photos are checked here), the account menu, About and help
 pages that show them,
 and Settings' sections, the account menu, Settings → General and help, to which a copy built on Mercbot may add
@@ -347,6 +347,7 @@ its own or, for a Settings section, put one in the place of Mercbot's (extension
 - Table `database` `default` `computer_days`
 - Table `database` `default` `usage_jobs`
 - Table `database` `default` `vault_items`
+- Table `database` `default` `vault_home_keys`
 
 ### Data used
 

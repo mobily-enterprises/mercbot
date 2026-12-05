@@ -162,7 +162,7 @@ const turnNeutral = {
     directory: { findBot: async () => null, listHomeBots: async () => [], botNames: async () => new Map(), chatBotOf: async () => null }
   }),
   profiles: () => ({ findById: async () => null }),
-  account: () => ({ savedLogins: async () => [], savedLogin: async () => null, saveLogin: missing("Vault") }),
+  account: () => ({ openLogins: async () => [], openSecrets: async () => [], saveLogin: missing("Vault") }),
   // A call with no one in it: the neutral members read nothing with it, and a test that reads the database passes its own.
   call: () => ({ context: {} })
 };

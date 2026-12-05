@@ -108,7 +108,7 @@ export function createBotTurns({
    */
   async function withoutSecrets(text, call) {
     if (!text) return text;
-    const secrets = await vaultPasswords(account, env, call).catch(() => []);
+    const secrets = await vaultPasswords(account, call).catch(() => []);
     return blankPasswords(
       secrets.filter((secret) => secret.length >= 4).reduce((result, secret) => result.split(secret).join("•••"), text)
     );

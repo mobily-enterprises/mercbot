@@ -50,3 +50,20 @@ test("vault_card with add asks the person to save a login or secret", async () =
   await built.vaultCard.execute({ add: { kind: "login", label: "Shop", site: " shop.example " } });
   assert.deepEqual(after, [{ kind: "vault_item", role: "bot", body: { kind: "login", label: "Shop", site: "shop.example", status: "asking" } }]);
 });
+
+test("a Vault card reads to the bot that posted it as the item it shows, or whether the one it asked for was added", async () => {
+  const { toModelHistory } = await import("../../packages/bots/src/server/botAgent.js");
+  const { previewOf } = await import("../../packages/bots/src/server/botRows.js");
+  const card = (id, body) => ({ id, kind: "vault_item", role: "bot", authorBotId: "7", body });
+  const read = toModelHistory([
+    card("1", { itemId: "3", kind: "secret", label: "Office Wi-Fi", status: "shown" }),
+    card("2", { kind: "login", label: "Shop", status: "asking" }),
+    card("3", { itemId: "9", kind: "login", label: "shop.example", status: "added" })
+  ], { botId: "7" });
+  assert.deepEqual(read, [
+    { role: "assistant", content: "(Vault card shown for \"Office Wi-Fi\"; its id is 3)" },
+    { role: "assistant", content: "(Vault card asking for \"Shop\": not added yet)" },
+    { role: "assistant", content: "(Vault card asking for \"shop.example\": added to the vault; its id is 9)" }
+  ]);
+  assert.equal(previewOf({ kind: "vault_item", body: { label: "Office Wi-Fi" } }), "Vault: Office Wi-Fi");
+});

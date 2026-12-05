@@ -191,3 +191,57 @@ test("the Vault imports a file's items whole or not at all, sealed, and reads co
   assert.equal((await stranger("POST", `${vault}/import`, { json: { kind: "contact", items: [{ data: { fullName: "X" } }] } })).status, 401);
   assert.equal((await stranger("POST", readPhoto, { upload: ["photo", "photo.png", "image/png", PICTURE] })).status, 401);
 });
+
+test("in a shared home a member's Vault routes refuse every change, a photo included, and still show an item (D-263)", async (t) => {
+  const database = knex(await createKnexMigrationConfigFromApp({ client: "pg", environment: runtimeEnv }));
+  // The test's home goes before the connection closes.
+  let homeId = null;
+  t.after(async () => {
+    if (homeId) await database("workspaces").where({ id: homeId }).del();
+    await database.destroy();
+  });
+  const app = await createServer({ runtimeEnv });
+  t.after(() => app.close());
+  const ownerEmail = `vault-${randomUUID()}@example.test`;
+  const memberEmail = `vault-${randomUUID()}@example.test`;
+  const owner = await signedIn(app, ownerEmail);
+  const member = await signedIn(app, memberEmail);
+  const made = await owner("POST", "/api/workspaces", {
+    json: { data: { type: "workspaces", attributes: { name: "Shared vault home" } } },
+    headers: { "content-type": "application/vnd.api+json" }
+  });
+  assert.equal(made.status, 200, JSON.stringify(made.body));
+  homeId = String(made.body.data.id);
+  const memberId = (await database("users").where({ email: memberEmail }).first("id")).id;
+  await database("workspace_memberships").insert({ workspace_id: homeId, user_id: memberId, role_sid: "member", status: "active" });
+  const vault = `/api/w/${encodeURIComponent(made.body.data.attributes.slug)}/vault`;
+  const added = await owner("POST", vault, { json: { kind: "secret", data: { name: "Office Wi-Fi", value: "Purple-Llama-9" } } });
+  assert.equal(added.status, 200, JSON.stringify(added.body));
+  const itemId = added.body.item.id;
+
+  // A member's photo never reaches the images AI: any call to it is recorded and answered here, never sent.
+  const sentOut = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    if (!String(url).startsWith("https://generativelanguage.googleapis.com/")) return realFetch(url, options);
+    sentOut.push(String(url));
+    return new Response(JSON.stringify({ error: { message: "not in this test" } }), { status: 500 });
+  };
+  t.after(() => {
+    globalThis.fetch = realFetch;
+  });
+  const refused = { error: "Only the home's owners and admins can change the Vault.", code: "account_vault_manage_forbidden", params: {} };
+  for (const [method, path, options] of [
+    ["POST", vault, { json: { kind: "secret", data: { name: "Mine", value: "x" } } }],
+    ["POST", `${vault}/import`, { json: { kind: "contact", items: [{ data: { fullName: "X" } }] } }],
+    ["PATCH", `${vault}/${itemId}`, { json: { data: { value: "Changed-1" } } }],
+    ["DELETE", `${vault}/${itemId}`, {}],
+    ["POST", `${vault}/read-photo`, { upload: ["photo", "photo.png", "image/png", PICTURE] }]
+  ]) {
+    const answer = await member(method, path, options);
+    assert.deepEqual([answer.status, answer.body], [403, refused], `${method} ${path}`);
+  }
+  assert.deepEqual(sentOut, [], "the member's photo went nowhere");
+  assert.equal((await member("GET", `${vault}/${itemId}`)).body.item.label, "Office Wi-Fi");
+  assert.deepEqual((await member("POST", `${vault}/${itemId}/reveal`, { json: {} })).body.values, { value: "Purple-Llama-9", notes: "" });
+});

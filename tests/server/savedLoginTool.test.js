@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
 import test from "node:test";
-import { seal } from "../../packages/account/src/server/vaultCrypto.js";
 import { buildTools } from "../../packages/bots/src/server/botTools.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
 
@@ -9,18 +7,18 @@ import { turnDoubles } from "../support/botDoubles.mjs";
 // screenshot under the reply says, and what the bot is told, is what happened: filled in, or no sign-in form found.
 
 const SEAT = Object.freeze({ id: "13", workspace_id: "11", user_id: "12", chat_id: "14", chat_bot_id: "9", chat: { id: "14", kind: "private" } });
-const VAULT = randomBytes(32).toString("base64");
 
 /** A turn whose vault has a login for example.com, and whose computer fills in the fields `filled`. */
 function turnFilling(filled) {
-  const login = { id: "3", label: "example.com", data: { website: "example.com", username: "pat", secret: seal({ password: "s3cret!" }, Buffer.from(VAULT, "base64")) } };
+  // The account opens the home's logins (D-264); the bot's tool only picks the site's.
+  const login = { id: "3", label: "example.com", website: "example.com", username: "pat", password: "s3cret!" };
   const computer = {
     fill: async () => ({ filled, url: "https://example.com/login", screenshot: "9-1.jpg" }),
     screenshot: async () => "9-2.jpg",
     status: async () => null
   };
-  const account = { savedLogins: async () => [login], savedLogin: async () => null, saveLogin: async () => null };
-  return buildTools(turnDoubles({ env: { MERCBOT_VAULT_KEY: VAULT }, computer, account, seat: SEAT }));
+  const account = { openLogins: async () => [login], openSecrets: async () => [], saveLogin: async () => null };
+  return buildTools(turnDoubles({ computer, account, seat: SEAT }));
 }
 
 test("a saved login typed into the page's sign-in form is captioned as filled in, and the bot presses sign in", async () => {

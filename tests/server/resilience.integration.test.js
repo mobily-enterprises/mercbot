@@ -510,7 +510,7 @@ test("a member's login from the secure form is typed in and never saved to the v
 
 test("a vault password never shows in a bot's reply", async (context) => {
   const { knex, parts, as, userId, bot, start } = await setup(context);
-  const saved = await saveLogin(parts.account, testFeatureEnv, "secret-test.example", "tester", "Zebra-Quartz-77", managing(userId, bot.workspace_id));
+  const saved = await saveLogin(parts.account, "secret-test.example", "tester", "Zebra-Quartz-77", managing(userId, bot.workspace_id));
   const bots = start({ reply: async () => ({ text: "Signed in as tester with Zebra-Quartz-77.", transcript: [] }) });
   const sent = await bots.chat.sendMessage(bot.conversation_id, { text: "Sign me in", clientId: "pending-secret" }, as(userId));
   const result = await bots.chat.reply(bot.conversation_id, { afterMessageId: sent.messages[0].id }, undefined, as(userId));

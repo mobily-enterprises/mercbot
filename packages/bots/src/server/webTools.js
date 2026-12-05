@@ -66,9 +66,8 @@ const ASK_FOR_HELP_INPUT = z.object({ task: z.string().min(3).max(160).describe(
  * vault's (D8), in any chat; what the computer signs in to is the chat's, said in one line (`signedIn`).
  * @param {object} shared
  * @param {import("./types.js").TurnRepository} shared.turns records.turns
- * @param {{ savedLogins: (options: object) => Promise<object[]> }} shared.account the account capability (the home's vault)
+ * @param {{ openLogins: (options: object) => Promise<object[]> }} shared.account the account capability (the home's vault)
  * @param {import("./types.js").CallOptions} shared.call the turn's call options
- * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} shared.env
  * @param {import("./types.js").Approvals} shared.approvals
  * @param {import("@local/computer/server/types").Computer} shared.computer
  * @param {string} shared.computerId
@@ -87,7 +86,6 @@ export function buildWebTools({
   turns,
   account,
   call,
-  env,
   approvals,
   computer,
   computerId,
@@ -281,7 +279,7 @@ export function buildWebTools({
    * secure form; the values are typed into the page by Mercbot.
    */
   async function signInWithSavedLogin({ site }) {
-    const login = await savedLogin(account, env, site, call);
+    const login = await savedLogin(account, site, call);
     if (!login) return { status: "none saved", note: "There's no saved login for this site. Use ask_for_login next." };
     try {
       const result = await inTime(
