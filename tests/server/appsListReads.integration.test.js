@@ -146,7 +146,9 @@ test("the hourly sweep keeps each script's newest 50 coding rounds and 90 days o
   const kept = async (app) => ({
     rounds: (await h.knex("app_script_rounds").where({ app_id: app.id }).groupBy("script_key").select("script_key").min({ first: "round" }).max({ last: "round" }).count({ n: "*" }).orderBy("script_key"))
       .map((row) => [row.script_key, Number(row.first), Number(row.last), Number(row.n)]),
-    days: (await h.knex("app_send_counts").where({ app_id: app.id }).orderBy("day")).map((row) => (row.day instanceof Date ? row.day.toISOString().slice(0, 10) : String(row.day)))
+    // The day as the database writes it: node-postgres reads a date as the server's local midnight, which toISOString()
+    // gives as the day before east of UTC.
+    days: (await h.knex("app_send_counts").where({ app_id: app.id }).orderBy("day").select(h.knex.raw("day::text as day"))).map((row) => row.day)
   });
   const few = await made("Few", 2, 3);
   await h.scripts.prune(); // whatever else the database held
