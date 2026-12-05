@@ -319,3 +319,15 @@ test("the browser keeps the built files, not the page", async ({ page }) => {
   expect(built.headers()["cache-control"]).toContain("max-age=31536000");
   expect(built.headers()["cache-control"]).toContain("immutable");
 });
+
+// The page goes compressed, and JSKIT's onSend hook, which tags every HTML page sent as text with the environment, once
+// garbled it (Chromium: ERR_CONTENT_DECODING_FAILED) while a plain HTTP client saw good headers: only a browser load
+// proves the page arrives whole.
+test("the page arrives compressed and whole, with its environment's tag, at / and at an app route", async ({ page }) => {
+  for (const path of ["/", HOME]) {
+    const response = await page.goto(path);
+    expect(response?.ok(), path).toBe(true);
+    expect(["br", "gzip"], path).toContain(await response!.headerValue("content-encoding"));
+    await expect(page.locator('meta[name="jskit-app-environment"]'), path).toHaveAttribute("content", "test");
+  }
+});

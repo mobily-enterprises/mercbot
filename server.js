@@ -7,6 +7,7 @@ import { buildLoggerOptions } from "./server/lib/loggerOptions.js";
 import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
+import { Readable } from "node:stream";
 import { brotliCompressSync, constants as zlibConstants, gzipSync } from "node:zlib";
 import {
   createInstalledRuntime,
@@ -14,6 +15,7 @@ import {
   resolveRuntimeProfileFromSurface
 } from "@jskit-ai/kernel/server/platform";
 import { loadAppConfigFromAppRoot } from "@jskit-ai/kernel/server/support";
+import { appEnvironment, stagingReachesRealPeople, withAppEnvironmentMeta } from "@jskit-ai/kernel/shared/support/appEnvironment";
 import { API_BASE_PATH, matchesPathPrefix, normalizePathname, toRequestPathname } from "@jskit-ai/kernel/shared/surface/paths";
 import { missingKeyLines } from "@local/account/keys";
 import { checkAiSettings } from "@local/account/model";
@@ -104,12 +106,17 @@ function acceptedEncoding(request) {
 }
 
 /**
- * The page as every page path answers it: its text, a validator of it, and its Brotli and gzip copies, made once, as
- * the page is read once.
+ * The page as every page path answers it: its text with the app environment's meta tag, a validator of that, and its
+ * Brotli and gzip copies, made once, as the page is read once. JSKIT's onSend hook (createInstalledRuntime's
+ * registerAppEnvironmentPage) puts that tag in every HTML page sent as text or bytes, reading them as text first, which
+ * garbles a compressed page (Chromium: ERR_CONTENT_DECODING_FAILED): the page takes its tag here, before it is
+ * compressed and given its validator, and goes as a stream (sendPage), which the hook leaves alone.
  * @param {string} spaDocument
+ * @param {RuntimeEnv} env
  */
-function pageAnswer(spaDocument) {
-  const body = Buffer.from(spaDocument, "utf8");
+function pageAnswer(spaDocument, env) {
+  const tagged = withAppEnvironmentMeta(spaDocument, appEnvironment(env), { reachesRealPeople: stagingReachesRealPeople(env) });
+  const body = Buffer.from(tagged, "utf8");
   const brotli = brotliCompressSync(body, {
     params: { [zlibConstants.BROTLI_PARAM_QUALITY]: zlibConstants.BROTLI_MAX_QUALITY, [zlibConstants.BROTLI_PARAM_SIZE_HINT]: body.length }
   });
@@ -117,14 +124,17 @@ function pageAnswer(spaDocument) {
   return { tag: contentTag(body), bodies: { "": body, br: brotli.length < body.length ? brotli : body, gzip: gzip.length < body.length ? gzip : body } };
 }
 
-/** Sends the page: checked anew on every load, "not modified" while the browser's copy is current, compressed if asked. */
+/**
+ * Sends the page: checked anew on every load, "not modified" while the browser's copy is current, compressed if asked,
+ * as a stream of its bytes with their length, which JSKIT's onSend hook leaves as they are (pageAnswer).
+ */
 function sendPage(request, reply, page) {
   reply.header("cache-control", "no-cache").header("etag", page.tag).header("vary", "accept-encoding");
   if (holdsCurrent(request, page.tag)) return reply.code(304).send();
   const encoding = acceptedEncoding(request);
   const body = page.bodies[encoding];
   if (encoding && body !== page.bodies[""]) reply.header("content-encoding", encoding);
-  return reply.type("text/html; charset=utf-8").send(body);
+  return reply.type("text/html; charset=utf-8").header("content-length", body.length).send(Readable.from([body]));
 }
 
 /**
@@ -189,11 +199,11 @@ function notFound(reply, method, pathname) {
  * What answers a request no route took: a 404 for an API path or a method other than GET and HEAD; a built file, or a
  * 404, for a path that names a file (namesFile); otherwise the page, which the client routes. Without a web build
  * (no `spaDocument`) the page paths are 404s too.
- * @param {{ distRoot: string, spaDocument: string }} build
+ * @param {{ distRoot: string, spaDocument: string, env: RuntimeEnv }} build
  */
-function pageFallback({ distRoot, spaDocument }) {
+function pageFallback({ distRoot, spaDocument, env }) {
   const hasWebBuild = Boolean(spaDocument);
-  const page = hasWebBuild ? pageAnswer(spaDocument) : null;
+  const page = hasWebBuild ? pageAnswer(spaDocument, env) : null;
   const tagOf = fileTags();
   return async (request, reply) => {
     const pathname = toRequestPathname(request?.url);
@@ -230,13 +240,14 @@ function pageFallback({ distRoot, spaDocument }) {
  * copy the build wrote beside it (server/lib/precompress.js) when the request accepts one, else as it is, with the same
  * type and cache headers either way and `Vary: accept-encoding`; and the page, compressed as it is read.
  * @param {import("fastify").FastifyInstance} app
- * @param {{ distRoot: string, spaDocument: string }} build
+ * @param {{ distRoot: string, spaDocument: string, env: RuntimeEnv }} build the build, and the runtime environment
+ *   the app's runtime was made with, whose meta tag the page carries
  */
-async function serveBuild(app, { distRoot, spaDocument }) {
+async function serveBuild(app, { distRoot, spaDocument, env }) {
   if (spaDocument) {
     await app.register(fastifyStatic, { root: distRoot, index: false, serve: false, preCompressed: true });
   }
-  app.setNotFoundHandler(pageFallback({ distRoot, spaDocument }));
+  app.setNotFoundHandler(pageFallback({ distRoot, spaDocument, env }));
 }
 
 /**
@@ -320,7 +331,7 @@ async function createServerWith({ runtimeEnv: givenEnv, providers, gate = true, 
   if (!hasWebBuild && serverRole === "web") {
     app.log.warn("Frontend build not found (dist/index.html). Page routes will return 404 until `npm run build`.");
   }
-  await serveBuild(app, { distRoot, spaDocument });
+  await serveBuild(app, { distRoot, spaDocument, env: runtimeEnv });
 
   app.log.info(
     {

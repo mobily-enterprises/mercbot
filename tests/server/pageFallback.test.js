@@ -5,12 +5,16 @@ import path from "node:path";
 import test from "node:test";
 import { brotliDecompressSync, gunzipSync } from "node:zlib";
 import Fastify from "fastify";
+import { withAppEnvironmentMeta } from "@jskit-ai/kernel/shared/support/appEnvironment";
 import { serveBuild } from "../../server.js";
 import { compressible, precompressFile } from "../../server/lib/precompress.js";
 import { tempFolder } from "../support/tempFolder.mjs";
 
 // The page as the build writes it: big enough to compress, as the real one (12 KB) is.
-const PAGE = `<!doctype html><title>Mercbot</title>\n${Array.from({ length: 60 }, (_, index) => `<link rel="modulepreload" href="/assets/part${index}-3f9aB2c1.js">`).join("\n")}`;
+const PAGE = `<!doctype html><html><head><title>Mercbot</title>\n${Array.from({ length: 60 }, (_, index) => `<link rel="modulepreload" href="/assets/part${index}-3f9aB2c1.js">`).join("\n")}</head></html>`;
+// The runtime environment the server is made with, and the page as it sends it: with that environment's meta tag.
+const ENV = Object.freeze({ APP_ENV: "test" });
+const SENT_PAGE = withAppEnvironmentMeta(PAGE, "test");
 // What a reproducible build dates every file (SOURCE_DATE_EPOCH, Nix's 1 January 1970 00:00:01).
 const BUILD_TIME = new Date(1000);
 // A built chunk as Vite writes one: big enough to compress, and compressing well, as code does.
@@ -42,7 +46,17 @@ async function builtServer(context, { built = true } = {}) {
   }
   const app = Fastify();
   context.after(() => app.close());
-  await serveBuild(app, { distRoot, spaDocument: built ? PAGE : "" });
+  // JSKIT's onSend hook as createInstalledRuntime registers it before every route (registerAppEnvironmentPage, which the
+  // kernel doesn't export): every HTML page sent as text or bytes is read as text and given the environment's meta tag,
+  // so a compressed page sent as bytes arrives garbled; a stream goes as it is.
+  app.addHook("onSend", async (request, reply, payload) => {
+    if (!/^text\/html\b/iu.test(String(reply.getHeader("content-type") || ""))) return payload;
+    if (typeof payload !== "string" && !Buffer.isBuffer(payload)) return payload;
+    reply.removeHeader("content-length");
+    const page = withAppEnvironmentMeta(String(payload), ENV.APP_ENV);
+    return typeof payload === "string" ? page : Buffer.from(page, "utf8");
+  });
+  await serveBuild(app, { distRoot, spaDocument: built ? PAGE : "", env: ENV });
   return { app, distRoot };
 }
 
@@ -54,7 +68,7 @@ test("a page path gets the page, whatever its later segments hold", async (conte
     const answer = await app.inject({ method: "GET", url });
     assert.equal(answer.statusCode, 200, url);
     assert.match(answer.headers["content-type"], /^text\/html/u, url);
-    assert.equal(answer.body, PAGE, url);
+    assert.equal(answer.body, SENT_PAGE, url);
   }
 });
 
@@ -121,18 +135,19 @@ test("the page is checked anew each load, answered \"not modified\" while it is 
   assert.equal(first.headers["cache-control"], "no-cache");
   assert.equal(first.headers.vary, "accept-encoding");
   assert.equal(first.headers["content-encoding"], "br");
-  assert.equal(brotliDecompressSync(first.rawPayload).toString("utf8"), PAGE);
+  assert.equal(brotliDecompressSync(first.rawPayload).toString("utf8"), SENT_PAGE);
+  assert.equal(Number(first.headers["content-length"]), first.rawPayload.length);
   assert.ok(first.rawPayload.length * 4 < Buffer.byteLength(PAGE), `${first.rawPayload.length} bytes sent for a ${Buffer.byteLength(PAGE)}-byte page`);
   const tag = first.headers.etag;
   assert.match(tag, /^W\/"[\w-]{16,}"$/u);
   const gzip = await app.inject({ method: "GET", url: "/", headers: { "accept-encoding": "gzip" } });
-  assert.deepEqual([gzip.headers["content-encoding"], gunzipSync(gzip.rawPayload).toString("utf8"), gzip.headers.etag], ["gzip", PAGE, tag]);
+  assert.deepEqual([gzip.headers["content-encoding"], gunzipSync(gzip.rawPayload).toString("utf8"), gzip.headers.etag], ["gzip", SENT_PAGE, tag]);
   const plain = await app.inject({ method: "GET", url: "/" });
-  assert.deepEqual([plain.headers["content-encoding"], plain.body, plain.headers.etag], [undefined, PAGE, tag]);
+  assert.deepEqual([plain.headers["content-encoding"], plain.body, plain.headers.etag], [undefined, SENT_PAGE, tag]);
   const again = await app.inject({ method: "GET", url: "/help", headers: { "if-none-match": tag, "accept-encoding": "br" } });
   assert.deepEqual([again.statusCode, again.rawPayload.length, again.headers.etag, again.headers["cache-control"]], [304, 0, tag, "no-cache"]);
   const other = await app.inject({ method: "GET", url: "/", headers: { "if-none-match": 'W/"another"' } });
-  assert.deepEqual([other.statusCode, other.body], [200, PAGE]);
+  assert.deepEqual([other.statusCode, other.body], [200, SENT_PAGE]);
 });
 
 test("a file not named by its content is checked anew each load against its content, never its date", async (context) => {
