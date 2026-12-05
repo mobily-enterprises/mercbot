@@ -88,7 +88,14 @@ function startWorker({ online = true, windows = [], changing = [], worker = sour
     Set,
     Object,
     Array,
-    console
+    console,
+    // A worker's own timers, Web Crypto and channels, which JSKIT's worker offers a tap to the page with (push-web 0.1.13).
+    crypto,
+    MessageChannel,
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval
   });
   context.importScripts = (url) => {
     assert.equal(url, "/jskit-sw.js", "the worker loads JSKIT's, from the site itself");
@@ -221,13 +228,23 @@ test("a pushed notification shows with its chat's group as its tag, Mercbot's ic
 });
 
 test("opening a notification takes the window already open to its chat, even one that can't be focused, else opens one", async () => {
-  const window = { url: `${ORIGIN}/w/home`, focus: async () => { throw new Error("Not allowed to focus a window."); }, postMessage: (message) => posted.push(message) };
+  // The page's push-web takes the tap and says so on the port the worker gives it, as a page that has started does.
+  const window = {
+    url: `${ORIGIN}/w/home`,
+    focus: async () => { throw new Error("Not allowed to focus a window."); },
+    postMessage: (message, [port]) => {
+      posted.push(message);
+      port.postMessage("taken");
+    }
+  };
   const posted = [];
   const worker = startWorker({ windows: [window] });
   const notification = { data: { url: "/w/home?chat=3", data: {} }, close: () => {} };
   await worker.fire("notificationclick", { notification, action: "" });
   // Through JSON: what the worker makes is an object of its own world, whose prototype isn't this test's.
-  assert.deepEqual(JSON.parse(JSON.stringify(posted)), [{ type: "jskit-push-tap", url: "/w/home?chat=3", action: "", data: {} }], "the page's push-web opens the chat");
+  // Once (each post names the tap by its id), with the chat's address.
+  assert.deepEqual(JSON.parse(JSON.stringify(posted)).map(({ id, ...tap }) => [typeof id, tap]),
+    [["string", { type: "jskit-push-tap", url: "/w/home?chat=3", action: "", data: {} }]], "the page's push-web opens the chat");
 
   const closed = startWorker({ windows: [] });
   await closed.fire("notificationclick", { notification, action: "" });
@@ -236,7 +253,14 @@ test("opening a notification takes the window already open to its chat, even one
 
 test("a notification opens only Mercbot's own pages: an address on another site opens Mercbot's start instead", async () => {
   const posted = [];
-  const window = { url: `${ORIGIN}/w/home`, focus: async () => {}, postMessage: (message) => posted.push(message.url) };
+  const window = {
+    url: `${ORIGIN}/w/home`,
+    focus: async () => {},
+    postMessage: (message, [port]) => {
+      posted.push(message.url);
+      port.postMessage("taken");
+    }
+  };
   const worker = startWorker({ windows: [window] });
   for (const url of ["https://evil.example/sign-in", "//evil.example/x", "javascript:alert(1)"]) {
     await worker.fire("notificationclick", { notification: { data: { url }, close: () => {} }, action: "" });
