@@ -314,8 +314,9 @@ export function buildTools({
   });
   Object.assign(tools, drafts);
   Object.assign(tools, buildCardTools({ integrations, after, call }));
-  // The home's Vault, for every bot of the home in any chat (D8, D-263): what's saved, and a card to show one item.
-  Object.assign(tools, buildVaultTools({ account, call, after }));
+  // The home's Vault, for every bot of the home in any chat (D8, D-263): what's saved, and a card to show one item, what
+  // the bot writes on it blanked of the Vault's values.
+  Object.assign(tools, buildVaultTools({ account, call, after, withoutSecrets }));
   // Searching what the bot knows that's too long to keep in mind (D-107).
   Object.assign(tools, knowledgeTools);
   // Its rooms memory of its other chats, and telling every bot in the home, on a card (D-113).

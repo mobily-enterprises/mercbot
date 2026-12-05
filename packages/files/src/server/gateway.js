@@ -24,7 +24,9 @@ for (const [address, prefix] of [
   ["224.0.0.0", 4], ["240.0.0.0", 4]
 ]) BLOCKED.addSubnet(address, prefix, "ipv4");
 for (const [address, prefix] of [
-  ["::", 128], ["::1", 128], ["64:ff9b::", 96], ["64:ff9b:1::", 48], ["100::", 64], ["2001:db8::", 32], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8]
+  // ::/96 (IPv4-compatible, deprecated) and 2002::/16 (6to4) carry an IPv4 address inside them, which could be a private
+  // one; kept the same as the server's own requests' list (publicAddress.js).
+  ["::", 128], ["::1", 128], ["::", 96], ["2002::", 16], ["64:ff9b::", 96], ["64:ff9b:1::", 48], ["100::", 64], ["2001:db8::", 32], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8]
 ]) BLOCKED.addSubnet(address, prefix, "ipv6");
 for (const entry of Object.values(os.networkInterfaces()).flat()) {
   if (entry?.address) BLOCKED.addAddress(entry.address, entry.family === "IPv6" ? "ipv6" : "ipv4");

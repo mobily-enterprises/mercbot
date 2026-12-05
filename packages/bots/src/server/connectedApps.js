@@ -30,6 +30,19 @@ export class ConnectedAppError extends Error {
  */
 export const hasDotSegment = (url) => /(^|\/)(\.|%2e){1,2}(\/|$)/iu.test(String(url).split(/[?#]/u)[0]);
 
+/**
+ * The values that become an email's header lines (its recipients, the message it answers, a file's type), each refused
+ * when it holds a line break: one would end its header and start another, such as a Bcc nobody was asked about.
+ * @param {Record<string, unknown>} values by what each is ("to", "cc", "inReplyTo"), a list or one value
+ */
+export function oneLineHeaders(values) {
+  for (const [what, value] of Object.entries(values)) {
+    if ([].concat(value ?? []).some((entry) => /[\r\n]/u.test(String(entry)))) {
+      throw new ConnectedAppError(`An email's ${what} can't have a line break in it.`);
+    }
+  }
+}
+
 /** What a person reads of a connected app's refusal (ConnectedAppError's `person`, else its message). */
 export const personWords = (error) => String(error?.person || error?.message || error);
 
@@ -240,9 +253,11 @@ const switchedOff = (apps) =>
  * the one the bot named, by address or label, or else all of them, each with its id and title, and
  * `mine`: whether the person whose turn it is connected it (turnPerson). Every account is the home's (D-111).
  * `skip` lists apps this action is switched off for in the home's Connect apps.
- * `own` keeps only the accounts the person whose turn it is connected.
+ * `own` keeps only the accounts the person whose turn it is connected. `script`: an app's script acting for the person
+ * (appConnected.js), to which no account is `mine`: a script's code is the home's, so it never reads a sign-in code or
+ * link, even in the person's own mailbox (2026-12-06).
  */
-export async function connectedAccounts({ integrations, skip = [], call, own = false }, pluginIds, name, wanted = "") {
+export async function connectedAccounts({ integrations, skip = [], call, own = false, script = false }, pluginIds, name, wanted = "") {
   const all = [].concat(pluginIds);
   const allowed = all.filter((id) => !skip.includes(id));
   const skipped = all.filter((id) => skip.includes(id));
@@ -282,7 +297,7 @@ export async function connectedAccounts({ integrations, skip = [], call, own = f
     app: appName(account),
     account: titled(account),
     address: account.label,
-    mine: Boolean(person) && account.userId === person
+    mine: !script && Boolean(person) && account.userId === person
   }));
 }
 

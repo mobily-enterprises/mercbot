@@ -51,15 +51,18 @@ async function load() {
   }
   try {
     // Checklist items become real boxes that remember being ticked: each carries its line number, and is named by its
-    // item's plain words ("Done: Buy milk"), so a screen reader says which one it's on.
+    // item's plain words ("Done: Buy milk"), so a screen reader says which one it's on. A box's mark carries this read's
+    // own random word, so one written in the page itself (in a link's title, in its words) is never a box: it stays
+    // words, and the page can't put a box or markup of its own anywhere (security pass).
+    const box = `box-${Array.from(crypto.getRandomValues(new Uint32Array(2)), (part) => part.toString(36)).join("")}`;
     const names = new Map();
     const text = String(body.text || "").split("\n")
       .map((line, index) => line.replace(/^(\s*[-*]) \[( |x|X)\] (.*)$/u, (match, bullet, mark, item) => {
         names.set(String(index), plainWords(item));
-        return `${bullet} ⟦box:${index}:${mark.trim() ? 1 : 0}⟧ ${item}`;
+        return `${bullet} ⟦${box}:${index}:${mark.trim() ? 1 : 0}⟧ ${item}`;
       }))
       .join("\n");
-    html.value = renderRichText(text).replace(/⟦box:(\d+):([01])⟧/gu, (match, line, checked) => {
+    html.value = renderRichText(text).replace(new RegExp(`⟦${box}:(\\d+):([01])⟧`, "gu"), (match, line, checked) => {
       const item = names.get(line);
       return `<input type="checkbox" class="mb-md-page__box" data-line="${line}"${checked === "1" ? " checked" : ""} aria-label="${escapeAttribute(item ? `Done: ${item}` : "Done")}">`;
     });

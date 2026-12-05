@@ -108,6 +108,19 @@ function loadCatalog() {
 export const CATALOG = loadCatalog();
 
 /**
+ * The fields of a layer's own tables that link a calendar or book to its provider, or a record to one (D-252, extended
+ * by the security pass, 5 Dec 2026): what it is, whose account it's read as and where its reading stands. Kept like a
+ * layer's managed fields (registry.js keepLayerField): removed or renamed, a field of the same name added after would
+ * be one the layers' locks (layerLocks.js) and reads disagree on.
+ */
+export const LAYER_LINKS = Object.freeze({
+  calendars: Object.freeze({ layer: "calendars", fields: Object.freeze(["provider", "account", "external_id", "linked_by", "cursor", "page_cursor", "channel_id", "channel_resource"]) }),
+  address_books: Object.freeze({ layer: "contacts", fields: Object.freeze(["provider", "account", "external_id", "linked_by", "cursor", "page_cursor"]) }),
+  calendar_events: Object.freeze({ layer: "calendars", fields: Object.freeze(["event", "calendar", "external_id"]) }),
+  contact_sources: Object.freeze({ layer: "contacts", fields: Object.freeze(["contact", "address_book", "external_id"]) })
+});
+
+/**
  * A home's table the layer keeps fields of (D-252): the catalog's `events` (the calendar layer) and `contacts` (the contacts
  * layer), by the home table's key. Answers `{ layer, managed }`, the managed fields' keys, or null.
  * @param {string} tableKey

@@ -24,6 +24,13 @@ const OFFLINE_PAGE = "/offline.html";
 const OFFLINE_FILES = [OFFLINE_PAGE, "/offline.js", "/app-icons/icon-192.png"];
 // Shared files wait this long for a chat to be chosen.
 const SHARED_FOR_MS = 60 * 60 * 1000;
+// What one share may hold (the person, 2026-12-06): any site can send the person here, as the system's share sheet
+// does, so one share can't fill Mercbot's storage. The page says these in its own words (MercbotAppDevice.vue): the
+// numbers stay alike.
+const SHARE_FILES = 10;
+const SHARE_BYTES = 100 * 1024 * 1024;
+// A request's body is a little more than its files (the form's own parts): one far past the cap is refused unread.
+const FORM_ROOM_BYTES = 1024 * 1024;
 
 // readable-check: allow released-listeners - shared resource: the service worker's install events, for its whole life
 self.addEventListener("install", (event) => {
@@ -86,13 +93,18 @@ self.addEventListener("fetch", (event) => {
 
 /**
  * What another app shares into Mercbot: its title, text, link and files are kept under a one-time key, and the app
- * opens to choose the chat they go to (the shell's share picker, which reads and deletes them).
+ * opens to choose the chat they go to (the shell's share picker, which reads and deletes them). A share of more than
+ * SHARE_FILES files or SHARE_BYTES in all keeps nothing: the app opens saying which (`refused=files` or `size`).
  */
 async function receiveShare(request) {
+  const refused = (why) => Response.redirect(new URL(`/?go=share&refused=${why}`, self.location.origin).href, 303);
+  if (Number(request.headers.get("content-length")) > SHARE_BYTES + FORM_ROOM_BYTES) return refused("size");
   const form = await request.formData();
+  const files = form.getAll("files").filter((file) => file && typeof file === "object" && file.size >= 0);
+  if (files.length > SHARE_FILES) return refused("files");
+  if (files.reduce((total, file) => total + file.size, 0) > SHARE_BYTES) return refused("size");
   const key = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
   const cache = await caches.open(SHARED_CACHE);
-  const files = form.getAll("files").filter((file) => file && typeof file === "object" && file.size >= 0);
   const text = { title: String(form.get("title") || ""), text: String(form.get("text") || ""), url: String(form.get("url") || "") };
   await cache.put(`/shared/${key}/meta`, new Response(JSON.stringify({ ...text, files: files.map((file) => ({ name: file.name, type: file.type })), at: Date.now() })));
   await Promise.all(files.map((file, index) => cache.put(`/shared/${key}/${index}`, new Response(file, { headers: { "content-type": file.type || "application/octet-stream" } }))));

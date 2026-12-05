@@ -32,6 +32,16 @@ const REDIRECTS = 3;
 // The most one message of an app's stream may hold: an app at an address a person gives could otherwise send one that
 // never ends, which a held stream would keep growing until the server ran out of memory.
 const MESSAGE_CHARS = 8 * 1024 * 1024;
+// The most one answer read whole may hold (a description, a registration, a sign-in's keys, an action's result), for
+// the same reason.
+const ANSWER_BYTES = 8 * 1024 * 1024;
+// The links one action may put in front of the person (D-265): an app asks for one a request (a secret, a save to
+// confirm), so a few are plenty; each is a line in their chat, and each shown starts the action's wait again.
+const LINKS_MOST = 3;
+// The messages a held stream may send in a minute (D-265): each event is a line in the person's chat and a notification
+// on their devices, so an app that sends more is stopped and listened to again after its pause (connectorStreams.js).
+const STREAM_MOST = 60;
+const STREAM_WINDOW_MS = 60000;
 // Who this copy is, as each conversation with an app starts.
 const INITIALIZE = Object.freeze({ protocolVersion: PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: "Mercbot", version: "1" } });
 // The same for an app that asks people things on its own pages: Mercbot shows its links, never a form of the app's
@@ -45,6 +55,41 @@ const ELICITATION_REQUIRED = -32042;
 export class ConnectorAuthError extends Error {}
 
 const plain = (url) => String(url || "").replace(/\/+$/u, "");
+
+const TOO_BIG = "integrations_connector_too_big";
+
+/** The refusal of a message or an answer past its limit, `what` naming which. */
+const tooBig = (name, what, bytes) =>
+  new ConnectionError(502, `${name} sent more than ${bytes / 1048576} MB in one ${what}.`, { code: TOO_BIG, params: { app: name } });
+
+/** What a failed read answers instead (`fallback`), but for an answer past its limit, which is the call's refusal. */
+const readOr = (fallback) => (error) => {
+  if (error?.code === TOO_BIG) throw error;
+  return fallback;
+};
+
+/**
+ * `fetch` whose answers, but an event stream (read a message at a time, eachEvent), fail once past ANSWER_BYTES as they
+ * are read: an app at an address a person gives could otherwise answer without end, and be held whole.
+ * @param {typeof fetch} fetch
+ * @param {string} name the app's, for the refusal
+ * @returns {typeof fetch}
+ */
+function capped(fetch, name) {
+  return async (url, init) => {
+    const response = await fetch(url, init);
+    if (!response.body || (response.headers.get("content-type") || "").includes("text/event-stream")) return response;
+    let read = 0;
+    const body = response.body.pipeThrough(new TransformStream({
+      transform(chunk, controller) {
+        read += chunk.byteLength;
+        if (read > ANSWER_BYTES) controller.error(tooBig(name, "answer", ANSWER_BYTES));
+        else controller.enqueue(chunk);
+      }
+    }));
+    return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
+  };
+}
 
 /**
  * The key an app's registration is kept under in connector_apps: its id, or for an app each person reaches at their own
@@ -187,6 +232,41 @@ export function resultText(result) {
 }
 
 /**
+ * Each message of a stream of server-sent events, in order, to `visit` with its event's id, until `visit` answers true
+ * (true) or the stream ends (false). An event that isn't JSON is skipped; one past MESSAGE_CHARS is an error.
+ * @param {{ name: string }} plugin
+ */
+async function eachEvent(plugin, body, visit) {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) return false;
+      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/gu, "\n");
+      let end;
+      while ((end = buffer.indexOf("\n\n")) >= 0) {
+        const lines = buffer.slice(0, end).split("\n");
+        buffer = buffer.slice(end + 2);
+        const data = lines.filter((line) => line.startsWith("data:")).map((line) => line.slice(5).replace(/^ /u, "")).join("\n");
+        const eventId = lines.find((line) => line.startsWith("id:"))?.slice(3).trim() || "";
+        let message = null;
+        try {
+          message = data ? JSON.parse(data) : null;
+        } catch {
+          message = null;
+        }
+        if (message && (await visit(message, eventId))) return true;
+      }
+      if (buffer.length > MESSAGE_CHARS) throw tooBig(plugin.name, "message", MESSAGE_CHARS);
+    }
+  } finally {
+    reader.cancel().catch(() => {});
+  }
+}
+
+/**
  * The general connector, on connector_apps.
  * @param {object} dependencies
  * @param {object} dependencies.connectorApps the connector_apps handle
@@ -209,17 +289,20 @@ export function createConnector({ connectorApps, env, sealed, opened, fetch: fet
     return null;
   };
 
+  /** How the connector reaches an app's addresses: every answer read whole capped (capped). */
+  const reach = (plugin) => capped(fetchImpl, plugin.name);
+
   /** The JSON at an address the app's description names, or null; a redirect is followed only to a safe address. */
   async function getJson(plugin, url, resource) {
     let next = url;
     for (let hop = 0; hop <= REDIRECTS && safe(next, resource); hop += 1) {
-      const response = await fetchImpl(next, {
+      const response = await reach(plugin)(next, {
         headers: { accept: "application/json", "user-agent": "Mercbot" },
         redirect: "manual",
         signal: AbortSignal.timeout(DISCOVERY_MS)
       }).catch(unanswered(plugin));
       const location = response && response.status >= 300 && response.status < 400 ? response.headers.get("location") : null;
-      if (!location) return response?.ok ? response.json().catch(() => null) : null;
+      if (!location) return response?.ok ? response.json().catch(readOr(null)) : null;
       await response.body?.cancel().catch(() => {});
       next = URL.canParse(location, next) ? new URL(location, next).href : "";
     }
@@ -299,7 +382,7 @@ export function createConnector({ connectorApps, env, sealed, opened, fetch: fet
         params: { app: plugin.name }
       });
     }
-    const response = await fetchImpl(server.registration_endpoint, {
+    const response = await reach(plugin)(server.registration_endpoint, {
       method: "POST",
       headers: { accept: "application/json", "content-type": "application/json", "user-agent": "Mercbot" },
       body: JSON.stringify({
@@ -312,7 +395,7 @@ export function createConnector({ connectorApps, env, sealed, opened, fetch: fet
       redirect: "manual",
       signal: AbortSignal.timeout(DISCOVERY_MS)
     }).catch(unanswered(plugin));
-    const body = response ? await response.json().catch(() => ({})) : {};
+    const body = response ? await response.json().catch(readOr({})) : {};
     if (!response?.ok || !body.client_id) {
       // Why, in the app's words: its description, or each field it refused, as Calendly answers
       // (`errors: { redirect_uri: ["must start with https in Production."] }`).
@@ -369,54 +452,15 @@ export function createConnector({ connectorApps, env, sealed, opened, fetch: fet
       resource: row.server.resource,
       scopes: plugin.mcp.scopes || row.server.scopes || [],
       params: {},
-      // The code exchange, renewals and withdrawals reach its sign-in server as discovery did: public addresses only (oauth.js).
-      fetch: fetchImpl
+      // The code exchange, renewals and withdrawals reach its sign-in server as discovery did: public addresses only, each
+      // answer capped (oauth.js).
+      fetch: reach(plugin)
     };
   }
 
   /** Forgets the app's registration, which it no longer knows (invalid_client): the next sign-in registers again. */
   async function forget(plugin, options) {
     await connectorApps.deleteWhere({ pluginId: registrationKey(plugin) }, passedOn(options));
-  }
-
-  /**
-   * Each message of a stream of server-sent events, in order, to `visit` with its event's id, until `visit` answers true
-   * (true) or the stream ends (false). An event that isn't JSON is skipped; one past MESSAGE_CHARS is an error.
-   * @param {{ name: string }} plugin
-   */
-  async function eachEvent(plugin, body, visit) {
-    const reader = body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = "";
-    try {
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) return false;
-        buffer += decoder.decode(value, { stream: true }).replace(/\r\n/gu, "\n");
-        let end;
-        while ((end = buffer.indexOf("\n\n")) >= 0) {
-          const lines = buffer.slice(0, end).split("\n");
-          buffer = buffer.slice(end + 2);
-          const data = lines.filter((line) => line.startsWith("data:")).map((line) => line.slice(5).replace(/^ /u, "")).join("\n");
-          const eventId = lines.find((line) => line.startsWith("id:"))?.slice(3).trim() || "";
-          let message = null;
-          try {
-            message = data ? JSON.parse(data) : null;
-          } catch {
-            message = null;
-          }
-          if (message && (await visit(message, eventId))) return true;
-        }
-        if (buffer.length > MESSAGE_CHARS) {
-          throw new ConnectionError(502, `${plugin.name} sent more than ${MESSAGE_CHARS / 1048576} MB in one message.`, {
-            code: "integrations_connector_too_big",
-            params: { app: plugin.name }
-          });
-        }
-      }
-    } finally {
-      reader.cancel().catch(() => {});
-    }
   }
 
   /**
@@ -452,7 +496,9 @@ export function createConnector({ connectorApps, env, sealed, opened, fetch: fet
    * @param {object} plugin
    * @param {{ token: string, fetch?: typeof fetch }} access
    */
-  async function conversation(plugin, { token, fetch: paced = fetchImpl }, work, { timeout = CALL_MS, onLink = declineLinks } = {}) {
+  async function conversation(plugin, { token, fetch: given = fetchImpl }, work, { timeout = CALL_MS, onLink = declineLinks } = {}) {
+    // Each answer read whole is capped, sent in the account's pace or directly.
+    const [paced, direct] = [capped(given, plugin.name), reach(plugin)];
     const state = { session: "", version: "", lastEvent: "" };
     let nextId = 0;
 
@@ -549,7 +595,7 @@ export function createConnector({ connectorApps, env, sealed, opened, fetch: fet
               return false;
             });
           } else {
-            answer = [].concat(await response.json().catch(() => null)).find((entry) => entry?.id === message.id);
+            answer = [].concat(await response.json().catch(readOr(null))).find((entry) => entry?.id === message.id);
           }
         } catch (error) {
           throw lost(stop.signal.aborted ? stop.signal.reason : error);
@@ -578,7 +624,8 @@ export function createConnector({ connectorApps, env, sealed, opened, fetch: fet
      * The app's own stream (GET, D-265) until it ends or `signal` aborts: once it's open, `onOpen` (not waited for, as
      * the stream is read meanwhile), then each notification to `onNotification`, each request the app sends answered
      * (respond). Answers "ended" when the app closed it, "gone" when the session is no more (404), "none" when the app
-     * offers no stream (405), "stopped" when `signal` aborted.
+     * offers no stream (405), "stopped" when `signal` aborted; more than STREAM_MOST messages in a minute end it
+     * (integrations_connector_flooding).
      */
     async function listen(signal, onNotification, onOpen) {
       const response = await fetchImpl(plugin.mcp.url, {
@@ -608,8 +655,19 @@ export function createConnector({ connectorApps, env, sealed, opened, fetch: fet
       }
       // What the app is asked once its stream can carry the answers (the app's notifications go only to an open stream).
       onOpen().catch((error) => console.warn(`Asking ${plugin.name} for what its stream tells failed: ${error?.message || error}`));
+      // When each of the last minute's messages came: past STREAM_MOST of them, the stream is stopped.
+      const heard = [];
       try {
         await eachEvent(plugin, response.body, async (event, eventId) => {
+          const now = Date.now();
+          while (heard.length && heard[0] <= now - STREAM_WINDOW_MS) heard.shift();
+          if (heard.length >= STREAM_MOST) {
+            throw new ConnectionError(502, `${plugin.name} sent more than ${STREAM_MOST} messages in a minute, so Mercbot stopped listening to it for now.`, {
+              code: "integrations_connector_flooding",
+              params: { app: plugin.name }
+            });
+          }
+          heard.push(now);
           if (eventId) state.lastEvent = eventId;
           if (event.method && event.id !== undefined) await respond(event, () => {});
           else if (event.method) await onNotification(event);
@@ -623,9 +681,9 @@ export function createConnector({ connectorApps, env, sealed, opened, fetch: fet
     }
 
     const request = (method, params) => post({ id: ++nextId, method, params });
-    const started = await post({ id: ++nextId, method: "initialize", params: initializeFor(plugin) }, fetchImpl);
+    const started = await post({ id: ++nextId, method: "initialize", params: initializeFor(plugin) }, direct);
     state.version = started?.protocolVersion || PROTOCOL_VERSION;
-    await post({ method: "notifications/initialized" }, fetchImpl);
+    await post({ method: "notifications/initialized" }, direct);
     try {
       return await work(request, { listen });
     } finally {
@@ -673,12 +731,15 @@ export function createConnector({ connectorApps, env, sealed, opened, fetch: fet
    * own page while it works (URL elicitation, D-265): each link it asks to show goes to `onLink`, which answers whether
    * the person now has it in front of them, and the call waits CALL_MS from the last link shown. An app that answers it
    * needs the person first (ELICITATION_REQUIRED), or no answer in that time, makes the call `waiting`, with the `links`
-   * shown, the person answering on the app's page. A value they type there never passes through Mercbot.
+   * shown, the person answering on the app's page. A value they type there never passes through Mercbot. At most
+   * LINKS_MOST links are shown; the app is told no to any after them.
    * @param {(link: { url: string, message: string, elicitationId: string }) => Promise<boolean>} [onLink]
    */
   async function call(plugin, access, name, input, { onLink = declineLinks } = {}) {
     const links = [];
+    // Past LINKS_MOST, a link is declined unshown, so it starts the wait no more.
     const show = async (link) => {
+      if (links.length >= LINKS_MOST) return false;
       const shown = Boolean(await onLink(link));
       if (shown) links.push(link);
       return shown;
@@ -750,12 +811,20 @@ export function createConnector({ connectorApps, env, sealed, opened, fetch: fet
 
   /**
    * Every connector app's actions as last stored, by app: `{ id, name, reads }`. An app each person reaches at their own
-   * address (D-265) has a registration for each: its actions are the first one's that listed any, one row whatever the
-   * number of addresses, read in the one statement with every other app's one registration.
+   * address (D-265) has a registration for each address: its actions for a home are the first of the home's own
+   * registrations, at the addresses of `accounts` (the home's), that listed any, never another home's; none for an app
+   * the home has no account of. One row an app, read in the one statement with every other app's one registration.
+   * @param {object} options
+   * @param {Array<{ pluginId: string, address?: string | null }>} [accounts] the home's accounts
    */
-  async function storedTools(options) {
-    const addressApps = catalogue.filter((plugin) => plugin.mcp?.address).map((plugin) => plugin.id);
-    const rows = await storedRegistrations(connectorApps, addressApps, options);
+  async function storedTools(options, accounts = []) {
+    const homeKeys = new Map();
+    for (const account of accounts) {
+      const plugin = catalogue.find((entry) => entry.id === account.pluginId);
+      if (!plugin?.mcp?.address || !account.address) continue;
+      homeKeys.set(plugin.id, [...new Set([...(homeKeys.get(plugin.id) || []), registrationKey(atAddress(plugin, account.address))])]);
+    }
+    const rows = await storedRegistrations(connectorApps, homeKeys, options);
     return new Map(rows.map((row) => [appOfKey(row.pluginId), row.tools || []]));
   }
 

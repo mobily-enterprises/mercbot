@@ -39,7 +39,8 @@ async function recordAttachments({ apps, call, userId, chatReaders = null }, ref
 }
 const withFiles = (args) => (args.attach?.length ? ` with ${args.attach.length === 1 ? "a file" : `${args.attach.length} files`}` : "");
 
-const mailbox = ({ integrations, reach, call }, account) => connectedKey({ integrations, reach, call }, Object.keys(MAIL), "email", account);
+const mailbox = ({ integrations, reach, call, script = false }, account) =>
+  connectedKey({ integrations, reach, call, script }, Object.keys(MAIL), "email", account);
 
 /**
  * Whether an email may be forwarded for the person asking (the Blueprint, D-111): from a mailbox someone else in the

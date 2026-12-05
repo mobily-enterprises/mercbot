@@ -10,6 +10,17 @@ import { layerAsk, layerRecords } from "./layerAccess.js";
 
 
 const hasTable = (tables, key) => tables.some((table) => !table.obsolete && table.key === key);
+/** The most of a calendar's or book's name, or its account's, the bots' line says. */
+const SAID_MOST = 80;
+/**
+ * A name as the bots' line says it: one line (its breaks and control characters as spaces), at most SAID_MOST characters.
+ * It comes from a provider (a feed's from whoever publishes it), a member (the Data tab) or an account's label, and the
+ * line goes into every bot's current state "from the system": none may add a line of its own there.
+ */
+const said = (text) => {
+  const one = String(text ?? "").replace(/[\s\p{Cc}\p{Cf}]+/gu, " ").trim();
+  return one.length > SAID_MOST ? `${one.slice(0, SAID_MOST - 1)}…` : one;
+};
 
 /**
  * @param {object} dependencies
@@ -32,7 +43,7 @@ export function createHomeLayers({ gate, registry, catalog, connected, systemCon
   async function stateLine(options) {
     const tables = await registry.loadTables(options);
     const rec = layerRecords(gate, system(options), tables);
-    const named = (rows) => rows.map((row) => `${row.name} (${row.account})`).join(", ");
+    const named = (rows) => rows.map((row) => `${said(row.name)} (${said(row.account)})`).join(", ");
     const linkedTo = async (key, names) => (hasTable(tables, key) ? rec("list", key, { ...linkedWhere(names), limit: 100 }) : []);
     const calendars = await linkedTo("calendars", LINKED);
     const books = await linkedTo("address_books", LINKED_BOOKS);

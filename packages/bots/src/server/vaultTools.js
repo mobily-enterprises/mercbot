@@ -37,8 +37,10 @@ function listed(item) {
  * @param {import("@local/account/server/types").Account} shared.account the home's Vault
  * @param {import("./types.js").CallOptions} shared.call the turn's call options: the Vault of its home
  * @param {object[]} shared.after the messages the reply adds after its text
+ * @param {(text: string) => Promise<string>} [shared.withoutSecrets] the text with the Vault's values blanked (D-263), ""
+ *   when they can't be read (botTurns.js withoutSecrets): a card asking for an item shows what the bot wrote to everyone
  */
-export function buildVaultTools({ account, call, after }) {
+export function buildVaultTools({ account, call, after, withoutSecrets = async (text) => text }) {
   const tools = {};
   const failed = (error) => ({ error: error?.message || String(error) });
 
@@ -81,7 +83,13 @@ export function buildVaultTools({ account, call, after }) {
         return { status: "card shown", note: "The person sees the item's card below; you never see its value. Say in one line what it's for." };
       }
       if (!add) return { error: "Give an item from vault_list, or add with the item the person should save." };
-      post({ kind: add.kind, label: add.label.trim(), ...(add.site?.trim() ? { site: add.site.trim() } : {}), status: "asking" });
+      // What the bot wrote is shown to everyone in the chat, so a Vault value in it is blanked, as in its reply; one line
+      // each, read in one go.
+      const line = (text) => String(text || "").replace(/\s+/gu, " ").trim();
+      const shown = await withoutSecrets(`${line(add.label)}\n${line(add.site)}`);
+      if (!shown) return { error: "The home's Vault didn't answer, so the card wasn't shown. Say so, and try again in a moment." };
+      const [label, site] = shown.split("\n");
+      post({ kind: add.kind, label, ...(site ? { site } : {}), status: "asking" });
       return {
         status: "card shown",
         note: "A card below lets the home's owners and admins add it; you never see what they type. Say in one line what to save, then carry on without it."

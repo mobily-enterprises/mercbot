@@ -192,6 +192,14 @@ test("an input named as a secret, at any depth, is one Vibe64 is never sent", ()
   assert.equal(secretInput({ value: "s3cr3t" }), "value", "as Vibe64 refuses it too");
 });
 
+test("an input named as a secret is found however deeply a bot nests it, and in the order given", () => {
+  const nested = (levels, inner) => (levels ? { wrap: nested(levels - 1, inner) } : inner);
+  for (const levels of [5, 6, 12, 2000]) assert.equal(secretInput(nested(levels, { password: "s3cr3t" })), "password", `${levels} levels down`);
+  assert.equal(secretInput(nested(2000, { note: "nothing hidden" })), "", "nothing named as a secret, at 2,000 levels");
+  assert.equal(secretInput({ env: { apiKey: "k-1" }, password: "p" }), "apiKey", "the first named, depth first");
+  assert.equal(secretInput({ list: [{ name: "a" }, { token: "t-1" }] }), "token", "inside a list too");
+});
+
 test("a workspace's address is kept as https with Vibe64's path, and nothing else is taken", () => {
   assert.equal(connectionPoint(VIBE64, " https://acme.vibe64.example "), "https://acme.vibe64.example/mcp");
   assert.equal(connectionPoint(VIBE64, "acme.vibe64.example"), "https://acme.vibe64.example/mcp");

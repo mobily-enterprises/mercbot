@@ -1,5 +1,6 @@
 import { homeIdOf } from "./callOptions.js";
 import { CONTACT_PROVIDERS, LINKED_BOOKS, createContactsSync } from "./contactsSync.js";
+import { keeperChooses, keeperUnlinks } from "./layerLocks.js";
 
 // The contacts layer for apps' scripts (D-249): `addressBooks.available()`, `link({ provider, account, id, name })`,
 // `unlink(id)`, `sync(id)` and `catchUp()`, on the home's shared address_books, contact_sources and contacts tables, as
@@ -66,10 +67,18 @@ export function createScriptAddressBooks({ connectedApps, schedule }) {
         });
         return { id: book.id, ...read };
       }
-      if (name === "unlink") return layer.unlink(String(first));
+      // A linked book is unlinked, or chosen for new contacts, by the run's person when they linked it or manage the home
+      // (layerLocks.js checkKeeper), checked before anything changes.
+      if (name === "unlink") {
+        await keeperUnlinks(await personOfRun(ctx, row), "address_books", rec, first);
+        return layer.unlink(String(first));
+      }
       if (name === "sync") return layer.sync(String(first));
       if (name === "catchUp") return layer.catchUp({ most: CATCH_UP_MOST });
-      if (name === "newContacts") return layer.chooseNewContacts(first ? String(first) : "");
+      if (name === "newContacts") {
+        await keeperChooses(await personOfRun(ctx, row), "address_books", rec, first ? String(first) : "");
+        return layer.chooseNewContacts(first ? String(first) : "");
+      }
       throw new Error(`addressBooks.${name} isn't available here`);
     };
   }

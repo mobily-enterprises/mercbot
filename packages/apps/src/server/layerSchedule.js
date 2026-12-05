@@ -42,7 +42,8 @@ const TOKEN = /^(\d+)\.([A-Za-z0-9_-]{1,64})\.([A-Za-z0-9_-]{20,})$/u;
  * @param {() => { run: Function }} dependencies.connected the bots' connected apps, read at call time
  * @param {Function} dependencies.systemContext
  * @param {{ findById: (id: string, options?: object) => Promise<{ ownerUserId?: string | number | null } | null> }} dependencies.homes
- *   JSKIT's homes (workspaces): a home's owner, whom a linked calendar or book that names no one who linked it is kept as
+ *   JSKIT's homes (workspaces): a home's owner, as whom the schedule reads a home's linked rows to find the ones not on it
+ *   (never as whom it reads a provider)
  * @param {{ seal: (text: string) => string, base: () => string }} dependencies.webhooks appWebhooks.js: the copy's seal
  *   and its public address
  */
@@ -74,9 +75,10 @@ export function createLayerSchedule({ resources, gate, registry, connected, syst
   /**
    * A home's linked calendars and address books put on the schedule, each one not on it yet (D-254): a calendar the old
    * Calendar app's update moved into the home's shared calendars (upgrade calendar-layer) is copied there with no link on
-   * the schedule, as the only linked row the layer didn't make. Each is put on as whoever linked it, else as the home's
-   * owner (everything linked is the home's; the old Calendar kept no one), its first turn now: the copy is in, with no
-   * link still reading it. Two reads a kind (its linked rows, its links on the schedule), whatever the home holds.
+   * the schedule, as the only linked row the layer didn't make. Each is put on as whoever linked it, else as no one's
+   * (the old Calendar kept no one), its first turn now: the copy is in, with no link still reading it; a turn of no
+   * one's asks no provider and says, as its problem, to link it again. Its rows are read as the home's owner. Two reads
+   * a kind (its linked rows, its links on the schedule), whatever the home holds.
    * Answers whether the home may still take that update (it has the old Calendar's calendars), so it's looked at again.
    */
   async function adopt(workspaceId) {
@@ -91,8 +93,11 @@ export function createLayerSchedule({ resources, gate, registry, connected, syst
       const linked = await everyRow(rec, table, linkedWhere(Object.keys(providers)));
       if (!linked.length) continue;
       const kept = new Set((await layerLinks.queryAll({ filters: { kind } }, options)).map((row) => String(row.recordId)));
+      // As whoever linked it; a copy names no one (the old app's rows were any member's to edit, so its account and id
+      // are no one's word), and goes on as no one's: its turn asks for it to be linked again, using no account (the
+      // person's rule, 6 Dec 2026).
       for (const record of linked.filter((entry) => !kept.has(String(entry.id)))) {
-        await note(workspaceId, kind, record.id, record.linked_by || owner || "", { firstTurn: 0 });
+        await note(workspaceId, kind, record.id, record.linked_by || "", { firstTurn: 0 });
       }
     }
     return live(OLD_CALENDARS);

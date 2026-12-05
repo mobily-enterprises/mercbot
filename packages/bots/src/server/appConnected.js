@@ -130,7 +130,9 @@ export function createAppConnected({ integrations, profiles, env, records, apps,
     files: null,
     place: null,
     // A script has no chat and no action line to show an app's link on (D-265).
-    showsLinks: false
+    showsLinks: false,
+    // No mailbox is the person's own to a script: an email with a sign-in code or link isn't forwarded (mailTools.js).
+    script: true
   });
 
   /**
@@ -142,7 +144,9 @@ export function createAppConnected({ integrations, profiles, env, records, apps,
   async function toolsFor(call, appId, mode, outcome, known = null, extra = {}) {
     const switches = known || (await integrations.toolSwitches(call));
     const oneApp = oneAppOf(appId);
-    const appFor = (toolId) => ({ integrations: oneApp, call, skip: switches.skip[toolId] || [] });
+    // `script`: no mailbox is the person's own to a script (connectedApps.js `connectedAccounts`), so its reads never
+    // show a sign-in code or link: what it reads, the home's code can keep in a shared table or its run's log.
+    const appFor = (toolId) => ({ integrations: oneApp, call, skip: switches.skip[toolId] || [], script: true });
     // The tools' own record of what they tried (reads among them, as a bot's reply checks it), and the changes asked for.
     const attempted = [];
     const asked = [];
@@ -237,7 +241,8 @@ export function createAppConnected({ integrations, profiles, env, records, apps,
     let args;
     if (entry.mcp && !actionIds(entry).includes(String(action))) {
       tool = byId("use_connected_app");
-      args = { app: entry.name, action: String(action), input, account, personAsked: true };
+      // A script writes no words of what it does, which the tool asks of a bot: the action's own name says it.
+      args = { app: entry.name, action: String(action), input, account, summary: `use ${String(action)}`.slice(0, 200), personAsked: true };
     } else {
       const toolId = toolOf(action);
       if (!actionIds(entry).includes(String(action)) || !forApps(entry.id, String(action))) {
@@ -253,7 +258,17 @@ export function createAppConnected({ integrations, profiles, env, records, apps,
         "apps_connected_switched_off"
       );
     }
-    const answer = await tool.execute(args, {});
+    // A script's input meets the tool's own checks, as a model's call does (JSKIT checks only those): an address with a
+    // line break in it would otherwise become a header line of its own, a Bcc nobody was asked about (2026-12-06).
+    const checked = tool.inputSchema?.safeParse(args);
+    if (checked && !checked.success) {
+      const [issue] = checked.error.issues;
+      throw new AppConnectedError(
+        `${entry.name}'s ${action} doesn't take that input: ${issue.path.join(".") || "input"}: ${issue.message}.`,
+        "apps_connected_input_invalid"
+      );
+    }
+    const answer = await tool.execute(checked ? checked.data : args, {});
     if (asked.length && mode !== "button") {
       throw new AppConnectedError(
         READS_ONLY,

@@ -54,3 +54,15 @@ test("a login saved from the secure form is kept under its site's host, as typed
   assert.deepEqual(saved, { id: "41", label: "shop.example" });
   assert.deepEqual(given, [[{ website: "shop.example", username: "pat", password: "Pat-secret-9" }, options]]);
 });
+
+// The security pass's tries (the coordinator's question): which saved login a site gets is the Public Suffix List's
+// answer here, whatever the account's narrowing let through. An account that gave every login back for any words still
+// gives a look-alike, another site that only starts or ends like it, or a host of another domain, nobody's login.
+test("a look-alike site, one that only starts or ends like a saved one, or a host of another domain gets no saved login", async () => {
+  const everyLogin = { openLogins: async () => [login("1", "example.com", "example-secret"), ...VAULT] };
+  const picked = async (site) => (await savedLogin(everyLogin, site, {}))?.password ?? null;
+  for (const site of ["examp1e.com", "example.com.evil.net", "evil-example.com", "example.co", "https://example.com.evil.net/login", "bank.com.evil.net"]) {
+    assert.equal(await picked(site), null, site);
+  }
+  assert.equal(await picked("https://login.example.com/"), "example-secret");
+});

@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { NOT_ALLOWED } from "./scriptConnected.js";
 
 // The calendar layer (D-246): a home's calendars kept in sync with Google or Outlook, for every app that uses the home's
@@ -123,6 +123,12 @@ const linkedState = (calendar) => ({
       }
     : null
 });
+
+/** Whether a notice's token is the one sealed for its calendar, compared in constant time (as layerSchedule.js's seal). */
+function sealedAs(given, expected) {
+  const [a, b] = [Buffer.from(String(given)), Buffer.from(String(expected))];
+  return a.length === b.length && timingSafeEqual(a, b);
+}
 
 /** A record's JSON text, read; anything else is nothing. */
 const parsed = (text) => {
@@ -508,14 +514,18 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
     return calendar && LINKED.includes(calendar.provider) ? calendar : null;
   }
 
-  /** The linked calendar new events go to (one for the home), or none when `calendarId` is empty. */
+  /**
+   * The linked calendar new events go to (one for the home), or none when `calendarId` is empty; one that isn't a linked
+   * calendar changes nothing. Who may choose is the caller's to check (scriptCalendars.js, layerLocks.js `keeperChooses`).
+   */
   async function chooseNewEvents(calendarId) {
     const chosen = await rec("list", "calendars", { where: "=new_events == params.yes", params: { yes: true }, limit: 100 });
-    for (const calendar of chosen) if (String(calendar.id) !== String(calendarId)) await rec("update", "calendars", calendar.id, { new_events: false });
-    if (!calendarId) return { newEvents: null };
-    const calendar = await rec("get", "calendars", String(calendarId));
-    if (!calendar || !LINKED.includes(calendar.provider)) throw new Error("new events go to a linked calendar");
-    if (READ_ONLY.includes(calendar.provider)) throw new Error("new events can't go to a calendar feed, which is read-only here");
+    const calendar = calendarId ? await rec("get", "calendars", String(calendarId)) : null;
+    if (calendarId && (!calendar || !LINKED.includes(calendar.provider))) throw new Error("new events go to a linked calendar");
+    if (calendar && READ_ONLY.includes(calendar.provider)) throw new Error("new events can't go to a calendar feed, which is read-only here");
+    const leaving = chosen.filter((entry) => String(entry.id) !== String(calendarId));
+    for (const each of leaving) await rec("update", "calendars", each.id, { new_events: false });
+    if (!calendar) return { newEvents: null };
     await rec("update", "calendars", calendar.id, { new_events: true });
     return { newEvents: calendar.id };
   }
@@ -565,7 +575,7 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
     const synced = new Set();
     for (const [key, channelId] of named) {
       const calendar = byChannel.get(String(channelId));
-      if (!calendar || !LINKED.includes(calendar.provider) || key.split("\n")[1] !== notices.token(calendar.id)) {
+      if (!calendar || !LINKED.includes(calendar.provider) || !sealedAs(key.split("\n")[1], notices.token(calendar.id))) {
         refused += 1;
         continue;
       }

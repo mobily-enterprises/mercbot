@@ -57,6 +57,12 @@ export function bodyTypeRefusal(contentType) {
   return new WebhookError(415, `A webhook takes a JSON body (application/json), or none: this call's is ${type.slice(0, 100)}.`, "apps_webhook_json_only");
 }
 
+/** The longest name a call's service gives it that its key keeps as given (its column holds 200): a longer one is kept by its hash. */
+const KEY_GIVEN_MOST = 190;
+const sha256 = (text) => createHash("sha256").update(text).digest("hex");
+/** A call's key of `kind` from a name its sender gave: as given when short, else its hash, so a longer one fits its column. */
+const keyed = (kind, given) => (given.length <= KEY_GIVEN_MOST ? `${kind}:${given}` : `${kind}-sha256:${sha256(given)}`);
+
 /**
  * The key a call is recorded once by: the one its service gives it (Google's channel and message number, a request
  * or delivery id), else its body's hash.
@@ -64,10 +70,10 @@ export function bodyTypeRefusal(contentType) {
  * @param {string} body
  */
 function callKey(headers, body) {
-  if (headers["x-goog-channel-id"] && headers["x-goog-message-number"]) return `goog:${headers["x-goog-channel-id"]}:${headers["x-goog-message-number"]}`;
+  if (headers["x-goog-channel-id"] && headers["x-goog-message-number"]) return keyed("goog", `${headers["x-goog-channel-id"]}:${headers["x-goog-message-number"]}`);
   const given = headers["x-request-id"] || headers["x-github-delivery"] || headers["x-delivery-id"];
-  if (given) return `id:${String(given).slice(0, 190)}`;
-  return `sha256:${createHash("sha256").update(body).digest("hex")}`;
+  if (given) return keyed("id", String(given));
+  return `sha256:${sha256(body)}`;
 }
 
 /** The headers a call's record keeps, as one JSON text. */

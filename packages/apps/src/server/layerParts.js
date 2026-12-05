@@ -21,6 +21,14 @@ const ASKS = Object.freeze({
   newContacts: (input) => [String(input.id ?? "")]
 });
 
+/**
+ * The server's own failure, never a layer's refusal: a fault in the code (a TypeError and its kind) or the database's
+ * error (its severity and routine, its words naming the query). It goes on as the server's, answered as an internal
+ * error and logged, so a member never reads it.
+ */
+const isInternal = (error) =>
+  [TypeError, RangeError, ReferenceError, SyntaxError].some((kind) => error instanceof kind) || Boolean(error?.severity && error?.routine);
+
 /** The part a path points at ("content/1/content/0"), or undefined. */
 function partAt(screen, path) {
   let node = screen;
@@ -40,7 +48,9 @@ export function createLayerParts({ apps, scripts }) {
    * @param {"calendars" | "address_books"} type the part's
    * @param {{ slug: string, screen: string, path: string, op: string, input?: Record<string, unknown> }} asked
    */
-  async function ask(options, type, { slug, screen: screenKey, path, op, input = {} }) {
+  async function ask(options, type, { slug, screen: screenKey, path, op, input: given }) {
+    // What the part asks with is an object of its fields; anything else asks with none.
+    const input = given && typeof given === "object" && !Array.isArray(given) ? given : {};
     const part = PARTS[type];
     const code = `apps_${type}`;
     const wrongPart = (op === "newEvents" && type !== "calendars") || (op === "newContacts" && type !== "address_books");
@@ -54,7 +64,7 @@ export function createLayerParts({ apps, scripts }) {
     try {
       return await scripts.layerFor(part.host, ctx, row)(String(op), ASKS[op](input));
     } catch (error) {
-      if (error instanceof GateError) throw error;
+      if (error instanceof GateError || isInternal(error)) throw error;
       throw new GateError(422, String(error?.message || error), { code: `${code}_refused` });
     }
   }

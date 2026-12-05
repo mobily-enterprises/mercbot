@@ -113,15 +113,17 @@ export function homePart(plugins) {
 const SECRET_NAME = /secret|passw(or)?d|passphrase|api[_-]?key|private[_-]?key|access[_-]?token|refresh[_-]?token|credential|^token$|^value$/iu;
 
 /**
- * The name of the first input, at any depth, that is named as a secret and holds a value; "" for none.
+ * The name of the first input, at any depth, that is named as a secret and holds a value; "" for none. Walked with a
+ * list of its own rather than by calling itself, so no depth is too deep to look at.
  * @param {unknown} input
  */
-export function secretInput(input, depth = 0) {
-  if (!input || typeof input !== "object" || depth > 5) return "";
-  for (const [name, value] of Object.entries(input)) {
+export function secretInput(input) {
+  // The entries still to look at, the next one last: depth first, in the order given.
+  const left = input && typeof input === "object" ? Object.entries(input).reverse() : [];
+  while (left.length) {
+    const [name, value] = left.pop();
     if (SECRET_NAME.test(name) && (typeof value === "string" ? value.trim() : typeof value === "number")) return name;
-    const inner = secretInput(value, depth + 1);
-    if (inner) return inner;
+    if (value && typeof value === "object") for (const entry of Object.entries(value).reverse()) left.push(entry);
   }
   return "";
 }
@@ -232,15 +234,17 @@ export function createIntegrationsService({
    */
   async function withHomeState(options, { installed }) {
     const mine = own(options);
-    const [markRecords, [accountRows, names], skillRecords, wishes, off, listed] = await Promise.all([
+    const [markRecords, [accountRows, names, listed], skillRecords, wishes, off] = await Promise.all([
       homePlugins.queryAll({ fields: ["pluginId", "userId"] }, passedOn(options)),
-      accounts.reachable(options, { tokens: true })
-        .then(async (rows) => [rows, await namesOf([...new Set(rows.map((row) => row.userId))], options)]),
+      // The apps' stored actions are the home's own accounts' (connectorActionLists), read once these are.
+      accounts.reachable(options, { tokens: true }).then(async (rows) => [
+        rows,
+        ...await Promise.all([namesOf([...new Set(rows.map((row) => row.userId))], options), connectorActionLists(options, rows)])
+      ]),
       // The person's skills and wishes, only for an answer that carries them.
       installed ? null : userSkills.queryAll({ sort: ["id"] }, mine),
       installed ? [] : appInterest.queryAll({ fields: ["pluginId"] }, mine),
-      actionsOff(options),
-      connectorActionLists(options)
+      actionsOff(options)
     ]);
     const marks = new Map(markRecords.map((record) => [record.pluginId, record]));
     const skills = skillRecords ? skillRecords.map(toSkill) : null;
@@ -262,10 +266,17 @@ export function createIntegrationsService({
 
   /**
    * The actions of the apps that host their own connection point (D-34), as each last listed them:
-   * they come from the app, not from plugin.json, so none until someone has connected it.
+   * they come from the app, not from plugin.json, so none until someone has connected it. An app each person reaches at
+   * their own address (D-265) lists the actions of the home's own workspaces, never another home's: `rows` are the
+   * home's accounts when the caller has read them, else they're read here.
+   * @param {object} options
+   * @param {Array<{ pluginId: string, address?: string | null }> | null} [rows]
    */
-  function connectorActionLists(options) {
-    return catalogue.some((entry) => entry.mcp) ? connections.storedConnectorActions(options) : new Map();
+  async function connectorActionLists(options, rows = null) {
+    if (!catalogue.some((entry) => entry.mcp)) return new Map();
+    const addressApps = catalogue.filter((entry) => entry.mcp?.address).map((entry) => entry.id);
+    const own = rows ?? (addressApps.length ? await accounts.reachable(options, { filters: { pluginIds: addressApps } }) : []);
+    return connections.storedConnectorActions(options, own.filter((row) => addressApps.includes(row.pluginId)));
   }
 
   /** An app's actions, from plugin.json or as the app listed them; null for an app with none. */
@@ -385,10 +396,11 @@ export function createIntegrationsService({
     return { ...await list(options), accountId };
   }
 
+  /** Who may change the account is decided first: someone who may not is refused, never told what a label needs. */
   async function renameAccount(accountId, name, options) {
+    const found = await accounts.manageableAccount(accountId, options);
     const clean = String(name || "").trim().slice(0, 80);
     if (!clean) throw new IntegrationsError(400, "Give the account a label, such as work or family.", { code: "integrations_account_name_missing" });
-    const found = await accounts.manageableAccount(accountId, options);
     await accounts.patchAccount(found, { name: clean }, options);
     return list(options);
   }

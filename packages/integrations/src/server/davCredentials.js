@@ -135,6 +135,8 @@ export function createDavCredentials({ service, fetch: via = cappedFetch(publicF
 
   return Object.freeze({
     name: words.name,
+    // Saving signs in with the typed password, so it's a try (credentials.js takeTry).
+    signsIn: true,
     via,
     normalize,
     org,

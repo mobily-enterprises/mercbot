@@ -7,11 +7,13 @@ import { AUTH_PATHS } from "@jskit-ai/auth-core/shared/authPaths";
 // XMLHttpRequest (a chat's files, a record's file field) takes the same token rather than reading the session for each
 // file (Speed pass). JSKIT's client keeps the token, reads it again when the server refuses it, and asks once for
 // requests that need it together. Each server path goes to the app's server (serverUrl: the path itself on the web, the
-// server's address inside a phone app, where the client also sends the app's token instead of the cookie).
+// server's address inside a phone app, where the client also sends the app's token instead of the cookie). Nothing goes
+// anywhere else: JSKIT's client puts the app's token on whatever address it's given, so an address that isn't the
+// server's (another host's, or one starting "//") is refused by serverUrl before anything is sent.
 export const httpClient = createHttpClient({
   credentials: "include",
   csrf: { sessionPath: AUTH_PATHS.SESSION },
-  resolveRequestUrl: (url) => (url.startsWith("/") ? serverUrl(url) : url)
+  resolveRequestUrl: (url) => serverUrl(url)
 });
 
 /**

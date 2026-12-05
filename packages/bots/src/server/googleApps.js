@@ -2,7 +2,7 @@
 // own APIs with an hourly key from Connect apps. The key comes from this copy's own sign-in or
 // the hub's bridge; either way the calls go straight from this server to Google.
 
-import { ConnectedAppError, htmlWords, unlessBusy, zoned } from "./connectedApps.js";
+import { ConnectedAppError, htmlWords, oneLineHeaders, unlessBusy, zoned } from "./connectedApps.js";
 import { call } from "./googleApi.js";
 
 const CALENDAR = "https://www.googleapis.com/calendar/v3";
@@ -343,6 +343,7 @@ export async function readEmail(key, id) {
  * ({ name, type, data }, an app's draft carrying a record's files, D-140), the text and each file as parts of one mail.
  */
 function rawEmail({ to = [], cc = [], subject, text, inReplyTo, attachments = [] }) {
+  oneLineHeaders({ to, cc, inReplyTo: inReplyTo?.messageId, "file type": attachments.map((file) => file.type || "") });
   const encode = (value) => (/[^\x20-\x7E]/u.test(value) ? `=?UTF-8?B?${Buffer.from(value).toString("base64")}?=` : value);
   const lines = (data) => Buffer.from(data).toString("base64").replace(/.{76}/gu, "$&\r\n");
   const body = ["Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", "", lines(text || "")];

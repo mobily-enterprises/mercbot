@@ -356,3 +356,17 @@ test("the database refuses what the notification queue must never hold", async (
   await knex("conversations").where({ id: chat.id }).del();
   assert.equal(await knex("push_queue").where({ user_id: anna }).first(), undefined);
 });
+
+// The security pass's try: a notification is about a private chat's words, so one queued for a person who has since
+// left the chat (or been taken out of it) is never sent; what the chat said stays with the people still in it.
+test("a person taken out of a private chat before their notification is due is sent nothing of it", async (context) => {
+  const { homeId, slug, anna, ben, botId } = await home(context);
+  const { sweep, sent } = await startSweep(context, slug);
+  const plans = await seedChat(knex, { homeId, kind: "private", title: "Plans", people: [anna, ben], bots: [botId] });
+  const [said] = await seedMessages(knex, { homeId, chatId: plans.id, rows: [{ userId: anna, body: { text: "The safe's code is 4512" } }] });
+  await knex("chat_people").where({ conversation_id: plans.id }).update({ unread: true });
+  await knex("push_queue").insert(queuedNote(homeId, ben, plans.id, said));
+  await knex("chat_people").where({ conversation_id: plans.id, user_id: ben }).del();
+  assert.deepEqual(await sweep.sweepOnce(), swept(0));
+  assert.deepEqual([sent, await knex("push_queue").where({ workspace_id: homeId })], [[], []]);
+});

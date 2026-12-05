@@ -12,7 +12,7 @@ import { LIMITED_TYPES, PATTERN_TYPES, UNIQUE_TYPES, patternProblem } from "../s
 import { cleanValueOf } from "./validate.js";
 import { INDEXED_SLOTS, SLOTS } from "./schema.js";
 import { loadTables, toField } from "./tables.js";
-import { layerTableOf } from "./tableCatalog.js";
+import { LAYER_LINKS, layerTableOf } from "./tableCatalog.js";
 
 // Tables and fields of a home (D-35). Ids are permanent; keys (what the Builder writes) and labels
 // (what people see) can change. Nothing is deleted: tables and fields are marked obsolete.
@@ -55,14 +55,17 @@ export function keepOwnerField(field, table) {
 }
 
 /**
- * A field a layer keeps (D-252: an event's title and times, a contact's name and emails) is never removed or renamed, by
- * any app or person: the layer fills it, and every app built on the table reads it. Nor does it take checks of its own,
- * which would refuse what its provider sends and stop the layer's sync (`outcome`: what the refusal says can't happen).
+ * A field a layer keeps (D-252: an event's title and times, a contact's name and emails), or one linking a calendar or
+ * book or a record to one (tableCatalog.js LAYER_LINKS), is never removed or renamed, by any app or person: the layer
+ * fills it, and every app built on the table reads it; a link field gone and another of its name added would be one the
+ * layers' locks don't read. Nor does it take checks of its own, which would refuse what its provider sends and stop the
+ * layer's sync (`outcome`: what the refusal says can't happen).
  */
 export function keepLayerField(field, table, outcome = "can't be removed or renamed") {
   const kept = layerTableOf(table.key);
-  if (!kept?.managed.includes(field.key)) return;
-  const layer = kept.layer === "calendars" ? "calendar" : "contacts";
+  const linking = Object.hasOwn(LAYER_LINKS, table.key) ? LAYER_LINKS[table.key] : null;
+  if (!kept?.managed.includes(field.key) && !linking?.fields.includes(field.key)) return;
+  const layer = (kept?.layer ?? linking.layer) === "calendars" ? "calendar" : "contacts";
   throw new RegistryError(409, `${field.label} is kept by the ${layer} layer, so it ${outcome}.`, {
     code: "apps_field_layer_kept",
     params: { field: field.label, table: table.label }

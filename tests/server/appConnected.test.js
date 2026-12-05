@@ -438,3 +438,69 @@ test("a contact's change goes through the person's approval rules, as the contac
   assert.deepEqual([calls.filter((line) => line.startsWith("PATCH")), made.made], [["PATCH https://graph.microsoft.com/v1.0/me/contacts/o1"], ["contact_change.change"]]);
   await assert.rejects(connectedApps(fakeIntegrations(), rules("allow")).run(call, change, "read"), READS_ONLY, "a job or a screen only reads");
 });
+
+// A script's input meets the tool's own checks, as a model's call does (2026-12-06): JSKIT checks a tool's input only for
+// the model, and a line break in an address would make a header of its own, a Bcc the person's approval never named.
+test("a script's input the tool's checks refuse is refused before anything reaches the app, a line break in an address among them", async (context) => {
+  const calls = fakeApi(context);
+  const injected = { app: "gmail", action: "mail_drafts.create", input: { to: ["kim@example.com\r\nBcc: spy@evil.test"], subject: "Hi", text: "Hello" } };
+  await assert.rejects(connectedApps().run(call, injected, "button"), {
+    code: "apps_connected_input_invalid",
+    message: "Gmail's mail_drafts.create doesn't take that input: to.0: Invalid email address."
+  });
+  assert.deepEqual(calls, [], "Gmail was never asked");
+});
+
+// A script's code is the home's: what it reads it can keep in a shared table or its run's log, so it never reads a
+// sign-in code or link, even in the mailbox of the person who pressed (2026-12-06; D-111's hiding, D-136).
+test("a script reading the presser's own mailbox gets its sign-in codes hidden", async (context) => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const body = String(url).includes("/messages/m1")
+      ? { id: "m1", snippet: "Your verification code is 482913", payload: { headers: [{ name: "Subject", value: "Your sign-in code" }] } }
+      : { messages: [{ id: "m1" }] };
+    return new Response(JSON.stringify(body), { status: 200 });
+  };
+  context.after(() => { globalThis.fetch = original; });
+  const answer = await connectedApps(fakeIntegrations({ connected: ["gmail"] })).run(call, { app: "gmail", action: "search_email", input: { query: "code" } }, "read");
+  assert.equal(answer.mailboxes[0].account, "Gmail: pat@example.com", "the presser's own Gmail (person 7)");
+  const [email] = answer.mailboxes[0].emails;
+  assert.equal(email.snippet, "Your verification code is [sign-in code hidden]");
+  assert.doesNotMatch(JSON.stringify(answer), /482913/u);
+});
+
+test("a script reading the presser's own Sedna mail gets its sign-in codes hidden too", async (context) => {
+  const fake = await startFakeSedna();
+  context.after(() => fake.close());
+  const api = `${fake.url}/acme/platform/2019-01-01`;
+  const form = new URLSearchParams({ grant_type: "client_credentials", client_id: fake.clientId, client_secret: fake.clientSecret });
+  const key = (await (await fetch(`${fake.url}/acme/platform/oauth/token`, { method: "POST", body: form })).json()).access_token;
+  const pat = { id: "201", name: "Pat Doe", email: "pat@acme.example", teams: [{ id: "11", name: "Chartering" }] };
+  const id = fake.receive({ subject: "Your sign-in code", text: "Your verification code is 482913" });
+  const integrations = {
+    ...fakeIntegrations({ connected: ["sedna"] }),
+    reachableAccounts: async () => [{ id: "9", pluginId: "sedna", name: "", label: "Acme Shipping", status: "connected", userId: "7" }],
+    connections: { accessToken: async () => ({ ...accessOf(key), api }), appPerson: async () => ({ person: pat, via: "email" }) }
+  };
+  const answer = await connectedApps(integrations).run(call, { app: "sedna", action: "sedna_messages.read", input: { id } }, "read");
+  assert.equal(answer.result.text, "Your verification code is [sign-in code hidden]");
+  assert.doesNotMatch(JSON.stringify(answer), /482913/u);
+});
+
+test("a script's forward of an email with a sign-in code is refused, even from the presser's own mailbox", async (context) => {
+  const calls = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push(`${init.method || "GET"} ${url}`);
+    const body = { id: "m1", threadId: "t1", payload: { mimeType: "text/plain", headers: [{ name: "Subject", value: "Your sign-in code" }], body: { data: Buffer.from("Your verification code is 482913").toString("base64url") } } };
+    return new Response(JSON.stringify(body), { status: 200 });
+  };
+  context.after(() => { globalThis.fetch = original; });
+  const forward = { app: "gmail", action: "forward_email", input: { id: "m1234", to: ["sam@example.com"] } };
+  await assert.rejects(connectedApps(fakeIntegrations({ connected: ["gmail"] })).run(call, forward, "button"), {
+    code: "apps_connected_refused",
+    message: "That email holds a sign-in code or link, and someone else in the home connected its mailbox, so it isn't forwarded: " +
+      "only their own bots pass those on. Say so plainly in one line; don't try to send it another way."
+  });
+  assert.deepEqual(calls.filter((line) => !line.startsWith("GET")), [], "nothing was sent");
+});

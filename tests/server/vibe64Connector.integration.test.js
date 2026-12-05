@@ -338,44 +338,64 @@ test("a workspace's sign-in registration stays while an account uses it, and goe
   assert.deepEqual(fake.state.revoked, ["v64-refresh-1", "v64-refresh-2"], "each sign-in was withdrawn first, with the registration");
 });
 
-test("every app's stored actions read one registration an app, at 5 workspaces' registrations as at 500", async (context) => {
+test("a home's stored actions read one registration an app, its own workspaces' first, at 5 other workspaces' registrations as at 500", async (context) => {
   const { knex, serve, keys } = await setup(context);
   const integrations = serve();
+  const stamp = randomBytes(4).toString("hex");
   const tools = (n) => [{ id: `tool_${n}`, name: `Tool ${n}`, reads: true }];
-  const register = async (from, count) => {
-    const rows = Array.from({ length: count }, (_, index) => ({
-      plugin_id: `vibe64@stored${String(from + index).padStart(17, "0")}`,
-      redirect_uri: CALLBACK,
-      server: {},
-      client: {},
-      tools: JSON.stringify(tools(from + index))
-    }));
-    for (const row of rows) keys.add(row.plugin_id);
-    await knex("connector_apps").insert(rows);
+  const keyAt = (address) => registrationKey({ ...VIBE64, mcp: { ...VIBE64.mcp, url: address } });
+  const registration = (address, listed) => {
+    keys.add(keyAt(address));
+    return { plugin_id: keyAt(address), redirect_uri: CALLBACK, server: {}, client: {}, tools: JSON.stringify(listed) };
   };
+  // Other homes' workspaces, registered before this home's, each with actions of its own.
+  const others = async (from, count) => knex("connector_apps").insert(Array.from({ length: count }, (_, index) =>
+    registration(`https://other${from + index}-${stamp}.example/mcp`, tools(from + index))));
+  await others(0, 5);
+  // The home's two workspaces: one that never listed its actions, then one that did.
+  const [quiet, listing] = [`https://quiet-${stamp}.example/mcp`, `https://ours-${stamp}.example/mcp`];
+  await knex("connector_apps").insert([registration(quiet, []), registration(listing, tools("ours"))]);
+  const home = [{ pluginId: "vibe64", address: quiet }, { pluginId: "vibe64", address: listing }];
   const read = async () => {
     let stored = null;
     const queries = await queriesDuring(knex, async () => {
-      stored = await integrations.connections.storedConnectorActions({});
+      stored = await integrations.connections.storedConnectorActions({}, home);
     }, { matching: /connector_apps/u });
-    const rows = await rowsFrom(knex, "connector_apps", () => integrations.connections.storedConnectorActions({}));
+    const rows = await rowsFrom(knex, "connector_apps", () => integrations.connections.storedConnectorActions({}, home));
     return { queries, rows, vibe64: stored.get("vibe64") };
   };
-  // Workspaces that never listed their actions come first: an app's actions are the first registration's that has some.
-  await knex("connector_apps").insert({ plugin_id: "vibe64@stored-empty00000000", redirect_uri: CALLBACK, server: {}, client: {}, tools: "[]" });
-  keys.add("vibe64@stored-empty00000000");
-  await register(0, 5);
   const few = await read();
-  await register(5, 495);
+  await others(5, 495);
   const many = await read();
-  assert.deepEqual(few.vibe64, tools(0));
-  assert.deepEqual(many.vibe64, tools(0));
+  assert.deepEqual(few.vibe64, tools("ours"));
+  assert.deepEqual(many.vibe64, tools("ours"));
   assert.equal(many.queries, few.queries, "as many statements");
   assert.equal(many.rows, few.rows, "as many rows");
-  // Each app reached at one address has its one registration; of Vibe64's, one is read.
+  // Each app reached at one address has its one registration; of Vibe64's, the home's one is read.
   const plain = Number((await knex("connector_apps").whereNot("plugin_id", "like", "%@%").count("* as n").first()).n);
   assert.equal(few.rows, plain + 1, "one registration an app");
   assert.equal(few.queries, 1, "in one statement");
+  assert.equal((await integrations.connections.storedConnectorActions({}, [])).get("vibe64"), undefined, "a home with no workspace has none");
+});
+
+test("a home's Vibe64 switches are its own workspace's actions: another home's earlier registration never decides them, and an owner switches off one only theirs lists", async (context) => {
+  const { knex, fake, serve, as, connected, keys } = await setup(context);
+  const integrations = serve();
+  // Another home's workspace, registered first, listing an action of its own and lacking Vibe64's.
+  const elsewhere = `https://elsewhere-${randomBytes(4).toString("hex")}.example/mcp`;
+  const key = registrationKey({ ...VIBE64, mcp: { ...VIBE64.mcp, url: elsewhere } });
+  keys.add(key);
+  await knex("connector_apps").insert({ plugin_id: key, redirect_uri: CALLBACK, server: {}, client: {}, tools: JSON.stringify([{ id: "planted", name: "Planted", reads: true }]) });
+  await connected(integrations, fake);
+  const actions = async () => (await integrations.list(as)).plugins.find((plugin) => plugin.id === "vibe64").actions.map((action) => action.id);
+  const listed = await actions();
+  assert.ok(listed.includes("save_session"), "the home's workspace's actions");
+  assert.equal(listed.includes("planted"), false, "never another home's");
+  const switched = await integrations.switchAction("vibe64", "save_session", false, as);
+  assert.equal(switched.plugins.find((plugin) => plugin.id === "vibe64").actions.find((action) => action.id === "save_session").enabled, false);
+  await assert.rejects(integrations.switchAction("vibe64", "planted", false, as), {
+    statusCode: 404, code: "integrations_action_not_found", message: "That app has no such action."
+  });
 });
 
 test("an account keeps at most 30 watches, however many are asked for at once", async (context) => {

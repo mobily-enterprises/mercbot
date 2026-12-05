@@ -416,6 +416,17 @@ function spacing(index) {
   return sameTurn ? "same-turn" : "turn";
 }
 
+// A link from outside (a calendar event's page, a Drive file, an app's page) opens only a web address: one at any other
+// (javascript:, data:) would run in this page when pressed, so it shows its words with no link (security pass), as a
+// page's links (pageMessages.js) and a reply's (richText.js) do.
+function webLink(href) {
+  try {
+    return ["http:", "https:"].includes(new URL(String(href ?? "")).protocol) ? String(href) : "";
+  } catch {
+    return "";
+  }
+}
+
 const fileDay = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
 const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
 </script>
@@ -461,7 +472,7 @@ const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
         <v-icon v-else-if="message.body.icon === 'computer'" icon="$laptop" size="12" class="mb-timeline__event-icon" />
         {{ message.body.text }}
         <!-- A calendar change links to the event in its own app. -->
-        <a v-if="message.body.link" :href="message.body.link" target="_blank" rel="noopener" class="mb-timeline__event-link">
+        <a v-if="webLink(message.body.link)" :href="webLink(message.body.link)" target="_blank" rel="noopener" class="mb-timeline__event-link">
           <MercbotPluginLogo v-if="message.body.app" :plugin="message.body.app" :size="14" />
           {{ message.body.linkText || "Open" }}
         </a>
@@ -791,7 +802,8 @@ const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
       <ul v-else-if="message.kind === 'drive_files'" class="mb-drive-files" :aria-label="`Files in ${message.body.account}`">
         <li v-for="file in message.body.files" :key="file.id || file.link" class="mb-drive-files__row">
           <MercbotPluginLogo :plugin="message.body.app" :size="16" />
-          <a :href="file.link" target="_blank" rel="noopener" class="mb-drive-files__name">{{ file.name }}</a>
+          <a v-if="webLink(file.link)" :href="webLink(file.link)" target="_blank" rel="noopener" class="mb-drive-files__name">{{ file.name }}</a>
+          <span v-else class="mb-drive-files__name">{{ file.name }}</span>
           <span class="mb-drive-files__meta">{{ [file.kind, fileDate(file.modified)].filter(Boolean).join(" · ") }}</span>
         </li>
       </ul>

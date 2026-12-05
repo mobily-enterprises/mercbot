@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { feedIdOf } from "@local/apps/server/calendarSync";
-import { coveredTo, cutShort, eventsOfParts, overlaps, placeFrom, placeOf, spanFrom, toEvent, withZones } from "./caldavApps.js";
+import { coveredTo, cutShort, eventsOfParts, overlaps, placeFrom, placeOf, ruleBudget, spanFrom, toEvent, withZones } from "./caldavApps.js";
 import { ConnectedAppError, zoned } from "./connectedApps.js";
 
 // A calendar feed (ICS, plan item 12), read-only: the bots' calendar tools read it, and the calendar layer keeps its
@@ -92,23 +92,30 @@ function byUidOf(parts) {
 
 /**
  * Every event of the feed within `span`, each an event of its UID, all of the feed's series; at most FEED_MOST, the
- * span then ending before the first one left out.
+ * span then ending before the first one left out. Its repeating dates share one read's steps (`budget`, caldavApps.js).
  */
-function feedEvents(base, text, span) {
-  return withZones(text, (parts) => eventsWithin(base, byUidOf(parts), span));
+function feedEvents(base, text, span, budget = ruleBudget()) {
+  return withZones(text, (parts) => eventsWithin(base, byUidOf(parts), span, budget));
 }
 
-/** The events of a feed's parts by UID within `span` (feedEvents, above, with the feed's zones known), named by `base`. */
-function eventsWithin(base, byUid, span) {
+/**
+ * The events of a feed's parts by UID within `span` (feedEvents, above, with the feed's zones known), named by `base`.
+ * The feed is one series to the layer, so every event says one span: up to where the read is known whole, before the
+ * first event left out past FEED_MOST and no later than where any of its series stopped (a cap of dates or of steps).
+ */
+function eventsWithin(base, byUid, span, budget) {
   const events = [];
   for (const [uid, parts] of byUid) {
     const version = hashOf(parts.map((part) => part.toString()).join("\n"));
-    events.push(...eventsOfParts(`${base}#${encodeURIComponent(uid)}`, version, parts, span).map((event) => ({ ...event, series: base })));
+    events.push(...eventsOfParts(`${base}#${encodeURIComponent(uid)}`, version, parts, span, budget).map((event) => ({ ...event, series: base })));
   }
   const inSpan = events.filter((event) => overlaps(event, span)).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
-  if (inSpan.length <= FEED_MOST) return inSpan;
+  const kept = inSpan.slice(0, FEED_MOST);
   // Cut at the cap: the span ends just before the first event left out, so the layer never cancels it as gone.
-  return coveredTo(inSpan.slice(0, FEED_MOST), new Date(Date.parse(inSpan[FEED_MOST].start) - 1).toISOString());
+  const ends = [span.to, ...(inSpan.length > FEED_MOST ? [new Date(Date.parse(inSpan[FEED_MOST].start) - 1).toISOString()] : []),
+    ...(budget.coveredTo ? [budget.coveredTo] : [])].map((time) => Date.parse(time));
+  const to = Math.min(...ends);
+  return to < Date.parse(span.to) ? coveredTo(kept, new Date(to).toISOString()) : kept;
 }
 
 /** The feed as one calendar, which can only be read. */
@@ -129,8 +136,11 @@ export async function calendarChanges(key, { calendarId, syncToken = "" }) {
   const token = placeOf(hash);
   if (placeFrom(syncToken) === hash) return { expired: false, events: [], nextPageToken: "", syncToken: token };
   const span = spanFrom();
-  const events = feedEvents(base, text, span);
-  return { expired: false, events: events.length ? events : [{ id: base, cancelled: true, series: base, etag: "", span }], nextPageToken: "", syncToken: token };
+  const budget = ruleBudget();
+  const events = feedEvents(base, text, span, budget);
+  // A feed left with no events is its series removed; one whose read was cut short isn't known to have none.
+  const gone = !events.length && !budget.coveredTo;
+  return { expired: false, events: gone ? [{ id: base, cancelled: true, series: base, etag: "", span }] : events, nextPageToken: "", syncToken: token };
 }
 
 /** The feed's events between two local times, as the bots' calendar tools read Google's. */
@@ -139,10 +149,11 @@ export async function calendarEvents(key, { from, to, timeZone, q = "" }) {
   const span = { from: new Date(zoned(from, timeZone)).toISOString(), to: new Date(zoned(to, timeZone)).toISOString() };
   const words = String(q || "").toLowerCase();
   const calendar = { id: feedIdOf(key.api), name };
-  const read = feedEvents(calendar.id, text, span);
+  const budget = ruleBudget();
+  const read = feedEvents(calendar.id, text, span, budget);
   const found = read.filter((event) => !event.cancelled && (!words || `${event.title} ${event.description} ${event.location}`.toLowerCase().includes(words)));
   // A feed, or a series in it, cut at its most before the end of the span: the days after weren't read.
-  const incomplete = cutShort(read, span) ? { incomplete: true } : {};
+  const incomplete = cutShort(read, span) || budget.cut ? { incomplete: true } : {};
   const events = found.map((event) => shownEvent(calendar, event, timeZone));
   return { timeZone, events, ...(words ? { searched: true } : {}), ...incomplete };
 }
@@ -162,8 +173,10 @@ export async function eventOccurrences(key, { eventId, from, to, timeZone }) {
   const series = String(eventId).split("#").slice(0, 2).join("#");
   const span = { from: new Date(zoned(from, timeZone)).toISOString(), to: new Date(zoned(to, timeZone)).toISOString() };
   const base = baseOfEvent(key, eventId);
-  const events = feedEvents(base, text, span).filter((event) => event.id === series || event.id.startsWith(`${series}#`));
-  return { timeZone, events: events.map((event) => shownEvent({ id: base, name }, event, timeZone)) };
+  const budget = ruleBudget();
+  const events = feedEvents(base, text, span, budget).filter((event) => event.id === series || event.id.startsWith(`${series}#`));
+  const cut = budget.cut || cutShort(events, span) ? { incomplete: true } : {};
+  return { timeZone, events: events.map((event) => shownEvent({ id: base, name }, event, timeZone)), ...cut };
 }
 
 export async function addCalendarEvent() {

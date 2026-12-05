@@ -34,9 +34,40 @@ const isOccurrence = (eventId) => String(eventId).includes("#");
 const whenOf = (time) => (time.isDate ? time.toString().slice(0, 10) : time.toJSDate().toISOString());
 
 /** The events of one object (its iCalendar text): one event, or a repeating one's occurrences within `span`. */
-function eventsOf(href, etag, data, span) {
-  return withZones(data, (parts) => eventsOfParts(href, etag, parts, span));
+function eventsOf(href, etag, data, span, budget = ruleBudget()) {
+  return withZones(data, (parts) => eventsOfParts(href, etag, parts, span, budget));
 }
+
+/**
+ * How much working out of repeating dates one series, and one read of a calendar or feed, may do: each check of a date
+ * against its rule's parts, and each year a yearly rule looks through, is a step (2026-12-06, security pass). A person
+ * chooses the calendar or feed, and so its rules: ical.js looks for a rule's next date with no end, so one that can never
+ * come (every day of February the 30th) would hold the server for good, and thousands of rules started long ago would
+ * hold it for minutes. A series past its steps, or any once the read's are spent, is cut where it got to (the read then
+ * `cut`): the layer cancels nothing past that, and the bots' read says it ends early.
+ */
+const SERIES_STEPS = 10000;
+const READ_STEPS = 50000;
+/** A series' or a read's steps spent (thrown from within ical.js, caught by eventsOfParts). */
+class StepsSpent extends Error {}
+/** The read working out dates just now: it runs at once and awaits nothing (withZones), so no other read is counted in it. */
+let stepping = null;
+for (const name of ["check_contracting_rules", "expand_year_days"]) {
+  const original = ICAL.RecurIterator.prototype[name];
+  ICAL.RecurIterator.prototype[name] = function counted(...args) {
+    if (stepping) {
+      stepping.read -= 1;
+      stepping.series -= 1;
+      if (stepping.read < 0 || stepping.series < 0) throw new StepsSpent();
+    }
+    return original.apply(this, args);
+  };
+}
+/**
+ * One read's steps (READ_STEPS), shared by every series it works out; `cut` once a series was cut short of the span, and
+ * `coveredTo`, the earliest time a series stopped at (a cap of dates or of steps), "" while none did.
+ */
+export const ruleBudget = () => ({ read: READ_STEPS, series: 0, cut: false, coveredTo: "" });
 
 /**
  * An iCalendar text's events (VEVENTs), read by `read` with the text's own time zones known only meanwhile: ical.js
@@ -71,7 +102,7 @@ export function withZones(data, read) {
  * One event's parts (its master and the exceptions of its repeats, sharing a UID) as events: itself, or its occurrences
  * within `span`, each id'd by `href` and naming it as their series (an ICS feed's provider reads a feed's this way).
  */
-export function eventsOfParts(href, etag, parts, span) {
+export function eventsOfParts(href, etag, parts, span, budget = ruleBudget()) {
   const masterPart = parts.find((part) => !part.hasProperty("recurrence-id")) || parts[0];
   if (!masterPart) return [];
   const master = new ICAL.Event(masterPart);
@@ -92,14 +123,37 @@ export function eventsOfParts(href, etag, parts, span) {
   const from = Date.parse(span.from);
   const to = Date.parse(span.to);
   const found = [];
-  const walk = master.iterator(steppedFrom(master, from));
-  for (let next = walk.next(), steps = 0; next && steps < 5000 && found.length < SERIES_MOST; next = walk.next(), steps += 1) {
-    if (next.toJSDate().getTime() > to) break;
-    const details = master.getOccurrenceDetails(next);
-    if ((details.endDate || details.startDate).toJSDate().getTime() < from) continue;
-    found.push(shaped(`${href}#${details.recurrenceId.toString()}`, details.item, details.startDate, details.endDate));
+  // A date ending before the span is passed over without working out its details, unless one of the event's dates was
+  // moved (an exception), which could bring it into the span.
+  const moved = Object.keys(master.exceptions || {}).length > 0 || (master.rangeExceptions || []).length > 0;
+  const length = master.endDate ? master.endDate.toJSDate().getTime() - master.startDate.toJSDate().getTime() : 0;
+  // Whether the walk got past the span, or to the rule's end: otherwise a limit stopped it.
+  let whole = false;
+  budget.series = SERIES_STEPS;
+  stepping = budget;
+  try {
+    const walk = master.iterator(steppedFrom(master, from));
+    let next = walk.next();
+    for (let steps = 0; next && steps < 5000 && found.length < SERIES_MOST; next = walk.next(), steps += 1) {
+      const at = next.toJSDate().getTime();
+      if (at > to) break;
+      if (!moved && at + length < from) continue;
+      const details = master.getOccurrenceDetails(next);
+      if ((details.endDate || details.startDate).toJSDate().getTime() < from) continue;
+      found.push(shaped(`${href}#${details.recurrenceId.toString()}`, details.item, details.startDate, details.endDate));
+    }
+    whole = !next || next.toJSDate().getTime() > to;
+  } catch (error) {
+    if (!(error instanceof StepsSpent)) throw error;
+  } finally {
+    stepping = null;
   }
-  return found.length < SERIES_MOST ? found : coveredTo(found, found.at(-1).start);
+  if (whole) return found;
+  if (found.length < SERIES_MOST) budget.cut = true;
+  // Where the read is known to: the earliest a series of it got to (a feed is one series to the layer, icsApps.js).
+  const reached = found.length ? found.at(-1).start : span.from;
+  if (!budget.coveredTo || Date.parse(reached) < Date.parse(budget.coveredTo)) budget.coveredTo = reached;
+  return found.length ? coveredTo(found, reached) : [];
 }
 
 /** How long one step of a repeating rule is, for the rules whose step is always the same: a day, an hour, a minute. */
@@ -201,6 +255,7 @@ export async function calendarChanges(key, { calendarId, syncToken = "", pageTok
   const page = await syncPage(key, url, { syncToken: since, pageToken, size, own: (address) => own(key, address), service: "CalDAV" });
   if (page.expired) return { expired: true, events: [], nextPageToken: "", syncToken: "" };
   const span = spanFrom();
+  const budget = ruleBudget();
   const events = page.members.filter((member) => member.gone).map((member) => ({ id: member.href, cancelled: true, series: member.href, etag: "", span }));
   const wanted = page.members.filter((member) => !member.gone).map((member) => member.href);
   if (wanted.length) {
@@ -215,7 +270,7 @@ export async function calendarChanges(key, { calendarId, syncToken = "", pageTok
     for (const object of read) {
       const data = textOf(object.props?.calendarData);
       const href = own(key, object.href);
-      if (data) events.push(...unlessBroken(() => eventsOf(href, textOf(object.props?.getetag), data, span), []));
+      if (data) events.push(...unlessBroken(() => eventsOf(href, textOf(object.props?.getetag), data, span, budget), []));
     }
   }
   return { expired: false, events, nextPageToken: page.nextPageToken, syncToken: placeOf(page.syncToken) };
@@ -234,7 +289,7 @@ const spanOf = ({ from, to, timeZone }) => ({
 export const cutShort = (events, span) => events.some((event) => event.span && Date.parse(event.span.to) < Date.parse(span.to));
 
 /** A calendar's events within a span, as the bots' calendar tools read Google's, with its occurrences. */
-async function eventsBetween(key, calendar, span) {
+async function eventsBetween(key, calendar, span, budget) {
   const objects = await fetchCalendarObjects({
     calendar: { url: calendar.id },
     timeRange: { start: span.from, end: span.to },
@@ -243,7 +298,7 @@ async function eventsBetween(key, calendar, span) {
   });
   return objects.flatMap((object) => {
     const href = own(key, object.url);
-    return unlessBroken(() => eventsOf(href, object.etag, object.data, span), []);
+    return unlessBroken(() => eventsOf(href, object.etag, object.data, span, budget), []);
   })
     .filter((event) => !event.cancelled && overlaps(event, span));
 }
@@ -271,11 +326,12 @@ export async function calendarEvents(key, { from, to, timeZone, q = "" }) {
   const words = String(q || "").toLowerCase();
   const span = spanOf({ from, to, timeZone });
   const lists = await Promise.all(calendars.map(async (calendar) => {
-    const found = await eventsBetween(key, calendar, span).catch(() => null);
+    const budget = ruleBudget();
+    const found = await eventsBetween(key, calendar, span, budget).catch(() => null);
     if (!found) return { events: [], more: false, unread: calendar.name };
     const matching = words ? found.filter((event) => `${event.title} ${event.description} ${event.location}`.toLowerCase().includes(words)) : found;
     const events = matching.slice(0, SHOWN).map((event) => toEvent(calendar, event, timeZone));
-    return { events, more: matching.length > SHOWN || cutShort(found, span), unread: null };
+    return { events, more: matching.length > SHOWN || cutShort(found, span) || budget.cut, unread: null };
   }));
   const events = lists.flatMap((list) => list.events).sort((a, b) => String(a.start).localeCompare(String(b.start)));
   return { timeZone, events, ...(words ? { searched: true } : {}), ...calendarIncomplete(lists) };
@@ -297,8 +353,10 @@ export async function eventOccurrences(key, { calendarId, eventId, from, to, tim
   const object = await objectOf(key, seriesOf(eventId));
   if (!object) throw new ConnectedAppError("That event isn't in the calendar any more.");
   const span = spanOf({ from, to, timeZone });
-  const events = eventsOf(own(key, seriesOf(eventId)), object.etag, object.data, span).filter((event) => overlaps(event, span));
-  return { timeZone, events: events.map((event) => toEvent({ id: calendarId, name: "" }, event, timeZone)) };
+  const budget = ruleBudget();
+  const events = eventsOf(own(key, seriesOf(eventId)), object.etag, object.data, span, budget).filter((event) => overlaps(event, span));
+  const cut = budget.cut || cutShort(events, span) ? { incomplete: true } : {};
+  return { timeZone, events: events.map((event) => toEvent({ id: calendarId, name: "" }, event, timeZone)), ...cut };
 }
 
 /** An iCalendar moment in UTC, as a DTSTART or DTEND takes it. */

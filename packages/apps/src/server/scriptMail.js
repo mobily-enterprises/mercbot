@@ -13,6 +13,12 @@ export const MAIL_PROVIDERS = Object.freeze({ Gmail: "gmail", Outlook: "outlook"
 const MAIL_CALLS = 10;
 /** Gmail's labels that are a place mail is in, rather than a mark on it, besides the ones people make. */
 const GMAIL_PLACES = new Set(["INBOX"]);
+/**
+ * One email address, as the bots' mail tools take one: no space, line break or other character a mail's header could
+ * split on, so an address a script got from outside the home (a visitor's form, the mail it read) never adds a header of
+ * its own (a Bcc) to the draft. A script's call never passes through those tools' own input checks.
+ */
+const ADDRESS = /^[^\s\p{Cc}@<>()[\]\\,;:"]+@[^\s\p{Cc}@<>()[\]\\,;:"]+\.[^\s\p{Cc}@<>()[\]\\,;:"]+$/u;
 
 /** The answer of a tool, or its refusal thrown in its words. */
 function answered(answer) {
@@ -117,6 +123,10 @@ export function createScriptMail({ connectedApps }) {
       const app = providerOf(mailbox);
       const list = (value) => (Array.isArray(value) ? value : String(value || "").split(",")).map((entry) => String(entry).trim()).filter(Boolean);
       if (!list(to).length) throw new Error("a draft names who it's to: { to: [addresses], subject, text }");
+      const odd = [...list(to), ...list(cc)].find((address) => !ADDRESS.test(address));
+      if (odd !== undefined) {
+        throw new Error(`a draft's to and cc are email addresses, such as kim@example.com: ${JSON.stringify(odd.slice(0, 200))} isn't one`);
+      }
       if (app === "sedna") {
         const team = mailbox.id ? { team: String(mailbox.id) } : {};
         return run(app, "sedna_mail.save_draft", { to: list(to).join(", "), cc: list(cc).join(", "), subject: String(subject), text: String(text), ...team });

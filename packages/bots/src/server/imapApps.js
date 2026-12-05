@@ -1,5 +1,5 @@
 import { imapClient, mailProblem, mailSource, senderOf, smtpTransport } from "@local/account/mail-servers";
-import { ConnectedAppError, htmlWords } from "./connectedApps.js";
+import { ConnectedAppError, htmlWords, oneLineHeaders } from "./connectedApps.js";
 
 // An Email account's mailbox (any provider, plan item 14), answering what the mail tools ask of Gmail and Outlook
 // (mailTools.js MAIL): read and search over IMAP, send through the person's own mail server over SMTP with a copy in
@@ -183,8 +183,10 @@ async function readOne(client, id, textMax = TEXT_MAX) {
 }
 
 /** A message as raw MIME, from the account's address (beside its name, when it has one). */
-const composed = (settings, { to, cc = [], subject, text, inReplyTo, attachments = [] }) =>
-  mailSource({ from: senderOf(settings), to: list(to), cc: list(cc), subject: subject || "", text: text || "", inReplyTo: inReplyTo?.messageId || "", attachments });
+function composed(settings, { to, cc = [], subject, text, inReplyTo, attachments = [] }) {
+  oneLineHeaders({ to, cc, inReplyTo: inReplyTo?.messageId });
+  return mailSource({ from: senderOf(settings), to: list(to), cc: list(cc), subject: subject || "", text: text || "", inReplyTo: inReplyTo?.messageId || "", attachments });
+}
 
 /** A message sent through the account's SMTP, and kept in Sent where the server doesn't keep one itself. */
 async function sendRaw(client, settings, raw, { to, cc = [] }) {

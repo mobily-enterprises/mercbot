@@ -1,4 +1,5 @@
 import { passedOn } from "@jskit-ai/resource-runtime/server";
+import { managesHome } from "@local/account/manages-home";
 import { ConnectionError } from "./oauth.js";
 
 // Apps connected with API credentials an admin makes in the app (D-93), beside the sign-ins of oauth.js and the general
@@ -82,43 +83,93 @@ export function credentialsMissing(kind) {
 
 /** How many tests of typed credentials one account may make, and in how long (a test signs in for real). */
 const TESTS = Object.freeze({ most: 5, minutes: 10 });
+/**
+ * How many tries of a typed password one person may make, saves and Tests together, across every account and home of
+ * theirs, and in how long: each signs in to a server the person names, so they could be used to guess its passwords.
+ */
+const TRIES = Object.freeze({ most: 10, minutes: 10 });
 
 /** The search entries credential_tests' owns entry adds: `testedBefore`, the tests made before a time. */
 export const CREDENTIAL_TEST_FILTERS = Object.freeze({
   testedBefore: { type: "dateTime", actualField: "tested_at", filterOperator: "<" }
 });
 
+/** An app whose API credentials are the whole home's (D-93): its owners' and admins' to enter and test (403). */
+export function mustEnterHomeCredentials(plugin, options) {
+  if (!plugin.credentials?.home || managesHome(options?.context)) return;
+  throw new ConnectionError(403, `Only the home's owners and admins can enter ${plugin.name}'s credentials: they're the whole home's.`, {
+    code: "integrations_home_app_forbidden",
+    params: { app: plugin.name }
+  });
+}
+
+/**
+ * Takes one try of a typed password for `account` (a scoped read's) by the call's person: `what` is "test" (the Test
+ * button, also at most TESTS.most an account) or "save". Counted in credential_tests for every server alike (D-15),
+ * under the account's row lock and a lock on the person's tries in the window, then counted afresh, so two tries at
+ * once never both take the last one, on one account or two (with none in the window there's no row to lock: tries at
+ * that very moment on different accounts each count, far from the limit, and each route takes ten a minute from one
+ * address). The person's and the account's tries older than the window go as one is taken. Past a limit, 429
+ * `integrations_credentials_tests_limit`, saying when to try again; 404 once the account is gone.
+ * @param {{ accounts: { personOf: Function, withLockedAccount: Function }, tests: any, systemContext: (reason: string) => object }} parts
+ * @param {{ id: string }} account
+ * @param {"test" | "save"} what
+ * @param {object} options
+ */
+export async function takeTry({ accounts, tests, systemContext }, account, what, options) {
+  const person = String(accounts.personOf(options) ?? "");
+  if (!person) throw new Error("integrations: a typed password is tried by a signed-in person.");
+  const since = new Date(Date.now() - TRIES.minutes * 60000).toISOString();
+  const taken = await accounts.withLockedAccount(account, options, async (locked, txOptions) => {
+    if (!locked) return { gone: true };
+    const own = { ...passedOn(txOptions), returning: "none" };
+    const anyHome = { ...passedOn(txOptions), context: systemContext("count a person's tries of a typed password in every home") };
+    await tests.deleteWhere({ accountId: account.id, testedBefore: since }, own);
+    await tests.deleteWhere({ userId: person, testedBefore: since }, { ...anyHome, returning: "none" });
+    // A try at once on another of the person's accounts waits here until this one ends, then counts this one's row.
+    await tests.lockWhere({ userId: person }, anyHome);
+    if (what === "test") {
+      const [row] = await tests.aggregate({ measures: { made: { count: "*" } }, filters: { accountId: account.id, what: "test" } }, passedOn(txOptions));
+      if (Number(row?.made) >= TESTS.most) return { full: "account" };
+    }
+    // The person's tries in the window, oldest first: never more than TRIES.most, as the next is refused.
+    const { records } = await tests.query({ filters: { userId: person }, sort: ["testedAt"], fields: ["testedAt"], page: { size: TRIES.most } }, anyHome);
+    if (records.length >= TRIES.most) return { full: "person", oldest: records[0].testedAt };
+    await tests.createMany([{ accountId: account.id, userId: person, what }], own);
+    return { taken: true };
+  });
+  if (taken.gone) throw new ConnectionError(404, "Account not found.", { code: "integrations_account_not_found" });
+  if (taken.full === "account") {
+    throw new ConnectionError(429, `That's ${TESTS.most} tests in ${TESTS.minutes} minutes: wait a few minutes before testing again.`, { code: "integrations_credentials_tests_limit" });
+  }
+  if (taken.full === "person") {
+    const wait = Math.max(1, Math.ceil((new Date(taken.oldest).getTime() + TRIES.minutes * 60000 - Date.now()) / 60000));
+    throw new ConnectionError(429, `That's ${TRIES.most} tries of a typed password in ${TRIES.minutes} minutes: try again in ${wait} minute${wait === 1 ? "" : "s"}.`, {
+      code: "integrations_credentials_tests_limit",
+      params: { most: TRIES.most, minutes: TRIES.minutes, wait }
+    });
+  }
+}
+
 /**
  * A test of typed credentials for an account its caller may change (the Test button, plan item 14): the kind's own
- * test, step by step, with nothing saved. At most TESTS.most an account in TESTS.minutes, counted in credential_tests for
- * every server alike (D-15), as a test signs in to the person's servers and could be used to try passwords: the count
- * is taken under the account's row lock, so two tests at once never both take the last one, and the account's tests
- * older than the window go as it's taken.
- * @param {{ accounts: { manageableAccount: Function, withLockedAccount: Function }, pluginOf: (id: string) => object,
- *   credentialKinds: Record<string, object>, tests: any }} parts `tests`: the credential_tests handle
+ * test, step by step, with nothing saved; a home's own credentials (D-93) by its owners and admins only. A test signs in
+ * to the person's servers and could be used to try passwords, so it takes a try (takeTry): at most TESTS.most an account
+ * and TRIES.most a person, saves included, in ten minutes.
+ * @param {{ accounts: { manageableAccount: Function, withLockedAccount: Function, personOf: Function },
+ *   pluginOf: (id: string) => object, credentialKinds: Record<string, object>, tests: any,
+ *   systemContext: (reason: string) => object }} parts `tests`: the credential_tests handle
  * @param {string} accountId
  * @param {Record<string, unknown>} body the form's values
  * @param {object} options
  */
-export async function testCredentials({ accounts, pluginOf, credentialKinds, tests }, accountId, body, options) {
+export async function testCredentials({ accounts, pluginOf, credentialKinds, tests, systemContext }, accountId, body, options) {
   const account = await accounts.manageableAccount(accountId, options);
   const plugin = pluginOf(account.pluginId);
   const kind = credentialKind(plugin, credentialKinds);
+  mustEnterHomeCredentials(plugin, options);
   if (!kind.test) throw new ConnectionError(409, `${plugin.name} has no test: save the credentials to check them.`, { code: "integrations_credentials_untestable" });
   const values = kind.normalize(credentialValues(plugin, body));
-  const since = new Date(Date.now() - TESTS.minutes * 60000).toISOString();
-  const taken = await accounts.withLockedAccount(account, options, async (locked, txOptions) => {
-    if (!locked) return null;
-    const own = { ...passedOn(txOptions), returning: "none" };
-    await tests.deleteWhere({ accountId: account.id, testedBefore: since }, own);
-    const [row] = await tests.aggregate({ measures: { made: { count: "*" } }, filters: { accountId: account.id } }, passedOn(txOptions));
-    if (Number(row?.made) >= TESTS.most) return false;
-    await tests.createMany([{ accountId: account.id }], own);
-    return true;
-  });
-  if (taken === null) throw new ConnectionError(404, "Account not found.", { code: "integrations_account_not_found" });
-  if (!taken) {
-    throw new ConnectionError(429, `That's ${TESTS.most} tests in ${TESTS.minutes} minutes: wait a few minutes before testing again.`, { code: "integrations_credentials_tests_limit" });
-  }
+  await takeTry({ accounts, tests, systemContext }, account, "test", options);
   return kind.test(values);
 }

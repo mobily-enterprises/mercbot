@@ -347,6 +347,34 @@ test("the Calendar app links the home's calendars and changes a linked event in 
     }
   });
 
+  // What links a calendar, or an event to one, is kept as the layer's fields: removed or renamed, a field of the same
+  // name added after would be one the lock doesn't read, and a member could set who the layer acts as (the security pass).
+  await context.test("what links a calendar or an event to one can't be removed or renamed, by a member or an owner", async () => {
+    const bo = await asMember(home, cleanup, "Fay");
+    const fieldOf = (tableKey, key) => tables.find((table) => table.key === tableKey).fields.find((field) => field.key === key);
+    for (const [tableKey, key, label] of [["calendars", "provider", "Kept in"], ["calendars", "linked_by", "Linked by"], ["calendars", "page_cursor", "Page position"], ["calendar_events", "external_id", "Id in its calendar"]]) {
+      const words = `${label} is kept by the calendar layer, so it can't be removed or renamed.`;
+      await assert.rejects(apps.removeField(bo.actor, fieldOf(tableKey, key).id, bo.options), { statusCode: 409, code: "apps_field_layer_kept", message: words }, key);
+      await assert.rejects(home.apps.registry.renameField(ctx.actor, fieldOf(tableKey, key).id, { key: `${key}_old` }, home.options), {
+        statusCode: 409, code: "apps_field_layer_kept", message: words
+      }, key);
+    }
+  });
+
+  // Where a linked calendar's reading stands and its notices' channel go to its provider as the linker; for Outlook they
+  // are Graph addresses, which set by hand would read the linker's other calendars into the home (the security pass).
+  await context.test("a linked calendar's place in reading it and its notices' channel change only through the layer, from a form too", async () => {
+    const bo = await asMember(home, cleanup, "Dee");
+    for (const values of [{ page_cursor: "/events" }, { cursor: "m11~/calendars/private/calendarView/delta" }, { channel_id: "another" }, { channel_resource: "x" }]) {
+      await assert.rejects(gate.update(bo, "calendars", family, values), {
+        statusCode: 409,
+        code: "apps_layer_locked",
+        message: "This calendar is linked to Google Calendar: it's linked, unlinked and kept by the calendar layer (a Calendars part, or ask Planner), " +
+          "so its account, its id there, who linked it and its events' links aren't changed by hand."
+      }, JSON.stringify(values));
+    }
+  });
+
   // What links a calendar is the layer's (the review, 5 Dec 2026): who linked it is whose account the layer reads and
   // writes as, so no one may set it, or its account, id or provider, by hand.
   await context.test("a linked calendar's account, id, provider and linker change only through the layer; its name and colour freely", async () => {
@@ -526,6 +554,25 @@ test("the Calendar app links the home's calendars and changes a linked event in 
     assert.deepEqual((await all("events")).filter((event) => event.title.startsWith("Swim")).map((event) => event.title), ["Swim at 4"]);
   });
 
+  // Only the person who linked a calendar, or the home's owners and admins, unlink it or choose it for new events (the
+  // person's rule, 6 Dec 2026); a member's part asks it by id and is refused, an admin's choice is made.
+  await context.test("a member's Calendars part can't unlink a calendar someone else linked, nor choose it for new events; an admin's can", async () => {
+    const eve = await asMember(home, cleanup, "Eve");
+    const asked = (role) => {
+      const browser = home.browser({ member: { userId: eve.actor.id, workspace: home.workspace, role, permissions: role === "admin" ? ["workspace.settings.update"] : [] } });
+      return (op, input) => browser("POST", `/api/w/${home.workspace.slug}/apps/${app.slug}/calendars`, { screen: "calendars", path: "content/0", op, input });
+    };
+    const words = "This calendar is linked to Google Calendar by someone else: only they, or the home's owners and admins, unlink it or " +
+      "change whether the home's new events go to it.";
+    for (const [op, input] of [["unlink", { id: family }], ["newEvents", { id: family }]]) {
+      const answer = await asked("member")(op, input);
+      assert.deepEqual([answer.status, answer.body.code, answer.body.error], [403, "apps_layer_not_yours", words], op);
+    }
+    assert.deepEqual([(await read("calendars", family)).provider, (await read("calendars", family)).new_events ?? false], ["Google", false]);
+    assert.deepEqual((await asked("admin")("newEvents", { id: family })).body, { newEvents: family });
+    assert.deepEqual((await asked("admin")("newEvents", { id: "" })).body, { newEvents: null });
+  });
+
   await context.test("unlinking a calendar keeps its events, which then change freely as the home's own", async () => {
     assert.equal(await part("unlink", { id: family }), true);
     const calendar = await read("calendars", family);
@@ -601,22 +648,16 @@ test("an app on the old Calendar takes the new one: its calendars and its events
 // them), puts every linked calendar not on it yet on it, as whoever linked it, else as the home's owner (everything
 // linked is the home's; the old Calendar kept no one), and its turn brings it up to date from the place it kept, with no
 // app's job.
-test("a calendar an old Calendar's update moved over is kept current by the platform's turn, with no app's job", async (context) => {
+test("a calendar an old Calendar's update moved over goes on the platform's schedule as no one's: its turn asks for it to be linked again, using no account", async (context) => {
   const { home, ctx, takeUpdate, knex } = await oldTemplateApp(context, { key: "calendar", slug: "calendar-adopted", before: BEFORE });
   const { gate } = home.apps;
+  // The old app's own calendars were any member's to edit, so the account and id a copy names are no one's word: the
+  // platform keeps it on its schedule as no one's, and no account is used until someone links it (the person's rule,
+  // 6 Dec 2026).
   await gate.create(ctx, "cal_calendars", { name: "Family", source: "Google", account: "pat@example.com", external_id: "family@group", sync_token: "t9", events_in: 0 });
   assert.deepEqual(await takeUpdate(), { updated: true, forked: false });
   const asked = [];
-  const google = {
-    async run(call, request) {
-      asked.push({ app: request.app, account: request.account, ...request.input });
-      if (request.input.action === "watch") return { channelId: request.input.channelId, resourceId: "res-1", ends: FAR };
-      if (request.input.action === "changes") {
-        return { expired: false, events: [{ id: "g-9", etag: "1", title: "Swim", start: "2030-03-04T15:00:00Z", end: "2030-03-04T16:00:00Z", cancelled: false, description: "" }], nextPageToken: "", syncToken: "t10" };
-      }
-      return { stopped: true };
-    }
-  };
+  const google = { run: async (_call, request) => (asked.push(request), { error: "no account should be asked" }) };
   const { resources, registry, gate: raw, systemContext } = appsParts(home, { trustMs: Infinity });
   const homes = { findById: async (id) => ({ ownerUserId: String((await knex("workspaces").where({ id }).first()).owner_user_id) }) };
   const schedule = createLayerSchedule({ resources, gate: raw, registry, connected: () => google, systemContext, homes, webhooks: { seal: () => "seal-seal-seal-seal-seal", base: () => "https://copy.test" } });
@@ -624,11 +665,15 @@ test("a calendar an old Calendar's update moved over is kept current by the plat
   await knex("layer_homes").insert({ workspace_id: home.workspaceId }).onConflict("workspace_id").ignore();
   await schedule.runDue();
   const link = await knex("layer_links").where({ workspace_id: home.workspaceId }).first();
-  assert.deepEqual([link?.kind, String(link?.linked_by_user_id)], ["calendars", home.userId], "on the schedule, as the home's owner");
-  assert.deepEqual(asked.filter((entry) => entry.action === "changes").map((entry) => [entry.app, entry.account, entry.calendarId, entry.syncToken]), [
-    ["google-calendar", "pat@example.com", "family@group", "t9"]
-  ], "read from the place it kept");
-  const titleId = (await registry.loadTables(home.options)).find((table) => table.key === "events").fields.find((field) => field.key === "title").id;
-  const titles = (await gate.read(ctx, "events", { page: { size: 50, number: 1 } })).records.map((record) => record[titleId]);
-  assert.deepEqual(titles, ["Swim"], "its event came in, with no app's job run");
+  assert.deepEqual([link?.kind, link?.linked_by_user_id ?? null], ["calendars", null], "on the schedule, as no one's");
+  assert.deepEqual(asked, []);
+  const tables = await registry.loadTables(home.options);
+  const fieldsOf = (key) => tables.find((table) => table.key === key).fields;
+  const [calendar] = (await gate.read(ctx, "calendars", { page: { size: 5, number: 1 } })).records;
+  const value = (key) => calendar[fieldsOf("calendars").find((field) => field.key === key).id];
+  assert.deepEqual([value("problem"), value("live_problem")], [
+    "Syncing with Google failed: no one is kept as the person who linked it: link it again. It's tried again every 15 minutes.",
+    "Google won't send changes, so they come in every 15 minutes, and it's asked again within the hour: no one is kept as the person who linked it: link it again."
+  ], "what the Calendars part shows on its row");
+  assert.equal((await gate.read(ctx, "events", { page: { size: 50, number: 1 } })).records.length, 0, "nothing read in");
 });

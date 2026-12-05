@@ -117,11 +117,15 @@ describe("an address a screen draws inside a phone app (D-251)", () => {
     expect(shown).toEqual([`${SERVER}/api/w/rossi/pages/7/view/41?sig=abc`, "https://pages.example/p/41?sig=abc"]);
   });
 
-  it("draws a template's app logos from the app's server, and a logo the app has its own picture for as it is", async () => {
-    const template = { instructions: "", skills: [], routines: [], apps: [{ id: "gmail", name: "Gmail" }, { id: "notion", name: "Notion", logoImage: "data:image/png;base64,AAAA" }] };
+  it("draws a template's app logos from the app's server, its own picture too (catalogue.js gives it as a path), and a picture in the page as it is", async () => {
+    const template = { instructions: "", skills: [], routines: [], apps: [
+      { id: "gmail", name: "Gmail" },
+      { id: "notion", name: "Notion", logoImage: "/api/plugins/notion/logo.png" },
+      { id: "kept", name: "Kept", logoImage: "data:image/png;base64,AAAA" }
+    ] };
     const { html } = await rendered(TemplateContents, { template, all: true });
     expect([...html.matchAll(/<img src="([^"]*)"/gu)].map(([, src]) => src)).toEqual([
-      `${SERVER}/api/plugins/gmail/logo.svg?tile=1`, "data:image/png;base64,AAAA"
+      `${SERVER}/api/plugins/gmail/logo.svg?tile=1`, `${SERVER}/api/plugins/notion/logo.png`, "data:image/png;base64,AAAA"
     ]);
   });
 });

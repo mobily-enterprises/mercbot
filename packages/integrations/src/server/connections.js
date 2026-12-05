@@ -10,11 +10,10 @@ import { createAppPeople } from "./appPeople.js";
 import { createAppRequests } from "./appRequests.js";
 import { createGithubAccess } from "./githubAccess.js";
 import { createGithubApp, githubAppSettings, signedInThroughApp } from "./githubApp.js";
-import { credentialKind, credentialValues, credentialsMissing, credentialsOnly } from "./credentials.js";
+import { credentialKind, credentialValues, credentialsMissing, credentialsOnly, mustEnterHomeCredentials, takeTry } from "./credentials.js";
 import { ConnectionError, PROVIDERS, callbackUrl, createOAuth, credentials, fresh, publicUrl } from "./oauth.js";
 import { SIGN_IN_MINUTES, newBinding, sameBrowser } from "./signInBinding.js";
 import { createTokenRenewal, ranOut } from "./tokenRenewal.js";
-import { managesHome } from "@local/account/manages-home";
 
 // A sign-in to an app that hosts its own connection point (D-34), in oauth_states.provider.
 const CONNECTOR = "connector";
@@ -345,7 +344,9 @@ export function createConnections({
    * Saves an account's API credentials, entered in Connect apps by someone who may change it; credentials that are the
    * whole home's (D-93), only by its owners and admins. Nothing is saved until the app has taken them: a key is made,
    * and the kind's check reads who they belong to (the account's label) and matches the home's people to the app's
-   * users by address. Answers the label and who was matched; the others pick themselves (appPeople.js).
+   * users by address. Answers the label and who was matched; the others pick themselves (appPeople.js). A kind that signs
+   * in with a typed password (`signsIn`: Email, CalDAV, CardDAV) takes a try first, as the Test does (credentials.js
+   * takeTry), so saving is never a way round its limit.
    * @param {string} accountId
    * @param {Record<string, unknown>} body the form's values, by field id
    * @param {object} options
@@ -354,13 +355,9 @@ export function createConnections({
     const account = await accounts.manageableAccount(accountId, options);
     const plugin = pluginOf(account.pluginId);
     const kind = credentialKind(plugin, credentialKinds);
-    if (plugin.credentials.home && !managesHome(options.context)) {
-      throw new ConnectionError(403, `Only the home's owners and admins can enter ${plugin.name}'s credentials: they're the whole home's.`, {
-        code: "integrations_home_app_forbidden",
-        params: { app: plugin.name }
-      });
-    }
+    mustEnterHomeCredentials(plugin, options);
     const values = kind.normalize(credentialValues(plugin, body));
+    if (kind.signsIn) await takeTry({ accounts, tests: resources.credentialTests, systemContext }, account, "save", options);
     const minted = await kind.mint(values);
     const access = { token: minted.access, fetch: accountFetch(account, plugin) };
     const checked = await kind.check({ values, access, people: await homePeople(options) });

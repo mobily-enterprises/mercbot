@@ -1,5 +1,6 @@
 import { CALENDAR_PROVIDERS, LINKED, createCalendarSync } from "./calendarSync.js";
 import { homeIdOf } from "./callOptions.js";
+import { keeperChooses, keeperUnlinks } from "./layerLocks.js";
 
 // The calendar layer for apps' scripts (D-246): `calendars.available()`, `link({ provider, account, id, name, colour })`,
 // `unlink(id)`, `sync(id)`, `newEvents(id)` (the calendar new events go to, D-253), `change(eventId, values)`,
@@ -75,13 +76,21 @@ export function createScriptCalendars({ connectedApps, webhooks, schedule }) {
         });
         return { id: calendar.id, ...read };
       }
-      if (name === "unlink") return layer.unlink(String(first));
+      // A linked calendar is unlinked, or chosen for new events, by the run's person when they linked it or manage the
+      // home (layerLocks.js checkKeeper), checked before anything changes.
+      if (name === "unlink") {
+        await keeperUnlinks(await personOfRun(ctx, row), "calendars", records, first);
+        return layer.unlink(String(first));
+      }
       if (name === "sync") return layer.sync(String(first), BUDGET[row.kind] || BUDGET.action);
       if (name === "change") return layer.changeEvent(String(first), second || {});
       if (name === "remove") return layer.removeEvent(String(first));
       if (name === "takeNotices") return layer.takeNotices(Array.isArray(first) ? first : []);
       if (name === "catchUp") return layer.catchUp({ most: CATCH_UP_MOST });
-      if (name === "newEvents") return layer.chooseNewEvents(first ? String(first) : "");
+      if (name === "newEvents") {
+        await keeperChooses(await personOfRun(ctx, row), "calendars", records, first ? String(first) : "");
+        return layer.chooseNewEvents(first ? String(first) : "");
+      }
       throw new Error(`calendars.${name} isn't available here`);
     };
   }

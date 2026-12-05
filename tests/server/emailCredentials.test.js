@@ -198,6 +198,25 @@ test("only an app with a test can be tested: another is refused before any test 
   });
 });
 
+test("a home's own credentials are tested only by its owners and admins: a member is refused before anything is counted or reached", async () => {
+  const { kind, used } = servers();
+  const parts = {
+    // The member added it before an owner made it the home's: they may change it, but its credentials are the home's.
+    accounts: { manageableAccount: async (id) => ({ id, pluginId: "email" }) },
+    pluginOf: (id) => ({ id, name: "Email", credentials: { kind: id, home: true, fields: [{ id: "address", label: "Email address" }, { id: "password", label: "App password" }] } }),
+    credentialKinds: { email: kind },
+    // Never reached: refused before any test is counted.
+    tests: null
+  };
+  const member = { context: { permissions: [] } };
+  await assert.rejects(testCredentials(parts, "7", typed(), member), {
+    statusCode: 403,
+    code: "integrations_home_app_forbidden",
+    message: "Only the home's owners and admins can enter Email's credentials: they're the whole home's."
+  });
+  assert.deepEqual([used.imap.length, used.smtp.length], [0, 0], "no server was reached");
+});
+
 test("only someone who may change an account tests it: anyone else is refused before a server is reached", async () => {
   const { kind, used } = servers();
   const refused = Object.assign(new Error("Only the person who added this account and the home's owners and admins can change it."), {

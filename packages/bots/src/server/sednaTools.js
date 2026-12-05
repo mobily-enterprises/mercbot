@@ -23,6 +23,7 @@ import {
   recentMessages
 } from "./sednaApi.js";
 import { JOB_TYPES, ownDraft, ownTeam, recipients, replyBasis } from "./sednaChanges.js";
+import { hiddenInEmail } from "./signInSecrets.js";
 import { inputOnce } from "./toolInputs.js";
 
 // The home's Sedna (D-93, D-94), used for the person who asks, in any chat (D15, R4): only what their own Sedna user's
@@ -172,6 +173,14 @@ export function buildSednaTools({
     return value;
   };
 
+  /** Every email in a read (its subject, snippet and text, at any depth) with sign-in codes and links hidden. */
+  const withoutSignIns = (value) => {
+    if (Array.isArray(value)) return value.map(withoutSignIns);
+    if (!value || typeof value !== "object") return value;
+    const shown = hiddenInEmail(value);
+    return Object.fromEntries(Object.entries(shown).map(([name, entry]) => [name, ["subject", "snippet", "text"].includes(name) ? entry : withoutSignIns(entry)]));
+  };
+
   /** Sedna used for the person, through one switch; a key Sedna refused is made again once (sednaApi.js), then reported. */
   async function using(switchId, work) {
     const app = appFor(switchId);
@@ -222,13 +231,14 @@ export function buildSednaTools({
 
   /**
    * A read: its answer, with Sedna's text marked as information. It reads as the person's own Sedna user, only what
-   * their own teams see, so nothing in it is hidden as another person's mail is (D-111).
+   * their own teams see, so nothing in it is hidden as another person's mail is (D-111); but an app's script never reads
+   * a sign-in code or link in any mailbox (appConnected.js `script`, 2026-12-06), as its code is the home's.
    */
   async function run(toolId, action, read) {
     try {
       const result = await using(`${toolId}.${action}`, read);
       attempted.push(toolId);
-      return { result: guarded(result) };
+      return { result: guarded(appFor(`${toolId}.${action}`).script ? withoutSignIns(result) : result) };
     } catch (error) {
       return failed(error);
     }

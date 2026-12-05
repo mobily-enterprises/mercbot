@@ -376,13 +376,17 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
     return book && LINKED_BOOKS.includes(book.provider) ? book : null;
   }
 
-  /** The linked address book new contacts go to (one for the home), or none when `bookId` is empty. */
+  /**
+   * The linked address book new contacts go to (one for the home), or none when `bookId` is empty; one that isn't a linked
+   * book changes nothing. Who may choose is the caller's to check (scriptAddressBooks.js, layerLocks.js `keeperChooses`).
+   */
   async function chooseNewContacts(bookId) {
     const chosen = await rec("list", "address_books", { where: "=new_contacts == params.yes", params: { yes: true }, limit: 100 });
-    for (const book of chosen) if (String(book.id) !== String(bookId)) await rec("update", "address_books", book.id, { new_contacts: false });
-    if (!bookId) return { newContacts: null };
-    const book = await rec("get", "address_books", String(bookId));
-    if (!book || !LINKED_BOOKS.includes(book.provider)) throw new Error("new contacts go to a linked address book");
+    const book = bookId ? await rec("get", "address_books", String(bookId)) : null;
+    if (bookId && (!book || !LINKED_BOOKS.includes(book.provider))) throw new Error("new contacts go to a linked address book");
+    const leaving = chosen.filter((entry) => String(entry.id) !== String(bookId));
+    for (const each of leaving) await rec("update", "address_books", each.id, { new_contacts: false });
+    if (!book) return { newContacts: null };
     await rec("update", "address_books", book.id, { new_contacts: true });
     return { newContacts: book.id };
   }

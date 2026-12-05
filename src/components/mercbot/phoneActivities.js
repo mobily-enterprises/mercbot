@@ -1,8 +1,11 @@
+import { addSignOutStep } from "@jskit-ai/auth-web/client/runtime/useSignOut";
+
 // The phone app's Live Activity for a long piece of a bot's work (iOS's Lock Screen and Dynamic Island): once a bot has
 // worked in a chat for a minute, the chat's name and the bot's step show there, follow each new step, and end with the
 // work. To a person who hides message text (Settings → Notifications, Show message text) the Lock Screen shows only the
-// chat's name and that it's working, as their notifications show only who they're from. JSKIT's mobile.liveActivities
-// does it, configured by the main client provider; on the web and on Android there is none and these do nothing.
+// chat's name and that it's working, as their notifications show only who they're from. Signing out ends every one,
+// its last words naming no chat. JSKIT's mobile.liveActivities does it, configured by the main client provider; on the
+// web and on Android there is none and these do nothing.
 
 /** How long a bot works in a chat before its work shows as a Live Activity. */
 export const LONG_WORK_MS = 60_000;
@@ -31,6 +34,10 @@ let activities = null;
 const following = new Map();
 // readable-check: allow module-state - shared resource: the look under way, which the next one waits for
 let looking = Promise.resolve();
+// readable-check: allow module-state - shared resource: the sign-out step this page added, released when the activities change
+let releaseSignOut = () => {};
+/** What an activity ended at sign-out says, on a Lock Screen the next person may see. */
+const SIGNED_OUT = Object.freeze({ title: "Mercbot", step: "Signed out" });
 
 /**
  * Takes the app's Live Activities (JSKIT's mobile.liveActivities), inside a phone app only, and ends every activity a
@@ -41,6 +48,22 @@ export function configurePhoneActivities(liveActivities) {
   activities = liveActivities?.available ? liveActivities : null;
   following.clear();
   if (activities) looking = endLeftOver(activities).catch(() => {});
+  releaseSignOut();
+  releaseSignOut = activities ? addSignOutStep(endAtSignOut) : () => {};
+}
+
+/**
+ * The sign-out step, after the look under way: every running activity ends, saying only that Mercbot signed out, and
+ * none is followed. One the phone refuses doesn't stop the sign-out, and is logged.
+ */
+function endAtSignOut() {
+  const ending = looking.then(async () => {
+    following.clear();
+    if (!activities) return;
+    for (const running of await activities.list()) await activities.end(running.id, SIGNED_OUT);
+  });
+  looking = ending.catch((error) => console.warn("The phone's Live Activities couldn't be ended at sign-out.", error));
+  return looking;
 }
 
 async function endLeftOver(liveActivities) {

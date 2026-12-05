@@ -19,8 +19,15 @@ assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match 
 const FIELDS = [{ id: "address", label: "Email address" }, { id: "password", label: "App password" }];
 const PLUGINS = {
   email: { id: "email", name: "Email", credentials: { kind: "email", home: false, fields: FIELDS } },
-  "ics-feed": { id: "ics-feed", name: "Calendar feed", credentials: { kind: "ics", home: false, fields: [{ id: "link", label: "Calendar link" }] } }
+  "ics-feed": { id: "ics-feed", name: "Calendar feed", credentials: { kind: "ics", home: false, fields: [{ id: "link", label: "Calendar link" }] } },
+  caldav: { id: "caldav", name: "CalDAV", credentials: { kind: "caldav", home: false, fields: [{ id: "server", label: "Server" }, { id: "password", label: "App password" }] } }
 };
+/** The refusal past a person's tries of a typed password, `minutes` before the oldest leaves the window. */
+const TRIES_FULL = (minutes) => ({
+  statusCode: 429,
+  code: "integrations_credentials_tests_limit",
+  message: `That's 10 tries of a typed password in 10 minutes: try again in ${minutes} minute${minutes === 1 ? "" : "s"}.`
+});
 const LONG_NAME = `Club calendar ${"x".repeat(300)}`;
 
 /** A home of its own with its owner and an account of each app, and what a server builds on them; all gone after. */
@@ -34,18 +41,25 @@ async function setup(context) {
   const [home] = await knex("workspaces").insert({ slug: `tc-${stamp}`, name: "Typed", owner_user_id: ownerId, is_personal: false }).returning("id");
   const homeId = String(home.id);
   await knex("workspace_memberships").insert({ workspace_id: homeId, user_id: ownerId, role_sid: "owner", status: "active" });
-  const [email, feed] = await knex("plugin_accounts").insert([
+  // Another home of the same person, with an Email account of its own.
+  const [other] = await knex("workspaces").insert({ slug: `tc2-${stamp}`, name: "Typed 2", owner_user_id: ownerId, is_personal: false }).returning("id");
+  const otherHomeId = String(other.id);
+  await knex("workspace_memberships").insert({ workspace_id: otherHomeId, user_id: ownerId, role_sid: "owner", status: "active" });
+  const [email, feed, dav, elsewhere] = await knex("plugin_accounts").insert([
     { user_id: ownerId, workspace_id: homeId, plugin_id: "email", name: "" },
-    { user_id: ownerId, workspace_id: homeId, plugin_id: "ics-feed", name: "" }
+    { user_id: ownerId, workspace_id: homeId, plugin_id: "ics-feed", name: "" },
+    { user_id: ownerId, workspace_id: homeId, plugin_id: "caldav", name: "" },
+    { user_id: ownerId, workspace_id: otherHomeId, plugin_id: "email", name: "" }
   ]).returning("id");
   context.after(async () => {
-    await knex("workspaces").where({ id: homeId }).del();
+    await knex("workspaces").whereIn("id", [homeId, otherHomeId]).del();
     await knex("users").where({ id: ownerId }).del();
     await knex.destroy();
   });
   const { profiles, memberships, features } = await ownedHandles(knex, context, { "mercbot.integrations": INTEGRATIONS_OWNS });
   const { resources, systemContext } = features["mercbot.integrations"];
   const tested = [];
+  const signedIn = [];
   const kinds = {
     email: { name: "Email", normalize: (values) => values, test: async (values) => tested.push(values.address) && { ok: true, steps: [] } },
     ics: {
@@ -54,13 +68,22 @@ async function setup(context) {
       api: (values) => values.link,
       mint: async () => ({ access: "feed", expiresAt: new Date(Date.now() + 3600000).toISOString() }),
       check: async () => ({ label: LONG_NAME, matched: [], unmatched: [], more: false })
+    },
+    // A kind that signs in with a typed password when it's saved, as CalDAV does.
+    caldav: {
+      name: "CalDAV",
+      signsIn: true,
+      normalize: (values) => values,
+      api: (values) => values.server,
+      mint: async () => ({ access: "Basic x", expiresAt: new Date(Date.now() + 3600000).toISOString() }),
+      check: async ({ values }) => signedIn.push(values.server) && { label: "tess at dav.example", matched: [], unmatched: [], more: false }
     }
   };
   /** One server's way to the Test button, on its own accounts service, as each server builds it. */
   const server = () => {
     const accounts = createAccounts({ pluginAccounts: resources.pluginAccounts, systemContext });
     return (accountId, options) => testCredentials(
-      { accounts, pluginOf: (id) => PLUGINS[id], credentialKinds: kinds, tests: resources.credentialTests },
+      { accounts, pluginOf: (id) => PLUGINS[id], credentialKinds: kinds, tests: resources.credentialTests, systemContext },
       accountId,
       { address: "pat@shop.example", password: "x" },
       options
@@ -80,8 +103,13 @@ async function setup(context) {
     ...homeDirectory({ memberships, profiles })
   });
   const as = requestContextOptions({ user: { id: ownerId }, workspace: { id: homeId }, permissions: [] });
+  const asElsewhere = requestContextOptions({ user: { id: ownerId }, workspace: { id: otherHomeId }, permissions: [] });
   const rows = (accountId) => knex("credential_tests").where({ account_id: accountId }).count("* as n").first().then((row) => Number(row.n));
-  return { knex, homeId, server, connections, as, tested, rows, emailId: String(email.id), feedId: String(feed.id) };
+  const tries = () => knex("credential_tests").where({ user_id: ownerId }).count("* as n").first().then((row) => Number(row.n));
+  return {
+    knex, homeId, ownerId, server, connections, as, asElsewhere, tested, signedIn, rows, tries,
+    emailId: String(email.id), feedId: String(feed.id), davId: String(dav.id), elsewhereId: String(elsewhere.id)
+  };
 }
 
 test("an account's five tests in ten minutes are counted for every server alike: a sixth on either is refused, nothing sent", async (context) => {
@@ -123,4 +151,49 @@ test("a label a kind finds is kept to the 200 characters an account's label hold
   assert.equal(saved.label, LONG_NAME.slice(0, 200));
   const row = await knex("plugin_accounts").where({ id: feedId }).first("label", "status");
   assert.deepEqual([row.label, row.status], [LONG_NAME.slice(0, 200), "connected"]);
+});
+
+test("a person's tries of a typed password, saves and Tests alike, are 10 in 10 minutes across their accounts and homes; the 11th is refused, saying when to try again", async (context) => {
+  const { connections, server, as, asElsewhere, tested, signedIn, tries, emailId, davId, elsewhereId } = await setup(context);
+  const save = (options = as) => connections.saveCredentials(davId, { server: "https://dav.example", password: "x" }, options);
+  for (let made = 0; made < 4; made += 1) assert.equal((await server()(emailId, as)).ok, true);
+  for (let made = 0; made < 4; made += 1) await save();
+  // In another home, on another account: the same person's count.
+  for (let made = 0; made < 2; made += 1) assert.equal((await server()(elsewhereId, asElsewhere)).ok, true);
+  assert.equal(await tries(), 10);
+  await assert.rejects(save(), TRIES_FULL(10));
+  await assert.rejects(server()(elsewhereId, asElsewhere), TRIES_FULL(10));
+  assert.deepEqual([tested.length, signedIn.length], [6, 4], "a refused try signs in nowhere");
+  assert.equal(await tries(), 10, "a refused try is no row");
+});
+
+test("a person's tries leave the count ten minutes after each was made, and the refusal says when the oldest goes", async (context) => {
+  const { knex, homeId, ownerId, server, connections, as, tries, emailId, davId } = await setup(context);
+  const made = (ago, count) => knex("credential_tests").insert(Array.from({ length: count }, () => ({
+    workspace_id: homeId, account_id: davId, user_id: ownerId, what: "save", tested_at: knex.raw("now() - ?::interval", [ago])
+  })));
+  await made("12 minutes", 3);
+  await made("7 minutes 30 seconds", 1);
+  await made("1 minute", 9);
+  await assert.rejects(server()(emailId, as), TRIES_FULL(3));
+  assert.equal(await tries(), 10, "the three older than ten minutes went");
+  await connections.saveCredentials(davId, { server: "https://dav.example", password: "x" }, as).then(
+    () => assert.fail("the tenth in the window refuses a save too"),
+    (error) => assert.equal(error.code, "integrations_credentials_tests_limit")
+  );
+});
+
+test("two tries at once at a person's ninth, on two accounts, keep them to ten", async (context) => {
+  const { knex, homeId, ownerId, server, connections, as, tries, emailId, davId } = await setup(context);
+  await knex("credential_tests").insert(Array.from({ length: 9 }, () => ({ workspace_id: homeId, account_id: davId, user_id: ownerId, what: "save" })));
+  const answers = await Promise.allSettled([server()(emailId, as), connections.saveCredentials(davId, { server: "https://dav.example", password: "x" }, as)]);
+  assert.deepEqual(answers.map((answer) => answer.status).sort(), ["fulfilled", "rejected"]);
+  assert.equal(answers.find((answer) => answer.status === "rejected").reason.code, "integrations_credentials_tests_limit");
+  assert.equal(await tries(), 10);
+});
+
+test("saving a kind that signs in with no password (a calendar feed) is no try", async (context) => {
+  const { connections, as, tries, feedId } = await setup(context);
+  for (let made = 0; made < 11; made += 1) await connections.saveCredentials(feedId, { link: "https://calendar.example/club.ics" }, as);
+  assert.equal(await tries(), 0);
 });

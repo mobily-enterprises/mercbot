@@ -46,8 +46,11 @@ export function pictureMenuItems(picture, { copyPicture, savePicture }) {
 
 /** A picture's file as PNG, which every browser's clipboard takes; other kinds are drawn again as PNG. */
 async function pngOf(src) {
-  // A server's picture from the server (inside an app too); one already whole (a data: or blob: address) as it is.
-  const response = await appFetch(src.startsWith("/") ? serverUrl(src) : src, { credentials: "include" });
+  // A server's picture from the server (inside an app too); one already whole (a data: or blob: address) as it is. Any
+  // other address is refused (serverUrl) before anything is sent: inside an app the request carries the app's sign-in,
+  // which goes to the app's server only (security pass).
+  const whole = /^(?:data|blob):/iu.test(src);
+  const response = await appFetch(whole ? src : serverUrl(src), { credentials: "include" });
   if (!response.ok) throw new Error(`The picture didn't load (${response.status}).`);
   const blob = await response.blob();
   if (blob.type === "image/png") return blob;

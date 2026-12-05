@@ -34,21 +34,30 @@ const said = (words) => Object.assign(new Error(words), { said: words });
 const shared = ref(null);
 const sharedFilter = ref("");
 function dropGo() {
-  const { go: _go, key: _key, ...rest } = route.query;
+  const { go: _go, key: _key, refused: _refused, ...rest } = route.query;
   router.replace({ query: rest });
 }
-/** A shortcut's or a share's ?go= (with a share's key), done here in the shell. */
-function goTo(go, key) {
+const UNREADABLE = "What you shared couldn't be read. Share it again from the other app.";
+// A share the service worker refused, past what one share may hold (src/public/sw.js SHARE_FILES, SHARE_BYTES: the
+// numbers stay alike), said in these words whatever else the address says.
+const REFUSED_SHARE = {
+  files: "Mercbot takes up to 10 files in one share. Share fewer from the other app.",
+  size: "Mercbot takes up to 100 MB in one share. Share less from the other app."
+};
+/** A shortcut's or a share's ?go= (with a share's key, or why the share was refused), done here in the shell. */
+function goTo(go, key, refused = "") {
   if (go === "new-chat") props.newChat();
-  if (go === "share" && /^[a-z0-9]{4,40}$/u.test(key)) {
-    takeShared(key).catch(() => emit("failure", said("What you shared couldn't be read. Share it again from the other app.")));
+  if (go === "share" && refused) emit("failure", said(Object.hasOwn(REFUSED_SHARE, refused) ? REFUSED_SHARE[refused] : UNREADABLE));
+  else if (go === "share" && /^[a-z0-9]{4,40}$/u.test(key)) {
+    takeShared(key).catch(() => emit("failure", said(UNREADABLE)));
   }
 }
 watch(() => route.query.go, (go) => {
   if (!go) return;
   const key = typeof route.query.key === "string" ? route.query.key : "";
+  const refused = typeof route.query.refused === "string" ? route.query.refused : "";
   dropGo();
-  goTo(go, key);
+  goTo(go, key, refused);
 }, { immediate: true });
 
 // The installed app opened again while this page is open: the launch's address arrives in launchQueue. New room and a
@@ -59,7 +68,7 @@ function launched(target) {
   if (url.origin !== window.location.origin) return;
   const go = url.searchParams.get("go") || "";
   const settings = url.searchParams.get("settings") || "";
-  if (url.pathname === "/" && (go === "new-chat" || go === "share")) goTo(go, url.searchParams.get("key") || "");
+  if (url.pathname === "/" && (go === "new-chat" || go === "share")) goTo(go, url.searchParams.get("key") || "", url.searchParams.get("refused") || "");
   else if (url.pathname === "/" && settings && !go) router.replace({ query: { ...route.query, settings } });
   else router.push(`${url.pathname}${url.search}`);
 }

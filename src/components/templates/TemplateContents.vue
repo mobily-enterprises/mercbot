@@ -9,6 +9,9 @@ defineProps({
   template: { type: Object, required: true },
   all: { type: Boolean, default: false }
 });
+// An app's logo: its own picture (a server path, catalogue.js) or its tile, from the server, as a phone app needs
+// (D-251); a picture in the page as it is.
+const logoOf = (app) => (app.logoImage && !app.logoImage.startsWith("/") ? app.logoImage : serverUrl(app.logoImage || `/api/plugins/${app.id}/logo.svg?tile=1`));
 const PARTS = [
   { id: "instructions", name: "Instructions", hint: "What it's told to do" },
   { id: "skills", name: "Skills", hint: "Playbooks it can run" },
@@ -62,7 +65,7 @@ const paragraphs = (text) => String(text || "").split(/\n\s*\n/u).map((part) => 
           <template v-else>
             <ul v-if="template.apps?.length" class="mb-tcontents__apps">
               <li v-for="app in template.apps" :key="app.id">
-                <img :src="app.logoImage || serverUrl(`/api/plugins/${app.id}/logo.svg?tile=1`)" alt="" width="20" height="20">{{ app.name }}
+                <img :src="logoOf(app)" alt="" width="20" height="20">{{ app.name }}
               </li>
             </ul>
             <p class="mb-tcontents__none">{{ template.apps?.length ? "All optional: it uses them only once you've connected them in Connect apps." : "It doesn't need any connected apps." }}</p>

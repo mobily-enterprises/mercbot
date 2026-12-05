@@ -31,6 +31,13 @@ const KEPT = new Set([
 const FROM_ENV_FILE = new Set(["TEST_DB_NAME", "APP_ENV", "NODE_ENV", "AUTH_LOCAL_SESSION_SECRET"]);
 // A payment provider's test-mode key, which a Test Preview keeps (D-116) and a node test never needs.
 const TEST_MODE_PAYMENT_KEY = /^(sk|rk)_test_/u;
+// The development copy's own secrets, which aren't shaped like an outside service's credential (withoutCredentials keeps
+// them, for a Preview that opens the person's own data): its files passphrase, which opens the files bucket's key, its
+// Vault key, its session, push, link and dev sign-in secrets and its second factor's key. A test copy takes none: a Test
+// Preview sets its own Vault key and session and push secrets (browserTestServers.mjs), and a node test its own. The
+// database's password is the test database's connection, kept apart (DB_*).
+const OWN_SECRET = /(^|_)(SECRET|PASSPHRASE|PASSWORD|VAULT_KEY|SECOND_FACTOR_KEY)$/u;
+const isOwnSecret = (name) => OWN_SECRET.test(name) && !name.startsWith("DB_");
 
 /**
  * This process's database connection and machine basics, with `settings` on top. Its server logs warnings and errors
@@ -95,8 +102,9 @@ export function setTestSettings(settings) {
 /**
  * What a Test Preview's environment sets over the browser run's (tests/support/browserTestServers.mjs, which JSKIT's
  * launcher gives a worker's server on top of its own environment): every credential `from` holds, the run's process
- * with .env loaded, emptied, but a payment provider's test-mode key (withoutCredentials, D-116), so none reaches the
- * server, nor a later load of .env there (.env never replaces a variable that is set, even to ""); the test database's
+ * with .env loaded, emptied, but a payment provider's test-mode key (withoutCredentials, D-116), and every secret of the
+ * development copy's own (OWN_SECRET), so none reaches the server, nor a later load of .env there (.env never replaces
+ * a variable that is set, even to ""); the test database's
  * connection, and its own copy of it, as DB_NAME and as each test database's name, which its server and the worker's
  * specs open; and its own data folder, with its files and uploads in it.
  * @param {{ database: string, dataDir: string, from?: Record<string, string | undefined> }} where
@@ -105,7 +113,7 @@ export function setTestSettings(settings) {
 export function testPreviewEnv({ database, dataDir, from = process.env }) {
   const emptied = { ...from };
   withoutCredentials(emptied);
-  const credentials = Object.keys(from).filter((name) => emptied[name] !== from[name]).map((name) => [name, ""]);
+  const credentials = Object.keys(from).filter((name) => emptied[name] !== from[name] || isOwnSecret(name)).map((name) => [name, ""]);
   const connection = Object.entries(from).filter(([name, value]) => name.startsWith("DB_") && value !== undefined);
   return {
     ...Object.fromEntries(credentials),
@@ -127,7 +135,8 @@ export function testPreviewEnv({ database, dataDir, from = process.env }) {
  * with a real credential. From `file` only the test database's connection, APP_ENV, NODE_ENV and the session secret
  * load, where `env` lacks them; every other setting it names is set empty, so nothing loading .env later fills it (.env
  * never replaces a variable that is set, even to ""). Every setting shaped like a credential is emptied too
- * (withoutCredentials), a payment provider's test-mode key included. A test that needs one sets its own stand-in.
+ * (withoutCredentials), a payment provider's test-mode key included, and every secret of the development copy's own
+ * (OWN_SECRET) but the session secret above. A test that needs one sets its own stand-in.
  * @param {Record<string, string | undefined>} env
  * @param {string} file
  */
@@ -143,5 +152,7 @@ export function withoutOutsideSettings(env, file) {
     else if (env[name] === undefined) env[name] = value;
   }
   withoutCredentials(env);
-  for (const name of Object.keys(env)) if (TEST_MODE_PAYMENT_KEY.test(String(env[name] ?? "").trim())) env[name] = "";
+  for (const name of Object.keys(env)) {
+    if (TEST_MODE_PAYMENT_KEY.test(String(env[name] ?? "").trim()) || (isOwnSecret(name) && !FROM_ENV_FILE.has(name))) env[name] = "";
+  }
 }

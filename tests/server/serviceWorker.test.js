@@ -283,3 +283,30 @@ test("what another app shares is kept for the app to read, which opens to choose
   assert.deepEqual([meta.title, meta.text, meta.url, meta.files], ["Dinner ideas", "", "https://example.test/recipe", [{ name: "woods.txt", type: "text/plain" }]]);
   assert.equal(await shared.get(`${ORIGIN}/shared/${key}/0`).clone().text(), "oak, pine");
 });
+
+// A share is capped (the person, 2026-12-06): at most 10 files and 100 MB in all, so a page that sends the person to
+// /share (any site can, as the system's share sheet does) can't fill Mercbot's storage. One past either is refused
+// before anything of it is kept, and the app opens saying which (MercbotAppDevice.vue).
+const MB = 1024 * 1024;
+
+/** What sharing `files` answers: the address it opens, and what the shares' cache holds after. */
+async function shareFiles(files) {
+  const worker = startWorker();
+  const form = new FormData();
+  form.append("title", "Holiday photos");
+  for (const file of files) form.append("files", file);
+  const answer = await worker.fire("fetch", fetchEvent("/share", { method: "POST", body: form }));
+  return { status: answer.status, opens: new URL(answer.headers.get("location"), ORIGIN).search, kept: worker.stores.get("mercbot-shared")?.size ?? 0 };
+}
+
+test("a share of more than 10 files is refused, and nothing of it is kept", async () => {
+  const files = Array.from({ length: 11 }, (_, index) => new File([`photo ${index}`], `photo-${index}.jpg`, { type: "image/jpeg" }));
+  assert.deepEqual(await shareFiles(files), { status: 303, opens: "?go=share&refused=files", kept: 0 });
+  assert.equal((await shareFiles(files.slice(0, 10))).opens.startsWith("?go=share&key="), true, "10 files are kept");
+});
+
+test("a share of more than 100 MB in all is refused, and nothing of it is kept", async () => {
+  const half = new Uint8Array(50 * MB);
+  const files = [new File([half], "a.mov", { type: "video/quicktime" }), new File([half, new Uint8Array(1)], "b.mov", { type: "video/quicktime" })];
+  assert.deepEqual(await shareFiles(files), { status: 303, opens: "?go=share&refused=size", kept: 0 });
+});

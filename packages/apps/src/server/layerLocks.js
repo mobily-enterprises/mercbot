@@ -1,6 +1,6 @@
 import { LINKED, READ_ONLY, READ_ONLY_WORDS, calendarWords } from "./calendarSync.js";
 import { LINKED_BOOKS, bookWords } from "./contactsSync.js";
-import { layerTableOf } from "./tableCatalog.js";
+import { LAYER_LINKS, layerTableOf } from "./tableCatalog.js";
 import { whereFor } from "./scriptChecks.js";
 import { GateError } from "./validate.js";
 
@@ -12,7 +12,8 @@ import { GateError } from "./validate.js";
 // together: one read of their sources and one of their calendars or books, never a read a record.
 // What links them is the layer's too (the review, 5 Dec 2026, extending D-252): a linked calendar's or address book's
 // provider, account, id there and who linked it (the layer reads and writes as that person, so anyone else setting it
-// would act as them), and an event's or contact's link to it, are made, changed and put away only by the layer, in a
+// would act as them), where its reading stands and its notices' channel (handed to the provider as that person), and an
+// event's or contact's link to it, are made, changed and put away only by the layer, in a
 // Calendars or Address books part, a script's calendars or addressBooks, or a bot's link. A practice copy's rows (an
 // app's tests, a draft's preview) are play data no layer reads, so they're left free.
 
@@ -22,8 +23,13 @@ const SOURCES = Object.freeze({
   contacts: Object.freeze({ source: "contact_sources", record: "contact", book: "address_book", books: "address_books", linked: LINKED_BOOKS })
 });
 const READ_MOST = 100;
-/** The fields of a calendar or address book that link it, and their providers. */
-const LINK_FIELDS = Object.freeze(["provider", "account", "external_id", "linked_by"]);
+/**
+ * The fields of a calendar or address book that link it, and where its reading stands and its live notices' channel
+ * (tableCatalog.js LAYER_LINKS): each is handed to its provider as the person who linked it, and for Outlook the cursor
+ * and page position are Graph addresses (microsoftApps.js), which set by hand would read the linker's other calendars or
+ * every contact of a book linked as one group into the home (the security pass, 5 Dec 2026).
+ */
+const linkFieldsOf = (tableKey) => LAYER_LINKS[tableKey].fields;
 const OWNERS = Object.freeze({ calendars: LINKED, address_books: LINKED_BOOKS });
 /** The tables linking a record to its calendar or book: the field naming it, its table, and the fields that link. */
 const LINKS = Object.freeze({
@@ -59,6 +65,44 @@ function linkRefusal(ownersKey, owner) {
     "part), so its account, its id there, who linked it and its contacts' links aren't changed by hand.";
 }
 const locked = (ownersKey, owner) => new GateError(409, linkRefusal(ownersKey, owner), { code: "apps_layer_locked", params: { provider: owner.provider } });
+
+/** The roles that manage a home (config/roles.js), who unlink and choose any linked calendar or book. */
+const MANAGERS = Object.freeze(["owner", "admin"]);
+/**
+ * Refuses `person` (a run's, scriptPeople.js `personOfRun`: `{ id, role }`, null for no one) unlinking a linked calendar
+ * or address book (`ownersKey`: "calendars" or "address_books"), or changing whether the home's new events or contacts go
+ * to it, unless they linked it or manage the home (the person's rule, 6 Dec 2026). One of the home's own is anyone's.
+ */
+export function checkKeeper(person, ownersKey, owner) {
+  if (!owner || !OWNERS[ownersKey].includes(plain(owner.provider))) return;
+  if (person && (MANAGERS.includes(person.role) || (person.id && plain(owner.linked_by) === String(person.id)))) return;
+  const [what, name, records] = ownersKey === "calendars" ? ["calendar", calendarWords(owner), "events"] : ["address book", bookWords(owner), "contacts"];
+  throw new GateError(403, `This ${what} is linked to ${name} by someone else: only they, or the home's owners and admins, unlink it or change ` +
+    `whether the home's new ${records} go to it.`, { code: "apps_layer_not_yours", params: { provider: plain(owner.provider) } });
+}
+
+/** The field saying a calendar or book takes the home's new records. */
+const NEW_FLAG = Object.freeze({ calendars: "new_events", address_books: "new_contacts" });
+
+/**
+ * Refuses `person` unlinking the calendar or book `id` (checkKeeper), reading it through `rec` (a script's records).
+ * @param {(operation: string, table: string, ...args: unknown[]) => Promise<any>} rec
+ */
+export async function keeperUnlinks(person, ownersKey, rec, id) {
+  checkKeeper(person, ownersKey, await rec("get", ownersKey, String(id)));
+}
+
+/**
+ * Refuses `person` choosing the calendar or book `id` for the home's new records (none, when empty) unless each one whose
+ * choice changes is theirs to change (checkKeeper): the one chosen, and any it takes them from. Two reads.
+ */
+export async function keeperChooses(person, ownersKey, rec, id) {
+  const flag = NEW_FLAG[ownersKey];
+  const chosen = await rec("list", ownersKey, { where: `=${flag} == params.yes`, params: { yes: true }, limit: 100 });
+  const target = id ? await rec("get", ownersKey, String(id)) : null;
+  const changing = [...chosen.filter((entry) => String(entry.id) !== String(id)), ...(target && !target[flag] ? [target] : [])];
+  for (const owner of changing) checkKeeper(person, ownersKey, owner);
+}
 
 /**
  * @param {object} dependencies
@@ -98,7 +142,7 @@ export function createLayerLocks({ apiFor, toRecord }) {
     if (!ctx.practice && (OWNERS[table.key] || LINKS[table.key])) return checkLinking(ctx, tables, table, changes);
     const kept = layerTableOf(table.key);
     if (!kept) return;
-    const keptIds = table.fields.filter((field) => kept.managed.includes(field.key)).map((field) => field.id);
+    const keptIds = idsOf(table, kept.managed);
     const touched = changes.filter(({ before, values }) => values === null
       || keptIds.some((fieldId) => Object.hasOwn(values, fieldId) && String(values[fieldId] ?? "") !== String(before[fieldId] ?? "")));
     if (!touched.length) return;
@@ -111,8 +155,11 @@ export function createLayerLocks({ apiFor, toRecord }) {
     throw new GateError(409, refusal(kept.layer, linked), { code: "apps_layer_locked", params: { provider: linked.provider } });
   }
 
-  /** The field ids of `keys` in `table`. */
-  const idsOf = (table, keys) => table.fields.filter((field) => keys.includes(field.key)).map((field) => field.id);
+  /**
+   * The live field ids of `keys` in `table`: a field removed before (in a home from before its fields were kept) holds
+   * nothing the layer reads, so the lock never judges a row by it.
+   */
+  const idsOf = (table, keys) => table.fields.filter((field) => !field.obsolete && keys.includes(field.key)).map((field) => field.id);
 
   /**
    * Refuses anyone but the layer a change to what links a calendar or book, or a record to one, while it is linked or
@@ -127,7 +174,7 @@ export function createLayerLocks({ apiFor, toRecord }) {
     if (OWNERS[table.key]) {
       const providerId = idsOf(table, ["provider"])[0];
       const isLinked = (row) => Boolean(row) && OWNERS[table.key].includes(plain(row[providerId]));
-      const hit = touchedBy(LINK_FIELDS).find(({ before, values }) => isLinked(before) || isLinked(values));
+      const hit = touchedBy(linkFieldsOf(table.key)).find(({ before, values }) => isLinked(before) || isLinked(values));
       if (hit) throw locked(table.key, { provider: plain(isLinked(hit.before) ? hit.before[providerId] : hit.values[providerId]) });
       return;
     }

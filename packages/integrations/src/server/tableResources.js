@@ -227,6 +227,10 @@ export const credentialTestResource = defineTableResource({
   schema: {
     accountId: { type: "id", required: true, search: true },
     testedAt: { type: "dateTime" },
+    // Whose try it was, counted across their accounts and homes; null for one made before people were counted.
+    userId: { type: "id", nullable: true, search: true },
+    // "test" (the Test button) or "save" (credentials saved, which signs in too).
+    what: { type: "string", maxLength: 8, noTrim: true, search: true },
     workspaceId: { type: "id", hidden: true, search: true }
   }
 });

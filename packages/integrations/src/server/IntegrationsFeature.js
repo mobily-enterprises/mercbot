@@ -230,8 +230,10 @@ const IntegrationsFeature = defineFeature({
         ...standInGoogle(env)
       }),
       // Typed credentials tested with their app, nothing saved: an Email account's Test button (plan item 14).
-      testCredentials: (accountId, body, options) =>
-        testCredentials({ accounts, pluginOf, credentialKinds: kinds, tests: resources.credentialTests }, accountId, body, options),
+      testCredentials: (accountId, body, options) => {
+        const parts = { accounts, pluginOf, credentialKinds: kinds, tests: resources.credentialTests, systemContext };
+        return testCredentials(parts, accountId, body, options);
+      },
       // Where each person last read an app's events feed (D-225): Sedna's, for their recent mail.
       ...createFeedPositions({ accounts, feeds: resources.pluginAccountFeeds })
     });

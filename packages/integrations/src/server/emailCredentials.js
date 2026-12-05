@@ -193,6 +193,8 @@ export function createEmailCredentials({ connecting, wait }) {
 
   return Object.freeze({
     name: "Email",
+    // Saving signs in with the typed password, so it's a try (credentials.js takeTry).
+    signsIn: true,
     normalize,
     org,
     api,

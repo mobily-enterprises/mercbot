@@ -158,3 +158,31 @@ describe("an Email account's form", () => {
     }
   });
 });
+
+// The app's own page for making credentials, at the address typed (Sedna's, plugin.json `credentials.page`): typed into
+// its link's host, so only one DNS label makes a link, never another site's address put together from what's typed.
+describe("a Sedna account's form", () => {
+  const SEDNA = () => {
+    const plugin = JSON.parse(readFileSync(new URL("../../plugins/sedna/plugin.json", import.meta.url), "utf8"));
+    return { ...plugin, credentials: { help: "", ...plugin.credentials } };
+  };
+
+  it("links to the credentials page at the Sedna address typed", () => {
+    const page = bareMount(MercbotCredentialsForm, { plugin: SEDNA(), account: { id: "6" } });
+    page.setup.values.tenant = " Acme-Shipping ";
+    expect(page.setup.page).toEqual({
+      label: "Open Sedna's API Credential Management page",
+      url: "https://acme-shipping.sednanetwork.com/platform/settings/api-credential-management"
+    });
+    page.unmount();
+  });
+
+  it("makes no link from an address that isn't one name, so it never leads to another site", () => {
+    const page = bareMount(MercbotCredentialsForm, { plugin: SEDNA(), account: { id: "6" } });
+    for (const typed of ["elsewhere.example/x#", "elsewhere.example", "user@elsewhere.example", "-acme", "acme-"]) {
+      page.setup.values.tenant = typed;
+      expect(page.setup.page, typed).toBe(null);
+    }
+    page.unmount();
+  });
+});
