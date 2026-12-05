@@ -45,14 +45,16 @@ test("a new home's welcome chat names its main bot, picks a ready-made set, and 
   const knex = connectTestDb();
   let home: Awaited<ReturnType<typeof lakesideHome>> | null = null;
   // Someone who has met Mercbot in another home gets a short welcome (D-238): the person meets it here for the first
-  // time, so their welcome chats in other homes are put back before their naming card while the test runs.
+  // time, so their welcome chats in other homes are put back before their greeting while the test runs. A welcome chat
+  // counts as a meeting once its greeting is written, its naming card answered or not (D-241), so back to its start: one
+  // put at its naming card would still count, as one an earlier test of the run took past its start does.
   let met: Array<{ id: string, onboarding_step: string | null }> = [];
   try {
     home = await lakesideHome(page, knex);
     met = await knex("conversations as c").join("bots as b", "b.id", "c.direct_bot_id")
       .where({ "c.direct_user_id": home.owner, "b.is_main": true }).whereNot("c.workspace_id", home.homeId)
       .select("c.id", "c.onboarding_step");
-    await knex("conversations").whereIn("id", met.map((chat) => chat.id)).update({ onboarding_step: "ask-name" });
+    await knex("conversations").whereIn("id", met.map((chat) => chat.id)).update({ onboarding_step: "start" });
     const api = await homeApi(page, home.path);
     await page.clock.install();
 
